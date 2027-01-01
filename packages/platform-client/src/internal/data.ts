@@ -103,6 +103,8 @@ export const RunnerData = z.object({
   named: z.array(RunnerDataColumns).max(RUNNER_DATA_LIMITS.sameName).nullable(),
   /** For a question, or on the table that was named. `isMore`: there are more than these. A platform from before WIS-5 says nothing. */
   notes: z.object({ items: z.array(RunnerDataNote).max(RUNNER_DATA_LIMITS.notes), isMore: z.boolean() }).nullable().default(null),
+  /** ACR-3: the company map has tables that this person may ask about (data-across.ts). Said with `list`. Null: it has none for them, or the platform does not know a map. */
+  map: z.object({ tables: Count }).nullable().default(null),
 })
 export type RunnerData = z.infer<typeof RunnerData>
 

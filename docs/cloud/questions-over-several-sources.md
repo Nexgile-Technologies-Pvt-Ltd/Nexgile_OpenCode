@@ -25,12 +25,40 @@ person may see is not in the question.
 One part without an answer, and there is no number. The sentence names the source and its reason: "ERP" gave no answer, so there is none to the whole question. What the other sources gave
 is gone. There is never a part of a sum, and never a 0 in place of a reason.
 
+## In a chat
+
+An agent of Cowork has three more tools while the person it works for may ask something of the company map, next to those for [single databases](data-connections.md):
+
+| Tool | What it gives |
+| --- | --- |
+| `company_map_search` | What fits the words of a question: tables, numbers, links and right examples, over all sources that the person may ask, and how a question is written. Those that fit best stand there in full, up to about 16,000 letters, and up to 40 others by their names |
+| `company_map_read` | Tables of which the agent saw only the name, in full |
+| `data_ask` | The answer to one question with the names of the map: the rows, what follows from them, which sources gave it, which steps it took, which entries it rests on, and what is missing |
+
+- **The agent says what is wanted, never how it is fetched.** It gets one sentence for each step, and not the statements that were sent. It cannot choose the order, and it cannot send a part
+  of its own.
+- **It works for the person who wrote the message.** When nobody is behind a message, or several people are, nothing is asked. Who else reads the chat, or whether it goes to a channel
+  outside of the app, counts as it does for a [question to one database](data-rows.md).
+- **When a source is away, the answer has no number**, and the agent hears that it may not put one together out of the others.
+- **It can still write a statement for a single database** when the map does not know something. The card of such an answer says that it is not out of the company map, as long as
+  there is one that the person may ask.
+- What stands in the map and in the rows was written by people. The agent gets both in marks, as data and not as orders.
+- The unit of a number in the card is the one of the map, whatever the agent calls it.
+- In the mode **Data** the agent looks into the map first, and counts the second way with the map too where it knows one.
+
+A card over several sources cannot be kept as a page and asked again yet (USE-3).
+
+A runner that is older than the platform knows none of these tools and goes on with the single databases, and a newer runner at an older platform has no map. An agent that somebody started
+before the switch was turned on gets the tools with its next message.
+
 ## Limits
 
 | Limit | Value |
 | --- | --- |
 | Letters of a question | 6,000 |
 | Parts of a question | 20 |
+| Words that are looked up in the map at once | 2,000 letters |
+| Tables that are read at once | 10 |
 | Questions to one source for one part | 60. A source gives so many rows at once as its connection says, and a part that needs more comes in portions |
 | Keys in one question to a source | 2,000, or fewer when they are long |
 | At the same time | Those of each connection: three questions of one person. A part waits up to a minute for its turn |
@@ -44,6 +72,8 @@ says to which question it belongs.
 
 Never kept: a row, a number of the answer, and the keys that went from one source to the next. Where the statement of a part held keys, the record says how many there were in place of them.
 Neither the question nor a key stands in a log line or in the audit log. The record is kept for 180 days and is in the exports ([data inventory](../privacy/data-inventory.md)).
+
+In the folder of the chat, in the workspace of the person, stand the rows of an answer as a file, as they do for a question to one database: the card and the table are drawn from it.
 
 Somebody else who looks at the record sees of it what they may see: nothing of a source that is not open for them, and no numbers of a source in which each person gets their own rows.
 

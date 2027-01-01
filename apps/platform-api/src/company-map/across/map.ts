@@ -55,6 +55,12 @@ export async function openMap(tx: OrgTx, viewer: Viewer, now: number | Date): Pr
   return { ...askableFrom(entries), version, isCut: mayWrite(viewer) && entries.some(({ more }) => more) }
 }
 
+/** How many tables of it can be asked, as far as the entries of the tables say it. For whoever only wants to know whether there is a map to ask. */
+export async function askableTables(tx: OrgTx, viewer: Viewer, now: number | Date): Promise<number> {
+  const { entries } = await countingEntries(tx, viewer, { now, kinds: ['object'] })
+  return entries.filter(({ missing, content }) => missing.length === 0 && typeof content.questions === 'object' && content.questions !== null).length
+}
+
 function askableFrom(entries: readonly CountingEntry[]): Pick<OpenMap, 'askable' | 'entries'> {
   const map = { objects: {}, links: {}, numbers: {}, examples: {}, things: {} } as { -readonly [P in keyof Required<MapEntries>]: Record<string, unknown> }
   // nothing is answered out of an entry that names something which does not count

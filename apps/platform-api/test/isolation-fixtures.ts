@@ -7248,6 +7248,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.data': { exempt: "a runner's session token names its workspace and organisation, and the person it names must be in that workspace and may ask databases; only what is open for that person is given (data-connections/__tests__/runner.integration.ts)" },
   'runner.dataAsk': { exempt: "the same as runner.data: the connection is looked for by its name among those that are open for the person, in the organisation of the token (data-connections/__tests__/runner.integration.ts)" },
   'runner.dataNote': { exempt: "the same as runner.data: a note is proposed for a connection that is open for the person, in the organisation of the token (data-connections/__tests__/notes.integration.ts)" },
+  'runner.dataMap': { exempt: "the same as runner.data: the map is that of the organisation of the token, and only what the person may ask of it (company-map/across/__tests__/runner-across.integration.ts)" },
+  'runner.dataAskAcross': { exempt: "the same as runner.data: a question over the map of the organisation of the token, in the name of a person of its workspace (company-map/across/__tests__/runner-across.integration.ts)" },
   'runner.tunnels': { exempt: "a runner's session token names its workspace and organisation, and only whether somebody may be in that workspace is answered (tunnels.integration.ts)" },
   'runner.events': { exempt: "a runner's session token names its workspace and organisation; an event naming another one is invalid_data (runner-control.integration.ts)" },
   'runner.fileTransfers.content': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },

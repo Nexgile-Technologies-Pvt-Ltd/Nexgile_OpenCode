@@ -3,14 +3,24 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { cardOf } from '@nexgile/shared/databases'
+import { type AgentAcrossAnswer, type AgentMap, cardOf } from '@nexgile/shared/databases'
+import { setDatabasesHost } from '@nexgile/shared/databases/offered'
 import { createManagedSession, SessionManager } from './SessionManager.ts'
-import { answerDatabases, type DatabaseAsked, type DatabaseNoteProposal, type DatabaseNoteProposed, type DatabaseQuestion, type DatabasesHost, type DatabasesLook, type DatabasesSeen, lookForDatabases, stopDatabaseQuestions } from './session-manager/databases'
+import { type AcrossAsked, type AcrossQuestion, answerDatabases, type CompanyMapLook, type DatabaseAsked, type DatabaseNoteProposal, type DatabaseNoteProposed, type DatabaseQuestion, type DatabasesHost, type DatabasesLook, type DatabasesSeen, lookForDatabases, stopDatabaseQuestions } from './session-manager/databases'
 import type { ManagedSession } from './session-manager/managed-session'
 
 const DATABASE = { name: 'sales', about: '', system: 'postgresql', state: 'ready' as const, tables: 1, readAt: null, limits: { seconds: 60, rows: 10, bytes: 1e9, dayBytes: 2e9, usedToday: 0 } }
 const ORDERS = { schema: 'sales', name: 'orders', kind: 'table' as const, about: null, rows: 3, hidden: 0 }
 const answer = (more: object = {}): DatabaseAsked => ({ answer: { id: '01890000-0000-7000-8000-00000000abcd', state: 'ok', reason: null, message: null, statedBytes: 1, readBytes: 1, usd: null, ms: 1, at: '2026-12-31T08:00:00.000Z', rows: { columns: [{ name: 'n', kind: 'integer' }], rows: [['42']], isCut: false, notes: [] }, tables: ['sales.orders'], notes: [], ...more } })
+
+const PARTS = [{ source: 'crm', about: 'customer', state: 'ok' as const, rows: 2, bytes: 100, usd: null, ms: 3 }, { source: 'erp', about: 'invoice', state: 'ok' as const, rows: 9, bytes: 900, usd: 0.02, ms: 8 }]
+const acrossAnswer = (more: Partial<AgentAcrossAnswer> = {}): { answer: AgentAcrossAnswer } => ({
+  answer: {
+    id: '01890000-0000-7000-8000-00000000acac', state: 'ok', reason: null, message: null, ms: 12, at: '2027-01-01T08:00:00.000Z', parts: PARTS, plan: ['crm gives customer.', 'erp gives invoice.', 'They are put together.'],
+    uses: [{ kind: 'number', id: 'turnover', title: 'Turnover' }], mapAt: '2026-12-31T08:00:00.000Z',
+    rows: { columns: [{ name: 'turnover', kind: 'decimal', unit: 'EUR' }], rows: [['1180.5']], isCut: false, facts: [], notes: [] }, ...more,
+  },
+})
 
 describe('the databases in a chat', () => {
   let root: string
@@ -26,7 +36,13 @@ describe('the databases in a chat', () => {
     see: async (question) => { seen.push(question); return sees },
     ask: async (question, signal) => { questions.push(question); return asks(signal) },
     propose: async (note) => { proposals.push(note); return proposed },
+    map: async (look) => { maps.push(look); return map },
+    askAcross: async (question, signal) => { across.push(question); return asksAcross(signal) },
   }
+  let maps: CompanyMapLook[]
+  let map: AgentMap | 'off' | 'unreachable'
+  let across: AcrossQuestion[]
+  let asksAcross: (signal: AbortSignal) => Promise<AcrossAsked>
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'databases-'))
     looks = []
@@ -36,8 +52,12 @@ describe('the databases in a chat', () => {
     proposed = 'proposed'
     sees = { databases: [DATABASE], tables: { schemas: [{ name: 'sales', tables: 1 }], items: [{ ...ORDERS, columns: 1 }], isMore: false }, named: null }
     asks = async () => answer()
+    maps = []
+    map = { tables: 2, rules: 'One SELECT.', text: 'customer: who buys here', unknown: [], notes: { items: [], isMore: false }, away: [] }
+    across = []
+    asksAcross = async () => acrossAnswer()
   })
-  afterEach(() => rmSync(root, { recursive: true, force: true }))
+  afterEach(() => { rmSync(root, { recursive: true, force: true }); setDatabasesHost(null) })
 
   function chat(persons: Array<string | null> = ['ana'], id = 'chat'): ManagedSession {
     const managed = createManagedSession({ id, name: 'Numbers' }, { id: 'ws', name: 'WS', rootPath: root, createdAt: 1 } as never, { messagesLoaded: true })
@@ -208,6 +228,106 @@ describe('the databases in a chat', () => {
     const text = await answerDatabases(host, chat(), 'database_answer', { database: 'sales', question: 'q', asked, because: 'one table', unit: 'EUR' })
     expect(text).toContain('Answer in words: 1 EUR; it was counted in one way only.')
     expect(files()).toEqual(['answer-0000000000a1.json', 'asked-0000000000a1.json', 'database-0000000000a1.json'])
+  })
+
+  describe('with the company map (ACR-3)', () => {
+    const call = (tool: string, args: Record<string, unknown>, managed = chat()) => answerDatabases(host, managed, tool, args)
+
+    it('is read by the words of a question and by names, in the name of the person', async () => {
+      const text = await call('company_map_search', { question: ' What is \u202ethe  turnover? ' })
+      expect(text).toContain('Ask with data_ask. One SELECT.')
+      expect(text).toContain('<untrusted_company_map>\ncustomer: who buys here\n</untrusted_company_map>')
+      await call('company_map_read', { names: ['customer', ' invoice ', '', 7, ...Array.from({ length: 20 }, (_, n) => `t${n}`)] })
+      await call('company_map_read', { names: 'customer' })
+      expect(maps).toEqual([
+        { personId: 'ana', what: 'search', words: 'What is the turnover?' },
+        { personId: 'ana', what: 'read', names: ['customer', 'invoice', ...Array.from({ length: 8 }, (_, n) => `t${n}`)] },
+        { personId: 'ana', what: 'read', names: ['customer'] },
+      ])
+      expect(await call('company_map_search', { question: ' ' })).toContain('Give the question of the person')
+      expect(await call('company_map_read', { names: [] })).toContain('Give in names')
+      expect(maps).toHaveLength(3)
+      for (const [end, words] of [['off', 'has nothing that the person you work for may ask'], ['unreachable', 'does not answer']] as const) {
+        map = end
+        expect(await call('company_map_search', { question: 'x' })).toContain(words)
+      }
+    })
+
+    it('asks nothing for nobody or for several people', async () => {
+      for (const persons of [[], [null], ['ana', 'ben']] as Array<Array<string | null>>) {
+        for (const tool of ['company_map_search', 'company_map_read', 'data_ask']) expect(await call(tool, { question: 'x', names: ['x'], query: 'select 1' }, chat(persons))).toContain('only asked in the name of one person')
+      }
+      expect([maps, across]).toEqual([[], []])
+    })
+
+    it('answers over several sources, keeps the rows, and says nothing of what was sent', async () => {
+      const text = await call('data_ask', { title: 'Turnover \u202e now', query: ' select sum(turnover) as turnover from customer ' })
+      expect(across).toEqual([{ personId: 'ana', sessionId: 'chat', id: expect.stringMatching(/^[0-9a-f-]{36}$/) as never, title: 'Turnover now', question: 'select sum(turnover) as turnover from customer' }])
+      expect(text).toContain('"crm" and "erp" answered question 00000000acac through the company map: 1 row, 1 KB read')
+      expect(text).toContain('Units: turnover is in EUR.')
+      const file = join(root, 'sessions', 'chat', 'data', 'database-00000000acac.json')
+      expect(text).toContain(file)
+      expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ title: 'Turnover now', rows: [{ turnover: 1180.5 }] })
+      expect(files()).toEqual(['asked-00000000acac.json', 'database-00000000acac.json'])
+
+      expect(await call('data_ask', { title: 'x', query: '  ' })).toContain('Give the question in query')
+      expect(await call('data_ask', { title: 'x', query: `select ${'x'.repeat(6_001)}` })).toContain('at most 6000 characters')
+      expect(across).toHaveLength(1)
+    })
+
+    it('says for which chat and from where it asks, as a question to one database does', async () => {
+      const above = Object.assign(chat(['ana'], 'above'), { work: { from: ['door:slack'] } as never })
+      const helper = Object.assign(chat(['ana'], 'helper'), { parentSessionId: 'above' })
+      await answerDatabases(host, helper, 'data_ask', { query: 'select 1' }, (id) => (id === 'above' ? above : undefined))
+      expect(across[0]).toMatchObject({ sessionId: 'helper', chatId: 'above', from: ['door:slack'] })
+      expect(across[0]!.title).toBeUndefined()
+    })
+
+    it('gives no number when a source is away, and says each other end in words', async () => {
+      asksAcross = async () => acrossAnswer({ state: 'failed', reason: 'part', message: 'erp did not answer.', rows: null, parts: [PARTS[0]!, { ...PARTS[1]!, state: 'failed', rows: null }] })
+      const text = await call('data_ask', { query: 'select 1' })
+      expect(text).toContain('erp did not answer. So there is no number.')
+      expect(text).not.toContain('1180')
+      expect(files()).toEqual([])
+      const says: Array<[Extract<AcrossAsked, string>, string]> = [['off', 'has nothing that the person'], ['unreachable', 'does not answer'], ['no_right', 'no database here'], ['lost', 'line to the platform broke'], ['failed', 'could not be asked'], ['stopped', 'was stopped']]
+      for (const [end, words] of says) {
+        asksAcross = async () => end
+        expect([end, await call('data_ask', { query: 'select 1' })]).toEqual([end, expect.stringContaining(words) as never])
+      }
+    })
+
+    it('gives the same card, with its sources and the unit of the map', async () => {
+      const asked = await ask('a1', 'select sum(amount) as n', ['n'], [['1180']])
+      await call('data_ask', { query: 'select sum(turnover) as turnover from customer' })
+      const { card } = cardIn(await answerDatabases(host, chat(), 'database_answer', { question: 'What is the turnover?', asked: '00000000acac', because: 'the map has one way', unit: 'dollars' }))
+      expect(card).toMatchObject({ value: '1180.5', unit: 'EUR', connection: 'crm, erp', across: { id: '01890000-0000-7000-8000-00000000acac' } })
+      expect(card.outsideMap).toBeUndefined()
+      // one that came out of a database alone says so while there is a map, and not without one
+      expect(cardIn(await answerDatabases(host, chat(), 'database_answer', { database: 'sales', question: 'q', asked, because: 'x' })).card.outsideMap).toBeUndefined()
+      setDatabasesHost(() => true, () => true)
+      const text = await answerDatabases(host, chat(), 'database_ask', { database: 'sales', sql: 'select 1' })
+      expect(text).toContain('not out of the company map')
+      const own = await ask('b2', 'select 7', ['n'], [['7']])
+      expect(cardIn(await answerDatabases(host, chat(), 'database_answer', { database: 'sales', question: 'q', asked: own, because: 'x' })).card).toMatchObject({ outsideMap: true })
+    })
+
+    it('takes the notes of the map for a card, and only those that people wrote', async () => {
+      await call('data_ask', { query: 'select 1' })
+      map = { ...(map as AgentMap), notes: { items: [NOTE], isMore: false } }
+      const { card } = cardIn(await answerDatabases(host, chat(), 'database_answer', { question: 'How many?', asked: '00000000acac', because: 'x', notes: ['0000000000a1', '0000000000ff'] }))
+      expect(card.notes).toMatchObject([{ about: 'active customer' }])
+      expect(maps).toEqual([{ what: 'search', personId: 'ana', words: 'How many?' }])
+      // no database was named, so none is looked up
+      expect(seen).toEqual([])
+    })
+
+    it('stops with the chat', async () => {
+      asksAcross = (signal) => new Promise((resolve) => { signal.addEventListener('abort', () => resolve('stopped')) })
+      const said = call('data_ask', { query: 'select 1' })
+      await Bun.sleep(5)
+      stopDatabaseQuestions('chat')
+      expect(await said).toBe('The question was stopped.')
+    })
   })
 
   it('stop at a Stop of the person, those of this chat only', async () => {

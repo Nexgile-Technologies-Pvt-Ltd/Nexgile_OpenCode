@@ -299,11 +299,7 @@ describe('a source that gives no answer', () => {
 
 describe('whose rows they are', () => {
   let mia: Person
-  const fields = async (who: Person, region: string[]) => {
-    const path = `/api/v1/orgs/${a.x.A}/data-people`
-    const { version } = (await a.x.call(a.admin, 'GET', `${path}?limit=100`, undefined, 200)).items.find(({ id }: { id: string }) => id === who.userId)
-    await a.x.call(a.admin, 'PUT', `${path}/${who.userId}`, { expectedVersion: version, fields: { region } }, 200)
-  }
+  const fields = (who: Person, region: string[]) => a.fields(who, { region })
   const sees = (name: string, sees: 'all' | 'own') => ({ schema: 'sales', name, sees, column: sees === 'own' ? 'region' : null, is: sees === 'own' ? 'field' as const : null, field: sees === 'own' ? 'region' : null })
   beforeAll(async () => {
     mia = await a.x.w.signIn('mia@acme.test')

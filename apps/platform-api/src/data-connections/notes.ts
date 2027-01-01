@@ -126,6 +126,8 @@ export interface KeptNote extends DataNoteParts {
   entry?: string
   /** The notes that it is given for, by their ids. */
   of?: string[]
+  /** Somebody wrote something else about the same, and its text says so. */
+  isDisputed?: true
 }
 interface DataNoteParts {
   schema: string | null

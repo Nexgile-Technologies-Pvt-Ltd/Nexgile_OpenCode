@@ -13,6 +13,7 @@ import { COMPANY_MAP_FLAG, sourcesEnv } from '../../sources/env.ts'
 import { takeInWhatIsNew } from '../../sources/jobs.ts'
 import { acrossById, type AcrossRow } from '../asked.ts'
 import { askAcross, type AskingAcross, type AskedAcross } from '../ask.ts'
+import { acrossRunnerHandlers } from '../runner-routes.ts'
 
 export const CUSTOMERS = 400
 export const accountNo = (n: number): string => `C-${String(n).padStart(6, '0')}`
@@ -67,7 +68,7 @@ const heldBack = (reader: string, ...tables: string[]): string => tables.map((ta
 
 export async function acrossWorld() {
   let deps!: AppDeps
-  const [x, crmShop, erpShop] = await Promise.all([dataWorld({}, (given) => { deps = given; return companyMapHandlers(given) }), openShop(), openShop()])
+  const [x, crmShop, erpShop] = await Promise.all([dataWorld({}, (given, env) => { deps = given; return { ...companyMapHandlers(given), ...acrossRunnerHandlers(given, env) } }), openShop(), openShop()])
   await crmShop.admin.query(`
     create table sales.accounts (account_no text primary key, name text not null, region text, email text);
     create table sales.complaints (id int primary key, account_no text, state text);
@@ -108,6 +109,18 @@ export async function acrossWorld() {
 
   const world = {
     x, crmShop, erpShop, crm, erp, sql, flag, editor, admin, owner: x.P.owner, viewer: x.P.viewer, map, write, approve,
+    /** What is known of a person, for sources in which everybody gets their own rows. */
+    async fields(who: Person, fields: Record<string, string[]>): Promise<void> {
+      const path = `/api/v1/orgs/${x.A}/data-people`
+      const { version } = (await x.call(admin, 'GET', `${path}?limit=100`, undefined, 200)).items.find(({ id }: { id: string }) => id === who.userId)
+      await x.call(admin, 'PUT', `${path}/${who.userId}`, { expectedVersion: version, fields }, 200)
+    },
+    /** One more source, over a connection of its own. */
+    async source(shop: typeof crmShop, name: string): Promise<DataConnection> {
+      const connection = await x.connected(shop.body({ name }))
+      await takeInWhatIsNew(sourcesEnv(deps))
+      return connection
+    },
     /** Another text of an entry, which counts from then on. */
     async change(key: string, content: Record<string, unknown>) {
       const now = await map(editor, 'GET', `/entries/${key}`)

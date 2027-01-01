@@ -367,10 +367,20 @@ export const DatabaseProposeNoteSchema = z.object({
   note: z.string().describe('What it means or what to look out for, in one sentence, for example "One with a paid order in the last 90 days, without the customers of tests" (at most 600 characters).'),
 });
 const answerText = (what: string) => z.string().nullable().optional().describe(what);
+export const CompanyMapSearchSchema = z.object({
+  question: z.string().describe('The question of the person, in their words, with what they said before when it belongs to it: the tables and numbers that fit come first (at most 2,000 characters).'),
+});
+export const CompanyMapReadSchema = z.object({
+  names: z.array(z.string()).describe('The names of tables of the company map of which you saw only the name (at most 10).'),
+});
+export const DataAskSchema = z.object({
+  title: z.string().describe('What it asks, in a few words that the person understands, for example "Turnover of customers with an open complaint" (at most 120 characters).'),
+  query: z.string().describe('One SELECT with the names of the company map, as company_map_search told you. Never the SQL of a database.'),
+});
 export const DatabaseAnswerSchema = z.object({
-  database: databaseName,
+  database: z.string().nullable().optional().describe('The database, by its name in database_list. null: the numbers came from data_ask.'),
   question: z.string().describe('What the person asked, in their words (at most 300 characters).'),
-  asked: answerText('The id of the question whose rows have the number: it stands at the beginning of the answer of database_ask.'),
+  asked: answerText('The id of the question whose rows have the number: it stands at the beginning of the answer of database_ask or data_ask.'),
   checked: answerText('The id of the question that counted the same in a second way.'),
   checked_how: answerText('How the second question counts, in a few words, for example "from the payments instead of the orders".'),
   value_column: answerText('The column with the number. null: the only one with numbers.'),
@@ -1382,6 +1392,15 @@ You never get a password or an address, and there is no other way to them: do no
   database_estimate: `Ask how much a statement would read, and whether it fits into the limits, without running it. Use it before a statement over big tables, and when database_ask said that a question is over a limit.`,
   database_notes: `Read what people of the organisation wrote about the tables and the words of a database: which table is the right one, what counts as an "active customer", which currency an amount has. Read them before you write the first statement for a question. Two notes about the same thing may differ: then ask the person which one counts.`,
   database_propose_note: `Propose a note about a table or a word of a database, so that the next question is counted in the same way. Use it when the person told you what they mean, or when you found a trap in a table, such as rows of tests or a table that nobody fills any more. A person takes it over before anybody gets it. Never put a value of a row, a name of a person or a secret into a note.`,
+  company_map_search: `Look up what the company map says for a question about the company's numbers: the tables, numbers and links that fit, over all sources that the person may ask, and how to write the question. The map holds what the company has agreed on: what "turnover" or "active customer" means, where it lies, and how things of several systems belong together. Call it first for every question about numbers, before you look into a single database.
+
+You get names and meanings, no rows. It costs nothing. Search again with other words when nothing fits.`,
+  company_map_read: `Read tables of the company map in full, when company_map_search gave you only their names: their columns, numbers and links. It costs nothing.`,
+  data_ask: `Ask one question with the names of the company map. It may go over several sources at once: the program asks each of them for its part with the rights of the person, puts the rows together and adds up. You write what is wanted, and never how it is fetched: no database, no order, no statement of a source.
+
+It is all or nothing. When one source gives no answer you get a sentence with its name and the reason, and no number. The answer has the first 100 rows, what follows from them (sums, differences), and a file with all rows for a \`datatable\` or \`transform_data\`. Each question is kept with the person's name.
+
+In your answer to the person, say the number, which sources it came from, and what the answer says is missing or left out.`,
   database_answer: `Make the card that shows the answer to a question about data: the number, the change, a small chart, whether it was counted in two ways, the statement, the tables and the notes. You never give the number: you say which question of this chat has it, and the card takes it from its rows.
 
 Count twice before: ask once for the number, and once in another way that must give the same. When the two differ you get no card but the difference; find the reason first. When the data cannot answer the question, give does_not_say with the reason instead of a number. The answer has a block to put into your message.`,
@@ -2061,6 +2080,10 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'code_history', description: TOOL_DESCRIPTIONS.code_history, inputSchema: CodeHistorySchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleCodeHistory },
   // WIS-3: the wiki of the workspace's repository, offered where there is one (includeRepositoryWiki)
   { name: 'read_repository_wiki', description: TOOL_DESCRIPTIONS.read_repository_wiki, inputSchema: RepositoryWikiSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleRepositoryWiki },
+  // ACR-3: the company map, offered where the host reaches one that the person may ask with (includeCompanyMap)
+  { name: 'company_map_search', description: TOOL_DESCRIPTIONS.company_map_search, inputSchema: CompanyMapSearchSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleDatabases('company_map_search') },
+  { name: 'company_map_read', description: TOOL_DESCRIPTIONS.company_map_read, inputSchema: CompanyMapReadSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleDatabases('company_map_read') },
+  { name: 'data_ask', description: TOOL_DESCRIPTIONS.data_ask, inputSchema: DataAskSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleDatabases('data_ask') },
   // WIS-4: the databases of the organisation, offered where the host reaches them and there is one to ask (includeDatabases)
   { name: 'database_list', description: TOOL_DESCRIPTIONS.database_list, inputSchema: DatabaseListSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleDatabases('database_list') },
   { name: 'database_describe', description: TOOL_DESCRIPTIONS.database_describe, inputSchema: DatabaseDescribeSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleDatabases('database_describe') },
@@ -2241,6 +2264,10 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   code_history: 'always',
   // Still behind includeRepositoryWiki
   read_repository_wiki: 'always',
+  // Still behind includeCompanyMap
+  company_map_search: 'always',
+  company_map_read: 'always',
+  data_ask: 'always',
   // Still behind includeDatabases
   database_list: 'always',
   database_describe: 'always',
@@ -2412,6 +2439,8 @@ export interface SessionToolFilterOptions {
   includeRepositoryWiki?: boolean;
   /** Include the tools `database_*` (WIS-4). Defaults to FALSE: offered only where the host reaches databases of an organisation (the cloud's runner). */
   includeDatabases?: boolean;
+  /** Include `company_map_search`, `company_map_read` and `data_ask` (ACR-3). Defaults to FALSE: offered only where there is a company map that somebody here may ask with. */
+  includeCompanyMap?: boolean;
   /** Include the tools `computer_*` (CLI-7). Defaults to FALSE: offered only in a person's own chat while they let the cloud use a folder of their computer. */
   includeComputers?: boolean;
   /** Include `fetch_large_file`. Defaults to FALSE: offered only where the host fetches files kept in Git LFS (the cloud runner). */
@@ -2486,6 +2515,9 @@ export interface SessionToolFilterOptions {
 
 /** The tools that ask the databases of the organisation (WIS-4). */
 export const DATABASE_TOOL_NAMES: ReadonlySet<string> = new Set(['database_list', 'database_describe', 'database_estimate', 'database_ask', 'database_notes', 'database_propose_note', 'database_answer']);
+
+/** The tools that ask with the company map (ACR-3). */
+export const COMPANY_MAP_TOOL_NAMES: ReadonlySet<string> = new Set(['company_map_search', 'company_map_read', 'data_ask']);
 
 /** The tools for folders of the person's own computer (CLI-7). */
 export const COMPUTER_TOOL_NAMES: ReadonlySet<string> = new Set(['computer_folders', 'computer_list', 'computer_read', 'computer_search', 'computer_write', 'computer_run']);
@@ -2603,6 +2635,9 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
       return false;
     }
     if (!options?.includeDatabases && DATABASE_TOOL_NAMES.has(def.name)) {
+      return false;
+    }
+    if (!options?.includeCompanyMap && COMPANY_MAP_TOOL_NAMES.has(def.name)) {
       return false;
     }
     if (!options?.includeComputers && COMPUTER_TOOL_NAMES.has(def.name)) {

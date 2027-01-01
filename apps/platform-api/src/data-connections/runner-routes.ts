@@ -19,7 +19,7 @@ import { wordsOf } from '@nexgile/agent-ontology/sayings'
 import type { OrgTx } from '@nexgile/db'
 import { DATA_LIMITS, DATA_NOTE_LIMITS, type DataNoteAbout, type DataReason, type DataState, type DataTableName, type ROUTES } from '@nexgile/platform-client'
 import { DATA_LINES_TYPE, DATA_WAIT_MS, RUNNER_DATA_LIMITS, type RunnerData, type RunnerDataLine, type RunnerDataNote, type RunnerDataProposed } from '@nexgile/platform-client/internal'
-import { standingIn } from '../authz/own-roles.ts'
+import { memberNow, standingIn } from '../authz/own-roles.ts'
 import { memberAllows } from '../authz/policy.ts'
 import type { HandlerDef } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -27,6 +27,7 @@ import { ApiError } from '../http/errors.ts'
 import type { Logger } from '../observability/logger.ts'
 import { runnerPrincipal, runnerRoute } from '../modules/runners/control-handlers.ts'
 import { mapFor, type MapForNotes, meaningsOn } from '../company-map/notes/meanings.ts'
+import { askableTables } from '../company-map/across/map.ts'
 import { personAt } from '../relay/systems/store.ts'
 import { ask, estimate } from './ask.ts'
 import { type DataEnv, dataEnv, isThere } from './env.ts'
@@ -38,15 +39,15 @@ import { stateOf } from './views.ts'
 
 type Routes = typeof ROUTES
 
-const NOTHING: RunnerData = { databases: [], tables: null, named: null, notes: null }
+const NOTHING: RunnerData = { databases: [], tables: null, named: null, notes: null, map: null }
 /** A runner of an older release does not know the reasons of ACR-5 and ACR-8, and would take the whole answer for a broken one. The sentence says what it is. */
 const forRunner = <T extends { reason: DataReason | null }>(answer: T): T => (answer.reason?.startsWith('rows_') ? { ...answer, reason: 'no_right' } : answer.reason === 'calls' ? { ...answer, reason: 'bytes' } : answer)
 /** The same for a state that it does not know: nobody can ask it, and under Settings stands why. */
 const stateForRunner = (row: store.ConnectionRow): DataState => { const state = stateOf(row); return state === 'confirm' ? 'failing' : state }
 const nameOf = ({ schema, name }: DataTableName): string => `${schema}.${name}`
 
-const noteFor = ({ id, schema, table, term, note, person, at, entry, fits: isFit }: KeptNote & { fits: boolean }): RunnerDataNote => ({
-  id, kind: term === null ? 'table' : 'term', about: term ?? nameOf({ schema: schema!, name: table! }), note, by: person, at: at.toISOString(), fits: isFit, ...(entry !== undefined && { entry }),
+export const noteFor = ({ id, schema, table, term, note, person, at, entry, fits: isFit }: KeptNote & { fits: boolean }): RunnerDataNote => ({
+  id, kind: term === null ? 'table' : 'term', about: term ?? (schema === null ? table! : nameOf({ schema, name: table! })), note, by: person, at: at.toISOString(), fits: isFit, ...(entry !== undefined && { entry }),
 })
 /** What people wrote about these tables and about the words of a question. */
 async function notesOn(tx: OrgTx, map: MapForNotes | null, connectionId: string, of: { question?: string; tables?: readonly DataTableName[] }): Promise<{ items: RunnerDataNote[]; isMore: boolean }> {
@@ -63,7 +64,7 @@ async function fitting(tx: OrgTx, map: MapForNotes | null, connectionId: string,
 }
 
 /** This person is in this workspace now. One that is being deleted has nobody in it. */
-async function isIn(tx: OrgTx, workspaceId: string, person: string): Promise<boolean> {
+export async function isIn(tx: OrgTx, workspaceId: string, person: string): Promise<boolean> {
   if (!(await personAt(tx, workspaceId, person))) return false
   const [there] = await tx.named('data.workspace_there')<{ id: string }>`
     select id from workspaces where org_id = ${tx.orgId} and id = ${workspaceId} and desired_state <> 'deleted' and state not in ('deleting', 'deleted')`
@@ -77,21 +78,23 @@ async function askerIn(tx: OrgTx, workspaceId: string, person: string): Promise<
   return standing && memberAllows(standing, 'data.ask') ? { userId: person, manages: memberAllows(standing, 'data.manage') } : null
 }
 
+const WAIT = { line: 'wait' } as const
+const FAILED = { line: 'no', why: 'failed' } as const
 /** Lines while `run` takes, and its answer as the last one. Whoever reads them goes away: `run` is told, and nothing more is written. */
-export function inLines(run: (signal: AbortSignal) => Promise<RunnerDataLine>, { signal, log, everyMs = DATA_WAIT_MS }: { signal: AbortSignal; log: Logger; everyMs?: number }): ReadableStream<Uint8Array> {
+export function inLines<Line extends { line: string }>(run: (signal: AbortSignal) => Promise<Line>, { signal, log, everyMs = DATA_WAIT_MS }: { signal: AbortSignal; log: Logger; everyMs?: number }): ReadableStream<Uint8Array> {
   const gone = new AbortController()
   const either = AbortSignal.any([signal, gone.signal])
   const encoder = new TextEncoder()
   return new ReadableStream<Uint8Array>({
     async start(to) {
-      const write = (line: RunnerDataLine) => { if (!either.aborted) to.enqueue(encoder.encode(`${JSON.stringify(line)}\n`)) }
-      write({ line: 'wait' })
-      const waits = setInterval(() => write({ line: 'wait' }), everyMs)
+      const write = (line: Line | typeof WAIT | typeof FAILED) => { if (!either.aborted) to.enqueue(encoder.encode(`${JSON.stringify(line)}\n`)) }
+      write(WAIT)
+      const waits = setInterval(() => write(WAIT), everyMs)
       // not awaited: the stream is given at once
       void run(either)
-        .catch((error: unknown): RunnerDataLine => {
+        .catch((error: unknown) => {
           if (!either.aborted) log.error('A question to a database could not be answered', { event: 'data.session_failed', err: error })
-          return { line: 'no', why: 'failed' }
+          return FAILED
         })
         .then((last) => {
           clearInterval(waits)
@@ -126,15 +129,15 @@ export function dataRunnerHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)):
             limits: { seconds: row.limits.seconds, rows: row.limits.rows, bytes: row.limits.bytes, dayBytes: row.limits.personDayBytes, usedToday: ofTheDay(today.get(row.id)?.bytes ?? 0, { ...row, manages: who.manages }) },
           }))
           const [row] = rows
-          if (body.what === 'list' || !row) return { databases, tables: null, named: null, notes: null }
+          if (body.what === 'list' || !row) return { databases, tables: null, named: null, notes: null, map: await mapOf(tx, who.userId) }
           const map = await mapFor(tx, env.mapIsOn(orgId), who.userId, env.now())
-          if (body.what === 'notes') return { databases, tables: null, named: null, notes: await notesOn(tx, map, row.id, { question: body.question }) }
+          if (body.what === 'notes') return { databases, tables: null, named: null, notes: await notesOn(tx, map, row.id, { question: body.question }), map: null }
           if (body.table !== undefined) {
             const found = await store.tablesCalled(tx, row.id, body.table, RUNNER_DATA_LIMITS.sameName)
-            return { databases, tables: null, named: found.map(({ schema, name, kind, about, rows: count, columns, hidden, state }) => ({ schema, name, kind, about, rows: state === 'own_rows' ? null : count, hidden: Object.keys(hidden).length, columns: columns.map((column) => ({ name: column.name, type: column.type, about: column.about, shown: hidden[column.name] ?? 'all' })) })), notes: await fitting(tx, map, row.id, { tables: found }) }
+            return { databases, tables: null, named: found.map(({ schema, name, kind, about, rows: count, columns, hidden, state }) => ({ schema, name, kind, about, rows: state === 'own_rows' ? null : count, hidden: Object.keys(hidden).length, columns: columns.map((column) => ({ name: column.name, type: column.type, about: column.about, shown: hidden[column.name] ?? 'all' })) })), notes: await fitting(tx, map, row.id, { tables: found }), map: null }
           }
           const items = await store.pageOfTables(tx, row.id, { isAsked: true, limit: RUNNER_DATA_LIMITS.tables + 1, ...(body.query ? { query: body.query } : {}) })
-          return { databases, tables: { schemas: await store.schemasOf(tx, row.id, true), items: items.slice(0, RUNNER_DATA_LIMITS.tables).map(({ state: _, ...table }) => table), isMore: items.length > RUNNER_DATA_LIMITS.tables }, named: null, notes: await notesOn(tx, map, row.id, { question: body.query ?? '' }) }
+          return { databases, tables: { schemas: await store.schemasOf(tx, row.id, true), items: items.slice(0, RUNNER_DATA_LIMITS.tables).map(({ state: _, ...table }) => table), isMore: items.length > RUNNER_DATA_LIMITS.tables }, named: null, notes: await notesOn(tx, map, row.id, { question: body.query ?? '' }), map: null }
         }, { name: 'data.of_session' })
       },
     },
@@ -206,6 +209,13 @@ export function dataRunnerHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)):
         }, { name: 'data.propose_note' })
       },
     },
+  }
+
+  /** Whether this person can ask with the company map (company-map/across/runner-routes.ts), so that a chat is offered its tools. */
+  async function mapOf(tx: OrgTx, userId: string): Promise<RunnerData['map']> {
+    const standing = env.mapIsOn(tx.orgId) ? await memberNow(tx, userId) : null
+    const tables = standing === null ? 0 : await askableTables(tx, { userId, standing, isPerson: false }, env.now())
+    return tables === 0 ? null : { tables }
   }
 
   /** What people say about the tables of a question and about the words of its title. An answer is given also when they cannot be read. */

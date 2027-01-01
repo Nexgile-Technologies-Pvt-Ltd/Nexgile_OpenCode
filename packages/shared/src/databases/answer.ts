@@ -56,7 +56,12 @@ export interface AnswerSource {
   tables: readonly string[];
   bytes: number | null;
   usd: number | null;
-  rows: { columns: ReadonlyArray<{ name: string; kind: string }>; rows: ReadonlyArray<ReadonlyArray<string | null>>; isCut: boolean; notes?: readonly string[] };
+  /** `unit`: what the company map says that is counted there. */
+  rows: { columns: ReadonlyArray<{ name: string; kind: string; unit?: string | null }>; rows: ReadonlyArray<ReadonlyArray<string | null>>; isCut: boolean; notes?: readonly string[] };
+  /** ACR-3: it was asked with the names of the company map, and each source gave its part. `connection` has the names of all of them, and `statement` the question. */
+  across?: { id: string } | undefined;
+  /** There is a company map, and this statement is not out of it. */
+  outsideMap?: true | undefined;
 }
 export interface AnswerNote {
   /** Of the note at the connection, for a page that shows its words of today. */
@@ -103,6 +108,10 @@ export interface AnswerCard {
   look: AnswerLook | null;
   /** There can be rows that whoever asked may not see, and nothing here counts them. */
   ownRows?: true;
+  /** ACR-3: the question over several sources with this id, whose plan can be opened. */
+  across?: { id: string };
+  /** The agent wrote the statement itself although there is a company map. */
+  outsideMap?: true;
 }
 
 const NUMBER = /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d{1,3})?$/;
@@ -263,7 +272,7 @@ export type MadeAnswer = { card: AnswerCard; words: string } | Problem;
 /** The card of an answer. `problem`: why there is none, for whoever asked. A difference between the two ways is a problem until `because` says where it comes from. */
 export function makeAnswer({ look, asked, checked, notes, isAgain = false }: { look: AnswerLook; asked: AnswerSource; checked: AnswerSource | null; notes: readonly AnswerNote[]; /** A page that asks again. What differs is shown, and nobody can say why. What was said of the numbers of before (their time, up to when the data goes, why) is not said of these. */ isAgain?: boolean }): MadeAnswer {
   if (checked && plain(checked.statement) === plain(asked.statement)) return { problem: 'Both questions have the same statement, so the second one proves nothing. Count in another way: from another table, by another column, or as a sum of parts.' };
-  if (!checked && look.because === null && !isAgain) return { problem: 'Count it in a second way first, with database_ask, and give the id of that question in checked. When there is no second way, say in because why.' };
+  if (!checked && look.because === null && !isAgain) return { problem: 'Count it in a second way first, with database_ask or data_ask, and give the id of that question in checked. When there is no second way, say in because why.' };
   const first = read(asked, look);
   if ('problem' in first) return first;
   const compared = checked ? compare(first, asked, checked, look) : null;
@@ -275,16 +284,18 @@ export function makeAnswer({ look, asked, checked, notes, isAgain = false }: { l
   }
   const state = check === null ? ('none' as const) : check.isSame ? ('same' as const) : ('differs' as const);
   const { points, value, change } = first;
+  // what the map says that is counted goes before what somebody calls it
+  const unit = asked.rows.columns[columnAt(asked, look)]?.unit ?? look.unit;
   const said = isAgain ? { period: periodAgain(look, asked.statement, points), dataUntil: null, why: null } : { period: look.period, dataUntil: look.dataUntil, why: look.why };
   return {
     card: {
-      version: 1, kind: value === null ? 'rows' : 'number', question: look.question, connection: asked.connection, value, unit: look.unit, ...said, askedAt: asked.at, change,
+      version: 1, kind: value === null ? 'rows' : 'number', question: look.question, connection: asked.connection, value, unit, ...said, askedAt: asked.at, change,
       points: points && points.labels.length > 0 ? points : null, statement: asked.statement, tables: [...asked.tables], bytes: asked.bytes === null && !checked?.bytes ? null : (asked.bytes ?? 0) + (checked?.bytes ?? 0),
       usd: asked.usd === null && !checked?.usd ? null : (asked.usd ?? 0) + (checked?.usd ?? 0),
       check: { state, statement: checked?.statement ?? null, value: check?.value ?? null, how: look.checkedHow, because: state === 'same' ? null : look.because }, notes: notes.slice(0, ANSWER_LIMITS.notes), asked: asked.id, checked: checked?.id ?? null,
       // by its name from now on: a page that finds NULL there says so
-      look: { ...look, valueColumn: asked.rows.columns[columnAt(asked, look)]?.name ?? look.valueColumn },
-      ...hasOwnRows(asked, checked),
+      look: { ...look, unit, valueColumn: asked.rows.columns[columnAt(asked, look)]?.name ?? look.valueColumn },
+      ...hasOwnRows(asked, checked), ...wayOf(asked),
     },
     words: `${check?.words ?? 'it was counted in one way only'}${value === null ? '. It has rows and no number of its own: when the person asked for one number, such as that of a whole year, ask for that one and make the card of it' : ''}`,
   };
@@ -293,9 +304,11 @@ export function makeAnswer({ look, asked, checked, notes, isAgain = false }: { l
 /** The card for a question that the data cannot answer. */
 export const nothingSaid = ({ question, connection, why, asked, notes }: { question: string; connection: string; why: string; asked: AnswerSource | null; notes: readonly AnswerNote[] }): AnswerCard => ({
   version: 1, kind: 'nothing', question, connection, value: null, unit: null, period: null, dataUntil: null, askedAt: asked?.at ?? null, change: null, points: null, why, statement: asked?.statement ?? null, tables: [...(asked?.tables ?? [])],
-  bytes: asked?.bytes ?? null, usd: asked?.usd ?? null, check: { state: 'none', statement: null, value: null, how: null, because: null }, notes: notes.slice(0, ANSWER_LIMITS.notes), asked: asked?.id ?? null, checked: null, look: null, ...hasOwnRows(asked),
+  bytes: asked?.bytes ?? null, usd: asked?.usd ?? null, check: { state: 'none', statement: null, value: null, how: null, because: null }, notes: notes.slice(0, ANSWER_LIMITS.notes), asked: asked?.id ?? null, checked: null, look: null, ...hasOwnRows(asked), ...wayOf(asked),
 });
 
+/** Where the number came from, as the card keeps it. */
+const wayOf = (asked: AnswerSource | null): Pick<AnswerCard, 'across' | 'outsideMap'> => ({ ...(asked?.across && { across: { id: asked.across.id } }), ...(asked?.outsideMap && { outsideMap: true as const }) });
 const isText = (value: unknown): value is string => typeof value === 'string';
 const isTextOrNull = (value: unknown): value is string | null => value === null || typeof value === 'string';
 const LOOK_TEXTS = ['unit', 'period', 'dataUntil', 'why', 'valueColumn', 'labelColumn', 'seriesColumn', 'checkColumn', 'checkedHow', 'because'] as const satisfies ReadonlyArray<keyof AnswerLook>;
@@ -314,6 +327,8 @@ export function cardOf(value: unknown): AnswerCard | null {
   if (!isObject(check) || !['same', 'differs', 'none'].includes(check.state as string) || ![check.statement, check.value, check.how, check.because].every(isTextOrNull)) return null;
   if (value.look !== null && !isLook(value.look)) return null;
   if (value.ownRows !== undefined && value.ownRows !== true) return null;
+  if (value.outsideMap !== undefined && value.outsideMap !== true) return null;
+  if (value.across !== undefined && !(isObject(value.across) && isText(value.across.id))) return null;
   if (!Array.isArray(tables) || !tables.every(isText) || !Array.isArray(notes) || !notes.every((one) => isObject(one) && isText(one.about) && isText(one.note) && isTextOrNull(one.by) && (one.id === undefined || isText(one.id)) && (one.entry === undefined || isText(one.entry)))) return null;
   return value as unknown as AnswerCard;
 }

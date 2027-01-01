@@ -83,6 +83,11 @@ describe('the card', () => {
     expect(text).toContain('How many &lt;b&gt;customers&lt;/b&gt;')
     expect(text).not.toContain('<b>')
   })
+  it('says what is not out of the company map, and calls a question by its name (ACR-3)', () => {
+    const [own, across] = [html({ ...made(), outsideMap: true }), html({ ...made(), across: { id: 'x' } })]
+    expect([html(made()), own, across].map((one) => one.includes('dataAnswer.outsideMap'))).toEqual([false, true, false])
+    expect([html(made()), own, across].map((one) => [one.includes('dataAnswer.statement'), one.includes('dataAnswer.question')])).toEqual([[true, false], [true, false], [false, true]])
+  })
   it('says that two counts differ, with the other number and the reason', () => {
     const text = html(made({ because: 'It has the orders of tests.' }, WEEKS, '3001'))
     expect(text).toContain('data-answer-check="differs"')

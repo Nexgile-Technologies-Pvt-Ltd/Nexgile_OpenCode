@@ -435,7 +435,7 @@ export interface SessionToolContext {
 
   /**
    * What the databases of the organisation answer (`database_list`, `database_describe`, `database_estimate`, `database_ask`, `database_notes`, `database_propose_note`,
-   * `database_answer`). Gives the
+   * `database_answer`), also with the company map (`company_map_search`, `company_map_read`, `data_ask`). Gives the
    * text for the model, also when it refuses. Injected by backend (SessionManager).
    */
   databases?(tool: string, args: Record<string, unknown>): Promise<string>;

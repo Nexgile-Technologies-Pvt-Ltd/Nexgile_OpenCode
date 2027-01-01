@@ -25,6 +25,9 @@ The numbers of a card come from the database and not from the agent: the agent s
 there is no number, the card says so, and why: no rows, a table that may not be seen, a limit, or a database that does not answer. Where
 each person gets only [their own rows](data-rows.md), the card says **Only the rows that you may see**.
 
+With a [company map](company-map.md) the agent asks with its names, also [over several sources at once](questions-over-several-sources.md). Where it writes a statement of its own instead,
+the card says that the number is not out of the company map.
+
 ## Kept pages
 
 An answer can be **kept as a page**. It has a title, the statement, the second way, the unit and the notes, and it is asked again:

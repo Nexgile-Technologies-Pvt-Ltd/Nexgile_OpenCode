@@ -142,6 +142,25 @@ describe('there is no card', () => {
   })
 })
 
+describe('with the company map (ACR-3)', () => {
+  const ofMap = (rows: Array<Array<string | null>>, more: Partial<AnswerSource> = {}): AnswerSource => ({ ...source([], rows), rows: { columns: [{ name: 'region', kind: 'text', unit: null }, { name: 'turnover', kind: 'decimal', unit: 'EUR' }], rows, isCut: false }, connection: 'crm, erp', across: { id: 'whole-id' }, ...more })
+  test('the card keeps the question over several sources, and the unit that the map says', () => {
+    const made = card(make({ unit: 'dollars', because: 'one way' }, ofMap([['North', '10.5']])))
+    expect(made).toMatchObject({ value: '10.5', unit: 'EUR', across: { id: 'whole-id' }, connection: 'crm, erp', look: { unit: 'EUR', valueColumn: 'turnover' } })
+    // without a unit in the map it is what the agent said
+    expect(card(make({ unit: 'customers', because: 'one way', valueColumn: 'n' }, { ...ofMap([['5']]), rows: { columns: [{ name: 'n', kind: 'integer', unit: null }], rows: [['5']], isCut: false } })).unit).toBe('customers')
+    expect(nothingSaid({ question: 'q', connection: 'c', why: 'w', asked: ofMap([]), notes: [] }).across).toEqual({ id: 'whole-id' })
+  })
+  test('one that the agent wrote itself says so, and only with the right words in the file', () => {
+    const own = card(make({ because: 'one way' }, source(['n'], [['5']], { outsideMap: true })))
+    expect(own.outsideMap).toBe(true)
+    expect(card(make({ because: 'one way' }, source(['n'], [['5']])))).not.toHaveProperty('outsideMap')
+    const read = (more: object) => cardOf({ ...JSON.parse(JSON.stringify(own)) as object, ...more })
+    expect(read({})).toEqual(own)
+    for (const wrong of [{ outsideMap: 'yes' }, { outsideMap: false }, { across: 'x' }, { across: { id: 5 } }, { across: null }]) expect(read(wrong)).toBeNull()
+  })
+})
+
 describe('a card from a file', () => {
   const good = () => JSON.parse(JSON.stringify(card(make({ labelColumn: 'week' }, source(['week', 'customers'], WEEKS), second(['n'], [['2847']]))))) as Record<string, unknown>
   test('comes back as it was made', () => {

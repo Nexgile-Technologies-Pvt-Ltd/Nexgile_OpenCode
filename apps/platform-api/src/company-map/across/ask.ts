@@ -11,7 +11,7 @@
  *
  * It is all or nothing: one part without an answer, and there is a sentence that names the source and the reason, and no number. Nothing of a question, a key or a row goes into a log.
  */
-import { checkQuestion, type CheckedColumn, type CheckedQuestion } from '@nexgile/agent-spec/asked'
+import { checkQuestion, type CheckedColumn, type CheckedQuestion, factsOf } from '@nexgile/agent-spec/asked'
 import { type Plan, planQuestion, tellPlan } from '@nexgile/data-across/plan'
 import { runPlan } from '@nexgile/data-across/run'
 import { type OrgTx, patiently } from '@nexgile/db'
@@ -57,6 +57,8 @@ export interface AcrossAnswer {
   isCut: boolean
   /** What whoever reads the answer has to know: of the map, of each source, and of putting them together. */
   notes: string[]
+  /** Sums, differences and the largest lines, worked out by a program, so that nobody who reads the answer adds them up. */
+  facts: string[]
   /** The plan in the words of a person, one sentence for each step. */
   plan: string[]
 }
@@ -87,7 +89,7 @@ const stopped = (): No => new No('stopped', 'stopped', 'The question was stopped
 const dayIn = (now: number, timeZone: string): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 
 /** Who asks, with the rights of this moment. Null: they may not, or are not where they asked. */
-async function askerNow(tx: OrgTx, { userId, isHere }: Pick<AskingAcross, 'userId' | 'isHere'>): Promise<(Viewer & { userId: string; manages: boolean }) | null> {
+export async function askerNow(tx: OrgTx, { userId, isHere }: Pick<AskingAcross, 'userId' | 'isHere'>): Promise<(Viewer & { userId: string; manages: boolean }) | null> {
   const standing = await memberNow(tx, userId)
   if (!standing || !memberAllows(standing, 'data.ask') || (isHere && !(await isHere(tx)))) return null
   return { userId, standing, manages: memberAllows(standing, 'data.manage'), isPerson: false }
@@ -95,6 +97,7 @@ async function askerNow(tx: OrgTx, { userId, isHere }: Pick<AskingAcross, 'userI
 
 /** What is known before anything is asked. */
 interface Ready {
+  question: CheckedQuestion
   plan: Plan
   places: ReadonlyMap<string, Place>
   rests: readonly Rests[]
@@ -176,7 +179,7 @@ async function asked(env: DataEnv, asking: AskingAcross, outside: AbortSignal): 
     await whatIsGiven((connectionId, now) => given.set(connectionId, now))
     await lookAtAll(env, asking, ready, records, signal)
     const rowsOf = await (plan.last === null ? alone() : several())
-    answer = { ...rowsOf, notes: [...new Set([...plan.notes, ...source.notes(), ...rowsOf.notes])], plan: tellPlan(plan, (connection) => places.get(connection)!.row.name) }
+    answer = { ...rowsOf, facts: factsOf(ready.question, rowsOf.rows, rowsOf.isCut), notes: [...new Set([...plan.notes, ...source.notes(), ...rowsOf.notes])], plan: tellPlan(plan, (connection) => places.get(connection)!.row.name) }
   } catch (error) {
     no = await whyNot(error)
   } finally {
@@ -302,11 +305,11 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
   }
   const asked = [...new Set(plan.parts.flatMap(({ tables }) => tables.map(({ id }) => id)))]
   const rests = restsOn(map, question, asked)
-  return { plan, places, rests, uses: rests.slice(0, DATA_ACROSS_LIMITS.uses).map((one) => ({ kind: one.kind, id: one.id, title: one.title.slice(0, 300), on: liesIn(askable, one, places) })), person: { id: userId, email }, manages: who.manages }
+  return { question, plan, places, rests, uses: rests.slice(0, DATA_ACROSS_LIMITS.uses).map((one) => ({ kind: one.kind, id: one.id, title: one.title.slice(0, 300), on: liesIn(askable, one, places) })), person: { id: userId, email }, manages: who.manages }
 }
 
 /** The connection of a source for this person. `row` null: there is none, and `name` is the sentence that says so. */
-async function placeFor(env: DataEnv, tx: OrgTx, key: string, who: { userId: string; manages: boolean }): Promise<{ name: string; row: ConnectionRow | null }> {
+export async function placeFor(env: DataEnv, tx: OrgTx, key: string, who: { userId: string; manages: boolean }): Promise<{ name: string; row: ConnectionRow | null }> {
   const found = await waysTo({ isDataOn: env.isOn, now: env.now }, tx, key, who)
   const ways = (found?.ways ?? []).flatMap((way) => (way.kind === 'cowork' && way.connectionId !== null ? [{ id: way.connectionId, state: way.state }] : []))
   const id = (ways.find(({ state }) => state === 'ready') ?? ways[0])?.id

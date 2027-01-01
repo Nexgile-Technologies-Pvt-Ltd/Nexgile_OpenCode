@@ -43,7 +43,7 @@ import { isCodeHistoryOffered } from '../code-history/index.ts';
 import { areStacksOffered } from '../threads/stacks-offered.ts';
 import { isRepositoryWikiOffered } from '../repository-wiki/offered.ts';
 import { areComputersOffered } from '../computers/offered.ts';
-import { areDatabasesOffered } from '../databases/offered.ts';
+import { areDatabasesOffered, isCompanyMapOffered } from '../databases/offered.ts';
 import { isLargeFileFetchOffered } from '../large-files/index.ts';
 import { computerUseOffer } from '../computer-use/settings.ts';
 import { runComputerUseTool } from '../computer-use/tool.ts';
@@ -382,6 +382,7 @@ export function getSessionScopedTools(
       includeStacks: areStacksOffered(),
       includeRepositoryWiki: isRepositoryWikiOffered(),
       includeDatabases: areDatabasesOffered(),
+      includeCompanyMap: isCompanyMapOffered(),
       includeComputers: areComputersOffered(sessionId),
       // fetch_large_file where this host fetches files kept in Git LFS (the cloud runner, RPO-11).
       includeLargeFiles: isLargeFileFetchOffered(),

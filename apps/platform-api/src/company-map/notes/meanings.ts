@@ -168,7 +168,7 @@ export async function meaningsOn(tx: OrgTx, map: MapForNotes | null, connectionI
   }
   const itemOf = (meaning: Meaning, about: Pick<KeptNote, 'schema' | 'table' | 'term'>): KeptNote => ({
     ...about, id: idOfMeaning(tx.orgId, nameOf(meaning.entry)), note: textOfMeaning(meaning), person: map.ownerOf(meaning.entry), at: new Date(meaning.entry.approvedAt), entry: nameOf(meaning.entry),
-    ...(meaning.words.length > 1 && { also: meaning.words.slice(1) }), ...(meaning.of.length > 0 && { of: meaning.of }), ...(meaning.scope && { scope: meaning.scope }),
+    ...(meaning.words.length > 1 && { also: meaning.words.slice(1) }), ...(meaning.of.length > 0 && { of: meaning.of }), ...(meaning.scope && { scope: meaning.scope }), ...(meaning.differs.length > 0 && { isDisputed: true as const }),
   })
   return [
     ...meanings.filter(({ isOwn }) => !isOwn).map((meaning) => itemOf(meaning, { schema: null, table: null, term: clip(oneLine(meaning.entry.title), 200) })),

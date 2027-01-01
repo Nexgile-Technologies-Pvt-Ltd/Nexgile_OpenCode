@@ -66,12 +66,13 @@ export function DataAnswerCard({ card, actions, said, hasTitle = false, isStatem
             {kind !== 'nothing' && <span className={cn('rounded-full px-2.5 py-0.5 text-caption font-medium', CHECKS[check.state])} data-answer-check={check.state}>{t(`dataAnswer.check.${check.state}`)}</span>}
           </span>
         </div>
+        {card.outsideMap && <div className="text-label text-secondary wrap-anywhere" data-answer-outside-map="">{t('dataAnswer.outsideMap')}</div>}
         {card.ownRows && <div className="text-label text-secondary wrap-anywhere" data-answer-own-rows="">{t('dataAnswer.ownRows')}</div>}
         {points && <AnswerChart points={points} unit={unit} row={row} language={language} title={card.question} />}
         {why !== null && <div className="text-body wrap-anywhere" data-answer-why="">{why}</div>}
         {check.state === 'differs' && check.value !== null && <div className="text-label text-secondary wrap-anywhere" data-answer-differs="">{t('dataAnswer.other', { value: numberInWords(check.value, unit, language) })}{check.because !== null && ` ${check.because}`}</div>}
         {(check.state === 'none' || (check.state === 'differs' && check.value === null)) && check.because !== null && <div className="text-label text-secondary wrap-anywhere" data-answer-because="">{check.because}</div>}
-        {card.statement !== null && <Statement statement={card.statement} check={check} isClosed={isStatementClosed} />}
+        {card.statement !== null && <Statement statement={card.statement} check={check} isClosed={isStatementClosed} isOfMap={card.across !== undefined} />}
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
             {actions}
@@ -89,13 +90,13 @@ export function DataAnswerCard({ card, actions, said, hasTitle = false, isStatem
   )
 }
 
-function Statement({ statement, check, isClosed }: { statement: string; check: AnswerCard['check']; isClosed: boolean }) {
+function Statement({ statement, check, isClosed, isOfMap }: { statement: string; check: AnswerCard['check']; isClosed: boolean; /** It was asked with the names of the company map, so this is the question and not what a database was sent. */ isOfMap: boolean }) {
   const { t } = useTranslation()
   const [isOpen, setOpen] = React.useState(!isClosed && statement.split('\n').length <= OPEN_LINES)
   return (
     <details open={isOpen} onToggle={({ currentTarget }) => setOpen(currentTarget.open)} className="group/statement min-w-0" data-answer-statement="">
       <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-sm text-label font-medium focus-visible:outline-2 focus-visible:outline-focus-ring [&::-webkit-details-marker]:hidden">
-        <ChevronRight aria-hidden className="size-3.5 transition-transform group-open/statement:rotate-90 motion-reduce:transition-none" />{t('dataAnswer.statement')}
+        <ChevronRight aria-hidden className="size-3.5 transition-transform group-open/statement:rotate-90 motion-reduce:transition-none" />{t(isOfMap ? 'dataAnswer.question' : 'dataAnswer.statement')}
       </summary>
       <Sql>{statement}</Sql>
       {check.statement !== null && (

@@ -54,31 +54,38 @@ export const rulesFor = ({ isAcross, overThings }: Pick<Askable, 'isAcross' | 'o
 /** What stands in the instructions. */
 export interface TablesTold {
   text: string
+  /** The tables that are told in full. */
+  inFull: string[]
   /** The tables that are told by their names alone. */
   onlyNamed: string[]
   /** The ids of the examples that are told. */
   examples: string[]
 }
 
-/** `words`: what the person has said, the newest first. */
-export function tellTables(askable: Askable, words: readonly string[], most = MOST_TOLD): TablesTold {
+/** `words`: what the person has said, the newest first. `mostNamed`: so many of the other tables stand there by their names, those that fit best. A company can have thousands. */
+export function tellTables(askable: Askable, words: readonly string[], most = MOST_TOLD, mostNamed = Infinity): TablesTold {
   const question = new Question(words)
   const examples = fittingExamples(askable, question)
   const named = new Set(examples.flatMap(({ query }) => [...namedIn(query)]))
   const all = askable.tables.map((table) => ({ table, text: tellTable(askable, table, question, named) }))
   const isAll = all.reduce((sum, { text }) => sum + text.length, 0) <= most
-  const told = isAll ? all : chosen(askable, all, question, most, examples)
-  const onlyNamed = askable.tables.filter(({ id }) => !told.some(({ table }) => table.id === id))
+  const scores = isAll ? new Map<string, number>() : scoresOf(askable, question)
+  const told = isAll ? all : chosen(askable, all, scores, most, examples)
+  const isTold = new Set(told.map(({ table }) => table.id))
+  const others = askable.tables.filter(({ id }) => !isTold.has(id))
+  const nearest = others.length <= mostNamed ? null : new Set(others.toSorted((a, b) => scores.get(b.id)! - scores.get(a.id)!).slice(0, mostNamed))
+  const onlyNamed = nearest === null ? others : others.filter((table) => nearest.has(table))
   const links = askable.links.filter(({ from, to }) => told.some(({ table }) => table.id === from.table || table.id === to.table))
   return {
     text: [
       ...told.map(({ text }) => text),
       ...(links.length > 0 ? [`Links, the only ways to JOIN:\n${links.map((link) => `- ${tellLink(askable, link)}`).join('\n')}`] : []),
-      ...(onlyNamed.length > 0 ? [`More tables, by their names. Look one up before you ask it:\n${onlyNamed.map((table) => `- ${nameLine(askable, table)}`).join('\n')}`] : []),
+      ...(onlyNamed.length > 0 ? [`More tables, by their names. Look one up before you ask it:\n${onlyNamed.map((table) => `- ${nameLine(askable, table)}`).join('\n')}${nearest === null ? '' : `\n- and ${others.length - onlyNamed.length} others that fit less. Search with other words to see them.`}`] : []),
       ...ofNoTable(askable, question),
       ...(examples.length > 0 ? [examplesText(examples)] : []),
       ...doubts(askable, question),
     ].join('\n\n'),
+    inFull: told.map(({ table }) => table.name),
     onlyNamed: onlyNamed.map(({ name }) => name),
     examples: examples.map(({ id }) => id),
   }
@@ -93,9 +100,13 @@ export function tellNamed(askable: Askable, names: readonly string[]): { text: s
   return { text, unknown: names.filter((_, index) => found[index] === undefined) }
 }
 
-function chosen<T extends { table: AskableTable; text: string }>(askable: Askable, all: readonly T[], question: Question, most: number, examples: readonly FittingExample[]): T[] {
+/** How well each table fits the question, by its id. */
+function scoresOf(askable: Askable, question: Question): Map<string, number> {
   const fits = question.fits(askable.tables.map((table) => termsOf(askable, table)))
-  const scores = new Map(all.map(({ table }, index) => [table.id, fits[index]!]))
+  return new Map(askable.tables.map(({ id }, index) => [id, fits[index]!]))
+}
+
+function chosen<T extends { table: AskableTable; text: string }>(askable: Askable, all: readonly T[], scores: ReadonlyMap<string, number>, most: number, examples: readonly FittingExample[]): T[] {
   const told: T[] = []
   let left = most
   const take = (one: T): void => {

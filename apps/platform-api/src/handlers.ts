@@ -227,6 +227,7 @@ import { wikiHandlers } from './wiki/handlers.ts'
 import { benefitHandlers } from './benefit/handlers.ts'
 import { wikiRunnerHandlers } from './wiki/runner-routes.ts'
 import { dataRunnerHandlers } from './data-connections/runner-routes.ts'
+import { acrossRunnerHandlers } from './company-map/across/runner-routes.ts'
 
 export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
   const pages: Omit<Handlers<typeof ROUTES>, `settingsApi.${string}`> = {
@@ -323,6 +324,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...taskStartRunnerHandlers(deps),
     ...wikiRunnerHandlers(deps),
     ...dataRunnerHandlers(deps),
+    ...acrossRunnerHandlers(deps),
     ...filmRunnerHandlers(deps),
     ...automationHandlers(deps, compareElsewhere(deps)),
     ...automationNoteHandlers(deps),

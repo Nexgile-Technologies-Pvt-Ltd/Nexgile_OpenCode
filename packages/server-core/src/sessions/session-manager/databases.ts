@@ -11,15 +11,19 @@
  * `database_answer` makes the card of an answer out of what was asked before. It takes the ids of the questions and never a number, because the number, the
  * change and the comparison of two ways of counting come from the rows (`@nexgile/shared/databases` answer.ts).
  * A Stop of the person stops the question at the database too.
+ *
+ * ACR-3 (docs/cloud/questions-over-several-sources.md): `company_map_search`, `company_map_read` and `data_ask` ask with the names of the company map. Their rows are kept in the same way, so
+ * `database_answer` makes the same card of them. The chat never gets what was sent to a source.
  */
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isSpecsAgentSession } from '@nexgile/shared/agent'
 import {
-  type AgentDatabase, type AgentDatabaseAnswer, type AgentDatabaseColumns, type AgentDatabaseEstimate, type AgentDatabaseNote, type AgentDatabaseNotes, type AgentDatabaseTable, ANSWER_BLOCK, ANSWER_LIMITS, type AnswerCard, type AnswerLook,
-  type AnswerSource, answerText, columnsText, databasesText, estimateText, makeAnswer, NO_DATABASE, nothingSaid, notesText, shortId, tableFileOf, tablesText,
+  acrossText, type AgentAcrossAnswer, type AgentDatabase, type AgentDatabaseAnswer, type AgentDatabaseColumns, type AgentDatabaseEstimate, type AgentDatabaseNote, type AgentDatabaseNotes, type AgentDatabaseTable, type AgentMap, ANSWER_BLOCK, ANSWER_LIMITS, type AnswerCard, type AnswerLook,
+  type AnswerSource, answerText, bytesOf, columnsText, databasesText, estimateText, makeAnswer, mapText, NO_DATABASE, NO_MAP, nothingSaid, notesText, shortId, sourcesOf, tableFileOf, tablesText, usdOf,
 } from '@nexgile/shared/databases'
+import { isCompanyMapOffered } from '@nexgile/shared/databases/offered'
 import { getSessionDataPath } from '@nexgile/shared/sessions'
 import type { ManagedSession } from './managed-session'
 import { sessionLog } from './runtime'
@@ -60,6 +64,11 @@ export interface DatabaseQuestion {
  * name for this person.
  */
 export type DatabaseAsked = { answer: AgentDatabaseAnswer } | { estimate: AgentDatabaseEstimate } | 'no_connection' | 'no_right' | 'off' | 'unreachable' | 'lost' | 'failed' | 'stopped'
+/** What of the company map fits some words, or tables of it by their names (ACR-3). */
+export type CompanyMapLook = { personId: string } & ({ what: 'search'; words: string } | { what: 'read'; names: readonly string[] })
+/** One question with the names of the company map, over as many sources as it needs. */
+export type AcrossQuestion = Omit<DatabaseQuestion, 'connection' | 'statement' | 'isEstimate'> & { question: string }
+export type AcrossAsked = { answer: AgentAcrossAnswer } | Exclude<Extract<DatabaseAsked, string>, 'no_connection'>
 export interface DatabasesHost {
   /** Looks whether this person may ask one, so that the tools are there from the first turn on. Quick, from memory when it was asked a moment ago, and never throws. */
   look(personId: string): Promise<void>
@@ -68,6 +77,10 @@ export interface DatabasesHost {
   ask(question: DatabaseQuestion, signal: AbortSignal): Promise<DatabaseAsked>
   /** Proposes a note for a person to take over. Never throws. */
   propose(note: DatabaseNoteProposal): Promise<DatabaseNoteProposed>
+  /** What the company map says, for a model. Never throws. */
+  map(look: CompanyMapLook): Promise<AgentMap | 'off' | 'unreachable'>
+  /** As `ask`, over several sources. Never throws. */
+  askAcross(question: AcrossQuestion, signal: AbortSignal): Promise<AcrossAsked>
 }
 
 const running = new Map<string, Set<AbortController>>()
@@ -112,7 +125,10 @@ export async function answerDatabases(host: DatabasesHost | null, managed: Manag
     const seen = await host.see({ what: 'list', personId: person.id })
     return seen === 'off' ? OFF : seen === 'unreachable' ? AWAY : databasesText(seen.databases)
   }
+  if (tool === 'company_map_search' || tool === 'company_map_read' || tool === 'data_ask') return withTheMap(host, managed, person.id, tool, args, of)
   const connection = text(args.database, 60)
+  // the numbers of a card can come out of several
+  if (tool === 'database_answer') return answerWithCard(host, managed, person.id, connection ?? null, args)
   if (!connection) return 'Say which database, by its name in database_list.'
   if (tool === 'database_describe') {
     const [table, query] = [text(args.table, 600), text(args.query, 200)]
@@ -135,38 +151,66 @@ export async function answerDatabases(host: DatabasesHost | null, managed: Manag
     if (!note || (table === undefined) === (term === undefined)) return 'Give the note in one sentence, and either the table or the word that it is about.'
     return PROPOSED[await host.propose({ personId: person.id, sessionId: managed.id, connection, about: table ? { table } : { term: term! }, note })](connection)
   }
-  if (tool === 'database_answer') return answerWithCard(host, managed, person.id, connection, args)
   const statement = typeof args.sql === 'string' ? args.sql : ''
   if (statement.trim() === '') return 'Give the statement in sql.'
   const isEstimate = tool === 'database_estimate'
   // signs that turn the direction of a text round would let a title say something else than it does
   const title = said(args.title, 120)
+  const asked = await untilStopped(managed, (signal) => host.ask({ personId: person.id, sessionId: managed.id, ...whereItGoes(managed, of), id: randomUUID(), connection, ...(title && !isEstimate ? { title } : {}), statement, isEstimate }, signal))
+  if (asked === 'no_connection') return notThere(connection)
+  if (typeof asked === 'string') return NOT_ASKED[asked]
+  if ('estimate' in asked) return estimateText(connection, asked.estimate)
+  const { id, at, tables, notes, readBytes, statedBytes, usd, rows } = asked.answer
+  const hasMap = isCompanyMapOffered()
+  if (rows) await keepAsked(managed, { id, connection, statement, at, tables, notes, bytes: readBytes ?? statedBytes, usd, rows, ...(hasMap && { outsideMap: true }) })
+  return answerText(connection, asked.answer, await keepRows(managed, asked.answer, title ?? connection), hasMap)
+}
+
+const NOT_ASKED: Readonly<Record<Exclude<Extract<DatabaseAsked, string>, 'no_connection'>, string>> = {
+  off: OFF, unreachable: AWAY, no_right: NO_DATABASE,
+  lost: 'The line to the platform broke while the question ran, so it was stopped and there are no rows. Nothing was changed. Ask it once more if you still need it.',
+  stopped: 'The question was stopped.',
+  failed: 'The question could not be asked, because of a mistake at the platform. Tell the person; do not try the same statement again and again.',
+}
+/** A question of a chat, which ends when the chat is stopped. */
+async function untilStopped<T>(managed: ManagedSession, ask: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const stop = new AbortController()
   const mine = running.get(managed.id) ?? new Set()
   running.set(managed.id, mine.add(stop))
-  let asked: DatabaseAsked
   try {
-    asked = await host.ask({ personId: person.id, sessionId: managed.id, ...whereItGoes(managed, of), id: randomUUID(), connection, ...(title && !isEstimate ? { title } : {}), statement, isEstimate }, stop.signal)
+    return await ask(stop.signal)
   } finally {
     mine.delete(stop)
     if (mine.size === 0) running.delete(managed.id)
   }
-  switch (asked) {
-    case 'off': return OFF
-    case 'unreachable': return AWAY
-    case 'no_connection': return notThere(connection)
-    case 'no_right': return NO_DATABASE
-    case 'lost': return 'The line to the platform broke while the question ran, so it was stopped and there are no rows. Nothing was changed. Ask it once more if you still need it.'
-    case 'stopped': return 'The question was stopped.'
-    case 'failed': return 'The question could not be asked, because of a mistake at the platform. Tell the person; do not try the same statement again and again.'
-  }
-  if ('estimate' in asked) return estimateText(connection, asked.estimate)
-  await keepAsked(managed, connection, statement, asked.answer)
-  return answerText(connection, asked.answer, await keepRows(managed, asked.answer, title ?? connection))
 }
 
+/** The tools of the company map (ACR-3). */
+async function withTheMap(host: DatabasesHost, managed: ManagedSession, personId: string, tool: 'company_map_search' | 'company_map_read' | 'data_ask', args: Record<string, unknown>, of: (sessionId: string) => ManagedSession | undefined): Promise<string> {
+  if (tool === 'data_ask') {
+    const [question, title] = [typeof args.query === 'string' ? args.query.trim() : '', said(args.title, 120)]
+    if (question === '') return 'Give the question in query: one SELECT with the names of the company map.'
+    if (question.length > MOST_QUESTION) return `The question is too long: at most ${MOST_QUESTION} characters. Ask for less at once.`
+    const asked = await untilStopped(managed, (signal) => host.askAcross({ personId, sessionId: managed.id, ...whereItGoes(managed, of), id: randomUUID(), ...(title ? { title } : {}), question }, signal))
+    if (asked === 'off') return NO_MAP
+    if (typeof asked === 'string') return NOT_ASKED[asked]
+    const { answer } = asked
+    const { id, at, rows } = answer
+    if (rows) await keepAsked(managed, { id, connection: sourcesOf(answer).join(', '), statement: question, at, tables: [], notes: [], bytes: bytesOf(answer), usd: usdOf(answer), rows, across: { id } })
+    return acrossText(answer, await keepRows(managed, answer, title ?? 'An answer'))
+  }
+  const words = said(args.question, 2_000)
+  const names = (Array.isArray(args.names) ? args.names : [args.names]).flatMap((name) => text(name, 300) ?? [])
+  if (tool === 'company_map_search' && !words) return 'Give the question of the person in question.'
+  if (tool === 'company_map_read' && names.length === 0) return 'Give in names the tables that you want to read, as company_map_search has them.'
+  const told = await host.map({ personId, ...(tool === 'company_map_search' ? { what: 'search', words: words! } : { what: 'read', names: names.slice(0, 10) }) })
+  return told === 'off' ? NO_MAP : told === 'unreachable' ? AWAY : mapText(told)
+}
+/** Of a question with the names of the map. */
+const MOST_QUESTION = 6_000
+
 /** All rows as a file beside the chat, whole or not at all. Null: there are none, or the disk is full. */
-async function keepRows(managed: ManagedSession, { id, rows }: AgentDatabaseAnswer, title: string): Promise<string | null> {
+async function keepRows(managed: ManagedSession, { id, rows }: Pick<AgentDatabaseAnswer, 'id' | 'rows'>, title: string): Promise<string | null> {
   if (!rows || rows.rows.length === 0) return null
   const folder = getSessionDataPath(managed.workspace.rootPath, managed.id)
   const file = join(folder, `database-${shortId(id)}.json`)
@@ -201,21 +245,20 @@ interface KeptQuestion extends AnswerSource {
 const askedFile = (managed: ManagedSession, id: string): string => join(getSessionDataPath(managed.workspace.rootPath, managed.id), `asked-${shortId(id)}.json`)
 
 /** What was asked and came back, with all digits, for a card that is made of it later: also after the workspace slept. */
-async function keepAsked(managed: ManagedSession, connection: string, statement: string, { id, at, tables, notes, readBytes, statedBytes, usd, rows }: AgentDatabaseAnswer): Promise<void> {
-  if (!rows) return
+async function keepAsked(managed: ManagedSession, { rows, ...asked }: Omit<KeptQuestion, 'isTooMuch'>): Promise<void> {
   const isTooMuch = rows.rows.length > CARD_ROWS || rows.rows.reduce((sum, row) => sum + row.reduce((all, value) => all + (value?.length ?? 0), 0), 0) > CARD_CHARS
-  const kept: KeptQuestion = { id, connection, statement, at, tables, notes, bytes: readBytes ?? statedBytes, usd, isTooMuch, rows: { columns: rows.columns, rows: isTooMuch ? [] : rows.rows, isCut: rows.isCut, notes: rows.notes } }
-  await keep(managed, askedFile(managed, id), kept)
+  const kept: KeptQuestion = { ...asked, isTooMuch, rows: { columns: rows.columns, rows: isTooMuch ? [] : rows.rows, isCut: rows.isCut, notes: rows.notes ?? [] } }
+  await keep(managed, askedFile(managed, asked.id), kept)
 }
 async function questionOf(managed: ManagedSession, id: string): Promise<KeptQuestion | string> {
-  if (!/^[0-9a-f]{12}$/.test(shortId(id))) return `"${id.slice(0, 60)}" is no id of a question. Each answer of database_ask begins with its own.`
+  if (!/^[0-9a-f]{12}$/.test(shortId(id))) return `"${id.slice(0, 60)}" is no id of a question. Each answer of database_ask or data_ask begins with its own.`
   let kept: KeptQuestion
   try {
     kept = JSON.parse(await readFile(askedFile(managed, id), 'utf8')) as KeptQuestion
   } catch {
-    return `There is no answer to a question ${shortId(id)} in this chat. Ask it with database_ask, and take the id that stands at the beginning of the answer.`
+    return `There is no answer to a question ${shortId(id)} in this chat. Ask it with database_ask or data_ask, and take the id that stands at the beginning of the answer.`
   }
-  return kept.isTooMuch ? `The question ${shortId(id)} gave more rows than a card can show. Let the database count or add up, so that few rows come back.` : kept
+  return kept.isTooMuch ? `The question ${shortId(id)} gave more rows than a card can show. Ask for the count or the sum, so that few rows come back.` : kept
 }
 
 const PROPOSED: Readonly<Record<DatabaseNoteProposed, (connection: string) => string>> = {
@@ -231,7 +274,7 @@ const PROPOSED: Readonly<Record<DatabaseNoteProposed, (connection: string) => st
   unreachable: () => AWAY,
 }
 
-async function answerWithCard(host: DatabasesHost, managed: ManagedSession, personId: string, connection: string, args: Record<string, unknown>): Promise<string> {
+async function answerWithCard(host: DatabasesHost, managed: ManagedSession, personId: string, connection: string | null, args: Record<string, unknown>): Promise<string> {
   const question = said(args.question, ANSWER_LIMITS.questionChars)
   if (!question) return 'Give the question of the person in question.'
   const [askedId, checkedId, doesNotSay] = [text(args.asked, 64), text(args.checked, 64), said(args.does_not_say, ANSWER_LIMITS.whyChars)]
@@ -245,15 +288,15 @@ async function answerWithCard(host: DatabasesHost, managed: ManagedSession, pers
   const wanted = (Array.isArray(args.notes) ? args.notes : []).filter((id) => typeof id === 'string').map(shortId).filter(Boolean)
   const known = new Map([...(asked?.notes ?? []), ...(checked?.notes ?? [])].map((note) => [shortId(note.id), note]))
   if (wanted.some((id) => !known.has(id))) {
-    const seen = await host.see({ what: 'notes', personId, connection, question })
-    if (typeof seen !== 'string') for (const note of seen.notes?.items ?? []) known.set(shortId(note.id), note)
+    const [seen, told] = await Promise.all([connection === null ? null : host.see({ what: 'notes', personId, connection, question }), asked?.across || connection === null ? host.map({ what: 'search', personId, words: question }) : null])
+    for (const note of [...(typeof seen === 'object' && seen?.notes ? seen.notes.items : []), ...(typeof told === 'object' && told ? told.notes.items : [])]) known.set(shortId(note.id), note)
   }
   const notes = [...new Set(wanted)].flatMap((id) => { const note = known.get(id); return note ? [{ id: note.id, about: note.about, note: note.note, by: note.by, ...(note.entry !== undefined && { entry: note.entry }) }] : [] })
 
   let card: AnswerCard
   let words: string
   if (doesNotSay) {
-    card = nothingSaid({ question, connection: asked?.connection ?? connection, why: doesNotSay, asked, notes })
+    card = nothingSaid({ question, connection: asked?.connection ?? connection ?? '', why: doesNotSay, asked, notes })
     words = 'it says that the data does not have the answer, and why'
   } else {
     const row = args.row === 'first' || args.row === 'all' ? args.row : 'last'

@@ -35,9 +35,9 @@ export function pageIdOf(asked: string, userId: string): string {
   return [text.slice(0, 8), text.slice(8, 12), text.slice(12, 16), text.slice(16, 20), text.slice(20)].join('-')
 }
 
-/** What the platform needs to ask the questions of a card again. Null: one that was never asked. */
-export function askedOf({ asked, checked, look, notes }: AnswerCard) {
-  return asked === null || look === null ? null : { asked, checked, look, notes: notes.flatMap(({ id }) => id ?? []) }
+/** What the platform needs to ask the questions of a card again. Null: one that was never asked, or one that went over several sources, which a page cannot ask again yet (USE-3). */
+export function askedOf({ asked, checked, look, notes, across }: AnswerCard) {
+  return asked === null || look === null || across !== undefined ? null : { asked, checked, look, notes: notes.flatMap(({ id }) => id ?? []) }
 }
 export const canBeAsked = (card: AnswerCard): boolean => askedOf(card) !== null
 

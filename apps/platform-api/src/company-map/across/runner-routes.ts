@@ -1,0 +1,97 @@
+/**
+ * ACR-3 (#2458), on PLT-15's internal listener under its credential, workspace and rate-limit rules (schemas: `@nexgile/platform-client` internal/data-across.ts):
+ *
+ * POST /internal/v1/runner/data/map         runner.dataMap       1,200 an hour per runner instance
+ * POST /internal/v1/runner/data/ask-across  runner.dataAskAcross   600 an hour per runner instance
+ *
+ * The company map for the agents of a workspace, and one question with its names. The person comes from the turn, and has to be in this workspace and to have the right to ask at each call, as
+ * for one database (data-connections/runner-routes.ts). What they get is what `askAcross` and `tellMap` give everybody: nothing of the map or of a source is decided here.
+ *
+ * What was sent to each source is not in the answer: an agent writes the names of the map and does not see the statements. The log has ids and numbers, never a question, a name or a row.
+ */
+import type { CheckedColumn } from '@nexgile/agent-spec/asked'
+import { DATA_ACROSS_LIMITS, DATA_LIMITS, type ROUTES } from '@nexgile/platform-client'
+import { DATA_LINES_TYPE, RUNNER_DATA_LIMITS, RUNNER_MAP_LIMITS, type RunnerDataAcrossLine, type RunnerDataMap } from '@nexgile/platform-client/internal'
+import { type DataEnv, dataEnv } from '../../data-connections/env.ts'
+import { isHeardOutside } from '../../data-connections/rows-of-person.ts'
+import { inLines, isIn, noteFor } from '../../data-connections/runner-routes.ts'
+import type { HandlerDef } from '../../http/bind-routes.ts'
+import type { AppDeps } from '../../http/deps.ts'
+import { runnerPrincipal, runnerRoute } from '../../modules/runners/control-handlers.ts'
+import { type AskedAcross, askAcross, askerNow } from './ask.ts'
+import { acrossView } from './asked.ts'
+import { tellMap } from './told.ts'
+
+type Routes = typeof ROUTES
+
+const NO_MAP: RunnerDataMap = { tables: 0, rules: '', text: '', unknown: [], notes: { items: [], isMore: false }, away: [] }
+const oneLine = (text: string): string => text.trim().replace(/\s+/g, ' ')
+
+export function acrossRunnerHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)): { [Id in 'runner.dataMap' | 'runner.dataAskAcross']: HandlerDef<Routes[Id]> } {
+  const isOn = (orgId: string): boolean => env.isOn(orgId) && env.mapIsOn(orgId)
+  return {
+    'runner.dataMap': {
+      authz: runnerRoute,
+      rateLimit: { key: 'runner', limit: 1_200, windowSeconds: 3600 },
+      audit: { none: 'it changes nothing: a session reads what of the company map its person may ask about' },
+      async handle(ctx, { body }): Promise<RunnerDataMap> {
+        const { orgId, homeWorkspaceId: workspaceId } = runnerPrincipal(ctx)
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        if (!isOn(orgId)) return NO_MAP
+        return deps.db.withOrg(orgId, async (tx) => {
+          const who = await askerNow(tx, { userId: body.personId, isHere: (now) => isIn(now, workspaceId, body.personId) })
+          const told = who && (await tellMap(env, tx, who, body.what === 'search' ? { words: body.words } : { names: body.names }))
+          if (!told) return NO_MAP
+          const { notes, text, away, ...more } = told
+          return {
+            ...more, text: text.slice(0, RUNNER_MAP_LIMITS.textChars), away: away.slice(0, 50).map(({ tables, why }) => ({ tables: tables.slice(0, 200), why: why.slice(0, 1_000) })),
+            notes: { items: notes.items.slice(0, RUNNER_DATA_LIMITS.notes).map((note) => noteFor({ ...note, fits: true })), isMore: notes.isMore },
+          }
+        }, { name: 'data_across.map_of_session' })
+      },
+    },
+    'runner.dataAskAcross': {
+      authz: runnerRoute,
+      rateLimit: { key: 'runner', limit: 600, windowSeconds: 3600 },
+      audit: { none: 'the whole question and each question to a source are written there with what became of them, in the name of the person (data.asked_across, data.asked)' },
+      async handle(ctx, { body }) {
+        const { orgId, homeWorkspaceId: workspaceId, runnerInstanceId } = runnerPrincipal(ctx)
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        const { personId, sessionId } = body
+        const chatId = body.chatId ?? sessionId
+        const run = async (signal: AbortSignal): Promise<RunnerDataAcrossLine> => {
+          if (!isOn(orgId)) return { line: 'no', why: 'off' }
+          const isHere = (tx: Parameters<typeof isIn>[0]) => isIn(tx, workspaceId, personId)
+          const found = await deps.db.withOrg(orgId, async (tx) => {
+            const who = await askerNow(tx, { userId: personId, isHere })
+            return who && { who, isForOthers: await isHeardOutside(tx, { workspaceId, chatId, from: body.from ?? [] }) }
+          }, { name: 'data_across.session_asks' })
+          if (!found) return { line: 'no', why: 'no_right' }
+          const asked = await askAcross(env, {
+            orgId, id: body.id, userId: personId, workspaceId, sessionId, chatId, isHere, isForOthers: found.isForOthers, title: body.title ?? oneLine(body.question).slice(0, DATA_LIMITS.titleChars), question: body.question,
+          }, signal)
+          const { question } = asked
+          ctx.log.info('A session asked with the company map', { event: 'data.session_asked_across', org_id: orgId, workspace_id: workspaceId, runner_instance_id: runnerInstanceId, question_id: body.id, state: question.state, reason: question.reason, parts: question.parts.length, rows: question.rows, ms: question.ms })
+          return { line: 'answer', answer: answerFor(asked, found.who) }
+        }
+        return { contentType: DATA_LINES_TYPE, body: inLines(run, { signal: ctx.signal, log: ctx.log }) }
+      },
+    },
+  }
+}
+
+/** What a column has, in the words that the answer of one database has for it. A month or a week is a text, such as `2026-12`. */
+const KINDS: Readonly<Partial<Record<CheckedColumn['kind'], string>>> = { number: 'decimal', whole: 'integer', flag: 'boolean', time: 'moment', day: 'date', quarter_of_year: 'integer', month_of_year: 'integer', weekday: 'integer', day_of_month: 'integer' }
+
+/** The answer without what was sent to a source, and with the sums of each part as the person sees them on the page. */
+function answerFor({ question, answer }: AskedAcross, { userId, manages }: { userId: string; manages: boolean }): Extract<RunnerDataAcrossLine, { line: 'answer' }>['answer'] {
+  const { id, state, reason, message, ms, at, parts, map } = acrossView(question, { userId, manages, open: new Set(question.parts.map(({ connectionId }) => connectionId)) })
+  return {
+    id, state, reason, message, ms, at, mapAt: map.version?.at ?? null, uses: map.uses.slice(0, DATA_ACROSS_LIMITS.uses),
+    parts: parts.map(({ connection, title, state: of, rows, bytes, usd, ms: took }) => ({ source: connection?.name ?? null, about: title, state: of, rows, bytes, usd, ms: took })),
+    plan: answer?.plan ?? [],
+    rows: answer && {
+      columns: answer.columns.map(({ title, kind, unit }) => ({ name: title, kind: KINDS[kind] ?? 'text', unit })), rows: answer.rows, isCut: answer.isCut, facts: answer.facts, notes: answer.notes,
+    },
+  }
+}
