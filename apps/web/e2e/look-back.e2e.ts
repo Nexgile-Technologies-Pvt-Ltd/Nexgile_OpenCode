@@ -307,7 +307,8 @@ test('in German and in Japanese: the numbers read as there, and the model is ask
   const [chat] = seeds.chats.German
   // the language is the person's: with the owner of this organisation, who is signed in by other tests too, those would read German in the middle
   const reader = await signInNew(page, `reader-${crypto.randomUUID().slice(0, 8)}@example.test`, '/account')
-  await addMember(looked.org, reader.email, 'admin')
+  const userId = await addMember(looked.org, reader.email, 'admin')
+  await asOwner(looked.org, (client) => client.call('workspaces.access.set', { params: { orgId: looked.org.id, workspaceId: looked.workspace.id, userId }, body: { role: 'editor' } }))
   await signInAs(page, reader.email, goalAddress(looked, seeds.slugs.German, false))
   await expect(at(page, 'project-workspace')).toBeVisible({ timeout: 90_000 })
   const speak = (language: 'de' | 'ja' | null) => platformClient(page.request).call('me.update', { body: { language } })
