@@ -12,7 +12,7 @@ import { ExampleSchema, LinkSchema, MapThingSchema, NumberSchema, ObjectSchema }
 import type { OrgTx } from '@nexgile/db'
 import type { CompanyMapKey, CompanyMapKind, CompanyMapVersionMark } from '@nexgile/platform-client'
 import { mayWrite, type Viewer } from '../access.ts'
-import { countingEntries, type CountingEntry } from '../counting.ts'
+import { countingEntries, type CountingEntry, stoppedEntries } from '../counting.ts'
 import { nameOf } from '../needs.ts'
 
 /** An entry that an answer rests on. */
@@ -26,6 +26,8 @@ export interface OpenMap {
   /** Something of an entry is missing here, because it is not for this person. Said only to people who may write in the map. */
   isCut: boolean
   entries: ReadonlyMap<string, Rests>
+  /** As it was read. */
+  counting: readonly CountingEntry[]
 }
 
 const PARTS = { object: 'objects', link: 'links', number: 'numbers', example: 'examples', thing: 'things' } as const satisfies Partial<Record<CompanyMapKind, keyof MapEntries>>
@@ -55,8 +57,32 @@ function readOf({ kind, digest, content, more }: Pick<CountingEntry, 'kind' | 'd
 /** Everything that this person may ask about now. */
 export async function openMap(tx: OrgTx, viewer: Viewer, now: number | Date): Promise<OpenMap> {
   const { version, entries } = await countingEntries(tx, viewer, { now, kinds: ASKED_KINDS })
-  return { ...askableFrom(entries), version, isCut: mayWrite(viewer) && entries.some(({ more }) => more) }
+  return { ...askableFrom(entries), counting: entries, version, isCut: mayWrite(viewer) && entries.some(({ more }) => more) }
 }
+
+/** The same map as if what was stopped still gave answers: for whoever has to know which of its names a question means. Nothing is asked with it. */
+export interface StoppedMap extends Pick<OpenMap, 'askable' | 'entries'> {
+  /** Why each of them gives no answer, by the names of the entries. */
+  why: ReadonlyMap<string, string>
+}
+/** Null: nothing that they see is stopped. */
+export async function stoppedIn(tx: OrgTx, viewer: Viewer, { counting }: Pick<OpenMap, 'counting'>): Promise<StoppedMap | null> {
+  const stopped = await stoppedEntries(tx, viewer, counting, ASKED_KINDS)
+  if (stopped.length === 0) return null
+  const why = new Map(stopped.map((one) => [nameOf(one), one.why || 'Something that it needs has changed or was stopped.']))
+  return { ...askableFrom([...counting.filter((one) => !why.has(nameOf(one))), ...stopped]), why }
+}
+/** What a question rests on and what gives no answer now, in sentences. Null: there is nothing of this kind in it. */
+export function whyStopped(question: CheckedQuestion, { askable, entries, why }: StoppedMap): string | null {
+  const rests = restsOn({ askable, entries }, question, objectsOf(askable, question).map(({ id }) => id)).filter((one) => why.has(nameOf(one)))
+  if (rests.length === 0) return null
+  return [...Map.groupBy(rests, (one) => why.get(nameOf(one))!)].map(([reason, each]) => {
+    // the name of a link, such as "is for", says nothing beside the tables that it is between
+    const all = each.every(({ kind }) => kind === 'link') ? each : each.filter(({ kind }) => kind !== 'link')
+    return `${inWords(all.map(({ title }) => `"${title}"`))} ${all.length === 1 ? 'gives' : 'give'} no answer now. ${reason}`
+  }).join(' ')
+}
+const inWords = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`)
 
 /** How many tables of it can be asked, as far as the entries of the tables say it. For whoever only wants to know whether there is a map to ask. */
 export async function askableTables(tx: OrgTx, viewer: Viewer, now: number | Date): Promise<number> {

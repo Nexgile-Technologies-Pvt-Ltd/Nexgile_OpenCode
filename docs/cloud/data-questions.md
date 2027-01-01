@@ -22,7 +22,8 @@ before it answers. It does not change files, and it asks back when a word can me
 - **the statement**, folded, with the database, the tables, how much was read and what that cost.
 
 The numbers of a card come from the database and not from the agent: the agent says which question and which column it means, and Nexgile puts the value there. When
-there is no number, the card says so, and why: no rows, a table that may not be seen, a limit, or a database that does not answer. Where
+there is no number, the card says so, and why: no rows, a table that may not be seen, a limit, a database that does not answer, or something in the
+[company map](company-map-changes.md) that it rests on and that is stopped. Where
 each person gets only [their own rows](data-rows.md), the card says **Only the rows that you may see**.
 
 With a [company map](company-map.md) the agent asks with its names, also [over several sources at once](questions-over-several-sources.md). Where it writes a statement of its own instead,

@@ -73,6 +73,10 @@ describe('no answer', () => {
     expect(plain(noNumber(no, shown()))).not.toContain('sales.orders')
     expect(plain(noNumber(no, shown({ to: 'me' })))).toContain('sales.orders')
     expect(labelsOf(noNumber({ ...no, no: { why: 'away', message: '' } }, shown()))).toEqual(['Try again'])
+    // CMP-8: everybody hears that it is stopped, and whoever asked alone what it is
+    const stopped = { ...no, no: { why: 'stopped' as const, message: '“Turnover”: The column "total" of the table "sales.orders" is gone.' } }
+    expect(plain(noNumber(stopped, shown()))).toContain('has changed in its source or was stopped')
+    expect([plain(noNumber(stopped, shown())).includes('sales.orders'), plain(noNumber(stopped, shown({ to: 'me' }))).includes('sales.orders')]).toEqual([false, true])
   })
 })
 

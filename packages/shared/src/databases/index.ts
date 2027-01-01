@@ -83,6 +83,8 @@ export interface AgentDatabaseNote {
   fits: boolean;
   /** What the company map says (CMP-6), by the name of its entry. Without one it is a note of somebody. */
   entry?: string | undefined;
+  /** There is no number for it now, and why (CMP-8). */
+  stopped?: string | undefined;
 }
 
 const SYSTEMS: Readonly<Record<string, string>> = { snowflake: 'Snowflake', bigquery: 'BigQuery', databricks: 'Databricks', redshift: 'Redshift', postgresql: 'PostgreSQL', sqlserver: 'SQL Server',

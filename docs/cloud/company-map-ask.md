@@ -61,6 +61,9 @@ The question stands in the address as a number that means nothing outside (`?que
 
 It takes at most seven questions to the model and two and a half minutes. All limits are in [limits](limits.md).
 
+What asks for something that is [stopped](company-map-changes.md), such as a number whose column is gone, gets the reason before a model is asked: a word of the question is the name of the entry, or
+one of its other words. The model hears the same of every other question. When it goes by a stopped number all the same, nothing is asked and the reason is shown.
+
 A count of 0 is looked at once more. When a condition has a word that nobody saw in the source ("USA", where it writes "US"), the model is told to look at the different values of that
 column first. After that 0 is an answer like any other.
 

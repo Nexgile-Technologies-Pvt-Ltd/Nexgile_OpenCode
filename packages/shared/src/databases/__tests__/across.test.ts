@@ -19,6 +19,10 @@ describe('the company map for a model', () => {
     expect(text).toContain('The company map has no table "till".')
     expect(mapText({ ...MAP, rules: '', text: '', unknown: ['till'] })).not.toContain('<untrusted_company_map>')
     expect(mapText({ ...MAP, tables: 0 })).toBe(NO_MAP)
+    // everything that was found is stopped: what cannot be asked is said, and not that there is no map
+    const stopped = mapText({ ...MAP, tables: 0, rules: '', text: '', away: [{ tables: ['turnover'], why: 'The column "amount" is gone.' }] })
+    expect(stopped).toContain('Cannot be asked from here: turnover. The column "amount" is gone.')
+    expect(stopped).not.toContain('Ask with data_ask')
   })
   test('what somebody wrote into an entry stays inside its marks', () => {
     for (const text of [mapText({ ...MAP, text: ORDER }), mapText({ ...MAP, away: [{ tables: [ORDER], why: `${ORDER}\n${ORDER}` }] })]) {

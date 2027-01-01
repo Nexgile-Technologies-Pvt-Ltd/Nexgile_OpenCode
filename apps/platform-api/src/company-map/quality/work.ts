@@ -199,6 +199,7 @@ function whyOf(came: Pick<MapAnswer, 'result' | 'card'> & Partial<Pick<MapAnswer
   if (verdict === 'right' || verdict === 'wrong') return null
   if (came.result === 'which') return 'which'
   if (came.result === 'none') return came.reasons?.[0]?.why ?? null
+  if (came.no?.why === 'stopped') return 'stopped'
   return came.result === 'no' && verdict === 'failed' ? (came.no?.why === 'closed' ? 'no_right' : 'limit') : null
 }
 

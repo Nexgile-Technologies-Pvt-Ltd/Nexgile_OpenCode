@@ -3,7 +3,7 @@
  * person is read here, so that nothing of another source can come into a question, an answer or an example.
  */
 import { createHash } from 'node:crypto'
-import { wordsOf } from '@nexgile/agent-ontology/sayings'
+import { isSameTerm, wordsOf } from '@nexgile/agent-ontology/sayings'
 import type { OrgTx } from '@nexgile/db'
 import { MAP_ASK_LIMITS, type MapAskExample } from '@nexgile/platform-client'
 import type { AgentDatabase, AgentDatabaseColumns, AgentDatabaseNote } from '@nexgile/shared/databases'
@@ -73,6 +73,19 @@ export async function sourcesFor(tx: OrgTx, asker: Asker, question: string, at: 
     })
   }
   return { sources, waiting: rows.length - ready.length }
+}
+
+/**
+ * CMP-8: what a question asks for by its name and what gives no answer now, such as a number whose column is gone. No model is asked then, and nobody counts it in another way. Null where the
+ * same word still has a meaning that counts.
+ */
+export function stoppedIn(sources: readonly Source[], question: string): { note: KeptNote; source: Source } | null {
+  const words = wordsOf(question)
+  const termsOf = ({ term, also = [] }: KeptNote): string[] => (term === null ? [] : [term, ...also])
+  const said = sources.flatMap((source) => source.notes.filter((note) => note.term !== null && fits(note, { words, tables: [] })).map((note) => ({ note, source })))
+  const counting = said.filter(({ note }) => note.stopped === undefined).flatMap(({ note }) => termsOf(note))
+  const stopped = said.filter(({ note }) => note.stopped !== undefined && !termsOf(note).some((one) => counting.some((other) => isSameTerm(one, other))))
+  return stopped.find(({ note }) => note.scope === undefined) ?? stopped[0] ?? null
 }
 
 /** What people say that a source means, as one word: when a note is written, changed or taken away, a question is counted anew. */

@@ -17,9 +17,10 @@ import type { Message } from '@earendil-works/pi-ai'
 import { isDbUnavailable, type OrgTx, patiently, throughOutage } from '@nexgile/db'
 import { type CoworkRulesKnown, DATA_LIMITS, type DataAnswerCard, type DataAnswerLook, MAP_ASK_LIMITS, MAP_ASK_REASONS, type MapAnswer, type MapAskLine, type MapAskReason } from '@nexgile/platform-client'
 import { shortId } from '@nexgile/shared/databases'
-import { askForAnswer } from '../../data-connections/answers.ts'
+import { askForAnswer, noAnswerNow } from '../../data-connections/answers.ts'
 import { ask, type RowsPart } from '../../data-connections/ask.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
+import type { KeptNote } from '../../data-connections/notes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { apiKeyOf, chatConnection, holdMoney, recordTokens } from '../../modules/ai-settings/cowork.ts'
 import { usualModel } from '../quality/usual-model.ts'
@@ -29,7 +30,7 @@ import { ownTexts } from '../../modules/message-rules/own-texts.ts'
 import { ABOUT_SIGNS, lookAtChat } from '../../modules/message-rules/quick-chat.ts'
 import { usageOf } from '../../cowork/code-questions/answer.ts'
 import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
-import { exampleOf, notesMark, type Offer, offersFor, type Source, sourcesFor } from './sources.ts'
+import { exampleOf, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
 import * as asked from './store.ts'
 import { claimedIn, daysIn, inventedIn, isOfOneDay, isWrittenDown, Known, partOf, shown, unseenIn } from './words.ts'
 
@@ -199,6 +200,9 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     if (sources.length === 0) return fail({ error: 'source' })
     const offers = await inOrg('offers', (tx) => offersFor(tx, asker, sources, row.question))
 
+    // CMP-8: what gives no answer now says why, and no model looks for another way to it
+    const stopped = stoppedIn(sources, row.question)
+    if (stopped) return finish(row, endingOf(stopped))
     const before = await planBefore(row, sources)
     if (before) {
       q.emit({ step: { do: 'count', source: before.source.row.name } })
@@ -400,6 +404,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         })
         const once = [...new Map(reasons.map((one) => [`${one.why} ${one.of}`, one])).values()].slice(0, 3)
         const named = (Array.isArray(args.closest) ? args.closest : []).flatMap((n) => (typeof n === 'number' ? (nearestOnes[n - 1] ?? []) : []))
+        const stopped = typeof args.stopped === 'string' && args.stopped.trim() !== '' ? sources.flatMap((source) => source.notes.map((note) => ({ note, source }))).find(({ note }) => note.stopped !== undefined && shortId(note.id) === shortId(args.stopped as string)) : undefined
+        if (stopped) return { ending: endingOf(stopped) }
         const isOther = once.length > 0 && once.every(({ why }) => why === 'other')
         return { ending: { result: 'none', reasons: once.length > 0 ? once : [{ why: 'missing', of: null }], closest: isOther ? [] : named.length > 0 ? [...new Set(named)].slice(0, MAP_ASK_LIMITS.closest).map(exampleOf) : nearest(offers) } }
       }
@@ -430,6 +436,9 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       for (const one of sources) time.add(...one.tables.map((table) => `${table.schema}.${table.name}`))
       const row_ = args.row === 'first' || args.row === 'all' ? args.row : 'last'
       const whole = earlier.length > 0 ? (shown(args.whole_question, 300, 'said', time, chain) ?? `${earlier.at(-1)!.plan?.look.question ?? earlier.at(-1)!.question} ${question}`.slice(0, 300)) : question.replace(/\s+/g, ' ').slice(0, 300)
+      // the question goes on from an earlier one, and names what is stopped only together with it
+      const stopped = stoppedIn(sources, whole)
+      if (stopped) return { ending: endingOf(stopped) }
       const column = (key: string): string | null => said(key)?.slice(0, 1_000) ?? null
       const look: DataAnswerLook = {
         question: whole, unit: shown(args.unit, 40, 'none', known, chain), period: shown(args.period, 120, 'time', time, chain), dataUntil: null, why: null, valueColumn: column('value_column'), labelColumn: column('label_column'), seriesColumn: null,
@@ -442,7 +451,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       if ('no' in counted) {
         const { no, reason, hasChanged } = counted
         // ACR-5: what this person may see of a table is not for the model to get around, and the sentence says it better
-        if (no.why === 'away' || hasChanged || reason === 'day' || reason?.startsWith('rows_')) return { ending: { result: 'no', no, connection: placeOf(source) } }
+        if (no.why === 'away' || no.why === 'stopped' || hasChanged || reason === 'day' || reason?.startsWith('rows_')) return { ending: { result: 'no', no, connection: placeOf(source) } }
         isUnsure ||= reason === null
         const [told] = (await (rules ? rules.clean([no.message], signal) : [no.message])) ?? []
         return { tell: told ?? 'It could not be counted.' }
@@ -478,6 +487,8 @@ function problemOf(card: DataAnswerCard, statement: string): string | null {
   return null
 }
 
+/** There is no number now, and this is why. */
+const endingOf = ({ note, source }: { note: KeptNote; source: Source }): Ending => ({ result: 'no', no: noAnswerNow(note), connection: note.scope === undefined ? placeOf(source) : null })
 const placeOf = ({ row }: Source) => ({ id: row.id, name: row.name })
 const nearest = (offers: readonly Offer[]) => offers.filter(({ score }) => score > 0).slice(0, MAP_ASK_LIMITS.closest).map(exampleOf)
 const dayIn = (at: Date, timeZone: string): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)

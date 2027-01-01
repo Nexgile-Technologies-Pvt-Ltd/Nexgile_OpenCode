@@ -128,6 +128,8 @@ export interface KeptNote extends DataNoteParts {
   of?: string[]
   /** Somebody wrote something else about the same, and its text says so. */
   isDisputed?: true
+  /** CMP-8: it was approved and gives no answer now. This is why, and its text says it too. */
+  stopped?: string
 }
 interface DataNoteParts {
   schema: string | null

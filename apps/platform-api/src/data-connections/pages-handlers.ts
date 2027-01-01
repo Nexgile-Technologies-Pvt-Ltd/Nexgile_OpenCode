@@ -97,7 +97,7 @@ export function pageHandlers(env: DataEnv, { now, viewer, person, inOrg, connect
     const connection = await connectionOf(ctx, tx, row.connection.id)
     const rules = await rulesOf(tx, connection, statementsOf(row), { userId, manages: viewer(ctx).manages })
     const look = lookFor(row.look, { ...connection, rules, keptRules: row.keptRules })
-    const notes = await notesNow(tx, env, { connectionId: row.connection.id, userId }, row.noteIds)
+    const { notes, stopped } = await notesNow(tx, env, { connectionId: row.connection.id, userId }, row.noteIds)
     const isIn = row.workspaceId !== null && (await pages.seesWorkspace(tx, row.workspaceId, userId))
     const madeWith = (await usedVersions(tx, 'answer', [id])).get(id)
     const mapVersion = madeWith && (await mapVersions(ctx, tx, [madeWith])).get(madeWith)
@@ -105,7 +105,7 @@ export function pageHandlers(env: DataEnv, { now, viewer, person, inOrg, connect
       ...entryView(ctx, row), statement: row.statement, checkStatement: row.checkStatement, look,
       kept: rules === row.keptRules ? { ...row.kept, statement: row.statement, check: { ...row.kept.check, statement: row.checkStatement }, look, notes } : null,
       workspaceId: isIn ? row.workspaceId : null, sessionId: isIn ? row.sessionId : null, mySchedules: await schedulesView(ctx, tx, id), othersSchedules: mayChange(ctx, row) ? row.others : 0,
-      ...(mapVersion && { mapVersion }),
+      ...(mapVersion && { mapVersion }), ...(stopped && { stopped }),
     }
   }
   const answer = async (ctx: RequestContext, tx: OrgTx, id: string) => ({ page: await pageView(ctx, tx, id) })

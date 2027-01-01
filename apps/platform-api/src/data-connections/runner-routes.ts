@@ -46,8 +46,8 @@ const forRunner = <T extends { reason: DataReason | null }>(answer: T): T => (an
 const stateForRunner = (row: store.ConnectionRow): DataState => { const state = stateOf(row); return state === 'confirm' ? 'failing' : state }
 const nameOf = ({ schema, name }: DataTableName): string => `${schema}.${name}`
 
-export const noteFor = ({ id, schema, table, term, note, person, at, entry, fits: isFit }: KeptNote & { fits: boolean }): RunnerDataNote => ({
-  id, kind: term === null ? 'table' : 'term', about: term ?? (schema === null ? table! : nameOf({ schema, name: table! })), note, by: person, at: at.toISOString(), fits: isFit, ...(entry !== undefined && { entry }),
+export const noteFor = ({ id, schema, table, term, note, person, at, entry, stopped, fits: isFit }: KeptNote & { fits: boolean }): RunnerDataNote => ({
+  id, kind: term === null ? 'table' : 'term', about: term ?? (schema === null ? table! : nameOf({ schema, name: table! })), note, by: person, at: at.toISOString(), fits: isFit, ...(entry !== undefined && { entry }), ...(stopped !== undefined && { stopped }),
 })
 /** What people wrote about these tables and about the words of a question. */
 async function notesOn(tx: OrgTx, map: MapForNotes | null, connectionId: string, of: { question?: string; tables?: readonly DataTableName[] }): Promise<{ items: RunnerDataNote[]; isMore: boolean }> {

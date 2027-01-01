@@ -67,10 +67,10 @@ export type MapKnown = z.output<typeof MapKnown>
 export const MAP_VERDICTS = ['right', 'wrong', 'open', 'failed'] as const
 export type MapVerdict = (typeof MAP_VERDICTS)[number]
 /**
- * Why, beside a question that is not right. `which`: it asked back. The reasons of a question that Ask cannot answer: `meaning` to `unsure`. What stood in the way: `no_right` (whoever measured may not ask
+ * Why, beside a question that is not right. `which`: it asked back. The reasons of a question that Ask cannot answer: `meaning` to `unsure`. `stopped`: what it rests on gives no answer now (CMP-8). What stood in the way: `no_right` (whoever measured may not ask
  * any more), `known` (the kept answer could not be counted), `away` (the model or the source did not answer), `limit` (a limit of money, time or questions).
  */
-export const MAP_VERDICT_WHYS = ['which', 'meaning', 'missing', 'future', 'hidden', 'list', 'reason', 'change', 'other', 'unsure', 'no_right', 'known', 'away', 'limit'] as const
+export const MAP_VERDICT_WHYS = ['which', 'meaning', 'missing', 'future', 'hidden', 'list', 'reason', 'change', 'other', 'unsure', 'stopped', 'no_right', 'known', 'away', 'limit'] as const
 export type MapVerdictWhy = (typeof MAP_VERDICT_WHYS)[number]
 
 const Count = z.number().int().min(0)

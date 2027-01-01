@@ -52,6 +52,7 @@ An agent of Cowork has three more tools while the person it works for may ask so
   of its own.
 - **It works for the person who wrote the message.** When nobody is behind a message, or several people are, nothing is asked. Who else reads the chat, or whether it goes to a channel
   outside of the app, counts as it does for a [question to one database](data-rows.md).
+- **When something that it names is [stopped](company-map-changes.md)**, such as a number whose column is gone, the question is refused before anything is asked, and the sentence says the name and the reason.
 - **When a source is away, the answer has no number**, and the agent hears that it may not put one together out of the others.
 - **It can still write a statement for a single database** when the map does not know something. The card of such an answer says that it is not out of the company map, as long as
   there is one that the person may ask.

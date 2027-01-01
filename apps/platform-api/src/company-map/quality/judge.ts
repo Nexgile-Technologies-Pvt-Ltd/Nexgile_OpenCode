@@ -22,8 +22,8 @@ export interface Judged {
 
 /** What came out of a question: the answer, or the word of a failure. */
 export type CameOut = (Pick<MapAnswer, 'result' | 'card'> & Partial<Pick<MapAnswer, 'no'>>) | { error: string }
-/** The source was asked, and has no number for it. */
-const HAS_NONE: ReadonlySet<string | undefined> = new Set(['no_rows', 'no_value'])
+/** The source was asked, and has no number for it; or what it rests on gives none now. */
+const HAS_NONE: ReadonlySet<string | undefined> = new Set(['no_rows', 'no_value', 'stopped'])
 
 const CENTS = /^(?:cents?|ct|¢)$/i
 /** `1.234,5` is for people: what comes here was written by a database or by our own form. */

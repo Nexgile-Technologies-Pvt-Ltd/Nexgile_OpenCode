@@ -87,7 +87,7 @@ describe('in words', () => {
     expect(cameWords({ known: number as never, last: last({ verdict: 'open' }) }, t)).toBe('no answer')
   })
   test('every reason has a sentence', () => {
-    for (const why of ['which', 'meaning', 'missing', 'future', 'hidden', 'list', 'reason', 'change', 'other', 'unsure', 'no_right', 'known', 'away', 'limit'] as const) {
+    for (const why of ['which', 'meaning', 'missing', 'future', 'hidden', 'list', 'reason', 'change', 'other', 'unsure', 'stopped', 'no_right', 'known', 'away', 'limit'] as const) {
       expect(whyWords({ known: number as never, last: last({ verdict: 'open', why }) }, t)).not.toContain('companyMap.')
     }
     expect(whyWords({ known: number as never, last: last({ verdict: 'open' }) }, t)).toBe(t('companyMap.quality.why.none'))

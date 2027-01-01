@@ -31,7 +31,7 @@ import type { Viewer } from '../access.ts'
 import { tableOf } from '../matches/lists.ts'
 import { waysTo } from '../sources/ways.ts'
 import { acrossById, acrossGoesOn, type AcrossRow, endAcross, insertAcross, type NewAcross, type PartRecord, type UseRecord } from './asked.ts'
-import { type OpenMap, objectsOf, openMap, type Rests, restsOn, stillSay } from './map.ts'
+import { type OpenMap, objectsOf, openMap, type Rests, restsOn, stillSay, stoppedIn, whyStopped } from './map.ts'
 import { type AskOfPart, NoPart, type PartsSource, type PersonAsks, type Place, partsSource, recordOf, statementOf } from './parts.ts'
 import { describeTable } from './source.ts'
 
@@ -83,6 +83,7 @@ const AWAY_MS = 45_000
 const NO_KEY = '0'
 
 const NO_RIGHT = 'You may not ask one of the sources of this question any more, so there is no answer.'
+const SAY_SO = 'So there is no number: say this, and do not work it out in another way.'
 const CHANGED = 'The company map, or what may be seen of a source, was changed while the question ran, so its answer is not given. Ask again.'
 
 /** There is no answer. */
@@ -364,8 +365,14 @@ const WHY: Readonly<Record<Exclude<Extract<Awaited<ReturnType<typeof runPlan>>, 
 async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userId: string; manages: boolean }, map: OpenMap): Promise<Ready> {
   const { orgId, userId } = asking
   const { askable } = map
-  const checked = checkQuestion(asking.question, askable, { today: (zone) => dayIn(env.now(), zone ?? 'UTC'), limit: Math.min(asking.lines ?? DATA_DEFAULTS.rows, DATA_LIMITS.rowsMax) })
+  const how = { today: (zone: string | null) => dayIn(env.now(), zone ?? 'UTC'), limit: Math.min(asking.lines ?? DATA_DEFAULTS.rows, DATA_LIMITS.rowsMax) }
+  const checked = checkQuestion(asking.question, askable, how)
   if (!checked.ok) {
+    // it can name something that gives no answer since its source changed: that is no mistake in the question
+    const stop = await env.db.withOrg(orgId, (tx) => stoppedIn(tx, who, map), { name: 'data_across.stopped' })
+    const meant = stop && checkQuestion(asking.question, stop.askable, how)
+    const why = meant?.ok ? whyStopped(meant.question, stop!) : null
+    if (why !== null) throw new No('refused', 'not_possible', `${why} ${SAY_SO}`)
     const cut = map.isCut ? ' Parts of the company map are about sources that you may not ask, so they are not here.' : ''
     throw new No('refused', 'not_understood', `${checked.problems.map(({ message }) => message).join(' ')}${cut}`)
   }

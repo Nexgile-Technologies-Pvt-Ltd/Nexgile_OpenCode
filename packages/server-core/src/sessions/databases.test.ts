@@ -221,6 +221,27 @@ describe('the databases in a chat', () => {
     expect(src).toMatch(/answer-[0-9a-f]{12}\.json$/)
   })
 
+  it('give no number for what the company map has stopped (CMP-8), and a card that says so', async () => {
+    const stopped = { ...NOTE, about: 'turnover', entry: 'number/turnover', stopped: 'The column "total" of the table "sales.orders" is gone.' }
+    const askWith = async (id: string, notes: readonly object[]) => {
+      asks = async () => answer({ id: `01890000-0000-7000-8000-0000000000${id}`, rows: { columns: [{ name: 'n', kind: 'integer' }], rows: [['7']], isCut: false, facts: [], notes: [] }, notes: notes as never })
+      await answerDatabases(host, chat(), 'database_ask', { database: 'sales', title: 'Turnover', sql: 'select 7' })
+      return `0000000000${id}`
+    }
+    const of = (args: object) => answerDatabases(host, chat(), 'database_answer', { database: 'sales', question: 'What is the turnover?', because: 'one table', ...args })
+    const no = await of({ asked: await askWith('a7', [{ ...stopped, fits: true }]) })
+    expect(no).toContain('There is no card and no number: turnover gives no answer now. The column "total" of the table "sales.orders" is gone.')
+    expect(no).not.toContain('7')
+    // the words are others, and the agent says itself that it went by it
+    const other = await askWith('a8', [{ ...stopped, fits: false }])
+    expect(await of({ asked: other, notes: ['0000000000a1'] })).toContain('There is no card and no number')
+    expect(cardIn(await of({ asked: other })).card).toMatchObject({ value: '7' })
+    // somebody said what the word means here, and that counts
+    expect(cardIn(await of({ asked: await askWith('a9', [{ ...stopped, fits: true }, { ...NOTE, about: 'Turnover', fits: true }]) })).card).toMatchObject({ value: '7' })
+    const { card } = cardIn(await of({ asked: await askWith('aa', [{ ...stopped, fits: true }]), does_not_say: 'The column of the total is gone.' }))
+    expect(card).toMatchObject({ kind: 'nothing', why: 'The column of the total is gone.', value: null })
+  })
+
   it('answer in words when the disk is full', async () => {
     const asked = await ask('a1', 'select 1', ['n'], [['1']])
     rmSync(join(root, 'sessions', 'chat', 'data', 'answer-0000000000a1.json'), { force: true })

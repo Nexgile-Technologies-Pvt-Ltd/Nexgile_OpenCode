@@ -64,6 +64,8 @@ export const RunnerDataNote = z.object({
   fits: z.boolean(),
   /** CMP-6: no note but what the company map says, as `word/active-customer`. `by` is who is responsible for it then, and `at` when it was approved. */
   entry: z.string().max(200).optional(),
+  /** CMP-8: what the company map says about it gives no answer now, and this is why. `note` says it too, for a runner that does not know this yet. */
+  stopped: z.string().max(DATA_NOTE_LIMITS.noteChars).optional(),
 })
 export type RunnerDataNote = z.infer<typeof RunnerDataNote>
 export const RunnerDatabase = z.object({

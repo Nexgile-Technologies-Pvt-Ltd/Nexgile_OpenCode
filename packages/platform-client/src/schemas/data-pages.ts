@@ -70,9 +70,9 @@ export type DataAnswerCard = z.infer<typeof DataAnswerCard>
 
 /**
  * Why there is no number. `away`: the database did not answer, and it can be tried again. `limit`: the question or the day is over a limit. `closed`: something in it may
- * not be seen any more. `changed`: a table or a column is not there any more, or has another name (CMP-8); `message` says which. `no_rows`, `no_value`: it was asked and has no number. `other`: `message` says it.
+ * not be seen any more. `changed`: a table or a column is not there any more, or has another name (CMP-8); `message` says which. `stopped`: what it rests on, such as a number of the company map, gives no answer now, and `message` says why. `no_rows`, `no_value`: it was asked and has no number. `other`: `message` says it.
  */
-export const DATA_NO_ANSWERS = ['away', 'limit', 'closed', 'changed', 'no_rows', 'no_value', 'other'] as const
+export const DATA_NO_ANSWERS = ['away', 'limit', 'closed', 'changed', 'stopped', 'no_rows', 'no_value', 'other'] as const
 export const DataNoAnswer = z.strictObject({ why: z.enum(DATA_NO_ANSWERS), message: Text })
 export type DataNoAnswer = z.infer<typeof DataNoAnswer>
 
@@ -128,6 +128,8 @@ export const DataPage = Entry.extend({
   /** For whoever may change the page: how many orders of other people go with it. */
   othersSchedules: z.number().int().min(0),
   mapVersion,
+  /** CMP-8: what these numbers rest on gives no answer now, such as a number of the company map whose column is gone. */
+  stopped: DataNoAnswer.optional(),
 })
 export type DataPage = z.infer<typeof DataPage>
 

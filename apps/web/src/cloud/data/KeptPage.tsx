@@ -79,12 +79,14 @@ function Answer({ kept: { page, answer, ask, asking }, children }: { kept: Retur
   if (!page) return null
   const card = answer?.card ?? page.kept
   const isOld = answer?.card === null || answer === null
+  // what it rests on can have been stopped since, and then nobody has to ask to hear it
+  const no = answer === null ? page.stopped : answer.no
   const { busy, error } = asking
   const again = <button type="button" className={ANSWER_BUTTON_STRONG} disabled={busy} onClick={() => ask()} data-ask-again=""><RotateCw aria-hidden="true" className={busy ? 'motion-safe:animate-spin' : ''} />{t(busy ? 'web.data.answer.asking' : 'web.data.answer.again')}</button>
   return (
     <div className="flex min-w-0 flex-col gap-3" aria-busy={busy || undefined} data-page-answer={card === null ? 'none' : isOld ? 'kept' : 'now'}>
       <div role="status" className="text-label-sm text-secondary empty:hidden" data-page-said="">{busy ? t(card === null ? 'web.data.page.asking' : 'web.data.page.askingOver') : null}</div>
-      {!busy && answer?.no && <Notice><WhyNot no={answer.no} /></Notice>}
+      {!busy && no && <Notice><WhyNot no={no} /></Notice>}
       {!busy && error !== null && <Refusal error={error} />}
       {card !== null
         ? (

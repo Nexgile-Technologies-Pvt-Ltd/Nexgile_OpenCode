@@ -24,7 +24,19 @@ The names and types of the tables of a [source](company-map-sources.md) are read
 
 **Nobody has to wait for the next day.** A question whose database does not know a table or a column any more, or whose account lost a right, has the tables read again at once. It waits for that, 20 seconds at most, and says itself what is gone: *The column "LAND1" of the table "dbo.KNA1" is gone. It is probably called "COUNTRY" now.* So it is on the page **Ask**, in a chat, on a kept page and for a question that is asked by the clock. A name that was never there is a mistake in the question, and nothing is read for it. No question is asked again with the other name by itself.
 
-**An outdated entry gives no answer in any part of the product.** All of them read the map through one function, and it gives only what counts. An entry that names an outdated one, such as a number over the table, gives none either, and names what is missing.
+**An outdated entry gives no answer in any part of the product.** All of them read the map through one function, and it gives only what counts. An entry that names an outdated one, such as a number over the table, gives none either, and names what is missing. Whoever asks for it hears why, in the words of the look or of the person who stopped it, and nobody works the number out in another way:
+
+| Where | What somebody gets |
+| --- | --- |
+| The page [Ask](company-map-ask.md), also in a chat | A question with the name of the number or of the word is answered at once: *“Turnover”: The column "amount" of the table "sales.invoices" is gone.* No model is paid and no source is asked. A question in other words is told to the model, and no statement of it that goes by the number is asked. Where the same word still has a meaning that counts, that one is used |
+| A [question over several sources](questions-over-several-sources.md) | It is refused before anything is asked, with the name and the reason. An agent that looks the map up is told which tables and numbers it cannot ask, and why |
+| [A question to one database](data-questions.md) in a chat | The agent reads the reason where the meaning stood, also instead of the note that the entry was made of. It gets no card for it, only one that says that there is no number |
+| A page that somebody keeps, in a creation too | It says so as soon as it is opened, and shows the number of then as one of then. It counts no new one |
+| A number by the clock | The message says that there is none this time, and why |
+| A rule of a table | Whoever asks that table hears that the rule does not hold now, so nobody leaves it out in silence |
+| [Quality](company-map-quality.md) | The question counts as one without an answer, and **Why?** says that what it rests on has changed |
+
+Somebody who may not ask the source hears nothing of it: for them there is no such number, as before.
 
 All entries that one look stops make one version of the map, however many there are.
 

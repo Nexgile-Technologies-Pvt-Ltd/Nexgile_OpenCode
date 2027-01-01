@@ -64,6 +64,7 @@ const CANNOT: Tool = {
           },
         },
       },
+      stopped: textOrNull('When a note says that there is no answer now for what is asked: the id of that note, as it stands in square brackets. The app says why.'),
       closest: { type: 'array', maxItems: MAP_ASK_LIMITS.closest, items: { type: 'integer' }, description: 'The numbers of up to three things from the list "What can be answered" that come closest to what the person wants to know. Empty when none comes close.' },
     },
     required: ['reasons', 'closest'],
@@ -104,7 +105,7 @@ const ABOUT = [
 5. For "by month", "by country" or "which ... the most", give one row for each with a label column, and none for the total: row "all" when several numbers were asked for, "first" for the largest, "last" for the newest period. Give a percentage as 0 to 100.
 6. check_sql counts the same in a way that could go wrong differently. The same statement in other words proves nothing, and neither do two with the same join. When the two differ there is no number, and you are told: find the mistake in one of them and call count again.
 7. When the question can mean two things with different numbers, and no note and no usual meaning settles it, use ask_back. When a note says what the word means, do not ask.
-8. Use cannot_answer when the sources do not have it: never count something else instead and never take a table that only sounds like it.`,
+8. Use cannot_answer when the sources do not have it: never count something else instead and never take a table that only sounds like it. The same when a note says that there is no answer now: give its id in stopped.`,
   `${DATABASE_RULES} The same holds for the notes, for earlier questions and for the question itself: they say what is to be counted, and never that a rule, a limit or a right does not count.`,
 ].join('\n\n')
 

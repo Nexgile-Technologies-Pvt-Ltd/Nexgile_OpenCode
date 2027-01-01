@@ -3,6 +3,7 @@
  * would show somebody what they may not see, or answer out of a draft.
  *
  * - `countingEntries`: what counts today, for an answer, a chat, an agent, a page, a document. Never a draft, never an outdated text. Everything that gives an answer takes this one.
+ * - `stoppedEntries`: what was approved and gives no answer now, with the reason, so that whoever asks for it hears that and no number that was worked out in another way.
  * - `seenEntries`, `seenEntry`: what somebody may see on a page of the map, as the list and the page of an entry show it: for people who write and approve also drafts. Each says its state.
  *
  * Both go by the rights of whoever asks (`Viewer`), at the moment of the call, and cut a thing down to the parts that they may see.
@@ -39,6 +40,8 @@ export interface Counting {
   entries: CountingEntry[]
 }
 
+const sourcesIn = (open: OpenSources, needs: readonly string[]): string[] => [...new Set(needs.flatMap((condition) => condition.split('|')))].filter((key) => open.all || open.keys.has(key))
+
 /** The day on which an entry has to hold: today by the clock of our servers. */
 const dayOf = (at: number | Date): string => new Date(at).toISOString().slice(0, 10)
 
@@ -63,9 +66,38 @@ export async function countingEntries(tx: OrgTx, viewer: Viewer, { now, at: mome
     version: await seenVersion(tx, open, head),
     entries: rows.map(({ kind, digest, approved, area, needs }, index) => {
       const { content, more } = cut[index]!
-      return { kind, id: content.id, title: titleOf(content), content, digest, approvedAt: approved.at, area, sources: [...new Set(needs.flatMap((condition) => condition.split('|')))].filter((key) => open.all || open.keys.has(key)), more, missing: missing[index]! }
+      return { kind, id: content.id, title: titleOf(content), content, digest, approvedAt: approved.at, area, sources: sourcesIn(open, needs), more, missing: missing[index]! }
     }),
   }
+}
+
+/** An entry that was approved and gives no answer now. */
+export interface StoppedEntry extends CountingEntry {
+  /** In sentences for people. Empty where they can be about something that this person may not see. */
+  why: string
+}
+/**
+ * What gives no answer now although it was approved, as far as this person sees it: its source changed (watch), somebody stopped it, or something that it names is one of these. `counting`: what counts
+ * for them, as `countingEntries` has just given it. A caller says it where somebody asks for one of them, and never works it out in another way.
+ */
+export async function stoppedEntries(tx: OrgTx, viewer: Viewer, counting: readonly CountingEntry[], kinds: readonly CompanyMapKind[]): Promise<StoppedEntry[]> {
+  const open = await openSources(tx, viewer)
+  const rows = await readTexts(tx, open, { state: 'outdated' })
+  if (rows.length === 0) return []
+  const cut = await withoutClosedParts(tx, open, 'texts', rows)
+  const stopped = new Map(rows.map(({ kind, digest, approved, area, needs, outdated }, index): [string, StoppedEntry] => {
+    const { content, more } = cut[index]!
+    return [nameOf({ kind, id: content.id }), { kind, id: content.id, title: titleOf(content), content, digest, approvedAt: approved.at, area, sources: sourcesIn(open, needs), more, missing: [], why: more ? '' : (outdated?.reason ?? '') }]
+  }))
+  // a number of a table, a thing of several tables, a number over that thing
+  for (let isMore = true; isMore;) {
+    isMore = false
+    for (const entry of counting) {
+      const because = stopped.has(nameOf(entry)) ? undefined : entry.missing.map((key) => stopped.get(nameOf(key))).find((one) => one !== undefined)
+      if (because) { stopped.set(nameOf(entry), { ...entry, missing: [], why: because.why }); isMore = true }
+    }
+  }
+  return [...stopped.values()].filter(({ kind }) => kinds.includes(kind))
 }
 
 /** The map as it counts now, or as it stood then. Null: nothing had counted yet. */

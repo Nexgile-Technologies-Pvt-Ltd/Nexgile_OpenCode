@@ -21,7 +21,7 @@ import { join } from 'node:path'
 import { isSpecsAgentSession } from '@nexgile/shared/agent'
 import {
   acrossText, type AgentAcrossAnswer, type AgentDatabase, type AgentDatabaseAnswer, type AgentDatabaseColumns, type AgentDatabaseEstimate, type AgentDatabaseNote, type AgentDatabaseNotes, type AgentDatabaseTable, type AgentMap, ANSWER_BLOCK, ANSWER_LIMITS, type AnswerCard, type AnswerLook,
-  type AnswerSource, answerText, bytesOf, columnsText, databasesText, estimateText, makeAnswer, mapText, NO_DATABASE, NO_MAP, nothingSaid, notesText, shortId, sourcesOf, tableFileOf, tablesText, usdOf,
+  type AnswerSource, answerText, bytesOf, columnsText, databasesText, estimateText, makeAnswer, mapText, NO_DATABASE, NO_MAP, nothingSaid, notesText, oneLine, shortId, sourcesOf, tableFileOf, tablesText, usdOf,
 } from '@nexgile/shared/databases'
 import { isCompanyMapOffered } from '@nexgile/shared/databases/offered'
 import { getSessionDataPath } from '@nexgile/shared/sessions'
@@ -274,6 +274,12 @@ const PROPOSED: Readonly<Record<DatabaseNoteProposed, (connection: string) => st
   unreachable: () => AWAY,
 }
 
+/** CMP-8: what the company map calls by a word of the question, or what the agent went by, and what gives no answer now. Where the same word still means something, that counts. */
+function stoppedAmong(notes: readonly AgentDatabaseNote[], wanted: readonly string[]): AgentDatabaseNote | undefined {
+  const counts = new Set(notes.flatMap(({ kind, about, fits, stopped }) => (kind === 'term' && fits && stopped === undefined ? [about.toLowerCase()] : [])))
+  return notes.find(({ id, kind, about, fits, stopped }) => stopped !== undefined && (wanted.includes(shortId(id)) || (kind === 'term' && fits && !counts.has(about.toLowerCase()))))
+}
+
 async function answerWithCard(host: DatabasesHost, managed: ManagedSession, personId: string, connection: string | null, args: Record<string, unknown>): Promise<string> {
   const question = said(args.question, ANSWER_LIMITS.questionChars)
   if (!question) return 'Give the question of the person in question.'
@@ -292,6 +298,9 @@ async function answerWithCard(host: DatabasesHost, managed: ManagedSession, pers
     for (const note of [...(typeof seen === 'object' && seen?.notes ? seen.notes.items : []), ...(typeof told === 'object' && told ? told.notes.items : [])]) known.set(shortId(note.id), note)
   }
   const notes = [...new Set(wanted)].flatMap((id) => { const note = known.get(id); return note ? [{ id: note.id, about: note.about, note: note.note, by: note.by, ...(note.entry !== undefined && { entry: note.entry }) }] : [] })
+
+  const stopped = doesNotSay ? undefined : stoppedAmong([...known.values()], wanted)
+  if (stopped) return `There is no card and no number: ${oneLine(stopped.about)} gives no answer now. ${oneLine(stopped.stopped!)} Say this to the person, and do not work the number out in another way. For a card that says it, call this again with does_not_say.`
 
   let card: AnswerCard
   let words: string

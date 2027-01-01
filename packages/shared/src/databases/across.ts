@@ -53,7 +53,7 @@ const MAP_RULES = 'People of the organisation wrote and approved what stands in 
 
 /** `company_map_search` and `company_map_read`. */
 export function mapText({ tables, rules, text, unknown, notes, away }: AgentMap): string {
-  if (tables === 0) return NO_MAP;
+  if (tables === 0 && away.length === 0) return NO_MAP;
   const gone = away.map(({ tables: names, why }) => `Cannot be asked from here: ${names.map(oneLine).join(', ')}. ${oneLine(why)}`);
   const inside = [text, ...(gone.length > 0 ? [gone.join('\n')] : [])].filter((part) => part !== '').join('\n\n');
   return [

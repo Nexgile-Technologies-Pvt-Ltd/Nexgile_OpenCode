@@ -218,13 +218,14 @@ const NO: Readonly<Record<DataNoAnswer['why'], string>> = {
   limit: 'A limit of the source, or of the day, is reached.',
   closed: 'Something that it needs may not be seen here.',
   changed: 'Something that it was counted with is not there any more.',
+  stopped: 'What it rests on has changed in its source or was stopped, and nobody has put it right yet.',
   no_rows: 'The source was asked, and has nothing to count for this.',
   no_value: 'The source was asked, and has no number for this.',
   other: 'The source was asked, and it could not be counted.',
 }
 /** There is no number. In a channel nothing is said of what is somewhere else, because nobody there knows it from here. */
 export function noNumber({ result, reasons, no }: Pick<MapAnswer, 'result' | 'reasons' | 'no'>, { id, agent, to, link, aside, isLess }: Pick<Shown, 'id' | 'agent' | 'to' | 'link' | 'aside' | 'isLess'>): Message {
-  const why = result === 'none' ? reasons.map((one) => REASON[one.why](one.of === null ? null : `“${said(one.of, 100)}”`)).join(' ') : no === null ? null : `${NO[no.why]}${to === 'me' && ['changed', 'limit', 'other'].includes(no.why) ? ` ${said(no.message, 400)}` : ''}`
+  const why = result === 'none' ? reasons.map((one) => REASON[one.why](one.of === null ? null : `“${said(one.of, 100)}”`)).join(' ') : no === null ? null : `${NO[no.why]}${to === 'me' && ['changed', 'stopped', 'limit', 'other'].includes(no.why) ? ` ${said(no.message, 400)}` : ''}`
   return {
     text: lines(aside, '**I have no number for this.**', why),
     agent,
