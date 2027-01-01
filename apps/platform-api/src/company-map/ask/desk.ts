@@ -66,7 +66,7 @@ const COUNT_WITH_MAP: Tool = {
       check_query: textOrNull('Only when no number of the company stands in query, and you add up or count by yourself: a second SELECT that counts the same in another way. Best is another source that holds the same: what was paid, in the bank and not in the shop, or the customers of the shop that the CRM has, begun in the CRM. Else from another table, or as a sum of parts. null for a number of the company.'),
       no_check: textOrNull('When you count by yourself and there is no second way: why, in a few words without numbers.'),
       value_column: textOrNull('The column with the number, as it is called in query. null: there is only one. The card shows this one alone. Somebody who asks for two different numbers gets the one that they name first, and the card tells them to ask for the other one by itself.'),
-      label_column: textOrNull('The column that says what each row is. null: the one by which query groups.'),
+      label_column: textOrNull('The column that says what each row is. What else query has of it, such as the city of each customer, stands beside it. null: the one by which query groups.'),
       series_column: textOrNull('Only when query groups by two columns: the one that gets a colour, which is the one with fewer values.'),
       row: { type: 'string', enum: ['last', 'first', 'all', 'how_many'], description: 'Which row has the number: the last (the newest period), the first (the largest), or all when several numbers were asked for. One row: last. how_many: the number is how many rows come back, such as one row for each customer that HAVING leaves.' },
       check_column: textOrNull('The column of check_query with the number. null: there is only one.'),

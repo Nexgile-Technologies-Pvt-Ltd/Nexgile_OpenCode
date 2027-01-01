@@ -8,8 +8,9 @@ import { type CheckedColumn, type ChosenWords, COUNTED_ALWAYS, COUNTED_MORE, COU
 import type { OrgTx } from '@nexgile/db'
 import { DATA_LIMITS, DATA_REASONS, type DataAnswerCard, type DataAnswerLook, type DataNoAnswer, type DataReason } from '@nexgile/platform-client'
 import { bytesOf, sourcesOf, usdOf } from '@nexgile/shared/databases'
-import { type AnswerSource, makeAnswer } from '@nexgile/shared/databases/answer'
+import { ANSWER_LIMITS, type AnswerCard, type AnswerSource, makeAnswer } from '@nexgile/shared/databases/answer'
 import { notOfTime, onlyOne } from '@nexgile/shared/databases/answer-notes'
+import { isInTime } from '@nexgile/shared/databases/answer-words'
 import { yearOverIn } from '@nexgile/shared/databases/model-words'
 import { NO_NUMBER, notesNow, whyNoAnswer } from '../../data-connections/answers.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
@@ -29,6 +30,8 @@ import { HOW_MANY } from './store.ts'
 
 /** What an answer says it came from, in a follow-up: a name for a model. */
 export const THE_MAP = 'the company map'
+/** Between the name of a row and what else was asked for beside it. */
+export const BESIDE = ' · '
 
 export interface AskingMap extends Asker {
   orgId: string
@@ -122,7 +125,7 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   const never = isZero ? await neverThere(env, asking, asked.question.question, (small) => lookInMap(env, asking, { title: `${title} (what its words are)`, query: small }, signal)) : []
   const says = [...(others.length > 0 ? [onlyOne(called(columns[at]!), others.map(called))] : []), ...(over === null ? [] : [notOfTime(over)]), ...never, ...withoutLine(query, asked.answer)]
   // the sources say it with their names before it, and the card says it as of one source (ACR-5)
-  const card = { ...made.card, ...(says.length > 0 && { says: [...says, ...(made.card.says ?? [])].slice(0, 20) }), connection: made.card.connection.slice(0, 200), ...(part.length > 0 && { ownRows: true as const }) } as DataAnswerCard
+  const card = { ...(isCount || beside !== null ? made.card : withTheRest(made.card, columns, source.rows.rows)), ...(says.length > 0 && { says: [...says, ...(made.card.says ?? [])].slice(0, 20) }), connection: made.card.connection.slice(0, 200), ...(part.length > 0 && { ownRows: true as const }) } as DataAnswerCard
   // a page that asks again finds the same row, and puts its numbers below each other again
   if (beside !== null && card.look) card.look = { ...card.look, labelColumn: null, valueColumn: null }
   const names = numbers.map(queryName)
@@ -262,5 +265,18 @@ function withNames(look: DataAnswerLook, { answer: given, question: { question }
   const groups = answer.columns.filter((column) => 'key' in column.from && column.title !== value && !numbers.includes(column)).map(({ title }) => title)
   const label = nameIn(answer, look.labelColumn, question) ?? (groups.length > 0 && (answer.rows.length > 1 || look.row === 'all') ? groups[0]! : null)
   const series = nameIn(answer, look.seriesColumn, question) ?? (look.row === 'all' && groups.length === 2 ? (groups.find((one) => one !== label) ?? null) : null)
-  return { ...look, labelColumn: label, seriesColumn: series === label ? null : series, valueColumn: value, checkColumn: check && nameIn(check.answer!, look.checkColumn, check.question.question) }
+  // ten customers with the city of each: the cities are no colours, they stand beside the names
+  const values = (name: string): Set<string | null> => { const at = answer.columns.findIndex(({ title }) => title === name); return new Set(answer.rows.map((row) => row[at]!)) }
+  const isEachOnce = (name: string): boolean => answer.rows.length > 1 && values(name).size === answer.rows.length
+  const isBeside = label !== null && series !== null && series !== label && values(label).size > 1 && values(series).size > 1 && (isEachOnce(label) || isEachOnce(series))
+  const names = isBeside ? { labelColumn: isEachOnce(label) ? label : series, seriesColumn: null } : { labelColumn: label, seriesColumn: series === label ? null : series }
+  return { ...look, ...names, valueColumn: value, checkColumn: check && nameIn(check.answer!, look.checkColumn, check.question.question) }
+}
+/** What was asked for beside the name of a row, such as the city of each customer, stands there with it: a card shows one name and one number for each row. A chart over time stays one. */
+function withTheRest(all: AnswerCard, columns: readonly CheckedColumn[], rows: AnswerSource['rows']['rows']): AnswerCard {
+  const { points, look } = all
+  if (!points || !look || look.labelColumn === null || look.seriesColumn !== null || isInTime(points, 'all')) return all
+  const rest = columns.flatMap(({ from, title }, at) => ('key' in from && title !== look.labelColumn && title !== look.valueColumn ? [at] : []))
+  if (rest.length === 0) return all
+  return { ...all, points: { ...points, labels: points.labels.map((label, row) => [label, ...rest.map((at) => rows[row]![at]?.trim() ?? '')].filter((text, at) => at === 0 || text !== '').join(BESIDE).slice(0, ANSWER_LIMITS.labelChars)) } }
 }

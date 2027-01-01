@@ -11,7 +11,7 @@ import type { RowsPart } from '../../../data-connections/ask.ts'
 import { addMember, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { HERE } from '../../../data-connections/__tests__/data-world.ts'
 import { type DataEnv, dataEnv } from '../../../data-connections/env.ts'
-import { type AcrossWorld, acrossWorld, BY_REGION, COMPLAINTS, CUSTOMERS, debtorNo, ENTRIES, euros, INVOICES, openTurnover, regionOf } from '../../across/__tests__/across-world.ts'
+import { accountNo, type AcrossWorld, acrossWorld, BY_REGION, COMPLAINTS, CUSTOMERS, debtorNo, ENTRIES, euros, INVOICES, openTurnover, regionOf } from '../../across/__tests__/across-world.ts'
 import { keepChoice } from '../../across/chosen.ts'
 import { countAgain } from '../../quality/known.ts'
 import { askTheMap, type MapAsking } from '../answer.ts'
@@ -238,6 +238,20 @@ describe('a question over two systems', () => {
     expect(points!.labels.toSorted()).toEqual(['North', "South's"])
     const of = (region: string, state: string): string => points!.series.find(({ name }) => name === state)!.values[points!.labels.indexOf(region)]!
     for (const region of ['North', "South's"]) for (const state of ['open', 'closed']) expect(of(region, state)).toBe(String(COMPLAINTS.filter((one) => regionOf(one.customer) === region && one.state === state).length))
+  })
+
+  test('each customer with its region: what stands once in each row is no colour, it stands beside the name, also when a model takes one for the other', async () => {
+    const most = [...new Set(INVOICES.map(({ customer }) => customer))].map((customer) => ({ customer, cents: INVOICES.filter((one) => one.customer === customer).reduce((sum, { cents }) => sum + cents, 0) })).sort((a, b) => b.cents - a.cents || a.customer - b.customer).slice(0, 12)
+    const query = `SELECT c.account_no, c.region, turnover FROM invoice i JOIN customer c ON c.customer_no = i.customer_no WHERE c.account_no IN (${most.map(({ customer }) => `'${accountNo(customer)}'`).join(', ')}) GROUP BY c.account_no, c.region ORDER BY turnover DESC`
+    for (const named of [{}, { series_column: 'region' }, { label_column: 'region', series_column: 'account_no' }]) {
+      model.reset(first([withMap({ query, row: 'all', ...named })]))
+      const { points } = (await ask('Which 12 customers bring the most, and in which region are they?')).answer!.card!
+      expect([points!.series.length, points!.labels.toSorted()]).toEqual([1, most.map(({ customer }) => `${accountNo(customer)} · ${regionOf(customer)}`).toSorted()])
+      for (const { customer, cents } of most) expect(Number(points!.series[0]!.values[points!.labels.findIndex((label) => label.startsWith(accountNo(customer)))])).toBe(cents / 100)
+    }
+    // the largest one alone: its name says both
+    model.reset(first([withMap({ query: `${query} LIMIT 1`, row: 'first', label_column: 'account_no' })]))
+    expect((await ask('Which customer brings the most, and in which region?')).answer!.card).toMatchObject({ value: euros(most[0]!.cents), points: { labels: [`${accountNo(most[0]!.customer)} · ${regionOf(most[0]!.customer)}`] } })
   })
 
   test('a value of a system has the word of the map, where each of them has one', async () => {
