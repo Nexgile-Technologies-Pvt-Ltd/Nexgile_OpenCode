@@ -252,6 +252,19 @@ test('its end can be written later, and one that says its own end holds no longe
   expect([await setEnd(null), await timesOf()]).toEqual(['kept', [own, null]])
 })
 
+test('two administrators write another end at the same moment: the one that stands there was the first, and the other one hears of it', async () => {
+  const kept = overlapping()
+  await kept.put('finance', 'ledger', 'first', OLIVIA)
+  let was: Date | null = null
+  for (let round = 0; round < 20; round++) {
+    const wishes = [inDays(30 + round), inDays(90 + round)]
+    const answers = await Promise.all(wishes.map((wish, index) => overlapping().setEnd('finance', 'ledger', wish, index === 0 ? OLIVIA : { kind: 'person', id: 'adam' }, null, was)))
+    expect(answers.map((answer) => (answer.kind === 'refused' ? answer.code : answer.kind)).toSorted()).toEqual(['changed', 'kept'])
+    was = wishes[answers.findIndex(({ kind }) => kind === 'kept')]!
+    expect((await timesOf())[0]).toEqual(was)
+  }
+})
+
 test('two administrators give a new one at the same moment: one of them is there whole, and the one before it is the other one or the first', async () => {
   const kept = overlapping()
   for (let round = 0; round < 10; round++) {

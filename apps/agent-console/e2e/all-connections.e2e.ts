@@ -846,6 +846,20 @@ test('the secret of its events: given, replaced with some days for the one of be
   await expect(ofEvents).toContainText('It ends on')
   await expect(ofEvents).toContainText('The new secret is kept.')
 
+  // another administrator writes another day while this one still types: nothing is overwritten, and the new day stands there (#2215)
+  await ofEvents.getByRole('button', { name: 'Change the day' }).click()
+  await ofEvents.getByLabel('Ends on').fill(inDays(20))
+  const end = `${page.url().replace('/areas/', '/api/v1/areas/').replace('/connections/all/', '/connections/').replace(/[?#].*$/, '')}/secret/end`
+  const theirs = new Date(Date.now() + 40 * 86_400_000).toISOString()
+  expect((await page.request.put(end, { headers: { origin: new URL(page.url()).origin }, data: { endsAt: theirs, part: 'events' } })).status()).toBe(204)
+  await ofEvents.getByRole('button', { name: 'Keep this day' }).click()
+  await expect(ofEvents).toContainText('Somebody else was faster')
+  await expect(ofEvents).toContainText(new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/Berlin' }).format(new Date(theirs)))
+  await ofEvents.getByRole('button', { name: 'Change the day' }).click()
+  await ofEvents.getByLabel('Ends on').fill(inDays(20))
+  await ofEvents.getByRole('button', { name: 'Keep this day' }).click()
+  await expect(ofEvents).toContainText('The day is kept.')
+
   await ofEvents.getByRole('button', { name: 'Replace the secret' }).click()
   await typed.fill('second-of-the-events-0123456789')
   await expect(ofEvents).toContainText('What the system signs with it is taken, too, until it signs with the new one.')
