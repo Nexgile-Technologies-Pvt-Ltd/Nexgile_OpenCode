@@ -12,6 +12,7 @@ import { join } from 'node:path'
 const SRC = join(import.meta.dir, '..')
 /** Where a text in small letters is asked for another one, and nobody is looking for anything. */
 const NO_SEARCH: Readonly<Record<string, string>> = {
+  'account/tokens/NumberChoice.tsx': 'whether the title of a number says its unit already',
   'specs/database/model.ts': 'whether the version of a database names it already',
   'specs/search/jump-in-text.ts': 'where the words of a search stand in a text, sign by sign, to mark them there',
   'cloud/data/UseNumberDialog.tsx': 'which period a question speaks of',
