@@ -97,7 +97,6 @@ export const AUDIT_ACTION_FAMILIES = [
   'ai_dictation',
   'ai_talk',
   'ai_model_words',
-  'ai_talk',
   'ai_use',
   'ai_policy',
   'ai_hosted_model',
