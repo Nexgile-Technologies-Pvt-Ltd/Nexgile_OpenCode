@@ -64,7 +64,7 @@ describe('RUN-08 due times', () => {
   it('countMissedRuns logs one schedule.missed per task and adds each count to runner_schedule_missed_total', () => {
     const missed = countMissedRuns([
       { id: 'a', cron: '0 * * * *' },
-      { name: 'Nightly audit', cron: '0 2 * * *' },
+      { name: 'Nightly audit', cron: '0 2 * * *', timezone: 'UTC' },
       { id: 'quiet', cron: '0 0 1 1 *' },
     ], T('2026-11-30T00:30:00Z'), T('2026-11-30T03:10:00Z'), 'stopped', deps)
     expect(missed).toEqual([

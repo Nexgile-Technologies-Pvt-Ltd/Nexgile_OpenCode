@@ -1,7 +1,8 @@
 /**
  * The runner configuration (RUN-01 step 3), read from environment variables before any engine module
  * is imported. `packages/shared/src/config/paths.ts` computes `CONFIG_DIR` once when it loads, so this
- * file must not import `@nexgile/shared` or `@nexgile/server-core` (checked by config.test.ts).
+ * file must not import `@nexgile/shared` or `@nexgile/server-core`, except `sandbox/own-system`, which
+ * imports nothing (checked by config.test.ts).
  *
  * Every problem names the variable, never its value, and the runner exits with code 78 (EX_CONFIG).
  * The variables, their defaults and their meaning are in README.md, "Runner contract".

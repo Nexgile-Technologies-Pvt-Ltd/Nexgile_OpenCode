@@ -432,6 +432,9 @@ describe('AI provider settings (RUN-11)', () => {
 
 it('config.ts imports no engine module (CONFIG_DIR must not be computed before the runner sets it)', () => {
   const source = readFileSync(join(import.meta.dir, '..', 'config.ts'), 'utf8')
-  expect(source).not.toMatch(/from ['"]@nexgile\/(shared|server-core|core)/)
+  // One file of the engine is fine, as long as it imports nothing itself: then nothing else is loaded with it
+  const alone = '@nexgile/shared/sandbox/own-system'
+  expect(readFileSync(Bun.resolveSync(alone, import.meta.dir), 'utf8')).not.toMatch(/\bfrom ['"]|\bimport\s*['"(]|\brequire\(/)
+  expect(source.replace(`'${alone}'`, '')).not.toMatch(/from ['"]@nexgile\/(shared|server-core|core)/)
   expect(source).not.toMatch(/import\(['"]@nexgile\//)
 })
