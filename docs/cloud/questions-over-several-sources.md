@@ -83,6 +83,7 @@ step for each source, in the order in which they were asked, and a last step for
 - Below stands the question in the words of the map, with links to the entries that it rests on.
 - Each number of the map that the answer uses has a card: its formula, which rows count, and what of it lies in different sources, such as **Customer and Order**. Each row is counted once. Of a
   number that is made of several sums, each sum was worked out where its rows lie. The card shows what the number said when it was asked, and only to whoever may ask all of its sources.
+- A number that holds two sums against each other asks each source for its first day too. Such a step says **first day of Complaint**: a source that begins later would give a share of nothing.
 - When a source said no, its step has the reason, and the last step says that nothing was put together.
 
 Programs read the same at `GET /api/v1/orgs/:orgId/data-questions-across/:questionId` with the scope `data:read` ([API tokens](api-tokens.md)).

@@ -70,7 +70,7 @@ export function statementOf({ row, tables }: Place, part: PlanPart, asks: Checke
 export const recordOf = ({ id, connection, title, keys, asks, isFirstLines }: PlanPart, places: ReadonlyMap<string, Place>, parts: readonly PlanPart[]): PartRecord => {
   const { row } = places.get(connection)!
   return {
-    id, connectionId: row.id, name: row.name, title: title.slice(0, 500), waitsFor: keys?.part ?? null, by: keys && byOf(keys, parts), isAddedUp: asks.isGrouped, isFirstLines, state: 'waiting', reason: null, message: null, rows: null, keys: null, questions: 0,
+    id, connectionId: row.id, name: row.name, title: title.slice(0, 500), waitsFor: keys?.part ?? null, by: keys && byOf(keys, parts), isAddedUp: asks.isGrouped, isFirstLines, ...(asks.isFirstDay && { isFirstDay: true }), state: 'waiting', reason: null, message: null, rows: null, keys: null, questions: 0,
     statedBytes: null, readBytes: null, usd: null, calls: null, ms: null, ownRows: false,
   }
 }

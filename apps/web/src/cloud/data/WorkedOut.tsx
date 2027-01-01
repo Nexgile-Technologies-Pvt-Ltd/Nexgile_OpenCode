@@ -119,7 +119,7 @@ function Plan({ orgId, slug, client, question }: { orgId: string; slug: string; 
             <Step
               number={steps.length + 1} said={here} name={t('web.data.plan.here')} message={null}
               about={by.length > 0 ? t('web.data.plan.togetherBy', { by: inOneLine(by) }) : t('web.data.plan.together')}
-              took={together ? inOneLine([t('web.data.plan.closed'), timeOf(together.ms, t), sizeOf(together.memoryBytes), t('web.data.plan.nothingKept')]) : ''}
+              took={together ? inOneLine([t('web.data.plan.closed'), timeOf(together.ms, t), sizeOf(together.memoryBytes), t('web.data.plan.nothingKept')]) : state === 'ok' ? t('web.data.plan.nothingKept') : ''}
             />
           )}
         </ol>

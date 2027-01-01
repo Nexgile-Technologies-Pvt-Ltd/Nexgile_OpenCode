@@ -59,6 +59,8 @@ export const DataAcrossPart = z.strictObject({
   /** Its source has added up already, or gives only the first lines. */
   isAddedUp: z.boolean(),
   isFirstLines: z.boolean(),
+  /** It was only asked since when it has rows, because a number holds it against another source (ACR-7 #2462). */
+  isFirstDay: z.literal(true).optional(),
   state: z.enum(DATA_PART_STATES),
   reason: z.enum(DATA_REASONS).nullable(),
   message: z.string().max(2_000).nullable(),

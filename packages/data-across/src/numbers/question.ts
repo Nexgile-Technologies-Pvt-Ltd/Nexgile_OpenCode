@@ -153,5 +153,5 @@ export function questionOfRates({ object, rates: { currency, since, rate }, wher
 /** Its only column: the first day in a table. */
 export function questionOfFirstDay({ object, field }: FieldAt, around: Around): CheckedQuestion {
   const days = call('days_between', [literal('date', FIRST_MONDAY), ref(`t0.${field}`)])
-  return asked([{ as: 't0', id: object, isOptional: false, on: null }], around, { where: null, keys: [], isGrouped: true, columns: [column('day', { formula: call('min', [days]) })] })
+  return { ...asked([{ as: 't0', id: object, isOptional: false, on: null }], around, { where: null, keys: [], isGrouped: true, columns: [column('day', { formula: call('min', [days]) })] }), isFirstDay: true }
 }

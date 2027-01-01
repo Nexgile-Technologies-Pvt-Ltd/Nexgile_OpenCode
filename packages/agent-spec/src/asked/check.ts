@@ -78,6 +78,8 @@ export interface CheckedQuestion {
    * have no order.
    */
   isPart?: true
+  /** It only asks since when there are rows of a table, for a number that holds several of them against each other. */
+  isFirstDay?: true
   tables: CheckedTable[]
   where: Expr | null
   /** Only in a question that may go to several sources: `EXISTS`. Each of them has to hold, beside `where`. */

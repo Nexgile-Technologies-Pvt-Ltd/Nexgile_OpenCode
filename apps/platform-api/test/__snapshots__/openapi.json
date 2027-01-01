@@ -36229,6 +36229,10 @@
                               "isFirstLines": {
                                 "type": "boolean"
                               },
+                              "isFirstDay": {
+                                "type": "boolean",
+                                "const": true
+                              },
                               "state": {
                                 "type": "string",
                                 "enum": [

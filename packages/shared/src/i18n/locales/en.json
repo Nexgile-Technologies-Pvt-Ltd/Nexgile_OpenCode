@@ -76346,6 +76346,7 @@
   "web.data.plan.calls_other": "{{number}} calls",
   "web.data.plan.choose": "Answers over several sources in this chat",
   "web.data.plan.closed": "closed process",
+  "web.data.plan.firstDay": "first day of {{what}}",
   "web.data.plan.forKeys_one": "{{what}}, for the one value of “{{by}}” that step {{step}} found",
   "web.data.plan.forKeys_other": "{{what}}, for the {{number}} values of “{{by}}” that step {{step}} found",
   "web.data.plan.forThose": "{{what}}, for what step {{step}} found",
