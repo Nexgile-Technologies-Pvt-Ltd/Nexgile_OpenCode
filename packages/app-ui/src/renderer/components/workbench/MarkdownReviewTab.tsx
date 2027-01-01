@@ -10,7 +10,7 @@ import { atom, useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { focusedSessionIdAtom } from '@/atoms/panel-stack'
 import { useAppShellContext } from '@/context/AppShellContext'
-import { navigate, routes } from '@/lib/navigate'
+import { navigateFromHere, routes } from '@/lib/navigate'
 import { MarkdownReview } from '@/components/markdown-review/MarkdownReview'
 import { fileModels, useFileModelsVersion } from './file-models'
 
@@ -31,9 +31,10 @@ export function MarkdownReviewTab({ path }: { path: string }) {
     let sessionId = focusedSessionId
     if (!sessionId) {
       if (!activeWorkspaceId) throw new Error(t('markdownReview.noWorkspace'))
+      const goFromHere = navigateFromHere()
       const session = await onCreateSession(activeWorkspaceId)
       sessionId = session.id
-      navigate(routes.view.allSessions(session.id))
+      goFromHere(routes.view.allSessions(session.id))
     }
     onSendMessage(sessionId, message)
   }, [focusedSessionId, activeWorkspaceId, onCreateSession, onSendMessage, t])

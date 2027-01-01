@@ -93,9 +93,8 @@ import { runCommandMessage } from "@/lib/run-command-message"
 import { focusFirstControl } from "@/lib/tab-focus"
 import { slideThere } from "@nexgile/ui/reduced-motion"
 import { useTurnCardExpansion } from "@/hooks/useTurnCardExpansion"
-import { useNavigation } from "@/contexts/NavigationContext"
 import { useAppShellContext } from "@/context/AppShellContext"
-import { navigate, routes } from "@/lib/navigate"
+import { navigateFromHere, routes } from "@/lib/navigate"
 import { CHAT_LAYOUT } from "@/config/layout"
 import { collectFileChangesFromActivities, collectReviewToolCallIds, getFirstFileChangeIdForActivity } from "@/lib/file-changes"
 import { formatHunkQuestion, useTurnReview } from "@/hooks/useTurnReview"
@@ -474,9 +473,6 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     nonce: number
   } | null>(null)
   const followUpOpenNonceRef = React.useRef(0)
-
-  // Navigation for session branching
-  const { navigate } = useNavigation()
 
   // Get isDark from useTheme hook for overlay theme
   // This accounts for scenic themes (like Haze) that force dark mode
@@ -907,17 +903,18 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const handleContinueWithCodingMode = useCallback(async (enabled: boolean) => {
     if (!session) return
     const toastId = toast.loading(t('chat.codingMode.continuing'))
+    const goFromHere = navigateFromHere()
     try {
       const result = await window.electronAPI.sessionCommand(session.id, { type: 'continueInNewSession', codingMode: enabled })
       toast.dismiss(toastId)
-      navigate(routes.view.allSessions(result.sessionId))
+      goFromHere(routes.view.allSessions(result.sessionId))
     } catch (error) {
       toast.error(t('chat.codingMode.continueFailed'), {
         id: toastId,
         description: error instanceof Error ? error.message : String(error),
       })
     }
-  }, [session, navigate, t])
+  }, [session, t])
 
   // Mode picker (MSH-01): switch the session's mode (tool calls follow it at once, the role prompt
   // from the next message)
@@ -1105,6 +1102,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     if (!session) return
     const plan = session.messages.find(m => m.id === messageId)
     const sent = { feedback: review?.feedback ?? '', comments: (review?.comments ?? []).map(({ quote, comment }) => ({ quote, comment })) }
+    const goFromHere = navigateFromHere()
     try {
       await window.electronAPI.sessionCommand(session.id, { type: 'planExitChoice', messageId, choice, ...(review ? { review: sent } : {}) })
       if (review?.comments.length) {
@@ -1134,7 +1132,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
           enabledSourceSlugs: session.enabledSourceSlugs,
           ...(session.projectId ? { projectId: session.projectId } : {}),
         })
-        navigate(routes.view.allSessions(created.id))
+        goFromHere(routes.view.allSessions(created.id))
         appShellContext.onSendMessage(created.id, planNewSessionMessage(plan?.planPath ?? 'the plan file', cleanPlanReview(sent)))
       }
     } catch (error) {

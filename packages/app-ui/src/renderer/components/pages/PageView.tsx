@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
 import { useNavigation } from '@/contexts/NavigationContext'
-import { routes } from '@/lib/navigate'
+import { navigateFromHere, routes } from '@/lib/navigate'
 import { showFileLabel } from '@/lib/file-place'
 import { pagesAtom } from '@/atoms/pages'
 import { LoadingIndicator, Spinner } from '@nexgile/ui'
@@ -330,6 +330,7 @@ export function PageView({ pageSlug }: PageViewProps) {
   const handleConfirmDelete = React.useCallback(async () => {
     if (!activeWorkspaceId || !page) return
     setConfirmingDelete(false)
+    const goFromHere = navigateFromHere()
     try {
       const result = await window.electronAPI.deletePage(activeWorkspaceId, page.config.slug)
       if (result?.publicCopyMayRemain) {
@@ -339,13 +340,13 @@ export function PageView({ pageSlug }: PageViewProps) {
       } else {
         toast.success(t('toast.pageDeleted', { name: page.config.name }))
       }
-      navigate(routes.view.artifacts())
+      goFromHere(routes.view.artifacts())
     } catch (err) {
       toast.error(t('toast.pageDeleteFailed'), {
         description: err instanceof Error ? err.message : String(err),
       })
     }
-  }, [activeWorkspaceId, page, t, navigate])
+  }, [activeWorkspaceId, page, t])
 
   // ------------------------------------------------------------------
   // Render

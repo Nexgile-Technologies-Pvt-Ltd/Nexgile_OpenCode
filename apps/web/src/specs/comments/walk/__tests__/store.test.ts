@@ -30,6 +30,23 @@ describe('going on', () => {
     expect(page.comments.selected()).toBe(B.id)
   })
 
+  test('the address says that it is open, but never the one of another page that the person went to meanwhile', async () => {
+    const before = globalThis.window
+    const location = { pathname: '/o/acme/specs/projects/SHO/documents/1', search: '', hash: '' }
+    const written: string[] = []
+    globalThis.window = { location, history: { state: null, replaceState: (_state: unknown, _title: string, path: string) => written.push(path) } } as unknown as Window & typeof globalThis
+    try {
+      await world([A, B, C], three()).store.start()
+      expect(written).toEqual(['/o/acme/specs/projects/SHO/documents/1?walk=1'])
+      const late = world([A, B, C], three()).store.start()
+      location.pathname = '/o/acme/specs/projects/SHO/items'
+      await late
+      expect(written).toHaveLength(1)
+    } finally {
+      globalThis.window = before
+    }
+  })
+
   test('by the address it goes on where it was, without having the agent write anything', async () => {
     const page = world([A, B, C], answered(three(), A.id))
     expect(page.store.openByAddress('?findings=missing')).toBe(false)

@@ -23,6 +23,7 @@ import { SettingsTableSkeleton } from '../settings/components/SettingsLoading'
 import { SettingsDialog } from '../settings/components/SettingsDialog'
 import { isHandledBySession } from '../shell/errors'
 import { platform } from '../shell/platform'
+import { useStillHere } from '../shell/use-still-here'
 import { CommitAccounts } from './CommitAccounts'
 import { COMMITS_ERROR_KEYS, gitAccountsProblem, LINK_ERROR_KEYS, linkReturnOf, loadGitIdentities, safeLinkUrl, startGitHubLink, unlinkGitHub, withoutLinkReturn, type GitAccountsProblem, type LinkReturn } from './git-account-links'
 
@@ -34,6 +35,7 @@ export default function GitAccountsTab() {
   const [returned, setReturned] = useState<LinkReturn>(() => linkReturnOf(window.location.search))
   const [state, setState] = useState<ListState>({ status: 'loading' })
   const [linking, setLinking] = useState(false)
+  const stillHere = useStillHere()
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<GitAccountsProblem | null>(null)
@@ -64,12 +66,14 @@ export default function GitAccountsTab() {
 
   async function link() {
     if (linking) return
+    const isHere = stillHere()
     setLinking(true)
     setProblem(null)
     setUnlinked(null)
     setReturned({ kind: 'none' })
     try {
       const url = safeLinkUrl(await startGitHubLink(platform))
+      if (!isHere()) return setLinking(false)
       if (!url) throw new Error('not an address')
       window.location.assign(url)
     } catch (error) {

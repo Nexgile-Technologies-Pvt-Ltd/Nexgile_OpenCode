@@ -53,6 +53,38 @@ export function navigate(route: Route, options?: NavigateOptions): void {
   window.dispatchEvent(event)
 }
 
+let routeNow: () => string | null = () => null
+/** The provider says which route the focused panel shows. @returns stops saying so */
+export function sayRoute(read: () => string | null): () => void {
+  routeNow = read
+  return () => { if (routeNow === read) routeNow = () => null }
+}
+
+/** Taken before something that lasts. What it gives says afterwards whether the person is still on the same route. */
+export function stillHere(): () => boolean {
+  const from = routeNow()
+  return () => routeNow() === from
+}
+
+/** @returns whether it went */
+export type GoFromHere = (route: Route, options?: NavigateOptions) => boolean
+
+let presses = 0
+/**
+ * `navigate()` for what is made, copied or deleted first, which may take seconds. Taken at the press, and called once the answer is there: it
+ * goes only when the person is still where they pressed. Whoever has gone on to another chat or page by then stays there (#287, #2490), and of
+ * two presses at one place the later one decides.
+ */
+export function navigateFromHere(): GoFromHere {
+  const press = ++presses
+  const isHere = stillHere()
+  return (route, options) => {
+    if (press !== presses || !isHere()) return false
+    navigate(route, options)
+    return true
+  }
+}
+
 /**
  * Answers every `navigate()` with whatever `handler.current` is at that moment.
  *

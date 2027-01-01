@@ -27,7 +27,7 @@ import { automationsAtom } from '@/atoms/automations'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useRegisterModal } from '@/context/ModalContext'
-import { navigate, routes } from '@/lib/navigate'
+import { navigate, navigateFromHere, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
 import { Info_Section } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
@@ -620,10 +620,11 @@ export function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, p
         await window.electronAPI.updateProjectSchedule({ ...input, id: form.task.id })
         toast.success(t('projectSchedules.saved'))
       } else {
+        const goFromHere = navigateFromHere()
         const created = await window.electronAPI.createProjectSchedule(input)
         toast.success(t('projectSchedules.created'))
         // What starts it is added on its page, so that is where it goes on (AUT-2)
-        if (repeat === 'none') navigate(routes.view.automationsScheduled(created.id))
+        if (repeat === 'none') goFromHere(routes.view.automationsScheduled(created.id))
       }
       onClose()
     } catch (err) {

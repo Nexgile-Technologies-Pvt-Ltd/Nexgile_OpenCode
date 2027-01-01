@@ -13,7 +13,7 @@ import { artifactPanelBySessionAtom, chatScrollTargetAtom, openInPanel } from '@
 import { focusedSessionIdAtom } from '@/atoms/panel-stack'
 import { projectsAtom } from '@/atoms/projects'
 import { projectOpenThreadAtom, projectPageOpenTabsAtom, projectSideBySideAtom } from '@/atoms/project-page'
-import { navigate, routes } from '@/lib/navigate'
+import { navigateFromHere, routes } from '@/lib/navigate'
 import { artifactChatTarget } from './artifact-navigation-model'
 import { openArtifactPage } from './artifact-open'
 
@@ -45,6 +45,7 @@ export function useOpenArtifactInChat(workspaceId: string | null | undefined): (
   const setTabs = useSetAtom(projectPageOpenTabsAtom)
   const setSideBySide = useSetAtom(projectSideBySideAtom)
   return React.useCallback(async (artifact: ArtifactConfig) => {
+    const goFromHere = navigateFromHere()
     let version: ArtifactVersion | undefined
     if (workspaceId) {
       try {
@@ -72,9 +73,9 @@ export function useOpenArtifactInChat(workspaceId: string | null | undefined): (
       if (target.place === 'thread' && target.threadId) {
         setPanes(previous => ({ ...previous, [slug]: { threadId: target.threadId! } }))
       }
-      navigate(routes.view.projects(slug))
+      goFromHere(routes.view.projects(slug))
       return
     }
-    navigate(routes.view.allSessions(target.sessionId))
+    goFromHere(routes.view.allSessions(target.sessionId))
   }, [workspaceId, projects, setScrollTarget, setPanes, setTabs, setSideBySide, t])
 }

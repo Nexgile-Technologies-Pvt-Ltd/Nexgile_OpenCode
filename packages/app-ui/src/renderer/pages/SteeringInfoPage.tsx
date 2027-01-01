@@ -25,7 +25,7 @@ import {
 } from '@/components/ui/dialog'
 import { useRegisterModal } from '@/context/ModalContext'
 import { getFileManagerName } from '@/lib/platform'
-import { navigate, routes } from '@/lib/navigate'
+import { navigateFromHere, routes } from '@/lib/navigate'
 import { STEERING_INCLUSIONS, useInclusionLabel } from '@/components/app-shell/SteeringListPanel'
 import type { SteeringFile, SteeringInclusion, SteeringScope } from '../../shared/types'
 
@@ -123,11 +123,12 @@ export default function SteeringInfoPage({ workspaceId, workingDirectory, scope,
 
   const handleDelete = async () => {
     if (!file) return
+    const goFromHere = navigateFromHere()
     try {
       await window.electronAPI.deleteSteering(workspaceId, workingDirectory ?? null, scope, file.name)
       setConfirmDelete(false)
       toast.success(t('steering.deleted', { name: file.name }))
-      navigate(routes.view.steering())
+      goFromHere(routes.view.steering())
     } catch (err) {
       toast.error(t('steering.deleteFailed'), { description: err instanceof Error ? err.message : undefined })
     }
