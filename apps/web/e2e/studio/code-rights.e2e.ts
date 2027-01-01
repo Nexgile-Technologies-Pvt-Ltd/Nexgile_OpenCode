@@ -22,7 +22,7 @@ test.beforeEach(async ({ page, org }) => {
   await openStudio(page.request, org)
 })
 test.afterEach(async ({ page, org }) => {
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await closeStudio(page.request, org)
 })
 
@@ -92,7 +92,7 @@ test('the link of a file: signed out, and in another organisation', async ({ pag
     await waitForSignedIn(other.request, 'owner@acme.test')
     await expect(text(other, REFUND)).toBeVisible()
     await expect(other.locator('[data-code-place]')).toContainText('Line 12')
-    await signInAs(other, 'owner@globex.test', '/account', { fresh: true })
+    await signInAs(other, 'owner@globex.test', '/unsubscribe', { fresh: true })
     await other.goto(link)
     await expect(other.locator('h1')).toBeVisible()
     await expect(other.locator('[data-studio-code]')).toHaveCount(0)

@@ -2,9 +2,11 @@
 import type { AsksFirst } from '@nexgile/agent-connectors/schema'
 import type { DataSchema, Json, ObjectData } from '@nexgile/agent-spec/schema'
 import { fieldsOf, inOrder } from '@nexgile/agent-spec/values'
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
+import type { Texts } from '../../i18n/index.ts'
 import { ComesOfIt } from '../../inbox/pages/ComesOfIt.tsx'
 import { SendingNotice } from '../../inbox/pages/parts.tsx'
 import { OutsideBox, Values } from '../../inbox/pages/Values.tsx'
@@ -14,6 +16,7 @@ import { type Times, timesIn } from '../../runs/times.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { isHeard } from '../../state/lost.ts'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Link } from '../../ui/Link.tsx'
@@ -22,6 +25,8 @@ import { Pill, type PillTone } from '../../ui/Pill.tsx'
 import { sizeOf } from '../../ui/size.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import { HowItLooks } from './HowItLooks.tsx'
+import { LineByLine } from './LineByLine.tsx'
+import { besideIn } from './lines.ts'
 import { messageIn } from './message.ts'
 import { RecordTable } from './RecordTable.tsx'
 import { tablesIn } from './records.ts'
@@ -88,6 +93,7 @@ export function WhatCameBack({ area, app, all, timeZone, takeBack }: WhatCameBac
               <Row key={one.id} area={area} app={app} one={one} isNewest={index === 0} timeZone={timeZone} takeBack={takeBack} />
             ))}
           </table>
+          <AreaClock timeZone={timeZone} />
         </div>
       )}
     </section>
@@ -102,11 +108,11 @@ const STATES: Record<Look['state'], { tone: PillTone; words: TextKey }> = {
   stopped: { tone: 'none', words: 'connections.try.state.stopped' },
 }
 
-const told = ({ name, value }: Told): string => `${visible(name)}: ${visible(value)}`
+const told = (t: Texts['t'], { name, value, isYes }: Told): string => `${visible(name)}: ${isYes === undefined ? visible(value) : t(isYes ? 'runs.yes' : 'runs.no')}`
 
 function Row({ area, app, one, isNewest, timeZone, takeBack }: Omit<WhatCameBackProps, 'all'> & { one: Tried; isNewest: boolean }) {
   const { t, language } = useTexts()
-  const { data: look, at, error, refresh } = useAnswer('connections.tries.look', { params: { area: area.id, connection: one.connection, try: one.id } }, { every: (last) => pauseOf(last, Date.now()) })
+  const { data: look, at, error, refresh } = useAnswer('connections.tries.look', { params: { area: area.id, connection: one.connection, try: one.id } }, { every: (last) => pauseOf(last, serverNow()) })
   const [isOpen, setOpen] = useState<boolean | null>(null)
   const place = useRef<HTMLTableCellElement>(null)
   const ask = look?.asks?.id ?? null
@@ -121,11 +127,11 @@ function Row({ area, app, one, isNewest, timeZone, takeBack }: Omit<WhatCameBack
   const state = STATES[look?.state ?? 'works']
   const back = look?.state === 'done' && one.undo && value !== null ? inputOfUndo(one.undo.schema, one.input, value) : null
   const isAsked = look?.state === 'waits' && look.asks === null
-  const result = head === null ? t(isAsked ? 'connections.try.state.held' : state.words) : 'count' in head ? t('connections.try.entries', { count: head.count }) : head.map(told).join(' · ')
+  const result = head === null ? t(isAsked ? 'connections.try.state.held' : state.words) : 'count' in head ? t('connections.try.entries', { count: head.count }) : head.map((each) => told(t, each)).join(' · ')
   const title = one.title[language]
   // whoever does not see the page hears how it ended, and that it waits for them
   useHeard(() => (look && look.state !== 'works' ? `${title}: ${result}` : null), { when: look && `${look.state} ${look.asks?.id ?? ''}`, isAnswer: true })
-  const times = timesIn(language, timeZone ?? 'UTC', look?.startedAt ?? new Date().toISOString(), look?.endedAt ?? look?.startedAt ?? new Date().toISOString())
+  const times = timesIn(language, timeZone ?? 'UTC', look?.startedAt ?? new Date(serverNow()).toISOString(), look?.endedAt ?? look?.startedAt ?? new Date(serverNow()).toISOString())
   const hasMore = look !== undefined && look.output !== null
   const isShown = isOpen ?? isNewest
   return (
@@ -133,9 +139,9 @@ function Row({ area, app, one, isNewest, timeZone, takeBack }: Omit<WhatCameBack
       <tr role="row" className="border-t border-subtle hover:bg-transparent @max-2xs:block">
         <th role="rowheader" scope="row" className="min-w-0 border-0 py-2 pe-2 text-start align-top font-normal break-words @max-2xs:block @max-2xs:pb-0">
           <span className="block font-medium">{title}</span>
-          {valuesOf(one.schema, one.input, one.before).map(({ name, value: written }) => (
-            <span key={name} className="block break-words text-secondary">
-              {told({ name, value: written })}
+          {valuesOf(one.schema, one.input, one.before).map((written) => (
+            <span key={written.name} className="block break-words text-secondary">
+              {told(t, written)}
             </span>
           ))}
         </th>
@@ -188,7 +194,9 @@ function Row({ area, app, one, isNewest, timeZone, takeBack }: Omit<WhatCameBack
 function Outside({ system, schema, input, shown, times }: { system: string; schema: DataSchema; input: Tried['input']; shown: Shown; times: Times }) {
   const { t, language } = useTexts()
   const message = 'cut' in shown ? null : messageIn(schema, shown.value, input)
-  const { tables, rest } = 'cut' in shown ? { tables: [], rest: null } : tablesIn(schema, inOrder(schema, shown.value as Json))
+  const beside = 'cut' in shown ? null : besideIn(schema, shown.value as Json)
+  const { schema: shape, rest: value } = beside ?? { schema, rest: 'cut' in shown ? null : (shown.value as Json) }
+  const { tables, rest, after } = 'cut' in shown ? { tables: [], rest: null, after: null } : tablesIn(shape, inOrder(shape, value))
   return (
     <OutsideBox source={t('connections.try.from', { system })}>
       {'cut' in shown ? (
@@ -206,10 +214,12 @@ function Outside({ system, schema, input, shown, times }: { system: string; sche
               <HowItLooks message={message} times={times} />
             </>
           )}
-          {(rest !== null || tables.length === 0) && <Values value={rest} fields={fieldsOf(schema)} times={times} />}
+          {beside && <LineByLine {...beside} />}
+          {(rest !== null || tables.length === 0) && <Values value={rest} fields={fieldsOf(shape)} times={times} />}
           {tables.map((records, index) => (
             <RecordTable key={index} records={records} times={times} />
           ))}
+          {after !== null && <Values value={after} fields={fieldsOf(schema)} times={times} />}
         </div>
       )}
     </OutsideBox>
@@ -237,6 +247,7 @@ function Asked({ area, one, asks, times, at, refresh }: { area: string; one: Tri
       ))}
       <ComesOfIt area={area} view={{ shows: asks.shows, files: [], asksFirst: one.asksFirst }} times={times} />
       {asks.shows === null && ('cut' in asks.input ? <p className="break-words">{visible(asks.input.cut)}</p> : <Values value={inOrder(one.schema, asks.input.value as Json)} fields={fieldsOf(one.schema)} times={times} />)}
+      {one.undo === null && <p>{t('connections.try.final')}</p>}
       <div className="flex flex-wrap items-center gap-3">
         <Button look="main" disabled={isOff} onClick={say('yes')}>
           {t('connections.try.yes')}

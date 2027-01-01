@@ -11,8 +11,10 @@ import { SettingsDialog, type SettingsDialogProps } from '../../settings/compone
 import { platform } from '../../shell/platform'
 import { workspaceTitle } from './agents-model'
 import { ProblemNotice } from './ProblemNotice'
+import { EnvironmentOfWorkspace } from './WorkspaceEnvironment'
 import { checkWorkspaceName, NAME_FAULT_KEYS, timeZoneChoices } from './new-workspace'
 import { idleOptions, needsRestart, settingsChanges, settingsOf, sizeOptions, updateProblem, type SettingsFieldProblem } from './workspace-settings'
+import { cardsAt, useWorkspacePlaces } from './workspace-places'
 import type { AgentsClient } from './workspaces-store'
 
 export interface WorkspaceSettingsDialogProps {
@@ -70,6 +72,8 @@ export function WorkspaceSettingsDialog({ workspace, orgId, orgSlug, onSaved, on
   const [problem, setProblem] = useState<SettingsFieldProblem | null>(null)
   const zones = useMemo(() => timeZoneChoices(before.timeZone).map(zone => ({ value: zone, label: zone })), [before.timeZone])
 
+  const places = useWorkspacePlaces(client, orgId, true, { workspaceId: workspace.id }, values.size)
+
   const nameFault = checkWorkspaceName(values.name)
   const changes = settingsChanges(before, values)
   const ready = changes !== null && !nameFault && !busy
@@ -126,7 +130,7 @@ export function WorkspaceSettingsDialog({ workspace, orgId, orgSlug, onSaved, on
         label={t('cloud.workspace.size.label')}
         hint={t('cloud.workspace.settings.sizeHint')}
         value={values.size}
-        options={sizeOptions(t, { disk: false })}
+        options={sizeOptions(t, { disk: false, cards: cardsAt(places, null), has: before.size })}
         onChange={size => set({ size })}
       />
       <Choice<number>
@@ -146,6 +150,7 @@ export function WorkspaceSettingsDialog({ workspace, orgId, orgSlug, onSaved, on
         options={zones}
         onChange={timeZone => set({ timeZone })}
       />
+      <EnvironmentOfWorkspace workspace={workspace} orgId={orgId} orgSlug={orgSlug} client={client} />
       {problem && !problem.field && <ProblemNotice problem={problem} orgSlug={orgSlug} inline />}
     </Frame>
   )

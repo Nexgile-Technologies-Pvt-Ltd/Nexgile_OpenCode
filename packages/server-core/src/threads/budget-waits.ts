@@ -9,14 +9,17 @@ import type { ThreadRetry } from '@nexgile/shared/threads/types'
 const LONGEST_MS = 20 * 86_400_000
 /** One whose time has come already looks again after this long. */
 const AGAIN_MS = 15_000
+/** A thread that waits also looks by itself after this long: news of a budget that was raised can get lost, and its wait can be a month. One question to the platform. */
+export const THREAD_LOOKS_MS = 15 * 60_000
 
 export class BudgetTimers<T> {
   private readonly waits = new Map<string, { of: T; isDue: boolean; timer: ReturnType<typeof setTimeout> }>()
-  constructor(private readonly due: (key: string, of: T) => void) {}
+  /** `looksMs`: each looks at least that often, whether its time has come or not. */
+  constructor(private readonly due: (key: string, of: T) => void, private readonly looksMs = Infinity) {}
 
   set(key: string, of: T, until: string, isAgain: boolean): void {
     this.clear(key)
-    const at = Math.max(Date.parse(until) || 0, isAgain ? Date.now() + AGAIN_MS : 0)
+    const at = Math.min(Math.max(Date.parse(until) || 0, isAgain ? Date.now() + AGAIN_MS : 0), Date.now() + this.looksMs)
     const arm = (): ReturnType<typeof setTimeout> =>
       setTimeout(() => {
         const wait = this.waits.get(key)
@@ -43,9 +46,10 @@ export class BudgetTimers<T> {
     return [...this.waits].filter(([, wait]) => wait.isDue).map(([key, wait]) => [key, wait.of])
   }
 
-  /** A budget was changed: each of them looks now. */
-  lookNow(): void {
+  /** A budget was changed: each of them looks now, or those that are named. */
+  lookNow(isOne: (key: string) => boolean = () => true): void {
     for (const [key, wait] of [...this.waits]) {
+      if (!isOne(key)) continue
       wait.isDue = true
       this.due(key, wait.of)
     }

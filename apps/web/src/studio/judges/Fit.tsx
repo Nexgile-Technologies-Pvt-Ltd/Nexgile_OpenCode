@@ -63,7 +63,8 @@ export function Fit({ value: { proposal, since, severity }, agents, titles, href
           <table className="w-full border-collapse text-start" data-fit={open.length}>
             <thead>
               <tr className="border-b border-border text-label-sm text-secondary">
-                <th scope="col" className="py-2 pe-3 text-start font-medium">{t('studio.judges.list.judge')}</th>
+                {/* wide enough for a word such as Followed on the narrowest phone */}
+                <th scope="col" className="min-w-22 py-2 pe-3 text-start font-medium">{t('studio.judges.list.judge')}</th>
                 <th scope="col" className="py-2 pe-3 text-start font-medium">{t('studio.judges.fit.why')}</th>
                 <th scope="col" className="py-2 text-end font-medium">{t('studio.judges.fit.hundred')}</th>
               </tr>

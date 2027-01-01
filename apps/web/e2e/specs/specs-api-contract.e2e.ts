@@ -20,6 +20,7 @@ import type { Page, Request } from '@playwright/test'
 import type { Spec, SpecContract, SpecProjectDetail } from '@nexgile/platform-client'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { isDevelopmentVersion } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { inDocumentMenu, isInDocumentMenu, ownApproval, pressStep } from './support/document-actions.ts'
@@ -223,7 +224,7 @@ test('the search finds a contract by a route, a field and a comment, and opens e
       const box = await searchBox(reader)
       await box.fill('')
       // the results of the words before stay until these are answered
-      const answer = reader.waitForResponse((response) => new URL(response.url()).searchParams.get('q') === words, { timeout: 5_000 })
+      const answer = reader.waitForResponse((response) => new URL(response.url()).searchParams.get('q')?.endsWith(words) === true, { timeout: 5_000 })
       await box.fill(words)
       await answer
       await expect(option.first()).toBeVisible({ timeout: 2_000 })
@@ -258,7 +259,7 @@ test('the search finds a contract by a route, a field and a comment, and opens e
   // a comment on it
   await clientOf(team).call('specs.comments.createThread', { params: { orgId: team.orgId, documentId: contract.id }, body: { anchor: { type: 'document' }, body: 'Is the crate returnable by post?' } })
   await search('returnable')
-  await expect(option.first()).toHaveAttribute('data-search-option', 'comment')
+  await expect(option.first()).toHaveAttribute('data-search-option', /^comments?$/)
   await option.first().click()
   await expect(reader).toHaveURL(new RegExp(`/contract/${contract.id}\\?thread=`))
   await expect(reader.getByText('Is the crate returnable by post?').first()).toBeVisible()
@@ -378,8 +379,7 @@ test('@perf a file of 100 routes opens in under 2 seconds', async ({ browser, sp
   test.setTimeout(120_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const page = team.people[EDITOR]!.page
-  const development = (await (await page.request.get(`${stack.web}/`)).text()).includes('/@vite/client')
-  test.skip(development || browserName !== 'chromium', 'the budget is the built app\'s, in Chromium (cloud:dev --web=dist)')
+  test.skip((await isDevelopmentVersion(page)) || browserName !== 'chromium', 'the budget is the built app\'s, in Chromium (cloud:dev --web=dist)')
   const { spec } = await aSpec(team)
   await addContract(team, spec, largeContract(100))
   await openSpec(page, team, KEY, spec.slug)

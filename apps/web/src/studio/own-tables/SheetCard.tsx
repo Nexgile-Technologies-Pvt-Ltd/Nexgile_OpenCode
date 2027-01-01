@@ -12,6 +12,10 @@ import { columnsWords, KIND_KEYS, noteWords, problemWords, readWith, rowsWords, 
 
 export interface SheetCardProps {
   sheet: SeenSheet
+  /** What it is called, when that is not the name of the sheet. */
+  name?: string
+  /** For a list inside of the rows of another table: which one that is, whether it is added too, and by which column a row names its own. */
+  belongs?: { to: string; by: string; isTaken: boolean } | null
   /** Of a text there is one table, and nothing to choose from. */
   isOnly: boolean
   isTaken: boolean
@@ -34,20 +38,20 @@ export interface SheetCardProps {
 const LETTERS = 60
 const short = (text: string): string => ([...text].length > LETTERS ? `${[...text].slice(0, LETTERS - 1).join('')}…` : text)
 
-export function SheetCard({ sheet, isOnly, isTaken, before, asNew, fields, blocked, how, chosenUse, disabled, onTake, onAsNew, onHow, onUse }: SheetCardProps) {
+export function SheetCard({ sheet, name: own, belongs = null, isOnly, isTaken, before, asNew, fields, blocked, how, chosenUse, disabled, onTake, onAsNew, onHow, onUse }: SheetCardProps) {
   const { t } = useTranslation()
   const id = useId()
-  const name = sheet.sheet ?? t('studio.ownTables.sheet.whole')
+  const name = own ?? sheet.sheet ?? t('studio.ownTables.sheet.whole')
   const table = sheet.ok ? sheet.table : null
   const isOdd = !sheet.ok && sheet.problem.code === 'odd'
   const kept = before && !asNew ? before : null
   return (
     <li className={`flex min-w-0 flex-col gap-3 rounded-lg border p-3 ${sheet.ok ? 'border-border' : 'border-destructive/40'}`} data-sheet={sheet.at} data-sheet-is={sheet.ok ? (blocked ? 'blocked' : 'ready') : sheet.problem.code}>
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        {isOnly ? <h3 dir="auto" className="min-w-0 text-label font-semibold wrap-anywhere">{name}</h3> : (
+        {isOnly ? <h3 id={`${id}-name`} dir="auto" className="min-w-0 text-label font-semibold wrap-anywhere">{name}</h3> : (
           <label className="flex min-w-0 items-start gap-2 text-label font-semibold">
             <input type="checkbox" checked={isTaken} disabled={disabled || !sheet.ok} onChange={({ target }) => onTake(target.checked)} aria-describedby={`${id}-size`} className="mt-0.5 size-4 shrink-0 accent-accent" data-take-sheet="" />
-            <span dir="auto" className="min-w-0 wrap-anywhere">{name}</span>
+            <span id={`${id}-name`} dir="auto" className="min-w-0 wrap-anywhere">{name}</span>
           </label>
         )}
         {table && <span id={`${id}-size`} className="text-label-sm text-secondary" data-sheet-size="">{`${rowsWords(t, table.count)}, ${columnsWords(t, table.columns.length)}`}</span>}
@@ -56,7 +60,7 @@ export function SheetCard({ sheet, isOnly, isTaken, before, asNew, fields, block
         <div className="flex min-w-0 flex-col gap-2">
           <p dir="auto" className="text-label-sm text-destructive wrap-anywhere" data-sheet-problem="">{problemWords(t, sheet.problem)}</p>
           {isOdd && (
-            <div className="flex min-w-0 flex-wrap gap-2">
+            <div role="group" aria-labelledby={`${id}-name`} className="flex min-w-0 flex-wrap gap-2">
               <SecondaryButton onClick={() => onHow({ ...how, oddAsText: true })} disabled={disabled} data-odd-as-text="">{t('studio.ownTables.sheet.asText')}</SecondaryButton>
               {how.types && <SecondaryButton onClick={() => onHow(without(how, 'types'))} disabled={disabled} data-kinds-back="">{t('studio.ownTables.sheet.kindsBack')}</SecondaryButton>}
             </div>
@@ -76,9 +80,10 @@ export function SheetCard({ sheet, isOnly, isTaken, before, asNew, fields, block
             </div>
           )}
           {blocked && <Notice><span dir="auto" className="wrap-anywhere" data-sheet-blocked="">{blocked}</span></Notice>}
+          {belongs && <p dir="auto" className="text-label-sm text-secondary wrap-anywhere" data-sheet-belongs={belongs.isTaken}>{t(belongs.isTaken ? 'studio.ownTables.sheet.belongs' : 'studio.ownTables.sheet.belongsLeft', { title: belongs.to, column: short(belongs.by) })}</p>}
           <Notes notes={table.notes} how={how} disabled={disabled} onHow={onHow} />
           <details className="min-w-0" open={isOnly || undefined}>
-            <summary className={SUMMARY} data-show-columns="">{t('studio.ownTables.columns.show')}</summary>
+            <summary aria-describedby={`${id}-name`} className={SUMMARY} data-show-columns="">{t('studio.ownTables.columns.show')}</summary>
             <Columns table={table} known={kept ? fields : NONE} how={how} chosenUse={chosenUse} disabled={disabled} onHow={onHow} onUse={onUse} />
           </details>
           {!kept && <p dir="auto" className="text-label-sm text-secondary wrap-anywhere" data-sheet-key={table.key.length}>{table.key.length === 0 ? t('studio.ownTables.sheet.noKey') : t('studio.ownTables.sheet.key', { columns: headingsOf(table, table.key) })}</p>}

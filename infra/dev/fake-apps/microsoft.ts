@@ -27,6 +27,8 @@ export { DEV_ENTRA, entraId } from './microsoft/entra.ts'
 export interface MicrosoftService extends AppService {
   readonly entra: Entra
   readonly files: FileHost
+  /** The drives and the sites: Teams puts the files of its channels there. */
+  drives(): FilesArea
 }
 
 const REFUSALS: readonly Refusal[] = [
@@ -82,6 +84,7 @@ export function createMicrosoft(around: Around): MicrosoftService {
     hosts: [LOGIN_HOST, GRAPH_HOST, MAIL_HOST, ...FILE_HOSTS],
     entra,
     files,
+    drives: () => drives,
     handle(call) {
       if (call.host === LOGIN_HOST) return entra.handle(call)
       if (sharepoint.takes(call)) return sharepoint.handle(call)

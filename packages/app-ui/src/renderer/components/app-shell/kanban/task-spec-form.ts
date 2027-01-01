@@ -10,6 +10,7 @@
  */
 
 import { plainLetters } from '@nexgile/shared/utils/slug'
+import i18n from 'i18next'
 
 // Repair-attempt caps. The canonical source is `DEFAULT_REPAIR_ATTEMPTS` / `MAX_REPAIR_ATTEMPTS_CAP`
 // in `packages/shared/src/tasks/schema.ts` (used by the runner + schema validation). The renderer
@@ -223,8 +224,8 @@ export function buildSpec(form: SpecForm, modelToConnection: Map<string, string>
   const project = form.projectId || form.boundProjectId
   return {
     id: form.fixedId || slugify(form.title) || 'untitled-task',
-    title: form.title.trim() || 'Untitled task',
-    goal: form.goal.trim() || form.title.trim() || 'Untitled task',
+    title: form.title.trim() || i18n.t('tasks.form.untitledTask'),
+    goal: form.goal.trim() || form.title.trim() || i18n.t('tasks.form.untitledTask'),
     ...(acceptanceCriteria ? { acceptance_criteria: acceptanceCriteria } : {}),
     // Persist max_iterations only when set to a non-default; omit lets the runner use its default.
     ...(form.maxRepairs !== undefined && Number.isFinite(form.maxRepairs)

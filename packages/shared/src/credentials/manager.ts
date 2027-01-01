@@ -164,7 +164,7 @@ export class CredentialManager {
         const cred = await backend.get(id);
         if (cred) {
           debug(`[CredentialManager] Found ${id.type} in ${backend.name}`);
-          return cred;
+          return await this.renewed(id, cred) ?? cred;
         }
       } catch (err) {
         debug(`[CredentialManager] Error reading from ${backend.name}:`, err);
@@ -172,6 +172,28 @@ export class CredentialManager {
     }
 
     return null;
+  }
+
+  private renewer: ((id: CredentialId) => Promise<StoredCredential | null>) | null = null;
+
+  /**
+   * MCH-2: on the machine of a thread. Its sign-ins came without what renews them, which stays in the workspace: `renew` asks the workspace
+   * for a new one when one ran out. Null: every sign-in is renewed here.
+   */
+  setRenewer(renew: ((id: CredentialId) => Promise<StoredCredential | null>) | null): void {
+    this.renewer = renew;
+  }
+
+  private async renewed(id: CredentialId, cred: StoredCredential): Promise<StoredCredential | null> {
+    if (!this.renewer || !id.type.endsWith('_oauth') || cred.refreshToken || !this.isExpired(cred)) return null;
+    try {
+      const fresh = await this.renewer(id);
+      if (fresh) await this.set(id, fresh);
+      return fresh;
+    } catch (err) {
+      debug(`[CredentialManager] ${id.type} was not renewed:`, err);
+      return null;
+    }
   }
 
   /**

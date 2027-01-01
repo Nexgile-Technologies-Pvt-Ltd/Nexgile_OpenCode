@@ -1,7 +1,7 @@
 id: find-rule
 title: Find the rule for a refund
 connection: rules
-call: { search: "${input.question}", limit: 5 }
+call: { search: "${input.question}", age: { counts: a_little, day: changed }, limit: 5 }
 use: decide
 input:
   type: object

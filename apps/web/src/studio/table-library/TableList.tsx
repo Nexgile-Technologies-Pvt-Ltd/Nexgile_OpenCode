@@ -48,7 +48,7 @@ export function TableList({ tables, shown, pathOf }: { tables: readonly StudioDe
     <div className="min-w-0">
       <table role="table" className={`w-full table-fixed border-collapse ${PHONE_TABLE}`} data-library-tables={tables.length}>
         <caption className="sr-only">{t('studio.tableLibrary.title')}</caption>
-        <colgroup><col /><col className="w-20" /><col className="w-36" /></colgroup>
+        <colgroup><col /><col className="w-20 lg:max-xl:w-16" /><col className="w-36 lg:max-xl:w-24" /></colgroup>
         <thead role="rowgroup" className={PHONE_HEAD}><tr role="row"><th role="columnheader" scope="col" className={HEAD}>{t('studio.tableLibrary.list.table')}</th><th role="columnheader" scope="col" className={HEAD}>{t('studio.skills.column.version')}</th><th role="columnheader" scope="col" className={HEAD}>{t('studio.skills.column.usedBy')}</th></tr></thead>
         <tbody role="rowgroup" ref={body} className={PHONE_BODY}>{tables.slice(0, most).map((table) => <Row key={table.id} of={table} isShown={table.id === shown} href={pathOf(table.id)} />)}</tbody>
       </table>

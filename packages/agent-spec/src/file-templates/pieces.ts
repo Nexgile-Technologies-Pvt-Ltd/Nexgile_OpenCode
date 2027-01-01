@@ -11,6 +11,8 @@ export interface ValuePiece<At> {
   where: string
   /** A cell of a sheet, which can be empty. Everywhere else, a hole would stand in a sentence. */
   isCell?: true
+  /** The value is a picture, which stands in the page. */
+  isPicture?: true
   at: At
 }
 /** What is there for each entry of a list, or only when something is there. `isWithout`: only when nothing is there. */
@@ -27,13 +29,13 @@ export interface OwnNumber {
 }
 
 /** A place without what a file needs to write it, for the check of a package and for a page. */
-export type Place = { is: 'value' | 'count' | 'free'; way: readonly string[]; where: string; isCell?: true } | { is: 'part'; way: readonly string[]; isWithout: boolean; where: string; inside: Place[] }
+export type Place = { is: 'value' | 'count' | 'free'; way: readonly string[]; where: string; isCell?: true; isPicture?: true } | { is: 'part'; way: readonly string[]; isWithout: boolean; where: string; inside: Place[] }
 
 export const placesOf = <At>(pieces: ReadonlyArray<Piece<At>>): Place[] =>
   pieces.flatMap((piece): Place[] => {
     if (typeof piece === 'string' || piece.is === 'own_number') return []
     if (piece.is === 'part') return [{ is: 'part', way: piece.way, isWithout: piece.isWithout, where: piece.where, inside: placesOf(piece.body) }]
-    return [{ is: piece.is, way: piece.way, where: piece.where, ...(piece.isCell && { isCell: true as const }) }]
+    return [{ is: piece.is, way: piece.way, where: piece.where, ...(piece.isCell && { isCell: true as const }), ...(piece.isPicture && { isPicture: true as const }) }]
   })
 
 export interface TemplateProblem {

@@ -9,6 +9,7 @@
  */
 import { type KeptValue, PACKAGE_LIMITS, type RememberWay } from '@nexgile/agent-spec/schema'
 import { type Subject, standInsOf, trueSubject } from '../agent-memory/memory.ts'
+import type { ClassDesk } from '../classes/desk.ts'
 import { heldHarms } from '../content-checks/harm/held.ts'
 import { signsIn } from '../content-checks/signs.ts'
 import { createSealer, type Sealer } from '../content-checks/seal.ts'
@@ -63,6 +64,8 @@ export interface KeptValuesOptions {
   clock: Pick<Clock, 'now'>
   content: Pick<ContentChecks, 'check' | 'reveal'>
   keys: RuntimeKeys
+  /** A case that gets something of a case with a class such as PROTECTED has it too (GRD-3). Without it, no case has one. */
+  classes?: Pick<ClassDesk, 'raiseIn'>
 }
 
 /** Where a value belongs: the same hidden key has another digest under another name. */
@@ -146,7 +149,9 @@ export class StoredKeptValues implements KeptValues {
     const { scope: { areaId }, package: of, workflow } = place
     const rows = await this.options.store.inArea(areaId, async (tx) => {
       const { tryCase } = await this.ownerOf(tx, place, '', null)
-      return findKept(tx, { package: of, workflow, tryCase }, values.map(({ name }) => ({ name, keys: keysOf(this.sealer, { areaId, package: of, workflow, name }, subjects.get(name)!) })))
+      const rows = await findKept(tx, { package: of, workflow, tryCase }, values.map(({ name }) => ({ name, keys: keysOf(this.sealer, { areaId, package: of, workflow, name }, subjects.get(name)!) })))
+      for (const row of rows) await this.takeClass(tx, place, row)
+      return rows
     }, 'kept.find')
     const found: string[] = []
     const all: { [name: string]: Json } = {}
@@ -185,6 +190,7 @@ export class StoredKeptValues implements KeptValues {
       const until = new Date(now.getTime() + keepMs)
       const owner = await this.ownerOf(tx, place, name, subject)
       let row = await holdKept(tx, owner, null)
+      if (row) await this.takeClass(tx, place, row)
       if (!row && makes) {
         if (key !== null && !(await this.hasRoom(tx, scope.areaId, owner))) {
           return refusal('kept_full', `"${name}" has a value for ${PACKAGE_LIMITS.keptKeys.toLocaleString('en')} keys, and takes no other one. Keep them for a shorter time.`)
@@ -205,6 +211,11 @@ export class StoredKeptValues implements KeptValues {
       if (change.write && row) await changeKept(tx, row, { ...change.write, by, at: now, until })
       return { output: change.output }
     }, `kept.${way}`)
+  }
+
+  /** What another case has kept has the class of that one, and from here on this case knows it. */
+  private async takeClass(tx: AreaTx, { scope: { caseId, runId } }: KeptPlace, { id, class: its }: KeptRow): Promise<void> {
+    if (its !== null) await this.options.classes?.raiseIn(tx, caseId, { class: its, source: 'kept', mark: `kept ${id} ${its}`, sourceId: id, runId })
   }
 
   /**

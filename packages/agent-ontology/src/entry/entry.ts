@@ -44,6 +44,8 @@ export interface Proposal {
   at: string
   /** What the machine could not know about it. */
   open?: OpenPoint[]
+  /** It says all of the entry (by-name.ts): an owner, days or an answer of somebody that are not in it are gone when it is taken. */
+  whole?: true
 }
 
 /** One entry of the business map. */
@@ -51,6 +53,8 @@ export interface MapEntry {
   kind: EntryKind
   content: EntryContent
   state: EntryState
+  /** Of a variant: its rule is about money, although the variant itself may not say so. */
+  ofMoney?: true
   /** Who approved `content`. There only in the state `approved`, and kept in `outdated` to show what was approved before. */
   approved?: Approved
   /** The approved content that stays in use while `content` is a newer draft of it. */
@@ -68,7 +72,11 @@ export interface MapEntry {
   origin?: string
   /** What the machine found last, as text. The same find again is no news. */
   lastFound?: string
+  /** The sentences of papers that were offered last for an entry of a person, as a digest: what somebody turned down does not come back. */
+  offered?: string
   proposals?: Proposal[]
+  /** The digests of the whole contents (`Proposal.whole`) that somebody turned down, the last ones: a program that sends its files again each night does not ask again. */
+  turnedDown?: string[]
 }
 
 export interface CheckResult {

@@ -7,10 +7,14 @@
 
 import type { AgentEvent } from '@nexgile/core/types'
 import type { PiLargeResultGateRequest, PiLargeResultGateResponse } from '../backend/pi/protocol.ts'
+import { noteRefusedWork } from '../../rule-sets/refused-work.ts'
 import { askLargeResultFilter } from '../../utils/large-response.ts'
-import { createAgentError, parseError } from '../errors.ts'
+import { keyProxyError, parseError } from '../errors.ts'
+import { writeInEditor } from '../editor/index.ts'
+import type { AgentKeyGrant } from '../key-broker.ts'
 import type { LLMQueryResult } from '../llm-tool.ts'
 import { PiAgent } from '../pi-agent.ts'
+import { handleLookAtResultRequest, type LookAtResultRequest } from './tool-calls.ts'
 import { reportSideUsage, type SideTokens } from '../side-usage.ts'
 
 /** Answer the subprocess with the large-result filter installed in this process (`null` without one). */
@@ -27,15 +31,28 @@ export async function handleLargeResultGateRequest(this: PiAgent, msg: PiLargeRe
 }
 
 /**
- * Send a JSONL command to the subprocess stdin.
+ * Send a JSONL command to the subprocess stdin. A request that cannot be sent is refused at once: the process ended
+ * between its start and this line, so nothing would answer, and whoever asked would wait for the time limit.
  */
 export function send(this: PiAgent, cmd: Record<string, unknown>): void {
   if (!this.subprocess?.stdin?.writable) {
     this.debug('Cannot send to subprocess: stdin not writable');
+    if (typeof cmd.id === 'string') refuseUnsent.call(this, cmd.id);
     return;
   }
   const line = JSON.stringify(cmd);
   this.subprocess.stdin.write(line + '\n');
+}
+
+/** Refuses the one that waits for the answer to a request, if anybody does. */
+function refuseUnsent(this: PiAgent, id: string): void {
+  const reason = new Error('The agent process has ended');
+  (this.takePendingEphemeral(this.pendingLlmQueries, id) ?? this.takePendingEphemeral(this.pendingMiniCompletions, id))?.reject(reason);
+  for (const waiting of [this.pendingEnsureSessionReady, this.pendingCompactions, this.pendingAutoCompactionToggles, this.pendingRuntimeConfigUpdates]) {
+    const request = waiting.get(id);
+    waiting.delete(id);
+    request?.reject(reason);
+  }
 }
 
 /**
@@ -99,6 +116,18 @@ export function handleLine(this: PiAgent, line: string): void {
       });
       break;
 
+    case 'look_at_result_request':
+      // A call whose pre-tool-use response asked for it: its answer under the rules for messages (CTL-13)
+      void handleLookAtResultRequest.call(this, msg as unknown as LookAtResultRequest);
+      break;
+
+    case 'write_in_editor_request': {
+      // An allowed change of a file that the person may have in an editor (CLI-3). Without a yes the subprocess writes it
+      const { requestId, toolCallId, path, text } = msg as unknown as { requestId: string; toolCallId: string; path: string; text: string };
+      void writeInEditor(this.config.session?.id, toolCallId, path, text).catch(() => false).then((isWritten) => this.send({ type: 'write_in_editor_response', requestId, isWritten }));
+      break;
+    }
+
     case 'large_result_gate_request':
       // Subprocess asks whether a large tool result needs a summary (toggle `largeResults`)
       void this.handleLargeResultGateRequest(msg as unknown as PiLargeResultGateRequest);
@@ -133,6 +162,11 @@ export function handleLine(this: PiAgent, line: string): void {
     case 'side_usage':
       // What a side request used, whoever waits for its answer
       reportSideUsage(this.config, typeof msg.model === 'string' ? msg.model : undefined, msg.tokens as SideTokens, Number(msg.costUsd) || 0);
+      break;
+
+    case 'address_refused':
+      // The commands and the fetched pages of this chat start there, under the rules that it was told
+      if (typeof msg.host === 'string') noteRefusedWork({ by: 'rules', what: 'network', sessionId: this.config.session?.id, host: msg.host });
       break;
 
     case 'llm_query_result': {
@@ -290,12 +324,13 @@ export function handleLine(this: PiAgent, line: string): void {
  * RUN-23: a failed turn while the cloud's key proxy refuses the connection's credential (the provider refused it: a
  * revoked sign-in, a deleted key) names the proxy's reason, with no retry. A provider client that keeps only the
  * error's message (ChatGPT's) loses the proxy's answer, which would read as a connection error; so the reason comes
- * from the grant, which keeps it until a request goes through again.
+ * from the grant, which keeps it until a request goes through again. So it is with a request that the organisation's
+ * rules for messages held back (CTL-13).
  */
-function withKeyProxyRefusal(event: AgentEvent, refusal: string | null): AgentEvent {
-  if (!refusal || (event.type !== 'typed_error' && event.type !== 'error')) return event;
-  if (event.type === 'typed_error' && event.error.code === 'invalid_credentials') return event;
-  return { type: 'typed_error', error: { ...createAgentError('invalid_credentials', refusal), message: refusal, canRetry: false } };
+function withKeyProxyRefusal(event: AgentEvent, grant: AgentKeyGrant | null): AgentEvent {
+  if (event.type !== 'typed_error' && event.type !== 'error') return event;
+  const kept = keyProxyError(grant);
+  return !kept || (event.type === 'typed_error' && event.error.code === kept.code) ? event : { type: 'typed_error', error: kept };
 }
 
 /**
@@ -316,6 +351,8 @@ export function handleSubprocessEvent(this: PiAgent, event: Record<string, unkno
   if (eventType === 'compaction_end' && event.reason === 'manual') return;
   // The SDK's steering queue changed: which steered messages the model has read (takePendingSteers)
   if (eventType === 'queue_update') this.steers.queueUpdate(event.steering);
+  // The SDK writes the message into the conversation's file as it says this
+  if (eventType === 'message_end' && (event.message as { role?: string } | undefined)?.role === 'user') this.onPromptHeard?.();
   // Each SDK turn is one model response and its tool calls: a step for Supervised mode (#35).
   if (eventType === 'turn_start') {
     this.supervisedStep += 1;
@@ -362,7 +399,7 @@ export function handleSubprocessEvent(this: PiAgent, event: Record<string, unkno
   // The event adapter expects typed PiAgentEvent/AgentSessionEvent objects,
   // but since we're receiving plain JSON, we cast through unknown.
   for (const adapted of this.adapter.adaptEvent(adaptedEvent as any)) {
-    const agentEvent = withKeyProxyRefusal(adapted, this.keyGrant?.refusal?.() ?? null);
+    const agentEvent = withKeyProxyRefusal(adapted, this.keyGrant);
     // Track Read tool calls for prerequisite checking
     if (agentEvent.type === 'tool_start' && agentEvent.toolName === 'Read') {
       this.prerequisiteManager.trackReadTool(agentEvent.input as Record<string, unknown>);

@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { BookPlus, FilePlus2, Sparkles } from 'lucide-react'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { greetingFor } from '../../home/greeting'
+import { serverNow } from '../../server-clock'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useSession } from '../../shell/session'
 import { useConnectionsAction } from '../connections/useConnectionsAction'
@@ -66,7 +67,7 @@ export function FrameBar({ org, project, title, headingRef, withAgent, isHome, n
       title={title}
       headingRef={headingRef}
       state={own?.state ?? null}
-      fact={project.kind === 'programme' ? t('specs.programmes.one') : isHome ? greetingFor(t, session?.user.displayName, Date.now()) : (own?.fact ?? null)}
+      fact={project.kind === 'programme' ? t('specs.programmes.one') : isHome ? greetingFor(t, session?.user.displayName, serverNow()) : (own?.fact ?? null)}
       actions={main ? [withAgent && agent, main] : [connected ?? search, withAgent && agent]}
       menu={[{ id: 'own', entries: own?.entries ?? [] }, { id: 'page', entries: [knowledge, own?.link ? copyLink(own.link) : false, isSearchInMenu && search] }]}
     />

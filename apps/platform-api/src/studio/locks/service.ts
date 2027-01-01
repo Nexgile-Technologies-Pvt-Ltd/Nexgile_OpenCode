@@ -41,7 +41,7 @@ const record = <A extends AuditAction>(env: LockEnv, tx: OrgTx, actor: LockActor
 
 /** What the person may do with locks here: their role and their right on the project, asked now and not when the request began. */
 async function mayOf(tx: OrgTx, actor: LockActor, projectId: string): Promise<{ lock: boolean; ask: boolean }> {
-  const one = { ...actor.standing, studioProject: await studioProjectGrant(tx, projectId, actor.userId, actor.standing.role) }
+  const one = { ...actor.standing, studioProject: await studioProjectGrant(tx, projectId, actor.userId, actor.standing) }
   return { lock: allowsInProject(one, 'studio.project.share') || allowsInProject(one, 'studio.release.approve'), ask: allowsInProject(one, 'studio.package.edit') }
 }
 

@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { changedIn, type Checks, checksIn, CLOUDS, type CompanyCheck, isCloud, isLooser, partOf, switched, valueOf } from '../own-checks.ts'
 
-const HTTP: CompanyCheck = { id: 'export-control', name: 'Export control', kind: 'http', isAsked: true, places: ['to_system'], away: 'stop', found: null, ms: null }
-const OPA: CompanyCheck = { id: 'prices', name: 'Who may see prices', kind: 'opa', isAsked: false, places: [], away: 'stop', found: null, ms: null }
-const AZURE: CompanyCheck = { id: 'content-safety', name: 'Content Safety', kind: 'azure-content-safety', isAsked: false, places: [], away: 'stop', found: 'ask', ms: null }
+const HTTP: CompanyCheck = { id: 'export-control', name: 'Export control', kind: 'http', isAsked: true, isForbidden: false, finds: [], places: ['to_system'], away: 'stop', found: null, ms: null }
+const OPA: CompanyCheck = { id: 'prices', name: 'Who may see prices', kind: 'opa', isAsked: false, isForbidden: false, finds: [], places: [], away: 'stop', found: null, ms: null }
+const AZURE: CompanyCheck = { id: 'content-safety', name: 'Content Safety', kind: 'azure-content-safety', isAsked: false, isForbidden: false, finds: [], places: [], away: 'stop', found: 'ask', ms: null }
 const SERVERS = [HTTP, OPA, AZURE]
 const NOW: Checks = { 'export-control': { places: ['input', 'to_system'], away: 'ask', found: 'ask' } }
 

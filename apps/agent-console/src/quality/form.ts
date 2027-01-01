@@ -4,7 +4,9 @@ import { notFurther, type Severity, uselessIn } from '@nexgile/agent-spec/severi
 import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import type { Sample, WorkKind } from './kinds.ts'
-import { HIGHEST, type JudgeOfEntry, keyOf, LOWEST, type ScaleOfJudge, type UpTo } from './words.ts'
+import { HIGHEST, type JudgeOfEntry, keyOf, LOWEST, type OwnValues, type ScaleOfJudge, type UpTo } from './words.ts'
+
+export type { OwnValues }
 
 export type Choices = Answer<'quality.choices'>['agents']
 export type JudgeChoice = Choices[number]['judges'][number]
@@ -19,6 +21,8 @@ export interface PartDraft {
   judges: readonly string[]
   /** Of these judges, up to which result a finding is how bad. Of the others nobody says it here. */
   severities: Readonly<Record<string, UpTo>>
+  /** Of these judges that are programs, the own values that are other ones here than in the file of the package. */
+  values?: Readonly<Record<string, OwnValues>>
   percent: string
   atLeast: string
   atMost: string
@@ -64,7 +68,7 @@ type JudgedSample = Sample & { judges: readonly JudgeOfEntry[] }
 /** What stands there now. */
 export function draftOf(language: Texts['language'], one: { package: string; agent: string; money: string | null; samples: readonly Sample[] }): QualityDraft {
   const ofSample = ({ judges, percent, atLeast, atMost, warnUnder }: JudgedSample): PartDraft => ({
-    judges: judges.map(({ id }) => id), severities: Object.fromEntries(judges.flatMap(({ id, severity }) => (severity ? [[id, severity]] : []))), percent: written(language, percent), atLeast: String(atLeast), atMost: String(atMost), warnUnder: warnUnder === null ? '' : written(language, warnUnder, 1),
+    judges: judges.map(({ id }) => id), severities: Object.fromEntries(judges.flatMap(({ id, severity }) => (severity ? [[id, severity]] : []))), values: Object.fromEntries(judges.flatMap(({ id, values }) => (values ? [[id, values]] : []))), percent: written(language, percent), atLeast: String(atLeast), atMost: String(atMost), warnUnder: warnUnder === null ? '' : written(language, warnUnder, 1),
   })
   const samples = one.samples.map((sample): JudgedSample => ({ ...sample, judges: sample.judges ?? [] }))
   const first = samples.find(({ kind }) => kind === 'run')
@@ -81,7 +85,7 @@ function written(language: Texts['language'], number: number, digits = 0): strin
 }
 
 interface SampleValue {
-  judges: Array<({ judge: string } | { ready: string; version: number }) & { severity?: UpTo }>
+  judges: Array<({ judge: string } | { ready: string; version: number }) & { severity?: UpTo; values?: OwnValues }>
   percent: number
   atLeast: number
   atMost: number
@@ -95,7 +99,7 @@ export type QualityValue = { package: string; agent: string; money: string } & P
 export const withJudges = <Draft extends PartDraft>(draft: Draft, more: ReadonlyArray<Pick<JudgeChoice, 'id' | 'proposed'>>): Draft => ({
   ...draft, judges: [...new Set([...draft.judges, ...more.map(({ id }) => id)])], severities: { ...Object.fromEntries(more.flatMap(({ id, proposed }) => (proposed ? [[id, proposed]] : []))), ...draft.severities },
 })
-export const withoutJudge = <Draft extends PartDraft>(draft: Draft, judge: string): Draft => ({ ...draft, judges: draft.judges.filter((one) => one !== judge), severities: Object.fromEntries(Object.entries(draft.severities).filter(([one]) => one !== judge)) })
+export const withoutJudge = <Draft extends PartDraft>(draft: Draft, judge: string): Draft => ({ ...draft, judges: draft.judges.filter((one) => one !== judge), values: Object.fromEntries(Object.entries(draft.values ?? {}).filter(([one]) => one !== judge)), severities: Object.fromEntries(Object.entries(draft.severities).filter(([one]) => one !== judge)) })
 
 function judgeOfKey(key: string): SampleValue['judges'][number] {
   const ready = /^ready:(.+)@(\d+)$/.exec(key)
@@ -122,6 +126,18 @@ export function severityProblem(upTo: UpTo, scale: ScaleOfJudge | null | undefin
   return word === null ? null : { why: 'further', severity: word }
 }
 
+/** The first of the own values that is of another kind than the one in the file: a number that is none, or a list with an empty line in it. Null: they fit. */
+export function valueProblem(values: OwnValues, file: OwnValues): { name: string } | null {
+  const isWrong = ([name, value]: [string, OwnValues[string]]): boolean => {
+    const own = file[name]
+    if (own === undefined) return false
+    if (Array.isArray(own)) return !Array.isArray(value) || value.some((one) => one.trim() === '')
+    return typeof own !== typeof value || (typeof value === 'string' && value.trim() === '')
+  }
+  const found = Object.entries(values).find(isWrong)
+  return found ? { name: found[0] } : null
+}
+
 const MONEY = { least: 0.000001, most: 999_999.99 } as const
 /** The shortest time of quiet that the Runtime takes, and the longest: a week. */
 const QUIET = { least: 5, most: 10_080 } as const
@@ -132,8 +148,8 @@ export function moneyOf(text: string): number | null {
   return 'problem' in found ? null : found.number
 }
 
-/** `scales`: of the judges that somebody can choose. */
-export function valueOf(draft: QualityDraft, scales: ReadonlyMap<string, ScaleOfJudge> = new Map()): { value: QualityValue } | { problems: Problems } {
+/** `scales`: of the judges that somebody can choose, and `programs`: the own values of those among them that are programs. */
+export function valueOf(draft: QualityDraft, scales: ReadonlyMap<string, ScaleOfJudge> = new Map(), programs: ReadonlyMap<string, OwnValues> = new Map()): { value: QualityValue } | { problems: Problems } {
   const problems: Problems = {}
   const read = (field: DraftField, written: string, limits: Parameters<typeof numberIn>[1], wrong: TextKey): { number: number; text: string } => {
     const found = numberIn(written, limits)
@@ -145,13 +161,14 @@ export function valueOf(draft: QualityDraft, scales: ReadonlyMap<string, ScaleOf
     if (part.judges.length === 0) problems[at('judges')] = 'quality.form.judges.missing'
     if (part.judges.length > MOST_JUDGES) problems[at('judges')] = 'quality.form.judges.many'
     else if (part.judges.some((id) => part.severities[id] && severityProblem(part.severities[id], scales.get(id)) !== null)) problems[at('judges')] = 'quality.form.severity.wrong'
+    else if (part.judges.some((id) => part.values?.[id] && programs.has(id) && valueProblem(part.values[id], programs.get(id)!) !== null)) problems[at('judges')] = 'quality.form.values.wrong'
     const percent = read(at('percent'), part.percent, { least: 0, most: 100 }, 'quality.form.percent.wrong').number
     // nothing written is none
     const atLeast = part.atLeast.trim() === '' ? 0 : read(at('atLeast'), part.atLeast, { least: 0, most: MOST_A_DAY, isWhole: true }, 'quality.form.atLeast.wrong').number
     const atMost = read(at('atMost'), part.atMost, { least: 1, most: MOST_A_DAY, isWhole: true }, 'quality.form.atMost.wrong').number
     if (!problems[at('atLeast')] && !problems[at('atMost')] && atLeast > atMost) problems[at('atLeast')] = 'quality.form.atLeast.more'
     const warnUnder = part.warnUnder.trim() === '' ? null : read(at('warnUnder'), part.warnUnder, { least: LOWEST, most: HIGHEST }, 'quality.form.warnUnder.wrong').number
-    return { judges: part.judges.map((id) => ({ ...judgeOfKey(id), ...(part.severities[id] && { severity: part.severities[id] }) })), percent, atLeast, atMost, ...(warnUnder !== null && { warnUnder }) }
+    return { judges: part.judges.map((id) => ({ ...judgeOfKey(id), ...(part.severities[id] && { severity: part.severities[id] }), ...(part.values?.[id] && { values: part.values[id] }) })), percent, atLeast, atMost, ...(warnUnder !== null && { warnUnder }) }
   }
   const [name = '', agent = ''] = draft.agent.split('/')
   if (agent === '') problems.agent = 'quality.form.agent.missing'
@@ -231,10 +248,10 @@ export function withPart(draft: QualityDraft, part: MorePart, isOn: boolean, lan
   const first = firstOf(language, part)
   if (part !== 'answers' || draft.isOff) return { ...draft, more: { ...draft.more, [part]: first } }
   const sees = (kind: WorkKind) => (id: string): boolean => judges.find((one) => one.id === id)?.kinds.includes(kind) ?? kind === 'run'
-  const { percent, atLeast, atMost, warnUnder, severities } = draft
+  const { percent, atLeast, atMost, warnUnder, severities, values = {} } = draft
   const [ofRuns, ofAnswers] = [draft.judges.filter(sees('run')), draft.judges.filter(sees('answer'))]
-  const only = (ids: readonly string[]) => Object.fromEntries(Object.entries(severities).filter(([id]) => ids.includes(id)))
-  return { ...draft, judges: ofRuns, severities: only(ofRuns), more: { ...draft.more, answers: { ...first, percent, atLeast, atMost, warnUnder, judges: ofAnswers, severities: only(ofAnswers) } } }
+  const only = <One,>(all: Readonly<Record<string, One>>, ids: readonly string[]): Record<string, One> => Object.fromEntries(Object.entries(all).filter(([id]) => ids.includes(id)))
+  return { ...draft, judges: ofRuns, severities: only(severities, ofRuns), values: only(values, ofRuns), more: { ...draft.more, answers: { ...first, percent, atLeast, atMost, warnUnder, judges: ofAnswers, severities: only(severities, ofAnswers), values: only(values, ofAnswers) } } }
 }
 
 /** What a day costs, for each part that is on and has nothing wrong in it, and for all of them. */

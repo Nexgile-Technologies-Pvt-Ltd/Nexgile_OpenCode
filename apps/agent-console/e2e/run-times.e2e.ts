@@ -103,7 +103,7 @@ test('an update in the middle of a run: the call before it was not measured, and
   await expectAccessible(page)
 })
 
-test('a run with 1,000 calls is there within a second, with its first lines and calls, and the others on demand', async ({ bench, context }) => {
+test('a run with 1,000 calls is there within a second, with its first lines and calls, and the others on demand', { tag: '@speed' }, async ({ bench, context }) => {
   const { page, id } = await open(bench, context, 'many')
   await page.goto(`${bench.address}/areas/equinox/runs/${id}/steps`)
   await expect(main(page).getByRole('link', { name: 'Agents and costs' })).toBeVisible()
@@ -149,6 +149,29 @@ test('a call that was broken off has its line, with its time, about how many tok
   await expect(main(page)).toContainText('The call of the model made-up was broken off before its answer was there.')
 })
 
+test('a model that took no more requests: the pauses until it was asked again are told, and that they count for the model', async ({ bench, context, browser }) => {
+  const { page, id } = await open(bench, context, 'again')
+  // three calls of 1.7 s altogether, and 8 s in between
+  await expect(number(page, 'model')).toContainText(/14\.1\ss/)
+  await expect(calls(page).getByRole('row').nth(1)).not.toContainText('Asked again')
+  await expect(calls(page).getByRole('row').nth(2)).toHaveText(/of 50\sms.*It gave no answer: it took no more requests for now.*Asked again after 3\ss/)
+  await expect(calls(page).getByRole('row').nth(3)).toHaveText(/of 50\sms.*Asked again after 5\ss/)
+  await expect(calls(page).getByRole('row').nth(4)).not.toContainText('Asked again')
+  await expect(main(page)).toContainText(/Between these tries the program waited 8\ss altogether\. That counts for the model\./)
+  await expect(main(page).locator('dl', { hasText: 'Began' }).first()).toContainText(/, after 14\.2\ss/)
+  await fits(page)
+  await expectAccessible(page)
+
+  const other = await browser.newContext({ locale: 'de-DE', viewport: { width: 390, height: 800 } })
+  await bench.signInAs(other, 'Olga', { equinox: ['operator'] })
+  const german = await other.newPage()
+  await german.goto(`${bench.address}/areas/equinox/runs/${id}/agents`)
+  await expect(main(german)).toContainText(/Noch einmal gefragt nach 3\ss/)
+  await expect(main(german)).toContainText(/, nach 14,2\ss/)
+  await fits(german)
+  await other.close()
+})
+
 test('while it runs, the page follows', async ({ bench, context }) => {
   const { page } = await open(bench, context, 'open')
   await expect(number(page, 'soFar')).toContainText('so far')
@@ -159,7 +182,7 @@ test('while it runs, the page follows', async ({ bench, context }) => {
 
 test('what a model thought stands with its call where the area keeps it, for whoever may read the case', async ({ bench, context }) => {
   const { page, id } = await open(bench, context, 'thought')
-  const thought = calls(page).getByRole('region', { name: 'What it thought' })
+  const thought = calls(page).getByRole('group', { name: 'What it thought' })
   await expect(thought).toBeHidden()
   await calls(page).getByText('What it thought').press('Enter')
   await expect(thought).toHaveText('The customer names INV-1.\nThe amount fits.')
@@ -223,6 +246,7 @@ test('the page of the models has half, 95 and 99 of 100 for each model, and for 
 })
 
 test('an area without the page of the models has the page of the run as before', async ({ bench, context }) => {
+  await bench.asWritten('vista')
   const { id } = await bench.tell('timedRun', { area: 'vista', kind: 'letter' })
   await bench.signInAs(context, 'Olga', { vista: ['operator'] })
   const page = await context.newPage()
@@ -238,15 +262,19 @@ test('an answer that takes long, is refused or never comes leaves the rest of th
   await bench.signInAs(context, 'Olga', { [area]: ['operator'] })
   const page = await context.newPage()
   let isBroken = true
+  // the answer comes when the page has said that it waits for it, however long this machine needs
+  let hasWaited = Promise.withResolvers<void>()
   await page.route(/\/(runs\/[^/]+|models)\/times/, async (route) => {
     if (!isBroken) return route.fallback()
-    await new Promise((go) => setTimeout(go, 1_000))
+    await hasWaited.promise
     return route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Something went wrong.', requestId: 'r-1' } } })
   })
   for (const [address, there] of [[`runs/${id}/agents`, number(page, 'whole')], ['models', main(page).getByRole('region', { name: 'How long the models take' }).getByRole('table')]] as const) {
     isBroken = true
+    hasWaited = Promise.withResolvers<void>()
     await page.goto(`${bench.address}/areas/${area}/${address}`)
     await expect(main(page).getByText('Loading').last()).toBeVisible()
+    hasWaited.resolve()
     await expect(main(page).getByRole('alert')).toContainText('r-1')
     await expectAccessible(page)
     const again = main(page).getByRole('button', { name: 'Try again' })

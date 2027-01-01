@@ -11,7 +11,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'rea
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from '../components/SettingsLoading'
 import { Building2, CheckCircle2, LogOut, Shield, Trash2, UserRound, UserRoundCog } from 'lucide-react'
-import { roleAllows, type Member } from '@nexgile/platform-client'
+import { memberAllows, type Member } from '@nexgile/platform-client'
 import { ORG_NAME_MAX } from '../../pages/create-org'
 import { useErrorSummary } from '../../pages/error-summary'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -19,7 +19,7 @@ import { TakeFreeSlug } from '../../pages/TakeFreeSlug'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useRoleLabel } from '../../shell/OrgSwitcher'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { currentPath, navigateShell } from '../../shell/router'
 import { sessionStore, useSession } from '../../shell/session'
 import { SLUG_MAX_CHARS } from '../../shell/slug'
 import { allMembers } from '../all-members'
@@ -55,7 +55,7 @@ export default function GeneralPage() {
   const org = useCurrentOrg()
   const roleLabel = useRoleLabel()
   const { session } = useSession()
-  const controls = generalControls(org.role, org.personal)
+  const controls = generalControls(org, org.personal)
   const [dialog, setDialog] = useState<'leave' | 'delete' | null>(null)
   // Kept here: after a transfer the person is an admin and the Transfer section is gone
   const [transferredTo, setTransferredTo] = useState<string | null>(null)
@@ -97,8 +97,8 @@ export default function GeneralPage() {
           {controls.canEdit ? <DetailsForm key={`${org.orgId}:${org.name}:${org.slug}`} saved={saved} onSaved={setSaved} /> : <DetailsReadOnly />}
         </SettingsCard>
       )}
-      <OrgTimeZonePanel key={org.orgId} canEdit={roleAllows(org.role, 'org.update')} />
-      <OrgPushPanel key={`${org.orgId}:push`} canEdit={roleAllows(org.role, 'org.update')} />
+      <OrgTimeZonePanel key={org.orgId} canEdit={memberAllows(org, 'org.update')} />
+      <OrgPushPanel key={`${org.orgId}:push`} canEdit={memberAllows(org, 'org.update')} />
       {transferredTo && <Notice tone="info">{t('web.settings.general.transferred', { name: transferredTo })}</Notice>}
       {controls.canTransfer && (
         <SettingsCard id="settings-general-transfer" icon={UserRoundCog} title={t('web.settings.general.transferTitle')}>
@@ -205,8 +205,11 @@ function DetailsForm({ saved, onSaved }: { saved: boolean; onSaved(saved: boolea
       await sessionStore.refresh().catch(() => {})
       onSaved(true)
       if (answer.org.slug === org.slug) return
-      movedOrg = org.orgId
-      navigateShell(settingsPath(answer.org.slug, 'general'), { replace: true })
+      // whoever has gone on to another page of the organisation by then stays on it, at its new address
+      const at = currentPath()
+      if (at === settingsPath(org.slug, 'general')) movedOrg = org.orgId
+      const before = `/o/${org.slug}/`
+      if (at.startsWith(before)) navigateShell(`/o/${answer.org.slug}/${at.slice(before.length)}${window.location.search}`, { replace: true })
     } catch (error) {
       const found = generalProblem(error)
       setProblem(found)

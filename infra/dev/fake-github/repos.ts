@@ -123,7 +123,7 @@ export function revParse(gitDir: string, ref: string): string | null {
   return r.code === 0 ? r.stdout.trim() : null
 }
 
-/** The commit a branch stands on. A branch's file says it without a git process; a packed branch needs one. */
+/** The commit a branch stands on. A branch's own file says it without a git process, and `packed-refs` does for a packed one. */
 export function branchSha(gitDir: string, branch: string): string | null {
   if (branch.split('/').includes('..')) return null
   try {
@@ -131,6 +131,12 @@ export function branchSha(gitDir: string, branch: string): string | null {
     if (/^[0-9a-f]{40}$/.test(sha)) return sha
   } catch {
     // no such file: the branch is packed, or there is none
+    try {
+      const packed = readFileSync(join(gitDir, 'packed-refs'), 'utf8').split('\n').find((line) => line.endsWith(` refs/heads/${branch}`))
+      if (packed && /^[0-9a-f]{40} /.test(packed)) return packed.slice(0, 40)
+    } catch {
+      // none are packed
+    }
   }
   return revParse(gitDir, `refs/heads/${branch}`)
 }

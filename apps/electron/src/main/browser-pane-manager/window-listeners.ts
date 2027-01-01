@@ -5,6 +5,7 @@
  * `this: BrowserPaneManager` are the bodies of BrowserPaneManager methods; the class delegates to them.
  */
 
+import { pageEditsAgain } from './page-edits'
 import { mainLog } from '../logger'
 import { browserMockedState } from '@nexgile/shared/protocol'
 import type { BrowserInstanceInfo } from '@nexgile/app-ui/shared/types'
@@ -130,6 +131,7 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
     if (!instance.onInternalPage) void pageWc.executeJavaScript(PAGE_SPEED_SCRIPT).catch(() => {})
     this.installThemeObserver(instance)
     void this.extractThemeColor(instance)
+    pageEditsAgain.call(this, instance)
   })
 
   pageWc.on('before-input-event', (_event, _input) => {
@@ -418,6 +420,7 @@ function mayOpenAnySite(manager: BrowserPaneManager, instance: BrowserInstance):
 export function toInfo(this: BrowserPaneManager, instance: BrowserInstance): BrowserInstanceInfo {
   return {
     id: instance.id,
+    ...(instance.pageEditor?.summary && { pageEdits: instance.pageEditor.summary }),
     url: instance.currentUrl,
     title: instance.title,
     favicon: instance.favicon,

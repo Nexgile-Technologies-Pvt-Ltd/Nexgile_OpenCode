@@ -44,6 +44,8 @@ export interface AgentProject {
   canWrite?: boolean
   /** SGN-7: the person has a role on a part of the project only. */
   part?: boolean
+  /** DPH-8: the person may add files to its Knowledge. */
+  canKeepFiles?: boolean
 }
 
 /** What a page says the person is looking at, and the chip's words for it. */

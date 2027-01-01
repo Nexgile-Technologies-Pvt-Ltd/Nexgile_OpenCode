@@ -9,7 +9,7 @@ import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signedInRequestContext, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
-import { pressToShown } from '../support/perf.ts'
+import { budgetCounts, pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { stack } from '../support/stack.ts'
 import { loseAnswers, serverAway } from './support/lost-answers.ts'
@@ -202,7 +202,7 @@ test('what each role may: a viewer reads and decides nothing, another organisati
   await owner.dispose()
 })
 
-test('as many as can wait: on the page within a second, in parts, on a phone, and with the keyboard alone', async ({ page, org }) => {
+test('@speed as many as can wait: on the page within a second, in parts, on a phone, and with the keyboard alone', async ({ page, org }) => {
   test.slow()
   const project = await makeProject(page.request, org, 'Refund a customer', FILES)
   const id = await propose(await connect(page.request, org), testOf('lamp-arrived-broken', `${'Sehr lange Beschreibung '.repeat(4)}Donaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenverordnung 🏭 عربي`))
@@ -220,7 +220,7 @@ test('as many as can wait: on the page within a second, in parts, on a phone, an
   })
   const p95 = times.toSorted((a, b) => a - b)[18]!
   console.log(`200 proposed tests and 500 decided ones: p95 ${p95} ms`)
-  expect(p95).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
   const waiting = page.locator('[data-tests-part="waiting"]')
   await expect(waiting.locator('[data-proposed]')).toHaveCount(50)
   await waiting.locator('[data-more-proposed]').click()

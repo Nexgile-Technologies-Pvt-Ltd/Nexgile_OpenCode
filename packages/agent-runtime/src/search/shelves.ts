@@ -1,5 +1,6 @@
 /** Puts documents on a shelf: each is cut into its parts, and the words of each part go into the index. */
 import { createHash } from 'node:crypto'
+import { classInDocument, highestClass, type InformationClass } from '@nexgile/agent-spec/classes'
 import { comparableFields, type DocumentFields } from '@nexgile/agent-spec/documents'
 import type { Clock, JsonObject } from '../contracts/index.ts'
 import type { Part } from '../documents/index.ts'
@@ -15,6 +16,8 @@ export interface ShelvedDocument {
   /** What an answer says beside the text. */
   about: JsonObject
   parts: readonly Part[]
+  /** What its package says. */
+  class?: InformationClass | null
 }
 
 export interface HowItComes {
@@ -25,19 +28,21 @@ export interface HowItComes {
   /** How it was cut (`cutName`). Left out: into the usual parts. */
   cut?: string
   isLast?: boolean
+  /** The class of the file from which it comes. What stands in the document itself can say a higher one. */
+  class?: InformationClass | null
 }
 
 /** Two documents with the same one have the same parts: they are one source under two names. */
 export const digestOf = ({ parts }: Pick<ShelvedDocument, 'parts'>): string => createHash('sha256').update(JSON.stringify(parts.map(({ place, text }) => [place, text]))).digest('hex')
 
-export async function putDocument(tx: AreaTx, shelf: string, document: ShelvedDocument, at: Date, { fromEdition, turns = new Turns(), fields = {}, cut, isLast = false }: HowItComes = {}): Promise<string> {
+export async function putDocument(tx: AreaTx, shelf: string, document: ShelvedDocument, at: Date, { fromEdition, turns = new Turns(), fields = {}, cut, isLast = false, class: given }: HowItComes = {}): Promise<string> {
   const id = Bun.randomUUIDv7()
   const parts: NewSearchPart[] = []
   for (const part of document.parts) {
     parts.push(indexedPart(document.title, part))
     if (turns.isOver) await turns.rest()
   }
-  await addSearchDocument(tx, shelf, { id, name: document.name, title: document.title, digest: digestOf(document), about: document.about, parts, fields: comparableFields(fields), isLast, ...(cut !== undefined && { cut }), ...(fromEdition !== undefined && { fromEdition }) }, at)
+  await addSearchDocument(tx, shelf, { id, class: highestClass([given, document.class, classInDocument({ ...document.about, ...fields }, document.parts.map(({ text }) => text))]), name: document.name, title: document.title, digest: digestOf(document), about: document.about, parts, fields: comparableFields(fields), isLast, ...(cut !== undefined && { cut }), ...(fromEdition !== undefined && { fromEdition }) }, at)
   return id
 }
 

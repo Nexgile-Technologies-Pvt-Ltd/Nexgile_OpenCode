@@ -8,6 +8,7 @@
  */
 import { Finder, searchWords, tellingWords, wordsOf } from '@nexgile/agent-spec/documents'
 import type { SearchWay } from '@nexgile/agent-spec/schema'
+import { isNewer } from '../../search/age.ts'
 import { codesOf, hasCode } from '../../search/codes.ts'
 import { notTwice, samenessOf, UNKNOWN_SCALE } from '../../search/order.ts'
 import { rarityOf } from '../../search/words.ts'
@@ -61,6 +62,8 @@ export function joinBases(question: string, answers: readonly AnswerOfBase[], fi
   for (const { at: _, ...part } of scored) {
     const known = joined.get(sameText(part))
     if (!known) joined.set(sameText(part), part)
+    // of the same text in two bases, the one whose document counts the most by its age says how old it is
+    else if (known.base !== part.base && isNewer(part.aged, known.aged)) joined.set(sameText(part), { ...part, isFirst: known.isFirst, score: known.score, alsoInBases: [...[known.of, ...known.alsoIn].map((of) => ({ base: known.base, of })), ...known.alsoInBases] })
     else if (known.base !== part.base) for (const of of [part.of, ...part.alsoIn]) if (!known.alsoInBases.some((one) => one.base === part.base && one.of.id === of.id)) known.alsoInBases.push({ base: part.base, of })
   }
   return [...joined.values()]

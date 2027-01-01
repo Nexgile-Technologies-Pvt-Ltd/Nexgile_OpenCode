@@ -574,3 +574,40 @@ describe('load', () => {
     await w.t.admin`delete from memberships where org_id = any(${`{${orgs.join(',')}}`}::uuid[])`
   }, 300_000)
 })
+
+describe('the language of an email (EVR-5)', () => {
+  const says = async (who: Person, over: Partial<EmailSenderOptions> = {}) => {
+    provider.clear()
+    await thread(await workspace(who), 'thread.needs_you', 'Fix the login page')
+    expect((await run({ speaks: () => true, ...over })).sent).toBe(1)
+    return provider.messages[0]!
+  }
+  const store = (who: Person, language: string | null, browser: string | null) => w.t.admin`update users set language = ${language}, browser_language = ${browser} where id = ${who.userId}`
+  const standard = (language: string | null) => w.t.admin`update organizations set settings = ${language ? w.t.admin`settings || ${{ language }}` : w.t.admin`settings - 'language'`} where id = ${A()}`
+
+  test('is what the person chose, then the standard of the organisation, then that of their browser; English while the switch is off', async () => {
+    const owner = ctx.members.A.owner
+    try {
+      expect((await says(owner)).subject).toBe('The agent needs you: Fix the login page')
+      await store(owner, null, 'fr')
+      expect((await says(owner)).html).toContain('<html lang="fr">')
+      await standard('de')
+      const german = await says(owner)
+      expect(german.subject).toContain('Fix the login page')
+      expect(german.subject).not.toContain('needs you')
+      expect(german.html).toContain('<html lang="de">')
+      expect(german.html).toContain(`${w.config.publicUrl}/o/${ctx.orgA.slug}/agents/w/`)
+      await store(owner, 'en', 'fr')
+      expect((await says(owner)).subject).toBe('The agent needs you: Fix the login page')
+      await store(owner, 'de', null)
+      const asked: Array<{ orgId?: string; userId?: string }> = []
+      expect((await says(owner, { speaks: (who) => { asked.push(who); return false } })).subject).toBe('The agent needs you: Fix the login page')
+      expect(asked).toEqual([{ orgId: A(), userId: owner.userId }])
+      // a sender without the switch
+      expect((await says(owner, { speaks: undefined })).html).toContain('<html lang="en">')
+    } finally {
+      await store(owner, null, null)
+      await standard(null)
+    }
+  })
+})

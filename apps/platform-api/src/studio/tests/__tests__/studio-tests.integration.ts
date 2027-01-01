@@ -53,9 +53,23 @@ describe('who may do what', () => {
     'studio.tests.lookPast': { method: 'POST', rest: (set) => `/sets/${set}/past/look`, body: { content: base64(FILE) }, needs: 'edit' },
     'studio.tests.keepPast': { method: 'POST', rest: (set) => `/sets/${set}/past`, body: { content: base64(FILE), reading: READING, seen: 'other' }, needs: 'edit' },
     'studio.tests.cases': { method: 'GET', rest: (set) => `/sets/${set}/cases`, needs: 'view' },
+    'studio.tests.withRelease': { method: 'GET', rest: (set) => `/sets/${set}/release`, needs: 'view' },
     'studio.tests.lock': { method: 'POST', rest: (set) => `/sets/${set}/locks`, body: { share: 1 }, needs: 'decide' },
     'studio.tests.decide': { method: 'POST', rest: (set, one) => `/sets/${set}/cases/${one}`, body: { revision: 1, who: 'nobody' }, needs: 'decide' },
     'studio.tests.deleteSet': { method: 'DELETE', rest: (set) => `/sets/${set}`, needs: 'decide' },
+    'studio.tests.change': { method: 'GET', rest: (set) => `/sets/${set}/change`, needs: 'view' },
+    'studio.tests.ask': { method: 'POST', rest: (set) => `/sets/${set}/change`, body: { as: 'rows' }, needs: 'edit' },
+    'studio.tests.takeBack': { method: 'DELETE', rest: (set) => `/sets/${set}/change`, needs: 'edit' },
+    'studio.tests.accept': { method: 'POST', rest: (set) => `/sets/${set}/change/accept`, body: { seen: 'x' }, needs: 'decide' },
+    'studio.tests.decline': { method: 'POST', rest: (set) => `/sets/${set}/change/decline`, needs: 'decide' },
+    'studio.tests.saved': { method: 'GET', rest: (set) => `/sets/${set}/file?as=csv`, needs: 'view' },
+    'studio.tests.lookSaved': { method: 'POST', rest: () => '/saved/look', body: { content: base64(Bun.gzipSync(FILE)) }, needs: 'edit' },
+    'studio.tests.keepSaved': { method: 'POST', rest: () => '/saved', body: { content: base64(Bun.gzipSync(FILE)), seen: 'x' }, needs: 'edit' },
+  }
+  /** Others than 200: what a set of settled cases has not (`sets-of-runs.integration.ts` has those that have it), and a file that was not saved here. */
+  const ANSWERS: Partial<Record<string, number>> = {
+    'studio.tests.keepPast': 409, 'studio.tests.createSet': 201, 'studio.tests.deleteSet': 204, 'studio.tests.lookSaved': 400, 'studio.tests.keepSaved': 400,
+    'studio.tests.change': 400, 'studio.tests.ask': 400, 'studio.tests.takeBack': 400, 'studio.tests.accept': 400, 'studio.tests.decline': 400,
   }
   const MAY = { view: ORG_ROLES, edit: ['owner', 'admin', 'editor'], decide: ['owner', 'admin'] } as Record<Call['needs'], readonly string[]>
 
@@ -78,7 +92,7 @@ describe('who may do what', () => {
       const lowest = (['viewer', 'editor', 'admin'] as const).find((role) => MAY[needs].includes(role))!
       // whoever only edits has to name who answers for a set
       const answer = await s.m.w.call(A()[lowest], method, path, route === 'studio.tests.createSet' ? { ...(body as object), ownerId: A().owner.userId } : body)
-      expect([route, answer.status]).toEqual([route, route === 'studio.tests.keepPast' ? 409 : route === 'studio.tests.createSet' ? 201 : route === 'studio.tests.deleteSet' ? 204 : 200])
+      expect([route, answer.status]).toEqual([route, ANSWERS[route] ?? 200])
     })
   }
 })
@@ -297,6 +311,12 @@ describe('a search among the cases of a set (#1663)', () => {
     // Every word has to be there, a part of a word is enough, and the name of a field is no word of a case, nor is how often it was decided
     expect((await search(id, set.id, '2027-02-16 paid')).found).toEqual(found(0, 0, 0, 0))
     for (const words of ['amount', 'status', 'allowed', 'decision', 'times', '%', '_', '"', '\\', '.*', 'null', '1200x07']) expect([words, (await search(id, set.id, words)).found]).toEqual([words, words === '"' ? expect.anything() : words === 'null' ? expect.anything() : found(0, 0, 0, 0)])
+
+    // A case is found by its whole id, as a test report leads to it. Nobody sees the id, so a part of it finds nothing
+    const byId = (await search(id, set.id, '7.50')).cases[0]!.id
+    expect((await search(id, set.id, byId.toUpperCase())).cases.map(({ id }) => id)).toEqual([byId])
+    expect((await search(id, set.id, `paid ${byId}`)).found).toEqual(found(0, 0, 0, 0))
+    expect((await search(id, set.id, byId.slice(0, -1))).found).toEqual(found(0, 0, 0, 0))
 
     // What a person wrote and decided
     const one = (await search(id, set.id, '7.50')).cases[0]!
@@ -541,6 +561,11 @@ describe('sets', () => {
     expect(await patch({ title: 'Of 2027' })).toMatchObject({ title: 'Of 2027' })
     expect((await auditOf(id)).set_changed).toEqual([{ actor: A().admin.userId, details: { setId: set.id, changed: ['title', 'ownerId'], ownerId: A().owner.userId } }])
     expect(await s.refused(s.call(A().admin, 'PATCH', id, `/sets/${set.id}`, { ownerId: A().viewer.userId }))).toMatchObject({ status: 400, details: { field: 'ownerId' } })
+    // somebody else changed the owner meanwhile: that is said, and the title of the same request is not written either
+    const late = { title: 'Of 2028', ownerId: A().admin.userId, was: { title: 'Of 2027', ownerId: null } }
+    expect(await s.refused(s.call(A().admin, 'PATCH', id, `/sets/${set.id}`, late))).toMatchObject({ status: 409, details: { reason: 'changed_meanwhile', now: { ownerId: A().owner.userId } } })
+    expect((await s.page(id)).sets.find((one) => one.id === set.id)).toMatchObject({ title: 'Of 2027', owner: { id: A().owner.userId } })
+    expect(await patch({ ...late, was: { title: 'Of 2027', ownerId: A().owner.userId } })).toMatchObject({ title: 'Of 2028', owner: { id: A().admin.userId } })
     expect(JSON.stringify([page, set])).not.toContain((await sql()<Array<{ secret: string }>>`select secret from studio_test_sets where id = ${set.id}`)[0]!.secret)
   })
 

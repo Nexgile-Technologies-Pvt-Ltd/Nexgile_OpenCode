@@ -64,6 +64,24 @@ function sourceRewritePlugin(rewrites: readonly SourceRewrite[], applied: Set<st
   };
 }
 
+/** From this size on a JSON file goes into the bundle as text. */
+const JSON_AS_TEXT_FROM = 10_000;
+
+/**
+ * Bun writes a JSON file into the bundle as an object of code, which is read as code at each start of the agent: 5.6 MB of texts and
+ * 1 MB of model lists cost a quarter of a second. As text for `JSON.parse` they cost a tenth of that.
+ */
+const jsonAsTextPlugin: BunPlugin = {
+  name: 'pi-agent-server-json-as-text',
+  setup(build) {
+    build.onLoad({ filter: /\.json$/ }, ({ path }) => {
+      const text = readFileSync(path, 'utf8');
+      if (text.length < JSON_AS_TEXT_FROM) return undefined;
+      return { contents: `module.exports = JSON.parse(${JSON.stringify(JSON.stringify(JSON.parse(text)))})`, loader: 'js' };
+    });
+  },
+};
+
 /** Build-machine paths Bun inlined as `var __dirname = "..."`, relative to `repoRoot` with `/` separators. */
 export function findInlinedBuildPaths(bundleSource: string, repoRoot: string): string[] {
   const found = new Set<string>();
@@ -121,7 +139,7 @@ export async function buildPiAgentServer(
     target: 'bun',
     format: 'esm',
     ...(options.define ? { define: options.define } : {}),
-    plugins: [sourceRewritePlugin(SOURCE_REWRITES, applied)],
+    plugins: [sourceRewritePlugin(SOURCE_REWRITES, applied), jsonAsTextPlugin],
   });
   if (!result.success) {
     throw new AggregateError(result.logs, 'pi-agent-server build failed');

@@ -77,7 +77,7 @@ test('somebody connects the Neo4j of the company, chooses what agents may read t
   await expect(answer(page)).toContainText('built: 2019')
   // the picture shows it too, and nothing leads to a page about a node that is not ours
   const picture = main(page).locator('[data-picture]')
-  expect((await picture.locator('[data-on-way]').evaluateAll((all) => all.map((one) => (one as HTMLElement).title))).sort()).toEqual(['Hall 3', 'Pump P-20', 'Unit U-7'])
+  await expect.poll(async () => (await picture.locator('[data-on-way]').evaluateAll((all) => all.map((one) => (one as HTMLElement).title))).sort()).toEqual(['Hall 3', 'Pump P-20', 'Unit U-7'])
   await expectAccessible(page)
   await fits(page)
   expect(await theirs(bench, graph)).toEqual(before)
@@ -222,7 +222,7 @@ test('a graph that is there is enough: agents ask it before anybody has read a d
   await other.close()
 })
 
-test('a thousand names that somebody has changed there: the pages stand there within a second, and each of them can be reached', async ({ page, context, bench }) => {
+test('a thousand names that somebody has changed there: the pages stand there within a second, and each of them can be reached', { tag: '@speed' }, async ({ page, context, bench }) => {
   test.setTimeout(180_000)
   const parts = Array.from({ length: 1_000 }, (_, i) => `P-${1_000 + i}`)
   const changes = [[...PLANT, { key: 'big', title: 'The big unit', text: `# The big unit\n\n${parts.map((part) => `Pump ${part} is built into unit BIG.`).join('\n\n')}` }]]

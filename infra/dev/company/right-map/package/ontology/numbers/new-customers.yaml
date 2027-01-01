@@ -1,0 +1,10 @@
+id: new-customers
+title: New customers
+description: Customers whose very first order lies in the time that is asked about.
+thing: customer
+formula: count()
+unit: customers
+state: approved
+source: { kind: document, ref: sales-handbook.md, quote: A new customer of a year is one whose very first order lies in this year. }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

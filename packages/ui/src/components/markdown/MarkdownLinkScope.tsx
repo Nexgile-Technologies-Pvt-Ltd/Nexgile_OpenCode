@@ -6,18 +6,21 @@ interface LinkScope {
   directory?: string | null
   onFileClick?: FileOpenHandler
   onUrlClick?: (url: string, external?: boolean) => void
+  /** No picture is loaded: one of the web is a link to it, so that showing the text tells its server nothing about the reader. */
+  picturesAsLinks?: boolean
 }
 
 const LinkContext = React.createContext<LinkScope>({})
 
 /** A project or chat supplies the context for links in its descendant Markdown views. */
-export function MarkdownLinkScope({ children, directory, onFileClick, onUrlClick }: React.PropsWithChildren<LinkScope>) {
+export function MarkdownLinkScope({ children, directory, onFileClick, onUrlClick, picturesAsLinks }: React.PropsWithChildren<LinkScope>) {
   const parent = React.useContext(LinkContext)
   const value = React.useMemo(() => ({
     directory: directory ?? parent.directory,
     onFileClick: onFileClick ?? parent.onFileClick,
     onUrlClick: onUrlClick ?? parent.onUrlClick,
-  }), [directory, onFileClick, onUrlClick, parent])
+    picturesAsLinks: picturesAsLinks ?? parent.picturesAsLinks,
+  }), [directory, onFileClick, onUrlClick, picturesAsLinks, parent])
   return <LinkContext.Provider value={value}>{children}</LinkContext.Provider>
 }
 
@@ -52,5 +55,5 @@ export function useMarkdownLinks() {
       onOpenFile(resolveMarkdownFilePath(path, directory), click)
     }
   }, [scope.onFileClick, scope.directory, onOpenFile])
-  return { onFileClick: openFile, onUrlClick: scope.onUrlClick ?? onOpenUrl }
+  return { onFileClick: openFile, onUrlClick: scope.onUrlClick ?? onOpenUrl, picturesAsLinks: scope.picturesAsLinks ?? false }
 }

@@ -13,6 +13,8 @@
  * - `registerOnMemberRoleChanged(name, hook)`: called inside the transaction that changes a member's organisation role
  *   (`member.role_changed`), after the row is updated (SPC-07 withdraws the open approvals of a person who may no
  *   longer approve). A hook that throws fails the change.
+ * - `registerOnRightsLost(name, hook)`: called inside the transaction that takes an own role or a right of one from people (CTL-3), who may
+ *   still have the same right through something else, so a hook asks what each may do now. Whoever has a hook for a changed role has one for this.
  * - `registerOnOrgCreated(name, hook)`: called inside the transaction that creates an organisation or a personal space
  *   (`org.created`), after its owner's membership row is inserted, so what a hook writes commits or rolls back with
  *   the new organisation (CAG-2 enqueues the seeding of the Skills Library's built-in skills). A hook that throws
@@ -205,6 +207,35 @@ export async function runMemberRoleChangedHooks(tx: OrgTx, event: MemberRoleChan
       await hook(tx, event)
     } catch (err) {
       throw new Error(`onMemberRoleChanged hook "${name}" failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
+    }
+  }
+}
+
+export interface RightsLost {
+  /** Everybody who had the role: at most the organisation's people, so a hook asks for all of them in one statement first. */
+  userIds: readonly string[]
+  at: Date
+}
+export type RightsLostHook = (tx: OrgTx, event: RightsLost) => Promise<void>
+
+const RIGHTS_LOST_HOOKS = new Map<string, RightsLostHook>()
+
+/** Register an `onRightsLost` hook under a unique name. Returns a function that removes it (tests). */
+export function registerOnRightsLost(name: string, hook: RightsLostHook): () => void {
+  if (RIGHTS_LOST_HOOKS.has(name)) throw new Error(`an onRightsLost hook named "${name}" is already registered`)
+  RIGHTS_LOST_HOOKS.set(name, hook)
+  return () => {
+    if (RIGHTS_LOST_HOOKS.get(name) === hook) RIGHTS_LOST_HOOKS.delete(name)
+  }
+}
+
+/** Runs every `onRightsLost` hook in registration order, in the change's transaction. */
+export async function runRightsLostHooks(tx: OrgTx, event: RightsLost): Promise<void> {
+  for (const [name, hook] of RIGHTS_LOST_HOOKS) {
+    try {
+      await hook(tx, event)
+    } catch (err) {
+      throw new Error(`onRightsLost hook "${name}" failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
     }
   }
 }

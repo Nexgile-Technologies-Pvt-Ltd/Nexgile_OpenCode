@@ -1,0 +1,23 @@
+id: which-template
+title: Which template is it?
+description: The one whose name is in the order, or the one that a person has named when no template or several had that name.
+input:
+  type: object
+  properties:
+    found: { type: string, title: Number of the one with that name }
+    told: { type: string, title: Number of the one that a person has named }
+  required: [found]
+output:
+  type: object
+  properties:
+    template: { type: string, maxLength: 300 }
+  required: [template]
+table:
+  fits: first
+  rows:
+    - { id: found, when: { told: { expr: "is_missing(${input.told})" } }, then: { template: "${input.found}" } }
+  otherwise: { template: "${input.told}" }
+state: approved
+source: { kind: document, ref: documents/how-we-set-up-projects.md, place: "One order, one project", quote: "If nobody knows which template is meant, we ask. We do not guess." }
+owner: role:project-lead
+valid: { from: 2026-01-01, until: null }

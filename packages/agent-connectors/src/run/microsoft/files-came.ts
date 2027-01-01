@@ -14,7 +14,7 @@ import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { type Asks, each, instant, timeIn } from '../asking.ts'
 import { MINUTE } from '../clock.ts'
-import { isText, versionOf } from '../common.ts'
+import { inAnswer, isText, versionOf } from '../common.ts'
 import type { RecordField } from '../fields.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { listed } from './common.ts'
@@ -87,7 +87,7 @@ async function looked<One extends Changed>(parts: FunctionParts, { asked, judge,
     const isNew = one.deleted === undefined ? await judge(one, before) : null
     if (isNew === null || (!isNew && input.changes !== true && waits.get(one.id)?.isNew !== true)) waits.delete(one.id)
     // what was new and waits is still new, also when somebody has changed it since
-    else waits.set(one.id, { id: one.id, isNew: isNew || waits.get(one.id)?.isNew === true, last: Math.floor(Date.parse(one.lastModifiedDateTime ?? '') / 1000) || 0 })
+    else waits.set(one.id, { id: inAnswer(one.id, 'the number of something that has changed'), isNew: isNew || waits.get(one.id)?.isNew === true, last: Math.floor(Date.parse(one.lastModifiedDateTime ?? '') / 1000) || 0 })
   }
   const since = Date.parse(before.at)
   const those = [...waits.values()].filter(({ last }) => last * 1000 <= now().getTime() - quietIn(input))

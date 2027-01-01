@@ -1,8 +1,11 @@
 /** The names that a package gives its steps, tools, rules and agents, for the pages that tell a run to people. */
-import { type AgentPackage, durationMs, type PlanStep, type Step, USUAL_PLANS } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, durationMs, type PlanStep, type Rule, type Step, USUAL_PLANS, type Variants as VariantsOfTable } from '@nexgile/agent-spec/schema'
+import { choiceOf } from '@nexgile/agent-spec/tables'
 import { z } from 'zod'
 
 const Titles = z.record(z.string(), z.string())
+/** Those of a decision table. `by`: the field that chooses one, with its title. `notes`: what a variant says about a row in place of the basis, `note`: about itself. */
+const Variants = z.object({ by: z.object({ field: z.string(), title: z.string() }), of: z.record(z.string(), z.object({ title: z.string(), note: z.string().optional(), notes: Titles })) })
 /** What a step that plans its own work may use up at most, and what has to come out. */
 const PlanLimits = z.object({ goal: z.string(), max: z.int(), atOnce: z.int(), rounds: z.int(), money: z.object({ amount: z.string(), currency: z.string() }), tokens: z.int().optional(), timeoutMs: z.int().optional() })
 
@@ -16,7 +19,7 @@ export const PackageNames = z.object({
   /** The actions that can be taken back, by their ids. */
   undo: z.array(z.string()),
   /** `notes`: what the package says about a row of the table. */
-  rules: z.record(z.string(), z.object({ title: z.string(), notes: Titles })),
+  rules: z.record(z.string(), z.object({ title: z.string(), notes: Titles, variants: Variants.optional() })),
   agents: Titles,
   /** Of the other packages that a run uses, and of the one that has started it, by their names (docs/agents/other-packages.md). Left out: it has to do with none. */
   others: z.record(z.string(), z.object({ title: z.string(), workflows: Titles, agents: Titles })).optional(),
@@ -33,6 +36,12 @@ const titles = (parts: Record<string, { title: string }>, start = ''): Array<[st
 
 const ofKind = (step: Step): Pick<PackageNames['steps'][string], 'classes' | 'plan'> =>
   step.kind === 'classify' ? { classes: Object.fromEntries(step.classes.map(({ id, title }) => [id, title])) } : step.kind === 'plan' ? { plan: planLimits(step) } : {}
+
+const notesOf = (rows: ReadonlyArray<{ id: string; note?: string }>): Record<string, string> => Object.fromEntries(rows.flatMap(({ id, note }) => (note === undefined ? [] : [[id, note]])))
+const variantsOf = (rule: Pick<Rule, 'input'>, { by, of }: VariantsOfTable): z.infer<typeof Variants> => ({
+  by: { field: by, title: choiceOf(rule, by)?.title ?? by },
+  of: Object.fromEntries(of.map(({ id, title, note, rows = [], cells = {} }) => [id, { title, ...(note !== undefined && { note }), notes: notesOf([...Object.entries(cells).map(([row, cell]) => ({ id: row, note: cell.note })), ...rows]) }])),
+})
 
 /** The names for the runs of one workflow. A package without this workflow gives the others. */
 export function namesOfPackage(pack: AgentPackage, workflow: string): PackageNames {
@@ -57,7 +66,7 @@ export function namesOfPackage(pack: AgentPackage, workflow: string): PackageNam
     steps: Object.fromEntries(steps),
     tools: Object.fromEntries([...titles(pack.reads, 'read:'), ...titles(pack.actions, 'action:')]),
     undo: Object.entries(pack.actions).flatMap(([id, { undo }]) => (undo === null ? [] : [id])),
-    rules: Object.fromEntries(Object.entries(pack.rules).map(([id, { title, table }]) => [id, { title, notes: Object.fromEntries((table?.rows ?? []).flatMap((row) => (row.note === undefined ? [] : [[row.id, row.note]]))) }])),
+    rules: Object.fromEntries(Object.entries(pack.rules).map(([id, rule]) => [id, { title: rule.title, notes: notesOf(rule.table?.rows ?? []), ...(rule.table?.variants && { variants: variantsOf(rule, rule.table.variants) }) }])),
     agents: Object.fromEntries(titles(pack.agents)),
   }
 }

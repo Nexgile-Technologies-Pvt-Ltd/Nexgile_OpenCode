@@ -14,7 +14,7 @@ import { Notice } from '../../pages/page-parts'
 import { codeOf } from '../../shell/errors'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, useShellSearch, wayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { AgentSetupCard } from '../../specs/agent/AgentSetupCard'
 import { comparisonPath, FORMS } from '../changes/comparison'
@@ -32,6 +32,7 @@ import { Conversation, liveWords } from './Conversation'
 import { Draft, type DraftPlace } from './Draft'
 import { keepUnsentDocuments, keepUnsentText, unsentText } from './unsent'
 import { assistantProblem } from './words'
+import { UseSign } from '../../budgets/OwnUse'
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 /** So near to the last line, in pixels, a person reads along, and the page follows the answer. */
@@ -102,9 +103,10 @@ function Assistant({ project, version, files, read, findings, onReload, client =
   const [saved, setSaved] = useState<{ chatId: string; version: StudioVersion; errors: number } | null>(null)
   const send = async (body: Parameters<AssistantStore['send']>[0]) => {
     setSaved(null)
+    const leadOn = wayFromHere()
     const id = await store.send(body)
     if (id === null) return false
-    if (chatId === null && store.getSnapshot().chatId === id) navigateShell(pathOfChat(id))
+    if (chatId === null && store.getSnapshot().chatId === id) leadOn(pathOfChat(id))
     return true
   }
   const sendText = async () => {
@@ -180,7 +182,7 @@ function Assistant({ project, version, files, read, findings, onReload, client =
       {isGone && <div ref={goneLine} tabIndex={-1} className="rounded-md outline-none" data-draft-gone=""><RequestError problem={{ key: 'studio.assistant.errors.draftGone' }} /></div>}
       <Composer text={text} onText={(next) => setText(next)} isFirst={chatId === null} isWriting={isWriting} isSending={doing === 'send'} isStopping={doing === 'stop'} box={box}
         documents={waiting} onDocuments={(files) => attached.add(chatId, files, messages.reduce((sum, { documents }) => sum + documents.length, 0))} onRemoveDocument={(key) => attached.remove(chatId, key)}
-        onSend={() => void sendText()} onStop={() => void store.stop()} />
+        onSend={() => void sendText()} onStop={() => void store.stop()} sign={<UseSign orgId={org.orgId} slug={org.slug} works={['studio']} isWorking={isWriting} />} />
     </div>
   ) : <AgentSetupCard client={client} orgId={org.orgId} orgSlug={org.slug} readiness={about.readiness} onChanged={() => store.readAbout()} />)
 

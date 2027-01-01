@@ -27,7 +27,7 @@ test.afterEach(async () => {
 /** Each toolbar button, by its name, and its tooltip's line */
 const TIPS: Array<[name: string, text: string]> = [
   ['New tab', 'New tab'],
-  ['Select an element to send to chat', 'Select an element to send to chat'],
+  ['Select an element to change it or to write about it', 'Select an element to change it or to write about it'],
   ['Annotate: mark what is wrong on a picture of the page and send it to chat', 'Annotate: mark what is wrong on a picture of the page and send it to chat'],
   ['Record workflow', 'Record workflow'],
   ['Record test', 'Record test: what you do in the page becomes a journey test'],

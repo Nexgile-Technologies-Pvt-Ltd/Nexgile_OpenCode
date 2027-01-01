@@ -19,8 +19,6 @@ import { focusSoon } from '@nexgile/ui/focus-soon'
 import { formatDate } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { KIND_LOOK, KindChip } from '../components/KindChip'
-import { ShellLink } from '../components/parts'
-import { SheetLink } from '../components/SideSheet'
 import { placeName } from '../sources/model'
 import { langOf } from '../text-lang'
 import { AskAgentButton, AskedMark } from './AskAgent'
@@ -33,8 +31,8 @@ import { NotAProblemButton, NotAProblemForm } from './NotAProblem'
 import { buttonWords, hasOfferActions, OfferActions, WaitingLine } from './OfferActions'
 import { mainChange } from './offers'
 import { DifferenceLine, OpenDifference } from './OpenDifference'
-import { anchorWords, otherHref, placeWords } from './other-place'
-import { passageSheet } from './PassageSheet'
+import { anchorWords } from './other-place'
+import { OtherPlace } from './OtherPlace'
 import { FlagDecision, FlagWords } from './FlagDecision'
 import { isFlagged, questionOf } from './flags'
 import type { AskAgent } from './useAskAgent'
@@ -315,32 +313,5 @@ function FindingCard({ finding, name, isGone, hintId, choice, active, placeAt, p
         </div>
       )}
     </li>
-  )
-}
-
-/** "and Saved basket": what the finding contradicts, as a link that opens it beside the text. */
-export function OtherPlace({ finding, hasSheet }: { finding: Finding; hasSheet: boolean }) {
-  const { t } = useTranslation()
-  const { other } = finding
-  if (!other) return null
-  if (!other.readable) return <span data-finding-other="unreadable">{t('specs.comments.kinds.andHidden')}</span>
-  const href = typeof window === 'undefined' ? null : otherHref(other, window.location.pathname)
-  const link = 'text-foreground underline underline-offset-2'
-  const name = placeWords(other, t)
-  return (
-    <span data-finding-other={other.type}>
-      {t('specs.comments.kinds.and')}{' '}
-      {hasSheet ? (
-        <SheetLink sheet={passageSheet(finding.id)} {...(href ? { href } : {})} className={link}>
-          {name}
-        </SheetLink>
-      ) : href ? (
-        <ShellLink href={href} className={link}>
-          {name}
-        </ShellLink>
-      ) : (
-        name
-      )}
-    </span>
   )
 }

@@ -1,9 +1,11 @@
 /** Opens saved emails: who wrote to whom and when, the text and the page as they were written, and the files attached to it. `message.ts` makes the text of it. */
 import PostalMime, { type Address } from 'postal-mime'
+import { type FileBytes, wholeOf } from './bytes.ts'
 import { decodeText } from './encoding.ts'
 import { withoutAddresses } from './email-addresses.ts'
 import { hasStream } from './file-kind.ts'
 import type { MessageContentType } from './file-types.ts'
+import { withoutLargeFiles } from './large-email.ts'
 import { FILE_NAME_MAX_CHARS, numberedName } from './names.ts'
 
 /** A file attached to a message; `Type`: the types that its reader reads. */
@@ -41,11 +43,15 @@ interface Message {
 
 const peopleOf = (list: readonly Address[] = []): Person[] => list.flatMap((a): Person[] => (a.group ? (a.group.length > 0 ? a.group : [{ name: a.name }]) : [a]))
 
-async function readEml(bytes: Uint8Array): Promise<Message> {
+async function readEml(file: FileBytes, isLight = true): Promise<Message> {
   // Without a header it is some other text, which would read as a message without a sender
-  const head = new TextDecoder('latin1').decode(bytes.subarray(0, 65_536))
+  const head = new TextDecoder('latin1').decode(file.subarray(0, 65_536))
   if (!/^(?:from|to|subject|date|received|message-id|mime-version|return-path):/im.test(head.split(/\r?\n\r?\n/)[0]!)) throw new Error('no message')
-  const mail = await PostalMime.parse(bytes, { forceRfc822Attachments: true, attachmentEncoding: 'arraybuffer', maxNestingDepth: 50 })
+  const light = isLight ? withoutLargeFiles(file) : null
+  const mail = await PostalMime.parse(light?.bytes ?? wholeOf(file), { forceRfc822Attachments: true, attachmentEncoding: 'arraybuffer', maxNestingDepth: 50 })
+  // the text of the message itself was as long
+  if (light?.isIn(mail.html) || light?.isIn(mail.text)) return readEml(file, false)
+  const own = (content: Uint8Array): Uint8Array => light?.restored(content) ?? content
   const date = mail.date ? new Date(mail.date) : null
   return {
     subject: mail.subject ?? '',
@@ -60,7 +66,7 @@ async function readEml(bytes: Uint8Array): Promise<Message> {
       .map((a) => ({
         name: a.filename ?? '',
         contentType: a.mimeType,
-        bytes: () => (typeof a.content === 'string' ? new TextEncoder().encode(a.content) : new Uint8Array(a.content)),
+        bytes: () => own(typeof a.content === 'string' ? new TextEncoder().encode(a.content) : new Uint8Array(a.content)),
       })),
   }
 }
@@ -85,7 +91,8 @@ function pageText(bytes: Uint8Array, page: string | null): string {
   return guessed && page ? new TextDecoder(page as ConstructorParameters<typeof TextDecoder>[0]).decode(bytes) : text
 }
 
-async function readMsg(bytes: Uint8Array): Promise<Message> {
+async function readMsg(file: FileBytes): Promise<Message> {
+  const bytes = wholeOf(file)
   // the reader gives an empty message for any other OLE file
   if (!hasStream(bytes, ['__properties_version1.0'])) throw new Error('no message')
   const Reader = await loadReader()
@@ -121,7 +128,7 @@ async function readMsg(bytes: Uint8Array): Promise<Message> {
   }
 }
 
-export const readMessage = (bytes: Uint8Array, contentType: MessageContentType): Promise<Message> => (contentType === 'message/rfc822' ? readEml(bytes) : readMsg(bytes))
+export const readMessage = (bytes: FileBytes, contentType: MessageContentType): Promise<Message> => (contentType === 'message/rfc822' ? readEml(bytes) : readMsg(bytes))
 
 // ── its files ───────────────────────────────────────────────────────────────
 
@@ -161,6 +168,6 @@ export function attachmentsOf<Type extends string>(message: Message, rules: Atta
 }
 
 /** The files attached to a message that are read. */
-export async function attachedFiles<Type extends string>(bytes: Uint8Array, contentType: MessageContentType, rules: AttachmentRules<Type>): Promise<AttachedFile<Type>[]> {
+export async function attachedFiles<Type extends string>(bytes: FileBytes, contentType: MessageContentType, rules: AttachmentRules<Type>): Promise<AttachedFile<Type>[]> {
   return attachmentsOf(await readMessage(bytes, contentType), rules).read
 }

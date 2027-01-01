@@ -23,9 +23,14 @@ export function appJwtClaims(clientId: string, nowSeconds: number): AppJwtClaims
   return { iat: nowSeconds - APP_JWT_BACKDATE_SECONDS, exp: nowSeconds + APP_JWT_LIFETIME_SECONDS, iss: clientId }
 }
 
+/** GitHub's clock and ours may differ by so much: the 60 seconds in the past cover it. */
+const CLOCKS_DIFFER_SECONDS = 30
+
 export class AppJwtSigner {
   private readonly key: KeyObject
   private cached: { jwt: string; iat: number; exp: number } | null = null
+  /** By how much GitHub's clock is ahead of ours, once it refused a JWT because of that. */
+  private aheadSeconds = 0
 
   constructor(
     privateKeyPem: string,
@@ -35,8 +40,24 @@ export class AppJwtSigner {
     this.key = createPrivateKey(privateKeyPem)
   }
 
+  /** For a request of `GitHubClient`, which asks for another one when GitHub refuses this one and says another time than ours. */
+  async auth(): Promise<{ kind: 'jwt'; jwt: string; again: (hostTime: number) => Promise<string | null> }> {
+    return { kind: 'jwt', jwt: await this.jwt(), again: (hostTime) => this.byClockOf(hostTime) }
+  }
+
+  /**
+   * A JWT by GitHub's clock; null when that is the one it was made by already. With a clock of this machine that is wrong by minutes GitHub refused every
+   * JWT, which read as an App that lost its access: a pull request of that minute never got its review (LST-4).
+   */
+  private async byClockOf(hostTime: number): Promise<string | null> {
+    const ahead = Math.round((hostTime - this.now()) / 1000)
+    if (!Number.isFinite(ahead) || Math.abs(ahead - this.aheadSeconds) <= CLOCKS_DIFFER_SECONDS) return null
+    this.aheadSeconds = Math.abs(ahead) <= CLOCKS_DIFFER_SECONDS ? 0 : ahead
+    return this.jwt()
+  }
+
   async jwt(): Promise<string> {
-    const nowSeconds = Math.floor(this.now() / 1000)
+    const nowSeconds = Math.floor(this.now() / 1000) + this.aheadSeconds
     // Reused while it has more than a minute left, and only while its `iat` is still in the past (a clock that went
     // back would otherwise hand GitHub an `iat` in the future, which it refuses).
     if (this.cached && this.cached.exp - nowSeconds > RENEW_BEFORE_SECONDS && this.cached.iat <= nowSeconds) return this.cached.jwt

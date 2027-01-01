@@ -24,9 +24,11 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSy
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ChevronDown, ChevronUp, Maximize2, X, type LucideIcon } from 'lucide-react'
-import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import './side-sheet.css'
+import { dialogAround, queryOf, typedNow } from '../../shell/kept-typing'
 import { guardLeaving, useShellSearch } from '../../shell/router'
+import { TypedOnIt } from '../../shell/WordsToCopy'
 import { DRAWER_WITH_SHEET_MIN_PX, DRAWER_WITH_TEXT_MIN_PX, foldAgentDrawer, unfoldAgentDrawer } from '../agent/chat/drawer-state'
 import type { SpecsProblem } from '../specs-errors'
 import { LeaveDialog } from './LeaveDialog'
@@ -118,6 +120,8 @@ function giveFocusBack(name: string): void {
   const row = link?.closest<HTMLElement>('[role="gridcell"], [role="rowheader"]') ?? link
   const back = row ?? opener ?? document.querySelector<HTMLElement>('main h1')
   back?.focus({ preventScroll: true })
+  // A bar that got its width back has not drawn its buttons again yet: one that had no room beside the sheet cannot take it before
+  if (back && document.activeElement !== back) focusSoon(() => back, { preventScroll: true })
   // The list stands where it stood, unless the person went on to a row that is not in sight
   if (row && !own) row.scrollIntoView({ block: 'nearest' })
 }
@@ -148,6 +152,8 @@ export interface SideSheetProps {
   after?: SheetRef | null
   /** The address of the same thing as a page. */
   openFull?: string
+  /** What the entry of that page keeps in the history: the list to go on through there (`walk/sources.ts`). */
+  openFullState?: Record<string, unknown>
   is?: SheetContent
   isUnsaved?: boolean
   keepsText?: boolean
@@ -179,7 +185,7 @@ export function SideSheet(props: SideSheetProps) {
   return column && createPortal(<Sheet {...props} column={column.parentElement} />, column)
 }
 
-function Sheet({ sheet, title, beside, actions, before, after, openFull, is = 'ready', isUnsaved = false, keepsText = false, focusNext, startWidth = 'half', makesRoom = false, isFollowing = false, onClose, children, column }: SideSheetProps & { column: HTMLElement | null }) {
+function Sheet({ sheet, title, beside, actions, before, after, openFull, openFullState, is = 'ready', isUnsaved = false, keepsText = false, focusNext, startWidth = 'half', makesRoom = false, isFollowing = false, onClose, children, column }: SideSheetProps & { column: HTMLElement | null }) {
   const { t } = useTranslation()
   const id = useId()
   const name = sheetName(sheet)
@@ -350,7 +356,7 @@ function Sheet({ sheet, title, beside, actions, before, after, openFull, is = 'r
           {neighbour(after, ChevronDown, t('specs.sheet.after'), 'J', 'after')}
           {/* On the smallest phones there is no room for it beside a state, and there the sheet is a page already */}
           {openFull !== undefined && isThere && (
-            <ShellLink href={openFull} aria-label={t('specs.sheet.openFull')} title={t('specs.sheet.openFull')} className={`${SHEET_BUTTON} ${place === 'page' && beside !== undefined ? 'max-[22.5rem]:hidden' : ''}`} data-sheet-open-full="">
+            <ShellLink href={openFull} {...(openFullState ? { state: openFullState } : {})} aria-label={t('specs.sheet.openFull')} title={t('specs.sheet.openFull')} className={`${SHEET_BUTTON} ${place === 'page' && beside !== undefined ? 'max-[22.5rem]:hidden' : ''}`} data-sheet-open-full="">
               <Maximize2 aria-hidden="true" className="size-4" />
             </ShellLink>
           )}
@@ -365,7 +371,7 @@ function Sheet({ sheet, title, beside, actions, before, after, openFull, is = 'r
         ) : (
           <div className="p-4">
             {is === 'loading' && <SkeletonRows rows={5} />}
-            {is === 'missing' && <p className="text-label text-muted-foreground" data-sheet-missing="">{t('specs.sheet.missing')}</p>}
+            {is === 'missing' && <Missing key={name} panelId={id} sheet={name} />}
             {typeof is === 'object' && <SpecsProblemNotice problem={is.problem} onRetry={is.onRetry} retrying={is.isRetrying ?? false} />}
           </div>
         )}
@@ -381,6 +387,21 @@ function Sheet({ sheet, title, beside, actions, before, after, openFull, is = 'r
         />
       )}
     </section>
+  )
+}
+
+/** What it showed is gone, perhaps while this person wrote in it: their words are there to copy. */
+function Missing({ panelId, sheet }: { panelId: string; sheet: string }) {
+  const { t } = useTranslation()
+  // What was there is still drawn while this renders for the first time. A dialog that was opened in it stands at the end of the page
+  const [typed] = useState(() =>
+    typedNow(true, (field) => (document.getElementById(panelId)?.contains(field) || dialogAround(field) !== null) && new URLSearchParams(queryOf(field)).get(SHEET_PARAM) === sheet),
+  )
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-label text-muted-foreground" data-sheet-missing="">{t('specs.sheet.missing')}</p>
+      <TypedOnIt typed={typed} why={t('specs.sheet.missingTyped')} />
+    </div>
   )
 }
 

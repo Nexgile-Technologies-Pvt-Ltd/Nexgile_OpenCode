@@ -1,0 +1,351 @@
+# yaml-language-server: $schema=../app.schema.json
+id: n8n
+name: n8n
+group: office
+short: { en: "Start a workflow and read its run", de: "Einen Workflow starten und seinen Lauf lesen" }
+words:
+  en: [automation, workflow automation, own server, self-hosted, low code, webhook, nodes, connect programs, run a workflow, trigger, automate]
+  de: [Automatisierung, Workflow-Automatisierung, eigener Server, selbst betrieben, Low Code, Webhook, Knoten, Programme verbinden, Workflow ausführen, Auslöser, automatisieren]
+docs: { url: "https://docs.n8n.io/connect/n8n-api", read: 2026-12-31 }
+tried_with: made_up_service
+settings:
+  host:
+    title: { en: "Address of your n8n without https://, with its path when it has one", de: "Adresse Ihres n8n ohne https://, mit ihrem Pfad, falls sie einen hat" }
+    example: acme.app.n8n.cloud
+    pattern: "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?(/[A-Za-z0-9_-]+)*$"
+  # https://docs.n8n.io/hosting/configuration/environment-variables/endpoints/: WEBHOOK_URL
+  webhooks:
+    title: { en: "Only when workflows are started at another address: this address without https://", de: "Nur wenn Workflows an einer anderen Adresse gestartet werden: diese Adresse ohne https://" }
+    example: hooks.acme.example
+    pattern: "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?(/[A-Za-z0-9_-]+)*$"
+    optional: true
+addresses:
+  api: "https://${settings.host}/api/v1"
+  # a workflow is started here, and nobody asks for the key of the interface: https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook
+  hooks: "https://${settings.host}/webhook"
+  other-hooks: "https://${settings.webhooks}/webhook"
+pace: { at_once: 5 }
+
+sign_in:
+  key:
+    as:
+      # https://docs.n8n.io/connect/n8n-api/authentication
+      header: X-N8N-API-KEY
+      # https://docs.n8n.io/integrations/builtin/credentials/jwt: "Passphrase: Signed with a secret with HMAC algorithm"
+      signs: { at: [hooks, other-hooks], title: { en: "Passphrase that signs the start of a workflow. The same stands in n8n in a credential of the kind JWT, with HS256", de: "Passphrase, die den Start eines Workflows signiert. Dieselbe steht in n8n in Zugangsdaten der Art JWT, mit HS256" } }
+    title: { en: API key, de: API-Schlüssel }
+    from: "https://docs.n8n.io/connect/n8n-api/authentication"
+    rights: not_told
+rights:
+  "workflow:list": { title: { en: List workflows, de: Workflows auflisten } }
+  "workflow:read": { title: { en: Read a workflow, de: Einen Workflow lesen } }
+  "workflow:activate": { title: { en: Turn a workflow on, de: Einen Workflow einschalten } }
+  "workflow:deactivate": { title: { en: Turn a workflow off, de: Einen Workflow ausschalten } }
+  "execution:list": { title: { en: List runs, de: Läufe auflisten } }
+  "execution:read": { title: { en: Read a run with its result, de: Einen Lauf mit seinem Ergebnis lesen } }
+rights_page: "https://${settings.host}/settings/api"
+# the interface names no account, and a key without a single workflow is right too: nobody is told whose it is
+account:
+  request: { method: GET, path: "/workflows", query: { limit: 1, excludePinnedData: true } }
+  id: [data]
+  name: [data]
+  is_setting: host
+
+refusals:
+  code: [reason]
+  # https://docs.n8n.io/connect/n8n-api/build-and-run/workflows#publish-a-workflow
+  codes: { review_required: not_possible }
+  details: [{ at: [message] }]
+
+parts:
+  workflows: { en: Workflows, de: Workflows }
+  runs: { en: Runs, de: Läufe }
+
+choices:
+  workflow: { title: { en: Workflow, de: Workflow }, docs: "https://docs.n8n.io/connect/n8n-api/build-and-run/workflows", right: "workflow:list" }
+
+actions:
+  list-workflows:
+    version: "1"
+    part: workflows
+    added: 2026-12-31
+    title: { en: List workflows, de: Workflows auflisten }
+    about:
+      en: "Those that this key may see, with whether each one is on. Without those in the archive. What one of them does and how it is started, reading it says."
+      de: "Die, die dieser Schlüssel sehen darf, und ob jeder an ist. Ohne die im Archiv. Was einer tut und wie er gestartet wird, sagt erst das Lesen."
+    words:
+      en: [which automations are there, find a workflow, workflows that are on, all workflows of a project, search workflows by name]
+      de: [welche Automatisierungen gibt es, Workflow finden, eingeschaltete Workflows, alle Workflows, Workflows nach Namen suchen]
+    docs: https://docs.n8n.io/connect/n8n-api/build-and-run/workflows#retrieve-all-workflows
+    changes: false
+    right: ["workflow:list"]
+    input:
+      type: object
+      properties:
+        words: { type: string, title: "Words in its name, all of them", minLength: 1, maxLength: 300 }
+        isOn: { type: boolean, title: "Only those that are on, or only those that are off" }
+        tag: { type: string, title: Only those with this tag, minLength: 1, maxLength: 100 }
+        most: &most { type: integer, title: "So many at most. Without it, 100", minimum: 1, maximum: 1000 }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          workflow: &workflow { type: string, title: Number of the workflow }
+          name: &name { type: string, title: Name }
+          isOn: &is_on { type: boolean, title: "It is on: it runs when something starts it" }
+          tags: &tags { type: array, title: Tags, items: { type: string } }
+          changedAt: &changed_at { type: string, format: date-time, title: Changed at }
+          link: &link { type: string, format: uri, title: Address of its page }
+        required: [workflow, name, isOn, tags, changedAt, link]
+    code: list-workflows
+    answer: { list: found }
+
+  read-workflow:
+    version: "1"
+    part: workflows
+    added: 2026-12-31
+    title: { en: Read a workflow, de: Einen Workflow lesen }
+    about:
+      en: "Its steps, and whether an agent can start it. For that it has to be on, and to have a Webhook node that takes POST and checks a JWT."
+      de: "Seine Schritte, und ob ein Agent ihn starten kann. Dafür muss er an sein und einen Webhook-Knoten haben, der POST annimmt und ein JWT prüft."
+    words:
+      en: [what does this automation do, how is this workflow started, steps of a workflow, nodes, does it have a webhook]
+      de: [was macht diese Automatisierung, wie wird dieser Workflow gestartet, Schritte eines Workflows, Knoten, hat er einen Webhook]
+    docs: https://docs.n8n.io/connect/n8n-api/build-and-run/workflows#retrieve-a-workflow
+    changes: false
+    right: ["workflow:read", "workflow:list"]
+    choices: { workflow: workflow }
+    record: "workflow/{workflow}"
+    input:
+      type: object
+      properties:
+        workflow: &which { type: string, title: "Its name, its number, or the address of its page", minLength: 1, maxLength: 500 }
+      required: [workflow]
+    output:
+      type: object
+      properties:
+        workflow: *workflow
+        name: *name
+        about: { type: string, title: What it is for }
+        isOn: *is_on
+        hasNewerDraft: { type: boolean, title: "Somebody has changed it since, and what runs is still the version before" }
+        isInArchive: { type: boolean, title: It is in the archive }
+        tags: *tags
+        changedAt: *changed_at
+        steps:
+          type: array
+          title: Its steps
+          items:
+            type: object
+            properties:
+              name: { type: string, title: Name of the step }
+              kind: { type: string, title: "What kind of node it is, such as httpRequest" }
+              isOff: { type: boolean, title: It is switched off }
+            required: [name, kind, isOff]
+        starts:
+          type: array
+          title: The addresses that start it
+          items:
+            type: object
+            properties:
+              webhook: { type: string, title: Name of the Webhook node }
+              address: { type: string, title: Its address behind /webhook/ }
+              takes: { type: array, title: "How it is called, such as POST", items: { type: string } }
+              canBeStarted: { type: boolean, title: "\"Start a workflow\" can use it" }
+              why: { type: string, title: Why not }
+            required: [webhook, address, takes, canBeStarted]
+        link: *link
+      required: [workflow, name, isOn, hasNewerDraft, isInArchive, tags, changedAt, steps, starts, link]
+    code: read-workflow
+
+  start-workflow:
+    version: "1"
+    part: runs
+    added: 2026-12-31
+    title: { en: Start a workflow, de: Einen Workflow starten }
+    about:
+      en: "By the address of its Webhook node, with our signature. It can do whatever is built into it, so a person says yes before. Gives the number of the run at once: read the run for its end."
+      de: "Über die Adresse seines Webhook-Knotens, mit unserer Signatur. Er kann alles, was in ihm steckt, darum sagt vorher ein Mensch Ja. Gibt sofort die Nummer des Laufs: Das Ende zeigt das Lesen des Laufs."
+    words:
+      en: [run an automation, trigger a workflow, call a webhook, hand something over to n8n, let n8n do it, execute a workflow]
+      de: [Automatisierung ausführen, Workflow auslösen, Webhook aufrufen, etwas an n8n übergeben, n8n machen lassen]
+    docs: https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook
+    changes: true
+    asks_first: [{ because: starts }]
+    shows: what-it-gets
+    # nothing takes back what it has done
+    undo: null
+    no_way_back: one_way
+    repeat: look
+    right: ["workflow:read", "workflow:list", "execution:list", "execution:read"]
+    choices: { workflow: workflow }
+    record: "workflow/{workflow}"
+    bounds: { workflow: { of: values } }
+    input:
+      type: object
+      properties:
+        workflow: *which
+        webhook: { type: string, title: "Name of its Webhook node, when it has more than one", minLength: 1, maxLength: 200 }
+        values:
+          type: array
+          title: What it gets
+          maxItems: 200
+          items:
+            type: object
+            properties:
+              name: { type: string, title: Name of the field, minLength: 1, maxLength: 200 }
+              value: { type: string, title: Value, maxLength: 100000 }
+            required: [name, value]
+        json: { type: string, title: "In place of \"values\": all that it gets, as JSON, for lists and fields within fields", minLength: 2, maxLength: 1000000 }
+      required: [workflow]
+    output:
+      type: object
+      properties:
+        run: { type: string, title: "Number of the run. Empty when n8n does not say which one it is", nullable: true }
+        state: &state { type: string, title: How far it is, enum: [waits_for_a_place, at_work, waits, done, failed, stopped, not_known] }
+        answer: { type: string, title: What the workflow has answered at once }
+        link: *link
+      required: [run, state, link]
+    code: start-workflow
+    look: { code: started-workflow, answer: { list: found } }
+
+  read-run:
+    version: "1"
+    part: runs
+    added: 2026-12-31
+    title: { en: Read a run, de: Einen Lauf lesen }
+    about:
+      en: "How far it is, what it gave at its end, and where it went wrong. With \"until it is over\", the case waits for its end, for days if it has to, and uses nothing while it waits."
+      de: "Wie weit er ist, was er am Ende ergab, und wo er scheiterte. Mit „bis er vorbei ist“ wartet der Fall auf das Ende, notfalls tagelang, und braucht dabei nichts."
+    words:
+      en: [result of a workflow, is the automation done, wait for a workflow, output of a run, why did the workflow fail, read an execution]
+      de: [Ergebnis eines Workflows, ist die Automatisierung fertig, auf einen Workflow warten, Ausgabe eines Laufs, warum ist der Workflow gescheitert, Ausführung lesen]
+    docs: https://docs.n8n.io/connect/n8n-api/build-and-run/executions#retrieve-an-execution
+    changes: false
+    right: ["execution:read"]
+    record: "run/{run}"
+    input:
+      type: object
+      properties:
+        run: { type: string, title: "Its number, or the address of its page", minLength: 1, maxLength: 500 }
+        untilItIsOver: { type: boolean, title: "Wait until it is over. Without it, it says how far it is now" }
+        mostMinutes: { type: integer, title: "Wait at most until so many minutes after its start. Then it says how far it is. Without it, a week", minimum: 1, maximum: 10080 }
+      required: [run]
+    output:
+      type: object
+      properties: &run_fields
+        run: &run { type: string, title: Number of the run }
+        workflow: *workflow
+        state: *state
+        startedBy: { type: string, title: What started it, enum: [address, trigger, hand, repeat, workflow, error, chat, agent, other] }
+        startedAt: { type: string, format: date-time, title: Started at }
+        endedAt: { type: string, format: date-time, title: Ended at }
+        seconds: { type: integer, title: How many seconds it took }
+        goesOnAt: { type: string, format: date-time, title: "When it goes on, when it waits for a time" }
+        repeats: { type: string, title: Number of the run that it repeats }
+        result: { type: string, title: "What its last step gave, as JSON" }
+        values:
+          type: array
+          title: The fields of the first thing that its last step gave
+          items: { type: object, properties: { name: { type: string, title: Name of the field }, value: { type: string, title: Value } }, required: [name, value] }
+        problem: { type: string, title: What went wrong }
+        problemIn: { type: string, title: In which step }
+        link: *link
+      required: [run, workflow, state, startedBy, link]
+    code: read-run
+
+  list-runs:
+    version: "1"
+    part: runs
+    added: 2026-12-31
+    title: { en: List runs, de: Läufe auflisten }
+    about:
+      en: "The newest first, of one workflow or of all of them. What a run gave, reading it says. n8n deletes old runs after some days, by default after two weeks."
+      de: "Die neuesten zuerst, eines Workflows oder aller. Was ein Lauf ergab, sagt erst das Lesen. n8n löscht alte Läufe nach einigen Tagen, voreingestellt nach zwei Wochen."
+    words:
+      en: [failed runs, history of an automation, which workflows failed today, executions, did the workflow run]
+      de: [fehlgeschlagene Läufe, Verlauf einer Automatisierung, welche Workflows sind heute gescheitert, Ausführungen, ist der Workflow gelaufen]
+    docs: https://docs.n8n.io/connect/n8n-api/build-and-run/executions#retrieve-all-executions
+    changes: false
+    right: ["execution:list", "workflow:read", "workflow:list"]
+    choices: { workflow: workflow }
+    input:
+      type: object
+      properties:
+        workflow: *which
+        state: { type: string, title: Only those in this state, enum: [waits_for_a_place, at_work, waits, done, failed, stopped] }
+        since: { type: string, format: date-time, title: Started since }
+        until: { type: string, format: date-time, title: Started until }
+        most: *most
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          run: *run
+          workflow: *workflow
+          state: *state
+          startedBy: { type: string, title: What started it, enum: [address, trigger, hand, repeat, workflow, error, chat, agent, other] }
+          startedAt: { type: string, format: date-time, title: Started at }
+          endedAt: { type: string, format: date-time, title: Ended at }
+          seconds: { type: integer, title: How many seconds it took }
+          link: *link
+        required: [run, workflow, state, startedBy, link]
+    code: list-runs
+    answer: { list: found }
+
+  turn-on:
+    version: "1"
+    part: workflows
+    added: 2026-12-31
+    title: { en: Turn a workflow on, de: Einen Workflow einschalten }
+    about:
+      en: "Its newest version is published. From then on it runs by itself, whenever something starts it, so a person says yes before. Turning it off takes this back."
+      de: "Seine neueste Version wird veröffentlicht. Ab dann läuft er von selbst, sobald ihn etwas startet, darum sagt vorher ein Mensch Ja. Das Ausschalten nimmt es zurück."
+    words:
+      en: [activate a workflow, publish a workflow, switch an automation on, let it run again]
+      de: [Workflow aktivieren, Workflow veröffentlichen, Automatisierung einschalten, wieder laufen lassen]
+    docs: https://docs.n8n.io/connect/n8n-api/build-and-run/workflows#publish-a-workflow
+    changes: true
+    asks_first: [{ because: starts }]
+    shows: what-goes-on
+    undo: turn-off
+    repeat: look
+    right: ["workflow:activate", "workflow:read", "workflow:list"]
+    choices: { workflow: workflow }
+    record: "workflow/{workflow}"
+    bounds: { workflow: { of: values } }
+    input:
+      type: object
+      properties:
+        workflow: *which
+        version: { type: string, title: "Which of its versions. Without it, the newest", minLength: 1, maxLength: 100 }
+      required: [workflow]
+    output: { type: object, properties: { workflow: *workflow, name: *name, version: { type: string, title: Version that runs now }, link: *link }, required: [workflow, name, link] }
+    code: turn-on
+    look: { code: is-on, answer: { list: found } }
+
+  turn-off:
+    version: "1"
+    part: workflows
+    added: 2026-12-31
+    title: { en: Turn a workflow off, de: Einen Workflow ausschalten }
+    about:
+      en: "Nothing starts it any more. A run that is at work goes on to its end. Turning it on takes this back."
+      de: "Nichts startet ihn mehr. Ein Lauf, der gerade arbeitet, geht bis zu seinem Ende weiter. Das Einschalten nimmt es zurück."
+    words:
+      en: [deactivate a workflow, unpublish a workflow, switch an automation off, stop an automation, pause a workflow]
+      de: [Workflow deaktivieren, Workflow zurückziehen, Automatisierung ausschalten, Automatisierung anhalten]
+    docs: https://docs.n8n.io/connect/n8n-api/build-and-run/workflows#unpublish-a-workflow
+    changes: true
+    undo: turn-on
+    repeat: look
+    right: ["workflow:deactivate", "workflow:read", "workflow:list"]
+    choices: { workflow: workflow }
+    record: "workflow/{workflow}"
+    bounds: { workflow: { of: values } }
+    input: { type: object, properties: { workflow: *which }, required: [workflow] }
+    output: { type: object, properties: { workflow: *workflow, name: *name, version: { type: string, title: Version that ran until now }, link: *link }, required: [workflow, name, link] }
+    code: turn-off
+    look: { code: is-off, answer: { list: found } }

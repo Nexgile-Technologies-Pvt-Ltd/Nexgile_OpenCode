@@ -7,9 +7,11 @@ export type Trouble = Answer<'troubles.list'>['troubles'][number]
 
 /** Each has a text `problems.about.<code>`. One that is not here yet is shown too, with its code. */
 export const TROUBLES = [
+  'a2a.agent_gone',
   'agent.silent',
   'alert.agent_gone',
   'alert.not_sent',
+  'alert.subject_gone',
   'area.recovering',
   'budget.agent_gone',
   'budget.near',
@@ -29,6 +31,7 @@ export const TROUBLES = [
   'connection.refused',
   'connection.secret_ends',
   'content.harm',
+  'content.rule',
   'event.refused',
   'event_address.workflow_gone',
   'files.office_away',
@@ -60,6 +63,7 @@ export const TROUBLES = [
   'outside.not_asked',
   'outside.not_delivered',
   'pages.nobody',
+  'public.agent_gone',
   'quality.agent_gone',
   'quality.fell',
   'quality.low',
@@ -74,6 +78,7 @@ export const TROUBLES = [
   'report.not_sent',
   'rules.not_held',
   'rules.not_taken',
+  'schedule.no_connection',
   'schedule.same_case',
   'schedule.workflow_gone',
   'search.left_out',
@@ -114,6 +119,8 @@ interface Repair {
   text: TextKey
   /** What is open there. */
   open?: string | undefined
+  /** What the page is asked for. */
+  query?: string
   /** The part without which the area has no such page. */
   feature?: Feature
 }
@@ -122,7 +129,13 @@ interface Repair {
 export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): Repair | null {
   const [group] = code.split('.')
   if ((code === 'record.wrong' || code === 'content.harm' || group === 'tries') && about.run) return { parts: ['runs', about.run], text: 'problems.to.run' }
+  if (code === 'content.rule' && about.what && about.rule) return { parts: ['runs'], query: new URLSearchParams({ rule: `${about.what}/${about.rule}` }).toString(), text: 'problems.to.runs' }
   if (group === 'release') return about.release ? { parts: ['releases', about.release], text: 'problems.to.release' } : { parts: ['releases'], text: 'problems.to.releases' }
+  // the amount of a day that an administrator gave an agent for people without an account is no budget of a file: it is changed where the agent is opened
+  if (group === 'budget' && about.budget?.startsWith('public:')) return { parts: ['public-agents'], text: 'problems.to.public', feature: 'public_agents' }
+  if (group === 'public') return { parts: ['public-agents'], text: 'problems.to.public', feature: 'public_agents' }
+  // the switches for agents of other platforms stand on the page with ours to them
+  if (group === 'a2a') return { parts: ['connections'], query: 'list=agents', text: 'problems.to.offers', feature: 'a2a' }
   if (group === 'budget') return { parts: ['limits'], text: 'problems.to.cost', feature: 'budgets' }
   if (group === 'report') return { parts: ['cost'], text: 'problems.to.use', feature: 'usage' }
   if (group === 'alert') return { parts: ['alerts'], text: 'problems.to.alerts', feature: 'alerts' }

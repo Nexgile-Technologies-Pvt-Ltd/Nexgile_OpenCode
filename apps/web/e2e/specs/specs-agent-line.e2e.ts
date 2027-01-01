@@ -44,7 +44,7 @@ async function setUp(team: SpecsTeam, model: Parameters<typeof shareConnection>[
   // Docker's networks come and go beside the test (support/workspace.ts)
   for (const g of [guard, ...Object.values(team.people).map((p) => p.consoleGuard)]) g.allow('net::ERR_NETWORK_CHANGED')
   await shareConnection(team, model)
-  if (isOn) await setFlag('specs.full_depth', '--enabled', 'true', '--allow-org', team.orgSlug)
+  await setFlag('specs.full_depth', '--enabled', 'true', isOn ? '--allow-org' : '--deny-org', team.orgSlug)
   await allowRunning(team.orgId, 1)
   const one = await editorSpec(team, { [EDDIE]: 'editor' }, 'LNA')
   const two = await editorSpec(team, { [MIA]: 'editor', [EDDIE]: 'editor' }, 'LNB')

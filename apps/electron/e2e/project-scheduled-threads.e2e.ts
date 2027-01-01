@@ -203,9 +203,11 @@ test('a scheduled task made in the project chat runs as threads: Run now and a w
   await expect(pane).toBeVisible()
   await window.getByTestId('thread-pane-more').click()
   await window.getByTestId('thread-pane-copy-wake-link').click()
+  // The notice of the first copy can still be there, so the clipboard itself says when the second one is done
+  const copied = () => app.evaluate(({ clipboard }) => clipboard.readText())
+  await expect.poll(copied).toMatch(/^nexgilecode:\/\/threads\/wake\?workspace=.+&project=.+&thread=.+&token=.+$/)
   await expect(window.getByText('Wake link copied').last()).toBeVisible()
-  const threadLink = await app.evaluate(({ clipboard }) => clipboard.readText())
-  expect(threadLink).toMatch(/^nexgilecode:\/\/threads\/wake\?workspace=.+&project=.+&thread=.+&token=.+$/)
+  const threadLink = await copied()
   await openLink(app, `${threadLink}&text=${encodeURIComponent('Thread ping 7')}`)
   await expect.poll(() => llm.requests.some(r => lastUserText(r.body).includes('Thread ping 7')), { timeout: 30_000 }).toBe(true)
   await window.keyboard.press('Escape')

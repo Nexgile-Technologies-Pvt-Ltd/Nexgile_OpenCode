@@ -5,13 +5,13 @@
  * TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { STUDIO_PROJECT_RIGHTS, type StudioProjectRight, type StudioUnitRight } from '@nexgile/platform-client'
+import { type StudioProjectRight, type StudioUnitRight } from '@nexgile/platform-client'
 import { routeAction } from '../../../../test/helpers/isolation.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { memberAllows } from '../../../authz/policy.ts'
 import { createHandlers } from '../../../handlers.ts'
 import { askEveryRoute, errorOf, IN_UNITS, routeOf } from '../../access/__tests__/ask-every-route.ts'
-import { BELOW, FOR_MORE, OF_THE_ORGANISATION } from '../../access/__tests__/routes-by-right.ts'
+import { BELOW, FOR_MORE, OF_THE_ORGANISATION, refusalOf } from '../../access/__tests__/routes-by-right.ts'
 import { unitsWorld, type UnitsWorld } from './units-world.ts'
 
 setDefaultTimeout(900_000)
@@ -107,11 +107,10 @@ const TO_DELETE = ['studio.projects.delete', 'studio.projects.bringBack']
 describe('each right in the unit of the project, for an Editor who approves releases', () => {
   for (const [right, gives] of Object.entries(GIVES) as Array<[StudioUnitRight, StudioProjectRight]>) {
     test(`${right}: what it holds works, and everything else is refused with its reason`, async () => {
-      const has = STUDIO_PROJECT_RIGHTS.indexOf(gives)
       expect(await askAll(emma, () => intoTheAmericas(emma, right), ({ id, needs }) => {
         const action = FOR_MORE[id]?.action ?? routeAction(handlers[id], { params: {} }, emma)!
         if (!memberAllows({ role: 'editor', studioApprover: true }, action)) return 'role'
-        return STUDIO_PROJECT_RIGHTS.indexOf(TO_DELETE.includes(id) ? 'change' : (FOR_MORE[id]?.right ?? needs)) <= has ? null : 'project_right'
+        return refusalOf(id, TO_DELETE.includes(id) ? 'change' : needs, gives)
       })).toEqual([])
     })
   }

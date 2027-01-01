@@ -26,6 +26,7 @@ import type { ObjectStore } from './objects.ts'
 import { assertOwnConnections } from './own-connections.ts'
 import { keepValue, loadValue, type Kept, type Owner } from './values.ts'
 import { type IndexesMade, makeSearchIndexes } from './vector-indexes.ts'
+import { hiddenNow, stillHidden } from './viewer.ts'
 
 export const STORE_MIGRATIONS_DIR = resolve(import.meta.dir, '../../migrations')
 export const PROGRAM_ROLE = 'nexgile_agents'
@@ -35,7 +36,7 @@ export const ACQUIRE_TIMEOUT_MS = 5000
 const PING_SILENCE_MS = 3000
 
 const WRITES =
-  /\b(?:insert|update|delete|merge|truncate|share|lock|call|do|nextval|setval|set_config|pg_notify|pg_cancel_backend|pg_(?:try_)?advisory\w*|delete_run_records|forget_case|forget_runs|empty_run_values|count_old_run|count_run_use|hold_budget_days|begin_budget_runs|count_budget_days|count_budget_times|hold_usage|begin_usage|count_old_usage|count_usage|move_usage|forget_usage_person|set_usage_rules|count_sums|let_results_leave)\b/i
+  /\b(?:insert|update|delete|merge|truncate|share|lock|call|do|nextval|setval|set_config|pg_notify|pg_cancel_backend|pg_(?:try_)?advisory\w*|delete_run_records|raise_class|forget_case|forget_runs|empty_run_values|count_old_run|count_run_use|hold_budget_days|begin_budget_runs|count_budget_days|count_budget_times|hold_usage|begin_usage|count_old_usage|count_usage|move_usage|forget_usage_person|set_usage_rules|count_sums|let_results_leave|note_all_use_days|count_payer|forget_run_payer)\b/i
 const isRead = new WeakMap<TemplateStringsArray, boolean>()
 
 /**
@@ -373,7 +374,9 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
    */
   async function transact<T>(raw: SQL, area: string, watch: SilenceWatch, work: (sql: SqlTag, part: FragmentTag) => Promise<T>, name: string, done: (value: T) => void): Promise<void> {
     let hasWritten = false
-    const begun = Promise.all([watch.ask(raw`begin isolation level read committed`), watch.ask(makeReady(raw, area))])
+    const hidden = hiddenNow()
+    // only for this transaction: the next one on the connection has none
+    const begun = Promise.all([watch.ask(raw`begin isolation level read committed`), watch.ask(makeReady(raw, area)), ...(hidden === '' ? [] : [watch.ask(raw`select set_config('agent_runtime.hidden', ${hidden}, true)`)])])
     // it is looked at below
     begun.catch(() => {})
     try {
@@ -390,9 +393,12 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
       const value = await work(sql as SqlTag, part)
       await begun
       if (!hasWritten) done(value)
+      const left = hidden !== '' && hasWritten ? watch.ask(raw`select current_setting('agent_runtime.hidden', true) as hidden`) : null
+      left?.catch(() => {})
       const end = (await watch.ask(raw`commit`)) as { command?: string }
       // a statement had failed, and `work` went on as if it had not. PostgreSQL takes all of it back and calls that no error
       if (hasWritten && end.command !== 'COMMIT') throw new StoreError('refused', `A statement had failed, so nothing was written (${name}).`)
+      if (left) stillHidden(((await left) as Array<{ hidden: string }>)[0]!.hidden)
       done(value)
     } catch (err) {
       // the first thing that went wrong is the reason. After it PostgreSQL refuses every other statement of the transaction

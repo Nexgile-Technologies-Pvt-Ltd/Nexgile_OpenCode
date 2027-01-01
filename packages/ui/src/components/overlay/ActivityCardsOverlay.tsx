@@ -7,6 +7,7 @@
  * and Failed when the call failed. Each card's title bar has its icon, a count or status and copy
  * buttons. The cards start at the top of the overlay.
  */
+import i18n from 'i18next'
 import * as React from 'react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -37,7 +38,7 @@ export interface ActivityCardsOverlayProps {
 type JsonTheme = typeof jsonDarkTheme | typeof jsonLightTheme
 
 /** What tool-parsers shows when a call returned nothing */
-const NO_OUTPUT = 'No output captured for this tool call.'
+const noOutput = () => i18n.t('preview.step.noOutputCapturedForThisTool')
 
 /** Text past this many lines or characters folds, with "Show all" */
 const FOLD_LINES = 12
@@ -311,7 +312,7 @@ export function ActivityCardsOverlay({
         />
       )
     }
-    if (data.content.trim() === NO_OUTPUT) {
+    if (data.content.trim() === noOutput()) {
       return <p className="px-5 py-10 text-center text-[0.8125rem] text-tertiary">{data.content}</p>
     }
     if (data.type === 'document' || detectLanguage(data.content) === 'markdown') {
@@ -343,7 +344,7 @@ export function ActivityCardsOverlay({
         icon={LogOut}
         minHeight={0}
         meta={<OutputStatus error={!!error} exitCode={data.type === 'terminal' ? data.exitCode : undefined} />}
-        actions={copyText(data).trim() && copyText(data).trim() !== NO_OUTPUT ? <CopyButton content={copyText(data)} /> : undefined}
+        actions={copyText(data).trim() && copyText(data).trim() !== noOutput() ? <CopyButton content={copyText(data)} /> : undefined}
       >
         {showError && (
           <div role="alert" className="mx-5 mt-5 flex items-start gap-2.5 rounded-lg bg-destructive-tint px-4 py-3 text-[0.8125rem] leading-5 text-destructive">
@@ -361,7 +362,7 @@ export function ActivityCardsOverlay({
       isOpen={isOpen}
       onClose={onClose}
       theme={theme}
-      typeBadge={{ icon: Layers, label: 'Activity', variant: 'blue' }}
+      typeBadge={{ icon: Layers, label: t('preview.kind.activity'), variant: 'blue' }}
       title={title}
       className="bg-foreground-3"
       align="top"

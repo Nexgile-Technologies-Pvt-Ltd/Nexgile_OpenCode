@@ -6,6 +6,7 @@ import { cardOf } from '../../old-system/model'
 import { step } from '../../old-system/__tests__/fixtures'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { GradeCard, type GradeCardProps } from '../GradeCard'
+import { NotGrading } from '../SampleWork'
 import { SurePanel, type SurePanelProps } from '../SurePanel'
 import { rule, SAMPLE, sample, uid } from './world'
 
@@ -18,7 +19,7 @@ describe('How sure can we be?', () => {
   test('the share never stands without its range, with the goal and what is left', () => {
     const text = textOf(panel())
     expect(text).toStartWith('How sure can we be? 94% of the rules are right, between 89% and 97% 148 of 208 rules are graded. It was to be about 140 rules. Now it is 208, because 9 of the graded ones are not right: the more mistakes there are, the more rules it takes to be as sure. Your goal is 97%. About 60 more rules to grade, chosen by chance, most of them where money moves.')
-    expect(text).toContain('Not right, and counted so: 4 nearly right 3 wrong 2 where the handbook is right')
+    expect(text).toContain('Not right, and counted so: 4 partly right 3 wrong 2 where the handbook is right')
     expect(text).toContain('Two people graded 15 rules without knowing it. They agree on 14.')
     expect(text).not.toMatch(RAW_KEY)
   })
@@ -86,6 +87,13 @@ describe('How sure can we be?', () => {
     expect(html).not.toContain('data-sure-people')
     expect(textOf(panel())).toContain('2 people grade Anna Actuary 100 graded Ben Broker · grades no more 63 graded')
   })
+  test('EAS-6: experts without an account are counted with the people, and it says where their verdicts come from', () => {
+    const html = panel({ experts: [{ name: 'Kim', graded: 1200 }] })
+    expect(textOf(html)).toContain('3 people grade')
+    expect(textOf(html)).toContain('Kim · in Excel 1,200 graded')
+    // nobody here grades: only they are there
+    expect(textOf(panel({ people: [], experts: [{ name: 'Kim', graded: 1 }] }))).toContain('1 person grades Kim · in Excel 1 graded')
+  })
   test('earlier samples can be looked at, each with its own range', () => {
     expect(panel()).not.toContain('data-sure-samples')
     const before = headOf(sample({ id: uid(101), number: 1, state: 'enough', figure: { share: 0.82, from: 0.76, to: 0.87 } }))
@@ -107,7 +115,7 @@ describe('one rule', () => {
     const html = card()
     const text = textOf(html)
     expect(text).toStartWith('Rule REQ-POL-117, for you to grade 12 of 40 Premiums · Reminders A policy that was unpaid for 61 days ends. In the code')
-    expect(text).toEndWith('1 Right 2 Nearly, let me correct it 3 Wrong 4 The handbook is right 5 I do not know “Right” also counts as your confirmation of the rule in its document.')
+    expect(text).toEndWith('1 Right 2 Partly, let me correct it 3 Wrong 4 The handbook is right 5 I do not know “Right” also counts as your confirmation of the rule in its document.')
     // read out with the button that does it
     const does = /<p id="([^"]+)"[^>]*data-grade-does/.exec(html)![1]!
     expect(html).toMatch(new RegExp(`aria-describedby="${does}"[^>]*data-grade="right"`))
@@ -148,7 +156,7 @@ describe('one rule', () => {
   })
   test('an answer that is changed says what it was, and can stay', () => {
     const text = textOf(card({ before: { answer: 'nearly', right: 'x', onKeep: nothing } }))
-    expect(text).toContain('You said: Nearly right. Your new answer takes its place.')
+    expect(text).toContain('You said: Partly right. Your new answer takes its place.')
     expect(text).toEndWith('Keep my answer')
   })
   test('without the keys the buttons do not name them', () => {
@@ -156,6 +164,17 @@ describe('one rule', () => {
   })
   test('a rule whose sample got smaller meanwhile is not "25 of 20"', () => {
     expect(textOf(card({ rule: rule({ place: 25 }), size: 20 }))).toContain('25 of 25')
+  })
+})
+
+describe('who does not grade', () => {
+  const idle = (over: Partial<RuleSample>, mayDraw: boolean) => textOf(render(<NotGrading sample={sample(over)} mayDraw={mayDraw} onPeople={nothing} />))
+  test('EAS-6: a sample that nobody here was asked for goes out as Excel; who cannot draw is not told who was asked, and reads that others grade', () => {
+    expect(idle({ people: [] }, true)).toStartWith('This sample goes out as Excel')
+    expect(idle({ people: [{ ...sample().people[0]!, mayGrade: false }] }, true)).toStartWith('This sample goes out as Excel')
+    expect(idle({}, true)).toStartWith('Others grade this sample')
+    expect(idle({ people: [] }, false)).toBe('Others grade this sample You see here how far they are.')
+    expect(idle({ people: [], state: 'ended' }, true)).not.toContain('Excel')
   })
 })
 

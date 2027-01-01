@@ -83,6 +83,7 @@ const rowsOf = (mark: string, list: string, demand: string, fileId: string, read
     spec_migration_rehearsals: [{ checks: [{ said: say('spec_migration_rehearsals', 'checks') }], rejected: [{ said: say('spec_migration_rehearsals', 'rejected') }], records: 9_000_000_000 }],
     requirement_case_lists: [{ entries: [{ id: 'limits', on: true, name: say('requirement_case_lists', 'entries') }], deleted: [{ id: 'gone', name: say('requirement_case_lists', 'deleted') }] }],
     requirement_case_states: [{ case_id: 'limits', state: 'not_needed', source: 'person', criteria: [], gone_sha: HASH, text_sha: HASH, thread_id: null }, { case_id: 'taken_back', state: 'question', source: 'person', criteria: [], gone_sha: null, text_sha: null }],
+    feature_joins: [{ state: 'taken_back' }, { state: 'joined', taken_back_at: null, taken_back_by: null, spec_id: null, design_id: null }],
     feature_map_places: [{ lives: [{ name: say('feature_map_places', 'lives') }], not_here: [{ name: say('feature_map_places', 'not_here') }] }],
     requirement_scope: [{ importance: 'must', effort_size: null, cut_from: 'should' }, { importance: 'could', effort_days: null, effort_size: 'M', cut_from: null }],
     scope_plans: [{ release_id: null }, { spec_id: null, until_date: null }],
@@ -125,7 +126,7 @@ const rowsOf = (mark: string, list: string, demand: string, fileId: string, read
     publish_projects: [{ specs: 'all' }],
     published_pages: [{ content_hash: HASH }],
     repository_templates: [{ usable_by: 'org_admins' }],
-    org_git_settings: [{ commit_identity: 'bot_with_person' }],
+    org_git_settings: [{ commit_identity: 'bot_with_person', code_index_scope: 'picked', repositories_by: 'person' }],
     repository_creations: [{ state: 'opened' }],
     spec_work_item_shared_chats: [{ message_count: 1, messages: [{ role: 'user', text: say('spec_work_item_shared_chats', 'messages') }] }],
   }

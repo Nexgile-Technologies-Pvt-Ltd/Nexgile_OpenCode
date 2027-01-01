@@ -1,7 +1,7 @@
 /** What the steps that ask a model have in common: whether their input fits before anything is paid, and whether a second attempt can go better. */
 import { type AnswerSources, checkData, type ObjectData, type Retry } from '@nexgile/agent-spec/schema'
 import type { AgentStepRequest, AgentStepResult } from '../agent-step/index.ts'
-import type { ActionRequest, FitRules, JsonObject, SentencesRule } from '../contracts/index.ts'
+import { type ActionRequest, type FitRules, type JsonObject, KINDS_FOR_WORK, type SentencesRule } from '../contracts/index.ts'
 import { knownValues } from './hidden.ts'
 import { StepProblem } from './problems.ts'
 import type { RunStart } from './services.ts'
@@ -19,7 +19,7 @@ export const FINAL_FOR_AGENTS: ReadonlySet<string> = new Set([
  */
 export async function mustFit(run: WorkflowRun, input: Read<JsonObject>, takes: ObjectData | undefined, who: string): Promise<void> {
   if (takes === undefined) return
-  const { value } = await knownValues(run.services.content, run.scope, (input as { value: JsonObject }).value)
+  const { value } = await knownValues(run.services.content, run.scope, (input as { value: JsonObject }).value, KINDS_FOR_WORK)
   const [wrong] = checkData(takes, value)
   if (wrong) throw new StepProblem('input', `The input does not fit ${who}${wrong.path.length > 0 ? `, at "${wrong.path.join('.')}"` : ''}. ${wrong.message}`)
 }

@@ -1,0 +1,11 @@
+id: close-a-board
+title: A board is closed after a yes
+workflow: put-away
+input: { name: Shop in Graz, where: trello }
+recorded:
+  - { read: boards-in-trello, gave: [{ board: b-1, name: Shop in Graz, isArchived: false, link: "https://trello.test/b/1" }] }
+  - { action: put-away-in-trello, with: { board: b-1 }, gave: { board: b-1, link: "https://trello.test/b/1" } }
+  - { read: boards-in-trello, gave: [] }
+answers:
+  - { step: away-in-trello, by: role:project-lead, answer: yes }
+expect: { result: away, actions: [{ action: put-away-in-trello, times: 1 }] }

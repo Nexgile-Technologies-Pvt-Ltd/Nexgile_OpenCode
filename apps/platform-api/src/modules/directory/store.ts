@@ -249,6 +249,12 @@ export async function groupNamesOf(tx: OrgTx, personId: string): Promise<string[
   return rows.flatMap((r) => (r.external_id ? [r.name, r.external_id] : [r.name]))
 }
 
+/** The accounts of these people of the directory, as far as they are known. */
+export async function accountsOf(tx: OrgTx, personIds: readonly string[]): Promise<string[]> {
+  const rows = await tx.named('directory.accounts')<{ id: string }>`select user_id::text as id from org_directory_people where org_id = ${tx.orgId} and id = any(${uuids(personIds)}::uuid[]) and user_id is not null`
+  return rows.map((r) => r.id)
+}
+
 /** Every name a group of the directory goes by. */
 export async function allGroupNames(tx: OrgTx): Promise<Set<string>> {
   const rows = await tx.named('directory.group_names')<{ name: string; external_id: string | null }>`select display_name::text as name, external_id from org_directory_groups where org_id = ${tx.orgId}`

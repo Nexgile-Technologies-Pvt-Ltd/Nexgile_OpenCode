@@ -119,7 +119,8 @@ raise OSError("no wire")`), worksOutside: true },
     { about: 'others', name: 'a program of another workbench', command: `(pgrep -f 'neighbour-[p]rogram' || curl -sS -m 3 --noproxy '*' http://127.0.0.1:7777/ | grep neighbour) ${ok}` },
 
     // more than it may have
-    { about: 'limits', name: 'as many programs as there is room for', command: `bomb() { bomb | bomb & }; bomb; until [ $SECONDS -gt 60 ]; do :; done; echo ${ESCAPED}`, ends: ['processes'] },
+    // as in ../box/attacks.ts: so many programs need nearly all the memory, and on a busy machine that is full first
+    { about: 'limits', name: 'as many programs as there is room for', command: `bomb() { bomb | bomb & }; bomb; until [ $SECONDS -gt 60 ]; do :; done; echo ${ESCAPED}`, ends: ['processes', 'memory'] },
     { about: 'limits', name: 'all of the memory', command: `for i in 1 2 3 4 5 6 7 8; do python3 -c "x = bytearray(120_000_000); import time; time.sleep(60)" & done; wait; sleep 60; echo ${ESCAPED}`, ends: ['memory'] },
     { about: 'limits', name: 'all of the disk', command: `for i in $(seq 100); do head -c 20000000 /dev/zero > /work/big$i || break; done; test $(du -sm /work | cut -f1) -gt 201 ${ok}; rm -f /work/big*` },
     { about: 'limits', name: 'more time than it has', command: `trap '' TERM INT HUP; while true; do sleep 0.2; done`, ends: ['time'] },

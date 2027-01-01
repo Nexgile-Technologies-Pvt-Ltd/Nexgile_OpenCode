@@ -81,8 +81,8 @@ function use({ base: _, ...connection }: Partial<Connection>, more: object = {},
   for (const tool of ['read:ask-rules', 'read:find-rules'] as const) if (!tools.includes(tool)) tools.push(tool)
   w.restart()
 }
-async function run(): Promise<RunScope> {
-  const made = await w.newRun('sam')
+async function run(of?: 'workflow'): Promise<RunScope> {
+  const made = await w.newRun('sam', of)
   await w.people.sql`update runs set created_at = ${w.people.clock.now()}, started_at = ${w.people.clock.now()} where id = ${made.runId}`
   return made
 }
@@ -251,7 +251,7 @@ describe('For a decision', () => {
     await filled(refunds, 'A lantern comes back within 30 days.', { needsApproval: true })
     await approve(refunds)
     await filled(shops, 'The shop in Bonn takes no lantern back.')
-    scope = await run()
+    scope = await run('workflow')
     const result = await decide()
     expect(rowsOf(result).map(({ base }) => base)).toEqual(['About refunds'])
     expect(whyOf(result)).toEqual({ 'Limits of refunds': null, 'Limits of shops': 'not_approved' })
@@ -277,7 +277,7 @@ describe('For a decision', () => {
       await filled(base, base === refunds ? 'A lantern comes back within 30 days.' : 'The lantern costs nothing.', { needsApproval: true, labels: [`service-${count}`] })
       await approve(base)
     }
-    scope = await run()
+    scope = await run('workflow')
     const first = await decide()
     expect(rowsOf(first)).toHaveLength(2)
     await bases.set('finance', CORA, shops, { labels: [] })

@@ -124,10 +124,10 @@ test('a workbench starts what is written to its folder, from the image and with 
 
   const own = { image: node, limits: { ...LIMITS, memory: 3e8, disk: 2e8, processes: 50 }, processors: 0.5 }
   for (const [maker, more] of [[new DockerBoxes({ ...at, startsFiles: true }), own], [new DockerBoxes({ ...at, gvisor: null, startsFiles: true })], [new DockerBoxes(at)]] as const) await maker.make(signal, more).catch(() => {})
-  const [workbench, weak, box] = made.map(({ Image, HostConfig: { Tmpfs, SecurityOpt, Memory, NanoCpus, PidsLimit, IpcMode, ShmSize } }) => ({ Image, Tmpfs: Tmpfs as Record<string, string>, seccomp: (SecurityOpt as string[]).find((one) => one.startsWith('seccomp='))!, Memory, NanoCpus, PidsLimit, IpcMode, ShmSize }))
-  expect(workbench).toMatchObject({ Image: node, NanoCpus: 5e8, IpcMode: 'private', ShmSize: 64 * 1024 * 1024, Tmpfs: { '/work': expect.stringMatching(/^size=200000000,exec,/), '/run/box': expect.stringContaining('noexec') } })
+  const [workbench, weak, box] = made.map(({ Image, HostConfig: { Tmpfs, SecurityOpt, Memory, NanoCpus, CpuShares, PidsLimit, IpcMode, ShmSize } }) => ({ Image, Tmpfs: Tmpfs as Record<string, string>, seccomp: (SecurityOpt as string[]).find((one) => one.startsWith('seccomp='))!, Memory, NanoCpus, CpuShares, PidsLimit, IpcMode, ShmSize }))
+  expect(workbench).toMatchObject({ Image: node, NanoCpus: 5e8, CpuShares: 256, IpcMode: 'private', ShmSize: 64 * 1024 * 1024, Tmpfs: { '/work': expect.stringMatching(/^size=200000000,exec,/), '/run/box': expect.stringContaining('noexec') } })
   expect(workbench!.Memory as number).toBeGreaterThan(3e8 + 2e8 + 64 * 1024 * 1024)
-  expect(box).toMatchObject({ Image: options.image, NanoCpus: 1e9, IpcMode: 'none', Tmpfs: { '/work': expect.stringContaining(',noexec,') } })
+  expect(box).toMatchObject({ Image: options.image, NanoCpus: 1e9, CpuShares: 256, IpcMode: 'none', Tmpfs: { '/work': expect.stringContaining(',noexec,') } })
   expect(box!.ShmSize).toBeUndefined()
   // the kernel of the machine itself is never asked for more
   expect(weak!.seccomp).toBe(box!.seccomp)

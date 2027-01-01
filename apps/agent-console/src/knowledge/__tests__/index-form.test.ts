@@ -148,6 +148,10 @@ describe('a second administrator', () => {
     expect(secondFor(open, withAbout(open, { index: 'another' }))).toBe('bases.index.second')
     expect(secondFor(held, withAbout(held, { use: 'write' }))).toBe('bases.index.second')
   })
+  test('agrees when a check may make something in the store from now on, and nobody has to when it may not any more', () => {
+    expect(secondFor(held, { ...held, test: true })).toBe('bases.index.second.forTests')
+    expect([secondFor({ ...held, test: true }, held), secondFor({ ...held, test: true }, { ...held, test: true })]).toEqual([null, null])
+  })
   test('is not asked for the rest: each part of another index still says itself who may see it', () => {
     expect(secondFor(held, withAbout(held, { index: 'another' }))).toBeNull()
     expect(secondFor(held, withField(held, 'title', 'headline'))).toBeNull()

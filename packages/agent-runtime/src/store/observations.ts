@@ -2,9 +2,9 @@
 import type { SeenPage } from '../contracts/documents.ts'
 import type { JsonObject } from '../contracts/json.ts'
 import type { SeenThrough } from '../contracts/scope.ts'
-import { all, type AreaTx, partOf, rowsOfEach, sqlOf } from './internal.ts'
+import { all, type AreaTx, rowsOfEach, sqlOf } from './internal.ts'
 import { keepsAllAfterRestore } from './recovery.ts'
-import { eachRun, runFamily } from './run-family.ts'
+import { runFamilies, runFamily } from './run-family.ts'
 
 export interface ObservationRow {
   id: string
@@ -133,13 +133,13 @@ export async function listObservations(tx: AreaTx, runId: string): Promise<Obser
  */
 export async function readForOthers(tx: AreaTx, runIds: readonly string[], reader: string | null): Promise<Map<string, Array<{ id: string; runId: string; tool: SeenThrough }>>> {
   if (runIds.length === 0) return new Map()
-  const part = partOf(tx)
   const rows = await sqlOf(tx)<Pick<RawObservation, 'id' | 'run_id' | 'tool_kind' | 'tool'> & { of: string }>`
-    select each_run.id as of, found.id, found.run_id, found.tool_kind, found.tool from ${eachRun(tx, runIds)} cross join lateral (
-      with recursive ${runFamily(tx, part`each_run.id`)}
-      select o.id, o.run_id, o.tool_kind, o.tool, o.at from observations o
-      where o.area_id = ${tx.area} and o.run_id = any(array(select id from family)) and o.for_person is not null and o.for_person is distinct from ${reader}::text) found
-    order by found.at, found.id`
+    with recursive ${runFamilies(tx, runIds)}, found as materialized (
+      select f.seed, o.* from families f cross join lateral (
+        select id, run_id, tool_kind, tool, at from observations
+        where area_id = ${tx.area} and run_id = f.id and for_person is not null and for_person is distinct from ${reader}::text offset 0) o
+    )
+    select s.run as of, id, run_id, tool_kind, tool from found join seeds s using (seed) order by at, id`
   return rowsOfEach(rows.map((row) => ({ of: row.of, id: row.id, runId: row.run_id, tool: { kind: row.tool_kind, id: row.tool } as SeenThrough })))
 }
 

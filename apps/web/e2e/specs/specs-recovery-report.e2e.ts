@@ -24,6 +24,7 @@ import { BASKET, CANCEL, FINGERPRINT, GIFT, HANDBOOK, INVOICES, KEY, putFinished
 import { lostOnPaper } from './support/on-paper.ts'
 import { p95 } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { missedByThumb } from './support/thumb.ts'
 
 const EDDIE = 'editor@acme.test'
 const MIA = 'member@acme.test'
@@ -35,7 +36,7 @@ type Team = (browser: Browser, members: ReadonlyArray<{ email: string; orgRole: 
 /** A shop whose newest run ended; Mia put the handbook there. */
 async function aReport(browser: Browser, build: Team, left: Left | null = SHOP, isOn = true): Promise<ReportShop & { runId: string; documents: Record<string, string>; pageOf(email: string): Page }> {
   const team = await build(browser, [{ email: EDDIE, orgRole: 'editor' }, { email: MIA, orgRole: 'editor' }, { email: VICTOR, orgRole: 'viewer' }, { email: SUPPLIER, orgRole: 'editor' }])
-  if (isOn) await setFlag('specs.full_depth', '--allow-org', team.orgSlug)
+  await setFlag('specs.full_depth', isOn ? '--allow-org' : '--deny-org', team.orgSlug)
   const shop = await reportShop(team, { [EDDIE]: 'editor', [MIA]: 'editor', [VICTOR]: 'viewer' })
   const run = left ? await putFinishedRun(shop, left) : { runId: '', documents: {} }
   return { ...shop, ...run, pageOf: (email) => team.people[email]!.page }
@@ -260,6 +261,10 @@ test('WHL-5: everything that can be typed; light and dark; 1440, 390 and 320 px,
   const phone = await context.newPage()
   await phone.goto(signInPath(EDDIE, shop.page(shop.runId)))
   await expect(report(phone)).toBeVisible()
+  for (const width of [320, 390]) {
+    await phone.setViewportSize({ width, height: 844 })
+    expect(await missedByThumb(phone), `a thumb on the report at ${width} px`).toEqual([])
+  }
   await line(phone, REFUND.says).locator('[data-report-does]').first().tap()
   await expect(sheet(phone)).toBeVisible()
   for (const button of await sheet(phone).locator('button:visible, select:visible').all()) {

@@ -151,7 +151,7 @@ export class SignsOfLife {
     const question = message!.role === 'user' ? message!.text : ''
     const { verdict, value } = await this.deps.content.check({ areaId, caseId: `sign-of-life:${one.package}:${one.agent}`, release: one.digest, place: 'to_model', value: { instructions, question }, notForHarm: ['instructions'] }, signal)
     const checked = value as { instructions: string; question: string }
-    const request: ModelRequest | null = verdict === 'pass' ? { ...one.request, instructions: checked.instructions, messages: [{ role: 'user', text: checked.question }] } : null
+    const request: ModelRequest | null = verdict === 'pass' ? { ...one.request, textsOf: [], instructions: checked.instructions, messages: [{ role: 'user', text: checked.question }] } : null
     this.checked.set(key, request)
     if (this.checked.size > MOST_CHECKED) this.checked.delete(this.checked.keys().next().value!)
     return request

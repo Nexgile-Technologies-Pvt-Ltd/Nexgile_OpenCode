@@ -216,7 +216,7 @@ function LocalWorkspaceSwitcher({
                   fallbackClassName="rounded-sm"
                 />
               </span>
-              <span className="truncate min-w-0 text-left">{selectedWorkspace?.name || 'Workspace'}</span>
+              <span className="truncate min-w-0 text-left">{selectedWorkspace?.name || t('workspaceSwitcher.workspace')}</span>
               {selectedWorkspace?.cloud && <CloudWorkspaceBadge />}
               <ChevronDown data-slot="chevron" className="size-3.5 text-tertiary shrink-0" />
               {hasUnreadInOtherWorkspaces && <span className="size-1.5 rounded-full bg-accent-solid shrink-0" />}
@@ -245,7 +245,7 @@ function LocalWorkspaceSwitcher({
                 <>
                   <span className="sr-only">{t('workspace.selectWorkspace')}: </span>
                   <FadingText className="ml-1 font-sans min-w-0 text-sm" fadeWidth={36}>
-                    {selectedWorkspace?.name || 'Select workspace'}
+                    {selectedWorkspace?.name || t('workspaceSwitcher.selectWorkspace')}
                   </FadingText>
                   {selectedWorkspace?.cloud && <CloudWorkspaceBadge className="ml-1" />}
                   <ChevronDown className="h-3 w-3 opacity-50 shrink-0" />

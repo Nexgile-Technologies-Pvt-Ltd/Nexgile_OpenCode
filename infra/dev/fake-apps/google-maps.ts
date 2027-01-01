@@ -110,6 +110,8 @@ export function createGoogleMaps({ now, limits, at }: Around): AppService {
   let keys = new Map<string, Key>()
   let closed = new Set<string>()
   let isPaid = true
+  /** Whether Google knows how full the roads are. */
+  let knowsTraffic = true
   let dayLeft: Partial<Record<Api, number>> = {}
   let asked: Partial<Record<string, number>> = {}
   let elements = 0
@@ -117,7 +119,7 @@ export function createGoogleMaps({ now, limits, at }: Around): AppService {
 
   function reset(): void {
     keys = new Map(['mia', 'olivia', 'grace'].map(of => [googleMapsKey(of), { of, value: googleMapsKey(of), apis: null, addresses: null, isOver: false }]))
-    ;[closed, isPaid, dayLeft, asked, elements, pages] = [new Set(), true, {}, {}, 0, new Map()]
+    ;[closed, isPaid, knowsTraffic, dayLeft, asked, elements, pages] = [new Set(), true, true, {}, {}, 0, new Map()]
   }
 
   // ── Who asks ────────────────────────────────────────────────────
@@ -294,12 +296,14 @@ export function createGoogleMaps({ now, limits, at }: Around): AppService {
     return { by, leaves: leaves ?? today, arrives, hasTraffic: preference === 'TRAFFIC_AWARE' || preference === 'TRAFFIC_AWARE_OPTIMAL' }
   }
   const avoidIn = (value: unknown): Set<string> => new Set(isRecord(value) ? Object.entries(value).filter(([, one]) => one === true).map(([name]) => name) : [])
-  const lasts = ({ seconds: empty, withTraffic }: Way, { hasTraffic }: Terms): number => (hasTraffic ? withTraffic : empty)
+  const lasts = ({ seconds: empty, withTraffic }: Way, { hasTraffic }: Terms): number => (hasTraffic && knowsTraffic ? withTraffic : empty)
 
   function stepsOf(way: Way, { by, leaves, arrives }: Terms, from: Heading, to: Heading): Record<string, unknown>[] {
     const step = (metres: number, time: number, maneuver: string, instructions: string, more = {}) => ({ distanceMeters: metres, staticDuration: seconds(time), travelMode: by, navigationInstruction: { maneuver, instructions }, ...more })
     const named = ({ site }: Heading): string => ('street' in site ? (site.street ?? site.town) : 'the pin')
     if (by === 'TRANSIT') {
+      // so near that no train goes there: a walk, and at its end a step without words, as Google gives some
+      if (way.metres < 1_500) return [step(way.metres, way.seconds, 'DEPART', `Walk to ${named(to)}`, { travelMode: 'WALK' }), { travelMode: 'WALK' }]
       const [walk, ride] = [420, way.seconds - 840]
       // a train every twenty minutes, at :10, :30 and :50 of the hour
       const every = 20 * 60_000
@@ -370,7 +374,7 @@ export function createGoogleMaps({ now, limits, at }: Around): AppService {
       ...(['WALK', 'BICYCLE', 'TWO_WHEELER'].includes(terms.by) && { warnings: [`${{ WALK: 'Walking', BICYCLE: 'Bicycling', TWO_WHEELER: 'Two-wheeler' }[terms.by]} directions are in beta. Use caution – This route may be missing ${terms.by === 'WALK' ? 'sidewalks or pedestrian paths' : terms.by === 'BICYCLE' ? 'streets that aren\'t suited for bicycling' : 'streets that aren\'t suited for two-wheelers'}.`] }),
       ...(wantsOrder && { optimizedIntermediateWaypointIndex: over.length === 1 ? [-1] : order }), ...(tolls && { travelAdvisory: { tollInfo: { estimatedPrice: [{ currencyCode: 'EUR', units: '4', nanos: 700_000_000 }] } } }),
     }
-    return { status: 200, body: mask({ routes: [route], geocodingResults }) }
+    return { status: 200, body: mask({ routes: [route], geocodingResults, ...(terms.hasTraffic && !knowsTraffic && { fallbackInfo: { routingMode: 'FALLBACK_TRAFFIC_UNAWARE', reason: 'SERVER_ERROR' } }) }) }
   }
 
   function table(call: AppCall): Answer {
@@ -573,6 +577,7 @@ export function createGoogleMaps({ now, limits, at }: Around): AppService {
       },
       end_key: { takes: '{ key? } somebody deletes the key', run(input) { onlyFields(input, 'key'); keyIn(input).isOver = true; return { ended: true } } },
       pay: { takes: '{ paid } false: nobody pays for the project any more', run(input) { onlyFields(input, 'paid'); isPaid = input.paid !== false; return { is_paid: isPaid } } },
+      traffic: { takes: '{ known } false: Google does not know how full the roads are, and gives the times without it', run(input) { onlyFields(input, 'known'); knowsTraffic = input.known !== false; return { knows_traffic: knowsTraffic } } },
       day: {
         takes: '{ api, left } so many questions to this service are left for today: { "api": "routes", "left": 0 }. Without left, there is no such limit',
         run(input) {

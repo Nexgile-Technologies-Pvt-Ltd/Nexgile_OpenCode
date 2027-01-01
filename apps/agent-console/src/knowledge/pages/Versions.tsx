@@ -13,10 +13,12 @@ import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { dayIn, momentIn } from '../../ui/time.ts'
 import { basePath, documentPath, numberIn } from '../address.ts'
-import { ON_A_PAGE, versionsOf } from '../versions.ts'
+import { differentIn } from '../searching.ts'
+import { ON_A_PAGE, oneVersion, versionsOf } from '../versions.ts'
 import { makerName, type Version, VERSION_TONES, whatChanged } from '../words.ts'
 import type { OfBase } from './BasePage.tsx'
 import { Approve } from './Decision.tsx'
+import { NAMES, settingText } from './HowSearched.tsx'
 import { Refused } from './Refused.tsx'
 
 export function Versions(of: OfBase) {
@@ -230,11 +232,33 @@ function Compared({ area, base, from, to }: OfBase & { from: number; to: number 
                   ))}
                 </ul>
               )}
+              {from > 0 && <OtherSettings area={area.id} base={base.id} from={from} to={to} />}
               <ListPages label={t('bases.documents.pages')} back={after === '' ? null : { text: t('bases.documents.first'), go: () => go({}) }} on={data.next === null ? null : { text: t('bases.documents.next'), go: () => go({ after: data.next! }) }} />
             </>
           )}
         </KnownPart>
       )}
+    </section>
+  )
+}
+
+/** A version can change how the base is searched, and no document. */
+function OtherSettings({ area, base, from, to }: { area: string; base: string; from: number; to: number }) {
+  const texts = useTexts()
+  const { t } = texts
+  const [before, after] = [useAnswer('knowledge_bases.versions', oneVersion(area, base, from)), useAnswer('knowledge_bases.versions', oneVersion(area, base, to))].map(({ data }) => data?.versions[0]?.settings)
+  const different = before && after ? differentIn(before, after) : []
+  if (!before || !after || different.length === 0) return null
+  return (
+    <section data-settings="" className="mt-4 text-label">
+      <h3 className="mb-1 font-medium">{t('bases.tab.how')}</h3>
+      <ul className="list-disc space-y-1 ps-5">
+        {different.map((name) => (
+          <li key={name} className="wrap-anywhere">
+            {t('bases.compare.setting', { setting: t(NAMES[name]), before: settingText(texts, name, before), after: settingText(texts, name, after) })}
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }

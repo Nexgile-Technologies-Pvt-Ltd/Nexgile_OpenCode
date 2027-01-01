@@ -1,7 +1,7 @@
 /** Another source for a knowledge base (`/sources/new`): a website, or for an administrator a place in a document system whose account is connected (KBS-6, KBS-8). */
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react'
 import { addPath } from '../../connections/address.ts'
-import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { useAnswer, useConsole, useTexts, useWayOn } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Icon } from '../../ui/Icon.tsx'
 import { Link, LinkButton } from '../../ui/Link.tsx'
@@ -15,7 +15,7 @@ import { addressIn, givenOf, LIMITS, linesOf, newSource, type Source, type Writt
 import { oneOf, systemCalled, SYSTEMS } from '../systems.ts'
 import { useAct } from './act.tsx'
 import type { OfBase } from './BasePage.tsx'
-import { PlaceField, PlaceMore, RightsField } from './PlaceFields.tsx'
+import { AtOnceField, PlaceField, PlaceMore, RightsField } from './PlaceFields.tsx'
 import { Tried, TryFields, useTry, WayFields, withPlace } from './HowPagesAreRead.tsx'
 import type { SourcesAnswer } from './SourceCard.tsx'
 import { MainFields, MoreFields, StartField } from './SourceFields.tsx'
@@ -28,11 +28,13 @@ interface NewSourceProps extends OfBase {
 export function NewSource(of: NewSourceProps) {
   const { area, base, sources: { data } } = of
   const { t } = useTexts()
+  const { address } = useConsole()
   const id = useId()
-  /** The name of a connection. Null: a website. */
-  const [chosen, setChosen] = useState<string | null>(null)
+  /** The name of a connection. Null: a website. Whoever has just made a connection for this base begins with it (`goOnPath`). */
+  const [wanted, setWanted] = useState(() => address.query().get('with'))
   const connections = data?.systems?.toSorted((a, b) => placeOf(a.system) - placeOf(b.system)) ?? null
-  const connection = connections?.find((one) => one.connection === chosen) ?? null
+  const connection = connections?.find((one) => one.connection === wanted) ?? null
+  const chosen = connection?.connection ?? null
   const isFull = (data?.sources.length ?? 0) >= LIMITS.sources
   return (
     <section aria-labelledby={id} className="space-y-4 rounded-lg border bg-paper px-4 py-4">
@@ -46,7 +48,7 @@ export function NewSource(of: NewSourceProps) {
         </>
       ) : (
         <>
-          <WhatItIs area={area} connections={connections} chosen={chosen} onChoose={setChosen} />
+          <WhatItIs area={area} base={base} connections={connections} chosen={chosen} onChoose={setWanted} />
           {/* what somebody has written stays while they look at the other one */}
           <div hidden={connection !== null}>
             <NewWebsite {...of} isShown={connection === null} />
@@ -61,7 +63,7 @@ export function NewSource(of: NewSourceProps) {
 /** Those of one system stand together, in the order of the names on every page. */
 const placeOf = (system: string): number => Object.keys(SYSTEMS).indexOf(system)
 
-function WhatItIs({ area, connections, chosen, onChoose }: Pick<OfBase, 'area'> & { connections: readonly SystemConnection[] | null; chosen: string | null; onChoose(connection: string | null): void }) {
+function WhatItIs({ area, base, connections, chosen, onChoose }: Pick<OfBase, 'area' | 'base'> & { connections: readonly SystemConnection[] | null; chosen: string | null; onChoose(connection: string | null): void }) {
   const { t, language } = useTexts()
   const id = useId()
   // Confluence stands for both of them
@@ -71,7 +73,7 @@ function WhatItIs({ area, connections, chosen, onChoose }: Pick<OfBase, 'area'> 
     <p className="text-label text-secondary">
       {t(connections.length === 0 ? 'bases.sources.connectFirst' : 'bases.sources.connectAnother', { systems })}{' '}
       {area.features?.includes('connections') ? (
-        <Link to={addPath(area.id, { kind: 'document_system' })} className="underline underline-offset-2">
+        <Link to={addPath(area.id, { kind: 'document_system', back: `knowledge-bases/${base.id}/sources/new` })} className="underline underline-offset-2">
           {t('bases.sources.connect')}
         </Link>
       ) : (
@@ -129,7 +131,8 @@ const FIELDS = ['start', 'taken', 'depth', 'most', 'repeats', 'title', 'waitsFor
 function NewWebsite({ area, base, sources: known, isShown }: NewSourceProps & { isShown: boolean }) {
   const texts = useTexts()
   const { t } = texts
-  const { client, address } = useConsole()
+  const { client } = useConsole()
+  const leadOn = useWayOn()
   const [written, setWritten] = useState<WrittenSource>(() => newSource(texts))
   const [wrong, setWrong] = useState<WrongSource>({})
   const form = useRef<HTMLFormElement>(null)
@@ -160,7 +163,7 @@ function NewWebsite({ area, base, sources: known, isShown }: NewSourceProps & { 
     void act.run(() => client('knowledge_bases.add_source', { params: { area: area.id, base: base.id }, body: { ...given, ...(title !== '' && { title }) } }), {
       isDone: ({ sources }) => sources.some((one) => isNew(one) && one.website?.start.join() === starts),
       said: t('bases.sources.added'),
-      onDone: () => address.go(basePath(area.id, base.id, 'sources')),
+      onDone: () => leadOn(basePath(area.id, base.id, 'sources')),
     })
   }
   const fields = { written, wrong, onChange: (more: Partial<WrittenSource>) => setWritten({ ...written, ...more }) }
@@ -207,7 +210,8 @@ function NewWebsite({ area, base, sources: known, isShown }: NewSourceProps & { 
 
 function NewPlace({ area, base, sources: known, connection }: NewSourceProps & { connection: SystemConnection }) {
   const { t } = useTexts()
-  const { client, address, voice } = useConsole()
+  const { client, voice } = useConsole()
+  const leadOn = useWayOn()
   const [written, setWritten] = useState<WrittenPlace>(() => newPlace(connection))
   const [wrong, setWrong] = useState<WrongPlace>({})
   const form = useRef<HTMLFormElement>(null)
@@ -225,13 +229,13 @@ function NewPlace({ area, base, sources: known, connection }: NewSourceProps & {
       if (written.place === null) voice.say(t('bases.sources.place.none'))
       return focusOn(() => firstField(form, field ?? 'place'))
     }
-    const { place, rights, repeats } = written
+    const { place, rights, repeats, atOnce } = written
     const title = written.title.trim()
     note()
-    void act.run(() => client('knowledge_bases.add_source', { params: { area: area.id, base: base.id }, body: { system: { connection: connection.connection, place: place.id, rights }, repeats, ...(title !== '' && { title }) } }, { timeoutMs: 45_000 }), {
+    void act.run(() => client('knowledge_bases.add_source', { params: { area: area.id, base: base.id }, body: { system: { connection: connection.connection, place: place.id, rights }, repeats, atOnce, ...(title !== '' && { title }) } }, { timeoutMs: 45_000 }), {
       isDone: ({ sources }) => sources.some((one) => isNew(one) && one.system?.place === place.id),
       said: t('bases.sources.added.there', { system: systemCalled(system).title }),
-      onDone: () => address.go(basePath(area.id, base.id, 'sources')),
+      onDone: () => leadOn(basePath(area.id, base.id, 'sources')),
     })
   }
   const fields = { area, base, system, written, wrong, onChange: (more: Partial<WrittenPlace>) => setWritten({ ...written, ...more }) }
@@ -253,6 +257,7 @@ function NewPlace({ area, base, sources: known, connection }: NewSourceProps & {
       <PlaceField {...fields} isNew />
       <RightsField {...fields} />
       <PlaceMore {...fields} isNew />
+      <AtOnceField {...fields} />
       {base.needsApproval && <p className="text-label">{t('bases.sources.new.waits.there')}</p>}
       <Go area={area} base={base} isBusy={act.isBusy}>
         {t('bases.sources.new.go')}

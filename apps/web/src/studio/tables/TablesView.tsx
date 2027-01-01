@@ -1,6 +1,7 @@
 /** The decision tables of a project (STU-9): a list of the rules that decide with one, and the table that the address names. */
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { EmptyState } from '../EmptyState'
 import { PAGE_STACK } from '../layout'
 import { ArrowLeft, FileInput, Library, Plus, Table2, TriangleAlert } from 'lucide-react'
@@ -9,7 +10,7 @@ import { formatDateTime } from '../../format'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { platform } from '../../shell/platform'
 import { useCurrentOrg } from '../../shell/OrgRoute'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, SCROLLS } from '../changes/parts'
 import { useKnownSession } from '../../shell/session'
@@ -28,11 +29,12 @@ import { useMapStates } from './use-map-states'
 import type { KeptTable } from './table-store'
 
 /** Few projects have such a file, so its reader is loaded when somebody asks for it. */
-const DmnDialog = lazy(() => import('./DmnDialog').then(({ DmnDialog: dialog }) => ({ default: dialog })))
-const ChooseDialog = lazy(() => import('../table-library/ChooseDialog').then(({ ChooseDialog: dialog }) => ({ default: dialog })))
+const DmnDialog = lazyPart(() => import('./DmnDialog').then(({ DmnDialog: dialog }) => ({ default: dialog })))
+const ChooseDialog = lazyPart(() => import('../table-library/ChooseDialog').then(({ ChooseDialog: dialog }) => ({ default: dialog })))
 
 export default function TablesView({ project, version, files, read, findings, mayEdit, onReload, client = platform, keeper }: ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }) {
   const { t } = useTranslation()
+  const leadOn = useWayFromHere()
   const org = useCurrentOrg()
   const query = new URLSearchParams(useShellSearch())
   const { rules } = read.package.model
@@ -56,11 +58,12 @@ export default function TablesView({ project, version, files, read, findings, ma
   }
   const goOnWith = (kept: KeptTable, options?: { replace: boolean }) => { if (kept.table?.head) openNew({ file: { rule: kept.table.head, text: '' }, begun: kept }, options) }
   const hrefOf = (rule: string | null) => studioProjectPath(org.slug, project.id, 'tables', { rule })
+  const placeIn = (rule: string) => (variant: string | null, row: string | null = null) => studioProjectPath(org.slug, project.id, 'tables', { rule, variant, row })
   const back = <p><ShellLink href={hrefOf(null)} className={`${LINK} inline-flex items-center gap-1.5 py-1`} data-tables-back=""><ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />{t('studio.tables.back')}</ShellLink></p>
   if (shown) {
     return (
       <TableEditor
-        key={shown.rule.id} project={project} version={version} file={shown} files={files} begun={shown === fresh?.file ? fresh.begun : undefined} openRow={query.get('row')} mayEdit={mayEdit} client={client} keeper={keeper} library={library} back={back}
+        key={shown.rule.id} project={project} version={version} file={shown} files={files} begun={shown === fresh?.file ? fresh.begun : undefined} openRow={query.get('row')} openVariant={query.get('variant')} hrefOf={placeIn(shown.rule.id)} rules={rules} mayEdit={mayEdit} client={client} keeper={keeper} library={library} back={back}
         stateOf={stateOf} onReload={onReload} onOtherId={(kept) => goOnWith(kept, { replace: true })}
       />
     )
@@ -98,11 +101,12 @@ export default function TablesView({ project, version, files, read, findings, ma
             const state = stateOf(rule)
             const wrong = findings.filter((one) => one.file === pathOfRule(id)).length
             return (
-              <li key={id} className="relative flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-raised p-4 shadow-lift-1 hover:border-accent focus-within:border-accent sm:p-5" data-table={id}>
+              <li key={id} className="relative flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-raised p-4 shadow-lift-1 hover:border-accent focus-within:border-focus sm:p-5" data-table={id}>
                 <h3 className="font-semibold"><ShellLink href={hrefOf(id)} className="text-label-lg text-accent after:absolute after:inset-0 after:rounded-xl"><span dir="auto" className="wrap-anywhere">{title}</span></ShellLink></h3>
                 {description && <p dir="auto" className="line-clamp-2 text-secondary wrap-anywhere">{description}</p>}
                 <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-label-sm text-secondary">
                   <span>{t('studio.tables.rows', { count: table.rows.length })}</span>
+                  {table.variants && <span data-table-variants={table.variants.of.length}>{t('studio.tables.variants.count', { count: table.variants.of.length })}</span>}
                   {state !== 'asking' && state !== 'unknown' && <span className="rounded-full bg-sunken px-2 py-0.5 font-medium" data-table-state={state}>{t(`studio.map.state.${state}`)}</span>}
                   {wrong > 0 && <span className="inline-flex items-center gap-1 font-medium text-foreground" data-table-findings-count={wrong}><TriangleAlert aria-hidden="true" className="size-4 shrink-0 text-info" />{t('studio.tables.wrong', { count: wrong })}</span>}
                   <CopyBadge of={library?.value?.tables.find(({ name }) => name === id)} />
@@ -136,7 +140,7 @@ export default function TablesView({ project, version, files, read, findings, ma
             onTaken={({ name }) => {
               setChoosing(false)
               library?.again()
-              void onReload().then(() => navigateShell(hrefOf(name)))
+              void onReload().then(() => leadOn(hrefOf(name)))
             }}
           />
         </Suspense>
@@ -185,15 +189,16 @@ function KeptTables({ project, rules, keeper, onGoOn }: { project: string; rules
   }, [own])
   const news = kept.filter(({ table }) => table?.head && !Object.hasOwn(rules, table.rule))
   const title = useRef<HTMLHeadingElement>(null)
+  const id = useId()
   if (news.length === 0) return null
   return (
     <section aria-labelledby="kept-new-tables" className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-fill-selected p-3 sm:p-4" data-kept-tables={news.length}>
       <h3 ref={title} tabIndex={-1} id="kept-new-tables" className="text-title font-semibold outline-none">{t('studio.tables.new.kept')}</h3>
       <ul role="list" className="grid min-w-0 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
-        {news.map((draft) => (
+        {news.map((draft, nth) => (
           <li key={draft.id} className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2" data-kept-table={draft.table!.rule}>
-            <p dir="auto" className="min-w-0 flex-1 basis-72 wrap-anywhere">{t('studio.tables.new.keptOne', { title: draft.table!.head!.title, time: formatDateTime(new Date(draft.at).toISOString()) })}</p>
-            <div className="flex flex-wrap gap-2">
+            <p id={`${id}-${nth}`} dir="auto" className="min-w-0 flex-1 basis-72 wrap-anywhere">{t('studio.tables.new.keptOne', { title: draft.table!.head!.title, time: formatDateTime(new Date(draft.at).toISOString()) })}</p>
+            <div role="group" aria-labelledby={`${id}-${nth}`} className="flex flex-wrap gap-2">
               <PrimaryButton onClick={() => onGoOn(draft)}>{t('studio.code.kept.goOn')}</PrimaryButton>
               <SecondaryButton onClick={() => {
                 title.current?.focus()

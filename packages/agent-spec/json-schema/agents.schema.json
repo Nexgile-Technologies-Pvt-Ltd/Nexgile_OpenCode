@@ -457,10 +457,11 @@
                   "md",
                   "txt",
                   "csv",
+                  "html",
                   "picture"
                 ]
               },
-              "description": "The kinds of files that it writes in its own words, with the tool \"write-file\": a text as docx, pdf, pptx, md or txt, a table as xlsx or csv. \"picture\" adds the tool \"make-picture\", where the area has a model for the role \"picture\"."
+              "description": "The kinds of files that it writes in its own words, with the tool \"write-file\": a text as docx, pdf, pptx, md, txt or html, a table as xlsx or csv. \"picture\" adds the tool \"make-picture\", where the area has a model for the role \"picture\"."
             },
             "templates": {
               "minItems": 1,
@@ -499,9 +500,35 @@
                       "pdf",
                       "md",
                       "txt",
-                      "csv"
+                      "csv",
+                      "html",
+                      "json",
+                      "jsonl",
+                      "xml"
                     ],
                     "description": "\"pdf\" for a PDF of it. Without it, the file stays what the template is."
+                  },
+                  "html": {
+                    "type": "object",
+                    "properties": {
+                      "scripts": {
+                        "type": "boolean",
+                        "const": true,
+                        "description": "The scripts that stand in the template stay in the file. Whoever says yes to a version of the package says yes to them. Without it, they are taken out."
+                      },
+                      "pictures_from": {
+                        "minItems": 1,
+                        "maxItems": 20,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+(?::\\d{1,5})?$"
+                        },
+                        "description": "Servers whose pictures can stand in the page with their address. Whoever opens the file asks them for the pictures. Without it, only pictures of the case are there, inside the file."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "Of a page of HTML: what it may have beside its words."
                   }
                 },
                 "required": [
@@ -511,6 +538,79 @@
                 "additionalProperties": false
               },
               "description": "The templates that it fills, each with a tool of its own."
+            },
+            "data": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]*$",
+                    "maxLength": 64,
+                    "description": "What the file is, such as \"turnover\". The agent gets a tool for it, \"write-turnover\"."
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 10000,
+                    "description": "What the file is called, without its ending: \"Turnover ${input.month}\". When the agent writes it once more in the same case, that is the next version of it."
+                  },
+                  "description": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000,
+                    "description": "What the file is for. The agent reads it."
+                  },
+                  "shape": {
+                    "description": "The shape that the next program expects. The agent hears each place that does not fit, and nothing is written until all of it does.",
+                    "$ref": "#/$defs/Data"
+                  },
+                  "with": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                      "maxLength": 64
+                    },
+                    "additionalProperties": {},
+                    "description": "Fields of the shape that a program fills, out of the input of the agent and the run: { price: \"${input.price}\" }. The agent cannot change them."
+                  },
+                  "as": {
+                    "type": "string",
+                    "enum": [
+                      "json",
+                      "jsonl"
+                    ],
+                    "description": "\"jsonl\" for JSON with one entry of a list in each line. \"json\" when nothing is written."
+                  },
+                  "amounts": {
+                    "type": "string",
+                    "enum": [
+                      "text",
+                      "number"
+                    ],
+                    "description": "How exact amounts stand there: \"text\" for \"1234.50\", which keeps every digit in every program, or \"number\" for 1234.50. \"text\" when nothing is written."
+                  },
+                  "layout": {
+                    "type": "string",
+                    "enum": [
+                      "readable",
+                      "compact"
+                    ],
+                    "description": "\"readable\" for each field in a line of its own, \"compact\" for everything in one line without a space. \"readable\" when nothing is written."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "shape"
+                ],
+                "additionalProperties": false
+              },
+              "description": "The files of JSON that it writes for a program, each with its shape and with a tool of its own."
             },
             "language": {
               "type": "string",
@@ -547,6 +647,58 @@
         "output": {
           "description": "The shape of the answer. An answer of another shape is refused.",
           "$ref": "#/$defs/ObjectData"
+        },
+        "lists": {
+          "type": "object",
+          "properties": {
+            "as": {
+              "type": "string",
+              "enum": [
+                "json",
+                "table",
+                "itself"
+              ],
+              "description": "\"json\": as JSON, with the names of the fields at every entry. \"table\": in a short form, with the names once and one line for each entry. \"itself\": the short form for lists of similar objects with more than ten entries, and JSON for all others."
+            },
+            "input": {
+              "type": "string",
+              "enum": [
+                "json",
+                "table",
+                "itself"
+              ],
+              "description": "Only for what a step gives to the agent. Without it, \"as\" holds."
+            },
+            "tools": {
+              "type": "string",
+              "enum": [
+                "json",
+                "table",
+                "itself"
+              ],
+              "description": "Only for what its tools and helpers answer. Without it, \"as\" holds."
+            },
+            "knowledge": {
+              "type": "string",
+              "enum": [
+                "json",
+                "table",
+                "itself"
+              ],
+              "description": "Only for the objects and rules of the package that it is told about. Without it, \"as\" holds."
+            },
+            "answer": {
+              "type": "string",
+              "enum": [
+                "json",
+                "table",
+                "itself"
+              ],
+              "description": "Only for its own answer. \"table\" asks the model for the short form, \"itself\" lets it choose, and \"json\" takes nothing but JSON. Either is read back and checked against \"output\". Without it, \"as\" holds, and the model may choose."
+            }
+          },
+          "additionalProperties": false,
+          "description": "How lists stand in what the model reads: as JSON, or in a short form that needs fewer tokens. For all places, or for one of them. Only the text for the model is another one: what is kept and shown stays as it is. Without it, everything is JSON."
         },
         "sources": {
           "type": "object",
@@ -716,6 +868,245 @@
                 ]
               },
               "description": "What it may put beside the chat, with versions: [chart, table, document]. A program takes the numbers from what was read. Without it, it answers in words."
+            },
+            "public": {
+              "type": "object",
+              "properties": {
+                "tools": {
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "use": {
+                        "type": "string",
+                        "pattern": "^(read|rule):[a-z0-9][a-z0-9-]*$",
+                        "description": "A tool of the agent, as it stands in its list: \"read:search-help\" or \"rule:opening-hours\". An action is none: what changes something is a case, which \"hand_over\" begins."
+                      },
+                      "proof": {
+                        "type": "object",
+                        "properties": {
+                          "email": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,99}(?:\\.[A-Za-z_][A-Za-z0-9_]{0,99}){0,4}$",
+                            "description": "The field of the result with the address of the person: \"email\" or \"customer.email\". A code goes to this address, and only who types it in sees the result."
+                          },
+                          "number": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,99}(?:\\.[A-Za-z_][A-Za-z0-9_]{0,99}){0,4}$",
+                            "description": "The field of the result with a number that only this person and the system know, such as the number of the customer. The person types it in, and only when it is the same they see the result."
+                          },
+                          "asks": {
+                            "type": "object",
+                            "properties": {
+                              "en": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "description": "In English."
+                              },
+                              "de": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "description": "In German."
+                              }
+                            },
+                            "additionalProperties": false,
+                            "description": "Only with \"number\": what stands above the field in the window: { en: Your customer number }."
+                          }
+                        },
+                        "additionalProperties": false,
+                        "description": "How the person has to prove who they are before the agent or they see one word of the result. Needed for everything that says something about a person."
+                      }
+                    },
+                    "required": [
+                      "use"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "Every tool of the agent, each with the word that people without an account may have it: [{ use: read:search-help }]. One that is not here is refused before the release. An empty list for an agent without tools."
+                },
+                "texts": {
+                  "type": "object",
+                  "properties": {
+                    "en": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 60,
+                          "description": "What stands on top of the window: \"Help of the shop\"."
+                        },
+                        "greeting": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 500,
+                          "description": "The first words of the window: \"Hello. I answer questions about orders and lamps.\""
+                        },
+                        "data": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000,
+                          "description": "What becomes of the data, before the first word is written: who reads it, how long it is kept. That a program answers and can be wrong, the window says by itself."
+                        },
+                        "questions": {
+                          "minItems": 1,
+                          "maxItems": 4,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "description": "Up to four questions with which somebody can begin: [Where is my order?]."
+                        },
+                        "closed": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 300,
+                          "description": "What the window says when nobody can begin a talk, because the budget of the day is used up. Without it, the window has a sentence of its own."
+                        },
+                        "other_way": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 300,
+                          "description": "How people reach the company when the agent does not answer: \"Call 030 1234567, Monday to Friday from 8 to 17.\" The window says it when the agent is away or closed."
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "greeting",
+                        "data"
+                      ],
+                      "additionalProperties": false,
+                      "description": "In English."
+                    },
+                    "de": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 60,
+                          "description": "What stands on top of the window: \"Help of the shop\"."
+                        },
+                        "greeting": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 500,
+                          "description": "The first words of the window: \"Hello. I answer questions about orders and lamps.\""
+                        },
+                        "data": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000,
+                          "description": "What becomes of the data, before the first word is written: who reads it, how long it is kept. That a program answers and can be wrong, the window says by itself."
+                        },
+                        "questions": {
+                          "minItems": 1,
+                          "maxItems": 4,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "description": "Up to four questions with which somebody can begin: [Where is my order?]."
+                        },
+                        "closed": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 300,
+                          "description": "What the window says when nobody can begin a talk, because the budget of the day is used up. Without it, the window has a sentence of its own."
+                        },
+                        "other_way": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 300,
+                          "description": "How people reach the company when the agent does not answer: \"Call 030 1234567, Monday to Friday from 8 to 17.\" The window says it when the agent is away or closed."
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "greeting",
+                        "data"
+                      ],
+                      "additionalProperties": false,
+                      "description": "In German."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "What a visitor reads, in each language. The window takes the language of the page around it, or the first one of this list."
+                },
+                "look": {
+                  "type": "object",
+                  "properties": {
+                    "color": {
+                      "type": "string",
+                      "pattern": "^#[0-9a-fA-F]{6}$",
+                      "description": "The colour of the top of the window and of its buttons: \"#0f3a66\". The letters on it are black or white, whichever can be read better."
+                    },
+                    "sign": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 20,
+                      "description": "What stands on the button that opens the window: a sign such as \"?\", or a word such as \"Help\"."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "How the window looks. Without it, it has the colours of the Runtime."
+                },
+                "privacy": {
+                  "type": "string",
+                  "maxLength": 1000,
+                  "pattern": "^https://",
+                  "description": "The page of the company about data: \"https://shop.example/privacy\". The window has a link to it."
+                },
+                "hand_over": {
+                  "type": "object",
+                  "properties": {
+                    "workflow": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9-]*$",
+                      "maxLength": 64,
+                      "description": "A workflow of this package. The window asks the person for a message and for a way to answer, and one case begins with them."
+                    },
+                    "contact": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                      "maxLength": 64,
+                      "description": "The field of its input for the way to answer, such as an address or a telephone number: \"contact\"."
+                    },
+                    "message": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                      "maxLength": 64,
+                      "description": "The field of its input for what the person writes: \"message\"."
+                    },
+                    "talk": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                      "maxLength": 64,
+                      "description": "The field of its input for the talk so far, as a text. Without it, the case holds only the message."
+                    }
+                  },
+                  "required": [
+                    "workflow",
+                    "contact",
+                    "message"
+                  ],
+                  "additionalProperties": false,
+                  "description": "How somebody reaches a person: the window asks for a message and for a way to answer, and a case begins. Without it, the window offers only \"other_way\"."
+                }
+              },
+              "required": [
+                "tools",
+                "texts"
+              ],
+              "additionalProperties": false,
+              "description": "Only for an agent that is made for people without an account, on a website. Then \"open_to\" is [role:visitor], and nobody reaches it before an administrator of the area has opened it, with a reason."
             }
           },
           "required": [
@@ -923,15 +1314,47 @@
     },
     "__schema0": {
       "type": "object",
-      "propertyNames": {
-        "type": "string",
-        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
-        "maxLength": 64
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "array"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "A short name for people, in any language."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "What it is for, in a few sentences."
+        },
+        "nullable": {
+          "type": "boolean",
+          "description": "The value may be null."
+        },
+        "items": {
+          "description": "The shape of one item.",
+          "$ref": "#/$defs/Data"
+        },
+        "minItems": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576
+        },
+        "maxItems": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576
+        }
       },
-      "additionalProperties": {
-        "$ref": "#/$defs/Data"
-      },
-      "description": "The fields by name."
+      "required": [
+        "type",
+        "items"
+      ],
+      "additionalProperties": false
     },
     "Data": {
       "oneOf": [
@@ -1034,8 +1457,8 @@
             "max_bytes": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 52428800,
-              "description": "The largest file, in bytes."
+              "maximum": 104857600,
+              "description": "The largest file, in bytes, up to 104857600 (100 MB). An area takes 50 MB until its administrator changes that."
             },
             "types": {
               "minItems": 1,
@@ -1046,6 +1469,15 @@
                 "pattern": "^[a-z0-9.+-]{1,60}\\/[a-z0-9.+*-]{1,80}$"
               },
               "description": "The kinds of files that are possible."
+            },
+            "reading": {
+              "type": "string",
+              "enum": [
+                "text",
+                "everything",
+                "itself"
+              ],
+              "description": "How much is read on pages that are pictures: \"text\" is their words, \"everything\" also handwriting, tables, formulas, charts, stamps and signatures, and \"itself\" that only where the words are not sure. Without it, the area says so."
             }
           },
           "required": [
@@ -1133,48 +1565,7 @@
           "additionalProperties": false
         },
         {
-          "type": "object",
-          "properties": {
-            "type": {
-              "type": "string",
-              "const": "array"
-            },
-            "title": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "description": "A short name for people, in any language."
-            },
-            "description": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 2000,
-              "description": "What it is for, in a few sentences."
-            },
-            "nullable": {
-              "type": "boolean",
-              "description": "The value may be null."
-            },
-            "items": {
-              "description": "The shape of one item.",
-              "$ref": "#/$defs/Data"
-            },
-            "minItems": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 1048576
-            },
-            "maxItems": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 1048576
-            }
-          },
-          "required": [
-            "type",
-            "items"
-          ],
-          "additionalProperties": false
+          "$ref": "#/$defs/__schema0"
         },
         {
           "type": "object",
@@ -1200,7 +1591,16 @@
               "description": "The value may be null."
             },
             "properties": {
-              "$ref": "#/$defs/__schema0"
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/Data"
+              },
+              "description": "The fields by name."
             },
             "required": {
               "maxItems": 200,
@@ -1245,7 +1645,16 @@
           "description": "The value may be null."
         },
         "properties": {
-          "$ref": "#/$defs/__schema0"
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "maxLength": 64
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Data"
+          },
+          "description": "The fields by name."
         },
         "required": {
           "maxItems": 200,

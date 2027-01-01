@@ -4,8 +4,8 @@
  *
  * - **Draft test cases** in the toolbar of a spec's requirements (or bugfix) document: the drawer's chip is already that
  *   document (the editor names it), so the question carries the spec as its context.
- * - **Draft from requirements** on the Test cases list: the person picks a spec, and its requirements document goes
- *   with the question as a reference (AGT-4's chip), while the references' switch is on.
+ * - **Draft from requirements** on the Test cases list: the person picks a spec, or a feature in full depth (WLK-6), and its
+ *   requirements document or page goes with the question as a reference (AGT-4's chip), while the references' switch is on.
  * - RUL-8: **Draft test cases** in the toolbar of a feature document, for its rules and their limits, while
  *   `specs.rule_tests` is on too.
  *
@@ -25,6 +25,7 @@ import { flagsStore } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { addToChatShown } from '../agent/chat/add-to-chat'
 import { agentDrawerSnapshot, subscribeAgentDrawer } from '../agent/chat/drawer-state'
+import { lastFilled } from '../agent/chat/last-filled'
 import { documentLabel, referenceKey, type DraftReference } from '../agent/chat/references'
 import { skillsSourceFor, type ChatSkill } from '../agent/chat/skill-menu'
 import { chatStoreFor, type ChatClient } from '../agent/chat/store'
@@ -43,6 +44,9 @@ export const CRITERIA_KINDS: readonly SpecDocumentKind[] = ['requirements', 'bug
 
 /** RUL-8: the request for the rules of a feature document. */
 export const FEATURE_REQUEST_KEY = 'specs.tests.draft.featureRequest'
+
+/** The same for the page of a feature in full depth, whose requirements have criteria (`{{feature}}`: its title). */
+export const FEATURE_PAGE_REQUEST_KEY = 'specs.tests.draft.featurePageRequest'
 
 /** The four switches are on in the organisation (off only when the platform said so). */
 export function draftFlagsOn(orgId: string, isOn: (orgId: string, key: (typeof DRAFT_FLAGS)[number]) => boolean = (o, k) => flagsStore.isOn(o, k)): boolean {
@@ -93,9 +97,6 @@ export function draftWith(request: string, typed: string, replaced?: string | nu
   return typed.trim() ? `${request}\n\n${typed}` : request
 }
 
-/** What the buttons last put into each project's box: the request, and the skill they chose (null: none). */
-const lastFilled = new Map<string, { request: string; skillId: string | null }>()
-
 /** The project's copy of a built-in skill (Draft test cases unless another source is named) among its skills, or null. */
 export function draftSkillOf(skills: readonly ChatSkill[], source: string = DRAFT_TEST_CASES_SOURCE): ChatSkill | null {
   return skills.find((s) => s.source === source) ?? null
@@ -105,6 +106,12 @@ export function draftSkillOf(skills: readonly ChatSkill[], source: string = DRAF
 export function criteriaReference(spec: DraftSpec, document: { id: string; title: string }): DraftReference {
   const ref = { kind: 'document' as const, id: document.id }
   return { key: referenceKey(ref), ref, kind: 'document', label: documentLabel({ title: document.title, specTitle: spec.title }) }
+}
+
+/** The page of a feature as a chip of the box. */
+export function featureReference(feature: { id: string; title: string }): DraftReference {
+  const ref = { kind: 'document' as const, id: feature.id }
+  return { key: referenceKey(ref), ref, kind: 'document', label: documentLabel({ title: feature.title, specTitle: null }) }
 }
 
 /** Which documents of a spec cases are drafted from (requirements first), or null when it has none. */
@@ -192,7 +199,7 @@ async function draftWithWatch(input: DraftInput, watch: DrawerCloseWatch): Promi
   // the list may be a minute old: the server checks the choice again when the question is sent (skill_not_found)
   // Both before the request is in the box: whoever presses Send at once sends it with its skill.
   await Promise.all([store.open(null), skills.load()])
-  const key = `${input.orgId}/${input.projectId}`
+  const key = `${input.orgId}:${input.projectId}:`
   const before = lastFilled.get(key)
   store.setDraft(draftWith(input.request, store.snapshot().draft, before?.request))
   store.setTask(input.task ? { task: input.task, request: input.request } : null)

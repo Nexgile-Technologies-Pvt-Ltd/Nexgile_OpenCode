@@ -72,8 +72,12 @@ describe('the page', () => {
   test('none yet: who may connect one has the button, once; others read who can', () => {
     expect(page([]).match(/data-connect-runtime/g)).toHaveLength(1)
     expect(page([FRESH]).match(/data-connect-runtime/g)).toHaveLength(1)
+    // whoever has none finds how one is installed (#2211)
+    expect(page([])).toMatch(/<a href="[^"]+\/docs\/agents\/install\.md"[^>]*data-how-to-install/)
+    expect(page([FRESH])).not.toContain('data-how-to-install')
     const viewer = page([], { mayManage: false })
     expect(viewer).not.toContain('data-connect-runtime')
+    expect(viewer).not.toContain('data-how-to-install')
     expect(textOf(viewer)).toContain('Owners and admins can connect one.')
   })
   test('before the first answer it says so; after a failure the last list stays beside the problem', () => {
@@ -91,6 +95,16 @@ describe('the page', () => {
     expect(textOf(page([{ ...CONNECTED, takes: [] }]))).toContain('Its settings let Studio send nothing.')
     // a package of a project that is shut to them is left out, so for them "none" is only what they see
     expect(textOf(page([CONNECTED], { mayManage: false }))).toContain('No agent that you see is active here.')
+  })
+  test('one that runs no tests from Studio says what it needs for that, and where that is written', () => {
+    const none = page([CONNECTED])
+    expect(textOf(none)).toContain('It runs no tests from Studio yet. Its settings have to allow them, and it needs an area for tests, with a test system for each connection of the agent. How to set that up')
+    expect(none).toMatch(/<a href="[^"]+\/docs\/agents\/connect-studio\.md#the-tests-of-a-draft"/)
+    // it takes them, but has no area for them, and the other way round
+    expect(page([{ ...CONNECTED, takes: ['tests'], areas: CONNECTED.areas.filter(({ isTest }) => !isTest) }])).toContain('data-runtime-no-tests')
+    expect(page([{ ...CONNECTED, takes: ['tests'] }])).not.toContain('data-runtime-no-tests')
+    // nobody knows it of one that was never heard, one that was taken back runs nothing, and those that Nexgile runs are set up there
+    for (const over of [FRESH, { ...CONNECTED, state: 'taken_back', pairedAt: null, takenBackAt: at(-5) }, { ...CONNECTED, isTrial: true }, { ...CONNECTED, isHosted: true }] as StudioRuntime[]) expect(page([over]), over.state).not.toContain('data-runtime-no-tests')
   })
   test('each other state says what it means, and what to do', () => {
     const line = (over: Partial<StudioRuntime>) => /data-runtime-line="">(.*?)<\/p>/.exec(page([{ ...CONNECTED, ...over }]))![1]

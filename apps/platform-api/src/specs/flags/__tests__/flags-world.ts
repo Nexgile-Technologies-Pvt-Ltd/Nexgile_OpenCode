@@ -65,7 +65,7 @@ export class FlagsWorld {
     const fixtures = testFixtures()
     fixtures.repositories = fixtures.repositories.map((r) => (r.fullName === ALPHA ? { ...r, source: 'infra/dev/fixtures/specs-demo' } : r))
     const gh = await startFakeGitHub({ port: 0, fixtures, lazyRepos: true })
-    const w = await orgsWorld({ config: { github: githubConfigOf(gh) } })
+    const w = await orgsWorld({ config: { github: githubConfigOf(gh) }, closed: ['specs.full_depth'] })
     const c = await twoOrgs(w, 'flg')
     const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.full_depth', { enabled: true, percent: 100 }]])), logger: w.deps.logger })
     await flags.start()
@@ -256,6 +256,16 @@ export class FlagsWorld {
         return at && at.from < at.to ? adapter.read(doc, kind).textBetween(at.from, at.to, '\n') : null
       })) ?? null
     )
+  }
+
+  /** Somebody from outside, who was given this one page to read. */
+  async guestOf(projectId: string, documentId: string): Promise<Person> {
+    const guest = await this.w.signIn(`flg-guest-${Date.now().toString(36)}@client.test`)
+    const made = await this.deep.call(this.people.owner, 'POST', `${this.org()}/spec-projects/${projectId}/guests`, { email: guest.email, role: 'viewer', documentIds: [documentId] })
+    expect([made.status, made.body?.error ?? null]).toEqual([201, null])
+    const token = new URL(made.body.acceptUrl).hash.replace('#token=', '')
+    expect((await this.deep.call(guest, 'POST', '/api/v1/guest-invitations/accept', { token })).status).toBe(200)
+    return guest
   }
 
   decideAs(who: Who, documentId: string, threadId: string, body: Record<string, unknown>, via: Pick<WorldApp, 'call'> = this.deep) {

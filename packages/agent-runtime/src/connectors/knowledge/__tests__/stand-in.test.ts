@@ -24,6 +24,22 @@ describe('A stand-in', () => {
     })
   })
 
+  test('counts newer documents more when the search of the package says so, and tells the agent (KNW-9)', async () => {
+    const day = (after: number): string => new Date(Date.now() + after * 86_400_000).toISOString().slice(0, 10)
+    const lamp = (id: string, euros: number, date: string | undefined, valid?: string) => ({ ...document(id, `The price of a lamp is ${euros} euros.`), ...(date && { date }), ...(valid && { fields: { 'valid from': valid } }) }) as PackageDocument
+    const prices = createStandIn({ base: 'prices', documents: [lamp('a', 40, day(-1_800), day(-60)), lamp('b', 45, day(0), day(40)), lamp('c', 42, undefined)], owner: 'finance-head' })
+    const asked = async (age?: object) => {
+      const answer = await prices.read(call('price of a lamp', { connection: baseAccount('prices'), operation: { search: '${input.question}', limit: 5, ...(age && { age }) } as ToolCall['operation'] }))
+      if (answer.kind !== 'done') throw new Error(JSON.stringify(answer))
+      return { pages: (answer.output as string[]).map((text) => / (\d\d) euros/.exec(text)![1]), notes: answer.notes!.filter((note) => /newer|New/.test(note)) }
+    }
+    expect(await asked()).toEqual({ pages: ['40', '45', '42'], notes: [] })
+    expect(await asked({ counts: 'not_at_all' })).toEqual({ pages: ['40', '45', '42'], notes: [] })
+    expect(await asked({ counts: 'much' })).toEqual({ pages: ['45', '42', '40'], notes: [expect.stringMatching(/newer/i)] })
+    // the price that is valid from a day that is still to come is not the newest one
+    expect((await asked({ half_after_days: 730, field: 'Valid from' })).pages).toEqual(['40', '42', '45'])
+  })
+
   test('says that nothing was found, and refuses a question without a word', async () => {
     expect(await standIn.read(call('zebra'))).toMatchObject({ kind: 'done', output: [], documents: [], notes: expect.arrayContaining([expect.stringContaining('Nothing was found in the documents that stand in')]) })
     expect(await standIn.read(call('?!'))).toMatchObject({ kind: 'refused', code: 'bad_input' })

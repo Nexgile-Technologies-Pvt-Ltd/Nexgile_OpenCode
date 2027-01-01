@@ -569,6 +569,16 @@ describe('createSandbox', () => {
     for (const text of Object.values(SECRET_TEXTS)) expect(JSON.stringify(c.metadata)).not.toContain(text)
   })
 
+  test('SCN-2: the runner of a search, whose gateway knows only its own list, still reaches the platform; what is no runner does not', async () => {
+    for (const [mode, direct] of [['platform', [{ address: PLATFORM_IP, port: 8081 }]], ['', []]] as const) {
+      const { fake, host } = make()
+      const req = await created(host, { env: { ...sandboxRequest().env, NEXGILE_EGRESS_ONLY_LISTED: '1', NEXGILE_RUNNER_MODE: mode } })
+      const { runner, gateway } = pair(fake, req.name)
+      expect([mode, fake.fileOf(runner, FIREWALL_PATH)]).toEqual([mode, runnerFirewall({ gateway: { address: gateway.private_ip, port: 3128 }, direct: [...direct], callers: [PLATFORM_IP], ports: req.ports })])
+      expect(gateway.config.env).toMatchObject({ NEXGILE_EGRESS_ONLY_LISTED: '1' })
+    }
+  })
+
   test("the gateway's Machine: the runner's image in gateway mode, small, started again a few times only", async () => {
     const { fake, host } = make({ egressImageRepository: `registry.fly.io/${EGRESS}` })
     const req = await created(host)

@@ -34,9 +34,11 @@ let max: TestCaller
 /** What stands in the letter of a real person. */
 const REAL = ['Annegret', 'Vollmöller', 'vollmoeller', '170 5551234', '4711-88', 'DE89 3704 0044 0532 0130 00']
 const LETTER = 'Good morning, my name is Annegret Vollmöller, annegret.vollmoeller@firma-vollmoeller.example, call me at +49 170 5551234. My customer number is 4711-88. Pay it back to DE89 3704 0044 0532 0130 00, please. Kind regards, Annegret Vollmöller'
-const settings = (text: string): string => `${world.settings(null)(text)
+/** With a rule for a class (GRD-3), which none of the letters below has but one. */
+const CLASSES = { classes: [{ scheme: 'pspf', rules: [{ from: 'protected', systems: [] }] }] }
+const settings = (text: string): string => `${world.settings(null, ['quality', 'settings', 'organization_rules'])(text)
   .replace('https://studio.example.com', server.url)
-  .replace('  finance:\n', '  finance:\n    checks: { export-control: { places: [to_system] } }\n')}checks:
+  .replace('  finance:\n', `  finance:\n    checks: { export-control: { places: [to_system] } }\n    content: ${JSON.stringify(CLASSES)}\n`)}checks:
   export-control: { kind: http, name: Export control, url: "${company.url}", requireTls: false, secret: { env: CHECK_SECRET }, seconds: 5 }
 `
 
@@ -166,6 +168,26 @@ describe('the whole way', () => {
     expect(await ask(people.olga, 'GET', `/runs/${run}/quality`)).toMatchObject({ caseTest: { id, state: 'sent' }, mayMakeTest: true })
   })
 
+  test('ends at each step when the case has a class from which something follows (GRD-3): no draft, no question, no yes, and nothing goes to Studio', async () => {
+    const [drafted, waiting, agreed] = [await draft(), await asked(), await asked()]
+    // Studio is away when the second yes comes, and before it is back the case gets its class
+    studio.does = 'away'
+    await agree(agreed)
+    await give()
+    await until('it waits for Studio', async () => (await see(agreed.id)).waits === 'away')
+    for (const { run } of [drafted, waiting, agreed]) await ask(people.olga, 'POST', `/runs/${run}/class`, { class: 'protected' })
+    studio.does = 'work'
+    expect(await refused(people.olga, 'POST', `/case-tests/${drafted.id}/ask`, { revision: drafted.revision, right: RIGHT })).toEqual([409, 'classed'])
+    expect(await refused(omar, 'POST', `/case-tests/${waiting.id}/agree`, { revision: waiting.revision })).toEqual([409, 'classed'])
+    for (let time = 0; time < 2; time++) await again(agreed.id)
+    expect([await see(agreed.id), await stateOf(waiting.id)]).toMatchObject([{ state: 'agreed', waits: 'classed' }, 'asked'])
+    expect([drafted, waiting, agreed].flatMap(({ id }) => inStudio(id))).toEqual([])
+    expect((await eventsOf(waiting.run)).filter(({ type }) => type === 'case.given_out')).toEqual([])
+    const [run] = await answered(program, people.olga, [LETTER])
+    await ask(people.olga, 'POST', `/runs/${run}/class`, { class: 'protected' })
+    expect(await refused(people.olga, 'POST', `/runs/${run}/case-test`, {})).toEqual([409, 'classed'])
+  })
+
   test('what is given out is a file that a package can hold', async () => {
     const one = await asked()
     const { file, right } = (await see(one.id)).open
@@ -235,6 +257,21 @@ describe('what cannot be done', () => {
     expect(await refused(omar, 'GET', '/case-tests?state=gone')).toEqual([400, 'state'])
     expect(await refused(omar, 'POST', `${path}/replace`, { revision: 1, text: 'This stands nowhere' })).toEqual([409, 'nothing_there'])
     expect((await see(id)).revision).toBe(1)
+  })
+
+  test('a judge that found the letter not good looks in the test at what the agent wrote, wherever the workflow puts it', async () => {
+    const [run] = await answered(program, people.olga, [LETTER])
+    const day = '2026-03-02'
+    await t.owner`insert into quality_runs (area_id, run_id, agent, package, day, version, why, place, state, score, is_low, chosen_at, ended_at) values ('finance', ${run}, 'writer', 'letters', ${day}, '1.0.0', 'sample', '1', 'judged', 2, true, now(), now())`
+    for (const [judge, title, result] of [['judge:polite', 'Speaks with respect', 2], ['judge:short', 'Is short', 1]] as const) await t.owner`
+      insert into quality_scores (area_id, run_id, agent, judge, title, result, least, most, good_from, at) values ('finance', ${run}, 'writer', ${judge}, ${title}, ${result}, 1, 5, ${judge === 'judge:short' ? 1 : 4}, now())`
+    const { id, revision } = await ask(people.olga, 'POST', `/runs/${run}/case-test`, {})
+    // the page hears of the judge, and not where it looks
+    expect((await see(id, people.olga)).open.judges).toEqual([{ judge: 'polite', title: 'Speaks with respect' }])
+    expect(await refused(people.olga, 'POST', `/case-tests/${id}/ask`, { revision, right: { ...RIGHT, judge: 'short' } })).toEqual([400, 'right.judge'])
+    await ask(people.olga, 'POST', `/case-tests/${id}/ask`, { revision, right: { ...RIGHT, judge: 'polite' } })
+    const { file, right } = (await see(id)).open
+    expect([right.judge, valueOfFile('tests/x.yaml', new TextEncoder().encode(file))]).toMatchObject(['polite', { workflow: 'letter', expect: { judges: [{ judge: 'polite', of: '${steps.write.output.answer}' }] } }])
   })
 
   test('a run that goes on, was ended, was a test or is not there; and an id that is none', async () => {

@@ -9,6 +9,7 @@ import { parse } from 'yaml'
 import { CompanyIndexSchema, companyIndexProblem, type StoreName } from '../../../packages/agent-runtime/src/connectors/company-index/index.ts'
 import { SqlSettingsSchema, settingsProblem } from '../../../packages/agent-runtime/src/connectors/sql/index.ts'
 import type { Tried } from '../../../packages/agent-runtime/src/proof/index.ts'
+import { certificateFor, newAuthority } from '../../../infra/dev/authority.ts'
 import { startQdrant } from '../../../infra/dev/fake-indexes/index.ts'
 import { goodModel } from '../../../packages/agent-runtime/src/proof/__tests__/to-prove/models.ts'
 import { startVendors } from '../../../packages/agent-runtime/src/testing/vendors.ts'
@@ -123,6 +124,34 @@ describe('with settings and a secret, as with a real account', () => {
       expect(everything()).not.toContain(SECRET)
       expect(its.journals()).toEqual([])
     } finally {
+      await store.close()
+    }
+  }, 60_000)
+  test('a store with a certificate of the own authority of a company: without it the check says so, and with "--certificate" it goes on', async () => {
+    const authority = newAuthority('The authority of a company')
+    const store = await startQdrant({ key: SECRET })
+    const inFront = Bun.serve({
+      port: 0, hostname: '127.0.0.1', tls: certificateFor(authority, ['localhost'], ['127.0.0.1']),
+      fetch: (request) => { const { pathname, search } = new URL(request.url); return fetch(`${store.url}${pathname}${search}`, { method: request.method, headers: request.headers, body: request.body }) },
+    })
+    try {
+      const settings = written('own.yaml', `url: https://127.0.0.1:${inFront.port}\nsign_in: key\nuse: write\n`)
+      const args = ['index', 'qdrant', '--numbers', '16', '--settings', settings]
+      const without = start(args)
+      await without.says('is not shown')
+      without.type(SECRET)
+      await without.says('Then type its name')
+      without.type(/This is "(.*)" of Qdrant/.exec(without.read())![1]!)
+      expect([await without.ended, without.read()]).toEqual([1, expect.stringMatching(/– signs in: not_trusted\n +The certificate of .* is not trusted/)])
+
+      const known = start([...args, '--certificate', written('authority.pem', authority.certificate)])
+      await known.says('is not shown')
+      known.type(SECRET)
+      await known.says('Then type its name')
+      known.type(/This is "(.*)" of Qdrant/.exec(known.read())![1]!)
+      expect([await known.ended, known.read()]).toEqual([0, expect.stringContaining('✓ signs in')])
+    } finally {
+      await inFront.stop(true)
       await store.close()
     }
   }, 60_000)

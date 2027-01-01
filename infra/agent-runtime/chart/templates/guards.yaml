@@ -55,6 +55,13 @@ spec:
               {{- include "agents.selector" $ | nindent 14 }}
               app.kubernetes.io/component: test
       {{- end }}
+    {{- if include "agents.grpcPort" . }}
+    # programs, over gRPC
+    - ports: [{ protocol: TCP, port: grpc }]
+      {{- with .Values.grpc.from | default .Values.network.from }}
+      from: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- end }}
   egress:
     {{- include "agents.egress" . | nindent 4 }}
     {{- if .Values.boxes.enabled }}

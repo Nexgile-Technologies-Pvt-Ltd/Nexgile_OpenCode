@@ -1,4 +1,5 @@
 import type { LabelConfig } from '@nexgile/shared/labels'
+import { shownCollator, shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { flattenLabelsWithParentPath } from '@nexgile/shared/labels'
 
 export interface LabelMenuItem {
@@ -9,12 +10,11 @@ export interface LabelMenuItem {
   parentPath?: string
 }
 
-const labelMenuCollator = new Intl.Collator(undefined, { sensitivity: 'base' })
-
 export function compareLabelMenuItems(a: LabelMenuItem, b: LabelMenuItem): number {
+  const labelMenuCollator = shownCollator({ sensitivity: 'base' })
   return labelMenuCollator.compare(a.label, b.label)
     || labelMenuCollator.compare(a.parentPath ?? '', b.parentPath ?? '')
-    || a.id.localeCompare(b.id)
+    || a.id.localeCompare(b.id, shownLocale())
 }
 
 /**

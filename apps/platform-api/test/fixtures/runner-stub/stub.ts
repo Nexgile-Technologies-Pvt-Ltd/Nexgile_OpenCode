@@ -10,7 +10,7 @@
  *
  * Control channel (PLT-15): at start it posts `{ runnerVersion: 'stub', protocolVersion: 1 }` with the bootstrap token
  * to `${NEXGILE_PLATFORM_URL}/internal/v1/runner/register` and prints `registered <runnerInstanceId>`, or
- * `register refused <status>` and exits 1. A network error or a 5xx prints `register failed <status or network>` and
+ * `register refused <status>` and exits 75, as a runner does. A network error or a 5xx prints `register failed <status or network>` and
  * tries again with backoff (1 s doubling to 10 s), so a stub pointed at nothing keeps answering health. It then posts
  * an idle `RunnerHeartbeat` every `settings.heartbeatSeconds` and prints `heartbeat <status> <desiredState>` (for
  * example `heartbeat 200 running`); after a 401 it prints `heartbeat refused 401`, stops heartbeating and keeps
@@ -118,7 +118,7 @@ async function register(token: string, delayMs = 1000): Promise<void> {
   }
   if (r.status !== 200 || !r.json || typeof r.json.sessionToken !== 'string') {
     console.log(`register refused ${r.status}`)
-    exit(1)
+    exit(75)
     return
   }
   sessionToken = r.json.sessionToken

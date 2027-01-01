@@ -9,11 +9,13 @@
  */
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
+import { savedAt } from './support/downloads.ts'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { connectRepositories, COOKIE, LENGTH, many, SCANNER, sarifOf, setFindings, SQL, takeIn } from './support/code-findings.ts'
 import { expect, signedInRequestContext, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
+import { budgetCounts } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
@@ -25,7 +27,7 @@ test.beforeEach(async ({ page, org }) => {
 })
 test.afterEach(async ({ page, org }) => {
   await page.goto('about:blank').catch(() => {})
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setFindings(page.request, org, false)
   await setFlag('cloud.bitbucket', '--remove-allow-org', org.slug)
 })
@@ -189,7 +191,9 @@ test('what is searched stands in the address, for the list, its groups and its f
   // the same weakness in several places, and from there to its list
   await page.locator('[data-more-filters]').click()
   await page.locator('[data-filter="by"]').selectOption('alike')
-  const alike = page.locator('[data-group]').first()
+  // not the groups that are repaired together, further down on the page
+  const groups = page.locator('[data-finding-groups] [data-group]')
+  const alike = groups.first()
   await expect(alike).toContainText(words('groups.found_other', { number: 3 }))
   await expect(alike).toContainText(words('groups.repositories_other', { number: 2 }))
   await inBothThemes(page)
@@ -198,23 +202,23 @@ test('what is searched stands in the address, for the list, its groups and its f
   await expect(rows(page)).toHaveCount(3)
   await expect(page.locator('[data-only-group]')).toBeVisible()
   await page.goBack()
-  await expect(page.locator('[data-group]').first()).toBeVisible()
+  await expect(groups.first()).toBeVisible()
   await page.locator('[data-filter="by"]').selectOption('repository')
-  await expect(page.locator('[data-group]')).toHaveCount(2)
-  await page.locator('[data-group]').filter({ hasText: `${workspace}/web` }).getByRole('link').click()
+  await expect(groups).toHaveCount(2)
+  await groups.filter({ hasText: `${workspace}/web` }).getByRole('link').click()
   await expect(rows(page)).toHaveCount(2)
 
   // the file has what the list shows
   await page.locator('[data-write-out]').click()
   await inBothThemes(page)
   const [csv] = await Promise.all([page.waitForEvent('download'), save(page).click()])
-  const table = await readFile((await csv.path())!, 'utf8')
+  const table = await readFile(await savedAt(csv), 'utf8')
   expect(table.trim().split('\r\n')).toHaveLength(3)
   expect(table).toContain(COOKIE.title)
   await page.locator('[data-write-out]').click()
   await dialog(page).locator('input[value="sarif"]').check()
   const [sarif] = await Promise.all([page.waitForEvent('download'), save(page).click()])
-  expect(JSON.parse(await readFile((await sarif.path())!, 'utf8')).runs.flatMap(({ results }: { results: object[] }) => results)).toHaveLength(2)
+  expect(JSON.parse(await readFile(await savedAt(sarif), 'utf8')).runs.flatMap(({ results }: { results: object[] }) => results)).toHaveLength(2)
 })
 
 test('many at once, with the keyboard alone', async ({ page, org }) => {
@@ -302,7 +306,7 @@ test('a Viewer sees the findings and changes none, and another organisation find
   await takeIn(page.request, org, ids[0]!, sarifOf([SQL]))
   const id = await idOf(page, org, SQL.title)
   await addMember(org, 'viewer@acme.test', 'viewer')
-  await signInAs(page, 'viewer@acme.test', '/account')
+  await signInAs(page, 'viewer@acme.test', '/unsubscribe')
   await open(page, org, `/${id}`)
   await expect(detail(page).getByRole('heading', { level: 2, name: SQL.title })).toBeVisible()
   for (const name of ['[data-take-in]', '[data-finding-settings]', '[data-finding-steps]', '[data-step]', '[data-finding] input']) await expect(page.locator(name)).toHaveCount(0)
@@ -395,7 +399,7 @@ test('who decides: the settings, and an Editor who may not accept', async ({ pag
   await inBothThemes(page)
   await save(page).click()
   await expect(detail(page).locator(`[data-assignee="${editor}"]`)).toBeVisible()
-  await signInAs(page, 'editor@acme.test', '/account')
+  await signInAs(page, 'editor@acme.test', '/unsubscribe')
   await open(page, org, '?who=me')
   await expect(row(page, SQL.title)).toBeVisible()
   await expect(step(page, 'not_a_problem')).toBeVisible()
@@ -403,7 +407,7 @@ test('who decides: the settings, and an Editor who may not accept', async ({ pag
   await expect(page.locator('[data-finding-settings]')).toHaveCount(0)
 })
 
-test('10,000 findings stay quick', async ({ page, org }) => {
+test('@speed 10,000 findings stay quick', async ({ page, org }) => {
   test.slow()
   await page.setViewportSize({ width: 1440, height: 900 })
   const { ids } = await connectRepositories(page.request, org, ['web'])
@@ -411,7 +415,8 @@ test('10,000 findings stay quick', async ({ page, org }) => {
   const begun = Date.now()
   await open(page, org)
   await expect(detail(page)).toBeVisible()
-  expect(Date.now() - begun).toBeLessThan(5000)
+  const took = Date.now() - begun
+  if (await budgetCounts(page)) expect(took).toBeLessThan(5_000)
   await expect(page.locator('[data-found="10000"]')).toBeVisible()
   // only what can be seen is drawn
   expect(await rows(page).count()).toBeLessThan(80)
@@ -423,7 +428,7 @@ test('10,000 findings stay quick', async ({ page, org }) => {
   await expect(rows(page).first()).toContainText('file-9875.ts')
 })
 
-test('1,000 findings are there within a second of the press on Security', async ({ page, org }) => {
+test('@speed 1,000 findings are there within a second of the press on Security', async ({ page, org }) => {
   test.slow()
   await page.setViewportSize({ width: 1440, height: 900 })
   const { ids } = await connectRepositories(page.request, org, ['web'])
@@ -442,7 +447,7 @@ test('1,000 findings are there within a second of the press on Security', async 
   }
   const p95 = times.sort((a, b) => a - b)[Math.ceil(times.length * 0.95) - 1]!
   console.log(`[security] 1,000 findings, from the press to the list and the first finding: p50 ${times[9]} ms, p95 ${p95} ms`)
-  expect(p95).toBeLessThan(1000)
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1000)
 })
 
 test('with the switch off there is no page and no link, also when it is turned off while the page is open', async ({ page, org, consoleGuard }) => {

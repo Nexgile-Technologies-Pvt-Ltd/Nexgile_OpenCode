@@ -41,7 +41,7 @@ export function createRunFiles({ settings, areaSettings, store, clock, conversat
     store, clock, keys: settings.encryptionKeys, program: programId, ...more,
     async makerFor(area, json) {
       const { rows, reader, form } = askedFile(json)
-      const words = await wordsFor({ areaSettings, releases, log }, area)
+      const words = await wordsFor({ settings, areaSettings, releases, log }, area)
       const { head, line } = fileLines(form)
       return {
         rows, head,

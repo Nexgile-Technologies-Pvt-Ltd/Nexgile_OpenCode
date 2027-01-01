@@ -4,7 +4,8 @@
  * file is what comes out when the later changes are taken back.
  */
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { HISTORY_FILE, SHOP_CODE_DIR } from './places.ts'
 
@@ -82,4 +83,22 @@ export function buildShopRepository(dir: string): string {
   git(dir, ['fast-import', '--quiet'], input)
   git(dir, ['reset', '--quiet', '--hard', 'main'])
   return git(dir, ['rev-parse', 'HEAD'])
+}
+
+/** What the history of the repository says, as somebody reads it who asks why a line is there: each commit with its number, day, author, words and changes. */
+export function shopHistory(history: History = readHistory()): string {
+  const dir = mkdtempSync(join(tmpdir(), 'shop-history-'))
+  try {
+    buildShopRepository(dir)
+    const numbers = git(dir, ['log', '--reverse', '--format=%h']).split('\n')
+    return history.commits
+      .map((c, i) => [
+        `commit ${numbers[i]}, ${c.at.slice(0, 10)}, ${history.people[c.by]!.replace(/\s*<.*$/, '')}: ${c.message}`,
+        ...(c.add?.length ? [`  added ${c.add.map(inRepository).join(', ')}`] : []),
+        ...(c.change ?? []).map(({ file, from, to }) => `  changed ${inRepository(file)}\n  - ${from.replaceAll('\n', '\n  - ')}\n  + ${to.replaceAll('\n', '\n  + ')}`),
+      ].join('\n'))
+      .join('\n\n')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 }

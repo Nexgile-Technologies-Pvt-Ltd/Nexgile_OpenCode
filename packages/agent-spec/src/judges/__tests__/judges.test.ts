@@ -59,8 +59,8 @@ describe('the ready judges', () => {
 
 describe('a judge of a package', () => {
   test('exactly one way to judge, and only the fields that belong to it', () => {
-    expect(said({ id: 'a', title: 'A' })).toEqual([': Say how it is judged: exactly one of "ready", "question" and "check".'])
-    expect(said(judge({ ready: 'tone', version: 1 }))).toEqual([': Say how it is judged: exactly one of "ready", "question" and "check".'])
+    expect(said({ id: 'a', title: 'A' })).toEqual([': Say how it is judged: exactly one of "ready", "question", "check" and "code".'])
+    expect(said(judge({ ready: 'tone', version: 1 }))).toEqual([': Say how it is judged: exactly one of "ready", "question", "check" and "code".'])
     expect(said({ id: 'a', title: 'A', check: { kind: 'length', of: 'words', max: 5 }, model: 'judge' })).toEqual(['model: A program needs no such field. It belongs to a judge that asks a model.'])
     expect(said({ id: 'a', title: 'A', ready: 'tone', version: 1, scale: 'percent' })).toEqual(['scale: A ready judge has this already. To change it, write a judge of your own with "question".'])
     expect(said({ id: 'a', title: 'A', ready: 'tone' })).toEqual(['version: Say which version of the ready judge it is: "version: 1".'])

@@ -8,12 +8,13 @@
   "main": "src/main.ts",
   "scripts": {
     "start": "bun run src/main.ts run",
-    "openapi": "bun run scripts/openapi.ts && bun run --cwd ../agent-console api && bun ../../scripts/agent-clients.ts",
+    "openapi": "bun run scripts/openapi.ts && bun run scripts/proto.ts && bun run --cwd ../agent-console api && bun ../../scripts/agent-clients.ts",
     "typecheck": "bun ../../node_modules/typescript-7/bin/tsc --noEmit",
     "test": "bun test src",
     "lint": "eslint src/ security/ scripts/"
   },
   "dependencies": {
+    "@grpc/grpc-js": "1.14.7",
     "@nexgile/adk": "workspace:*",
     "@nexgile/agent-connectors": "workspace:*",
     "@nexgile/agent-ontology": "workspace:*",
@@ -27,6 +28,7 @@
   },
   "devDependencies": {
     "@nexgile/file-readers": "workspace:*",
+    "@nexgile/protect": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.3"
   }
 }

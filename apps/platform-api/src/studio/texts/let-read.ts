@@ -1,9 +1,11 @@
 /**
  * Lets agents read a skill (#1771): its name goes to the end of `skills` in their files, or with `always` (LIB-3) to the end of `always_read`, and
- * out of `skills`. Comments stay. Pure: it can run on a thread (`../reading`).
+ * out of `skills`. Comments stay. An agent that may call no tool (`max_tool_calls: 0`) could never open it, so it may do that from now on. Pure: it
+ * can run on a thread (`../reading`).
  */
 import { bytesOfDraft, bytesOfWords, valueOfFile, wordsOf } from '@nexgile/agent-spec/files'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
+import { CALLS_FOR_SKILLS } from '@nexgile/agent-spec/skills'
 import type { Texts } from '../reading/tasks.ts'
 
 export interface LetReadTask {
@@ -13,6 +15,8 @@ export interface LetReadTask {
   skill: string
   /** They read it at every call. Without it, they open it when they need it, and one that always reads it stays as it is. */
   always?: boolean
+  /** It has files beside its text. An agent opens them with a call of a tool, also one that always reads the text. */
+  hasFiles?: boolean
 }
 /**
  * `files`: those that are different now. `broken`: those in which nobody can say what is written, so nothing is written into them. `full`: those
@@ -24,7 +28,7 @@ export interface LetRead {
   full: string[]
 }
 
-export function letRead({ files, skill, always = false }: LetReadTask): LetRead {
+export function letRead({ files, skill, always = false, hasFiles = false }: LetReadTask): LetRead {
   const answer: LetRead = { files: [], broken: [], full: [] }
   for (const [path, content] of files) {
     const bytes = bytesOfWords(content)
@@ -34,7 +38,10 @@ export function letRead({ files, skill, always = false }: LetReadTask): LetRead 
     if (!agent || !Array.isArray(skills) || !Array.isArray(first)) answer.broken.push(path)
     else if (first.includes(skill) || (!always && skills.includes(skill))) continue
     else if (always && first.length >= PACKAGE_LIMITS.alwaysRead) answer.full.push(path)
-    else answer.files.push([path, wordsOf(bytesOfDraft(path, always ? alwaysReads(agent, skills, first, skill) : { ...agent, skills: [...skills, skill] }, bytes))])
+    else {
+      const calls = (!always || hasFiles) && agent.max_tool_calls === 0 ? { max_tool_calls: CALLS_FOR_SKILLS } : {}
+      answer.files.push([path, wordsOf(bytesOfDraft(path, { ...(always ? alwaysReads(agent, skills, first, skill) : { ...agent, skills: [...skills, skill] }), ...calls }, bytes))])
+    }
   }
   return answer
 }

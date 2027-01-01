@@ -1,10 +1,12 @@
 /** The facts of `GatewayFacts`, from the database of the Runtime. Each is read again for every request: an answer of a second ago is no permission. */
 import { chatAgentOf } from '@nexgile/agent-spec/chats'
+import { withChosen } from '../connection-choices/choose.ts'
 import type { ActionRequest, RunScope, SeenThrough } from '../contracts/index.ts'
 import { baseOfAccount, groupOfAccount } from '../connectors/knowledge/account.ts'
 import { Eyes, talkersOf } from '../observations/index.ts'
 import { personIn } from '../people/testers.ts'
-import { type AreaTx, basesOfGroup, BY_ITS_DAYS, FINAL_RUN_STATES, getArea, getBase, getConnection, getObservations, getRecovery, getRelease, getRun, hasIdentity, isRunMarked, listAccounts, listConnections, listEntryStates, listRunsAround, listStarters, listTalkers, makersOfDoorRun, makerOfStart, ownChanges, type RunRow, type RunState, type Store } from '../store/index.ts'
+import { type AreaTx, basesOfGroup, BY_ITS_DAYS, FINAL_RUN_STATES, getArea, getBase, getConnection, getObservations, getRecovery, getRelease, getRun, hasIdentity, isRunMarked, listAccounts, listChangedBehind, listConnections, listEntryStates, listRunsAround, listStarters, listTalkers, makersOfDoorRun, makerOfStart, ownChanges, type RunRow, type RunState, type Store } from '../store/index.ts'
+import { reasonOfTool } from '../watch/words.ts'
 import type { Accounts, DocumentReads, GatewayFacts, NamedEntry, PersonFacts, RunFacts } from './parts.ts'
 
 export class StoredFacts implements GatewayFacts {
@@ -28,9 +30,11 @@ export class StoredFacts implements GatewayFacts {
         release: { digest: release.digest },
         isTry: run.isTry,
         isTalk: [run, ...around].some(({ workflow }) => chatAgentOf(workflow) !== null),
+        isCall: release.isCall,
         isMarked,
         isOver: (FINAL_RUN_STATES as readonly RunState[]).includes(run.state),
         passOn: run.passOn,
+        connections: run.connections,
         afterRestore,
       }
     }, 'gateway.run')
@@ -41,11 +45,17 @@ export class StoredFacts implements GatewayFacts {
     return person && { isHere: person.active && person.roles.length > 0, roles: person.roles, name: person.name, email: person.email }
   }
 
+  /** With which connections of the area a run works, where several stand under one name. */
+  connectionsOf(areaId: string, runId: string): Promise<RunFacts['connections']> {
+    return this.store.inArea(areaId, async (tx) => (await getRun(tx, runId))?.connections ?? null, 'gateway.connections')
+  }
+
   talkers(areaId: string, runIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
     return this.store.inArea(areaId, (tx) => listTalkers(tx, runIds), 'gateway.talkers')
   }
 
-  async accounts(areaId: string, packageName: string, who: { kind: 'agent' | 'workflow'; id: string }): Promise<{ own: Accounts; others: Accounts }> {
+  /** `chosen`: the run works with these in place of the ones that the identities name. */
+  async accounts(areaId: string, packageName: string, who: { kind: 'agent' | 'workflow'; id: string }, chosen: RunFacts['connections']): Promise<{ own: Accounts; others: Accounts; isFree: boolean }> {
     const [own, others] = [new Map<string, string>(), new Map<string, string>()]
     const isForTests = this.settings.isForTests(areaId)
     const [accounts, open, isKnown] = await this.store.inArea(areaId, (tx) => Promise.all([
@@ -62,7 +72,13 @@ export class StoredFacts implements GatewayFacts {
       if (!isKnown) own.set(name, name)
       if (!others.has(name)) others.set(name, name)
     }
-    return { own, others }
+    const isOpen = new Set(open.map(({ name }) => name))
+    for (const [name, { connection }] of Object.entries(chosen ?? {})) {
+      if (!isOpen.has(connection)) continue
+      if (!isKnown) own.set(name, connection)
+      if (!others.has(name)) others.set(name, connection)
+    }
+    return { own: withChosen(own, chosen), others: withChosen(others, chosen), isFree: isForTests && !isKnown }
   }
 
   async isForTests(areaId: string, connection: string): Promise<boolean> {
@@ -77,15 +93,20 @@ export class StoredFacts implements GatewayFacts {
 
   /**
    * `outdated` holds for every version of an entry, because its source changed. Another state speaks about one content alone: while a
-   * new version of an entry is a draft, the approved one of the release stays in use.
+   * new version of an entry is a draft, the approved one of the release stays in use. A tool that has changed behind one of several choices
+   * (`chosen`) holds up the runs with this choice, and no other one.
    */
-  async notUsable(areaId: string, packageName: string, entries: readonly NamedEntry[]): Promise<Array<{ entry: string; state: string; reason: string | null }>> {
-    const rows = await this.store.inArea(areaId, (tx) => listEntryStates(tx, packageName, entries.flatMap(({ entry }) => [entry, idOf(entry)])), 'gateway.entries')
-    return entries.flatMap(({ entry, digest }) =>
-      rows
+  async notUsable(areaId: string, packageName: string, entries: readonly NamedEntry[], chosen: RunFacts['connections'] = null): Promise<Array<{ entry: string; state: string; reason: string | null }>> {
+    const [rows, changed] = await this.store.inArea(areaId, async (tx) => [
+      await listEntryStates(tx, packageName, entries.flatMap(({ entry }) => [entry, idOf(entry)])),
+      chosen === null ? [] : await listChangedBehind(tx, packageName, entries.map(({ entry }) => entry), Object.entries(chosen).map(([connection, { connection: account }]) => ({ connection, account }))),
+    ] as const, 'gateway.entries')
+    return entries.flatMap(({ entry, digest }) => [
+      ...rows
         .filter((row) => (row.entry === entry || row.entry === idOf(entry)) && row.state !== 'approved' && row.changedBy !== BY_ITS_DAYS && (row.state === 'outdated' || row.digest === digest))
         .map(({ state, reason }) => ({ entry, state, reason })),
-    )
+      ...changed.filter((one) => one.entry === entry).map(({ kind, tool, account }) => ({ entry, state: 'outdated', reason: reasonOfTool({ kind, tool, connection: account }) })),
+    ])
   }
 
   async digestsOf({ areaId, runId }: RunScope, ids: readonly string[]): Promise<Array<string | null>> {

@@ -1,0 +1,11 @@
+/** Better texts for the tools out of a service: what is weak, what a model is asked, what a program lets through, and whether an agent chooses better (TOL-3, docs/agents/tool-texts.md). */
+export { languageOf } from '../from-documents/document.ts'
+export * from './ask.ts'
+export * from './estimate.ts'
+export * from './look.ts'
+export * from './measure.ts'
+export * from './run.ts'
+export * from './take.ts'
+export * from './texts.ts'
+export { fieldValueProblem } from './values.ts'
+export * from './weak.ts'

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { ENVIRONMENT_FILE, ENVIRONMENT_LIMITS } from '../types.ts'
-import { commandText, fillVariables, folderInside, isEmptyDescription, isEnvironmentFile, readEnvironment, readOrganisationEnvironment, sameRepository } from '../read.ts'
+import { commandText, fillVariables, folderInside, isEmptyDescription, isEnvironmentFile, isFeatureAddress, readEnvironment, readOrganisationEnvironment, sameRepository } from '../read.ts'
 
 const DEV = '.devcontainer/devcontainer.json'
 const own = (text: string, more: Record<string, string> = {}) => readEnvironment({ [ENVIRONMENT_FILE]: text, ...more }, { path: '/workspaces/shop-demo' })
@@ -50,14 +50,15 @@ ports: [5173, "6006"]
       name: 'Shop demo',
       packages: ['libpq-dev', 'imagemagick'],
       features: [],
+      featureOrder: [],
       steps: [
         { label: 'npm ci', command: { line: 'npm ci', strict: true }, folder: '', minutes: 30 },
         { label: 'Python tools', command: { line: 'pip install --user -r requirements.txt', strict: true }, folder: 'tools', minutes: 10 },
       ],
       check: { label: 'npm test', command: { line: 'npm test', strict: true }, folder: '', minutes: 30 },
       variables: { NODE_ENV: 'test', RETRIES: '3', DEBUG: 'false' },
-      pathBefore: [],
-      pathAfter: ['~/.local/tools/bin'],
+      pathBefore: ['~/.local/tools/bin'],
+      pathAfter: [],
       secrets: ['NPM_TOKEN'],
       rebuild: ['nightly'],
       watch: ['requirements/*.txt'],
@@ -144,9 +145,48 @@ ports: [5173, "6006"]
   })
 
   test('a field that nobody knows is noted, and the rest is used', () => {
-    const r = own('steps: [npm ci]\nservices: [postgres]\n')
+    const r = own('steps: [npm ci]\nmachines: [large]\n')
     expect(r.problems).toEqual([])
-    expect(r.notes).toContainEqual({ file: ENVIRONMENT_FILE, field: 'services', state: 'not_understood', code: 'unknown' })
+    expect(r.notes).toContainEqual({ file: ENVIRONMENT_FILE, field: 'machines', state: 'not_understood', code: 'unknown' })
+  })
+
+  describe('databases (MCH-6)', () => {
+    const services = (yaml: string) => own(`services:${yaml}`)
+    test('as a list, as names with a version, and with all that can be said of one', () => {
+      expect(services(' [postgres, redis]\n').description.services).toEqual({ postgres: {}, redis: {} })
+      expect(services(' postgres\n').description.services).toEqual({ postgres: {} })
+      expect(services('\n  postgresql: 18\n  mysql: "8.4"\n  valkey:\n').description.services).toEqual({ postgres: { version: '18' }, mysql: { version: '8.4' }, redis: {} })
+      expect(services('\n  postgres: true\n  mysql: 8\n  redis: false\n').description.services).toEqual({ postgres: {}, mysql: { version: '8.4' } })
+      expect(services('\n  postgres: { version: 16.4, port: 5433, fill: ./db/seed.sql, variables: SHOP_DB }\n').description.services).toEqual({ postgres: { version: '16', port: 5433, fill: 'db/seed.sql', variables: ['SHOP_DB'] } })
+    })
+    test('it is used, and a description with nothing else is not empty', () => {
+      const r = services(' [redis]\n')
+      expect(r.notes).toContainEqual({ file: ENVIRONMENT_FILE, field: 'services', state: 'used' })
+      expect(isEmptyDescription(r.description)).toBe(false)
+      expect(own('services: []\n').description.services).toBeUndefined()
+      expect(own('steps: [npm ci]\n').description).not.toHaveProperty('services')
+    })
+    test('what is wrong is said with its field and line, and none of them is half used', () => {
+      const cases: Array<[string, string, string]> = [
+        [' [mongo]', 'services', '"mongo" is not one of postgres, mysql, redis'],
+        [' [toString]', 'services', '"toString" is not one of'],
+        ['\n  postgres: 9.6', 'services.postgres.version', 'There is 18, 17, 16'],
+        ['\n  postgres: { image: x }', 'services.postgres', '"image" is not known here'],
+        ['\n  postgres: { port: 80 }', 'services.postgres.port', 'from 1024 to 65535'],
+        ['\n  postgres: { port: "5432" }', 'services.postgres.port', 'from 1024 to 65535'],
+        ['\n  postgres: { fill: ../x.sql }', 'services.postgres.fill', 'inside the repository'],
+        ['\n  postgres: { fill: /etc/passwd }', 'services.postgres.fill', 'inside the repository'],
+        ['\n  postgres: { version: [16] }', 'services.postgres.version', 'a number, such as 16'],
+        ['\n  redis: { variables: [PATH] }', 'services.redis.variables', 'the workspace itself uses'],
+        ['\n  redis: { variables: [1] }', 'services.redis.variables', 'is a text'],
+        ['\n  redis: { port: 5432 }\n  postgres:', 'services.postgres.port', 'cannot have the same port'],
+      ]
+      for (const [yaml, field, message] of cases) {
+        const r = services(`${yaml}\n`)
+        expect(r.problems.map((p) => [p.field, p.message.includes(message), p.line]), yaml).toEqual([[field, true, 1]])
+        expect(r.description.services).toBeUndefined()
+      }
+    })
   })
 
   test('names of the prototype are ordinary names', () => {
@@ -208,16 +248,43 @@ describe('devcontainer.json', () => {
     expect(r.description.ports).toEqual([{ port: 3000, label: 'Web' }, { port: 8080 }, { port: 5432 }, { port: 4001 }])
   })
 
-  test('features in the order that is asked for', () => {
+  test('features, and the order that is asked for', () => {
     const r = dev({
       features: { 'ghcr.io/devcontainers/features/node:1': { version: '20', extra: { a: 1 } }, 'ghcr.io/devcontainers/features/go:1': '1.24', '$(curl x)': {} },
       overrideFeatureInstallOrder: ['ghcr.io/devcontainers/features/go'],
     })
     expect(r.description.features).toEqual([
-      { id: 'ghcr.io/devcontainers/features/go:1', options: { version: '1.24' } },
       { id: 'ghcr.io/devcontainers/features/node:1', options: { version: '20' } },
+      { id: 'ghcr.io/devcontainers/features/go:1', options: { version: '1.24' } },
     ])
+    expect(r.description.featureOrder).toEqual(['ghcr.io/devcontainers/features/go'])
     expect(r.problems.map((p) => p.message)).toEqual(['This is not the address of a feature'])
+  })
+
+  test('the addresses that a feature can have', () => {
+    const digest = `sha256:${'a'.repeat(64)}`
+    for (const id of ['ghcr.io/a/b/c', 'ghcr.io/a/b/c:1.2.3', 'localhost:5000/a/b:1', `ghcr.io/a/b@${digest}`, 'https://acme.test/x/devcontainer-feature-y.tgz']) expect([id, isFeatureAddress(id)]).toEqual([id, true])
+    for (const id of ['node', 'node:1', 'http://acme.test/x.tgz', 'https://acme.test/x.tgz?a=$(id)', 'ghcr.io/a/b c', '-o/x', 'https://a@acme.test/x', 'ghcr.io/a/b@sha256:abc', '/etc/x', `a/${'b'.repeat(300)}`]) expect([id, isFeatureAddress(id)]).toEqual([id, false])
+  })
+
+  test('a feature of the repository: its folder is watched, and it stays in the described folder', () => {
+    const r = dev({ features: { './tools': { shout: true }, '../ci/setup': {}, './../..': {} } })
+    expect(r.description.features).toEqual([{ id: './tools', options: { shout: true }, folder: '.devcontainer/tools' }])
+    expect(r.description.watch).toEqual(['.devcontainer/tools/**'])
+    expect(r.problems.map((p) => p.message)).toEqual(['The folder of a feature has to be beside this file', 'The folder of a feature has to be beside this file'])
+  })
+
+  test('the lock file names the exact version', () => {
+    const digest = `sha256:${'0a'.repeat(32)}`
+    const features = { 'ghcr.io/devcontainers/features/go:1': {}, 'ghcr.io/devcontainers/features/node:1': {} }
+    const lock = { features: { 'ghcr.io/devcontainers/features/go:1': { version: '1.3.2', resolved: `ghcr.io/devcontainers/features/go@${digest}`, integrity: digest }, 'ghcr.io/devcontainers/features/node:1': { resolved: 'nothing' } } }
+    const r = dev({ features }, { '.devcontainer/devcontainer-lock.json': JSON.stringify(lock) })
+    expect(r.description.features.map((f) => f.digest)).toEqual([digest, undefined])
+    expect(r.files).toEqual([DEV, '.devcontainer/devcontainer-lock.json'])
+    expect(readEnvironment({ '.devcontainer.json': JSON.stringify({ features }), '.devcontainer-lock.json': JSON.stringify(lock) }).description.features[0]!.digest).toBe(digest)
+    expect(dev({ features }, { '.devcontainer/devcontainer-lock.json': '{' }).problems[0]!.file).toBe('.devcontainer/devcontainer-lock.json')
+    // Without features it says nothing
+    expect(dev({}, { '.devcontainer/devcontainer-lock.json': '{' })).toMatchObject({ problems: [], files: [DEV] })
   })
 
   test('what is not understood is listed', () => {
@@ -273,8 +340,8 @@ describe('both files, and several of the open format', () => {
   })
 
   test('which files are asked for', () => {
-    for (const p of [ENVIRONMENT_FILE, '.nexgile/environment.yml', DEV, '.devcontainer.json', '.devcontainer/web/devcontainer.json']) expect(isEnvironmentFile(p)).toBe(true)
-    for (const p of ['environment.yaml', 'web/.devcontainer.json', '.devcontainer/a/b/devcontainer.json', '.devcontainer/Dockerfile']) expect(isEnvironmentFile(p)).toBe(false)
+    for (const p of [ENVIRONMENT_FILE, '.nexgile/environment.yml', DEV, '.devcontainer.json', '.devcontainer/web/devcontainer.json', '.devcontainer-lock.json', '.devcontainer/devcontainer-lock.json', '.devcontainer/web/devcontainer-lock.json']) expect(isEnvironmentFile(p)).toBe(true)
+    for (const p of ['environment.yaml', 'devcontainer-lock.json', 'web/.devcontainer.json', '.devcontainer/a/b/devcontainer.json', '.devcontainer/Dockerfile']) expect(isEnvironmentFile(p)).toBe(false)
   })
 })
 

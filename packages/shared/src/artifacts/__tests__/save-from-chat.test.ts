@@ -6,6 +6,7 @@ import {
   blockToArtifactContent,
   deriveSavedArtifactName,
   findSavedArtifact,
+  savedArtifactDescription,
   savedFromKey,
   tableBlockToSheet,
   turnIdForMessage,
@@ -113,6 +114,15 @@ describe('blocks', () => {
     expect(tableBlockToSheet({ columns: [{ key: 'a' }], rows: [] }, 'x'.repeat(40)).sheets[0]!.name).toHaveLength(31)
   })
 })
+
+describe('where it came from', () => {
+  it('is an English sentence for every type', () => {
+    expect((['doc', 'code', 'html', 'app', 'sheet'] as const).map(type => savedArtifactDescription(type, true))).toEqual([
+      'Saved from notes in a chat.', 'Saved from code in a chat.', 'Saved from a page in a chat.', 'Saved from an app in a chat.', 'Saved from a table in a chat.',
+    ]);
+    expect(savedArtifactDescription('doc', false)).toBe('Saved from an answer in a chat.');
+  });
+});
 
 describe('a table with money', () => {
   it('keeps the currency of each column', () => {

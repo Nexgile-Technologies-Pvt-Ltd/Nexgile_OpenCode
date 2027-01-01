@@ -2,10 +2,11 @@
  * The numbers of acceptance criteria while a person edits them, on the local stack: a criterion's id is its number as
  * written, so the page shows that number, no edit changes the number of a criterion that was there, and a criterion
  * taken out with Backspace leaves one list. The whole number (1.3) stands there from the first moment
- * a page shows its text, and it stays while a colleague writes.
+ * a page shows its text, and it stays while a colleague writes. A guest reads the same numbers.
  */
 import type { Page } from '@playwright/test'
-import { expect, test } from './support/specs-fixtures.ts'
+import { expect, specsPaths, test } from './support/specs-fixtures.ts'
+import { closeGuests, letIn, letInProject } from './support/specs-guests.ts'
 import { caretAtEndOf, editorContent, editorSpec, openDocument, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -18,6 +19,8 @@ const shownNumbers = (page: Page) => editorContent(page).locator('ol').evaluateA
   let number = list.start - 1
   return [...list.children].map((item) => (number = item.hasAttribute('value') ? (item as HTMLLIElement).value : number + 1))
 }))
+
+test.afterEach(closeGuests)
 
 test('a criterion added between two and one taken out: the others keep their numbers, for a colleague too, and the page shows them', async ({ page, browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
@@ -87,4 +90,30 @@ test('1.3 stands where the list counts 3, in every frame: when the page opens, a
   await colleague.keyboard.type('THE system SHALL say which card it took', { delay: 20 })
   await expect.poll(async () => (await frames()).at(-1)).toBe('1.1 1.2 1.4 1.3')
   expect((await frames()).filter((one) => one.replace(' none', '').replace(' 1.4', '') !== '1.1 1.2 1.3')).toEqual([])
+})
+
+test('guests of the project and of this one page read the same numbers, as text and not as a button', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(150_000)
+  const team = await specsTeam(browser, [])
+  const target = await editorSpec(team, {})
+  const id = target.documents.requirements!
+  await seedDocument(team, id, requirements(criteria('1. THE system SHALL show the bill', '2. THE system SHALL take a card')))
+  await openDocument(page, team, target, 'requirements')
+  await expect(editorContent(page).locator('button[data-number]')).toHaveCount(2)
+
+  const ofProject = await letInProject(browser, page, { id: team.orgId }, target.project.id, 'commenter', specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements'))
+  const ofPage = await letIn(browser, page, { id: team.orgId, slug: team.orgSlug }, target.project.id, id, { role: 'commenter' })
+  for (const guest of [ofProject, ofPage]) {
+    const numbers = editorContent(guest.page).locator('ol > li .spec-place-number')
+    await expect(numbers).toHaveCount(2, { timeout: 30_000 })
+    expect(await numbers.evaluateAll((all) => all.map((one) => [one.tagName, one.getAttribute('data-number'), getComputedStyle(one, '::before').content]))).toEqual([['SPAN', '1.1', '"1.1"'], ['SPAN', '1.2', '"1.2"']])
+    expect(guest.refused).toEqual([])
+  }
+  // each stays with its criterion while somebody writes one between them
+  await caretAtEndOf(page, 'THE system SHALL show the bill')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('THE system SHALL say when it is due', { delay: 20 })
+  for (const guest of [ofProject, ofPage]) {
+    await expect.poll(() => editorContent(guest.page).locator('ol > li .spec-place-number').evaluateAll((all) => all.map((one) => one.getAttribute('data-number')))).toEqual(['1.1', '1.3', '1.2'])
+  }
 })

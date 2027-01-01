@@ -4,7 +4,7 @@
  * need the yes of two people.
  */
 import { sha256 } from '../store/objects.ts'
-import { getPersonInArea, type AreaTx, type PersonInArea } from '../store/index.ts'
+import { getPersonInArea, isPublicOpen, publicIdOf, type AreaTx, type PersonInArea } from '../store/index.ts'
 
 /** No role of an area has a colon in its name. */
 export const TESTER_ROLE = 'try:tester'
@@ -37,9 +37,14 @@ const rolesOf = (personId: string): string[] | null => ((TESTERS as readonly str
 /** The role of the made-up person who is asked by their id, as a package names it. Null: nobody is asked by their id, or it is a real one. */
 export const roleOfPlayed = (personId: string): string | null => (personId.startsWith(PLAYED) ? (rolesPlayed(personId.slice(PLAYED.length))[0] ?? null) : null)
 
-/** `getPersonInArea`, also for the made-up people of a try. */
+/** What the visitors of an agent for people without an account may do (#2177), as long as it is open. No list of people has them. */
+export const VISITORS_ROLE = 'visitor'
+
+/** `getPersonInArea`, also for the made-up people of a try and for the visitors of an open agent. */
 export async function personIn(tx: AreaTx, personId: string): Promise<PersonInArea | null> {
   const person = await getPersonInArea(tx, personId)
+  const publicId = publicIdOf(personId)
+  if (publicId !== null) return person && { ...person, roles: (await isPublicOpen(tx, publicId)) ? [VISITORS_ROLE] : [] }
   const roles = person && rolesOf(personId)
   return roles ? { ...person!, roles } : person
 }

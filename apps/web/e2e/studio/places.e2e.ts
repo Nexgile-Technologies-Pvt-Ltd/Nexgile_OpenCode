@@ -118,7 +118,7 @@ test('the business map: with the entries that came after a press, from one view 
   await expect(page.locator('[data-map-entry]')).toHaveCount(0)
   await isAt(page, 'list', top)
   // Another page of the browser, and back from there
-  await page.goto('/account')
+  await page.goto('/unsubscribe')
   await page.goBack()
   await expect(rows).toHaveCount(count)
   await isAt(page, 'list', top)
@@ -285,7 +285,8 @@ test('somebody who goes on by themselves is left where they are, and who goes ba
     const slow = await slowAnswer(page, entries, { method: 'GET' })
     await page.goBack()
     await slow.reached
-    await page.locator('[data-open-page="drafts"]').focus()
+    // the link before that of the people: with every part on another one stands between it and the first
+    await page.locator('p:has(> [data-open-page="people"]) > [data-open-page]:nth-last-child(2)').focus()
     await page.keyboard.press('Tab')
     await expect(page.locator('[data-open-page="people"]')).toBeFocused()
     await slow.arrive()

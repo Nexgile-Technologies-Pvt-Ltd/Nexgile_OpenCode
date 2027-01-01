@@ -1,10 +1,13 @@
 /** Installed releases and what people do with them (RTM-6). docs/agents/releases.md is the page. */
 import type { MailKind } from '@nexgile/agent-spec/mails'
+import type { KeyPurpose } from '@nexgile/agent-spec/protect'
 import type { ReleaseRefusal, TrustedKey } from '@nexgile/agent-spec/release'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { ConnectionChoices } from '../connection-choices/index.ts'
 import type { AccountNeed, Clock } from '../contracts/index.ts'
 import type { AccessNeed } from '../identity/needs.ts'
 import type { Consequences, OtherNeed } from '../others/index.ts'
+import type { ModelChoice } from '../models/index.ts'
 import type { AreaActor, AreaTx, ReleaseRow, Store } from '../store/index.ts'
 import type { StudioTrust } from '../studio-trust/index.ts'
 import type { AreaModels, TestsReason } from './tests-of.ts'
@@ -33,16 +36,41 @@ export interface LabelsMissing {
   labels: string[]
 }
 
+/** A model that calls no tools, as its maker says, for an agent that has some. */
+export interface ToolsMissing {
+  role: string
+  agent: string
+  connection: string
+  model: string
+}
+
 /** What a release asks for and the area does not have. */
+/** Enough for a form to begin with. `actions` and `starts`: of a ready connection, what this release does there and waits for, so that nobody has to allow more. */
+export interface MissingSystem {
+  connection: string
+  kind: string
+  /** The system of the catalogue. */
+  app?: string
+  /** Whose account the package wants: that of the person for whom it works, or one of its own. */
+  access?: 'person' | 'itself'
+  actions?: string[]
+  starts?: string[]
+}
 export interface Missing {
   /** Names of `connections.yaml` that nobody has set up in the area, or only as another kind. */
   connections: string[]
+  /** What each of them is in the package, so that a form for it can begin with that. Not there when none is missing. */
+  systems?: MissingSystem[]
   /** Roles of `models.yaml` that agents use and that have no model in the settings of the area. */
   models: string[]
   /** Roles whose models all lack a label that an agent asks for (`model_labels`): none of them would answer for it. */
   labels: LabelsMissing[]
+  /** Models that call no tools, where an agent has some. A good test of the area counts more than what the maker says. */
+  tools: ToolsMissing[]
   /** Roles that only stand in for a model. Without them it works, and nothing answers when that model is away. */
   reserves: string[]
+  /** Keys of the area that its steps `protect` name and that are not there, or not for what they do. Those steps fail until an administrator makes them. */
+  keys: string[]
   /** Its agents and workflows that call a system and may not: without access each of these calls is refused. In an area for tests nobody needs it. */
   access: AccessNeed[]
   /** Parts of the Runtime that it uses and that are switched off in the area (`areas.<id>.features`), by their names in the settings. */
@@ -82,10 +110,11 @@ export interface BaseNeed {
    * that searches there with their rights, and they may not search in the base. It works, and answers them from none of its documents.
    * `takes_nothing`: a workflow of the package brings documents there, and the base does not name the package as one whose workflows may.
    * Those steps end with a problem until it does. `no_label`: the package searches in all bases with a label, which stands in `base`, and there is
-   * none in which it may search: the release is not activated.
+   * none in which it may search: the release is not activated. `not_in_all`: the base is searched as one with others, and people with `roles` find
+   * something in these and nothing in this one. That is right for a base that they shall not read.
    */
-  why: 'not_there' | 'not_open' | 'not_approved' | 'not_for_them' | 'takes_nothing' | 'no_label'
-  /** With `not_for_them` those people. With `not_there` everybody who will need the right to search in it. */
+  why: 'not_there' | 'not_open' | 'not_approved' | 'not_for_them' | 'not_in_all' | 'takes_nothing' | 'no_label'
+  /** With `not_for_them` and `not_in_all` those people. With `not_there` everybody who will need the right to search in it. */
   roles?: string[]
 }
 
@@ -105,6 +134,7 @@ export type ChangeRefusal =
   | 'missing_connections'
   | 'missing_models'
   | 'missing_labels'
+  | 'missing_tools'
   | 'missing_features'
   | 'missing_bases'
   /** A flow or an agent of another package that it uses is not as it expects. `about` says which, and why. */
@@ -164,6 +194,8 @@ export interface ReleasesOptions {
   models(areaId: string): AreaModels
   /** What the model of this role lacks of these labels, the first one of a list. Without it, nobody looks. */
   lacksLabels?(areaId: string, role: string, labels: readonly string[]): readonly string[]
+  /** The models of this role that call no tools, as their maker says. Without it, nobody looks. */
+  withoutTools?(tx: AreaTx, role: string): Promise<ReadonlyArray<Pick<ModelChoice, 'connection' | 'model'>>>
   /** What one unit of a currency is worth, by the settings. Without it, nobody looks for the currencies of the budgets. */
   dollarsFor?(currency: string): string | null
   /** The parts that are switched on in the area. Without it, nobody looks for those that a package needs, and no area has emails in own words (`flows`). */
@@ -178,6 +210,10 @@ export interface ReleasesOptions {
   isForTests(areaId: string): boolean
   /** Connections that an area for tests goes without: a release that names one is activated all the same. */
   leftOut?(areaId: string): readonly string[]
+  /** Several connections under one name of a package. Then the name itself does not have to be there: each choice has to. */
+  choices?(areaId: string): ConnectionChoices
+  /** Whether an area has a key with this name for steps that encrypt or sign. Without it, nobody looks. */
+  hasKey?(areaId: string, name: string, purpose: KeyPurpose): boolean
   /** Only for the tests of a package: what the runs of this area take instead of the package. All tests install the same release, and each adds its start. */
   inTest?(areaId: string, pkg: AgentPackage): AgentPackage
   /** Aborted when the program ends: whoever waits for a release is let go. */

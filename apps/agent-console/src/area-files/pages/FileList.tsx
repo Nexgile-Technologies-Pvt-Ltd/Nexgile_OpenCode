@@ -12,6 +12,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { KnownPart } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { sizeOf } from '../../ui/size.ts'
+import { visible } from '../../ui/outside.ts'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { dateIn, momentIn } from '../../ui/time.ts'
 import { useHeard } from '../../ui/Voice.tsx'
@@ -173,7 +174,7 @@ function Files({ area, files, timeZone, chosen, onChosen }: FilesProps) {
 function NameOf({ area, file }: { area: string; file: ListedFile }) {
   const texts = useTexts()
   const { t } = texts
-  const { id, who, isDrawn, kept, personal, sameElsewhere, mayOpen, case: ofCase } = file
+  const { id, who, isDrawn, kept, personal, sameElsewhere, mayOpen, staysIn, case: ofCase } = file
   const name = <bdi className="font-semibold">{nameOfFile(texts, file)}</bdi>
   const kinds = kindsInWords(texts, personal as Kind[], true)
   return (
@@ -191,6 +192,7 @@ function NameOf({ area, file }: { area: string; file: ListedFile }) {
         {kept.why === 'hold' && <Pill tone="info">{t('areaFiles.held')}</Pill>}
         {personal.length > 0 && <Pill tone="bad">{t('areaFiles.personal')}</Pill>}
       </span>
+      {staysIn !== null && <span className="block text-secondary">{t('files.stays', { place: visible(staysIn) })}</span>}
       {kinds !== '' && <span className="block text-secondary">{kinds}</span>}
       {sameElsewhere > 0 && <span className="block text-secondary">{t(sameElsewhere < MOST_COUNTED ? 'areaFiles.same' : 'areaFiles.sameMany', { count: sameElsewhere })}</span>}
     </>

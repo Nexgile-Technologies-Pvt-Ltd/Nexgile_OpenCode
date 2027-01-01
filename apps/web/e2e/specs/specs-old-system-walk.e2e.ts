@@ -14,16 +14,20 @@ import { readFileSync } from 'node:fs'
 import type { Locator, Page } from '@playwright/test'
 import type { OldSystemStepName } from '@nexgile/platform-client'
 import { strFromU8, unzipSync } from 'fflate'
+import { savedAt } from '../support/downloads.ts'
 import { offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { tabRound } from '../support/keys.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { steady } from '../support/waits.ts'
 import { shareConnection } from './support/chat-turns.ts'
+import { pageTurn } from './support/design-page-agent.ts'
 import { handbookAnswer, handbookPdf, rulesOf, titleOf, type HandbookRule } from './support/old-handbook.ts'
 import { promptOf, ruleAnswer } from './support/rule-verdicts.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import type { Body } from './support/scripted-prompt.ts'
+import { addProjectMember, clientOf, createProject, expect, isInDepth, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const VIEWER = 'viewer@acme.test'
 const KEY = 'POL'
@@ -53,7 +57,7 @@ function keyboardOnly(page: Page): Hand {
     await expect(what).toBeVisible()
     for (let i = 0; i < 300; i++) {
       if (await what.evaluate((el) => el === document.activeElement)) return
-      await page.keyboard.press('Tab')
+      await tabRound(page)
     }
     throw new Error(`Tab does not come to ${String(what)}`)
   }
@@ -65,10 +69,10 @@ function keyboardOnly(page: Page): Hand {
       await page.keyboard.press('ControlOrMeta+a')
       await page.keyboard.type(text)
     },
-    // the first press opens the list, on the entry that is chosen
+    // the first press opens the list, on the entry that is chosen; an arrow opens it too, but not in WebKit's build for Linux
     choose: async (where) => {
       await reach(where)
-      for (const key of ['ArrowDown', 'ArrowDown', 'Enter']) await page.keyboard.press(key)
+      for (const key of ['Space', 'ArrowDown', 'Enter']) await page.keyboard.press(key)
     },
   }
 }
@@ -85,6 +89,10 @@ function agent(documentOf: () => string) {
   return (body: { messages?: Array<{ role?: string; content?: unknown; tool_calls?: unknown[] }> } | undefined) => {
     const messages = body?.messages ?? []
     const text = messages.map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? ''))).join('\n').replaceAll('\\"', '"')
+    // where Specs is in full depth a run also draws the map of the system, and writes a page for each part and the design of each feature
+    if (text.includes('This answer completes the map of the system')) return { content: 'Looked.\n\n```json\n{ "parts": [] }\n```' }
+    const design = pageTurn(body as Body, KEY)
+    if (design) return design
     if (text.includes('This answer works on one area of a long run')) {
       const step = messages.filter((m) => m.role === 'assistant' && (m.tool_calls?.length ?? 0) > 0).length
       const [readSkill, propose] = [offeredToolName(body, /read_skill$/), offeredToolName(body, /propose_document$/)]
@@ -218,19 +226,27 @@ test.describe('The whole way of an old system, with runner containers', () => {
       await expect(dialog(page)).toHaveCount(0)
       await expect(card(page, 'write')).toHaveAttribute('data-state', 'needs_you', { timeout: 600_000 })
       await looks('the rules that wait')
-      await press(page.locator('[data-recovery-area-press="create"]').first())
-      await press(page.locator('[data-recovery-create-confirm]'))
-      await expect(page.locator('[data-recovery-created="1"]')).toBeVisible()
-      await press(page.locator('[data-recovery-create-close]'))
+      // in full depth the run writes the pages of the design too (DGN-2): each waits to be made as the document with the rules does
+      const create = page.locator('[data-recovery-area-press="create"]')
+      for (let left = await create.count(); left > 0; left--) {
+        await press(create.first())
+        await press(page.locator('[data-recovery-create-confirm]'))
+        await expect(page.locator('[data-recovery-created="1"]')).toBeVisible()
+        await press(page.locator('[data-recovery-create-close]'))
+        await expect(create).toHaveCount(left - 1)
+      }
       const document = (await client.call('specs.features.tree', { params })).items.find((f) => f.title === titleOf('contracts'))!
       documentId = document.id
-      await press(next(page, 'write waits').getByRole('link', { name: w('next.accept') }))
-      const review = page.locator('[data-review-dock]')
-      await expect(review.locator('[data-dock-counter]')).toBeVisible({ timeout: 30_000 })
-      await fits(page, 'the document')
-      await press(page.locator('[data-change-card] [data-change-decision="accept"]').first())
-      await expect(review.locator('[data-dock-all-decided]')).toBeVisible({ timeout: 30_000 })
-      await page.goBack()
+      // made in full depth, the document has its text at once (BIG-2); before, its text waits as suggestions
+      if (!(await isInDepth(team))) {
+        await press(next(page, 'write waits').getByRole('link', { name: w('next.accept') }))
+        const review = page.locator('[data-review-dock]')
+        await expect(review.locator('[data-dock-counter]')).toBeVisible({ timeout: 30_000 })
+        await fits(page, 'the document')
+        await press(page.locator('[data-change-card] [data-change-decision="accept"]').first())
+        await expect(review.locator('[data-dock-all-decided]')).toBeVisible({ timeout: 30_000 })
+        await page.goBack()
+      }
       await expect(main(page, 'write')).toHaveText(String(RULES.length), { timeout: 60_000 })
 
       // 4. check: every rule was read beside its code already, the wrong one was written again before anybody saw it
@@ -310,7 +326,7 @@ test.describe('The whole way of an old system, with runner containers', () => {
         await expect(made).toBeVisible({ timeout: 120_000 })
         const download = page.waitForEvent('download')
         await press(made.locator('[data-publish-file="excel"]'))
-        const sheets = sheetsOf((await (await download).path())!)
+        const sheets = sheetsOf(await savedAt(await download))
         const now = await system()
         const stepOf = <S extends OldSystemStepName>(step: S) => now.steps.find((s): s is Extract<(typeof now.steps)[number], { step: S }> => s.step === step)!
         const rows = sheets.get('Rules')!

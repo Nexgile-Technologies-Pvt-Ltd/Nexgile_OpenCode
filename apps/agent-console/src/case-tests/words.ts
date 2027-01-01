@@ -28,6 +28,7 @@ const WAITS: Readonly<Record<string, TextKey>> = {
   package_unknown: 'caseTests.waits.package_unknown',
   full: 'caseTests.waits.full',
   not_usable: 'caseTests.waits.not_usable',
+  classed: 'caseTests.waits.classed',
 }
 export const waitsText = ({ t }: Pick<Texts, 't'>, why: string): string => (Object.hasOwn(WAITS, why) ? t(WAITS[why]!) : t('caseTests.waits.other', { why: visible(why) }))
 
@@ -47,6 +48,7 @@ const REFUSED: Readonly<Record<string, TextKey>> = {
   asked: 'caseTests.error.asked',
   no_workflow: 'caseTests.error.no_workflow',
   too_much: 'caseTests.error.too_much',
+  classed: 'caseTests.error.classed',
   not_looked_at: 'caseTests.error.not_looked_at',
   others_data: 'caseTests.error.others_data',
   refused: 'caseTests.error.refused',

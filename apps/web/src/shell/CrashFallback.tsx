@@ -8,7 +8,7 @@ import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from '
 import { useTranslation } from 'react-i18next'
 import { filesAreMissing, isLoadFailure } from '@nexgile/ui/lazy-part'
 import { LoadingScreen } from './LoadingScreen'
-import { hasWordsToLose, loadAgain, mayReloadFor, siteNow } from './new-build'
+import { hasWordsToLose, leaving, loadAgain, mayReloadFor, siteNow, type SiteNow } from './new-build'
 import { usePageHeadingFocus } from './page-heading'
 
 const WORDS = {
@@ -43,8 +43,8 @@ export function NotLoaded({ onReload = loadAgain }: { onReload?: () => void }) {
   useEffect(() => {
     let isOpen = true
     let stayed: ReturnType<typeof setTimeout> | undefined
-    void siteNow().then((site) => {
-      if (!isOpen) return
+    let forget: (() => void) | undefined
+    const decide = (site: SiteNow) => {
       const said = site.is === 'new' ? 'newBuild' : 'notLoaded'
       const isHelped = site.is === 'new' || (site.is === 'same' && !filesAreMissing())
       if (!isHelped || hasWordsToLose() || !mayReloadFor(site.is === 'new' ? site.entry : `${site.entry} ${window.location.pathname}`)) setProblem(said)
@@ -53,9 +53,14 @@ export function NotLoaded({ onReload = loadAgain }: { onReload?: () => void }) {
         // the browser may ask first, and the person may stay
         stayed = setTimeout(() => setProblem(said), STAYED_MS)
       }
+    }
+    // Firefox and Safari break off what a page still loads when a link leads away. Who stays after all gets the page
+    void siteNow().then((site) => {
+      if (isOpen) forget = leaving.whenHere(() => decide(site))
     })
     return () => {
       isOpen = false
+      forget?.()
       clearTimeout(stayed)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- asked once for the page that did not arrive

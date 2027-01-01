@@ -80,7 +80,7 @@ describe('which judges fit', () => {
 const LEVELS = { kind: 'levels', least: 1, most: 5, goodFrom: 4 }
 const YES = { kind: 'yes_no', least: 0, most: 1, goodFrom: 1 }
 const has = (name: string, title: string, own: object | null, organization: object | null, more: object = {}): StudioProjectJudge =>
-  StudioProjectJudge.parse({ name, title, counts: LEVELS, isOn: true, tests: 0, of: null, severity: { own, organization, isLooser: false }, ...more })
+  StudioProjectJudge.parse({ name, title, counts: LEVELS, isOn: true, tests: 0, language: null, of: null, severity: { own, organization, isLooser: false }, ...more })
 const MINE = [
   has('short', 'Short enough', { low: 3 }, { low: 3 }), has('values', 'Gave the right values', { high: 2, medium: 3 }, { high: 1, medium: 3 }), has('leaks', 'Leaks <b>nothing</b>', { critical: 0 }, { critical: 0 }, { counts: YES }),
 ]

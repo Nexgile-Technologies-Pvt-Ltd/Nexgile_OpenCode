@@ -6,7 +6,7 @@
  * - PLT-05's install callback lands on `/o/<slug>/settings/git` with `?installed=1`, or `?error=<code>` (and
  *   `&account=` for `already_attached`): the page says so once, then takes the query out of the address.
  */
-import { GIT_INSTALL_ERRORS, roleAllows, type GitConnection, type GitInstallation, type GitInstallError, type OrgRole } from '@nexgile/platform-client'
+import { GIT_INSTALL_ERRORS, memberAllows, type GitConnection, type GitInstallation, type GitInstallError, type MemberStanding } from '@nexgile/platform-client'
 import { reasonOf } from '../../shell/errors'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 
@@ -70,8 +70,8 @@ export interface GitControls {
   canManage: boolean
 }
 
-export function gitControls(role: OrgRole): GitControls {
-  return { canManage: roleAllows(role, 'git.installation.manage') }
+export function gitControls(who: MemberStanding): GitControls {
+  return { canManage: memberAllows(who, 'git.installation.manage') }
 }
 
 /** How much of Bitbucket a connection has. */
@@ -201,6 +201,31 @@ export function gitlabFunctions(connection: Pick<GitConnection, 'scopes' | 'webh
 }
 
 /**
+ * PRQ-3: the automatic review with this connection, where it is switched on: its comments and its check. Without a webhook Nexgile looks for new commits
+ * every five minutes. A token of Bitbucket that may read pull requests may comment too; at Azure DevOps this is a right of its own, which nobody tells us.
+ */
+export function reviewFunction(provider: string, connection: Pick<GitConnection, 'host' | 'scopes' | 'canPush' | 'webhook' | 'credentialState' | 'relay'>): ConnectionFunction {
+  const key = provider === 'gitlab' ? 'web.settings.git.review.functionMergeRequests' : 'web.settings.git.review.function'
+  const { relay, scopes } = connection
+  if (relay ? relay.problem : connection.credentialState !== 'valid') return { key, state: 'token' }
+  if (relay && !connection.canPush) return { key, state: 'scope' }
+  if (!relay && provider === 'gitlab' && !scopes.includes('api')) return { key, state: 'scope', scope: 'api' }
+  if (!relay && provider === 'bitbucket' && connection.host === 'bitbucket.org' && scopes.length > 0 && !scopes.includes('pullrequest')) return { key, state: 'scope', needs: 'web.settings.git.bitbucket.functions.needsRequests' }
+  const isTold = relay ? relay.webhooks === true : connection.webhook
+  if (provider === 'azure_devops') return { key, state: isTold ? 'works' : 'later', needs: isTold ? 'web.settings.git.review.worksAzure' : 'web.settings.git.review.worksAzureLater' }
+  return isTold ? { key, state: 'works' } : { key, state: 'later', needs: 'web.settings.git.review.worksLater' }
+}
+
+/** DOR-9: commands in comments with this connection. They need what the comments of the review need, and the webhook: nobody looks for a command by itself. */
+export function commandFunction(provider: string, connection: Parameters<typeof reviewFunction>[1]): ConnectionFunction {
+  const key = provider === 'gitlab' ? 'web.settings.git.commands.functionMergeRequests' : 'web.settings.git.commands.function'
+  const { state, scope, needs } = reviewFunction(provider, connection)
+  if (state === 'token' || state === 'scope') return { key, state, ...(scope ? { scope } : {}), ...(needs ? { needs } : {}) }
+  if (!(connection.relay ? connection.relay.webhooks === true : connection.webhook)) return { key, state: 'webhook' }
+  return provider === 'azure_devops' ? { key, state: 'works', needs: 'web.settings.git.review.worksAzure' } : { key, state: 'works' }
+}
+
+/**
  * Whether the right to push is the person's, and their personal token needs a scope besides, which Azure DevOps tells nobody:
  * the first push would say it.
  */
@@ -223,8 +248,10 @@ export function azureFunctions(connection: Pick<GitConnection, 'canPush' | 'webh
   return AZURE_FUNCTIONS.map(({ key, push, webhook }) => {
     if (connection.credentialState !== 'valid') return { key, state: 'token' }
     if (key === CHECKS && !connection.scopes?.includes('build:read')) {
-      const words = connection.signIn === 'token' ? 'BuildScope' : 'Build'
-      return connection.scopes?.length ? { key, state: 'scope', needs: `web.settings.git.azure.functions.needs${words}` } : { key, state: 'works', needs: `web.settings.git.azure.functions.worksWith${words}` }
+      const isToken = connection.signIn === 'token'
+      return connection.scopes?.length
+        ? { key, state: 'scope', needs: isToken ? 'web.settings.git.azure.functions.needsBuildScope' : 'web.settings.git.azure.functions.needsBuild' }
+        : { key, state: 'works', needs: isToken ? 'web.settings.git.azure.functions.worksWithBuildScope' : 'web.settings.git.azure.functions.worksWithBuild' }
     }
     if (push && !connection.canPush) return { key, state: webhook === 'needed' && !connection.webhook ? 'both' : 'scope' }
     const hook = hookState(webhook, connection.webhook, 'web.settings.git.azure.functions.worksHourly')

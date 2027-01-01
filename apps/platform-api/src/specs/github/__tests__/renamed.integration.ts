@@ -5,6 +5,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { JobRegistry } from '../../../jobs/registry.ts'
 import { upsertRepositories, type GitHubRepoInput } from '../../../modules/git/github/store.ts'
@@ -319,5 +320,29 @@ describe('what else has the name', () => {
       select c.source_id as id, c.repository, s.quote_sha256 as sha from requirement_source_code c join requirement_sources s on s.id = c.source_id where c.project_id = ${p.id} order by c.source_id`) as Array<{ id: string; repository: string; sha: string }>
     expect(now).toEqual(rows.map((x, i) => ({ id: x.id, repository: 'octo-org/rulebook', sha: codeIdentity(place(i, 'octo-org/rulebook')) })).toSorted((a, b) => (a.id < b.id ? -1 : 1)))
     expect((await w.t.admin`select repository from open_point_code where point_id = ${point} order by position`) as unknown[]).toEqual([{ repository: 'octo-org/rulebook' }, { repository: 'octo-org/rules-two' }])
+  })
+
+  test('lines that somebody says are still right in the moment of the new name: neither waits for the other', async () => {
+    const r = await repo('octo-org/prices')
+    const p = await project(r)
+    const source = Bun.randomUUIDv7()
+    await w.t.admin`
+      insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, quote_sha256, source, created_at, activated_at)
+      values (${source}, ${A}, ${p.id}, ${p.documentId}, '1', 'The total is right.', 'code', ${'b'.repeat(64)}, 'agent', now(), now())`
+    await w.t.admin`
+      insert into requirement_source_code (source_id, org_id, project_id, repository_id, repository, path, line_from, line_to, commit_sha, lines, state, checked_at)
+      values (${source}, ${A}, ${p.id}, ${await p.connection(r)}, ${r.name}, 'src/price.ts', 2, 3, ${'a'.repeat(40)}, 'return 2', 'checked', now())`
+    await listed([[r, 'octo-org/price-list']])
+    let following!: Promise<number>
+    // "Still right" and a push to the repository have the source first, and then its lines
+    await w.t.admin.begin(async (tx) => {
+      await tx`select 1 from requirement_sources where id = ${source} for no key update`
+      following = follow()
+      expect(await answeredOrWaiting(w, following)).toBe('waiting')
+      await tx`set local lock_timeout = '2s'`
+      await tx`select 1 from requirement_source_code where source_id = ${source} for update`
+    })
+    await following
+    expect((await w.t.admin`select repository from requirement_source_code where source_id = ${source}`) as unknown[]).toEqual([{ repository: 'octo-org/price-list' }])
   })
 })

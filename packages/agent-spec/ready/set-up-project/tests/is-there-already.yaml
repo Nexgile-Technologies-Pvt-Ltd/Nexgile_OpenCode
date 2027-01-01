@@ -1,0 +1,16 @@
+id: is-there-already
+title: The agent names work that the template has brought, and it does not stand there twice
+workflow: set-up
+input: { order: "2030-28", customer: Fabrikam, name: Shop in Wels, wants: "We need lamps and a carpet.", begins: 2030-04-08, where: asana, template: Shop opening, people: [], freeDays: [] }
+recorded:
+  - { read: templates, gave: [{ template: t-1, name: Shop opening }, { template: t-2, name: Fair }] }
+  - { read: template-in-asana, gave: { template: t-1, name: Shop opening, dates: [{ date: "1", name: Project Start Date }], roles: [{ role: r-1, name: Shop lead }] } }
+  - { action: make-project-in-asana, gave: { project: p-1, name: Shop in Wels, link: "https://asana.test/p-1", sections: [{ section: s-1, name: Before }, { section: s-2, name: After }] } }
+  - { read: projects-in-asana, gave: [{ project: p-1, name: Shop in Wels, about: "Order 2030-28 of Fabrikam.", isArchived: false, link: "https://asana.test/p-1" }] }
+  - { read: work-in-asana, gave: [{ task: w-1, title: Order the lamps, isDone: false, link: "https://asana.test/w-1" }] }
+  - { action: add-work-in-asana, with: { section: s-1, title: Lay the carpet, due: 2030-04-19 }, gave: { task: w-2, link: "https://asana.test/w-2" } }
+  - { read: work-in-asana, gave: [{ task: w-1, title: Order the lamps, isDone: false, link: "https://asana.test/w-1" }, { task: w-2, title: Lay the carpet, isDone: false, link: "https://asana.test/w-2" }] }
+expect:
+  result: ready
+  output: ["not is_missing(${output.went_in}) and len(${output.went_in}) == 1", "not is_missing(${output.stayed_out}) and len(${output.stayed_out}) == 1"]
+  actions: [{ action: make-project-in-asana, times: 1 }, { action: add-work-in-asana, times: 1 }]

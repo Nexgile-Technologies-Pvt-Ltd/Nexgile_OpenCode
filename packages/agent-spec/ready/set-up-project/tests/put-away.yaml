@@ -1,0 +1,10 @@
+id: put-away
+title: All its work is done, so nobody is asked
+workflow: put-away
+input: { name: shop in linz, where: asana }
+recorded:
+  - { read: projects-in-asana, gave: [{ project: p-1, name: Shop in Linz, isArchived: false, link: "https://asana.test/p-1" }, { project: p-2, name: Shop in Linz, isArchived: true, link: "https://asana.test/p-2" }, { project: p-3, name: Shop in Linz two, isArchived: false, link: "https://asana.test/p-3" }] }
+  - { read: work-in-asana, gave: [] }
+  - { action: put-away-in-asana, with: { project: p-1 }, gave: { project: p-1, link: "https://asana.test/p-1" } }
+  - { read: projects-in-asana, gave: [{ project: p-3, name: Shop in Linz two, isArchived: false, link: "https://asana.test/p-3" }] }
+expect: { result: away, output: ["not is_missing(${output.project}) and ${output.project} == 'p-1'"], actions: [{ action: put-away-in-asana, times: 1 }] }

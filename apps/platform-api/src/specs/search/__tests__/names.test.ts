@@ -75,5 +75,7 @@ describe('mistyped words', () => {
   test('nothing for a word that is known, still being typed, near none, or beside one that is near none', () => {
     for (const q of ['invoice', 'invoi', 'suggest', 'quokka', 'invoise quokka', 'tha', '', 'project:SHOP', '送信する', '%%% ___']) expect(corrected(q, words)).toBeNull()
     expect(corrected('invoise', new Map())).toBeNull()
+    expect(corrected('invoise quokka', words, { keepsUnknown: true })).toBe('invoice quokka')
+    expect(corrected('quokka', words, { keepsUnknown: true })).toBeNull()
   })
 })

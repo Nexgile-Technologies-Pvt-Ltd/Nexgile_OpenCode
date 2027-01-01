@@ -1,4 +1,5 @@
 /** What was done with a secret: who, when and what, the newest first. No value stands in it. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { Texts } from '../../i18n/index.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
@@ -11,12 +12,14 @@ import { fromWords, type HistoryEvent, keepWords, whoWords } from '../words.ts'
 
 const LINES = 6
 
-function whatWords(t: Texts['t'], { what, from, keepHours, works, refused, days }: HistoryEvent): string {
+function whatWords(t: Texts['t'], { what, from, keepHours, works, refused, days, key }: HistoryEvent): string {
   switch (what) {
     case 'moved': return from === null ? t('secrets.did.made') : t('secrets.did.moved', { from: fromWords(t, from) })
     case 'new_put': return keepHours === null || keepHours === 0 ? t('secrets.did.newPut') : t('secrets.did.newPut.keep', { time: keepWords(t, keepHours) })
     case 'new_tested': return refused ? t('secrets.did.tested.not', { count: refused }) : t('secrets.did.tested', { count: works ?? 0 })
     case 'renew_soon': return days === null || days <= 0 ? t('secrets.did.dayOver') : t('secrets.did.renewSoon', { count: days })
+    case 'old_key_given':
+    case 'old_key_deleted': return t(`secrets.did.${what}`, { number: key ?? '' })
     default: return t(`secrets.did.${what}`)
   }
 }
@@ -34,7 +37,7 @@ export function HistoryCard({ area, name, title, newest }: { area: string; name:
     void known.refresh()
   }, [newest])
   const { data } = known
-  const now = Date.now()
+  const now = serverNow()
   return (
     <section aria-labelledby={id} className="min-w-0 rounded-lg border bg-paper py-4">
       <h2 id={id} className="mb-1 px-4 text-title wrap-anywhere">
@@ -75,7 +78,11 @@ export function HistoryCard({ area, name, title, newest }: { area: string; name:
           </>
         )}
       </KnownPart>
-      <p className="mt-3 px-4 text-label text-secondary">{t('secrets.history.noValues')}</p>
+      <p className="mt-3 px-4 text-label text-secondary">
+        {t('secrets.history.noValues')}
+        {/* a run tells its times in the zone of the person, and this page in the one of the area */}
+        {data && data.events.length > 0 && ` ${t('secrets.history.zone', { zone: data.timeZone })}`}
+      </p>
     </section>
   )
 }

@@ -76,7 +76,7 @@ function DocEditor({ artifact, start, takesKeyboard, theme, onChange }: Artifact
     selection?.collapseToEnd()
   }
   return (
-    <div className={cn('artifact-doc min-h-full cursor-text', theme === 'dark' && 'dark')} onMouseDown={onPaperPress} data-testid="artifact-doc-editor" aria-label={t('artifacts.edit.editorLabel', { name: artifact.name })} role="group">
+    <div className={cn('artifact-doc min-h-full cursor-text', theme === 'dark' && 'dark')} onMouseDown={onPaperPress} data-testid="artifact-doc-editor">
       <div className="artifact-doc-layout">
         <article className="artifact-doc-paper">
           <div className="artifact-doc-body">
@@ -89,6 +89,7 @@ function DocEditor({ artifact, start, takesKeyboard, theme, onChange }: Artifact
                 tables
                 autoFocus={takesKeyboard}
                 placeholder={t('artifacts.edit.placeholder')}
+                label={t('artifacts.edit.editorLabel', { name: artifact.name })}
                 className="artifact-doc-editor min-h-[320px] focus:outline-none"
               />
             </React.Suspense>

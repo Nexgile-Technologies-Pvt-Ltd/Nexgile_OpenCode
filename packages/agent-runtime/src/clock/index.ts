@@ -1,9 +1,10 @@
 import type { Clock } from '../contracts/index.ts'
 import { waitBy } from './wait.ts'
 
-export { AtOnce } from './at-once.ts'
+export { AtOnce, eachOf } from './at-once.ts'
 export { Ones } from './ones.ts'
 export { pause } from './pause.ts'
+export { AreaRounds } from './rounds.ts'
 export { ClocksFarApart, type ClocksSeen, FAR_APART_MS, SAME_TIME_MS, SharedClock, type SharedClockParts } from './shared.ts'
 export { atOnce, inTurns, Turns } from './turns.ts'
 

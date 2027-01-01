@@ -6,7 +6,7 @@
  */
 
 import type { SDKAssistantMessageError } from '@anthropic-ai/claude-agent-sdk'
-import { createAgentError, type AgentError } from '../errors.ts'
+import { keyProxyError, type AgentError } from '../errors.ts'
 import { mapClaudeSdkAssistantError, type ClaudeSdkApiError } from '../claude-sdk-error-mapper.ts'
 import { getSessionPath } from '../../sessions/storage.ts'
 import { getLastApiError } from '../../interceptor-common.ts'
@@ -110,11 +110,9 @@ export async function mapSDKErrorToTypedError(
   // RUN-23: the cloud runner's key proxy refused this turn's request because the provider refused the connection's
   // credential (an expired client secret). The CLI reports an authentication failure with its own advice (refresh the
   // credential and retry), which would also start the session's sign-in retry; neither can help: name the runner's
-  // reason, with no retry.
-  const refusal = this.keyGrant?.grant.refusal?.();
-  if (refusal) {
-    return { type: 'typed_error', error: { ...createAgentError('invalid_credentials', refusal), message: refusal, canRetry: false } };
-  }
+  // reason, with no retry. So it is with a request that the organisation's rules for messages held back (CTL-13).
+  const kept = keyProxyError(this.keyGrant?.grant);
+  if (kept) return { type: 'typed_error', error: kept };
   const actualError = await this.parseApiErrorFromDebugLog();
   const capturedApiError = this.getCapturedApiErrorForSession();
 

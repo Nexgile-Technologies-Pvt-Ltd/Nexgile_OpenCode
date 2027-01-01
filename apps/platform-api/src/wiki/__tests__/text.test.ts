@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { rangesIn, withMovedLines } from '../lines.ts'
-import { founded, linesIn, pageOf, plainOf, readSection, saidIn, sectionsIn, spansOf, withoutSaid, writtenSection } from '../text.ts'
+import { pageMarkdown } from '../markdown.ts'
+import { founded, linesIn, pageOf, plainOf, readSection, saidIn, sectionsIn, spansOf, withoutEmptyColumns, withoutSaid, writtenSection } from '../text.ts'
 
 const words = (text: string, language?: string) => saidIn(founded(readSection(text, language)).blocks).map((said) => said.words)
 
@@ -74,16 +75,37 @@ describe('sentences and their lines', () => {
     expect(words('It reads `config.local.json` and e.g. the port [[a.ts:1]].')).toEqual(['It reads config.local.json and e.g. the port.'])
   })
 
+  test('code marks around the lines, or around a sentence with its lines, are none of the text', () => {
+    const read = readSection('`find` trims the words. `[[a.ts:1]]` It asks nobody. `[[a.ts:2]]`\n\n`The order is open. [[a.ts:3]]`\n\n- `find` trims `[[a.ts:4]]`')
+    expect(saidIn(read.blocks)).toEqual([
+      { words: 'find trims the words.', lines: [0] },
+      { words: 'It asks nobody.', lines: [1] },
+      { words: 'The order is open.', lines: [2] },
+      { words: 'find trims', lines: [3] },
+    ])
+    expect(writtenSection(read)).not.toContain('``')
+  })
+
   test('code and addresses with full stops, question marks and spaces stay in one piece', () => {
     expect(words('It calls `open(). Then()` first [[a.ts:1]]. It is `a ? B : C` [[a.ts:2]].')).toEqual(['It calls open(). Then() first.', 'It is a ? B : C.'])
     expect(words('It asks https://api.shop.test/v1?Page=1 and imports from ../Accounts!Main [[a.ts:1]].')).toEqual([
       'It asks https://api.shop.test/v1?Page=1 and imports from ../Accounts!Main.',
     ])
+    expect(words('`pageOf` shows the last page. `found` needs three letters, e.g. `tea`. `priceToday` takes the offer [[a.ts:1]].')).toEqual(['pageOf shows the last page.', 'found needs three letters, e.g. tea.', 'priceToday takes the offer.'])
+    expect(words('Siehe z. B. `Kasse` bzw. `Laden` [[a.ts:1]].', 'de')).toEqual(['Siehe z. B. Kasse bzw. Laden.'])
     expect(words('A ` alone holds nothing open [[a.ts:1]]. The next one stands for itself [[a.ts:2]].')).toHaveLength(2)
   })
 })
 
 describe('lists, tables, code and pictures', () => {
+  test('a column that held nothing but lines goes, and one with a word in it stays', () => {
+    const { blocks } = withoutEmptyColumns(readSection('| Folder | What it is | Shown by |\n| --- | --- | --- |\n| `shop` | A shop | [[a.ts:1]] |\n| `till` | | [[a.ts:2]] |'))
+    expect(blocks).toMatchObject([{ type: 'table', head: [[{ text: 'Folder' }], [{ text: 'What it is' }]], rows: [{ lines: [0] }, { lines: [1] }] }])
+    expect((blocks[0] as { rows: Array<{ cells: unknown[] }> }).rows.map((row) => row.cells.length)).toEqual([2, 2])
+    const all = readSection('| [[a.ts:1]] |\n| [[a.ts:2]] |')
+    expect(withoutEmptyColumns(all)).toEqual(all)
+  })
+
   const page = [
     'Two ways [[a.ts:1]]:',
     '',
@@ -161,4 +183,12 @@ describe('words of a stranger', () => {
     readSection(`[[${'a, '.repeat(18_000)}a.ts:1]]`)
     expect(performance.now() - started).toBeLessThan(2_000)
   })
+})
+
+test('in a file, sentences in a row that the same lines show name them once', () => {
+  const read = readSection('One. Two [[a.ts:1]]. Three [[a.ts:2]].')
+  const lines = read.ranges.map((range) => ({ ...range, url: null }))
+  const file = pageMarkdown({ title: 'Start', sections: [{ heading: '', blocks: read.blocks, lines }] } as unknown as Parameters<typeof pageMarkdown>[0])
+  expect(file.match(/a\.ts:1/g)).toHaveLength(1)
+  expect(file).toMatch(/One\. Two\.? .*a\.ts:1.* Three\.? .*a\.ts:2/)
 })

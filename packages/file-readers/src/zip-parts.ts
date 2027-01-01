@@ -3,11 +3,13 @@
  * megabytes, which must never be in memory as a whole. The parts are listed from the file's own directory.
  */
 import { Inflate, Zip, ZipDeflate, ZipPassThrough } from 'fflate'
+import { type FileBytes, viewOf } from './bytes.ts'
 
 interface Entry {
   method: number
-  start: number
-  end: number
+  /** Where its own line begins, behind which its bytes stand. */
+  local: number
+  size: number
 }
 
 /** Bytes given to the inflater at a time; its output comes in pieces of a few times that size. */
@@ -19,27 +21,29 @@ export class ZipParts {
   private readonly entries = new Map<string, Entry>()
   private sinceCollected = 0
 
-  constructor(private readonly bytes: Uint8Array) {
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  constructor(private readonly bytes: FileBytes) {
     // the end record is the last 22 bytes and a comment of at most 65,535
-    let at = bytes.byteLength - 22
-    const lowest = Math.max(0, at - 65_535)
-    while (at >= lowest && view.getUint32(at, true) !== 0x06054b50) at--
-    if (at < lowest) throw new TypeError('not a zip file')
-    const count = view.getUint16(at + 10, true)
-    let entry = view.getUint32(at + 16, true)
+    const behind = bytes.subarray(Math.max(0, bytes.length - 65_557), bytes.length)
+    const ending = viewOf(behind)
+    let at = behind.length - 22
+    while (at >= 0 && ending.getUint32(at, true) !== 0x06054b50) at--
+    if (at < 0) throw new TypeError('not a zip file')
+    const count = ending.getUint16(at + 10, true)
+    const first = ending.getUint32(at + 16, true)
+    const directory = bytes.subarray(first, Math.max(first, bytes.length - behind.length + at))
+    const view = viewOf(directory)
+    let entry = 0
     for (let i = 0; i < count; i++) {
-      if (entry + 46 > bytes.byteLength || view.getUint32(entry, true) !== 0x02014b50) throw new TypeError('not a zip file')
+      if (entry + 46 > directory.length || view.getUint32(entry, true) !== 0x02014b50) throw new TypeError('not a zip file')
       const flags = view.getUint16(entry + 8, true)
       const method = view.getUint16(entry + 10, true)
       const size = view.getUint32(entry + 20, true)
       const nameLength = view.getUint16(entry + 28, true)
       const local = view.getUint32(entry + 42, true)
-      const name = new TextDecoder().decode(bytes.subarray(entry + 46, entry + 46 + nameLength))
+      const name = new TextDecoder().decode(directory.subarray(entry + 46, entry + 46 + nameLength))
       // encrypted, larger than 4 GB, or packed in a way Office does not use
-      if (flags & 1 || size === 0xffffffff || (method !== 0 && method !== 8) || local + 30 > bytes.byteLength) throw new TypeError('not a readable zip file')
-      const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true)
-      if (!name.endsWith('/')) this.entries.set(name, { method, start, end: Math.min(start + size, bytes.byteLength) })
+      if (flags & 1 || size === 0xffffffff || (method !== 0 && method !== 8) || local + 30 > bytes.length) throw new TypeError('not a readable zip file')
+      if (!name.endsWith('/')) this.entries.set(name, { method, local, size })
       entry += 46 + nameLength + view.getUint16(entry + 30, true) + view.getUint16(entry + 32, true)
     }
   }
@@ -56,14 +60,17 @@ export class ZipParts {
   each(name: string, on: (piece: Uint8Array) => void): void {
     const e = this.entries.get(name)
     if (!e) throw new TypeError('no such part')
+    const head = viewOf(this.bytes.subarray(e.local, e.local + 30))
+    const start = e.local + 30 + head.getUint16(26, true) + head.getUint16(28, true)
+    const end = Math.min(start + e.size, this.bytes.length)
     if (e.method === 0) {
-      for (let at = e.start; at < e.end; at += STEP) on(this.bytes.subarray(at, Math.min(at + STEP, e.end)))
+      for (let at = start; at < end; at += STEP) on(this.bytes.subarray(at, Math.min(at + STEP, end)))
       return
     }
     const inflate = new Inflate((piece) => {
       if (piece.byteLength > 0) on(piece)
     })
-    for (let at = e.start; at < e.end || at === e.start; at += STEP) inflate.push(this.bytes.subarray(at, Math.min(at + STEP, e.end)), at + STEP >= e.end)
+    for (let at = start; at < end || at === start; at += STEP) inflate.push(this.bytes.subarray(at, Math.min(at + STEP, end)), at + STEP >= end)
   }
 
   /** Calls `on` with the part's text (UTF-8), piece by piece. */

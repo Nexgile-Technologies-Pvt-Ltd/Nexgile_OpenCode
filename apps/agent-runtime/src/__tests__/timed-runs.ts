@@ -108,13 +108,14 @@ export async function refundWithAnswer(program: Program, area: string): Promise<
   return { id: await installedRelease(program, { version: '1.9.0', change: { 'workflows/refund.yaml': ['          - id: booked\n', `${step}          - id: booked\n`] } }, area), package: 'refund' }
 }
 
-export const TIMED_KINDS = ['letter', 'before', 'both', 'many', 'inside', 'open', 'thought', 'cut'] as const
+export const TIMED_KINDS = ['letter', 'before', 'both', 'many', 'inside', 'open', 'thought', 'cut', 'again'] as const
 export type TimedKind = (typeof TIMED_KINDS)[number]
 
 /**
  * `letter`: the run of the picture of SEE-1: 14.2 seconds, of which a model took 7.4 and a person 5.4, and whose second call the reserve answered. `before`: nobody
  * has measured its calls. `both`: an update came in the middle. `many`: 1,000 calls in as many rounds. `inside`: one of its steps has started another run. `open`: it goes on.
  * `thought`: the area keeps what the model has thought. `cut`: somebody canceled it while two calls were on their way, and the program of one of them was killed.
+ * `again`: a model took no more requests, so its step asked again after 3 seconds, and once more after 5.
  */
 export async function timedStory(program: Program, owner: SQL, { area, kind, release, began = new Date(Date.now() - 3_600_000), caseKey = kind === 'letter' ? 'letter-118' : `letter-${kind}` }: { area: string; kind: TimedKind; release: { id: string; package: string }; began?: Date; caseKey?: string }): Promise<string> {
   const told = (more: Pick<TimedRunTold, 'events'> & Partial<TimedRunTold>) => timedRun(program, owner, { area, caseKey, release, began, startedMs: 100, endMs: 14_200, ...more })
@@ -166,6 +167,10 @@ export async function timedStory(program: Program, owner: SQL, { area, kind, rel
           [14_050, { ...calledBefore('read-letter', 0)[1], failure: 'canceled', costUsd: '0.0104', usage: { input: 2104, output: 4096, cacheRead: 0, cacheWrite: 0, estimated: true } } as ModelCalled],
         ],
       })
+    case 'again': {
+      const refused = (from: number) => calledAt(began, { step: 'write-answer', from, ms: 50, firstWord: null, input: 0, cached: 0, output: 0, thinking: null, usd: '0', stopped: null, failure: 'rate_limited' })
+      return told({ events: [...stepAt(100, 4500, 'read-letter', 'agent'), read, ...stepAt(4500, 14_200, 'write-answer', 'agent'), refused(4500), refused(7550), calledAt(began, { step: 'write-answer', from: 12_600, ms: 1600 })] })
+    }
     case 'thought':
       return told({ events: [...stepAt(100, 4500, 'read-letter', 'agent'), read, [4500, { type: 'model.thought', v: 1, step: 'read-letter', role: 'main', text: 'The customer names INV-1.\nThe amount fits.', isCut: true }]] })
   }

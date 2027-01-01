@@ -7,6 +7,7 @@ import { visible } from '../../ui/outside.ts'
 import { Pill } from '../../ui/Pill.tsx'
 import { type AgentToChooseFor, askedIn, CATALOGUE, type Catalogue, type ModelOfCatalogue, pickedIn, placeOf, pricesOf, queryOf, testsOf, whyNot } from '../catalogue.ts'
 import { endText, labelsIn, perPictureText, pricesText, rightIn } from '../catalogue-words.ts'
+import { notAllowedText } from '../not-allowed.ts'
 import { namesIn, numberIn, whereOf } from '../words.ts'
 import type { Connection } from '../draft.ts'
 
@@ -39,6 +40,7 @@ export function Marks({ one }: { one: ModelOfCatalogue }) {
       {one.before && <Pill>{t('models.choose.wasInUse', { roles: namesIn(texts, one.before.roles) })}</Pill>}
       {(one.notAllowed || one.lacks.length > 0) && <Pill tone="bad">{t('models.choose.notAllowed')}</Pill>}
       {one.ends && one.ends.state !== 'later' && <Pill tone="bad">{endText(texts, one.ends)}</Pill>}
+      {one.onlyTries && <Pill tone="info">{t('models.onlyTries')}</Pill>}
       {one.writes !== 'writes' && <Pill>{t(`models.choose.search.${one.writes}`)}</Pill>}
     </div>
   )
@@ -48,10 +50,7 @@ export function Marks({ one }: { one: ModelOfCatalogue }) {
 export function whyNotText(texts: ReturnType<typeof useTexts>, one: ModelOfCatalogue): string | null {
   const { t } = texts
   const why = whyNot(one)
-  if (why === 'not_allowed') {
-    const { labels } = one.notAllowed!
-    return labels.length > 0 ? t('models.choose.notAllowed.labels', { labels: labelsIn(texts, labels) }) : t('models.choose.notAllowed.why')
-  }
+  if (why === 'not_allowed') return notAllowedText(texts, one.notAllowed!, 'choose')
   return why === 'lacks' ? t('models.choose.lacks.why', { labels: labelsIn(texts, one.lacks) }) : why === 'search' ? t('models.choose.isSearch.why') : why === 'pictures' ? t('models.choose.isForPictures.why') : null
 }
 

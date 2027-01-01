@@ -17,6 +17,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { dialog, give, open } from './support/as-file.ts'
+import { installFromStudio, joinRuntime, pagesOf } from './support/by-pages.ts'
 import { projectPath } from './support/projects.ts'
 import { leaveStudio, openStudio, setGaps, studioPaths } from './support/studio.ts'
 
@@ -76,45 +77,20 @@ test('company E in Studio: from an empty project to the first invoice that is pa
       await picture(adam, 'canvas')
     })
     const boss = await atStudio('owner@acme.test', projectPath(org, project))
-    const goTo = (page: Page, view: string) => page.goto(`${projectPath(org, project)}${view && `/${view}`}`)
-    /** Goes through the map and approves each entry that waits for this person. */
-    const approveAll = async (page: Page): Promise<number> => {
-      await goTo(page, 'map')
-      await expect(page.locator('[data-map-total]')).toBeVisible()
-      await page.locator('[data-map-begin]').click()
-      for (let count = 0; ; count++) {
-        const entry = page.locator('[data-map-entry]')
-        const start = page.locator('[data-map-start]')
-        await expect(entry.or(start).first()).toBeVisible()
-        if (await start.isVisible()) return count
-        const key = await entry.getAttribute('data-map-entry')
-        await page.locator('[data-decide="approve"]').click()
-        await expect(page.locator(`[data-map-entry="${key}"]`)).toHaveCount(0)
-      }
-    }
+    const { goTo, approveAll, makeKey, testAndAsk, approveAndSign } = pagesOf(org, project)
     await step('Adam, expert', 'reads each entry of the business map, and approves it', async () => { expect(await approveAll(adam)).toBe(19) })
     await step('Olivia, second person', 'approves what costs money too', async () => { expect(await approveAll(boss)).toBe(2) })
 
     await step('Olivia, administrator', 'makes the key of the company, starts the Runtime and joins it with Studio', async () => {
-      await goTo(boss, 'releases')
-      await boss.locator('[data-open-key], [data-no-key] a').first().click()
-      await boss.locator('[data-key-page]').getByRole('textbox').first().fill('Berlin')
-      await boss.keyboard.press('Enter')
-      await expect(boss.locator('[data-key-page="studio"]')).toBeVisible()
+      await makeKey(boss)
       const publicKey = await boss.locator('[data-signing-key]').first().getByText('-----BEGIN PUBLIC KEY-----').innerText()
       await company.tell('start', { publicKey: `${publicKey.trim()}\n` })
       await company.tell('nameTheBot')
-      await boss.goto(`${studioPaths.home(org.slug)}/runtimes`)
-      await boss.locator('[data-connect-runtime]').click()
-      const box = boss.locator('[data-settings-dialog="studio-connect-runtime"]')
-      await box.getByRole('textbox').fill('Berlin')
-      await boss.keyboard.press('Enter')
-      const command = await boss.locator('[data-told="command"] dd').first().innerText()
-      const paired = await company.tell('pair', { code: /--code (\S+)$/.exec(command)![1]! })
-      expect(paired.exit, paired.said).toBe(0)
-      await expect(box.locator('[data-pairing="connected"]')).toBeVisible({ timeout: 30_000 })
-      await boss.keyboard.press('Escape')
-      await expect(boss.locator('[data-runtime-area="try-out"]')).toBeVisible({ timeout: 45_000 })
+      await joinRuntime(boss, org.slug, async (told) => {
+        const command = await told.locator('[data-told="command"] dd').first().innerText()
+        const paired = await company.tell('pair', { code: /--code (\S+)$/.exec(command)![1]! })
+        expect(paired.exit, paired.said).toBe(0)
+      })
     })
 
     const [scan] = await papersOf(drawing, company, WALK)
@@ -138,35 +114,20 @@ test('company E in Studio: from an empty project to the first invoice that is pa
       expect(await booked()).toEqual([])
     })
 
-    const release = (page: Page) => page.locator('article[data-release]')
     await step('Adam, expert', 'lets the tests of the process run in the Runtime, and asks for a release', async () => {
-      await goTo(adam, 'releases')
-      await adam.locator('[data-run-tests]').getByRole('button').click()
-      await expect(adam.locator('[data-test-report="passed"]')).toBeVisible({ timeout: 240_000 })
-      await adam.locator('[data-release-words="ask"]').fill('The first version, tried with a scan.')
-      await adam.locator('[data-ask-form="real"]').getByRole('button').click()
-      await expect(release(adam)).toHaveAttribute('data-state', 'asked')
+      await testAndAsk(adam, 'The first version, tried with a scan.')
     })
     await step('Olivia, second person', 'reads what the release does and what its tests say, approves it and signs it', async () => {
-      await goTo(boss, 'releases')
-      await boss.locator('[data-open-request] [data-open-release]').click()
-      await expect(boss.locator('[data-report-rule="nothing_forbidden"]')).toHaveAttribute('data-outcome', 'held')
-      await picture(boss, 'release')
-      await boss.locator('[data-release-words="review"]').fill('Above 5,000 euros I am asked. That is right.')
-      await boss.locator('[data-approve]').click()
-      await boss.locator('[data-sign-release]').click()
-      await expect(release(boss)).toHaveAttribute('data-state', 'published')
+      await approveAndSign(boss, 'Above 5,000 euros I am asked. That is right.', async () => {
+        await expect(boss.locator('[data-report-rule="nothing_forbidden"]')).toHaveAttribute('data-outcome', 'held')
+        await picture(boss, 'release')
+      })
     })
 
     const operator = await company.signIn(browser, 'Adam Admin')
     await step('Adam, operator', 'takes the release out of Studio and activates it in the Console', async () => {
       const { page } = operator
-      const install = page.getByRole('button', { name: 'Install invoices-desk 0.1.0 from Studio' })
-      await expect(async () => {
-        await page.goto(`${world.address}${FINANCE}/releases`)
-        await expect(install).toBeVisible({ timeout: 2_000 })
-      }).toPass({ timeout: 90_000 })
-      await install.click()
+      await installFromStudio(page, `${world.address}${FINANCE}`, 'invoices-desk 0.1.0')
       await page.getByRole('region', { name: 'All that are installed' }).getByRole('link', { name: /0\.1\.0/ }).first().click()
       const activate = main(page).getByRole('button', { name: 'Activate 0.1.0' })
       await activate.click()

@@ -1,5 +1,6 @@
 /** WRK-1: what a person begins in an item beside a list is there again when they come back to it, and nothing of it is lost in silence. */
 import { describe, expect, test } from 'bun:test'
+import { workItemPath } from '../../paths'
 import { ItemMemories, ItemMemory } from '../item-memory'
 
 const refused = { key: 'specs.workItems.errors.unavailable' }
@@ -70,5 +71,59 @@ describe('the items of a list', () => {
     expect(one.read('comment', '')).toBe('')
     one.set({ problem: refused, isSaving: false })
     expect(memories.now().refused.map(({ key }) => key)).toEqual(['SHOP-1'])
+  })
+
+  describe('a page that is not open any more', () => {
+    const org = { orgId: 'org-1', slug: 'acme' }
+    function page(of = org) {
+      const said: string[] = []
+      const memories = new ItemMemories(of, ({ path, name, problem }) => said.push(`${path} ${name} ${problem.key}`), (key) => said.push(`open again: ${key}`))
+      memories.arrive()
+      return { memories, said }
+    }
+
+    test('says elsewhere what is refused then, once, and the item has the words again where it is opened next', async () => {
+      const list = page()
+      const one = list.memories.of('SHOP-1')
+      one.set({ isSaving: true })
+      list.memories.leave()
+      one.turns.refused({ title: 'Table for every shop' }, 3, refused)
+      one.set({ problem: refused })
+      one.set({ isSaving: false })
+      expect(list.said).toEqual([`${workItemPath('acme', 'SHOP', 'SHOP-1')} SHOP-1 specs.workItems.errors.unavailable`])
+
+      // another organisation has a SHOP-1 too, and another item is another item
+      expect(page({ orgId: 'org-2', slug: 'globex' }).memories.of('SHOP-1').now().problem).toBeNull()
+      const next = page()
+      expect(next.memories.of('SHOP-2').now().problem).toBeNull()
+      const again = next.memories.of('SHOP-1')
+      await Promise.resolve()
+      expect(again.now().problem).toBe(refused)
+      expect(again.turns.unstored).toEqual({ change: { title: 'Table for every shop' }, version: 3 })
+      expect(next.said).toEqual(['open again: SHOP-1'])
+      expect(next.memories.now()).toEqual({ isBegun: true, refused: [{ key: 'SHOP-1', problem: refused }] })
+      // given up there, or stored: nothing of it is left
+      again.giveUp()
+      next.memories.leave()
+      expect(page().memories.of('SHOP-1')).not.toBe(again)
+      expect(list.said).toHaveLength(1)
+    })
+
+    test('what was refused before was said on the page itself, and is not said again', () => {
+      const list = page()
+      list.memories.of('SHOP-7').set({ problem: refused })
+      list.memories.leave()
+      list.memories.of('SHOP-7').set({ isSaving: false })
+      expect(list.said).toEqual([])
+      expect(page().memories.of('SHOP-7').now().problem).toBeNull()
+    })
+
+    test('a page that is drawn twice at its start, as in development, is open', () => {
+      const list = page()
+      list.memories.leave()
+      list.memories.arrive()
+      list.memories.of('SHOP-8').set({ problem: refused })
+      expect(list.said).toEqual([])
+    })
   })
 })

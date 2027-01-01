@@ -93,6 +93,9 @@ of either name with any other shape, any other policy that names one of the thre
 
 `withOrg(orgId, fn)` begins a transaction and sets `app.org_id` (and `app.user_id`, and `statement_timeout`) with
 `set_config(…, true)`, so the settings end with the transaction and never leak to the next user of the connection.
+The statement that sets them goes out together with the first question of `fn`, without a way to the server and back of its own.
+PostgreSQL answers the statements of a connection one after the other, so that question already runs with the settings. If setting them
+fails, the transaction is broken for whatever follows, and the caller gets the first error.
 Inside `withOrg(B)` a row of organisation A cannot be read, updated or deleted (it is not visible), and an insert or an
 update with A's `org_id` fails with `new row violates row-level security policy` (SQLSTATE `42501`). Without
 `app.org_id` (`withUser`), no tenant row is visible.
@@ -2208,7 +2211,7 @@ The base tables:
   `area_limit`: the parts of a product that agents read before a long run has its tree, each with its state, its tries, its cost and what the agent found: names,
   sentences and paths, never a line of a file. `recovery_runs` gets `way` (`areas`: cut by folder, `tree`: cut along one tree of features) and `read_at`, and the state
   `reading`; `recovery_areas` gets `branch`: the features that a branch writes and the ones beside it. Expand only: the release before never sees a run of the new way,
-  since the switch `specs.full_depth` is off.
+  since the switch `specs.full_depth` was off in it.
 - `0597_studio_hosted_watch.sql` (RDY-8, [how often a hosted Runtime was there](../agents/hosted-runtime.md#uptime)) adds seven tables on the tenant convention, each below its
   `studio_hosted`. `studio_hosted_looks`: what each place saw from outside, a letter for each minute of an hour. `studio_hosted_days`, `studio_hosted_windows` and `studio_hosted_breaks`: the minutes of a day, the times
   that count neither way, and each break. `studio_hosted_watch`: how far they are worked out, what the Runtime takes beside its limits, and the customer's own address for messages, whose signing secret is encrypted with the
@@ -2239,7 +2242,7 @@ The base tables:
   column, false in every row of before.
 - `0607_security_findings.sql` (SCN-1, [security findings of the code](security-findings.md)) adds five tables on the tenant convention: `security_findings`, one
   weakness in one repository with its state and the hashes by which it is known again; `security_finding_places`, which source sees it on which branch;
-  `security_finding_events`, its history; `security_takes`, each time a source brought what it found; and `security_settings`, what an organisation chose. They go
+  `security_finding_events`, its history; `security_takes`, each time a source brought what it found (of one that is not about security, `area` says which search it was); and `security_settings`, what an organisation chose. They go
   with the repository. Expand only: new tables.
 - `0608_cowork_threads.sql` (DOR-1, [threads that start outside the app](threads-from-outside.md)) adds four tables on the tenant convention:
   `cowork_threads`, one row for each thread that a door started, with who it works for, its door and the key of that door (unique, so that the same
@@ -2264,7 +2267,7 @@ The base tables:
   bytes of a `pending` object come, and which of its parts have arrived, so that a large file goes on where it stopped. Expand only: two columns that may be empty.
 - `0616_depth_checks.sql` (DPH-5, [is it complete?](../specs/checks.md#is-it-complete)) adds two tables on the tenant convention with `area_limit`.
   `depth_checks`: a second agent looks whether pages are complete, those of an answer (`message_id`) or one document (`document_id`), one at a time of each;
-  `notes` is what one reading of the sources found, kept so that nobody reads the same ones twice (`sources_sha`). `depth_check_requirements`: how far it is
+  `notes` is what one reading of the sources found, kept so that nobody reads the same ones twice (`sources_sha`), or since when somebody reads them. `depth_check_requirements`: how far it is
   with each requirement, whose words it knows again by a digest (`text_sha`). `spec_agent_chat_messages` gets `depth_check`: how the check of an answer
   stands. All go with the answer, the document and the project. Expand only: new tables, and a column that is empty.
 - `0617_own_machines.sql` (MCH-9, [machines of a customer](own-machines.md)) adds five tables on the tenant convention: `own_machines`, one for each machine
@@ -2309,10 +2312,26 @@ The base tables:
   of a workspace as its runner told them last, so that a message can be checked while it sleeps; `cowork_task_starts`, what can start a task, such as an address,
   of which only a SHA-256 is kept; `cowork_task_messages`, what came in for a task in the last 30 days and what became of it; and `cowork_task_queues`, the
   workspaces with messages that wait, and which server looks after each now. They go with the workspace. Expand only: new tables.
+- `0672_cowork_task_limits.sql` (AUT-5, [limits of a scheduled task](task-limits.md)) adds to `cowork_tasks` which limit holds back a start now and until when, as
+  the workspace said it last, whether messages wait or are skipped until then and how many more may be before the task switches itself off, how many
+  were skipped, and when the owner heard of it. Expand only: columns that are null or have a constant default. `0673_cowork_task_limits_index.sql` builds the
+  index by which the oldest skipped messages of a task are found, while people write.
+- `0741_cowork_task_triggers.sql` (AUT-2, [start a task from outside](start-a-task.md#triggers)) lets a row of `cowork_task_starts` be a trigger: what it waits for
+  and in which project, repository or tracker. `cowork_task_messages` gets the trigger that a message came through and which of its filters matched what, and two
+  columns by which a task that would start itself again and again is stopped. `repositories.last_push` is the newest push the platform heard of. Expand only:
+  columns that are null or have a constant default. `0742_cowork_task_triggers_indexes.sql` builds the indexes by which an event finds its triggers, while people write.
+- `0681_pull_requests.sql` (PRQ-4, [read a pull request](read-pull-requests.md)) adds four tables on the tenant convention: `pull_request_repositories`, when the open pull
+  requests of a repository were read from its Git host and why they could not be; `pull_requests`, what a line of the list shows of each open one and of each that somebody
+  opened; `pull_request_pages`, what its page showed last, for when the host is away, never a line of code; and `pull_request_read_files`, the files that a person has read.
+  They go with the repository, and 30 days after a pull request was closed. `0682_pull_requests_index.sql` builds the indexes by which the thread or the run that opened
+  one is found. Expand only: new tables and indexes.
 - `0631_private_network.sql` (MCH-12, [systems in the company's network](inner-systems.md)) adds what a relay offers to the programs in
   workspaces and for whom it is open (`relay_systems`, `relay_system_openings`, and `systems_authority` and `systems_told_at` at `relays`), the
   connections that are open now (`relay_tunnels`), what they say while their two ends came to two instances (`relay_tunnel_parts`, encrypted and
   without a log), and who used which system how much, by the hour (`relay_system_uses`, kept for 90 days). Expand only.
+- `0697_databases_behind_relays.sql` (WIS-4, [databases inside your network](data-connections.md#a-database-inside-your-network)) lets a connection to such a system be
+  this service's own, for a database that chats ask: `relay_tunnels` and `relay_system_uses` get `data_connection_id`, and exactly one of it and `workspace_id` is set.
+  `0698_databases_behind_relays_indexes.sql` builds two indexes while people write. Expand only: the release before this one makes only rows of workspaces.
 - `0633_meeting_cases.sql` (SOU-4, [knowledge.md](../specs/knowledge.md#what-a-decision-needs)) adds `spec_meeting_questions`, what a decision of a meeting leaves open
   and nobody said there, with its possible answers and the one that somebody gave, under the rules of `spec_meeting_points` (`0498`). A criterion that a decision
   needs besides is a point below it (`decision_id`) with the case that it answers and the question whose answer it is; of a decision `spec_meeting_points` holds which
@@ -2345,6 +2364,478 @@ The base tables:
 - `0648_recovery_report_same.sql` (WHL-5, [lines that ask the same](../specs/recovery-runs.md#lines-that-ask-the-same)) adds `same_as` to
   `recovery_report_lines`: the `same_key` of another line that asks what this one asks, as the agent said, or its own, when a person said that it asks something
   else. Expand only: a new column.
+- `0649_value_changes_rule_now.sql` and `0650_value_changes_job_index.sql` (SOU-4, [a rule that a meeting decided anew](../specs/value-changes.md#a-rule-that-a-meeting-decided-anew)):
+  a row of `value_changes` about a rule may say what the rule says now, and several rows may name the same agent job, since rules that were decided together are
+  asked about together. Expand only: the release before writes neither.
+- `0651_feature_joins.sql` (DPH-7, [one page for each feature](../specs/features.md#one-page-for-each-feature)) adds two tables on the tenant convention: `feature_joins`,
+  that a person joined a feature with the spec of the same name, how far that is, and which number each requirement of the spec has on the page; the spec's old address leads
+  to the feature by it, also when the spec is deleted for good. `feature_join_rows`: which rows of other tables went along, with what they were before, so that one press
+  puts them back; they go 30 days later with the spec. Expand only: new tables.
+- `0652_studio_sets_of_runs.sql` (EVA-6, [test sets](../agents/test-sets.md)) lets a test set hold real runs. `studio_test_sets` gets the kind `runs`, what a Runtime said
+  of the set that it sent and whether all of its parts are here, who proposed its cases for the project, and who accepted or declined them. `studio_test_cases` gets the test
+  of the run, whether the case still waits for that, and the file that it became. Expand only: columns that are empty or have a value for every row from before, and wider
+  checks, which are validated after they are added.
+- `0653_chat_model_word.sql` (TIM-2, [models for hard and for simple work](organisation-ai.md#models-for-hard-and-for-simple-work)) adds
+  `spec_agent_chats.model_word`, Recommended, Strong or Quick in place of a named model, and how an answer came to its model at
+  `spec_agent_chat_messages.answer_model` and `agent_jobs.answer_model` (names of models only). Expand only: columns that may be empty.
+- `0654_agent_commits.sql` (PRQ-6, [person-git-tokens.md](../security/person-git-tokens.md#the-last-commits-with-the-name-on-each)) adds `agent_commits` on the tenant convention: the last
+  commits of an organisation's agents with whose name stands on each, for Settings, Git. A row goes with its workspace, its repository and its organisation, and after 90 days. A person
+  reads their own rows also outside of an organisation's transaction, for the export of their data. Expand only: a new table.
+- `0655_rule_reasons.sql` (SOU-5, [why the rules are as they are](../specs/rule-evidence.md#why-the-rules-are-as-they-are)) adds six tables on the tenant convention, with
+  `area_limit`, for the tickets and change requests that are the reasons of a project's rules. `rule_reason_checks`: the comparison, one of each project, with its state, its
+  budget and what it cost. `rule_reason_repositories`: how far the history of each repository was read. `rule_wishes`: what somebody asked for, a ticket, an entry of a file of
+  Knowledge, or merged work. `rule_reason_rules`: the rules that were compared, with the commits of their lines. `rule_reason_pairs`: a rule and what may be its reason, how
+  well it fits and why, and what a person said. `rule_reason_jobs`: the agent jobs and what each cost. Expand only: new tables.
+- `0656_studio_findings_of_all.sql` (EVA-8, [one page for the findings of all agents](../agents/improve.md#all-agents)) adds to `studio_findings` who looks after
+  a finding (`given_to`) and until which day (`until`), and to its history to whom it was given and a note. Six new tables on the tenant convention:
+  `studio_finding_choices`, how a person wants to hear of findings; `studio_finding_chats`, a chat or an address that hears of them, with its address and
+  its secret encrypted by the organisation's key, and `studio_finding_sends`, what is on its way there; `studio_watch_limits`, one limit of money for the
+  looks of many agents (`studio_agent_watches.limit_id`); `studio_look_costs`, what looks begun by hand have cost in a month, because their orders are
+  deleted; and `notification_rules`, a way to be told that the organisation fixed for a kind of message. `studio_runtime_agent_numbers` gets what judges
+  said of an agent's runs on a day. The sums of looks begun by hand until now are added up once. Expand only: new tables, empty columns, and a list of
+  words that is longer. `0657_studio_findings_of_all_indexes.sql` builds the indexes of the new columns while people write.
+- `0658_recovery_feature_designs.sql` (DGN-3, [the designs of the features](../specs/recovery-runs.md#the-designs-of-the-features)) allows one more word in
+  `recovery_areas.page`: `features`, the row that writes the designs of the features of one area. Such a row may have no places in the code, as an area of features that
+  are only planned has none. Expand only.
+- `0659_ai_dictation.sql` (EVR-3, [dictation.md](dictation.md)) adds where speech is turned into text to `org_ai_policies`: `dictation` (one of the
+  shared connections, or only the browser; null while nobody chose), with a version of its own and the time of the choice. Expand only.
+- `0660_preview_sharing.sql` (SHW-2, [preview addresses](previews.md)) lets a preview be for named people (`preview_people`) or, with a password, for people without an account
+  (`preview_guest_passes`, which names nobody), and adds to `previews` the hash of that password, the branch, whether a pull request names the address, whether the workspace's
+  runner is still to be told so (`link_due`), how often the password let somebody in, and a number that counts the changes. `preview_rules` says how far the owners and editors of a
+  workspace may share, one row for an organisation that chose it. Expand only: new columns that may be empty or have a default, two checks that allow more, three new tables.
+- `0661_audit_overview.sql` and `0662_audit_overview_indexes.sql` (SEE-6, [the audit log begins with an overview](audit-log.md#the-overview)) add the counts of
+  days that are over (`audit_counted`, `audit_day_counts`, `audit_day_actors`, `audit_month_actors`), when a person changed something or was refused
+  (`audit_person_quarters`) and from which countries they were at work (`audit_person_countries`), what somebody has seen with their note
+  (`audit_looks_seen`), the programs that follow the log and how often each one asks (`audit_readers`), the checks of the chain (`audit_proofs`), and
+  `rested_from` and `rested_until` of `api_tokens` and `ended_api_tokens`. The counts hold ids, never names. The second one builds two indexes of `audit_events`
+  without holding up what writes to it. Expand only; the code of before leaves all of it alone.
+- `0665_own_roles.sql` (CTL-3, [roles and rights](roles.md)) adds two tables on the tenant convention: `org_roles`, a role that an organisation put together itself, with the names
+  of its rights, and `org_role_grants`, who has it: a person (it ends with the membership), a group made here, a group of the company's directory, or a service token. The functions
+  `own_roles_of`, `own_rights`, `own_token_rights`, `own_right_held` and `people_with_own_right` answer what somebody may do through them, and that nobody has any where the switch
+  `cloud.own_roles` is off (the transaction says so in `app.own_roles`). Five functions that decided by the name of a built-in role ask for the right as well. Expand only: new tables
+  and functions.
+- `0666_person_sources.sql` (CTL-7, [own sign-ins at sources](personal-sign-ins.md)) adds four tables on the tenant convention: `person_sources`, what an administrator chose for a
+  source by its address, and how Nexgile is known there, encrypted with the organisation's key; `person_source_places`, the sources of each workspace as its runner tells them;
+  `person_source_sign_ins`, who is signed in where, with the tokens or the key encrypted; and `person_source_tries`, sign-ins that nobody came back from yet. A person's rows go
+  with their membership. Expand only: new tables.
+- `0667_page_takes.sql` (BIG-3, [take over what the agent wrote](../specs/ask-the-agent.md#take-over-what-the-agent-wrote)) adds three tables on the tenant
+  convention with `area_limit`. `page_takes`: one press on **Take over** for many pages, who pressed and where, and how far it is, also with taking it back.
+  `page_take_pages`: its pages in their order, what each became, why one was left out or could not be taken back, and what it takes to take it back; a partial
+  unique index gives each page of an answer to one press. `page_sends`: a page of an answer that waits for somebody else to read it, one person at a time. All go
+  with the project; what a page was goes with its chat and its document (`forgetTakenPages`). Expand only: new tables.
+- `0668_past_work_again_days.sql` (PAS-3, [the work that is already done](../specs/work-items.md#correct-it-and-take-it-over)) lets the trigger of `0598` take the days of the past from an item
+  together with its mark, when somebody works on it again: they said when it was built, and work of today would be overdue by them. A day that a person set stays. Expand only: a function is replaced.
+- `0669_review_rules.sql` (PRQ-2, [rules, limits and numbers of the automatic review](automatic-review.md#settings-of-a-repository)) adds to `review_repositories` which pull
+  requests and files are read, how strict the review is, its language, whether its check may hold a merge back, three limits in US dollars, and a number that goes up
+  with each change; to `pull_request_reviews` the rules that it was given; and to `pull_request_review_findings` the kind of mistake and the rule that it breaks. Three new
+  tables on the tenant convention: `review_workspaces`, which repository a workspace of reviews was for; `review_rules`, the files `REVIEW.md` of a branch as they were read
+  last; and `review_kinds`, the kinds of finding that people closed three times. They go with the repository. Expand only: columns that may be empty, or have a usual value,
+  and new tables. `0670_review_rules_indexes.sql` builds three indexes of the findings while reviews go on.
+- `0671_code_searches.sql` (SCN-2, [searches of a whole repository](code-searches.md)) adds three tables on the tenant convention: `code_search_settings`, what a
+  repository is searched for by itself; `code_searches`, one search with its commit, its step, who holds it, its limit and what it cost; and `code_search_parts`, the pieces that
+  agents read, with their answers, which go after a month. They go with the repository. `workspaces.kind` may be `search_agent`, by a wider check that is validated
+  after it is added. Expand only: new tables.
+- `0674_data_connections.sql` (WIS-4, [databases that a chat can ask](data-connections.md)) adds four tables on the tenant convention: `data_connections`, one row for each
+  database with its account, its secret encrypted with the organisation's key, what of it may be seen and what a question may take; `data_connection_people`, who may ask it
+  where it is not everybody; `data_tables`, the names of its tables, views and columns as they were read last, and no value; and `data_questions`, the record of what was
+  asked, for 180 days and without the rows. Expand only: new tables.
+- `0675_several_answers.sql` (NXT-2, [ask several](../specs/ask-the-agent.md#ask-several)) adds `several_answers` on the tenant convention with `area_limit`:
+  a question that several models answer, with the answer (`message_id`) and the question of its chat, the models under the letters A to D, what it would cost
+  and what it cost, the names of what they read with a digest of it (`sources_sha`), and what was said: each answer, each judgement and what was left
+  (`course`, at most 1 MB). `spec_agent_chat_messages` gets `several_answers`: how that stands, as the chat shows it. Both go with the chat. Expand only: a new
+  table and a column that may be empty; the code of before shows such an answer as any other.
+- `0676_studio_tool_texts.sql` (TOL-3, [better texts for tools](../agents/tool-texts.md)) adds two tables on the tenant convention: `studio_tool_text_rounds`, one round of
+  proposals for each service or MCP server of a business map, with the last measure as JSON; and `studio_tool_text_proposals`, one row for each of its calls, with what the call
+  said before and what a model proposes. They go with the project. `studio_chats.purpose` is `texts` for the answers that do the work of a round: no list of chats has them.
+  Expand only: two new tables and a column that may be empty.
+- `0677_studio_model_tries.sql` (BLD-2, [Studio proposes a model](../agents/models.md#studio-proposes-one)) adds `studio_model_tries` on the tenant convention with
+  `project_access`: with which models the tests of an agent ran and what came of it, and what a model said about how hard its work is. Each row has the id of its
+  order in `studio_runtime_orders` and stays when that is deleted after 30 days, until there are twenty newer ones of the agent. Expand only: one new table.
+- `0678_studio_rule_judges.sql` (GRD-4, [checks by a model](../agents/checks-by-a-model.md#in-studio)) adds `studio_runtime_areas.judges`: how often the models of an area
+  that judge texts were right about each rule in words, under a digest of it, and what they cost, as the Runtime told it last. Expand only: a new column.
+- `0679_comment_other_tickets.sql` (WLK-2, [flags](../specs/comments.md#flags)) lets `spec_comment_threads.other` be a copied ticket or a file of a chat. The program has
+  both since SOU-2, and the check refused them, so that a flag because of a ticket never became a comment. Expand only: two more words in a check.
+- `0683_member_days.sql` (SEE-5, [the members and their use](../agents/members.md)) adds to `memberships` the days on which somebody was here last: `signed_in_on` and
+  `signed_in_by`, the last sign-in with which they opened this organisation, `used_on`, and `token_used_on`; and to `organizations` since when they are known,
+  `member_days_since`. Days, never a time. Expand only: columns that are null. `0684_member_days_indexes.sql` builds three indexes concurrently: `studio_versions_person` and
+  `studio_runtime_use_person` for what one person did, and `usage_daily_person` for the use of some people over their days.
+  `0688_member_use_index.sql` builds the last one again, with `starts_with` in place of two borders: between them no key lies in a database that sorts as a language does.
+- `0685_chat_moves.sql` (CLI-5, [move a chat](move-a-chat.md)) adds, on the tenant convention, `chat_moves`, one row for each chat that a person sends from their computer into a
+  workspace: how large it is, which parts of it arrived, how far it is and the id of the chat there. Not what the chat is called or holds. The rows go after 30 days, and with the workspace.
+  Expand only: a new table.
+- `0686_recovery_run_left_out.sql` (WHL-6, [the start of a run](../specs/recovery-runs.md#the-start)) adds `left_out` to `recovery_runs`: the files and the sources of Knowledge that
+  none of its agents reads, because the person who started it said so. Expand only: a column that may be empty.
+- `0687_containers.sql` (MCH-5, [Docker in a workspace](docker-in-a-workspace.md)) adds three tables on the tenant convention: `org_containers`, whether the
+  workspaces of an organisation have Docker and what it may use, with no row while nobody changed the usual; `workspace_containers`, whether the machine of a
+  workspace can have it, as the runner said last; and `workspace_container_days`, for how long Docker ran in a workspace on a day and the most that it took of
+  the memory and the disk, kept for 25 months. Expand only: new tables.
+- `0689_studio_tool_texts_shut.sql` (TOL-3, [who opens a project](../agents/project-members.md)) gives the two tables of `0676` the policy `project_access` that every table below a project
+  of Studio has: who may not open the project gets nothing of them, also not in the export of the organisation. Expand only: two policies.
+- `0691_pull_request_explanations.sql` (PRQ-4) adds `pull_request_explanations`, what the model of the organisation wrote about one commit of a pull request, who asked for it and what
+  it cost, on the tenant convention. It goes with the pull request, and when the one of a newer commit is written. Expand only: a new table.
+- `0692_verdict_files.sql` and `0693_verdict_files_indexes.sql` (EAS-6, [verdicts in Excel](../specs/rule-checks.md#verdicts-in-excel)) add two tables on the tenant convention
+  with `area_limit`: `rule_sample_files`, a table with verdicts that somebody brought back for a sample of rules (its name, a SHA-256 of its bytes and where it stands, not the
+  file), and `rule_sample_file_rows`, its rows: what stood in them, what that means, and what became of it at the rule. `rule_sample_grades` and `rule_checks` get the name of an
+  expert who has no account (`expert_name`, and `expert_key` to know them again), `rule_sample_grades` also the file, how sure the expert is and a remark, `rule_checks` who brought
+  the verdict, `feature_rules` whose verdict confirmed the rule. The files go with their sample, and one that was not taken over can be deleted with every name in it. `0693`
+  builds the indexes on the tables that were there, concurrently. Expand only.
+- `0694_cowork_thread_plan.sql` (DOR-7, [agents in tickets](agents-in-tickets.md)) adds `cowork_threads.plan`: the steps of a thread, as its runner told
+  them last, for the comment of a ticket that changes while the agent works; and `is_settled`, that its runner has put it away because nothing of it is
+  left to look at. Expand only.
+- `0695_ticket_agents.sql` (DOR-7) adds five tables on the tenant convention: `ticket_agent_settings`, what the agent writes into tickets;
+  `ticket_agent_projects`, which tickets of a followed project start it and who may do that; `ticket_agent_news`, what a webhook said of a ticket, by ids,
+  once for each change (`unique (org_id, address, kind, change_id)`); `ticket_agent_runs`, an agent at work on a ticket, one for each ticket at a time
+  (the index `ticket_agent_runs_one_idx`); and `ticket_agent_comments`, its own comments. All of it goes with the project of the tracker, a run also
+  with its thread. Expand only.
+- `0696_review_hosts.sql` (PRQ-3, [how a review begins on each code host](automatic-review.md#when-it-reviews)) adds to `review_repositories` when the host last told of a pull
+  request, when Nexgile looked itself and what it saw (numbers, commits and last changes of the open pull requests, no names), and which right the token of the connection
+  lacks. Expand only: columns that may be empty, which the release before neither reads nor writes.
+- `0699_value_places_in_files.sql` (SOU-3, [a changed value](../specs/value-changes.md)) lets a place of `value_change_places` be a passage of a file of
+  Knowledge (`found_on` and `stays` 'file'). Expand only: one more word in two lists.
+- `0700_studio_map_variants.sql` (STP-2, [the review of the business map](../agents/map-review.md#a-variant-of-a-decision-table)) lets `studio_map_entries` and `studio_map_decisions` have
+  the kind `variant`, with the name of the rule and its own in `entry_id`. Expand only: wider checks.
+- `0704_cowork_threads_api.sql` (DOR-2, [the API for threads](api-threads.md)) adds four tables on the tenant convention: `api_token_workspaces`, the workspaces that a
+  service token may use for threads and the administrator with whose rights it does; `cowork_callback_hosts`, the hosts of callers that an administrator allowed, each
+  with the secret that signs the calls there, encrypted; `cowork_thread_callbacks`, the caller's address of a thread, encrypted; and `cowork_thread_calls`, each change
+  that such an address hears of with what it answered, and no text of the thread. The last two go with their thread. Expand only: four new tables.
+- `0705_page_takes_with_flags.sql` (BIG-3, [take over what the agent wrote](../specs/ask-the-agent.md#take-over-what-the-agent-wrote)) adds `with_flags` to `page_takes`: the person
+  takes these pages along with their flags, so none of them stays out for a flag or because an agent still looks at it. Expand only: a column with a default.
+- `0706_outside_actions.sql` (NXT-1, [what to do in other systems](../specs/outside-actions.md)) adds five tables on the tenant convention. `outside_action_kinds`: what an
+  organisation allows; a kind without a row is not allowed. `outside_action_accounts`: a person's own account in a connected system, with its token encrypted by the
+  organisation's key; it goes with their membership and with the connection. `outside_action_lists` and `outside_actions` (both with `area_limit` and `guest_limit`): what
+  follows from a meeting, a run, a decision or a question, each entry with exactly what is sent, who said yes to which version of it by its digest, when the other system
+  was called, and what stood there before. They go with what they were made from. `feedback_replies`: what the team answered to a message, which stays with the message.
+  Expand only: new tables.
+- `0707_run_orders.sql` (WLK-2, [something odd](../specs/recovery-runs.md#something-odd)) adds `recovery_orders`: a text that tells an agent what to do, which an agent of a
+  long recovery run found in the code, in a file of Knowledge or in a copied ticket, with its words and its place. On the tenant convention with the limit of areas; a row goes with
+  its run, its file, its copied project or the connection of its repository. Expand only.
+- `0708_studio_requests_of_people.sql` (GRD-2, [requests of people](../agents/requests-of-people.md#what-studio-sees)) adds `studio_proof_days.requests`: of each day
+  the requests of people about their own data that somebody noted, answered or ended, with a number, a kind, laws and days, and never who asked.
+  `0709_studio_requests_of_people_index.sql` builds the index on the few days that have some, without a stop of the writes. Expand only.
+- `0710_studio_registry_values.sql` (BLD-3, [All agents](../agents/agents-list.md)) adds three tables on the tenant convention, for what people note about agents in their
+  own words. `studio_registry_fields`: a note that every agent of the organisation has: its kind, its choices, whether it must be there, and who changes it.
+  `studio_registry_values`: one note of one agent, which belongs to a field by its name, so what was noted before the field was fixed stays. A note that somebody took away
+  keeps its row, so that nobody writes over what somebody else noted meanwhile. `studio_registry_value_history`: what each note was, the last 50 of one. Notes about an agent of a
+  project have `project_access`, and go with the project. `doors` on `studio_runtime_agents`: how people reach an agent there beside the Console, as the Runtime tells it. Expand
+  only: new tables and a column that can be null.
+- `0711_own_use.sql` (CTL-12, [budgets in money](budgets.md#what-a-person-used)) adds `spend_entries.work_ms`, how long an agent worked (a turn that ended has a row
+  of its own, without costs), and, on the tenant convention, `spend_places`: what each chat is called in which a person used something. Expand only.
+- `0712_own_use_index.sql` (CTL-12) builds the index of `spend_entries` by chat, concurrently. Expand only.
+- `0714_chat_moves_out.sql` (CLI-6, [move a chat](move-a-chat.md)) makes room in `chat_moves` for a chat that a person brings from a workspace to
+  their computer (`way` 'to_computer'): `from_chat_id`, the states `packing` and `ready`, three more reasons of a failure, and a size that is not known before the file is
+  made. Expand only: the code of before reads the rows of the other way.
+- `0715_security_sources.sql` (SCN-3, [other scanners](other-scanners.md)) adds six tables on the tenant convention: `security_sources`, a scanner that is read, with its key
+  encrypted with the organisation's key; `security_source_projects`, what it calls a project and which repository that is; `security_source_pages`, what a reading that is under
+  way brought so far; `security_source_entries`, one entry of it and which finding it became, with the state on both sides; and `security_batches` with `security_batch_pieces`,
+  a group of findings that is repaired and each of its pull requests. `security_settings.repairs_at_once` says how many of those are open at one moment, and
+  `security_findings.reach` with its three columns whether the program reaches a weak place. Expand only: new tables, and columns that may be empty or have a usual value.
+- `0716_cowork_chat.sql` (DOR-4, [chat programs](chat-programs.md)) adds six tables on the tenant convention, with `guest_limit`. `cowork_chat_programs`: a chat program that is
+  connected, its login encrypted by the organisation's key. `cowork_chat_rooms`: the channels in which its bot is, with their repository, who may start and what is shown.
+  `cowork_chat_accounts`: who wrote to the bot, and whose account it is; the link goes with the membership. `cowork_chat_conversations`: which conversation is which thread.
+  `cowork_chat_events`: what the program said, once for each of its numbers (`unique (org_id, program_id, key)`), and `cowork_chat_messages`: what the bot says, once for each
+  place in a conversation (`unique (org_id, program_id, place, slot)`). All of it goes with the program. Expand only: new tables.
+- `0717_judges_with_programs.sql` (EVA-5, [a judge that is a program](../agents/judges.md#a-program-of-your-own)) gives `studio_judge_versions` the text of the
+  program and its language, whether somebody else has approved it, who that was, when and why; every version of before is open, as it was. It adds two tables on
+  the tenant convention with `project_access`: `studio_judge_tries`, on which runs somebody tried such a judge and what it said, both encrypted, and
+  `studio_judged_runs`, what a judge could look at in the last tests of a project, encrypted. The rows of both go after 30 days, and with their project. Expand only.
+- `0718_pull_request_own_reviews.sql` (PRQ-5, [ask, comment and approve on the page of a pull request](review-pull-requests.md)) adds four tables on the tenant convention.
+  `pull_request_own_reviews` and `pull_request_drafts`: the review that one person writes about one pull request, and its comments, until they stand at the Git host, with how
+  far the sending is. `pull_request_questions`: what they asked, and the answer. `pull_request_repairs`: which thread repairs a comment or a check. The first three go with
+  the person's membership, all of them with the pull request. `org_git_settings.approve_own`, off by default: people may approve their own pull requests. Expand only.
+- `0721_studio_programs_of_areas.sql` (TLK-3, [ready code in Studio](../agents/ready-code.md#in-studio)) adds `programs` to `studio_runtime_areas`: which parts programs can use in
+  an area, and which workflows and agents they may ask for there, as the Runtime said last. Null where it says nothing, or where Studio may not know its address. Expand only: a new column.
+- `0722_rule_sets.sql` (CTL-6, [sets of rules](rule-sets.md)) adds three tables on the tenant convention. `org_rule_sets`: a set with its name, what it is for, its
+  rules (`jsonb`, only what differs from the organisation) and a version that goes up with each change. `org_rule_set_places`: where it holds: a repository, a group, a
+  group of the directory, a workspace, a scheduled task of a workspace, an automation or a door; a row goes with what it stands for. `workspace_rules_held`: which
+  version of the rules a workspace's runner said that it holds, since when, and which kinds it is too old to know. Expand only.
+- `0723_environment_versions.sql` (MCH-4, [environments that are built ahead](environments.md#versions)) adds to `environments` the version that new workspaces keep
+  to (`pinned_number`, `pinned_by`, `pinned_at`), held to a build of the same environment by a key, and to `environment_builds` the names and versions of the
+  packages that a good build holds. Expand only: columns that are empty in every row from before; the checks and the key are validated after they are added.
+  `0724_environment_versions_index.sql` builds the index of who chose a version.
+- `0725_address_lists.sql` (CTL-4, [sign-in only from your addresses](allowed-addresses.md)) adds four tables on the tenant convention. `org_address_lists`: whether an
+  organisation is reached from its own addresses alone, who may come from anywhere, whom to ask, and a version that goes up with each change; no row: there is no list.
+  `org_address_ranges`: the ranges, each with its name and for whom it is. Both are read whole for a guest too, whose requests are decided with them. `org_address_refusals`
+  (`guest_limit`): who was refused or would have been, one row for each caller, address and program with a count, for 30 days. `org_address_ways_back` (`guest_limit`): the
+  links with which an Owner came in who was refused, by the hash of their token. Expand only: new tables.
+- `0726_review_approvals.sql` (PRQ-9, [approving small pull requests by a rule](approval-rules.md)) adds to `org_git_settings` whether the lock "Agents never approve" is open
+  (`approvals_open`, false also without a row), who changed it and when, and two tables on the tenant convention. `review_approval_rules`: what a pull request of a repository has to
+  be like, and whether the rule watches, approves or is off; the table itself refuses a rule that approves before it watched for 14 days. `review_approvals`: what a rule said of a
+  pull request at a commit, with what this stood on, and whether people decided the same. At most one approval stands for a pull request. Both go with the repository; a rule that
+  is deleted leaves its record. Expand only: new tables and columns with a usual value or null.
+- `0727_environment_proposals.sql` (MCH-4, ["Write it for me"](environments.md#write-it-for-me)) adds `environment_proposals` on the tenant convention: what an agent
+  writes for whom, each text with what became of its build, what the model cost, and the pull request. A partial unique index allows one at a time for a folder of a
+  repository. `environments.is_trial` and `environment_builds.is_trial` mark the hidden environment whose builds are the tries; a good build of it has no copy, so the
+  check on `copy_state` allows that (made again under a new name, and validated after it is added). Expand only.
+- `0728_data_notes.sql` (WIS-5, [questions about data](data-questions.md)) adds `data_notes` on the tenant convention with `guest_limit`: what people know about a database
+  that a chat can ask, one sentence about a table or about a word. `state` is `proposed` as long as only an agent said it. A note names its table and does not point to it,
+  because a check of the connection writes `data_tables` anew. It goes with its connection. Expand only: a new table.
+- `0729_cowork_thread_levels.sql` (DOR-3, [no chains](threads-from-other-tools.md#the-rules)) adds `cowork_threads.level`, how many threads from outside stand
+  above this one with itself, and `started_in`, the thread in which it was started. `without_price`: its model has no price, so what it cost is not known. Rows from
+  before have level 1 and known costs. Expand only.
+- `0730_sets_with_a_release.sql` (EVA, #2412, [what runs where](../agents/test-sets.md#what-runs-where)) lets all cases of a test set run with the tests of a release.
+  `studio_test_sets` gets `all_with_release`, that somebody has said so (never of a set of real runs), and `studio_test_cases` gets `last_tests`: of an open case, which
+  report it ran for last, how many of its runs passed and which kinds of things went wrong, without a word of a run. A locked case has none. Expand only: a constant and
+  an empty column in every row from before.
+- `0731_web_editor.sql` (SHW-6, [the editor in the browser](web-editor.md)) adds `kind` to `previews`: `app`, an app that somebody shared, or `web_editor`, the address of one person's
+  own editor. It adds one table on the tenant convention, `web_editor_profiles`: the settings files and the extensions that a person has in the editor of every workspace of the
+  organisation, encrypted with the organisation's key; the row goes with their membership. Expand only: a column with a default and a new table; the code of before makes and reads
+  rows of the kind `app` alone.
+- `0732_cowork_chat_apps.sql` (DOR-5, [Slack](slack.md)) adds what the first chat program needs: `cowork_chat_programs.missing_rights` and `checked_at`, the rights that its
+  app lacks there and when that was asked; `cowork_chat_rooms.is_shared`, whether another company reads the channel; `cowork_chat_conversations.app_seen`, the last message
+  of the thread that was looked at for words written in the app; and one table on the tenant convention, with `guest_limit`: `cowork_chat_installs`, an app that is on its
+  way in, for ten minutes, once, and only for whoever began it. Expand only: a new table, and columns that may be empty or have a usual value.
+- `0733_data_pages.sql` (WIS-5, [questions about data](data-questions.md)) adds `data_pages`, answers that people keep with their two questions, what was said about the
+  rows and the numbers of then; `data_schedules`, one person's order to ask such a page by the clock; and `data_schedule_runs`, each time that was due, once for each
+  `(schedule_id, due_at)`, so that nothing is asked and said twice. All on the tenant convention with `guest_limit`. A page goes with its connection, an order with its page
+  or its person. Expand only: new tables.
+- `0736_group_budgets.sql` (CTL-2, [budgets in money](budgets.md#groups)) adds five tables on the tenant convention: `spend_group_budgets`, what the people of a
+  group may spend, together or each of them, and who decides about it; `spend_group_notices`, which warning of them was told; `spend_group_choices`, which group of
+  somebody in several counts; `spend_groups`, the names of groups that use was recorded for; `spend_requests`, who asked for more of a budget and what was said. And
+  columns that may be empty: `group_id` on `spend_purses` and `spend_entries`, `spend_entries.repositories`, and on `spend_orgs` what everybody gets without
+  asking and how the groups stood. Expand only.
+- `0737_incidents.sql` (AUT-6, [alerts and incidents](alerts-and-incidents.md)) adds five tables on the tenant convention: `incident_agents`, an agent that looks into alarms,
+  with the address of its channel encrypted with the organisation's key; `incidents`, what it looks into, with its report, its repair and the draft of the report afterwards;
+  `incident_alarms`, which items of the feedback belong to one (an item belongs to one incident at a time); `incident_events`, the time line; and `incident_messages`, what the
+  channel was told. `cowork_threads` gets `alarm_rules`, what a thread that looks into an alarm may read, and `incident_report`, what it found out. Expand only: new tables, and
+  columns that may be empty.
+- `0738_message_rules.sql` (CTL-13, [rules for messages](message-rules.md)) adds four tables on the tenant convention with `guest_limit`. `org_message_rules`: a rule
+  with what it looks for (`jsonb`), what happens then, and the set of rules with which it goes; of an own checking service also the secret, encrypted.
+  `org_message_rules_for_all`: whom somebody asks, what everybody may read, and whether excerpts are kept. `message_rule_hits`: that a rule found something, for whom,
+  where and what came of it, for 90 days; an excerpt, encrypted, for 30. `message_rule_days`: the numbers of the page, so that it counts no record. To
+  `workspace_rules_held` it adds `messages`: whether the machine of a workspace holds these rules.
+- `0739_comment_commands.sql` (DOR-9, [commands in the comments of pull requests](pull-request-commands.md)) adds to `cowork_threads` whether the commits go onto the
+  branch of an open pull request (`onto_base`), and the newest one that is there (`landed_commit`); `comment_command_repositories`, what is set for the commands of a
+  repository; and `comment_commands`, one row for each comment that was a command, by its number on the code host, with the thread that it started and our answer. Both on the
+  tenant convention with `guest_limit`; they go with their repository. Expand only: new tables, a column with a usual value and one that may be empty.
+- `0740_commit_signing_keys.sql` (PRQ-7, [signed commits](signed-commits.md)) adds `commit_signing_keys` on the tenant convention: the SSH keys that sign commits, an
+  organisation's (no person) or a member's own, with the private half encrypted and emptied once the key ended, from when and until when each signs, and what each Git server
+  said of it. A person reads their own over all their organisations, for the export. And `agent_commits.signature`, `signature_doubt` and `signature_tries`: how a commit
+  stands with that. Expand only: a new table, and columns that may be empty or have a usual value.
+- `0743_knowledge_readers_counted.sql` (SRC-7, [who reads the copy](../specs/knowledge-sources.md#who-reads-the-copy)) adds `count_knowledge_principals()` and `count_knowledge_principal_members()`
+  (`security definer`, fixed search path, nothing in or out). They count the two tables inside the transaction that has just stored a large group. PostgreSQL's own
+  count, about once a minute, does not see rows that are not committed: when it fell into the first large group, the check of each member read everybody.
+- `0744_all_work.sql` (CLI-8, [all work](all-work.md)) adds, on the tenant convention, `work_entries`, one row for each chat and thread of a workspace as it
+  is now, and `work_lists`, how far the runner of the workspace told them. Both are written by the internal route `runner.allWork` only and read by `allWork.list`
+  and `allWork.waiting`, which wake no workspace. A row that is gone stays an hour without its words, so that open pages hear of it.
+- `0745_studio_promotions.sql` (BLD-9, [bring one branch into another](../agents/bring-into.md)) adds, on the tenant convention with `guest_limit` and `project_access`,
+  `studio_promotions`: what was brought from one branch of a project of Studio into another one, or waits for it, with the versions of both, what a person decided about places
+  that both had changed (whose words, and a digest of them), and the pull request; and `studio_promotion_answers`: who said yes or no. `source_id` and `target_id` point to no
+  table, because what two branches have in common is worked out from all rows, also when one of the branches is gone. To `studio_branches` it adds four columns with how far
+  the branch was ahead and behind when something was brought last. Expand only: new tables, and columns that may be empty.
+- `0746_public_code.sql` (SCN-7, [new code against public code](public-code-check.md)) adds `public_code_settings`, what an organisation wants when new lines are like public code, with an outside
+  service whose key is encrypted with the organisation's key; and `public_code_checks`, one comparison of the new lines of a branch, one row for the same lines, rules and set
+  `(org_id, repository_id, branch, content_key)`. Both on the tenant convention with `guest_limit`. A check goes with its repository and outlives its workspace. Expand only: new tables.
+- `0747_settings_api.sql` (CLI-10, [settings through the API](settings-api.md)) adds `settings_marks` on the tenant convention: which settings a token keeps in
+  code, by the kind and the id of the setting, without a reference to it, so that the pages can say so. A deleted token takes its marks along. It also lets a
+  token have up to 200 scopes, because the settings bring two for each area.
+- `0748_cowork_chat_sees_rooms.sql` (AUT-2, [a message in a channel](start-a-task.md#a-message-in-a-channel)) adds `cowork_chat_accounts.sees_rooms`: which channels somebody
+  reads in the chat program, as it answered last, by the id of their `cowork_chat_rooms`. Expand only: a column with a constant default.
+- `0749_studio_ways.sql` (BLD-9, [the way of an organisation](../agents/ways.md)) adds, on the tenant convention with `guest_limit`, `studio_ways`: a way from development to live, with
+  its steps in one column: the branch of each, what must be true before something comes into it, and the areas of Runtimes that get its releases; and with `project_access` besides,
+  `studio_project_ways`: which way a project goes, and `studio_step_values`: the places of its files whose value belongs to the step, without the value. The functions `studio_way_of()` and
+  `studio_step_of()` say which way a project goes and which step a branch is there, for the queries that ask what holds for a branch. `studio_releases.places` says which areas get a release;
+  empty means every one, as before. Expand only: new tables and functions, and a column that may be empty.
+- `0750_publications.sql` (SHW-3, [published creations](published-creations.md)) adds six tables on the tenant convention with `guest_limit`: `publications`, a creation with an address, found by the
+  SHA-256 of the name in it and kept when its workspace is deleted; `publication_versions`, the copies that are kept, each an object of the class `published_page`; `publication_people`, whom it names;
+  `publication_visitors`, who opened it; `publication_rows`, what is kept with it, where `is_visitors` marks what the next version leaves alone; and `publication_rules`, how far people may publish. Expand
+  only: new tables.
+- `0751_hosted_code_index.sql` (WIS-1, [the code index on the platform](code-index-on-the-platform.md)) adds, on the tenant convention with `guest_limit`, `hosted_code_indexes`, one row for
+  a connected repository: whether it is to have an index (`choice`; null follows `org_git_settings.code_index_scope`), how far it is, the newest push that no build has begun with, and which
+  copy of the service has the row until when; and `hosted_code_files`, the file of its words and the one of its graph, with their keys under the organisation's key. Their bytes are objects of
+  the class `code_index`. `code_index_copies` is global: the copies of platform-api that answer questions now. `workspaces.kind` gets `code_index`, the machine that reads the repositories.
+  Expand only.
+- `0752_studio_improve_branches.sql` (END-2, [into another branch](../agents/improve.md#into-another-branch)) adds to `studio_improve_decisions` in which branch a change was taken over (`branch_id`, without a
+  reference, because the decision outlives the branch) and with which version of the project that branch came in (`arrived_version`, `arrived_at`). `studio_finding_events.what` takes `arrived`. Expand only: columns that may be empty.
+  `0753_studio_improve_branches_index.sql` builds the index of what has not come in yet, while people write.
+- `0754_shared_chats.sql` (SHW-4, [share one chat](share-a-chat.md)) adds, on the tenant convention with `guest_limit`, seven tables. `shared_chats`: a chat of a workspace that is
+  shared now, with what is left out and how far its copy is; everything else goes with its row. `shared_chat_people`: with whom, a person, a group or a group of the directory, one row
+  each, with a reference to the membership of whoever shared it, so that it ends when they leave. `shared_chat_entries`: the copy, one row for each message or step at its place, sealed
+  with the organisation's key; `n` is the state of the copy that brought it, so that a reader asks for what is newer. `shared_chat_files` (the objects that it shows, by SHA-256),
+  `shared_chat_words` (messages on their way to the chat), `shared_chat_reads` (who has it open) and `shared_chat_rules` (how far an organisation lets its people share).
+  Expand only: new tables.
+- `0756_code_search_numbers.sql` (SCN-5, [searches for slow places, unused code, missing tests and barriers](quality-searches.md)) adds the numbers of these searches: `security_findings.amount`,
+  how much of it there is; `security_takes.area`, which search a take-in was of, where null means about security; `security_repairs.measured` and `cowork_threads.measured`, what was counted before
+  and after a repair; and `security_repair_findings.n`, which number a finding has in the thread's task. Expand only: columns that may be null or have a constant default.
+- `0757_studio_cases_of_branches.sql` (BLD-9, [one branch into another](../agents/bring-into.md)) says of each test set, test case and marked case of a step where it began: `made_in` on `studio_test_sets`, `studio_test_cases`
+  and `studio_class_cases` is the branch in which somebody added it, `decided_in` and `marked_in` the one in which somebody decided about it or marked it (null: this one), and `first_id` the number of the first one of its
+  copies. With the time beside it, Studio knows whether another branch has seen it. Expand only: a null in every row of before.
+- `0758_cowork_repository_looks.sql` (AUT-3, [events of a Git host](start-a-task.md#events-of-a-git-host)) adds `cowork_repository_looks` on the tenant convention with
+  `guest_limit`: one row for each part of a repository that a task of Cowork listens to, with when it was looked at, what the next look compares with, and why a look failed. It goes
+  with its repository. `cowork_tasks.enabled_at` says when a task was switched on again last. Expand only: a new table, and a column that may be empty.
+- `0759_oauth_device_codes.sql` (CLI-1, [sign in with a code](oauth.md#sign-in-with-a-code)) adds the global table `oauth_device_codes`: a program that waits for a person to type its code. It hangs on an
+  `oauth_requests` row and goes with it; `nexgile_app` has no grant. Expand only: a new table.
+- `0760_rule_papers.sql` (GRD-3, [papers for an assessor](../agents/papers-for-an-assessor.md)) adds, on the tenant convention with `guest_limit`, two tables. `studio_control_states`:
+  how it stands with a control of a security standard, one row for each, with the reason sealed with the organisation's key; `revision` counts the changes, so that nobody overwrites
+  what another person has just written. `studio_paper_files`: a file for an assessor (an object of class `studio_rule_paper`) and which points it shows; it goes when its object goes.
+  Expand only: new tables.
+- `0761_cloud_sign_ins.sql` (MCH-13, [sign-in to a cloud account](cloud-sign-in.md)) adds, on the tenant convention with `guest_limit`: `identity_names`, how tokens
+  name an organisation, which stays after its deletion so that nobody gets the name again (so its `org_id` has no foreign key); `cloud_sign_ins`, what an administrator
+  allows, with the names that the cloud gave; `cloud_sign_in_places`, for which repositories and sets of rules; and `cloud_sign_in_uses`, for which thread there was a token
+  in the last 30 days. And the global table `identity_keys`, the keys that sign these tokens, apart from `signing_keys`. Expand only: new tables.
+- `0762_benefit_numbers.sql` (CTL-11, [numbers that show whether it helps](benefit.md)) adds, on the tenant convention with `guest_limit`, what the page Benefit is made of. The
+  facts: `benefit_repositories` (when a repository was read last), `benefit_requests` (one row for a pull request, without its words), `benefit_days` (who used an agent on
+  which day, in which thread) and `benefit_threads` (threads that finished). The sums, without a person: `benefit_sums` and `benefit_people`. And `benefit_orgs`: what the
+  organisation entered, and how far the count is. The facts stay when a thread or a workspace goes; a person who is deleted is taken out of them. Expand only: new tables.
+- `0763_cowork_task_checks.sql` (AUT-4, [only when](start-a-task.md#only-when)) adds `cowork_task_checks` on the tenant convention with `guest_limit`: what looks at the messages of a task
+  before a run begins, a sentence for a model or a file of the workspace, how many it decided and how many of these people turned around, what its answers cost in a month, and which server
+  asks now. It goes with its task. `cowork_task_messages` gets what the check said of a message, what it cost, who decided in its place, and the hash of the mark by which an event of GitHub
+  is known that came in twice. `0764_cowork_task_checks_index.sql` indexes the messages that wait for a check or a person, and the marks, without a lock. Expand only: a new table, and
+  columns that may be empty.
+- `0765_computers.sql` (CLI-7, [folders of own computers](../desktop/share-a-folder.md)) adds two tables on the tenant convention with `guest_limit`: `computers`, one row for each computer whose
+  person lets their chats use folders on it, found by the SHA-256 of the secret of its line, never with the names of the folders; and `computer_rules`, how far that may go in an organisation. Expand
+  only: new tables.
+- `0766_cowork_chat_homes.sql` (AUT-8, [workstreams in chat](workstreams-in-chat.md)) adds `cowork_chat_homes` on the tenant convention, with `guest_limit`: which workstream of a workspace lives in
+  which channel of a chat program, who looks after it there, when its summary comes, how it stood when its workspace spoke last, and what the next summary is compared with. A row goes with its
+  channel, its program or its workspace. `cowork_chat_conversations.home_id` and `runner_thread` say which workstream a conversation belongs to, and which of its threads.
+  `0767_cowork_chat_homes_index.sql` indexes them without a lock: one conversation for each thread. Expand only: a new table, and two columns that may be empty.
+- `0768_personal_secrets.sql` (CTL-8, [secrets of your own](personal-secrets.md)) adds, on the tenant convention with `guest_limit`: `personal_secrets`, a variable of one person
+  with its value encrypted with the organisation's key; `personal_secret_places`, the workspaces and repositories that one is for; and `personal_secret_rules`, what the
+  organisation allows. A person's rows go with their membership. Expand only: new tables.
+- `0769_cowork_thread_changes_sent.sql` (CLI-2, [changes that you did not push](api-threads.md#changes-that-you-did-not-push)) adds `changes_base` and
+  `changes_patch` (at most 5 MiB) to `cowork_threads`: they hold what came with a start until the workspace has it, and are empty then. Expand only.
+- `0770_voice_talk.sql` (EVR-4, [talk with the agent](talk-with-the-agent.md)) adds to `org_ai_policies` who speaks the answers of a talk and how many minutes a person may talk
+  in a day (`talk`, null while nobody chose, with a version of its own), and the table `talk_days` on the tenant convention with `guest_limit`: the seconds of each person on each
+  day (UTC), and the talk that goes on now. Expand only: columns that may be empty or have a default, and a new table.
+- `0771_phone_licences.sql` (MCH-8, [phone apps](phone-apps.md)) adds `org_phone_licences` on the tenant convention with `guest_limit`: who accepted the licence of the
+  Android tools for an organisation, when, and the date of the text. Expand only: a new table.
+- `0772_browser_sign_ins.sql` (SHW-9, [browser sign-ins for the whole organisation](browser-sign-ins.md)) adds on the tenant convention with `guest_limit`: `browser_sign_ins`, one row for the
+  sign-in of an environment, by its name and its whole address, with the cookies and the test account encrypted, until when it holds, and which workspace signs in again now;
+  `browser_sign_in_offers`, what waits 15 minutes for an administrator; `browser_sign_in_uses`, which workspace opened it and when, for 90 days; and `browser_production_places`, the
+  addresses that a project file marks as production. A sign-in that ended has no cookies and no password any more. Expand only: new tables.
+- `0773_cowork_thread_messages_waiting.sql` (LST-4, [limits under load](limits-under-load.md#alarms)) indexes the messages that no thread from outside has
+  yet: the worker looks for the oldest one each minute (`cowork_waiting_seconds`). It changes no table.
+- `0774_repository_rights.sql` (CTL-5, [who sees which repository](repository-rights.md)) adds, on the tenant convention with `guest_limit`, four tables. `repository_rights`: whether a Git
+  server said that a person may read a repository. `repository_rights_looks`: when it was asked for that person, and why it gave no answer. `workspace_access_held`: the places of people in
+  workspaces that hold a repository which they may not read; such a row is taken out of `workspace_access` and goes back there. `workspace_repository_allowances`: whom an owner let in by
+  name. All of them go with the membership, the repository and the workspace. `org_git_settings` gets `repositories_by`. Expand only: new tables, and a column with its default.
+- `0775_look_back.sql` (WIS-6, [look-back.md](look-back.md)) adds `org_ai_policies.allow_look_back`, whether chats can be looked back at: true until an admin
+  turns it off. Expand only: a new column with a default.
+- `0776_company_map_asked.sql` (USE-10, [Ask](company-map-ask.md)) adds `company_map_asked` on the tenant convention with `guest_limit`: what people asked the company map, for
+  90 days and for themselves alone. A row has the words of a question, which question it went on from, how it ended, and how it was counted, so that the same question is
+  counted the same way; never a number, a row or a word of an answer. `held_by` and `held_until` say which copy of platform-api answers it. Expand only: a new table.
+- `0780_are_we_affected.sql` (SCN-4, [are we affected](are-we-affected.md)) adds four tables on the tenant convention with `guest_limit`: `security_package_places`, a branch or a
+  version of a repository whose packages are read; `security_package_files`, each file there that names packages; `security_packages`, one package in one version; and
+  `security_package_notices`, which weakness the owners were told of. Three tables have no tenant: `advisories`, `advisory_ranges` and `advisory_reads` hold the open database of
+  weaknesses, the same for everybody; the request role only reads them. Expand only: new tables.
+
+- `0777_company_sources.sql` (CMP-3, [the sources of the company map](company-map-sources.md)) adds nine tables on the tenant convention with `guest_limit`. `company_sources`: a system of the
+  company, whoever reaches it; one that somebody joined with another keeps its row, and `into_id` and `root_id` say whose part it is. `company_source_people`, who sees it; `company_source_keys`,
+  by which the entries of the map name it, where a key stays without a source so that it is never given twice; `company_source_ways`, the database of Cowork or the connection of a Runtime, without
+  a reference, because one that was deleted is said; `company_sources_apart`, what is not the same; and `company_source_secrets`, the secret of the digests, encrypted with the organisation's key.
+  `studio_runtime_source_areas`, `studio_runtime_sources` and `studio_runtime_source_tables` are what a Runtime tells of its connections, and go with it. `data_tables` gets `primary_key` and `refs`,
+  null until the next check has read them. Expand only: new tables, and columns that may be null.
+- `0778_studio_map_things.sql` (CMP-2, [things and words](../agents/package-format.md#things)) lets `studio_map_entries` and `studio_map_decisions` have the kinds
+  `thing` and `word`. Both are descriptions, and no row of a source stands in them. Expand only: wider checks.
+- `0781_company_matches.sql` (ONE-3, [matching records](../agents/matching.md)) adds, on the tenant convention with `guest_limit`, three tables for records of two sources that have no
+  number in common. `company_match_runs`: a match that somebody started or that ran at night, how far it is, and what came out, in numbers alone, for 90 days. `company_match_keeps`: that a
+  person wants the pairs of a match to be kept, with whose rights, and what the next night needs. `company_match_pairs`: the two keys of each pair, up to 500 together, encrypted and bound to
+  their match and row; nothing else of a record. All of it goes with each of the two sources, the kept pairs with their person. Expand only: new tables.
+- `0783_company_map_places.sql` (GRF-1, [the company map as a graph](company-map-graph.md)) adds `company_map_places`, on the tenant convention with `guest_limit`: where each box of the graph
+  stands, for each way to group it, the same for everybody in the organisation. It has no reference to the entries, because a group is none: a place whose entry is gone, or that a person may not
+  see, is given to nobody. Expand only: a new table.
+- `0784_company_map.sql` (CMP-1, [the company map](company-map.md)) adds five tables on the tenant convention with `guest_limit`. `company_maps`: the map of an organisation with its
+  version, and the row that every write locks. `company_map_entries`: the entries as they are written now, with what the lists search and which sources somebody has to be allowed to
+  ask. `company_map_texts`: every text that counted, from which version to which. `company_map_versions` and `company_map_decisions`: who decided what, when and why. All of them go with
+  the organisation. Expand only: new tables.
+- `0785_package_notices_org.sql` (SCN-4, [are we affected](are-we-affected.md)) adds the foreign key to `organizations` that `security_package_notices` lacked:
+  its rows stayed after an organisation was deleted.
+- `0786_tunnel_rules.sql` (CLI-4, [SSH into a workspace](ssh.md)) adds `tunnel_rules` on the tenant convention with `guest_limit`: whether people of an organisation may reach its
+  workspaces with SSH from their own computers, and with keys of their own. Expand only: a new table.
+- `0788_company_map_places_group.sql` (GRF-1, [the company map as a graph](company-map-graph.md)) adds `within` to `company_map_places`, the group in which a box stands at its place, and
+  to its key: a box that comes into another group finds a new place there. No release before this one reads or writes the table.
+- `0789_tunnel_visits.sql` (CLI-4 and CTL-8, [SSH into a workspace](ssh.md), [own secrets](personal-secrets.md)) adds `tunnel_visits` on the tenant convention with `guest_limit`:
+  when a person was last in a workspace from their own computer, so that its runner gets what is theirs as after a visit with the browser. Gone after two days. Expand only: a new table.
+- `0790_data_rows.sql` (ACR-5, [who sees which rows](data-rows.md)) adds, on the tenant convention with `guest_limit`, two tables. `data_people`: what administrators keep of a person so that a
+  column of a database can say whose a row is, such as the region. `data_person_accounts`: the account that a person has in a database of their own, its secret encrypted with the
+  organisation's key. Both go with the membership, the second one with the connection too. `data_connections` gets `row_rules`, whose rows a question gives; `data_questions` gets
+  `own_rows` and `chat_id`; `data_tables.state` may be `own_rows` or `rows_not_set`. The trigger `data_tables_rows_guard` keeps the release before from opening a table with such a rule.
+  Expand only: new tables, columns with a default, and a wider check.
+- `0791_company_map_versions.sql` (CMP-7, [versions of the company map](company-map-versions.md)) adds `company_map_uses`, on the tenant convention with `guest_limit`: which entry of the map a
+  place of the product works with, such as a project of Studio or a kept answer, with which version, and when it said so last. What the place is called, and who may see it, stands in its own
+  table. `company_map_texts` gets `meaning`, a digest of the part of a text on which answers hang; `data_schedule_runs` gets `map_version_at`, the version with which an answer was worked out;
+  and a decision of the map can be `back`. Expand only: a new table, columns that may be null, and a wider check.
+- `0793_org_plugins.sql` (CTL-14, [plugin rules](plugin-rules.md)) adds five tables on the tenant convention with `guest_limit`. `org_plugin_rules`: whether all plugins may be
+  used, only those of the list, or none, and a number that goes up with each change that a workspace has to hear of. `org_plugin_marketplaces`: where plugins are listed.
+  `org_plugins`: a plugin of the list, or one that is forbidden, where it comes from, what holds for it, and which version is used. `org_plugin_versions`: each version
+  that was read, with its bundle (an object of the class `plugin_bundle`), its checksums and what it may do. `org_plugin_troubles`: what a workspace says is wrong there
+  with a plugin. To `workspace_rules_held` it adds `plugins_stamp`: which change of these rules the machine of a workspace holds.
+- `0794_org_outgoing.sql` (CTL-10, [an installation for one customer](single-customer.md#nothing-goes-home)) adds two tables on the tenant convention with `guest_limit`, which only an
+  installation for one organisation reads or writes. `org_outgoing`: one row for each kind of outgoing connection that an administrator switched, with who did it and when.
+  `org_update_looks`: when the update service was asked last, and the versions that it named. Expand only: new tables.
+- `0795_company_map_leaving.sql` (GRF-2, [the company map](company-map.md#the-life-of-an-entry)) adds `leaving` to `company_map_entries`: somebody who may not approve wants the entry out, and
+  nobody has decided. Who, when and why stands in `about`. A decision of the map can be `want_out` and `keep`. Expand only: a column with a default, and a wider check.
+- `0797_company_map_models.sql` (DRF-4, [bring in a model](company-map-models.md)) adds `company_map_models`, on the tenant convention with `guest_limit`: the models of other programs that
+  came into the company map as drafts, by the name that people gave each, so that a newer file finds its entries again. It has where the model came from and in which sources its tables are,
+  how many numbers were written over, and what somebody said about a number that the map had already. The file is not kept. Expand only: a new table.
+- `0798_data_apps.sql` (ACR-8, [systems that are no database](data-apps.md)) lets `data_connections.system` be Salesforce, SAP, ServiceNow or Microsoft Dynamics. `max_calls` and
+  `day_calls` say how often such a system is called for a question and in a day, `calls_on` and `calls_used` count them, and `reading_confirmed_by` with `reading_confirmed_at` is who said
+  that its account can only read, where the system does not tell it. `data_questions.calls` is how many calls a question took. Expand only: a wider check, and columns that are null or have
+  a default. `0799_data_apps_index.sql` adds the index for who confirmed it, without holding up the table.
+- `0800_company_map_watch.sql` (CMP-8, [when a source changes](company-map-changes.md)) adds three tables on the tenant convention with `guest_limit`. `company_map_looks`: the last look at a
+  source of the company map. `company_map_watched`: what each entry was right with and what changed for it, gone with the entry. `company_map_table_prints`: the tables as they were then, once
+  for all entries. `studio_runtime_sources` gets `wanted_at`, empty at first, and the check of `company_map_decisions` one more word. Expand only.
+- `0801_cowork_closed_doors.sql` (the epic DOR, [threads from outside](threads-from-outside.md)) adds `cowork_closed_doors`, on the tenant convention: a row for each way in
+  for threads (the API, other AI tools, the terminal program) that an administrator closed, with who and when. No row: it is open. Expand only: a new table.
+- `0803_data_person_sign_ins.sql` (ACR-8, [each person's own sign-in](data-apps.md#each-person-with-their-own-sign-in)) adds `data_person_tries`, on the tenant convention with `guest_limit`:
+  sign-ins that a person began on a page of such a system and did not come back from yet, good for ten minutes. In `data_person_accounts` the tokens of a sign-in stand where the secret of an
+  account does; `secret_encrypted` is null when the system does not take it any more, `account` when it does not say who signed in, and `renewing_until` lets one program renew it at a time.
+  Expand only: a new table, a new column, and two columns that may be null.
+- `0804_customer_keys.sql` (CTL-9, [an organisation's own key](customer-keys.md)) adds two tables on the tenant convention with `guest_limit`. `org_customer_keys`: the key in the
+  organisation's own account at a cloud that its data lies under, how far a change-over is, and since when the key does not open anything. `object_seals`: the key of each file that
+  is encrypted before it gets to the storage. And two columns: `org_keys.customer_key_id`, which of these keys wraps a data key inside the master key's wrapping, and
+  `organizations.key_locked_at`, since when nobody is let in because that key does not work. Expand only: new tables and nullable columns. The release from before
+  reads everything but what lies under a customer's key.
+- `0805_customer_keys_index.sql` (CTL-9) builds the partial index over the organisations that are locked, without stopping writes.
+- `0806_company_map_quality.sql` (PRV-2, [how right the map is](company-map-quality.md)) adds three tables on the tenant convention with `guest_limit`. `company_map_questions`: questions whose
+  answer somebody knows, with that answer and the sources that it needs. `company_map_measures`: that they were asked again, with which version of the map and which model, and which worker has it.
+  `company_map_measured`: what came out of each, a verdict and how it was counted, never a number. `company_map_asked` gets `measured` for a question that belongs to a measurement. Expand only: new
+  tables, and a column with a default.
+- `0807_company_map_notes.sql` (CMP-6, [notes and terms](company-map-notes.md)) adds `company_map_notes`, on the tenant convention with `guest_limit`: what became of each note on a database
+  and each term of Specs that a program has read for the company map, which entry it belongs to, the words of it that say something else, and who decided or asked about it. The note and the
+  term themselves are not copied and not changed, and the row goes with them. Expand only: a new table.
+- `0808_workspace_systems.sql` (MCH-11, [Windows and macOS machines](own-machines-windows-macos.md)) adds `system` to `workspaces`: `windows` or `macos` for a workspace on such a machine of
+  the organisation, null for Linux. A check wants a machine or a pool of the organisation beside another system. Expand only: a column that may be null, and a check that no row of today breaks.
+- `0809_questions_across.sql` (ACR-3, [questions over several sources](questions-over-several-sources.md)) adds `data_questions_across`, on the tenant convention with `guest_limit`: a
+  question as it was written, in the names of the company map, the entries that it rests on, what each source was asked about with the sums of its questions, and what became of it. Never a row
+  of a source, and never a key that went from one source to the next. Kept for 180 days. `data_questions` gets `across_id` and `part`, for the questions that were a part of such a one; they
+  go with it. Expand only: a new table, and two columns that are null.
+- `0810_questions_across_index.sql` (ACR-3) builds the partial index for that reference, without stopping writes.
+- `0811_company_map_draft_runs.sql` (DRF-1, [the agent that drafts](company-map-drafts.md)) adds five tables on the tenant convention with `guest_limit`. `company_draft_runs`: one piece of work, what
+  somebody ordered, how far it is, what it cost, what it left out and could not find out. `company_draft_sources`: its sources, each free for one draft at a time. `company_draft_questions`: what it
+  asked a person, and the answer. `company_draft_entries`: which entries it wrote, in groups. `company_draft_work`: what a worker that was stopped has found already; it is gone when the draft ends. No
+  row of a source is in any of them. Expand only: new tables.
+- `0812_system_openings_for_rule_sets.sql` (MCH-12 with CTL-6, [systems in your own network](inner-systems.md)) adds `rule_set_id` to `relay_system_openings`: a system is open for a set of
+  rules, besides for workspaces and repositories, and the opening goes with the set. `0813_system_openings_for_rule_sets_index.sql` builds its index. Expand only: a column that may be null,
+  and a check that took the place of a narrower one.
+- `0814_company_match_answers.sql` (ONE-4, [doubtful pairs](../agents/matching.md#doubtful-pairs-somebody-looks)) adds `company_match_answers`, on the tenant convention with `guest_limit`: what somebody said about
+  two records, with their two keys encrypted and bound to the match and the row, and nothing else of a record. `company_match_keeps` gets `lessons`, `taught_at` and `answers_since`: what the program has learned
+  from the answers, in numbers. The answers go with each of the two sources and when somebody switches the keeping off. Expand only: a new table, and columns that may be null or have a default.
+- `0815_company_map_gate.sql` (PRV-2, [before something new counts](company-map-quality.md#before-something-new-counts)) adds `company_map_gates`, on the tenant convention with `guest_limit`: one
+  row for an organisation whose map has questions with known answers, which says whether a new version or a new model waits to be measured, and which one answers until then. `company_map_measured` gets
+  `again` and `is_worse`. Expand only: a new table, and columns with a default. The release from before answers out of the newest version, also while that one waits.
+- `0816_api_token_numbers.sql` (USE-9, [the company map for programs](company-map-as-code.md)) adds `api_token_numbers`, on the tenant convention with `guest_limit`: which numbers of the company map an API token may
+  ask, by which fields it may split them, what each was made of when it was chosen, and in whose name the token asks. Its rows go with the token, and when that person leaves the organisation. Expand only: a
+  new table.
+- `0817_company_map_key_counts.sql` (CMP-8, [when a source changes](company-map-changes.md#when-keys-find-no-partner-any-more)) adds `company_map_key_counts`, on the tenant convention with
+  `guest_limit`: how many keys of a thing, of a link to a thing or of a match found their partner in another source when they were counted last, and when they are counted again. Gone with the
+  entry. `company_map_watched` gets `partners`, the best share since the entry was right last. Numbers and names of tables, never a key. Expand only: a new table, and a column that is null.
+- `0820_company_map_asked_with_map.sql` (PRV-2, [Ask with the company map](company-map-ask.md#with-the-company-map-over-several-sources)) lets `company_map_asked` and `company_map_measured` keep a question that was
+  counted with the names of the map. It names no source, because it can need several. Expand only: two checks that allow more.
+- `0822_company_map_papers.sql` (DRF-3, [documents in a draft](company-map-drafts.md#documents)) adds `company_map_papers`, on the tenant convention with `guest_limit`: what the entries of the company map call
+  each document of Knowledge, and which version of its text they rest on, with how the last look found the file ([when a document changes](company-map-drafts.md#when-a-document-changes)); what it found for an entry stands in `company_map_watched`, with `paper <id of the file>` as the source. Its row stays when the file is deleted, and points to none, so that nobody is shown a sentence of a file that nobody may open.
+  `company_draft_papers`: the documents that a draft reads, and what became of each; gone with the draft and with the file. No word of a document is in either. Expand only: new tables, filled once with what the map has.
+- `0823_company_map_draft_numbers.sql` (DRF-2, [numbers in a draft](company-map-drafts.md#numbers)) adds `numbers` to `company_draft_runs`: each number that a draft found in a view, a kept answer or
+  a question, with its places and what came out of the try, which is one total for a closed month and no row. `company_draft_questions.asks` takes two more: `which_number` and `limit`.
+- `0824_company_map_other_tools.sql` (USE-8, [the company map from another AI tool](company-map-from-other-tools.md)) adds `other_tools` to `company_maps`: whether other AI tools may read the map and ask
+  through it, as an owner or admin says. True for every organisation until somebody says something else, because each person agrees for their own tool first. Expand only: a new column with a default.
+- `0825_company_map_field_counts.sql` and `0826_company_map_field_counts_index.sql` (ONE-5, [which system leads](../agents/who-counts.md)) add to `company_map_key_counts` the columns `fields`,
+  `fields_at`, `fields_why`, `fields_tries`, `fields_next_at` and `fields_asked_at`: in how many records of a thing its systems do not say the same of a field. Only rows of a thing have them. The index
+  is for the clock. Both only add, and the numbers are made again by the next counting.
+- `0827_company_map_word_choices.sql` (USE-1, [with the company map](data-questions.md#with-the-company-map)) adds `company_map_word_choices` on the tenant convention with `guest_limit`: what a word with
+  several meanings means for one person, as the key of an entry of the map. Gone with the membership. Expand only: a new table.
+- `0828_company_wrong_answers.sql` (DRF-5, ["This is wrong"](company-map-wrong-answers.md)) adds `company_wrong_answers` and `company_wrong_said`, both on the tenant convention with `guest_limit`: an answer about data
+  that somebody called wrong, how it was counted, and which change of the company map the agent found for it; and what each person said of it, once for each person. The answer itself is not kept. The same question waits
+  there once at a time, and so does the same change. Expand only: new tables, which the previous release does not know.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
@@ -2409,6 +2900,23 @@ await db.withOrg(orgId, async (tx) => {
   row (`cross join lateral (… offset 0)`, `newestAgents` in `studio/agents/store.ts`), and write a set to leave out as `not in (select …)` of a column that is
   never null, which is read once (`changedBy` in `studio/releases/store.ts`: 11 ms in place of 2.6 seconds with 3,000 versions). To see the
   second kind, set `plan_cache_mode` to `force_generic_plan` in the transaction, as the test of `changedBy` does.
+- Hold a row that others name with `for no key update`, as an ordinary `update` does. Whoever stores a row with a foreign key to it asks for its key, and
+  `for update` makes them wait: a comment, a link or an activity row of somebody else then stands still until the end of the transaction, and
+  two who wait for each other end as a deadlock, which a person sees as "Something went wrong on our side". `for update` is for a transaction that deletes
+  the row or changes its key.
+- Two transactions that hold the same rows take them in the same order, whatever the caller's list looks like: the lock of an order or a number
+  (`pg_advisory_xact_lock`), the project, the spec, its documents and work items, and of several rows of one kind `order by id`. More of that order:
+  - the line of all agent jobs (`lockOrgAgentJobs`) and the lock of new test cases (`lockNewCases`), then the project's next number, then its labels;
+  - a work item, the difference that it came from, its bugs, their test cases; a test run before its tests; the work items before the statuses of the board;
+  - an automation before its runs; the connected project of a tracker before its tickets (`lockTracker`).
+
+  A job that cannot keep the order waits for less than a second, lets go and begins again (`givingWay` in `modules/storage/objects-service.ts`).
+  `answeredOrWaiting` in `test/helpers/at-once.ts` is for the test of one such pair: the test holds the first row, the change waits for it, and the test
+  still gets the second. Three more tests try it by chance. Two run fourteen changes of one project in the same moment:
+  `CHANCE_MS=60000 bun test ./apps/platform-api/src/testing/__tests__/at-once.integration.ts` has test runs, bugs and feedback;
+  `CHANCE_MS=60000 bun test ./apps/platform-api/src/specs/__tests__/api.integration.ts -t 'chosen by chance'` has the routes of Specs.
+  In the third three people work and type in a project while an agent writes in it, and nothing of theirs may go:
+  `CHANCE_MS=60000 bun test ./apps/platform-api/src/specs/recovery/__tests__/beside-people.integration.ts`.
 - `tx.fragment` is the same tagged template without running it: a condition to interpolate into another query of
   the transaction (``const visible = tx.fragment`exists (… where w.user_id = ${userId})` `` then
   ``tx.sql`… where ${visible}` ``). Its values stay bound parameters. PLT-10's activity visibility rules use it.
@@ -2450,7 +2958,10 @@ packages/db/src/migrate.ts up`) applies the pending ones in order:
 - Each file runs in its own transaction that starts with `set local lock_timeout = '5s'`. A migration that cannot get
   its lock gives up with exit 1 instead of queueing behind a long query while every request queues behind it. A caller
   of `runMigrations` may ask for more `tries`, as the Agent Runtime does: then a file that ended for a lock or a
-  deadlock begins again after a pause, as a whole (`migration_waits`).
+  deadlock begins again after a pause, as a whole (`migration_waits`). While those who held the lock are still in the
+  same transaction, it does not ask for it again, for up to 30 seconds each time, so nobody queues behind it.
+- Both lines say who held the lock (`in-the-way.ts`), for example `In its way: "pg_dump" (process 4711, login backup,
+  since 2027-01-01T02:00:04Z)`: a backup, a long report or a console that somebody left open in a transaction.
 - A file that fails part-way is rolled back whole: no table from its first statements and no `schema_migrations` row.
   The run prints `failed <file>: <PostgreSQL's message> (SQLSTATE …)`, exits 1, and the next run retries the file.
 - Each applied file is recorded with its sha256. An applied file that was edited stops the run with exit 2 naming the
@@ -2596,12 +3107,15 @@ server has none, and fail in CI if they would be.
   its lock passes, or marked `dead` when that was its last attempt.
 - When the database goes away while a claim runs, the claim may be made without its answer. So a worker whose last poll
   failed first calls `giveBack`: the jobs that it holds without knowing them are due again at once, and that attempt does
-  not count. A job that ended while the database could not be told keeps its lock, because it ran.
+  not count. A job that ended while the database could not be told is not given back, because it ran: the worker tells how it ended as
+  soon as the database answers again.
 - Organisations take turns. The next job is of the organisation with the fewest jobs running (over all workers); of its
   kinds, the one with the fewest running; only then the one that is due first. So an import that queues thousands of
-  jobs holds up neither another organisation nor its own organisation's jobs of another kind, such as an email. The jobs
-  without an organisation (the platform's own) take their turn like one. When nobody else waits, one organisation gets
-  every place. A worker claims at most half of its places at once, so the next claim sees what the first one took. A
+  jobs holds up neither another organisation nor its own organisation's jobs of another kind, such as an email. Of
+  the jobs without an organisation (the platform's own, which serve all of them) each kind takes its turn like one. A job of some milliseconds is over before the
+  next claim could see it running, so each worker also tells its claims which jobs it ran in the last 10 to 20 seconds:
+  among organisations (and then kinds) with equally many running, the one with the fewest of those is next. When nobody
+  else waits, one organisation gets every place. A worker claims at most half of its places at once, so the next claim sees what the first one took. A
   claim reads every due job, without a lock, and keeps the first few: about 2 ms with a short queue, 15 ms with 15,000
   due jobs, 50 ms with 60,000.
 - A handler that throws is retried after `min(2^attempts × 10 s, 1 h)`. After `max_attempts` (default 8) the job is
@@ -2610,6 +3124,10 @@ server has none, and fail in CI if they would be.
 - Delivery is at least once. A handler must be safe to run twice.
 - Recurring kinds: `schedule({ kind, everySeconds })`. Each poll enqueues every due kind with the dedupe key
   `schedule:<kind>:<floor(epoch seconds / everySeconds)>`, so all instances together enqueue it once per period.
+- The database's clock decides when a job is due (LST-4). A job without `runAt` is due by `now()`. A `runAt` or `retryAt` is worked out
+  by the clock of a program; when that one differs from the database's by more than 5 seconds, the difference is taken out of
+  it. The periods of the recurring kinds are the database's too: a worker asks for its time once a minute and counts itself in between. So a
+  machine whose clock is wrong for a while leaves no job behind that waits for a time to come.
 - Kinds are registered in `apps/platform-api/src/jobs/registry.ts` with
   `registerJobKind(kind, { handler: (payload, ctx) => Promise<void>, samplePayload, schedule?, maxAttempts? })`.
   Payloads hold ids, never secrets. `registry.test.ts` passes each sample payload through `redactSensitiveValues` and
@@ -2678,7 +3196,7 @@ Channels in use:
 | `org_key_rotated` (PLT-09) | the organisation's id | `keys.ts rotate-org` | every instance drops that organisation's cached data keys; a reconnect of the listener drops them all |
 | `workspace_state` (PLT-07) | `{ "org_id", "workspace_id", "state" }` | every workspace state change | PLT-08 and the web app's live state |
 | `workspace_access` (PLT-07) | `{ "org_id", "workspace_id", "user_id", "role" }`, `role` null when the access was removed | every access change and owner transfer | PLT-08 re-checks or closes that person's connections |
-| `membership_changed` (PLT-08) | `{ "org_id", "user_id" }`; `user_id` null for the whole organisation, with `reason` `org_suspended` when an operator suspended it | PLT-04's member removal, role change and owner transfer; the organisation's deletion or suspension | PLT-08 re-checks that person's connections, or closes every connection of the organisation |
+| `membership_changed` (PLT-08) | `{ "org_id", "user_id" }`; `user_id` null for the whole organisation, with `reason` `org_suspended` when an operator suspended it, or `own_key_refused` when its own key does not open its data any more (CTL-9) | PLT-04's member removal, role change and owner transfer; the organisation's deletion or suspension | PLT-08 re-checks that person's connections, or closes every connection of the organisation |
 | `feature_flags` | the flag's key | every change of a flag | every instance reads its flags again |
 | `notifications` | `<userId>:<notificationId>` | every notification of the app | the person's open pages |
 | `spec_activity` | `<projectId>:<entryId>` | every entry of a project's activity | the project's open pages |
@@ -2698,17 +3216,66 @@ Channels in use:
 - Each transaction sets `statement_timeout` to `DATABASE_STATEMENT_TIMEOUT_MS` (15 s). A cancelled statement
   (SQLSTATE `57014`) is `DbStatementTimeoutError`. The request answers 503 `unavailable` and logs
   `db_statement_timeout` with the query name.
+- Two transactions that each wait for a row that the other holds: PostgreSQL ends one of them (SQLSTATE `40P01`), and that is
+  `DbDeadlockError`. It wrote nothing, and the other one goes on. The request answers 503 `unavailable` with `Retry-After: 1` and logs `db_deadlock`
+  with the query name and the table; the web app asks again by itself where the request has a key, and a job runs again. The
+  cure is the order: whoever changes several rows takes them in the order in which everybody else does.
+- A row that is read first and changed later is held `for no key update`. `for update` is for a row that **goes** in this transaction, and for one
+  that nobody may name meanwhile: with it everybody waits who stores a row that refers to it, such as the source of a requirement that an
+  agent writes while the file is only read again. In Knowledge, `knowledge/__tests__/holds.test.ts` names the few places that hold a file or
+  a source `for update`, each with its reason.
+- The order in Knowledge: `knowledge.lock` (the organisation's files and bytes), then the source, its run, the run's items, the file, its versions,
+  and the count of the storage last. A job that changes only its run and later the source holds the source first (`holdSource`), and bytes for a file that
+  is here are stored with `lockKnowledgeOf(fileId)`: storing them counts first and looks at the file afterwards.
 - Each transaction sets `jit` to `off`, whatever the server's setting is. PostgreSQL has it on by default and then
   compiles each statement whose estimated cost is above 100,000. A statement with row policies, such as
   `knowledge.search`, is above that also with a handful of rows: compiling took 1 to 4 s, the search itself 20 to
   100 ms.
+- A transaction of Specs (its name begins with `specs.`, or `route.specs.` and `authz.specs.` for its routes) sets `plan_cache_mode` to
+  `force_generic_plan`: a connection plans a statement once, for any values, and keeps the plan. Left alone PostgreSQL plans a statement
+  anew for each of its first five runs. With row policies that takes longer than most answers: beside forty people in a project of 1,000
+  features the database planned for 88 s and answered for 64 s in one and a half minutes. With kept plans it was 10 s and 39 s, and the
+  slowest pages opened in 0.9 s in place of 3.7 s (31 December 2026). The 915 statements behind those pages were run with both kinds of
+  plan: none took longer with the kept one than with a new one and the planning of it. All other transactions leave the choice to
+  PostgreSQL (`auto`). A plan that was made while a table had a few rows stays when thousands were written, until autovacuum has counted them.
+  So after a statement that took 5 s or more with its kept plan, all of them are planned anew for three minutes (`db_plans_anew`,
+  `packages/db/src/kept-plans.ts`). And some kept plans are bad ones for good: with the row policies PostgreSQL counts on one row for a project,
+  so it may read all documents of the project again for each of its specs or designs. One such question, which every page of a project asks,
+  took 1.7 s with 1,000 features and 1,000 designs, and 0.02 s with a plan for its values. So when a statement took 100 ms or more twice in a
+  row, its next run is planned for its values, and when that is at least three times as fast, this statement alone gets such plans for an hour
+  (`db_plan_anew`); otherwise it is left in peace for a quarter of an hour. The first run on a connection does not count: it also plans. **When you write a statement for Specs, think of the plan for any
+  values:**
+  - Two long lists of a project that are joined (its features and their designs) are read one by one through an index that is unique, or
+    asked in two questions and put together in the code.
+  - `= any(${list})` is looked through one by one, for each row. For a long list write `in (select unnest(${list}))`.
+  - A filter that may be left out (`${x}::text is null or col = ${x}`) uses no index. Where that filter has to use one, the
+    transaction sets `force_custom_plan` for itself, as `apps/platform-api/src/audit/search.ts` does.
+- What every request asks (whose session it is, whether its limit is reached) goes to the database as one question alone, without a
+  transaction around it: `db.system(task, fn, { name, isOneQuestion: true })`. That is one way there and back in place of four. A second
+  question in `fn` is refused. The connection's own `statement_timeout`, the same 15 s, holds for it, and nothing else of what a transaction
+  sets does: never use it for a table whose rows depend on who reads. Together with the settings that go out with the first question, a small
+  request of a signed-in person asks 9 times in place of 16, and takes the API 1.7 ms of computing in place of 2.3 ms (31 December 2026).
 - Bun's pool waits without limit for a free connection when every connection is taken by a transaction. `createDb`
   gates each pool. A transaction that waits longer than `DATABASE_ACQUIRE_TIMEOUT_MS` (5 s) fails with
-  `DbPoolTimeoutError`: 503 `unavailable` and `db_pool_timeout`.
+  `DbPoolTimeoutError`: 503 `unavailable` and `db_pool_timeout`. A connection that is free again goes to the organisation that holds the fewest, so one
+  that asks for hundreds of things at once does not hold up the others. While nobody else waits it may have them all.
+- Some work asks for a second connection while it holds one: it keeps a lock of its own (a server change of a document, an import, a runner that is
+  started) while others write, or it needs the rights of the other pool. It goes before all who hold none, and from a pool size of 8 on the last
+  connection of each pool is for such work alone. So it always ends, also when it holds all the others. Before (until January 2027) 20 of them at once
+  stood still until each was given up after 5 s. That holds for a second connection and not for a third one. Where no lock is needed, pass `tx` on in
+  place of `db`: a connection that only waits is one that somebody else does not have.
+- When more ask than can be served in time, as after an outage, a new request is not put into the line: the gate knows how long a connection is held
+  and how many turns a request takes, and says 503 at once when its turn would come too late. `Retry-After` is one second at first, and grows up to 20 while
+  it goes on, with chance in it, so that not all come back together. Work outside of a request, such as a job, waits as ever.
+- What decides about the threads and cloud runs of an organisation holds its lock. Many such decisions at once wait for each other in the program
+  (`handoff/turns.ts`) and not at the lock, where each of them would hold a connection.
 - A lost connection is `DbUnavailableError`: 503 and `db_unavailable`. So is a server that has no connection left (SQLSTATE
   `53300`). A full disk (`53100`) is one with the reason `disk_full`: 503 and `db_disk_full`, with a sentence that says so. What reads
   goes on, and what a job or an agent's answer has to write is asked again like after a lost connection. `maybeDone` says that `COMMIT` was sent and no answer came: the change may be stored. The pools reconnect when
   PostgreSQL is back.
+- Work that was paid for holds out for up to a minute instead of failing (`packages/db/src/outage.ts`). `throughOutage(run)` runs one thing again,
+  which must be safe to write twice. `patiently(work)` is for work of many steps, such as making suggestions of an agent's answer: each
+  transaction in it waits by itself, so what the earlier ones stored is not written again. One with `maybeDone` is not run again.
 - A server that vanishes (its machine is gone, a standby took over) closes nothing: its connections stay open and
   silent, and Linux gives them up only after about 15 minutes. So a question that has no answer 5 s after its statement
   timeout (20 s in all) ends as `DbUnavailableError`, and the whole pool is replaced: `db_pool_replaced` with `pool`
@@ -2738,9 +3305,10 @@ that nobody needed for 30 s ends (`packages/db/src/pool.ts`).
 ### The memory of a connection
 
 A connection of the app pool keeps every statement that it has run ready, with its plan and the row rules in it, about 160 KB each, for
-as long as it lives (30 minutes at most, or until it was idle for 30 s). platform-api has more than 1,300 of them. So one that works all
+as long as it lives (15 to 30 minutes, each one for a time of its own, or until it was idle for 30 s). platform-api has more than 1,300 of them. So one that works all
 the time gets to about 200 MB after 8 minutes and 280 MB after 20; one of the system pool stays near 20 MB. New connections start at a
 few MB.
+On 1 January 2027, with many more statements and three browsers at once, it was 330 MB on average after 19 minutes and 446 MB at most.
 
 How many work at the same time decides the rest. Measured in walks through Specs, after 20 to 25 minutes:
 
@@ -2750,7 +3318,7 @@ How many work at the same time decides the rest. Measured in walks through Specs
 | One or two browsers | 0.4 to 1.2 GB |
 | Three browsers, when all connections took turns ([before #1979](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1979)) | 4.4 to 4.6 GB |
 
-The more kinds of pages people use at the same time, the nearer a server comes to the most: count **200 MB for each connection of the
+The more kinds of pages people use at the same time, the nearer a server comes to the most: count **350 MB for each connection of the
 app pool** beside `shared_buffers`, and lower `DATABASE_POOL_MAX` before the server's memory is short.
 
 ## Tests
@@ -2764,6 +3332,7 @@ app pool** beside `shared_buffers`, and lower `DATABASE_POOL_MAX` before the ser
   ```bash
   TEST_DATABASE_URL=postgres://nexgile:nexgile-dev@127.0.0.1:5442/postgres bun run test:platform
   bun run test:platform migrate        # only files whose path contains "migrate"
+  bun run test:platform --without=agent-runtime    # all but those of the agent Runtime
   bun run test:platform --shard=1/4    # the first of four parts that take about as long, to divide them over four machines
   bun run test:platform --jobs=2       # two files at a time; a test that measures a time can fail then. A file opens about
                                        # 25 connections and the running local stack 27, of the 100 that PostgreSQL allows.
@@ -2789,6 +3358,36 @@ app pool** beside `shared_buffers`, and lower `DATABASE_POOL_MAX` before the ser
   `bun run --cwd apps/agent-console build`. CI does it before the tests.
 - CI runs `bun run test:platform` with a `pgvector/pgvector:1.0.0-pg16-trixie` service (OPS-03, LNG-1).
 
+### Tests on another day
+
+`bun run test:day` runs tests as if it were another day, on Linux:
+
+```bash
+bun run test:day 2028-02-29 apps/platform-api/src/specs/release-fixes      # unit tests (`bun test` with these files)
+bun run test:day 2027-03-28 --at=01:30 --zone=Europe/Berlin packages/spec-model   # in the night when the clock jumps
+bun run test:day +45 --db specs/handoff                                    # database tests, 45 days from now
+```
+
+With `--db`, or with the name of an `*.integration.ts` file, it is `test:platform` with a PostgreSQL of its own that has
+the same clock. That one is kept in `infra/.data/another-day` and runs only as long as the tests do; no
+`TEST_DATABASE_URL` is needed. Worth a look are a 29 February, a 31st (three months after it there is no 31st), a
+Sunday, the first day of a year, and the two nights when the clock jumps.
+
+- Only the time of day moves: a wait takes as long as it did, and the time limits of PostgreSQL hold. (Under `faketime`
+  PostgreSQL never ends a statement at its `statement_timeout`.)
+- What a test starts as a program of its own has the other day as well, also when it gets an environment of its own.
+- The times of files are today's. A test that compares one of them with now is red on every other day, and Git can take a
+  changed file for an old one. So look at a red test on an ordinary day too (`+7`) before you blame the day.
+- Leave out the tests that start a browser: Chromium does not work with a moved clock.
+
+A test that names a day turns red by itself once that day is over, on a morning when nobody changed anything. So:
+
+- Count the day from today (`new Date(Date.now() + 30 * 86_400_000)`), or give the code a clock that stands still. Write
+  a day in full only where it is over already and has to be, or where nothing compares it with today.
+- "In three months" is not 90 days, and not what JavaScript makes of it: for `setUTCMonth` three months after 31 January
+  are 1 May, for PostgreSQL 30 April.
+- Words on a page can depend on the year: in January a day of last month is written with its year.
+
 Measured on PostgreSQL 16 in Docker (bench.integration.ts and the harness): migration from zero about 40 ms, a test
 database copied from the template in about 50 ms, `withOrg` overhead about 0.4 ms per transaction at p95.
 
@@ -2800,6 +3399,8 @@ database copied from the template in about 50 ms, `withOrg` overhead about 0.4 m
 - **`db_pool_waiting` above 0** for minutes: requests queue for connections. Look for slow queries
   (`db_slow_query`, `db_query_duration_seconds` by name), then raise `DATABASE_POOL_MAX` within the connection budget.
 - **`db_statement_timeout` lines**: the named query needs an index or a smaller batch.
+- **`db_deadlock` lines**: two changes take the same rows in opposite orders. One line in a day harms nobody; the same query name again and
+  again is a mistake in the code. Look for the other one in PostgreSQL's own log, which has both statements.
 - **A migration exits 1 with `lock timeout`**: a long transaction holds a lock on the table. Find it in
   `pg_stat_activity` and run the migration again when it is gone.
 - **`/readyz` `database` failing**: check PostgreSQL, the network, and `database_unavailable` lines.

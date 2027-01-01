@@ -1,0 +1,161 @@
+id: end-sprint
+title: End a sprint
+time_zone: Europe/Berlin
+case:
+  key: ${input.board}
+  keep: 90d
+triggers:
+  - { id: by-hand, kind: manual, case_key: "${run.id}" }
+input:
+  type: object
+  properties:
+    board: { type: string, minLength: 1, maxLength: 200, title: Name of the board }
+    next: { type: string, minLength: 1, maxLength: 30, title: "The sprint into which the open work goes. Without it, it goes back into the backlog" }
+  required: [board]
+steps:
+  - { id: boards, title: Find the board, kind: read, read: boards-in-jira, with: { words: "${input.board}" }, retry: { attempts: 3, wait: 10s } }
+  - id: board
+    title: The one with exactly this name
+    kind: data
+    results:
+      marked: { each: "${steps.boards.output}", fields: { isIt: "lower(${item.name}) == lower(trim(${input.board}))" } }
+      found: 'where(${steps.board.output.marked}, "isIt", "==", true)'
+      number: 'join(pick(${steps.board.output.found}, "board"), " ")'
+      kind: 'join(pick(${steps.board.output.found}, "kind"), " ")'
+      count: len(${steps.board.output.found})
+  - id: is-one
+    title: Is it there, and does it have sprints?
+    kind: choose
+    branches:
+      - id: not-one
+        title: There is none, or there are several
+        when: ${steps.board.output.count} != 1
+        steps:
+          - { id: no-board, title: Not clear, kind: end, result: open, message: "Jira has ${steps.board.output.count} boards with the name ${input.board}. Nothing was changed." }
+      - id: no-sprints
+        title: It has no sprints
+        when: ${steps.board.output.kind} == 'kanban'
+        steps:
+          - { id: only-flow, title: No sprints, kind: end, result: open, message: "The board ${input.board} is a Kanban board and has no sprints. Nothing was changed." }
+    otherwise: { steps: [] }
+  - { id: sprints, title: Which sprints are there?, kind: read, read: sprints-in-jira, with: { board: "${steps.board.output.number}" }, retry: { attempts: 3, wait: 10s } }
+  - id: which
+    title: Which one runs?
+    kind: data
+    results:
+      running: 'where(${steps.sprints.output}, "state", "==", "running")'
+      count: len(${steps.which.output.running})
+      number: 'join(pick(${steps.which.output.running}, "sprint"), " ")'
+      name: 'join(pick(${steps.which.output.running}, "name"), ", ")'
+  - id: is-running
+    title: Is it one?
+    kind: choose
+    branches:
+      - id: not-running
+        title: None runs, or several do
+        when: ${steps.which.output.count} != 1
+        steps:
+          - { id: none-runs, title: Not clear, kind: end, result: open, message: "On the board ${input.board} ${steps.which.output.count} sprints are running. Nothing was changed." }
+    otherwise: { steps: [] }
+  - id: next
+    title: Which one comes next?
+    when: not is_missing(${input.next})
+    kind: data
+    results:
+      marked: { each: "${steps.sprints.output}", fields: { isIt: "lower(${item.name}) == lower(trim(${input.next})) and ${item.state} == 'planned'" } }
+      found: 'where(${steps.next.output.marked}, "isIt", "==", true)'
+      number: 'join(pick(${steps.next.output.found}, "sprint"), " ")'
+      name: 'join(pick(${steps.next.output.found}, "name"), " ")'
+  - id: is-next
+    title: Is there such a sprint?
+    kind: choose
+    branches:
+      - id: not-next
+        title: There is none, or there are several
+        when: not is_missing(${input.next}) and not is_missing(${steps.next.output}) and len(${steps.next.output.found}) != 1
+        steps:
+          - { id: no-next, title: No such sprint, kind: end, result: open, message: "The board has no single planned sprint with the name ${input.next}. The sprint ${steps.which.output.name} still runs." }
+    otherwise: { steps: [] }
+  - { id: goes-to, title: Where does the open work go?, kind: rule, rule: where-open-goes, with: { next: "${steps.next.output.number}", name: "${steps.next.output.name}" } }
+  - { id: before, title: How does it look at its end?, kind: read, read: sprint-in-jira, with: { board: "${steps.board.output.number}", sprint: "${steps.which.output.number}" }, retry: { attempts: 3, wait: 10s } }
+  # The product owner sees what is still open and where it goes, and says yes or no
+  - id: end
+    title: End it
+    kind: action
+    action: end-sprint-in-jira
+    with: { board: "${steps.board.output.number}", sprint: "${steps.which.output.number}", openTo: "${steps.goes-to.output.to}" }
+    on_failure:
+      steps:
+        - { id: still-runs, title: It still runs, kind: end, result: stays, message: "The sprint ${steps.which.output.name} still runs. Nobody has said yes to its end, or Jira did not take it." }
+      then: stop
+  - id: brought
+    title: What became of its issues?
+    kind: data
+    results:
+      done: 'where(${steps.end.output.issues}, "became", "==", "done")'
+      open: 'where(${steps.end.output.issues}, "became", "!=", "done")'
+      open_count: len(${steps.brought.output.open})
+      done_titles: 'pick(${steps.brought.output.done}, "title")'
+      open_titles: 'pick(${steps.brought.output.open}, "title")'
+      has_done: len(${steps.brought.output.done}) > 0
+      has_open: len(${steps.brought.output.open}) > 0
+  - id: tell
+    title: What did it bring?
+    kind: agent
+    agent: sprint-writer
+    with: { name: "${steps.which.output.name}", goal: "${steps.before.output.goal}", done: "${steps.brought.output.done_titles}", open: "${steps.brought.output.open_titles}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+    # The sprint has ended already. Its page comes also without these sentences
+    on_failure: continue
+  - id: write
+    title: Write its page
+    kind: write-file
+    name: ${steps.which.output.name}
+    content: |
+      # {{name}} is over
+
+      {{#goal}}
+      The goal: {{goal}}
+      {{/goal}}
+
+      {{#text}}
+      {{text}}
+      {{/text}}
+
+      {{done_count}} issues are done.{{#has_open}} {{open_count}} were still open and went into {{to}}.{{/has_open}}{{#points_done}} {{points_done}} points are done.{{/points_done}}
+
+      {{#has_done}}
+      ## Done
+
+      {{#done}}
+      - {{issue}} {{title}}
+      {{/done}}
+      {{/has_done}}
+
+      {{#has_open}}
+      ## Still open
+
+      {{#open}}
+      - {{issue}} {{title}} ({{state}})
+      {{/open}}
+      {{/has_open}}
+    language: en
+    with:
+      name: ${steps.which.output.name}
+      goal: ${steps.before.output.goal}
+      text: ${steps.tell.output.text}
+      done_count: ${steps.end.output.done}
+      open_count: ${steps.brought.output.open_count}
+      to: ${steps.goes-to.output.words}
+      points_done: ${steps.before.output.counts.pointsDone}
+      has_done: ${steps.brought.output.has_done}
+      done: ${steps.brought.output.done}
+      has_open: ${steps.brought.output.has_open}
+      open: ${steps.brought.output.open}
+  - { id: ended, title: The sprint is over, kind: end, result: ended, message: "The sprint ${steps.which.output.name} is over. Done: ${steps.end.output.done}. Still open: ${steps.brought.output.open_count}." }
+output:
+  page: ${steps.write.output.file}
+  done: ${steps.end.output.done}
+  open: ${steps.brought.output.open}
+deadline: 7d
+budget: { money: { amount: "0.20", currency: EUR } }

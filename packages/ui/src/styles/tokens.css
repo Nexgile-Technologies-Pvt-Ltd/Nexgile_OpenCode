@@ -20,6 +20,8 @@
    ============================================================================= */
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* By the attribute alone. Tailwind's own variant asks for :dir(rtl) too, which the builds write as a list of 19 languages in each rule. */
+@custom-variant rtl (&:where([dir="rtl"], [dir="rtl"] *));
 
 :root {
   color-scheme: light;
@@ -44,11 +46,11 @@
   --text-secondary: #424446;        /* target 7:1 worst case */
   --text-tertiary: #5d5f60;         /* ≥ 4.6:1 worst case: timestamps, hints, placeholders */
   --text-disabled: #a3a4a6;         /* disabled controls only (WCAG-exempt) */
-  --border-control: #8a8c8d;        /* ≥ 3:1: switch-off track, checkbox, radio */
+  --border-control: #7f8183;        /* ≥ 3:1 on every surface and tinted card: edge of a field, switch-off track, checkbox, radio */
   --accent-solid: #00857a;          /* primary buttons, selected segmented item */
   --on-accent: #ffffff;
   --accent-text: #006c63;           /* links, accent labels */
-  --focus-ring: #009d90;            /* ≥ 3:1 against every surface */
+  --focus-ring: #009185;            /* ≥ 3:1 against every surface and tinted card */
   --accent-raw: #02a99c;
   --info-raw: #eb9f2c;
   --info-text: #865600;
@@ -92,6 +94,8 @@
   /* The lines of a chart, always in this order, and what one of them is compared with. Neighbours stay apart for people who do not tell red from green, also in the dark ones below. */
   --figure-1: #009081; --figure-2: #d95f1e; --figure-3: #5468d4; --figure-4: #b98500; --figure-5: #c4417f; --figure-6: #6a4ca8;
   --figure-before: #a3a7a9;
+  /* What the time of a chat was spent on: any two of these can stand side by side, and are told apart by everybody. */
+  --took-read: #5cbfb4; --took-write: #007a6d; --took-run: #5468d4; --took-answer: #d9a92e; --took-again: #d95f1e; --took-wait: #d6dadb;
 
   /* 4a ── type: Label roles for UI, Copy roles for reading; whole pixels on a 16px root */
   --fs-caption: 0.75rem;  --lh-caption: 1rem;   /* keycaps, badge counts */
@@ -193,7 +197,7 @@
   --text-secondary: #c3c4c6;
   --text-tertiary: #9e9fa1;
   --text-disabled: #545557;
-  --border-control: #6a6b6d;
+  --border-control: #7e7f81;
   --accent-solid: #03d6c6;
   --on-accent: #0d0e10;
   --accent-text: #03d6c6;
@@ -238,6 +242,7 @@
   --diff-del-word: color-mix(in srgb, var(--destructive-raw) 30%, transparent);
   --figure-1: #0ab3a5; --figure-2: #e06a2e; --figure-3: #6f86ee; --figure-4: #c48f12; --figure-5: #dd5c97; --figure-6: #9a7fe0;
   --figure-before: #6a6b6d;
+  --took-read: #1f857a; --took-write: #3ad4c6; --took-run: #6f86ee; --took-answer: #d9b04a; --took-again: #e06a2e; --took-wait: #45484b;
   --selection: color-mix(in srgb, var(--accent-raw) 40%, transparent);
 
   /* 4c ── elevation */
@@ -336,6 +341,9 @@
 }
 
 @theme inline {
+  /* The step of p-3, gap-2 and size-4, written out in each rule: every one of some 900 held calc(var(--spacing) * 3) otherwise, 16 KB of the first styles. */
+  --spacing: 0.25rem;
+
   /* theme input — fills, borders and tints (bg-accent/10, border-foreground/15) */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -399,6 +407,9 @@
   --border-color-strong: var(--border-strong);
   --border-color-control: var(--border-control);
   --color-focus: var(--focus-ring);
+  /* a line around something has to be seen without words: 3:1, which the accent itself does not have in light */
+  --ring-color-accent: var(--focus-ring);
+  --outline-color-accent: var(--focus-ring);
 
   /* legacy (shadcn + pre-redesign) */
   --color-border: var(--border);

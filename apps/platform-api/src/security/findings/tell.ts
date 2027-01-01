@@ -7,10 +7,12 @@
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { CODE_FINDING_SEVERITIES, type CodeFindingSeverity } from '@nexgile/platform-client'
+import { isQualityArea } from '@nexgile/shared/security-scan/quality-kinds'
 import { z } from 'zod'
+import { peopleWho } from '../../authz/own-roles.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
-import type { PersonAccessDeps } from '../../modules/git/person-access.ts'
+import type { PersonAccessDeps } from '../../modules/repository-rights/person-access.ts'
 import { openOf } from './access.ts'
 import { endLostRepairs, endWithoutChange, REPAIR_OVER_JOB } from './repair.ts'
 import { endAccepted } from './service.ts'
@@ -33,7 +35,8 @@ const RANK = (severity: CodeFindingSeverity): number => CODE_FINDING_SEVERITIES.
 /** What of the news the organisation wants to hear, or null. */
 export function worthTelling(news: NewFindings, from: CodeFindingSeverity | 'nothing'): TellPayload | null {
   if (from === 'nothing') return null
-  const serious = news.findings.filter(({ severity }) => RANK(severity) <= RANK(from))
+  // the message says "security findings": what the other searches find (SCN-5) waits in its own view
+  const serious = news.findings.filter(({ severity, area }) => RANK(severity) <= RANK(from) && !isQualityArea(area))
   if (serious.length === 0) return null
   const worst = serious.reduce((a, b) => (RANK(b.severity) < RANK(a.severity) ? b : a)).severity
   return { repositoryId: news.repository.id, why: news.why, by: news.by, count: serious.length, worst, findingId: serious.length === 1 ? serious[0]!.id : null }
@@ -45,15 +48,13 @@ export const tellBy = (db: Db): FindingsEnv['tell'] => async (tx, news) => {
   if (payload) await createJobQueue(db).enqueue({ kind: TELL_JOB, orgId: tx.orgId, payload, maxAttempts: ATTEMPTS }, tx)
 }
 
-const membersWho = (tx: OrgTx) => tx.named('security.tell_managers')<{ userId: string }>`select user_id as "userId" from memberships where org_id = ${tx.orgId} and role in ('owner', 'admin') order by user_id`
-
 /** Tells them; answers how many. Throws while the Git host gives no answer, so that the job asks again. */
 export async function tellManagers(deps: PersonAccessDeps & Pick<AppDeps, 'notifier'>, orgId: string, payload: TellPayload, key: string, isLast: boolean): Promise<number> {
   const about = await deps.db.withOrg(
     orgId,
     async (tx) => {
       const [repository] = await tx.named('security.tell_repository')<{ fullName: string }>`select full_name as "fullName" from repositories where org_id = ${tx.orgId} and id = ${payload.repositoryId} and removed_at is null`
-      return { repository, people: (await membersWho(tx)).map(({ userId }) => userId).filter((id) => id !== payload.by) }
+      return { repository, people: (await peopleWho(tx, 'security.manage')).filter((id) => id !== payload.by) }
     },
     { name: 'security.tell_about' },
   )

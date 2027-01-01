@@ -3,10 +3,10 @@
  */
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ticketKindOfKey, TICKET_KIND_NAMES, trackerName } from '@nexgile/platform-client'
+import { ticketKindOfKey, TICKET_KIND_NAMES, trackerName, WORK_ITEM_TICKET_KINDS } from '@nexgile/platform-client'
 
-/** The name for the words about a ticket of which only the key is known. */
-export const trackerOfKey = (key: string): string => TICKET_KIND_NAMES[ticketKindOfKey(key)]
+/** The name for the words about a ticket. `kind`: whose it is, as the server says it; without it the key tells, where it can. */
+export const trackerOfKey = (key: string, kind?: string | null): string => TICKET_KIND_NAMES[WORK_ITEM_TICKET_KINDS.find((one) => one === kind) ?? ticketKindOfKey(key)]
 
 /** `useTranslation` whose `t` gives the tracker's name to every text. `kind`: a connection's kind or a ticket's. */
 export function useTrackerWords(kind: string) {

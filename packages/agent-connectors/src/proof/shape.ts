@@ -19,6 +19,9 @@ const MOST_ENTRIES = 200
 const MOST_DEEP = 12
 
 const IS_NUMBER = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){2,}(?:-[0-9a-f]{12})?$/i
+/** What a system gives out as the name of a field: the numbers of lists, headers and pictures in Google Docs, and the marks that our changes leave there. All of them have one form. */
+const IS_GIVEN_OUT = /^kix\.|^nexgile_call /
+const ANY = '*'
 const kindOf = (value: unknown): ValueKind => (value === null || value === undefined ? 'empty' : Array.isArray(value) ? 'list' : typeof value === 'object' ? 'object' : typeof value === 'number' ? 'number' : typeof value === 'boolean' ? 'yes_no' : 'text')
 
 export function shapeOf(value: unknown, depth = 0): Shape {
@@ -30,7 +33,12 @@ export function shapeOf(value: unknown, depth = 0): Shape {
     if (entries.length > 0) shape.entries = entries.reduce(joined)
   }
   // a number of ours that the system says again, as the name of a field, says nothing about its form
-  if (kind === 'object') shape.fields = Object.fromEntries(Object.entries(value as object).filter(([name]) => !IS_NUMBER.test(name)).map(([name, one]) => [name, { shape: shapeOf(one, depth + 1), isAlways: true }]))
+  if (kind === 'object') {
+    const all = Object.entries(value as object).filter(([name]) => !IS_NUMBER.test(name)).map(([name, one]) => [name, shapeOf(one, depth + 1)] as const)
+    const given = all.filter(([name]) => IS_GIVEN_OUT.test(name)).map(([, one]) => one)
+    shape.fields = Object.fromEntries(all.filter(([name]) => !IS_GIVEN_OUT.test(name)).map(([name, one]) => [name, { shape: one, isAlways: true }]))
+    if (given.length > 0) shape.fields[ANY] = { shape: given.reduce(joined), isAlways: false }
+  }
   return shape
 }
 
@@ -114,13 +122,16 @@ export function apart(copy: Shape, value: unknown, { ownNames = [], ownFields }:
   const look = (ours: Shape, theirs: unknown, at: readonly string[]): void => {
     const kind = kindOf(theirs)
     const place = at.join('.')
+    // the copy has never had anything there, so it does not know what belongs there
+    if (kind !== 'empty' && ours.kinds.length === 1 && ours.kinds[0] === 'empty') return
     if (!ours.kinds.includes(kind)) return say({ what: kind === 'empty' ? 'empty' : 'kind', at: place, ours: saidKinds(ours.kinds), theirs: kind })
     if (kind === 'list' && ours.entries) for (const one of (theirs as unknown[]).slice(0, MOST_ENTRIES)) look(ours.entries, one, [...at, '*'])
     if (kind !== 'object' || !ours.fields || ownNames.includes(at.at(-1) ?? '')) return
     const there = theirs as Record<string, unknown>
     const more = Object.keys(there).filter((name) => !Object.hasOwn(ours.fields!, name) && isPlainName(name))
     for (const [name, { shape, isAlways }] of Object.entries(ours.fields)) {
-      if (Object.hasOwn(there, name)) look(shape, there[name], [...at, name])
+      if (name === ANY) for (const given of Object.keys(there).filter((one) => IS_GIVEN_OUT.test(one)).slice(0, MOST_ENTRIES)) look(shape, there[given], [...at, ANY])
+      else if (Object.hasOwn(there, name)) look(shape, there[name], [...at, name])
       else if (isAlways && !isOwn(name)) say({ what: 'missing', at: [...at, name].join('.'), ours: saidKinds(shape.kinds), theirs: alike(name, shape, there, more) })
     }
   }

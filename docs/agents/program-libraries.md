@@ -83,7 +83,7 @@ A network without internet, or a rule that nothing comes from outside, needs no 
    ```
 
 2. [Check where they were built](publish-libraries.md#check-where-a-package-was-built), if they come from the workflow.
-3. Install the file:
+3. Install the file. Its name has the number of its build, such as `1.0.0-rc.1`, which Python writes `1.0.0rc1`:
 
    | | |
    | --- | --- |
@@ -113,7 +113,13 @@ The [stack on your machine](local-stack.md) has everything: the Runtime, a made-
    export NEXGILE_RUNTIME=http://127.0.0.1:4150 NEXGILE_ACCESS_KEY=nxr_…
    ```
 
-A second time it prints the same at once, because the same key is the same start.
+A second time it prints the same at once, because the same key is the same start. The example `more` runs with the same two values. The others show another door, so they need one thing more, and are refused without it:
+
+| Example | Needs |
+| --- | --- |
+| `helpdesk` | The [help desk](local-stack.md#a-help-desk-to-talk-with), signed and active. The program `made-up-platform`, [added and allowed to ask its agent `Refunds`](asked-by-others.md#switch-one-on). And in place of the access key a [token in the name of Mia Member](local-stack.md#the-runtime), who has signed in to the Console once |
+| `remember` | `memory` among the `--features`, and an access key with the role **Program for the memory** that may write and read about customers |
+| `guard`, in Java and C# `AskBefore` | `organization_rules` and `settings` among the `--features`, and [a policy and a key](checks-for-programs.md#in-ten-minutes). The policy has the name `shop`, and stays as the page proposes it |
 
 ## What a library does by itself
 
@@ -159,6 +165,7 @@ A run that is over with a result such as "refused by the rule" has not failed. T
 | | Python | TypeScript | Java | C# |
 | --- | --- | --- | --- | --- |
 | Start | `area.start(…)` | `area.start(…)` | `area.start(…)` | `area.StartAsync(…)` |
+| Start with [one of several accounts](connection-choices.md) | `area.start(…, connections={"supplier": "south"})` | `area.start(…, { connections: { supplier: 'south' } })` | `area.start(…, new Area.Start(…, Map.of("supplier", "south")))` | `area.StartAsync(…, connections: new() { ["supplier"] = "south" })` |
 | Wait | `run.result()` | `run.result()` | `run.result()` | `run.ResultAsync()` |
 | Its events | `run.events()` | `run.events()` | `run.events()` | `run.EventsAsync()` |
 | How it stands | `run.info()` | `run.info()` | `run.info()` | `run.InfoAsync()` |
@@ -167,7 +174,8 @@ A run that is over with a result such as "refused by the rule" has not failed. T
 | Look for runs | `area.runs(state="failed")` | `area.runs({ state: 'failed' })` | `area.runs(Map.of("state", "failed"))` | `area.RunsAsync(…)` |
 | What can be started | `area.starts()` | `area.starts()` | `area.starts()` | `area.StartsAsync()` |
 | Tell a run what it waits for | `area.tell(event, key, value)` | `area.tell(event, key, value)` | `area.tell(event, key, value)` | `area.TellAsync(event, key, value)` |
-| Hand in a file | `area.send_file(path)` | `area.sendFile(blob, name)` | `area.sendFile(path)` | `area.SendFileAsync(path)` |
+| [Hand in a file](#files) | `area.send_file(path)` | `area.sendFile(blob, name)` | `area.sendFile(path)` | `area.SendFileAsync(path)` |
+| [Hand in a link](files.md#a-link-to-a-larger-file) to one that is larger | `area.link_file(place, path)` | `area.linkFile(place, path)` | `area.linkFile(place, path)` | `area.LinkFileAsync(place, path)` |
 | Fetch one | `area.fetch_file(file)` | `area.fetchFile(file)` | `area.fetchFile(id)` | `area.FetchFileAsync(id)` |
 | Ask an agent | `area.agent(name).send(…)` | `area.agent(name).send(…)` | `area.agent(name).send(…)` | `area.Agent(name).SendAsync(…)` |
 | Talk with one | `area.agent(name).talk()` | `area.agent(name).talk()` | `area.agent(name).talk()` | `area.Agent(name).Talk()` |
@@ -192,6 +200,27 @@ The last line takes each route that an access key may call, by the name that it 
 ### Files
 
 A file is handed in first and stands in the input like any other value: `area.start("claim", {"photo": photo})`. The library sends it in pieces, goes on after a break and waits until the [look into it](files.md) is over. A file that comes back is compared with its checksum. The area needs the part `files`.
+
+A piece has 1 MB, which every proxy lets through that nobody has set tighter ([proxies](runtime.md)). A file has 50 MB at most, or [as much as the area takes](files.md#how-large-files-can-be), up to 100 MB. For a large one the library says after each piece how far it is, and a program that has ended in the middle goes on with the same file when it runs again:
+
+| | Python | TypeScript | Java | C# |
+| --- | --- | --- | --- | --- |
+| Hears how far it is | `on_piece=lambda far: print(far.sent, far.size)` | `{ onPiece: (far) => bar(far.sent / far.size) }` | `new Sending().onPiece(far -> …)` | `new SendingFile { Progress = bar }` |
+| Goes on with one | `goes_on_with=far.file` | `{ goesOnWith: far.file }` | `new Sending().goesOnWith(far.file())` | `new SendingFile { GoesOnWith = far.File }` |
+
+```python
+import json
+from pathlib import Path
+
+note = Path("on-its-way.json")
+earlier = json.loads(note.read_text())["file"] if note.exists() else None
+plans = finance.send_file("plans.pdf", on_piece=lambda far: note.write_text(json.dumps({"file": far.file})), goes_on_with=earlier)
+note.unlink(missing_ok=True)
+```
+
+What is there is not sent again: at most one piece goes twice. Only the access key that began a file goes on with it, another file is refused, and one that nobody finishes is deleted after a day.
+
+A file that is larger than the area takes stays where it is. `area.link_file("plans", "Hall 2/measurements.csv")` hands in [a link to it](files.md#a-link-to-a-larger-file), and what comes back stands in the input as every other file. `"plans"` is the name that the area has for the system. `info["linked"]["stays"]` says whether the file stays there; one that is small enough comes in as a copy.
 
 ### What agents remember
 
@@ -271,7 +300,10 @@ A run stops where a person has to decide, and **an access key never decides**. Y
 
 ```python
 desk = Runtime().area("finance").agent("refunds").talk()
-print(desk.say("Is inv-1011 paid?").text)
+answer = desk.stream("Is inv-1011 paid?")
+for piece in answer:
+    print(piece, end="", flush=True)
+print("", answer.task.state)
 
 said = desk.say("Then please refund it.")
 if said.approval:
@@ -279,6 +311,10 @@ if said.approval:
     said = said.refuse("Please send the parcel once more.")
 print(said.text)
 ```
+
+`stream` gives the answer in pieces, while the agent writes it. After the last one, `task` is what `say` gives: the whole answer as it counts, or what the agent asks for. A line that breaks is opened again, and no word comes twice. When the agent writes again what it had written, the whole new text comes on a new line. The pieces need the part `programs` in the area. Without it, the whole answer comes at its end.
+
+A program that does not want to wait begins a task with `begin` in place of `send`, and goes on. It asks for the task by its `id` later, or gives the address where the Runtime calls it at each change, as `webhook`. The host of that address is one that [an administrator has allowed](programs.md#a-call-when-something-happens).
 
 `question` holds the fields that are asked for, and `answer({…})` gives them. `approval` says what would be done, and `approve()` and `refuse(reason)` answer it. Whoever has asked for something cannot approve it, as everywhere, except for the small actions that a policy names. To give a fresh token each time, hand the library a function instead of a key.
 

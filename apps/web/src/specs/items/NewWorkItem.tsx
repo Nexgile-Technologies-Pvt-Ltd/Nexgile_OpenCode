@@ -17,8 +17,10 @@ import { WORK_ITEM_LIMITS, type CreateWorkItemBody, type Spec, type SpecProjectD
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { CurrentOrg } from '../../shell/OrgRoute'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { useSession } from '../../shell/session'
+import { NotRead } from '../components/choices'
+import { SpecsNotRead } from '../components/lists-not-read'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { pasteMarkdown } from '../markdown-paste'
@@ -27,6 +29,7 @@ import { onPartsOnly, projectAllows } from '../permissions'
 import type { ProjectPerson } from '../project-people'
 import { Submitter } from '../submission'
 import { FIELD, Labelled, TEXT_AREA } from '../urgent/parts'
+import { withDoneWhen } from './done-when-text'
 import { workItemProblem, type WorkItemProblem } from './errors'
 import { ITEM_TYPE_KEYS, PRIORITY_KEYS } from './model'
 import { FeatureGroups, RuleOfFeature, useProductFeatures, type ProductFeature } from './ProductFeatureFields'
@@ -69,7 +72,7 @@ export function typeOf(values: Pick<NewItemValues, 'type' | 'specId'>, features:
 
 /** What is sent: only what was filled in, so the server's own defaults (type, status, the template's purpose) stand for the rest. */
 export function newItemBody(values: NewItemValues): CreateWorkItemBody {
-  const purpose = values.purpose.trim()
+  const { purpose, acceptance } = withDoneWhen(values.purpose)
   const requirement = requirementOf(values)
   return {
     title: values.title.trim(),
@@ -79,7 +82,7 @@ export function newItemBody(values: NewItemValues): CreateWorkItemBody {
     ...(values.type ? { type: values.type } : {}),
     ...(values.priority !== 'none' ? { priority: values.priority } : {}),
     ...(values.assigneeId ? { assigneeId: values.assigneeId } : {}),
-    ...(purpose ? { description: { purpose } } : {}),
+    ...(purpose || acceptance.length > 0 ? { description: { ...(purpose ? { purpose } : {}), ...(acceptance.length > 0 ? { acceptance } : {}) } } : {}),
   }
 }
 
@@ -88,6 +91,8 @@ export interface NewItemFormProps {
   features: readonly ItemFeature[]
   /** The features that the product has today. */
   product?: readonly ProductFeature[]
+  /** Says that they could not be read. */
+  productMissing?: ReactNode
   /** The choice of a rule, while a feature of the product is chosen. */
   rule?: ReactNode
   assignees: readonly ProjectPerson[]
@@ -99,7 +104,7 @@ export interface NewItemFormProps {
   onChange(values: NewItemValues): void
 }
 
-export function NewItemForm({ values, features, product = [], rule, assignees, me, part, problem, onChange }: NewItemFormProps) {
+export function NewItemForm({ values, features, product = [], productMissing, rule, assignees, me, part, problem, onChange }: NewItemFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const set = (change: Partial<NewItemValues>) => onChange({ ...values, ...change })
@@ -127,6 +132,7 @@ export function NewItemForm({ values, features, product = [], rule, assignees, m
           <FeatureGroups specs={features.map((f) => <option key={f.id} value={f.id}>{f.title}</option>)} features={product} />
         </select>
       </Labelled>
+      {productMissing}
       {rule}
       <div className="grid gap-4 sm:grid-cols-3">
         <Labelled id={`${id}-type`} label={t('specs.workItems.field.type')}>
@@ -182,6 +188,7 @@ export function NewWorkItemDialog({ org, project, client, features, assignees, f
   const ready = values.title.trim() !== ''
 
   async function create() {
+    const leadOn = wayFromHere()
     if (submitter.busy || !ready) return
     setBusy(true)
     setProblem(null)
@@ -189,7 +196,7 @@ export function NewWorkItemDialog({ org, project, client, features, assignees, f
     if (outcome.kind === 'done') {
       onClose()
       if (onCreated) onCreated(outcome.value)
-      else navigateShell(workItemPath(org.slug, project.key, outcome.value.key))
+      else leadOn(workItemPath(org.slug, project.key, outcome.value.key))
     } else if (outcome.kind === 'failed') {
       setProblem(workItemProblem(outcome.error))
       setBusy(false)
@@ -215,7 +222,13 @@ export function NewWorkItemDialog({ org, project, client, features, assignees, f
       <NewItemForm
         values={values}
         features={features}
-        product={product}
+        product={product.items ?? undefined}
+        productMissing={(
+          <>
+            {!first?.documentId && <SpecsNotRead client={client} orgId={org.orgId} projectId={project.id} />}
+            <NotRead choices={product} />
+          </>
+        )}
         rule={values.documentId && (
           <RuleOfFeature
             key={values.documentId}

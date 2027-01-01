@@ -5,11 +5,13 @@ const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')
 const AT = '2026-12-28T06:00:00.000Z'
 
 describe('MAP-4: how each feature works inside', () => {
-  test('two routes of a project and of a signed-in person; the second one starts work and does not wait for it', () => {
+  test('four routes of a project and of a signed-in person; the one that writes starts work and does not wait for it', () => {
     const PATH = '/api/v1/orgs/:orgId/spec-projects/:projectId/feature-designs'
     expect(Object.values(SPECS_FEATURE_DESIGN_ROUTES).map((r) => [r.method, r.path, r.auth, r.scope, 'status' in r ? r.status : 200])).toEqual([
       ['GET', PATH, 'session', 'org', 200],
       ['POST', PATH, 'session', 'org', 202],
+      ['GET', `${PATH}/places/:name`, 'session', 'org', 200],
+      ['POST', `${PATH}/places`, 'session', 'org', 201],
     ])
   })
 

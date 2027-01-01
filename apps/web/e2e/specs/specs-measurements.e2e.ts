@@ -15,9 +15,11 @@
  */
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
+import { savedAt } from '../support/downloads.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { openToolLink } from './support/feature-tools.ts'
 import { connectModel } from './support/connect-model.ts'
 import { clientOf, expect, openShown, reloadShown, type SpecsTeam, specsPaths, test } from './support/specs-fixtures.ts'
 import { editorSpec, seedDocument, untilStored } from './support/spec-editor.ts'
@@ -67,8 +69,7 @@ test('IMP-8: a month of nights becomes targets with a margin and their source; a
   const [ana, vic] = [ANA, VIC].map((who) => team.people[who]!.page) as [Page, Page]
 
   await test.step('the way in, what to measure, and a file to fill in', async () => {
-    await openShown(ana, team, `${specsPaths.project(team.orgSlug, KEY)}/features`, ana.locator('[data-measurements-link]'))
-    await press(ana, '[data-measurements-link]')
+    await (await openToolLink(ana, team, KEY, 'measurements')).press('Enter')
     await expect(ana.locator('[data-measurements-empty]')).toBeVisible()
     await expect(ana.locator('[data-measurements-targets]')).toHaveCount(0)
     await expect(ana.locator('[data-to-measure="batch"]')).toContainText('Nightly run: end')
@@ -76,7 +77,7 @@ test('IMP-8: a month of nights becomes targets with a margin and their source; a
     await expect(ana.locator('[data-to-measure="web_shop"]')).not.toContainText('Nightly run: end')
     const download = ana.waitForEvent('download')
     await press(ana, '[data-to-measure-template]')
-    expect(readFileSync(await (await download).path(), 'utf8')).toMatch(/^name,value,unit,period,source\r?\n/)
+    expect(readFileSync(await savedAt(await download), 'utf8')).toMatch(/^name,value,unit,period,source\r?\n/)
     await expectNoSeriousViolations(ana, { include: 'main' })
     await fits(ana, 'the empty page')
     await openShown(vic, team, home, vic.locator('[data-measurements-empty]'))

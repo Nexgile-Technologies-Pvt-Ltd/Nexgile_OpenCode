@@ -168,6 +168,7 @@ actions:
     docs: https://developers.intercom.com/docs/references/rest-api/api.intercom.io/conversations/replyconversation
     changes: true
     undo: null
+    no_way_back: sent
     repeat: look
     right: [write_conversations, read_conversations, read_admins]
     record: "conversation/{conversation}"
@@ -191,6 +192,7 @@ actions:
     docs: https://developers.intercom.com/docs/references/rest-api/api.intercom.io/conversations/replyconversation
     changes: true
     undo: null
+    no_way_back: by_hand
     repeat: look
     right: [write_conversations, read_conversations, read_admins]
     record: "conversation/{conversation}"
@@ -253,6 +255,7 @@ actions:
     docs: https://developers.intercom.com/docs/references/rest-api/api.intercom.io/conversations/manageconversation
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [write_conversations, read_conversations, read_admins]
     record: "conversation/{conversation}"
@@ -315,6 +318,7 @@ actions:
     docs: https://developers.intercom.com/docs/references/rest-api/api.intercom.io/conversations/updateconversation
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [write_conversations, read_conversations]
     record: "conversation/{conversation}"
@@ -507,6 +511,7 @@ actions:
     docs: https://developers.intercom.com/docs/references/rest-api/api.intercom.io/tickets/updateticket
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [write_tickets, read_tickets, read_admins]
     record: "ticket/{ticket}"
@@ -542,6 +547,7 @@ actions:
     docs: https://developers.intercom.com/docs/references/rest-api/api.intercom.io/tickets/replyticket
     changes: true
     undo: null
+    no_way_back: sent
     repeat: look
     right: [write_tickets, read_tickets, read_admins]
     record: "ticket/{ticket}"
@@ -565,6 +571,7 @@ actions:
     docs: https://developers.intercom.com/docs/references/rest-api/api.intercom.io/tickets/replyticket
     changes: true
     undo: null
+    no_way_back: by_hand
     repeat: look
     right: [write_tickets, read_tickets, read_admins]
     record: "ticket/{ticket}"
@@ -588,6 +595,7 @@ actions:
     docs: https://developers.intercom.com/docs/references/rest-api/api.intercom.io/tickets/deleteticket
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: [write_tickets, read_tickets]
     record: "ticket/{ticket}"
@@ -707,6 +715,7 @@ actions:
     docs: https://developers.intercom.com/docs/references/rest-api/api.intercom.io/contacts/updatecontact
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [write_users_companies, read_users_companies]
     record: "customer/{customer}"
@@ -740,6 +749,7 @@ actions:
     docs: https://developers.intercom.com/docs/references/rest-api/api.intercom.io/contacts/deletecontact
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: [write_users_companies, read_users_companies]
     record: "customer/{customer}"
@@ -868,6 +878,7 @@ actions:
     docs: https://developers.intercom.com/docs/references/rest-api/api.intercom.io/companies/updatecompany
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [write_users_companies, read_users_companies]
     record: "company/{company}"
@@ -901,6 +912,7 @@ actions:
     docs: https://developers.intercom.com/docs/references/rest-api/api.intercom.io/companies/deletecompany
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: [write_users_companies, read_users_companies]
     record: "company/{company}"

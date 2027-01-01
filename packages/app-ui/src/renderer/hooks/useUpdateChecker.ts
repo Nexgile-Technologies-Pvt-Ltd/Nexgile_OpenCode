@@ -76,7 +76,7 @@ export function useUpdateChecker(): UseUpdateCheckerResult {
     } catch (error) {
       console.error('[useUpdateChecker] Install failed:', error)
       toast.error(t('toast.failedToInstallUpdate'), {
-        description: error instanceof Error ? error.message : 'Unknown error',
+        description: error instanceof Error ? error.message : t('common.unknownError'),
       })
     }
   }, [])
@@ -131,7 +131,7 @@ export function useUpdateChecker(): UseUpdateCheckerResult {
         // never claim the app is up to date when the check did not work.
         toast.error(t('toast.failedToCheckUpdates'), {
           // A download that failed the check against the signed list (DSK-15) is worded in the user's language
-          description: info.errorCode === 'not-verified' ? t('settings.about.updateNotVerified') : info.error || 'Unknown error',
+          description: info.errorCode === 'not-verified' ? t('settings.about.updateNotVerified') : info.error || t('common.unknownError'),
         })
       } else if (!info.available) {
         toast.success(t('toast.upToDate'), {
@@ -146,7 +146,7 @@ export function useUpdateChecker(): UseUpdateCheckerResult {
     } catch (error) {
       console.error('[useUpdateChecker] Check failed:', error)
       toast.error(t('toast.failedToCheckUpdates'), {
-        description: error instanceof Error ? error.message : 'Unknown error',
+        description: error instanceof Error ? error.message : t('common.unknownError'),
       })
     }
   }, [showUpdateToast, installUpdate])

@@ -78,7 +78,7 @@ export async function recall(call: MemoryCall): Promise<ToolOutcome> {
     async (): Promise<Json> => {
       const started = performance.now()
       const words = typeof call.input.words === 'string' && call.input.words.trim() !== '' ? call.input.words : null
-      const { memory, entries, all, how } = await call.memory.recall(placeOf(call), words)
+      const { memory, entries, all, how } = await call.memory.recall(placeOf(call), words, { requestKey: call.key })
       const told = entries.map(({ program, ...entry }) => ({ number: `${program?.name ?? ''}${numberOf(entry)}`, text: entry.text, day: entry.at.slice(0, 10), ...(program && { from: program.source }) }))
       const programs = Object.fromEntries(entries.flatMap(({ program }) => (program ? [[program.name.slice(0, -1), program.memory]] : [])))
       const found = how && { found: how.found, ...(how.without !== null && { only_words: how.without }), ...(how.model !== null && { model: how.model }) }
@@ -98,6 +98,7 @@ const WHY: Record<Extract<Remembered, { kind: 'refused' }>['why'], string> = {
   harmful: 'The text holds something that can hurt people, or that somebody may hurt themselves. Such texts are not remembered. People of this area have to look at them.',
   marked: 'A text in this case looks like a hidden order, so nothing of this case is remembered.',
   of_a_person: 'Something in this case was read with the own access of a person, so nothing of it is remembered for others.',
+  classed: 'This case has a class whose texts stay in it, so nothing of it is remembered for others.',
   objected: 'Whoever this is about wants nothing more remembered about them.',
 }
 

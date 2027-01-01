@@ -64,6 +64,7 @@ import {
   refreshGenericOAuthToken,
 } from '../auth/generic-oauth.ts';
 import { debug } from '../utils/debug.ts';
+import { ownSignInRuleOf, refuseSignInForAll } from './own-sign-ins.ts';
 import { markSourceAuthenticated, loadSourceConfig, saveSourceConfig } from './storage.ts';
 
 /**
@@ -152,6 +153,7 @@ export class SourceCredentialManager {
    * Save credential for a source
    */
   async save(source: LoadedSource, credential: StoredCredential): Promise<void> {
+    refuseSignInForAll(source);
     const credentialId = this.getCredentialId(source);
     const manager = getCredentialManager();
     await manager.set(credentialId, credential);
@@ -462,6 +464,7 @@ export class SourceCredentialManager {
     source: LoadedSource,
     options: { callbackPort?: number; callbackUrl?: string },
   ): Promise<PreparedOAuthFlow> {
+    refuseSignInForAll(source);
     const { callbackPort } = options;
     // The desktop app's callback server is on loopback (http://localhost:<port>/callback):
     // providers redirect straight to it, with no hosted relay in between. Slack is the one
@@ -604,6 +607,8 @@ export class SourceCredentialManager {
     provider: OAuthProvider,
     params: OAuthExchangeParams
   ): Promise<AuthResult> {
+    // An administrator may have chosen it since the sign-in began
+    refuseSignInForAll(source);
     let result: OAuthExchangeResult;
 
     switch (provider) {
@@ -659,6 +664,7 @@ export class SourceCredentialManager {
     callbacks?: OAuthCallbacks,
     sessionContext?: OAuthSessionContext
   ): Promise<AuthResult> {
+    refuseSignInForAll(source);
     const defaultCallbacks: OAuthCallbacks = {
       onStatus: (msg) => debug(`[SourceCredentialManager] ${msg}`),
       onError: (err) => debug(`[SourceCredentialManager] Error: ${err}`),
@@ -1388,6 +1394,9 @@ function substituteTokenInHeaders(
  * - API sources with bearer/basic/header/query auth → needs auth if not authenticated
  */
 export function sourceNeedsAuthentication(source: LoadedSource): boolean {
+  // Each person signs in to it with their own account (CTL-7), and the workspace needs no sign-in
+  if (ownSignInRuleOf(source)) return false;
+
   const mcp = source.config.mcp;
   const api = source.config.api;
 

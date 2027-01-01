@@ -15,6 +15,7 @@ import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
 import { atProvider, pressOnProvider } from './support/people.ts'
+import { isDevelopmentVersion } from './support/perf.ts'
 import { browserStorageText, en, expectCsrfOnEveryCall, recordUnsafeApiCalls, sessionSecrets } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 import { holds } from './support/waits.ts'
@@ -73,7 +74,7 @@ test('signed out, an organisation page goes to sign-in with its returnTo, and th
 test('@perf from the provider back to the signed-in Agents home within 3 s', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'the budget is measured in Chromium')
   await page.goto('/sign-in')
-  test.skip(await page.locator('script[src="/@vite/client"]').count() > 0, 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
+  test.skip(await isDevelopmentVersion(page), 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
   const { ms } = await signInFromOrgPage(page)
   console.log(`[web-03] provider choice to the signed-in Agents home, built app: ${ms} ms`)
   expect(ms, 'from the provider back to the Agents home').toBeLessThan(3_000)

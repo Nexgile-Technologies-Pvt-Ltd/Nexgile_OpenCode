@@ -23,7 +23,7 @@ import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
 import { transcriptMarkdown } from '@nexgile/file-readers/transcript-text'
 import { ExtractUnavailable } from '../extractor.ts'
-import { lockKnowledge } from '../files.ts'
+import { lockKnowledgeOf } from '../files.ts'
 import { failVersion } from '../ingest.ts'
 import { ownerRefOf } from '../object-ref.ts'
 import type { VersionRef } from '../page-store.ts'
@@ -68,7 +68,7 @@ interface Waiting {
 
 /** The version while it is a recording that waits; null once the file is gone, has a newer version, or is something else. */
 async function waitingNow(tx: OrgTx, at: VersionRef, opts: { lock: boolean }): Promise<Waiting | null> {
-  if (opts.lock) await tx.named('knowledge.transcribe.lock')`select 1 from knowledge_files where id = ${at.fileId} and org_id = ${tx.orgId} for update`
+  if (opts.lock) await tx.named('knowledge.transcribe.lock')`select 1 from knowledge_files where id = ${at.fileId} and org_id = ${tx.orgId} for no key update`
   const [row] = await tx.named('knowledge.transcribe.load')<Omit<Waiting, 'objectId'> & { objectId: string | null }>`
     select v.object_id as "objectId", v.content_type as "contentType", f.name, v.uploaded_by as "uploadedBy"
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
@@ -179,7 +179,7 @@ export function createTranscribeHandler(deps: TranscribeDeps, options: { runMs?:
       try {
         await deps.objects.putServerPart(ref, 1, bytes, bytes.byteLength)
         await deps.objects.finishServerUpload(
-          { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: transcriptName(file.name), contentType: 'text/markdown', createdBy: file.uploadedBy, ownerRef: ownerRefOf(at.fileId), files: 'platform', lock: lockKnowledge },
+          { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: transcriptName(file.name), contentType: 'text/markdown', createdBy: file.uploadedBy, ownerRef: ownerRefOf(at.fileId), files: 'platform', lock: lockKnowledgeOf(at.fileId) },
           async (tx, object) => {
             const now = await waitingNow(tx, at, { lock: true })
             if (now?.objectId !== file.objectId) throw new RecordingChanged()

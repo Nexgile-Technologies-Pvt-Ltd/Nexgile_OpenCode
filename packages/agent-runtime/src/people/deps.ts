@@ -2,6 +2,7 @@
  * What approvals and questions need from the other parts of the Runtime. A decision, its event in the record and its emails are written in
  * one transaction of the area: they are there together or not at all.
  */
+import type { ClassDesk } from '../classes/index.ts'
 import type { HarmDesk } from '../content-checks/harm/desk.ts'
 import type { Actor, ContentChecks, DurableEngine, RunEvent, RunScope } from '../contracts/index.ts'
 import type { MailDesigns } from '../mail-designs/index.ts'
@@ -33,6 +34,8 @@ export interface PeopleDeps {
   log: PeopleLog
   /** Who looks into the files of an area before they are taken as an answer (FIL-1). Null: nobody does, and what the browser says about a file counts, as it did before. */
   looksIntoFiles?(areaId: string): FileLook | null
+  /** Who may see a case with a class such as PROTECTED, and whether its words may stand in an email (GRD-3). Without it, no case has a class. */
+  classes?: Pick<ClassDesk, 'classesIn' | 'raiseByFile' | 'whoSees' | 'whyNoSystem' | 'whyNotIn'>
   /** Without it, nobody outside the company is asked, and an email never has the words of a package. */
   outside?: OutsideParts
 }

@@ -5,14 +5,17 @@
  * 1. **a person** put it there. That stays, whatever the code or a run says later; so does "it does not live here" of a box that the other
  *    two name.
  * 2. **its code**: the lines that its requirements name, where they are now, the code its page and its designs link, and, while none of these is there,
- *    the folders that a run read for it. A place belongs to the box that names it most closely; where no box does, to the only one that is the whole
- *    repository.
+ *    the folders that a run read for it. A place belongs to the box whose own code it is, of several to the one that names it most closely; where it is
+ *    nobody's, to the only one that is the whole repository. Whoever writes about one part also names the code around it, so two things say less:
+ *    - a place that is no box's own and that the pages of some only cite (money.ts, which all of them use) counts while no other code of the feature has a box.
+ *    - code that only designs of the feature name. Where its requirements or its page name code, that of its lasting design counts no more: both say how it
+ *      is now. That of a change's design does, for it says what will be; but not where it is named in passing (`IN_PASSING`).
  * 3. **its design**: the boxes that its own design and the designs of its changes name, link or describe, and those that its page links.
  *
  * Nothing of the second and third is stored: after a push or a run the next look at the map has it.
  */
 import type { MapFeatureBy } from '@nexgile/platform-client'
-import { boxesOfDocuments, boxFinder, nameKey, type MapBox, type Place, type SystemMap } from './build.ts'
+import { boxesOfDocuments, boxFinder, nameKey, type BoxesOfPlace, type MapBox, type Place, type SystemMap } from './build.ts'
 
 /** A box as somebody meant it: the map has no table of boxes, so it is known again by more than its id. */
 export interface SaidBox {
@@ -31,6 +34,12 @@ export interface SaidPlaces {
 export interface PlaceOfFeature extends Place {
   /** One for a file; of a folder that a run read, how many files are in it. */
   files: number
+  /** How often it is named. */
+  times: number
+  /** A requirement of the feature names it, or its page. */
+  inPage: boolean
+  /** The design of a change names it. Neither of the two: only the lasting design of the feature does. */
+  inChange: boolean
 }
 
 /** What says where a feature lives. */
@@ -57,10 +66,13 @@ export interface PlacesOfFeature {
   lost: string[]
 }
 
+/** A box is named in passing when its code is named less than this often, measured by the box that is named most. */
+const IN_PASSING = 0.1
+
 /** Places of a box by which it is known again when both its name and its document are other ones. */
 const KNOWN_BY_PLACES = 3
 
-export const saidBoxOf = (b: MapBox): SaidBox => ({ id: b.id, name: b.name.slice(0, 200), component: b.component, code: b.code.filter((p) => p.path !== '').slice(0, KNOWN_BY_PLACES) })
+export const saidBoxOf = (b: MapBox): SaidBox => ({ id: b.id, name: b.name.slice(0, 200), component: b.component, code: b.home.filter((p) => p.path !== '').slice(0, KNOWN_BY_PLACES) })
 
 const placeKey = (p: Place): string => `${p.repository?.toLowerCase() ?? ''}//${p.path}`
 
@@ -69,13 +81,19 @@ export function saidBoxFinder(map: SystemMap): (said: SaidBox) => MapBox | null 
   const byId = new Map(map.boxes.map((b) => [b.id, b]))
   const byComponent = new Map(map.boxes.flatMap((b) => (b.component === null ? [] : [[nameKey(b.component), b] as const])).toReversed())
   const byName = new Map(map.boxes.map((b) => [nameKey(b.name), b] as const).toReversed())
-  const byPlace = Map.groupBy(map.boxes.flatMap((b) => b.code.flatMap((p) => (p.path === '' ? [] : [{ b, key: placeKey(p) }]))), (x) => x.key)
+  const byPlace = Map.groupBy(map.boxes.flatMap((b) => b.home.flatMap((p) => (p.path === '' ? [] : [{ b, key: placeKey(p) }]))), (x) => x.key)
   return (said) => {
     const found = byId.get(said.id) ?? (said.component === null ? undefined : byComponent.get(nameKey(said.component))) ?? byName.get(nameKey(said.name))
     if (found) return found
     const same = new Set(said.code.flatMap((p) => (byPlace.get(placeKey(p)) ?? []).map((x) => x.b)))
     return same.size === 1 ? [...same][0]! : null
   }
+}
+
+/** The boxes that each place of one feature's code is in. */
+export function boxesOfCode(boxesAt: (place: Place) => BoxesOfPlace, code: readonly Place[]): (place: Place) => string[] {
+  const isAnywhere = code.some((p) => boxesAt(p).own.length > 0)
+  return (place) => boxesAt(place)[isAnywhere ? 'own' : 'cited']
 }
 
 /** Where each feature lives. The boxes with a person's word come first, then those with the most code, then in the order of the map. */
@@ -102,12 +120,15 @@ export function placesOfFeatures(map: SystemMap, features: readonly FeatureEvide
         if (box) put(box.id, 'person')
         else lost.push(said.name)
       }
-      for (const place of f.code) for (const box of boxesAt(place)) put(box, 'code', place.files)
       for (const design of f.designs) {
         put(byDocument.get(design), 'design')
         for (const box of boxesOfDesign(design)) put(box, 'design')
       }
       for (const link of f.linked) put('documentId' in link ? byDocument.get(link.documentId) : byComponent.get(nameKey(link.component)), 'design')
+      const code = codeByBox(boxesOfCode(boxesAt, f.code), f.code)
+      const most = Math.max(...[...code.values()].map((c) => c.times))
+      const isInPage = [...code.values()].some((c) => c.inPage)
+      for (const [box, c] of code) if (c.inPage || found.has(box) || ((c.inChange || !isInPage) && c.times >= most * IN_PASSING)) put(box, 'code', c.files)
       for (const said of f.said?.notHere ?? []) {
         const box = meant(said)
         if (box && !found.get(box.id)?.by.has('person')) found.delete(box.id)
@@ -117,6 +138,18 @@ export function placesOfFeatures(map: SystemMap, features: readonly FeatureEvide
       return [f.id, { boxes, lost }]
     }),
   )
+}
+
+/** What the code of a feature says of each box. */
+function codeByBox(boxesAt: (place: Place) => string[], code: readonly PlaceOfFeature[]): Map<string, Omit<PlaceOfFeature, keyof Place>> {
+  const found = new Map<string, Omit<PlaceOfFeature, keyof Place>>()
+  for (const place of code) {
+    for (const box of boxesAt(place)) {
+      const at = found.get(box) ?? { files: 0, times: 0, inPage: false, inChange: false }
+      found.set(box, { files: at.files + place.files, times: at.times + place.times, inPage: at.inPage || place.inPage, inChange: at.inChange || place.inChange })
+    }
+  }
+  return found
 }
 
 const MAP_FEATURE_ORDER: readonly MapFeatureBy[] = ['person', 'code', 'design']

@@ -8,6 +8,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { unzipSync } from 'fflate'
+import { gpgPath } from '../build.ts'
 import type { Shared } from './server.ts'
 
 type State = 'PENDING' | 'VALIDATING' | 'VALIDATED' | 'PUBLISHING' | 'PUBLISHED' | 'FAILED'
@@ -110,7 +111,7 @@ export class MadeUpCentral {
     try {
       writeFileSync(join(folder, 'file'), bytes)
       writeFileSync(join(folder, 'file.asc'), signature)
-      return (await Bun.spawn(['gpg', '--homedir', this.keyring, '--batch', '--verify', join(folder, 'file.asc'), join(folder, 'file')], { stdout: 'ignore', stderr: 'ignore' }).exited) === 0
+      return (await Bun.spawn(['gpg', '--homedir', gpgPath(this.keyring), '--batch', '--verify', gpgPath(join(folder, 'file.asc')), gpgPath(join(folder, 'file'))], { stdout: 'ignore', stderr: 'ignore' }).exited) === 0
     } finally {
       rmSync(folder, { recursive: true, force: true })
     }

@@ -125,7 +125,7 @@ function bySystemProgram(name, text) {
 }
 
 /** `reader` is that of `uses.cjs`. What is in a hidden file is neither read nor said. */
-function dataFiles({ graph, db, seen }, view) {
+function dataFiles({ graph, db, seen, textOf: textElsewhere }, view) {
   const until = Date.now() + MAX_MS
   let cut = false
   let root = null
@@ -134,9 +134,13 @@ function dataFiles({ graph, db, seen }, view) {
   const textOf = file => {
     if (read.has(file)) return read.get(file)
     let text = null
-    if (root === null) return null
+    if (root === null && !textElsewhere) return null
     if (read.size >= MAX_FILES || Date.now() > until) cut = true
-    else {
+    else if (textElsewhere) {
+      const all = textElsewhere(file)
+      if (all !== null && Buffer.byteLength(all) > MAX_BYTES) cut = true
+      else text = all
+    } else {
       try {
         const at = fs.realpathSync(path.join(root, file))
         if (path.relative(root, at).startsWith('..') || fs.statSync(at).size > MAX_BYTES) cut = true

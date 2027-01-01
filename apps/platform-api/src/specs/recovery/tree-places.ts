@@ -29,6 +29,17 @@ export interface PlacedPath {
   alsoRead?: true
 }
 
+export interface PlacedDifference {
+  kind: TreeDiffersKind
+  short: string
+  text: string
+  a: string | null
+  b: string | null
+  notBuilt?: true
+  /** All that its two sides stand in; null when one of them stands in no file and no document, a page of the project for one. */
+  rests: { sources: NamedSource[]; files: Array<{ repositoryId: string; path: string }> } | null
+}
+
 export interface PlacedFeature {
   code: string
   name: string
@@ -38,7 +49,7 @@ export interface PlacedFeature {
   files: number
   sources: NamedSource[]
   /** `notBuilt`: a document asks for it, and nothing found in the code does it. */
-  differs: Array<{ kind: TreeDiffersKind; short: string; text: string; a: string | null; b: string | null; notBuilt?: true }>
+  differs: PlacedDifference[]
   page: string | null
   /** WHL-7: of a product without code. */
   later?: true
@@ -225,10 +236,18 @@ export function placeFiles(answer: TreeAnswer, found: readonly FoundThing[], rep
 
   const n = features.length
   const placedFeatures = features.map((f, i): PlacedFeature => {
-    const sources = new Map(f.from.flatMap((id) => byId.get(id)?.sources ?? []).map((s) => [`${s.kind}:${s.id}`, s]))
+    // a document that only a difference names is one of its sources too: whoever may not open it is told nothing of what it says.
+    // A page is none: what it asks for is held against the code, and it is no source of itself
+    const between = f.differs.flatMap((d) => [d.a, d.b]).flatMap((id) => (id === null ? [] : (byId.get(id)?.sources.slice(0, 1) ?? []))).filter((s) => s.kind !== 'page')
+    const sources = new Map([...f.from.flatMap((id) => byId.get(id)?.sources ?? []), ...between].map((s) => [`${s.kind}:${s.id}`, s]))
     const nameOf = (id: string | null): string | null => {
       const thing = id === null ? undefined : byId.get(id)
       return thing ? (thing.sources[0]?.title ?? thing.code?.files[0] ?? null) : null
+    }
+    const restsOn = (...ids: Array<string | null>): PlacedDifference['rests'] => {
+      const things = ids.flatMap((id) => (id === null ? [] : (byId.get(id) ?? [])))
+      if (things.some((t) => t.sources.length === 0 && !t.code)) return null
+      return { sources: things.flatMap((t) => t.sources), files: things.flatMap(({ code }) => (code ? [...code.files, ...code.alsoReads].map((path) => ({ repositoryId: code.repositoryId, path })) : [])) }
     }
     return {
       code: f.code,
@@ -239,7 +258,7 @@ export function placeFiles(answer: TreeAnswer, found: readonly FoundThing[], rep
       places: [...places[i]!, ...largest(alsoRead(i, f.alsoReads))],
       files: counts[i]!,
       sources: [...sources.values()],
-      differs: f.differs.map((d) => ({ ...d, a: nameOf(d.a), b: nameOf(d.b), ...(d.kind === 'differs' && d.b === null ? { notBuilt: true as const } : {}) })),
+      differs: f.differs.map((d) => ({ ...d, a: nameOf(d.a), b: nameOf(d.b), rests: restsOn(d.a, d.b), ...(d.kind === 'differs' && d.b === null ? { notBuilt: true as const } : {}) })),
       page: f.page,
       ...(f.later ? { later: true as const } : {}),
       ...(f.idea === undefined ? {} : { idea: f.idea }),

@@ -32,6 +32,8 @@ describe('commits in the name of the person who works', () => {
     forget: id => { calls.push(`forget ${id}`) },
     commandEnv: () => env,
     handsOf: async () => ({}),
+    ownEnv: async () => ({}),
+    openedAs: () => null,
     onAsk: listener => { tell = listener; return () => { calls.push('stopped') } },
   }
   const cards = () => managed.messages.filter(message => message.gitAccount)
@@ -73,6 +75,20 @@ describe('commits in the name of the person who works', () => {
     expect(sessions[0]!.person()).toEqual({ kind: 'person', id: 'olivia' })
     managed.turnPersons!.add('eddie')
     expect(sessions[0]!.person()).toEqual({ kind: 'several' })
+  })
+
+  it('says where it works and in which chat: of a helper, the one that it helps, and no name of a hidden one', async () => {
+    managed.workingDirectory = '/work/shop'
+    managed.additionalDirectories = ['/work/api']
+    await beginTurnGit.call(sm, managed)
+    expect(sessions[0]!.place()).toEqual({ folders: ['/work/shop', '/work/api'], chat: { id: 'chat', title: 'Checkout' } })
+    const helper = createManagedSession({ id: 'helper', name: 'Look for it' }, { id: 'ws', name: 'WS', rootPath: root, createdAt: 1 } as never, { messagesLoaded: true })
+    Object.assign(helper, { parentSessionId: 'chat', workingDirectory: '/work/shop' })
+    sm.sessions.set('helper', helper)
+    await beginTurnGit.call(sm, helper)
+    expect(sessions[1]!.place()).toEqual({ folders: ['/work/shop'], chat: { id: 'chat', title: 'Checkout' } })
+    managed.hidden = true
+    expect(sessions[1]!.place().chat).toEqual({ id: 'chat' })
   })
 
   it('the agent hears only what is refused', async () => {
@@ -138,6 +154,27 @@ describe('commits in the name of the person who works', () => {
     await beginTurnGit.call(sm, managed)
     expect(cards().map(message => message.gitAccount!.status)).toEqual(['linked'])
     expect(said).toEqual([])
+  })
+
+  it('a push of our bot that waits for an account has a card of its own, settled by the account and by nothing else (CTL-5)', async () => {
+    const BOT: ActingAt = { ...AT, as: 'bot', why: null }
+    tell({ ...ask, isBots: true }, 'needed')
+    expect(cards().map(message => message.gitAccount)).toMatchObject([{ needs: 'not_linked', isBots: true, status: 'waiting' }])
+    at = [BOT]
+    await beginTurnGit.call(sm, managed)
+    expect([cards()[0]!.gitAccount!.status, turnGitNote(managed)]).toEqual(['waiting', null])
+    tell({ ...ask, isBots: true }, 'there')
+    expect(cards()[0]!.gitAccount!.status).toBe('linked')
+    expect(said).toEqual([expect.stringContaining('Pushes work again where they may push themselves')])
+    // from before a restart of the runner
+    tell({ ...ask, isBots: true }, 'needed')
+    at = [{ ...BOT, hasAccount: true }]
+    await beginTurnGit.call(sm, managed)
+    expect(cards().map(message => message.gitAccount!.status)).toEqual(['linked', 'linked'])
+    // what waits for a name is not settled by a bot's turn
+    tell(ask, 'needed')
+    await beginTurnGit.call(sm, managed)
+    expect(cards().at(-1)!.gitAccount!.status).toBe('waiting')
   })
 
   it('the turn that goes on by itself works for the same person', () => {

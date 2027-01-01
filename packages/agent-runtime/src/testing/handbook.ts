@@ -1,5 +1,5 @@
 /** A small package whose workflow searches in the documents that came with it, for tests of the search by meaning (#1994). */
-import type { DocumentCondition, SearchWay } from '@nexgile/agent-spec/schema'
+import type { DocumentCondition, SearchAge, SearchWay } from '@nexgile/agent-spec/schema'
 
 /** The words of `madeUpMeaning` stand in them, so a question can name one thing by another word. */
 export const HANDBOOK: Readonly<Record<string, string>> = {
@@ -21,6 +21,8 @@ export interface HandbookOptions {
   group?: { bases: readonly string[] } | { label: string }
   /** Only the documents for which these are true. The workflow has a `country` in its input, too. */
   where?: readonly DocumentCondition[]
+  /** How much newer documents count more. Left out: as the base says it. */
+  age?: SearchAge
   /** Null: the read leaves it out, so the base says how many parts there are. */
   limit?: number | null
   /** What the workflow does with what it finds. */
@@ -34,7 +36,7 @@ export interface HandbookOptions {
 }
 
 /** The files of the package. Its workflow `ask` takes a `question` and ends with what was `found`. */
-export function handbookFiles({ by = 'both', base, group, documents = base === undefined && group === undefined ? HANDBOOK : {}, use = 'explain', name = 'handbook', access = 'itself', where, limit = 3, search = '${input.question}', openTo = [] }: HandbookOptions = {}): Map<string, Uint8Array> {
+export function handbookFiles({ by = 'both', base, group, documents = base === undefined && group === undefined ? HANDBOOK : {}, use = 'explain', name = 'handbook', access = 'itself', where, age, limit = 3, search = '${input.question}', openTo = [] }: HandbookOptions = {}): Map<string, Uint8Array> {
   const workflow = name === 'handbook' ? 'ask' : `ask-${name}`
   const roles = `[${openTo.map((role) => `role:${role}`).join(', ')}]`
   const place = base !== undefined ? `knowledge, base: ${base}` : group === undefined ? 'documents' : 'label' in group ? `knowledge, label: ${group.label}` : `knowledge, bases: [${group.bases.join(', ')}]`
@@ -44,7 +46,7 @@ export function handbookFiles({ by = 'both', base, group, documents = base === u
     'ontology/reads/look-up.yaml': `id: look-up
 title: Look into the handbook
 connection: papers
-call: { search: ${JSON.stringify(search)}${by === null ? '' : `, by: ${by}`}${limit === null ? '' : `, limit: ${limit}`}${where ? `, where: ${JSON.stringify(where)}` : ''} }
+call: { search: ${JSON.stringify(search)}${by === null ? '' : `, by: ${by}`}${limit === null ? '' : `, limit: ${limit}`}${where ? `, where: ${JSON.stringify(where)}` : ''}${age ? `, age: ${JSON.stringify(age)}` : ''} }
 use: ${use}
 input: { type: object, properties: { question: { type: string, maxLength: 1000 }${where ? ', country: { type: string, maxLength: 80 }' : ''} }, required: [question] }
 output:

@@ -135,7 +135,7 @@ the whole area.
 
 About every five minutes, and only when something changed, a Runtime tells: for each day, area and package how many runs began and how they ended, what the
 models cost, and how many runs a judge scored with the sum of the scores; for each area, how many runs wait for people and since when, and what is left of its
-budget; and for each agent when it worked last. With `studio.tellsConsole: true` also the address of its Console. These are ids of areas, packages and agents, days, times and numbers. The messages have no field for a text, and
+budget; and for each agent when it worked last. With `studio.tellsConsole: true` also the address of its Console, and [what programs can use](ready-code.md#in-studio) in each area. These are ids of areas, packages and agents, days, times and numbers. The messages have no field for a text, and
 Studio refuses a text in the place of an id.
 
 The administrator of a Runtime decides in its settings what stays there:
@@ -150,9 +150,9 @@ studio:
 | --- | --- |
 | `runs` | How many runs began, and how they ended, but for the failed ones |
 | `failed` | How many runs failed |
-| `cost` | What the models cost |
+| `cost` | What the models cost, and the prices of those that judge [rules in words](checks-by-a-model.md) |
 | `waiting` | The runs that wait for people, and since when |
-| `quality` | What judges said |
+| `quality` | What judges said, and [how often a model was right](checks-by-a-model.md#how-often-the-model-is-right) about each rule in words. The Runtime tells a digest of the rule and numbers, and no word of it |
 | `budget` | The budget of each area, and what is left of it |
 | `agents` | The numbers of each agent, when it worked last and [whether it answers](connect-studio.md#whether-an-agent-answers) |
 | `proofs` | How many events of each kind the record of an area holds, in all and on each day, and how its settings stand, for the [ready sets of rules for laws and standards](rules-for-laws.md#what-proves-a-rule). Without a set in use, no Runtime tells them. Studio deletes what it had of them, so a [report for a time](rules-for-laws.md#the-report-for-a-time) says "not proven" |

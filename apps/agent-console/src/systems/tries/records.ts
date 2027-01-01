@@ -48,15 +48,25 @@ function recordsOf(schema: DataSchema, value: unknown, title: string | null): Re
   return columns.length < 2 || columns.length > MOST_COLUMNS ? null : { title, schema: schema.items, entries, columns, same: used.filter((name) => !columns.includes(name)) }
 }
 
-/** The tables of an answer, and what is left of it for lines. */
-export function tablesIn(schema: DataSchema, value: unknown): { tables: Records[]; rest: unknown } {
+const groupOf = (lines: Array<[string, unknown]>): Entry | null => (lines.length === 0 ? null : Object.fromEntries(lines))
+
+/**
+ * The tables of an answer, and what is left of it for lines: `rest` stands above the tables. What the schema names after a table that has lines before it stands
+ * below (`after`): how many issues were moved, which ones, and then everything about the sprint. An answer that begins with its table has all lines above it.
+ */
+export function tablesIn(schema: DataSchema, value: unknown): { tables: Records[]; rest: unknown; after: unknown } {
   const whole = recordsOf(schema, value, null)
-  if (whole) return { tables: [whole], rest: null }
-  if (schema.type !== 'object' || !isGroup(value)) return { tables: [], rest: value }
+  if (whole) return { tables: [whole], rest: null, after: null }
+  if (schema.type !== 'object' || !isGroup(value)) return { tables: [], rest: value, after: null }
   const tables = new Map(Object.entries(schema.properties).flatMap(([name, one]) => {
     const found = Object.hasOwn(value, name) ? recordsOf(one, value[name], one.title ?? name) : null
     return found ? [[name, found] as const] : []
   }))
-  const rest = Object.entries(value).filter(([name]) => !tables.has(name))
-  return { tables: [...tables.values()], rest: rest.length === 0 ? null : Object.fromEntries(rest) }
+  const lines = Object.entries(value).filter(([name]) => !tables.has(name))
+  const names = Object.keys(schema.properties)
+  const table = names.findIndex((name) => tables.has(name))
+  const isAfter = ([name]: [string, unknown]): boolean => table !== -1 && (!names.includes(name) || names.indexOf(name) > table)
+  const above = lines.filter((line) => !isAfter(line))
+  const [rest, after] = above.length === 0 ? [lines, []] : [above, lines.filter(isAfter)]
+  return { tables: [...tables.values()], rest: groupOf(rest), after: groupOf(after) }
 }

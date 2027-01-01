@@ -1,0 +1,26 @@
+id: cards-in-trello
+title: Read the cards of a board in Trello
+object: card
+connection: trello
+call: { action: find-cards, version: "1", limit: 1000 }
+input:
+  type: object
+  properties:
+    board: { type: string, title: Number of the board, maxLength: 300 }
+    isDone: { type: boolean, title: "Only what is done, or only what is open" }
+  required: [board]
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      card: { type: string, title: Its number }
+      title: { type: string, title: What to do }
+      isDone: { type: boolean, title: It is done }
+      link: { type: string, title: Its address, format: uri }
+    required: [card, title, isDone, link]
+  maxItems: 1000
+state: approved
+source: { kind: service, ref: trello, place: find-cards }
+owner: role:project-lead
+valid: { from: 2026-01-01, until: null }

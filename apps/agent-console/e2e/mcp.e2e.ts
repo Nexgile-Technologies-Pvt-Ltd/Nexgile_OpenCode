@@ -46,6 +46,7 @@ async function save(page: Page, name: string, reason = 'The shop needs parts'): 
 }
 
 test('an administrator adds a server by its address, which finds out how to sign in, and allows tools and a text, with the keyboard alone', async ({ context, bench }) => {
+  await bench.asWritten('smithy')
   const { page, urls, one } = await open(bench, context, 'smithy', 'overview')
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Connections' }).press('Enter')
   await expect(heading(page, 'MCP servers')).toBeFocused()
@@ -111,7 +112,7 @@ test('an administrator adds a server by its address, which finds out how to sign
   // "back" does not come to a form that is done
   await page.goBack()
   await expect(heading(page, 'MCP servers')).toBeVisible()
-  await expect(main(page).getByRole('listitem')).toContainText(/spare-parts.*Tools: 3, texts: 1, prompts: 0/s)
+  await expect(main(page).getByRole('listitem').filter({ has: page.getByRole('heading') })).toContainText(/spare-parts.*Tools: 3, texts: 1, prompts: 0/s)
   await expectAccessible(page)
 })
 
@@ -187,6 +188,13 @@ test('where each person signs in, the connection is saved first, and then everyb
   await expect.poll(async () => (await one('tickets'))?.allow.tools).toEqual(['find_order'])
   await expect(main(page)).not.toContainText('Nothing of this server is open yet.')
   await expect(main(page).getByLabel(REASON)).toHaveValue('')
+
+  // whoever takes it away reads first whose accounts end with it
+  await settled(page)
+  await button(page, 'Take it away').click()
+  await expect(dialog(page)).toContainText('No package in use works with it. Its secret is deleted.')
+  await expect(dialog(page)).toContainText('1 person has connected an account of their own with it. That ends too, and agents cannot work for them there any more.')
+  await expectAccessible(page)
 })
 
 test('a service that knows only clients made by hand says what to type, and the program signs in with it', async ({ context, bench }) => {
@@ -254,7 +262,7 @@ test('another address needs a second administrator, until then everything stays,
   await expect(main(page)).not.toContainText('Somebody else has changed this connection meanwhile.')
 
   await button(page, 'Take it away').click()
-  await expect(dialog(page)).toContainText('Its key is deleted.')
+  await expect(dialog(page)).toContainText('No package in use works with it. Its secret is deleted.')
   await dialog(page).getByLabel(REASON).fill('Nobody needs it')
   await dialog(page).getByRole('button', { name: 'Take it away' }).click()
   await expect(heading(page, 'MCP servers')).toBeVisible()
@@ -327,6 +335,7 @@ test('a server with odd tools: an order to the model, signs that nobody sees, a 
 })
 
 test('who sees what: an auditor and an operator read, others and other areas find nothing, and the route refuses what the page does not offer', async ({ context, bench }) => {
+  await bench.asWritten('finance', 'saddlery')
   const made = await open(bench, context, 'saddlery')
   await lookAt(made.page, made.urls.handbook!)
   await expect(tools(made.page).getByRole('heading')).toHaveText('Tools: 1 found')
@@ -356,6 +365,7 @@ test('who sees what: an auditor and an operator read, others and other areas fin
 })
 
 test('where the part is off, nothing of it is there: no page, no way to it, no answer', async ({ context, bench }) => {
+  await bench.asWritten('finance')
   const { page } = await open(bench, context, 'finance', 'overview')
   await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Changed tools' })).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Connections' })).toHaveCount(0)
@@ -393,6 +403,7 @@ test('in an area that also has connections of other kinds, every list stands on 
 })
 
 test('the list of well-known servers by what they are for, narrowed by the area, and a page that says when only the file names connections', async ({ context, bench }) => {
+  await bench.asWritten('joinery')
   const { page, urls } = await open(bench, context, 'smithy')
   // nobody of the outside is asked in a test
   const asked: string[] = []
@@ -468,7 +479,8 @@ test('an answer that takes long is waited for, one that never comes can be asked
   await expect(address(page)).toBeFocused()
 })
 
-test('500 tools of one server: each key takes less than 200 ms, and 1,000 connections are there within a second', async ({ context, bench }) => {
+test('500 tools of one server: each key takes less than 200 ms, and 1,000 connections are there within a second', { tag: '@speed' }, async ({ context, bench }) => {
+  await bench.asWritten('tannery')
   const { page, urls } = await open(bench, context, 'tannery')
   await lookAt(page, urls.many!)
   await way(page, 'Header').check()

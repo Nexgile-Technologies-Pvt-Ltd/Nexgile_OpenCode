@@ -26,18 +26,19 @@ export function useContentsAgentOn(orgId: string): boolean {
 
 /** The requests, as the chat's box gets them. */
 export const requestOf = {
-  propose: (specs: number, t: T): string => t(specs === 0 ? 'specs.agent.starters.new.request' : 'specs.agent.starters.order.request'),
+  /** `isOnePage`: a feature has one page here (DPH-7), so a new product is not asked for specs. */
+  propose: (specs: number, t: T, isOnePage = false): string => t(specs > 0 ? 'specs.agent.starters.order.request' : isOnePage ? 'specs.onePage.starter.request' : 'specs.agent.starters.new.request'),
   divide: (title: string, t: T): string => t('specs.contents.agent.divideRequest', { title: requestTitle(title) }),
   review: (path: readonly string[], t: T): string => t('specs.contents.agent.reviewRequest', { folder: path.map(requestTitle).join(' / ') }),
 }
 
-export function contentsAgent(at: { orgId: string; projectId: string }, specs: number, t: T): ContentsAgent {
+export function contentsAgent(at: { orgId: string; projectId: string }, specs: number, t: T, isOnePage: boolean): ContentsAgent {
   const ask = (request: string, from: Element | null, item?: PartItem) => {
     const document = item?.spec ? criteriaDocumentOf(item.spec.documents) : null
     void openChatWithSkill({ ...at, request, source: null, from, reference: document && item?.spec ? criteriaReference(item.spec, document) : null })
   }
   return {
-    propose: (from) => ask(requestOf.propose(specs, t), from),
+    propose: (from) => ask(requestOf.propose(specs, t, isOnePage), from),
     divide: (item, from) => ask(requestOf.divide(item.title, t), from, item),
     review: (path, from) => ask(requestOf.review(path, t), from),
   }

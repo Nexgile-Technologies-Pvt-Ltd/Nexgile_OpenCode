@@ -38,7 +38,7 @@ afterAll(async () => {
 /** The 14th of October 2026, 12:00 in Berlin: a Wednesday. */
 const NOON = Date.parse('2026-10-14T10:00:00Z')
 beforeEach(async () => {
-  for (const table of ['spend_notices', 'spend_budgets', 'spend_entries', 'spend_buckets', 'spend_purses', 'spend_orgs', 'usage_events', 'usage_daily', 'notifications']) await w.t.admin.unsafe(`delete from ${table}`)
+  for (const table of ['spend_requests', 'spend_group_notices', 'spend_group_choices', 'spend_group_budgets', 'spend_groups', 'spend_notices', 'spend_budgets', 'spend_entries', 'spend_buckets', 'spend_purses', 'spend_orgs', 'usage_events', 'usage_daily', 'notifications']) await w.t.admin.unsafe(`delete from ${table}`)
   await w.t.admin`update organizations set settings = coalesce(settings, '{}'::jsonb) || '{"timeZone":"Europe/Berlin"}'::jsonb where id in (${A()}, ${B()})`
   w.clock.now = NOON
 })
@@ -270,6 +270,56 @@ describe('what counts, and for whom', () => {
     await Promise.all(Array.from({ length: 40 }, (_, i) => use({ usd: 0.25, userId: people[i % 4]!.userId })))
     expect((await list()).month.usedUsd).toBe(10)
     for (const who of people) expect((await mine(who)).today.usedUsd).toBe(2.5)
+  })
+
+  test('whoever writes in a chat that is shared with them pays for what they ask there, and nobody else can be named so', async () => {
+    const { owner, admin, editor, viewer } = ctx.members.A
+    const ws = await workspace({ owner: editor })
+    const chat = Bun.randomUUIDv7()
+    const at = new Date(w.clock.now)
+    await w.t.admin`insert into shared_chats (id, org_id, workspace_id, chat_id, title, hides, created_by, created_at, changed_at)
+      values (${chat}, ${A()}, ${ws}, 'one', 'Bills', '{"files":false,"until":null,"steps":[],"shown":[]}'::jsonb, ${editor.userId}, ${at}, ${at})`
+    const share = async (who: Person, can: 'read' | 'write', until: Date | null = null) => {
+      await w.t.admin`delete from shared_chat_people where shared_chat_id = ${chat}`
+      await w.t.admin`insert into shared_chat_people (id, org_id, shared_chat_id, user_id, can, until, given_by, given_at) values (${Bun.randomUUIDv7()}, ${A()}, ${chat}, ${who.userId}, ${can}, ${until}, ${editor.userId}, ${at})`
+    }
+    const payer = async (who: Person, workspaceId = ws) => {
+      const purse = asked({ payer: who.userId, needMicrousd: 1 })
+      await askOne(workspaceId, purse)
+      return (await w.t.admin<{ user_id: string | null }[]>`select user_id from spend_purses where id = ${purse.id}`)[0]!.user_id
+    }
+    await share(admin, 'write')
+    expect(await payer(admin)).toBe(admin.userId)
+    // the same for what is reported without a purse, and in the machine of a thread of this workspace; in another workspace they have no such chat
+    await use({ workspaceId: ws, userId: null, payer: admin.userId })
+    expect((await w.t.admin<{ user_id: string }[]>`select user_id from spend_entries where org_id = ${A()}`).map((row) => row.user_id)).toEqual([admin.userId])
+    const machine = Bun.randomUUIDv7()
+    await w.t.admin`insert into workspaces (id, org_id, name, owner_user_id, kind, thread_of, desired_state, state, provider) values (${machine}, ${A()}, 'a thread', ${editor.userId}, 'thread', ${ws}, 'running', 'running', 'fake')`
+    expect(await payer(admin, machine)).toBe(admin.userId)
+    expect(await payer(admin, await workspace({ owner: editor }))).toBe(editor.userId)
+    expect(await payer(owner)).toBe(editor.userId)
+
+    // Their budget holds there: at its end nothing is granted, whatever the owner of the workspace has left
+    await add({ scope: 'person', userId: admin.userId, period: 'month', amountUsd: 1 })
+    await use({ userId: admin.userId, usd: 2 })
+    expect((await askOne(ws, asked({ payer: admin.userId }))).state).toBe('ended')
+    expect((await askOne(ws, asked({ payer: editor.userId }))).state).toBe('granted')
+
+    // Whoever only reads along asks for nothing, so no name of theirs counts: for reading, after the day that was named, by their roles, or by the rule of the organisation
+    await share(admin, 'read')
+    expect(await payer(admin)).toBe(editor.userId)
+    await share(admin, 'write', new Date(w.clock.now - 1))
+    expect(await payer(admin)).toBe(editor.userId)
+    await share(viewer, 'write')
+    expect(await payer(viewer)).toBe(editor.userId)
+    await share(admin, 'write', new Date(w.clock.now + 60_000))
+    expect(await payer(admin)).toBe(admin.userId)
+    await w.t.admin`insert into shared_chat_rules (org_id, most, updated_at, updated_by) values (${A()}, 'read', ${at}, ${owner.userId})`
+    try {
+      expect(await payer(admin)).toBe(editor.userId)
+    } finally {
+      await w.t.admin`delete from shared_chat_rules where org_id = ${A()}`
+    }
   })
 
   test('nobody is no way around: work without a name counts for the owner of the workspace, that of an automation for whoever answers for it', async () => {
@@ -660,14 +710,14 @@ describe('the purses of runners', () => {
 
   test('the heartbeat says whether there is a budget, and its number goes up with each change', async () => {
     const state = () => inOrg((tx) => services().budgets.stateFor(tx))
-    expect(await state()).toEqual({ budgets: false, version: 0 })
+    expect(await state()).toEqual({ budgets: false, version: 0, groups: true })
     const budget = await add({ scope: 'each_person', period: 'day', amountUsd: 10 })
     const { version } = (await state())!
     expect((await state())!.budgets).toBe(true)
     await app.call(ctx.members.A.admin, 'PATCH', path(`/${budget.id}`), { expectedVersion: 1, amountUsd: 11 })
-    expect(await state()).toEqual({ budgets: true, version: version + 1 })
+    expect(await state()).toEqual({ budgets: true, version: version + 1, groups: true })
     await app.call(ctx.members.A.admin, 'DELETE', path(`/${budget.id}?expectedVersion=2`))
-    expect(await state()).toEqual({ budgets: false, version: version + 2 })
+    expect(await state()).toEqual({ budgets: false, version: version + 2, groups: true })
   })
 
   test('an answer that the platform asks for by itself holds its money too, and what is certain counts when nobody comes back', async () => {

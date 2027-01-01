@@ -10,6 +10,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
 import { A, app, capture, clear, closeWorld, cloud, openWorld, own, P, server, w } from '../../__tests__/trackers-world.ts'
 import { TRACKER_SEND_JOB } from '../queue.ts'
 import { clearItems, history, itemPath, patch, read, set, settings, syncPath } from '../../sync/__tests__/sync-world.ts'
@@ -348,6 +349,30 @@ describe('refused', () => {
     await settle()
     expect(cloud.see(keys[1]!).status).toBe('Done')
     expect(await problems()).toEqual([[], [], []])
+  })
+
+  test('tried again while the tracker says that the ticket has changed: neither waits for the other (#2487)', async () => {
+    writerIn(cloud)
+    const { id, keys, items } = await shop([{ title: 'One' }], { dueDate: 'nexgile' })
+    await started(id)
+    await settle()
+    cloud.refuse('duedate', 'The due date is not on this screen.')
+    await patch(items[0]!, { dueDate: '2027-03-01' })
+    await settle()
+    expect((await read(items[0]!)).ticket?.problems).toMatchObject([{ field: 'dueDate', code: 'refused' }])
+    cloud.refuse('duedate', null)
+    let again: ReturnType<typeof retryAll>
+    await w.t.admin.begin(async (tx) => {
+      await tx`set local lock_timeout = '500ms'`
+      // as a message of the tracker: what was heard, and then the pair of its ticket
+      await tx`select 1 from tracker_sync where tracker_id = ${id} for update`
+      again = retryAll(id)
+      expect(await answeredOrWaiting(w, again)).toBe('waiting')
+      await tx`select 1 from tracker_links where tracker_id = ${id} for no key update`
+    })
+    expect((await again!).status).toBe(200)
+    await settle()
+    expect(cloud.see(keys[0]!).due).toBe('2027-03-01')
   })
 
   test('no word there: a status, a priority, an account, and no way to the status', async () => {

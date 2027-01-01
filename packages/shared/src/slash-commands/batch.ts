@@ -9,6 +9,7 @@
  *
  * Pure: the command's prompt, the worker brief and the report the chat gets.
  */
+import { FILL_THE_TEMPLATE } from '../threads/pull-requests.ts';
 
 /**
  * How a worker's finished work leaves its worktree. The app decides it from the repository before
@@ -73,7 +74,7 @@ export function batchPublishStep(publish: BatchPublish, unit: { title: string; b
   const never = 'Never add a remote, create a repository or use another one.';
   switch (publish.kind) {
     case 'pull-request':
-      return `Commit all changes with a clear message, push the branch to origin and open a draft pull request with \`gh pr create --draft\` titled "${unit.title}". If the push or \`gh\` fails, keep the commit on the branch and say what happened. ${never}`;
+      return `Commit all changes with a clear message, push the branch to origin and open a draft pull request with \`gh pr create --draft\` titled "${unit.title}". ${FILL_THE_TEMPLATE} If the push or \`gh\` fails, keep the commit on the branch and say what happened. ${never}`;
     case 'push':
       return `Commit all changes with a clear message and push the branch to origin (\`git push -u origin ${unit.branch}\`). Do not open a pull request: ${NO_PULL_REQUEST_BECAUSE[publish.reason]}. If the push fails, keep the commit on the branch and say what happened. ${never}`;
     case 'commit':

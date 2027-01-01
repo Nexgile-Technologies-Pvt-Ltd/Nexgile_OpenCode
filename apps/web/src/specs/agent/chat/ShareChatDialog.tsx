@@ -31,6 +31,8 @@ export interface ShareSource {
   orgId: string
   /** The person's role on the project may comment (`document.comment`): a Viewer shares nothing. */
   canShare: boolean
+  /** EAS-2: they may write in the project, so they may hand a question to somebody else. */
+  canAsk?: boolean
   /** The work item the page shows (the drawer's chip): the dialog offers it first. */
   itemKey?: string | null
 }
@@ -89,11 +91,11 @@ export function SharedOnList({ list, place, now, locale, unsharing, busy, onRetr
         return (
           <li key={s.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-border px-2 py-1.5 text-label-sm" data-chat-share-row={s.item.key}>
             {place ? (
-              <ShellLink href={workItemPath(place.orgSlug, place.projectKey, s.item.key)} className="min-w-0 flex-1 break-words underline underline-offset-2" onClick={onFollow}>
+              <ShellLink href={workItemPath(place.orgSlug, place.projectKey, s.item.key)} className="min-w-0 flex-1 basis-40 break-words underline underline-offset-2" onClick={onFollow}>
                 {name}
               </ShellLink>
             ) : (
-              <span className="min-w-0 flex-1 break-words">{name}</span>
+              <span className="min-w-0 flex-1 basis-40 break-words">{name}</span>
             )}
             <time dateTime={s.sharedAt} className="text-foreground/65">
               {t('specs.agent.chat.share.sharedAt', { when: relativeTime(s.sharedAt, now, locale) ?? '' })}

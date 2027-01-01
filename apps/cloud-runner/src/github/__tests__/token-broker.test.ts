@@ -120,6 +120,34 @@ describe('GitHubTokenBroker', () => {
     expect(calls()).toBe(1)
   })
 
+  test('a repository that is opened while a token is on its way gets one that covers it, asked for once (WIS-1)', async () => {
+    const [bodies, gates]: [unknown[], Array<() => void>] = [[], []]
+    const { api, calls } = fakeApi(async () => {
+      const ids = (bodies.at(-1) as { repositoryIds: string[] }).repositoryIds
+      await new Promise<void>(r => { gates.push(r) })
+      return credential(`ghs_for_${ids.join('_')}_eeeeeeeeeeeeeeeeeeee`, Date.now() + 60 * MIN, { repositories: ids.map(id => `acme-dev/${id}`) })
+    }, body => bodies.push(body))
+    const broker = new GitHubTokenBroker({ api, sessionToken: () => 'nrs_x', host })
+    broker.setConnected(['acme-dev/one'], ['one'])
+    const first = broker.get()
+    // The next one is opened before the platform has answered
+    broker.setConnected(['acme-dev/one', 'Acme-dev/Two'], ['one', 'two'])
+    const second = broker.get()
+    gates[0]!()
+    while (gates.length < 2) await new Promise(r => setTimeout(r, 1))
+    gates[1]!()
+    for (const access of await Promise.all([first, second])) expect(access.repositories).toEqual(['acme-dev/one', 'acme-dev/two'])
+    expect(bodies).toEqual([{ repositoryIds: ['one'] }, { repositoryIds: ['one', 'two'] }])
+    // One that no token covers, because the App was taken off it, is asked for once and not at every question
+    broker.setConnected(['acme-dev/one', 'acme-dev/two', 'acme-dev/gone'], ['one', 'two'])
+    const third = broker.get()
+    while (gates.length < 3) await new Promise(r => setTimeout(r, 1))
+    gates[2]!()
+    await third
+    await broker.get()
+    expect(calls()).toBe(3)
+  })
+
   test('keeps a valid token through failures, backs off from 1 s to 60 s with jitter, then gives the error text', async () => {
     let now = 5_000_000
     let up = true

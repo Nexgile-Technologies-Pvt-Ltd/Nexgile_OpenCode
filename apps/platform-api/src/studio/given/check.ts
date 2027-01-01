@@ -8,7 +8,8 @@ import { type KnownPerson, summaryOf, type StoreSummary } from '@nexgile/agent-s
 import { checkPackage, WAITS_FOR_A_PERSON } from '@nexgile/agent-spec/check'
 import { bytesOfWords, readPackage } from '@nexgile/agent-spec/files'
 import { type Beside, lookForOthers } from '@nexgile/agent-spec/for-others'
-import { STUDIO_GIVEN_LIMITS as L, type StudioGivenLicence, type StudioGivenNote, type StudioGivenRefusal, type StudioGivenStop } from '@nexgile/platform-client'
+import type { StudioGivenLicence, StudioGivenNote, StudioGivenRefusal, StudioGivenStop } from '@nexgile/platform-client'
+import { STUDIO_GIVEN_LIMITS as L } from '@nexgile/platform-client/schemas/studio-given'
 import type { Texts } from '../reading/tasks.ts'
 
 export interface LookForOthersTask {

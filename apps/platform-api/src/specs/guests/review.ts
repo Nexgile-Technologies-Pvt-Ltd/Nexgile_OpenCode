@@ -11,8 +11,10 @@
  */
 import type { OrgTx, Tx } from '@nexgile/db'
 import { GUEST_LIMITS } from '@nexgile/platform-client'
+import { memberMay } from '../../authz/own-roles.ts'
 import { askedNow, askNow, DAY_MS, dayOf, lastDayOf } from '../../modules/orgs/last-day.ts'
 import { recordSpecsEvent } from '../activity.ts'
+import { runsProjectRow } from '../authz.ts'
 import { notifyOrgRightsChanged } from '../collab/rights.ts'
 import { managersOf } from '../project-requests/people.ts'
 import type { GuestExpiryEnv } from './expiry.ts'
@@ -45,7 +47,7 @@ export async function askBeforeEnd(env: GuestExpiryEnv, tx: OrgTx, now: Date): P
     const [about] = await tx.named('guests.ending_about')<{ key: string; name: string | null; domain: string; manages: boolean }>`
       select p.key, left(u.display_name, 200) as name, g.email_domain as domain, exists (
         select 1 from memberships m left join spec_project_members pm on pm.org_id = m.org_id and pm.user_id = m.user_id and pm.project_id = p.id
-        where m.org_id = p.org_id and m.user_id = ${g.by}::uuid and (m.role in ('owner', 'admin') or (m.role = 'editor' and pm.role in ('owner', 'admin')))) as manages
+        where m.org_id = p.org_id and m.user_id = ${g.by}::uuid and (${memberMay(tx, 'specs.manage')} or (${memberMay(tx, 'specs.work')} and ${runsProjectRow(tx)}))) as manages
       from spec_projects p join org_guests g on g.org_id = p.org_id and g.id = ${g.guestId} left join users u on u.id = g.user_id
       where p.org_id = ${tx.orgId} and p.id = ${g.projectId}`
     if (!about) continue

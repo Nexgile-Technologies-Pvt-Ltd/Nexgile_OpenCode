@@ -56,4 +56,16 @@ describe('path-security', () => {
 
     expect(isPathWithinDirectory(linkInSession, sessionDir)).toBe(false);
   });
+
+  it('takes what lies in a folder that is reached through a link, new or there already, by either name', () => {
+    writeFileSync(join(sessionDir, 'there.json'), '{}');
+    writeFileSync(join(outsideDir, 'there.json'), '{}');
+    const link = join(rootDir, 'link');
+    symlinkSync(sessionDir, link, 'junction');
+    symlinkSync(outsideDir, join(sessionDir, 'away'), 'junction');
+
+    expect(isPathWithinDirectory(join(link, 'there.json'), link)).toBe(true);
+    for (const name of ['there.json', 'new.json', 'data/new.json']) expect([name, isPathWithinDirectoryForCreation(join(link, name), link)]).toEqual([name, true]);
+    for (const name of ['away/there.json', 'away/new.json', '../outside/there.json']) expect([name, isPathWithinDirectoryForCreation(join(link, name), link)]).toEqual([name, false]);
+  });
 });

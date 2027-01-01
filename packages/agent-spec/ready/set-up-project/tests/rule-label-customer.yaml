@@ -1,0 +1,5 @@
+id: rule-label-customer
+title: A card that waits for the customer
+rule: which-label
+input: { about: customer }
+expect: { output: ["contains(${output.labels}, 'Waits for the customer')"] }

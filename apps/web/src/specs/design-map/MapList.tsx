@@ -9,6 +9,8 @@ import { ShellLink } from '../components/parts'
 import { openSheet } from '../components/sheet-address'
 import { boxSheet } from './map-address'
 import { KIND_ICONS } from './kind-icons'
+import { openWords } from './map-feature-words'
+import { hasOpen, type FeatureLook } from './map-features'
 import { tiesOf, type ShownItem, type ShownMap } from './map-model'
 import { lookedUp, workBeside, workWords } from './map-states'
 import { boxWords, KIND_KEYS } from './map-words'
@@ -24,9 +26,12 @@ export interface MapListProps {
   open: ReactNode
   /** The page of a work item. */
   itemHref(key: string): string
+  /** DGN-4: the feature that the person looks at, whose parts stay strong, and what a press on one does; null is the list of all of a part. */
+  look?: FeatureLook | null
+  onFeature?(feature: string | null, box: string, from: Element): void
 }
 
-export function MapList({ map, label, current, focus, isOpen, onPress, open, itemHref }: MapListProps) {
+export function MapList({ map, label, current, focus, isOpen, onPress, open, itemHref, look = null, onFeature }: MapListProps) {
   const list = useRef<HTMLOListElement>(null)
   const focused = useRef(0)
   useEffect(() => {
@@ -38,8 +43,9 @@ export function MapList({ map, label, current, focus, isOpen, onPress, open, ite
     row.scrollIntoView({ block: 'nearest' })
   }, [focus, map])
   const rowOf = (item: ShownItem): ReactNode => (
-    <li key={item.id}>
+    <li key={item.id} data-strong={look ? look.strong.has(item.id) : undefined}>
       <Row map={map} item={item} isOpen={isOpen(item.id)} isCurrent={current === item.id} onPress={onPress} />
+      {onFeature && item.is === 'box' && <RowFeatures item={item} look={look?.id ?? null} onFeature={onFeature} />}
       <RowWork item={item} itemHref={itemHref} />
       {item.is === 'box' && item.inside && (
         <>
@@ -84,6 +90,30 @@ function Row({ map, item, isOpen, isCurrent, onPress }: { map: ShownMap; item: S
       </span>
       <Sign aria-hidden="true" className="map-row-sign rtl:-scale-x-100" />
     </button>
+  )
+}
+
+/** So many features under a row before the rest is folded. */
+const FEATURES = 6
+/** The features that live on it, under its row, each a button of its own (DGN-4). */
+function RowFeatures({ item, look, onFeature }: { item: ShownItem; look: string | null; onFeature: NonNullable<MapListProps['onFeature']> }) {
+  const { t } = useTranslation()
+  const { features } = item
+  if (features.length === 0) return null
+  const at = features.findIndex((f) => f.id === look)
+  const shown = features.length <= FEATURES + 1 ? features : at < FEATURES ? features.slice(0, FEATURES) : [features[at]!, ...features.slice(0, FEATURES - 1)]
+  const more = features.length - shown.length
+  return (
+    <ul className="map-row-features" data-map-row-features={item.id}>
+      {shown.map((f) => (
+        <li key={f.id}>
+          <button type="button" className="map-feature-chip" aria-pressed={look === f.id} onClick={(event) => onFeature(f.id, item.id, event.currentTarget)} data-open={hasOpen(f) ? '' : undefined} data-map-feature={f.id}>
+            <bdi>{f.title}</bdi>{hasOpen(f) && <span className="sr-only">, {openWords(t, f)}</span>}
+          </button>
+        </li>
+      ))}
+      {more > 0 && <li><button type="button" className="map-feature-chip" data-more="" onClick={(event) => onFeature(null, item.id, event.currentTarget)} data-map-feature="more">{t('specs.designMap.features.more', { count: more })}</button></li>}
+    </ul>
   )
 }
 

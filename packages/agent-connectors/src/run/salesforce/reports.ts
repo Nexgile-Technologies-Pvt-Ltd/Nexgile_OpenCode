@@ -11,7 +11,7 @@
  */
 import { BadInput, NotDone } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { isText } from '../common.ts'
+import { isText, textOrNull } from '../common.ts'
 import type { AppFunction, FunctionParts, Prepare } from '../index.ts'
 import { ID, idOf, isDay, like, listOf, moment, moneyOfCompany, quoted } from './records.ts'
 
@@ -202,7 +202,7 @@ interface Path { key: string; names: string[]; values: Array<string | null> }
 const NO_PATH: Path = { key: 'T', names: [], values: [] }
 const paths = (groups: readonly Group[], before: Path = NO_PATH): Path[] =>
   groups.flatMap(({ key, label, value, groupings = [] }) => {
-    const here = { key, names: [...before.names, label], values: [...before.values, value === null || typeof value === 'object' ? null : String(value)] }
+    const here = { key, names: [...before.names, label ?? ''], values: [...before.values, typeof value === 'object' ? null : textOrNull(value)] }
     return [here, ...paths(groupings, here)]
   })
 

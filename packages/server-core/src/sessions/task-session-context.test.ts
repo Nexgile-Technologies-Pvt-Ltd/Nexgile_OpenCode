@@ -44,8 +44,10 @@ describe('task session context', () => {
       getModel: () => 'claude-sonnet-4-6',
       setAllSources: () => {},
       getSessionId: () => 'sdk-session',
-      chat: async function* (message: string, _attachments?: unknown, options?: { sessionContext?: string }) {
-        calls.push({ message, options })
+      chat: async function* (message: string, _attachments?: unknown, options?: { sessionContext?: string; onPromptHeard?: () => void }) {
+        // The host's callback that the agent has the message is no context: the rest is checked
+        const { onPromptHeard: _heard, ...rest } = options ?? {}
+        calls.push({ message, options: Object.keys(rest).length > 0 ? rest : undefined })
         yield { type: 'complete' }
       },
     }

@@ -19,9 +19,10 @@ import { type CheckedWorkflow, differsBefore, keyOfPlace, placeOfKey, takenOver 
 import type { StoredRunRecord } from '../record/index.ts'
 import { innerRunId } from '../runs/inner-runs.ts'
 import {
-  addRun, addStart, type AreaTx, FINAL_RUN_STATES, findActiveDigest, findReleaseByDigest, getRelease, getRun, giveCaseTo, holdRelease, holdRun, isRunDeleted, type Kept, listRuns, listSameWork, listTriggers, releaseForNewRun, type ReleaseRow,
+  addRun, addStart, type AreaTx, FINAL_RUN_STATES, findActiveDigest, findReleaseByDigest, getRelease, getRun, giveCaseTo, holdRelease, holdRun, holdRunsBefore, isRunDeleted, type Kept, listRuns, listSameWork, listTriggers, releaseForNewRun, type ReleaseRow,
   type RepeatOf, type RunRow, type RunState, RUNTIME_FULL, startOfRun, stepsThatLeft,
 } from '../store/index.ts'
+import { classByWorkflow } from '../triggers/checked-start.ts'
 import { hasLimit } from '../triggers/rows.ts'
 import { runStart } from '../triggers/starts.ts'
 import type { StartsOptions } from '../triggers/types.ts'
@@ -126,7 +127,7 @@ export type RepeatResult =
   | { kind: 'started'; runId: string; isNew: boolean; waitsFor?: BudgetStopTold }
   | RepeatRefused
 
-export interface RepeatsOptions extends Pick<StartsOptions, 'store' | 'releases' | 'content' | 'clock' | 'budgets' | 'onReady' | 'onWaits' | 'isTest' | 'room'> {
+export interface RepeatsOptions extends Pick<StartsOptions, 'store' | 'releases' | 'content' | 'clock' | 'budgets' | 'onReady' | 'onWaits' | 'isTest' | 'room' | 'classes'> {
   record: Pick<StoredRunRecord, 'read' | 'appendIn'>
   /** A person repeats the run `from` as `to`: in the same transaction. */
   onRepeated?(tx: AreaTx, runs: { from: string; to: string; by: string }): Promise<void>
@@ -273,6 +274,8 @@ export class Repeats {
     const asker: AskerOfBudget = personId !== null ? { personId } : accessKey !== null ? { accessKey } : null
     let waits = false
     const result = await store.inArea(areaId, async (tx): Promise<RepeatResult> => {
+      // the new run names the first one of them too
+      await holdRunsBefore(tx, outer.id)
       const held = await holdRun(tx, outer.id)
       // twice at the same moment, from two tabs or through two programs: the other one has it
       if (await beginner.isThere(tx)) throw new Taken()
@@ -285,11 +288,12 @@ export class Repeats {
       waits = isInLine
       await addRun(tx, {
         id: runId, caseId: outer.caseId, releaseId: release.id, package: outer.package, workflow: outer.workflow, state: 'queued', startedBy, isTest: outer.isTest, input: kept, whole: input, forPerson: start.forPerson,
-        ...(outer.passOn && { passOn: outer.passOn }), at, deadlineAt, repeats,
+        ...(outer.passOn && { passOn: outer.passOn }), connections: outer.connections, at, deadlineAt, repeats,
       })
       await addStart(tx, {
         runId, triggerId: start.triggerId, forPerson: start.forPerson, accessKey, content: (saysSomething(note) ? note : null) as unknown as Json, at: beginner.askedAt ?? at, begunAt: at, waits: isInLine || (budgets?.stops(areaId) ?? false),
       })
+      await classByWorkflow(tx, this.options.classes, pkg, { runId, caseId: outer.caseId, workflow: outer.workflow, input, at })
       await giveCaseTo(tx, outer.caseId, { from: await listSameWork(tx, outer.id), to: runId })
       const scope: RunScope = { areaId, runId, caseId: outer.caseId, releaseDigest: release.digest }
       if (!(await beginner.note(tx, scope, { ...scope, runId: outer.id, releaseDigest: held!.releaseDigest }))) throw new Taken()
@@ -325,7 +329,7 @@ export class Repeats {
     else {
       this.options.onReady(runStart({
         areaId, runId, caseId: outer.caseId, workflow: outer.workflow, releaseDigest: wanted.digest, startedBy, forPerson: start.forPerson, input, content: saysSomething(note) ? note : null, createdAt: at,
-        passOn: outer.passOn, repeats,
+        passOn: outer.passOn, connections: outer.connections, repeats,
       }))
     }
     return result

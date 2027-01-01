@@ -184,8 +184,8 @@ actions:
       en: "The newest ones first, of your own account or of another one. X takes money for each post that it gives, once a day."
       de: "Die neuesten zuerst, vom eigenen Konto oder von einem anderen. X nimmt für jeden Beitrag Geld, einmal am Tag."
     words:
-      en: [what did we post, last posts, timeline of an account, tweets of somebody]
-      de: [was haben wir gepostet, letzte Beiträge, Timeline eines Kontos, Tweets von jemandem]
+      en: [what did we post, last posts, timeline of an account, tweets of somebody, latest tweets]
+      de: [was haben wir gepostet, letzte Beiträge, Timeline eines Kontos, Tweets von jemandem, neueste Tweets]
     docs: https://docs.x.com/x-api/users/get-posts
     changes: false
     right: *reads
@@ -261,6 +261,7 @@ actions:
     docs: https://docs.x.com/x-api/posts/delete-post
     changes: true
     undo: null
+    no_way_back: gone
     repeat: key
     asks_first: [{ because: deletes }]
     shows: post-that-goes
@@ -279,8 +280,8 @@ actions:
       en: "How often posts were seen, liked, answered and passed on: named ones, or your last ones. Of your own of the last 30 days also how many pressed the link or looked at the profile."
       de: "Wie oft Beiträge gesehen, geliked, beantwortet, geteilt wurden: genannte oder Ihre letzten. Von eigenen der letzten 30 Tage auch, wie viele den Link oder das Profil öffneten."
     words:
-      en: [statistics, analytics, how well did a post do, impressions, engagement, clicks on a link, reach]
-      de: [Statistik, Auswertung, wie lief ein Beitrag, Impressionen, Interaktionen, Klicks auf einen Link, Reichweite]
+      en: [statistics, analytics, how well did a post do, impressions, engagement, clicks on a link, reach, how many people saw a post]
+      de: [Statistik, Auswertung, wie lief ein Beitrag, Impressionen, Interaktionen, Klicks auf einen Link, Reichweite, wie oft wurde ein Beitrag gesehen]
     docs: https://docs.x.com/x-api/fundamentals/metrics
     changes: false
     right: *reads
@@ -376,6 +377,7 @@ actions:
     docs: https://docs.x.com/x-api/direct-messages/create-dm-message-by-participant-id
     changes: true
     undo: null
+    no_way_back: sent
     repeat: look
     shows: message-to-come
     right: [dm.write, dm.read, tweet.read, users.read]
@@ -437,8 +439,8 @@ actions:
       en: "The lists of your account, or who is on one of them."
       de: "Die Listen Ihres Kontos, oder wer auf einer von ihnen steht."
     words:
-      en: [my lists, members of a list, who is on the list, accounts that we watch]
-      de: [meine Listen, Mitglieder einer Liste, wer steht auf der Liste, "Konten, die wir beobachten"]
+      en: [my lists, members of a list, who is on the list, accounts that we watch, show our lists]
+      de: [meine Listen, Mitglieder einer Liste, wer steht auf der Liste, "Konten, die wir beobachten", unsere Listen zeigen]
     docs: https://docs.x.com/x-api/users/get-owned-lists
     changes: false
     right: [list.read, tweet.read, users.read]

@@ -172,15 +172,22 @@ export function parseManagedSettings(raw: unknown, location: string): ParsedMana
       continue;
     }
     switch (key) {
+      case 'highestPermissionMode':
       case 'defaultPermissionMode': {
         const mode = typeof value === 'string' ? parsePermissionMode(value) : null;
-        if (mode) settings.defaultPermissionMode = mode;
+        if (mode) settings[key] = mode;
         else problem(rawKey, `"${String(value)}" is not a permission mode (use explore, ask, guarded or execute).`);
         break;
       }
       case 'allowBypassPermissions': {
         const allowed = onOff(value);
         if (allowed !== null) settings.allowBypassPermissions = allowed;
+        else problem(rawKey, `"${String(value)}" is neither true nor false.`);
+        break;
+      }
+      case 'allowCloudFolders': {
+        const allowed = onOff(value);
+        if (allowed !== null) settings.allowCloudFolders = allowed;
         else problem(rawKey, `"${String(value)}" is neither true nor false.`);
         break;
       }

@@ -3,10 +3,12 @@
  * stricter, never looser. The fields are those of an area in the settings file, and what a version does not say is left to the areas.
  */
 import { z } from 'zod'
+import { DATA_PLACES, MAKERS_OF_RULES } from '../model-makers/index.ts'
 import { OrganizationContentSchema } from './content.ts'
 import { AWAY_RULES, CONTENT_PLACES, FOUND_RULES } from './words.ts'
 
 const CHECKS_MOST = 50
+const isEachOnce = (names: readonly string[]): boolean => new Set(names).size === names.length
 const NAMES_MOST = 200
 /** What the JSON of all rules has at most, in characters. A list of words can be long. */
 export const RULES_MOST = 1_000_000
@@ -29,8 +31,12 @@ export const OrganizationModelsSchema = z
     names: z.array(ModelName).min(1, 'allows no model at all').max(NAMES_MOST).optional(),
     /** What the connection of a model needs (docs/agents/models.md, "Labels"). */
     labels: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/, 'is not a label: small letters, digits and "-", at most 63')).min(1).max(20).optional(),
+    /** Makers of models, and services, that get no text of an agent (BLD-1). It counts who can get it, also behind a service that sends it on. */
+    notFrom: z.array(z.enum(MAKERS_OF_RULES, { error: `is none of the makers that this version knows: ${MAKERS_OF_RULES.join(', ')}` })).min(1, 'names no maker').refine(isEachOnce, 'names a maker twice').optional(),
+    /** Parts of the world into which no text of an agent may go. `unknown`: where nobody has said where it goes. */
+    notIn: z.array(z.enum(DATA_PLACES, { error: `is none of the places: ${DATA_PLACES.join(', ')}` })).min(1, 'names no place').refine(isEachOnce, 'names a place twice').optional(),
   })
-  .refine(({ names, labels }) => names !== undefined || labels !== undefined, 'needs "names" or "labels"')
+  .refine((models) => Object.values(models).some((value) => value !== undefined), 'needs "names", "labels", "notFrom" or "notIn"')
 
 /**
  * Where what agents remember may be kept besides the database of the Runtime: the ids of memory services (docs/agents/memory.md), such as `agentcore`.
@@ -40,12 +46,30 @@ export const OrganizationMemorySchema = z.strictObject({
   services: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/, 'is not the id of a memory service: small letters, digits and "-", at most 63')).max(50).refine((services) => new Set(services).size === services.length, 'names a service twice'),
 })
 
+/**
+ * Where code and browsers of agents may run besides the own sealed boxes: the ids of places (docs/agents/outside-places.md), such as `e2b`. An empty
+ * list: nowhere, and code, files and pages stay in the network of the company. Without this part, each area decides.
+ */
+export const OrganizationOutsideSchema = z.strictObject({
+  places: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/, 'is not the id of a place outside: small letters, digits and "-", at most 63')).max(50).refine(isEachOnce, 'names a place twice'),
+})
+
+/**
+ * Which services of clouds may get the texts of agents to check them (docs/agents/cloud-checks.md): their ids in the settings file of a Runtime, or their
+ * kinds, such as `azure-ai-language`. An empty list: none, and no text leaves the network for a check. Without this part, each area decides.
+ */
+export const OrganizationCloudsSchema = z.strictObject({
+  services: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/, 'is not the id or the kind of a service: small letters, digits and "-", at most 63')).max(CHECKS_MOST).refine(isEachOnce, 'names a service twice'),
+})
+
 /** The parts of the rules, for whoever puts something beside them. */
 export const ORGANIZATION_RULES_FIELDS = {
   content: OrganizationContentSchema.optional(),
   checks: z.record(z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/, 'is not the id or the kind of a server: small letters, digits and "-", at most 63'), OrganizationCheckSchema).refine((checks) => Object.keys(checks).length <= CHECKS_MOST, `has more than ${CHECKS_MOST}`).optional(),
   models: OrganizationModelsSchema.optional(),
   memory: OrganizationMemorySchema.optional(),
+  outside: OrganizationOutsideSchema.optional(),
+  clouds: OrganizationCloudsSchema.optional(),
 }
 export const OrganizationRulesSchema = z
   .strictObject(ORGANIZATION_RULES_FIELDS)
@@ -62,6 +86,11 @@ export function allowsModel({ names }: NonNullable<OrganizationRules['models']>,
 
 /** Whether what agents remember may be kept in this memory service. */
 export const allowsMemoryService = (memory: OrganizationRules['memory'] | null, service: string): boolean => !memory || memory.services.includes(service)
+/** Whether code or a browser of an agent may run in this place outside. */
+export const allowsOutsidePlace = (outside: OrganizationRules['outside'] | null, place: string): boolean => !outside || outside.places.includes(place)
+
+/** Whether a text may go to this service of a cloud to be checked. */
+export const allowsCloudCheck = (clouds: OrganizationRules['clouds'] | null, { id, kind }: { id?: string; kind: string }): boolean => !clouds || clouds.services.includes(kind) || (id !== undefined && clouds.services.includes(id))
 
 export interface HeldRules {
   /** What this program knows of them. */

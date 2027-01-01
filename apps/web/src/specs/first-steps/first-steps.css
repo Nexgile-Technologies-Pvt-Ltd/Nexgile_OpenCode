@@ -63,7 +63,7 @@
 
     & > svg { width: 1rem; height: 1rem; }
     &:hover { background: var(--fill-hover); color: var(--foreground); }
-    &:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -1px; }
     @media (pointer: coarse) { width: 2.75rem; height: 2.75rem; }
   }
 
@@ -144,7 +144,7 @@
   & span { color: var(--text-secondary); }
   & strong + span { display: block; }
   &:hover { background: var(--fill-hover); }
-  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 }
 
 .first-steps-old { flex-direction: column; margin-block-start: auto; background: var(--surface-sunken); }
@@ -165,6 +165,6 @@
 @keyframes first-steps-wait { 50% { opacity: .45; } }
 
 /* What Go on led to, until the person goes on */
-[data-led-here] { outline: 3px solid var(--accent); outline-offset: 3px; }
+[data-led-here] { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
 /* the frame around this field shows the focus itself */
 [data-change-form] [data-led-here] { outline: none; }

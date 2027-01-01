@@ -12,7 +12,7 @@ import { I18nextProvider } from 'react-i18next'
 import { AI_CONNECTION_ERROR_CODES, type AiConnectionLastError } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { LastError } from '../AiConnectionLastError'
-import { LAST_ERROR_KEYS } from '../ai-settings-org-model'
+import { LAST_ERROR_KEYS } from '../ai-last-error'
 import { formatShortDateTime } from '../format'
 
 // As ai-settings-roles.test.tsx: the renderer of the React build another file may have loaded first

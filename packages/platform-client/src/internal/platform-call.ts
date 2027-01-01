@@ -9,6 +9,7 @@
  * - `rid` is its own runner instance id; `sub` is `platform:<service>` for a service of `PLATFORM_SERVICES`;
  * - `exp` has not passed (30 s leeway at most), `exp - iat <= 60`, and `jti` was not seen within its lifetime;
  * then lets the connection call only the service's `channels` and receive only its `pushes`, and logs `act.sub`.
+ * With `act.chat` it lets the connection call only what `one-chat.ts` of the protocol lists, for that chat.
  * `act.sub` is the person (`<user id>`) or automation (`automation:<id>`) the service acts for.
  */
 import { z } from 'zod'
@@ -29,7 +30,8 @@ export const PlatformCallClaims = z.strictObject({
   iss: z.string().url(), // PLATFORM_PUBLIC_URL
   aud: z.string().startsWith('nexgile-runner:'), // 'nexgile-runner:<workspaceId>'
   sub: z.string().regex(/^platform:[a-z-]+$/), // 'platform:<service>'
-  act: z.strictObject({ sub: z.string().max(200) }), // the person ('<user id>') or automation ('automation:<id>') it acts for
+  // the person ('<user id>') or automation ('automation:<id>') it acts for; `chat`: a person who has this one chat of the workspace and nothing else (SHW-4)
+  act: z.strictObject({ sub: z.string().max(200), chat: z.string().min(1).max(200).optional() }),
   org: z.uuid(),
   ws: z.uuid(),
   rid: z.uuid(),
@@ -40,8 +42,11 @@ export const PlatformCallClaims = z.strictObject({
 })
 export type PlatformCallClaims = z.infer<typeof PlatformCallClaims>
 
-/** Who a platform call acts for: a person, or an automation of the platform (SAG-04, OPS-07). */
-export type PlatformCallActingFor = { userId: string } | { automation: string }
+/**
+ * Who a platform call acts for: a person, or an automation of the platform (SAG-04, OPS-07). `oneChat`: the person has no place in the workspace, only
+ * this chat was shared with them (SHW-4); the call may then do what `packages/protocol/src/one-chat.ts` lists, for that chat alone.
+ */
+export type PlatformCallActingFor = { userId: string; oneChat?: string } | { automation: string }
 
 /** `act.sub` of a call: the person's id, or `automation:<id>`; throws for anything else. */
 export function actingForSubject(actingFor: PlatformCallActingFor): string {

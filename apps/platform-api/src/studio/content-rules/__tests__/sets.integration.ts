@@ -92,7 +92,7 @@ describe('a set in the draft', () => {
     // a rule that the program keeps has no question, and neither has one that is not there
     expect(await wrong({ gdpr: { ...gdpr, answers: { copy: { says: 'yes' }, 'not-there': { says: 'no' } } } })).toEqual(['rules.sets.gdpr.answers.copy', 'rules.sets.gdpr.answers.not-there'])
     expect(await wrong({ gdpr: { ...gdpr, lawyer: { name: 'Lena Fischer', on: iso(now() + 3 * 86_400_000).slice(0, 10) } } })).toEqual(['rules.sets.gdpr.lawyer.on'])
-    expect(await wrong({ ccpa: gdpr })).toEqual(['rules.sets'])
+    expect(await wrong({ 'made-up-act': gdpr })).toEqual(['rules.sets'])
     expect((await s.page()).draft).toBeNull()
   })
 })

@@ -215,7 +215,9 @@ function Became({ became: { words, by, at }, itemKey, orgSlug, projectKey }: { b
 function saysWords(line: DifferenceLine, t: T): string | null {
   const says = lineSays(line)
   if (says === null) return null
-  return 'either' in says ? t('specs.differences.list.says.either', { values: formatList(says.either, { type: 'disjunction' }) }) : t(says.words.key, says.words.values)
+  if ('words' in says) return t(says.words.key, says.words.values)
+  const values = formatList(says.either, { type: 'disjunction' })
+  return says.more > 0 ? t('specs.differences.list.says.eitherMore', { values, count: says.more, n: formatNumber(says.more) }) : t('specs.differences.list.says.either', { values })
 }
 
 function noteWords({ key, values }: Words, t: T): string {

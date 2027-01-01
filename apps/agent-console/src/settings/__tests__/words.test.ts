@@ -13,7 +13,7 @@ describe('the name of a setting', () => {
   })
 
   test('is another one for each of many: two alerts in the list of changes do not look the same', () => {
-    const many = ['alerts', 'budgets', 'channels', 'connections', 'eventAddresses', 'memoryServices', 'modelConnections', 'modelFacts', 'models', 'quality', 'schedules', 'secrets']
+    const many = ['alerts', 'budgets', 'channels', 'connections', 'eventAddresses', 'memoryServices', 'modelConnections', 'modelFacts', 'models', 'outsidePlaces', 'pageServices', 'quality', 'schedules', 'secrets']
     for (const texts of [en, de]) for (const one of many) expect(settingName(texts, `${one}.runs-fail`)).toContain('runs-fail')
     expect(settingName(en, 'alerts.runs-fail')).toBe('Alert “runs-fail”')
   })
@@ -32,6 +32,11 @@ describe('a value', () => {
     expect(shortValue(en, 'models.main', { model: 'large', connection: 'house', next: [{}, {}] })).toBe('large, over the connection house, and 2 models that step in')
     expect(shortValue(en, 'channels.teams', { name: 'Finance agents', agents: ['finance.helpdesk'] })).toBe('The bot “Finance agents”')
     expect([settingName(de, 'memoryServices.mem0'), shortValue(en, 'memoryServices.mem0', { address: 'https://api.mem0.ai\u202E', key: 'stored', textsLeaveTheNetwork: true })]).toEqual(['Gedächtnis-Dienst „mem0“', 'https://api.mem0.ai[U+202E]'])
+    expect([settingName(de, 'pageServices.azure-document-intelligence'), settingName(en, 'pageServices.another')]).toEqual(['Dienst, der Seiten liest „Azure Document Intelligence“', 'Service that reads pages “another”'])
+    expect([{ address: 'https://pages.example.com\u202E', place: {} }, { place: { region: 'eu-central-1' } }, { place: { project: 'house', location: 'eu', processor: 'x' } }, { place: {} }].map((value) => shortValue(en, 'pageServices.amazon-textract', value)))
+      .toEqual(['https://pages.example.com[U+202E]', 'eu-central-1', 'house, eu', null])
+    expect([settingName(de, 'outsidePlaces.e2b'), settingName(en, 'outsidePlaces.another')]).toEqual(['Ort außerhalb dieses Netzes „E2B“', 'Place outside of this network “another”'])
+    expect([{ address: 'https://code.example.com\u202E', template: 'box' }, { template: 'box' }, { region: 'eu-central-1', project: 'house' }, { uses: 'first' }].map((value) => shortValue(en, 'outsidePlaces.e2b', value))).toEqual(['https://code.example.com[U+202E], box', 'box', 'house, eu-central-1', null])
     expect([settingName(de, 'secrets.shop-key'), shortValue(en, 'secrets.shop-key', { title: 'Shop key\u202E', place: 'stored' })]).toEqual(['Geheimnis „shop-key“', 'Shop key[U+202E]'])
     // only its JSON says these
     for (const value of [{ places: {} }, [{ name: 'x' }]]) expect(shortValue(en, 'content', value)).toBeNull()

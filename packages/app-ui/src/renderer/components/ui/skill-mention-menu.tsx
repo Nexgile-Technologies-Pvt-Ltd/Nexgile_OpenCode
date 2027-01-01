@@ -4,6 +4,7 @@
  */
 
 import { searchItems } from '@nexgile/shared/search'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import { useChosenIndex } from '@nexgile/ui/chosen-index'
 import * as React from 'react'
 import { cn } from '@/lib/utils'
@@ -153,7 +154,7 @@ export function InlineSkillMention({
                 <div className="font-medium truncate">{skill.metadata.name}</div>
                 {skill.metadata.description && (
                   <div className="text-label-sm text-tertiary truncate">
-                    {skill.metadata.description}
+                    {builtIn(skill.metadata.description)}
                   </div>
                 )}
               </div>

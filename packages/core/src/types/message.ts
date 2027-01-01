@@ -153,7 +153,8 @@ export type AnnotationBlockType =
   | 'html-preview'
   | 'slides'
   | 'design'
-  | 'dashboard';
+  | 'dashboard'
+  | 'data-answer';
 
 /**
  * Selector union used to anchor an annotation target.
@@ -252,6 +253,16 @@ export interface StoredAttachment {
   resizedBase64?: string;        // Base64 of resized image (only when wasResized=true, for Claude API)
 }
 
+/** What the organisation's rules for what goes to a model did with a message or with what a tool answered (CTL-13). */
+export interface MessageUnderRules {
+  /** `asks`: somebody is asked when its turn begins. `hid`: something in it has a sign now. `refused`: no model got it. */
+  did: 'hid' | 'asks' | 'let_through' | 'refused';
+  /** The names of the rules; none: nobody could look at it. */
+  rules: string[];
+  /** Whom to ask. */
+  contact?: string;
+}
+
 /** How the app read a user message: a question (answer it) or a request to act. */
 export type MessageIntent = 'question' | 'action';
 /** Model size class the "Auto" model choice routes a turn to. */
@@ -314,6 +325,28 @@ export interface GitAccountCard {
   /** Where they do. */
   url: string;
   status: 'waiting' | 'linked';
+  /** A push of our bot waits for it: it pushes only what this person may push themselves (CTL-5). */
+  isBots?: boolean;
+}
+
+/**
+ * People sign in to a source with their own account (CTL-7), and the person whom the work is for has not, or has to again: an `info` message with
+ * `sourceSignIn`, shown as a card. The chat goes on by itself once they did, or when they say that it goes on without.
+ */
+export interface SourceSignInCard {
+  source: { id: string; slug: string; name: string };
+  /** They signed in once, and the source does not take it any more. */
+  isAgain: boolean;
+  /** They type a key; else a page of the source opens. */
+  isKey: boolean;
+  /** Who has to; the name is empty when nobody said it. */
+  person: MessageAuthor;
+  /** Where they do, too. */
+  url: string;
+  /** Work that nobody waited for asked for it: a schedule, a run in the cloud. */
+  isUnattended?: boolean;
+  /** `over`: nobody signs in to this source themselves any more. */
+  status: 'waiting' | 'signed_in' | 'without' | 'over';
 }
 
 /**
@@ -346,7 +379,10 @@ export interface SkillProposalCard {
 
 /** A budget in money that is at its end (CTL-1, docs/cloud/budgets.md): what a chat says about it. */
 export interface BudgetEndNotice {
-  scope: 'organization' | 'person';
+  /** `group`: what the people of a group share (CTL-2). `goal`: what the goal of a workstream may spend in a week (AUT-7), which the workspace counts itself. */
+  scope: 'organization' | 'person' | 'group' | 'goal';
+  /** The name of that group, for the person whose work counts in it. */
+  group?: string;
   /** The kind of work that the budget is for, or `all`. */
   work: string;
   period: 'day' | 'week' | 'month';
@@ -356,7 +392,7 @@ export interface BudgetEndNotice {
   resetsAt: string;
   /** The organisation's time zone (IANA). */
   timeZone: string;
-  /** Whose budget it is; absent when nobody known asked. */
+  /** Whose budget it is, or whose work counts in the group's; absent when nobody known asked. */
   person?: string;
   /** The turn was under way: its last step was finished. */
   isCut?: boolean;
@@ -378,6 +414,42 @@ export interface BudgetWait {
   isOfThread?: boolean;
   /** What the app adds to one of the messages for the agent (`turnNote`). */
   notes?: Record<string, string>;
+}
+
+/**
+ * CLI-5: a chat went from one computer to another one and goes on there. Both sides keep a mark: the one that it left (`out`)
+ * and the one that it came to (`in`). Up to `lastMessageId` both have the same messages, with the same ids.
+ */
+export interface ChatMoveMark {
+  /** The number of the move, the same on both sides. */
+  id: string;
+  way: 'out' | 'in';
+  at: number;
+  /** The other side. */
+  other: {
+    side: 'computer' | 'cloud';
+    chatId?: string;
+    /** The workspace and its organisation, as a person reads them. */
+    name?: string;
+    organization?: string;
+    /** Where a browser opens the chat there. */
+    address?: string;
+    workspaceId?: string;
+    orgSlug?: string;
+  };
+  /** The last message that both sides have; null for a chat without one. */
+  lastMessageId: string | null;
+  /** The folder it goes on in, and its branch. */
+  folder?: string;
+  branch?: string;
+  /** CLI-6: it goes on in the folder that the person had already, and not in a copy of its own beside it. */
+  inPlace?: true;
+  /** CLI-6: this chat came back as one of its own, because the one here (its number) had gone on as well. Both stay. */
+  beside?: string;
+  /** The same, on the chat that had gone on here: what came is the chat with this number. This one did not move. */
+  cameAs?: string;
+  /** What the agent is told once, before its next answer. */
+  note?: string;
 }
 
 /**
@@ -435,6 +507,8 @@ export interface Message {
    * two computers differ, so what counts seconds on the page (the working line, a reply that streams) counts from this.
    */
   seenAt?: number;
+  /** CTL-13: what the person of this page typed, where the chat has signs in it. In the memory of the page alone, for the box that a Stop gives it back to. */
+  typedHere?: string;
   // Tool-specific fields
   toolName?: string;
   toolUseId?: string;
@@ -481,8 +555,12 @@ export interface Message {
    * call (a rewrite of an existing file sends only the new text, which counted every line as added)
    */
   toolDiffStats?: { additions: number; deletions: number };
+  /** CTL-13: what the organisation's rules for messages did with it */
+  underRules?: MessageUnderRules;
   /** ART-13: the artifact a create/update/delete_artifact call wrote (set by the server from the result) */
   artifact?: import('./artifact.ts').ArtifactToolRef;
+  /** What the step took, for the look back at the chat (WIS-6) */
+  took?: StepRecord;
   // Intermediate text (commentary between tool calls, not final response)
   isIntermediate?: boolean;
   // Hidden: a system-generated message that must reach the model (it drives a
@@ -511,6 +589,8 @@ export interface Message {
   author?: MessageAuthor;
   /** It came from outside the app. */
   outside?: MessageOutside;
+  /** Its name where it was sent. The same one again is not taken again, so that who does not know whether it arrived can send it twice. */
+  sentAs?: string;
   /**
    * Smart intent detection: set on a user message the app read as a question, which was then
    * answered without changes (any change in that turn asked first). Unset for everything else.
@@ -519,7 +599,7 @@ export interface Message {
   // Turn ID: Correlation ID from the API's message.id, groups all messages in an assistant turn
   turnId?: string;
   // Status type for special status messages (retrying is transient renderer state)
-  statusType?: 'compacting' | 'compaction_complete' | 'retrying';
+  statusType?: 'compacting' | 'compaction_complete' | 'retrying' | 'computer_waits' | 'computer_answered';
   // Info level for info messages (determines icon/color)
   infoLevel?: 'info' | 'warning' | 'error' | 'success';
   // Error-specific fields (for typed errors with diagnostics)
@@ -549,6 +629,7 @@ export interface Message {
   skillProposal?: SkillProposalCard;
   /** An account at a Git server that something waits for (role 'info'; PRQ-6). */
   gitAccount?: GitAccountCard;
+  sourceSignIn?: SourceSignInCard;
   /** What a skill's or command's `!` commands did (role 'info'; SKL-07). */
   skillCommandsRan?: SkillCommandsRan;
   /** A budget in money was used up, and the turn stopped or did not begin (role 'info'; CTL-1). */
@@ -599,6 +680,8 @@ export interface MessageOutside {
   id?: string;
   /** An integration sent it for the person, with a token of the organisation. */
   service?: true;
+  /** SHW-4, of the door `shared_chat`: the person may have files changed that this chat changed already. */
+  mayChange?: true;
 }
 
 /**
@@ -667,11 +750,13 @@ export interface StoredMessage {
   author?: MessageAuthor;
   /** Persisted copy of `Message.outside` */
   outside?: MessageOutside;
+  /** Persisted copy of `Message.sentAs` */
+  sentAs?: string;
   // Turn grouping - critical for TurnCard rendering after reload
   isIntermediate?: boolean;
   turnId?: string;
   // Status type (retry progress is not persisted by the session manager)
-  statusType?: 'compacting' | 'compaction_complete' | 'retrying';
+  statusType?: 'compacting' | 'compaction_complete' | 'retrying' | 'computer_waits' | 'computer_answered';
   // Info level for info messages (persisted for reload)
   infoLevel?: 'info' | 'warning' | 'error' | 'success';
   // Error display fields
@@ -697,6 +782,7 @@ export interface StoredMessage {
   skillProposal?: SkillProposalCard;
   /** An account at a Git server that something waits for (role 'info'; PRQ-6). */
   gitAccount?: GitAccountCard;
+  sourceSignIn?: SourceSignInCard;
   /** What a skill's or command's `!` commands did (role 'info'; SKL-07). */
   skillCommandsRan?: SkillCommandsRan;
   /** A budget in money was used up, and the turn stopped or did not begin (role 'info'; CTL-1). */
@@ -728,8 +814,31 @@ export interface StoredMessage {
   steered?: boolean;
   /** Lines a Write / MultiEdit call really added and removed (from its baseline) */
   toolDiffStats?: { additions: number; deletions: number };
+  /** CTL-13: what the organisation's rules for messages did with it */
+  underRules?: MessageUnderRules;
   /** ART-13: the artifact a create/update/delete_artifact call wrote (set by the server from the result) */
   artifact?: import('./artifact.ts').ArtifactToolRef;
+  /** Persisted copy of `Message.took` */
+  took?: StepRecord;
+}
+
+/**
+ * What one step of a chat took, for the look back at the chat (WIS-6, docs/cloud/look-back.md). Written while the look back is on. It is saved in the same
+ * write as the session's `tokenUsage`, so the two never tell different sums.
+ */
+export interface StepRecord {
+  /** A tool: from its start to its result (ms). */
+  ms?: number;
+  /** Of that it waited for a person (ms). */
+  waitedMs?: number;
+  /** A person said no to it. */
+  refused?: true;
+  /** What the requests of the running turn had cost when this step ended (US dollars, as `usage_update` tells it). */
+  spentUsd?: number;
+  /** On the last message of a turn: what the turn added to `tokenUsage`, and the last sum that `spentUsd` had, which may be an estimate. */
+  turn?: { costUsd: number; toldUsd: number; endedAt: number };
+  /** The step was not done here: `chat`, in the chat that this one was branched from; `place`, at another place, where the chat was for a while. */
+  elsewhere?: 'chat' | 'place';
 }
 
 /**
@@ -787,6 +896,7 @@ export type ErrorCode =
   | 'invalid_model'          // Model ID not found
   | 'data_policy_error'      // OpenRouter data policy restriction
   | 'invalid_request'        // API rejected the request (e.g., bad image, invalid content)
+  | 'message_rules'          // The organisation's rules for messages held the request back in the workspace (CTL-13)
   | 'model_refusal'          // The model's safeguards stopped its reply, and no other model answered
   | 'image_too_large'        // Image exceeds API dimension/size limits
   | 'provider_error'         // AI provider experiencing issues (overloaded, unavailable)
@@ -823,7 +933,7 @@ export interface TypedError {
 /**
  * Permission request type categories
  */
-export type PermissionRequestType = 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'computer_use' | 'supervised_review' | 'skill_commands';
+export type PermissionRequestType = 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'computer_use' | 'supervised_review' | 'skill_commands' | 'message_rule';
 
 /**
  * What a permission prompt's action does, as judged by the decision model
@@ -857,6 +967,8 @@ export interface PermissionRequest {
   /** What a connector's or an API's tool is called with; its name alone does not say what is approved */
   arguments?: PermissionArgument[];
   type?: PermissionRequestType;  // Type of permission request
+  /** `type: 'message_rule'` (CTL-13): the rules that ask before something goes to a model, where it comes from, and what it is about. */
+  messageRules?: { names: string[]; place: string; about?: string };
   /** Friendly app/package label for admin approval prompts */
   appName?: string;
   /** Plain-language reason shown in admin approval prompt */
@@ -880,7 +992,7 @@ export interface PermissionRequest {
    * (`deletion`) or writes to a protected path such as `.git` or agent/hook configuration
    * (`protected_path`). These ask in every permission mode and are never remembered.
    */
-  alwaysAsk?: 'deletion' | 'protected_path';
+  alwaysAsk?: 'deletion' | 'protected_path' | 'own_rights' | 'rules';
   /**
    * The permission rule "Always Deny" saves to the workspace permissions.json (issue #13),
    * e.g. `{ capability: 'shell', match: 'git push *', effect: 'deny' }`. Absent: no "Always Deny".
@@ -953,6 +1065,11 @@ export interface AgentEventUsage {
    * custom prices (PRV-04) are applied to. `inputTokens` above is the last request's context.
    */
   billedTokens?: { input: number; output: number; cacheRead: number; cacheWrite: number };
+  /**
+   * Of a turn that goes on: counted from its requests at list prices, by a backend that reports `runningTotals` at the end of a
+   * turn. The next totals correct it.
+   */
+  isEstimate?: boolean;
 }
 
 /**
@@ -1009,12 +1126,15 @@ export type AgentEvent =
   | { type: 'task_progress'; toolUseId: string; elapsedSeconds: number; turnId?: string }
   /** What a running background task of the session's own agent is doing (SDK `task_progress`). */
   | { type: 'task_activity'; taskId: string; toolUseId?: string; /** One-line, model-generated status ("Analyzing the auth module") when the SDK has one */ summary?: string; lastToolName?: string; toolUses?: number; turnId?: string }
-  | { type: 'task_completed'; taskId: string; status: 'completed' | 'failed' | 'stopped'; outputFile?: string; summary?: string; turnId?: string; toolUseId?: string; /** The session's own agent started it (a top-level tool call), not a subagent. */ launchedHere?: boolean }
+  | { type: 'task_completed'; taskId: string; status: 'completed' | 'failed' | 'stopped'; outputFile?: string; summary?: string; turnId?: string; toolUseId?: string; /** The session's own agent started it (a top-level tool call), not a subagent. */ launchedHere?: boolean; /** Its tool call waited for it until the end, so that call's result told how it went. */ inForeground?: true }
   | { type: 'workflow_agent_completed'; workflowId: string; agentId: string; turnId?: string }
   | { type: 'shell_killed'; shellId: string; turnId?: string }
   | { type: 'source_activated'; sourceSlug: string; originalMessage: string }
-  /** `turn`: what the turn's requests that ended used so far, for a turn that is ended before it can say so (`complete`). */
-  | { type: 'usage_update'; usage: Pick<AgentEventUsage, 'inputTokens' | 'contextWindow'>; turn?: AgentEventUsage }
+  /**
+   * `turn`: what the turn's requests that ended used so far, for a turn that is ended before it can say so (`complete`). `requestId`: the
+   * request that it was counted for, where one is told more than once; `parentToolUseId`: it was a sub-agent's.
+   */
+  | { type: 'usage_update'; usage: Pick<AgentEventUsage, 'inputTokens' | 'contextWindow'>; turn?: AgentEventUsage; requestId?: string; parentToolUseId?: string }
   | { type: 'context_usage'; contextUsage: ContextUsageSnapshot }
   | { type: 'compaction_failed' }
   | { type: 'steer_undelivered'; message: string; messageId?: string }

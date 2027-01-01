@@ -14,7 +14,7 @@ import { KnowledgeUnreadFiles } from '@nexgile/platform-client'
 import { addMember, uniqueEmail } from '../../../test/helpers/two-orgs.ts'
 import { GROUP_LEVELS_MAX, GROUP_PEOPLE_MAX } from '../connectors/reader-rules.ts'
 import { COMPANY, EVERYONE, type FileReaders, type SourceGroup, type SourcePrincipal } from '../connectors/readers.ts'
-import { storeMembers, storePrincipals } from '../readers/store.ts'
+import { countMembers, storeMembers, storePrincipals } from '../readers/store.ts'
 import { app, closed, copied, doc, finds, later, listed, m, newSourceSystem, only, opens, org, reads, says, team, them } from './source-readers-world.ts'
 import { A, B, connected, connection, log, openSyncWorld, P, project, w } from './sync-world.ts'
 
@@ -142,27 +142,51 @@ describe('how many people', () => {
     expect(performance.now() - began).toBeLessThan(2_500)
   }, 180_000)
 
-  test('the first large group of an organisation is stored at once, also by a connection that has only seen small ones', async () => {
-    m.put(doc('pay'))
-    says({ pay: only(them('editor')) })
-    const { sourceId } = await copied()
-    const few = [team('first'), team('second'), ...manyFrom(0, 40)]
-    await w.t.db.withOrg(A, (tx) => storePrincipals(tx, sourceId, few))
-    // the table as small as its rows are, whatever the tests before this one left in it
-    await w.t.admin`vacuum (full, analyze) knowledge_principals`
+  /** How long the first large group takes on a connection that has only seen small ones. */
+  const firstLargeGroup = async (sourceId: string): Promise<number> => {
     const took = await w.t.db.withOrg(A, async (tx) => {
       const store = async (group: string, people: SourcePrincipal[]) => {
         const ids = await storePrincipals(tx, sourceId, [team(group), ...people])
         await storeMembers(tx, ids.get(group)!, people.map((p) => ids.get(p.externalId)!), new Date(w.clock.now))
+        await countMembers(tx, people.length)
       }
       await store('first', manyFrom(0, 40))
       const began = performance.now()
       await store('second', manyFrom(100, GROUP_PEOPLE_MAX))
       return performance.now() - began
     })
-    expect(took).toBeLessThan(12_000)
     const [stored] = (await w.t.admin`select count(*)::int as people from knowledge_principal_members m join knowledge_principals g on g.org_id = m.org_id and g.id = m.group_id where g.source_id = ${sourceId} and g.external_id = 'second'`) as Array<{ people: number }>
     expect(stored!.people).toBe(GROUP_PEOPLE_MAX)
+    return took
+  }
+  const withFew = async (): Promise<string> => {
+    m.put(doc('pay'))
+    says({ pay: only(them('editor')) })
+    const { sourceId } = await copied()
+    await w.t.db.withOrg(A, (tx) => storePrincipals(tx, sourceId, [team('first'), team('second'), ...manyFrom(0, 40)]))
+    // the table as small as its rows are, whatever the tests before this one left in it
+    await w.t.admin`vacuum (full, analyze) knowledge_principals`
+    return sourceId
+  }
+
+  test('the first large group of an organisation is stored at once, also by a connection that has only seen small ones', async () => {
+    expect(await firstLargeGroup(await withFew())).toBeLessThan(12_000)
+  })
+
+  test('the first large group is stored at once also when PostgreSQL counted the table while others were on their way into it', async () => {
+    const sourceId = await withFew()
+    await w.t.admin`delete from knowledge_principals where source_id = ${sourceId}`
+    const other = await w.t.admin.reserve()
+    try {
+      await other`begin`
+      await other`insert into knowledge_principals (id, org_id, source_id, external_id, kind) select gen_random_uuid(), ${A}, ${sourceId}, 'on-the-way-' || n, 'person' from generate_series(1, ${GROUP_PEOPLE_MAX}::int) n`
+      // what is not committed is not counted: nobody is in hundreds of pages
+      await w.t.admin`analyze knowledge_principals`
+    } finally {
+      await other`rollback`
+      other.release()
+    }
+    expect(await firstLargeGroup(sourceId)).toBeLessThan(12_000)
   })
 
   test('a group of which the source tells more than that is not stored, and closes the file', async () => {

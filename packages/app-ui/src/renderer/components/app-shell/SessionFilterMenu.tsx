@@ -9,6 +9,7 @@
 
 import * as React from "react"
 import { useMemo } from "react"
+import i18n from "i18next"
 import { useTranslation } from "react-i18next"
 import {
   Calendar,
@@ -85,7 +86,7 @@ export interface SessionFilterMenuProps {
   onOpenSearch: () => void
 }
 
-const altClickTooltipLabel = isMac ? '⌥ click to exclude' : 'Alt click to exclude'
+const altClickTooltipKey = isMac ? 'sessionFilter.optionClickToExclude' : 'sessionFilter.altClickToExclude'
 
 /** Wraps children in a Tooltip that shows instantly on hover — only rendered when `show` is true. */
 function AltExcludeTooltip({ show, children }: { show: boolean; children: React.ReactNode }) {
@@ -93,7 +94,7 @@ function AltExcludeTooltip({ show, children }: { show: boolean; children: React.
   return (
     <Tooltip delayDuration={0}>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side="right">{altClickTooltipLabel}</TooltipContent>
+      <TooltipContent side="right">{i18n.t(altClickTooltipKey)}</TooltipContent>
     </Tooltip>
   )
 }

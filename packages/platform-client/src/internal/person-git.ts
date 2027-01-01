@@ -6,6 +6,7 @@
  * POST /internal/v1/runner/person-git/push     runner.personGitPush      a short access for pushing to one repository
  * POST /internal/v1/runner/person-git/pull     runner.personGitPull      opens one pull request as the person
  * POST /internal/v1/runner/person-git/read     runner.personGitRead      a short access for fetching from one repository
+ * POST /internal/v1/runner/person-git/bot      runner.personGitBot       the same for a push in our bot's name, once the people whose work it is were asked about (CTL-5)
  *
  * The workspace and its organisation come from the credential; the body names the person who works there, whom the platform
  * believes only while they are there. No answer holds what a person allowed at a Git server: the runner pushes through the
@@ -51,6 +52,8 @@ export const RunnerPersonGitServer = z.object({
   repositories: z.array(z.object({ id: z.uuid(), fullName: z.string().min(1).max(512), cloneUrl: z.url({ protocol: /^https?$/ }).max(2048).optional() })).max(100),
   /** A session that acts for a person fetches from `<pushBase>/read/<id>.git`. */
   readsHere: z.boolean().optional(),
+  /** CTL-5: our bot pushes there only what everybody whose work it is may push themselves, so its pushes go to `<pushBase>/<id>.git` too. */
+  checksPushes: z.boolean().optional(),
   /** The name and address that this server shows for the person; null: none is known, or nobody was asked for. */
   person: z.object({ login: z.string().min(1).max(255), name: z.string().min(1).max(200), email: z.string().min(3).max(320) }).nullable(),
   /** Null: nothing is missing for what the organisation chose. */
@@ -74,6 +77,12 @@ export type RunnerPersonGit = z.infer<typeof RunnerPersonGit>
 
 export const RunnerPersonPushRequest = z.strictObject({ userId: z.uuid(), repositoryId: z.uuid() })
 export type RunnerPersonPushRequest = z.infer<typeof RunnerPersonPushRequest>
+
+/** The most people whom one push is for. */
+export const BOT_PUSH_PEOPLE_MAX = 20
+/** `for`: everybody who wrote what the session works on; none: nobody known asked, and the owner of the workspace counts. */
+export const RunnerBotPushRequest = z.strictObject({ repositoryId: z.uuid(), for: z.array(z.uuid()).max(BOT_PUSH_PEOPLE_MAX) })
+export type RunnerBotPushRequest = z.infer<typeof RunnerBotPushRequest>
 
 export const RunnerPersonReadRequest = z.strictObject({ repositoryId: z.uuid() })
 export type RunnerPersonReadRequest = z.infer<typeof RunnerPersonReadRequest>

@@ -15,6 +15,7 @@ import type { TryPlace } from './place'
 import { inPlace, standingsIn } from './standing'
 import { keyOfStart, stepToBeginAt } from './start'
 import { StepCard } from './StepCard'
+import { runsAtOf } from './WrittenFiles'
 import { endedWith, needsSomebody, tookMs, type StepName } from './steps'
 import type { SaidToTry, SeenTry } from './seen'
 import { isForGood, type TryStore } from './try-store'
@@ -94,6 +95,7 @@ export function TryColumn({ client, params, store, model, nameOf, mayEdit, isOne
   const { role, name } = modelOf(seen)
   const took = tookMs({ startedAt: one.takenAt, endedAt: one.endedAt }, seen.seenAt)
   const heading = isOneOfSeveral ? (role === null ? t('studio.try.models.asPackage') : name ? t('studio.try.models.one', { role, model: name }) : role) : t('studio.try.page.steps')
+  const runsAt = runsAtOf(one)
   const failedStep = result?.problem?.step ? steps.find(({ key }) => key === result.problem!.step) : undefined
   return (
     <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-3 text-label" data-try-column={one.id} data-try-state={one.state} data-try-role={role ?? ''}>
@@ -127,7 +129,7 @@ export function TryColumn({ client, params, store, model, nameOf, mayEdit, isOne
           {steps.map((step) => (
             <StepCard
               key={step.key} tryId={one.id} step={step} name={nameOf(step)} model={model} now={step.endedAt === null ? seen.seenAt : 0} said={needsSomebody(step) ? said : NOTHING_SAID} onSay={onSay}
-              againHref={againHref(step.key)} start={isRunning ? null : start} onMove={onMove}
+              againHref={againHref(step.key)} start={isRunning ? null : start} runsAt={runsAt} onMove={onMove}
             />
           ))}
         </ol>

@@ -18,13 +18,14 @@
  *                                             upgrade-insecure-requests)
  *   NEXGILE_WEB_PUBLIC_SENTRY_DSN             adds its origin to connect-src, only when set
  *   NEXGILE_WEB_PUBLIC_OBJECT_STORAGE_ORIGIN  adds object storage to img-src and connect-src (WEB-14)
+ *   NEXGILE_WEB_PUBLIC_PREVIEWS_ADDRESS       lets the names below it be shown in a frame: the editor of a workspace (SHW-6)
  */
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Plugin } from 'vite'
 import { isPlatformPath } from './dev-proxy'
-import { headersForPath, sentryOriginOf, webHeadersTable, webSecurityHeaders, type HeadersTable, type WebSecurityOptions } from './security-headers'
+import { devHeadersForPath, headersForPath, sentryOriginOf, webHeadersTable, webSecurityHeaders, type HeadersTable, type WebSecurityOptions } from './security-headers'
 
 /** The frames origin when none is set (`src/host/frames.ts`'s `DEV_FRAMES_ORIGIN`). */
 export const DEFAULT_FRAMES_ORIGIN = 'http://127.0.0.1:5181'
@@ -46,6 +47,7 @@ export function webSecurityOptionsFromEnv(env: Env, mode: { dev: boolean }): Web
     inlineScriptHashes: [],
     sentryOrigin: sentryOriginOf(env.NEXGILE_WEB_PUBLIC_SENTRY_DSN),
     objectStorageOrigin,
+    previewsAddress: env.NEXGILE_WEB_PUBLIC_PREVIEWS_ADDRESS?.trim().replace(/\/+$/, '') || undefined,
     production: framesOrigin.startsWith('https:'),
     dev: mode.dev,
   }
@@ -173,7 +175,7 @@ export function webSecurity(pluginOptions: WebSecurityPluginOptions = {}): Plugi
       const headers = webSecurityHeaders(webSecurityOptionsFromEnv(env, { dev: true }))
       server.middlewares.use((req, res, next) => {
         const pathname = (req.url ?? '/').split(/[?#]/)[0]!
-        if (!isPlatformPath(pathname)) for (const [name, value] of Object.entries(headers)) res.setHeader(name, value)
+        if (!isPlatformPath(pathname)) for (const [name, value] of Object.entries({ ...headers, ...devHeadersForPath(pathname) })) res.setHeader(name, value)
         next()
       })
     },

@@ -38,6 +38,7 @@ import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import { RetryJobAt } from '../jobs/registry.ts'
 import { GitHubAuthError, GitHubNotFoundError, GitHubRateLimitError } from '../modules/git/github/client.ts'
 import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../modules/git/github/tokens.ts'
+import { lockOrgAgentJobs } from '../specs/agent-jobs/limits.ts'
 import { HOST_NAMES, HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type ConnectedHost } from '../specs/repo-sync/host-error-types.ts'
 import type { HostProvider } from '../specs/repo-sync/host-errors.ts'
 import { connectedProjects, mentionedItems } from '../specs/github/apply.ts'
@@ -88,6 +89,8 @@ export interface PullRequestData {
   /** `base.repo.private`, when GitHub said it. */
   private: boolean | null
   labels: string[]
+  /** PRQ-2: the account that opened it, when the host said it. */
+  author?: string | null
 }
 
 /** One linked item of the chosen project. */
@@ -155,6 +158,7 @@ export function pullRequestDataOf(raw: unknown): PullRequestData | null {
     // a deleted fork has no head repository: still a fork
     fork: head.repo === null || head.repo?.fork === true || (headRepoId !== undefined && baseRepoId !== undefined && headRepoId !== baseRepoId),
     private: typeof base.repo?.private === 'boolean' ? base.repo.private : null,
+    author: typeof p.user?.login === 'string' ? p.user.login : null,
     labels: (Array.isArray(p.labels) ? p.labels : []).map((l: any) => l?.name).filter((l: unknown): l is string => typeof l === 'string'),
   }
 }
@@ -338,6 +342,7 @@ async function queueCheck(
   c: { input: PullRequestJobPayload; projectId: string; settings: DriftSettingsRow; pr: PullRequestData; items: DriftLinkedItem[]; repositoryPrivate: boolean },
 ): Promise<PullRequestOutcome> {
   const { input } = c
+  await lockJobsOf(tx, input)
   await cancelOlderHeads(env, tx, input.repositoryId, input.prNumber, input.headSha)
   const row = await lockCheckOf(tx, input)
   const shown = row ? (row.status === 'stale' ? row.staleFrom : row.status) : null
@@ -395,7 +400,7 @@ async function lockCheckOf(tx: OrgTx, input: Pick<PullRequestJobPayload, 'reposi
   const rows = await tx.named('drift.pr_existing')<ExistingCheck>`
     select id, status, stale_from as "staleFrom", reason, conclusion, job_id as "jobId" from drift_checks
     where org_id = ${tx.orgId} and repository_id = ${input.repositoryId} and pr_number = ${input.prNumber} and head_sha = ${input.headSha}
-    for update`
+    for no key update`
   return rows[0]
 }
 
@@ -409,6 +414,7 @@ async function completeUrgent(
   c: { input: PullRequestJobPayload; projectId: string; settings: DriftSettingsRow; pr: PullRequestData; reason: UrgentReason; repositoryPrivate: boolean },
 ): Promise<PullRequestOutcome> {
   const { input } = c
+  await lockJobsOf(tx, input)
   await cancelOlderHeads(env, tx, input.repositoryId, input.prNumber, input.headSha)
   const conclusion = c.reason === 'urgent_blocked' && c.settings.conclusionOnDifference === 'failure' ? 'failure' : 'neutral'
   const row = await lockCheckOf(tx, input)
@@ -447,6 +453,14 @@ export async function startedInLastHour(tx: OrgTx, repositoryId: string): Promis
     where org_id = ${tx.orgId} and repository_id = ${repositoryId} and created_at > now() - interval '1 hour'
       and (reason is null or reason not in ('hourly_limit', 'responsible_missing', 'urgent_fix', 'urgent_blocked'))`
   return rows[0]?.n ?? 0
+}
+
+/** The agent's jobs of this pull request before its checks, and the line of all jobs: a job that ends holds both, and writes its check next. */
+async function lockJobsOf(tx: OrgTx, { repositoryId, prNumber }: Pick<PullRequestJobPayload, 'repositoryId' | 'prNumber'>): Promise<void> {
+  await tx.named('drift.pr_jobs_lock')`
+    select j.id from agent_jobs j where j.org_id = ${tx.orgId} and j.finished_at is null
+      and j.id in (select d.job_id from drift_checks d where d.org_id = ${tx.orgId} and d.repository_id = ${repositoryId} and d.pr_number = ${prNumber}) order by j.id for no key update`
+  await lockOrgAgentJobs(tx)
 }
 
 /** Older heads' checks still queued or running: `canceled`, their check runs completed `cancelled`, their jobs stopped. */

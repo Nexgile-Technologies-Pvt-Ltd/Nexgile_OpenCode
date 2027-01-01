@@ -15,11 +15,12 @@ import { Pill } from '../../ui/Pill.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Segments } from '../../ui/Segments.tsx'
 import { momentIn } from '../../ui/time.ts'
+import { useSaw } from '../../ui/use-saw.ts'
 import { factsPath } from '../address.ts'
 import type { FactsView } from '../facts.ts'
 import { aboutOf, type GraphNow, PREFIX, readsText, stateText } from '../graph.ts'
 import type { OneBase } from '../words.ts'
-import { NewestDifference } from './ChangedThere.tsx'
+import { NewestDifference, useHasChanged } from './ChangedThere.tsx'
 import { mayMoveFacts } from './fact-parts.tsx'
 import { MoveFacts } from './MoveFacts.tsx'
 import { Refused } from './Refused.tsx'
@@ -70,12 +71,13 @@ function ForOthers({ area, base, view, refresh }: WhereProps) {
   const texts = useTexts()
   const { t } = texts
   const { graph, theirs } = view
+  const hasChanged = useHasChanged(graph?.differences ?? 0)
   return (
-    <Card pill={graph && <Pill tone={graph.differences > 0 ? 'info' : graph.state === 'ready' ? 'good' : 'none'}>{t(graph.differences > 0 ? 'bases.graph.state.changed' : graph.state === 'ready' ? 'bases.graph.state.ready' : 'bases.graph.state.moves')}</Pill>}>
+    <Card pill={graph && <Pill tone={graph.differences > 0 ? 'info' : graph.state === 'ready' ? 'good' : 'none'}>{t(graph.differences > 0 ? 'bases.graph.state.changed' : graph.state === 'ready' ? 'bases.graph.state.ready' : graph.state === 'classed' ? 'bases.graph.state.classed' : 'bases.graph.state.moves')}</Pill>}>
       <dl className="divide-y divide-subtle">
-        {graph && <Line name={t('bases.graph.ours')}>{t(graph.state === 'goes' ? 'bases.graph.goes' : 'bases.graph.lies', { title: graph.title })}</Line>}
+        {graph && <Line name={t('bases.graph.ours')}>{t(graph.state === 'goes' ? 'bases.graph.goes' : graph.state === 'classed' ? 'bases.graph.classed' : 'bases.graph.lies', { title: graph.title })}</Line>}
         {theirs && <Line name={t('bases.graph.theirs')}>{theirs.kinds.map(({ title }) => visible(title)).join(', ')}</Line>}
-        {graph && graph.differences > 0 && (
+        {graph && hasChanged && (
           <Line name={t('bases.graph.changed')}>
             <NewestDifference area={area.id} base={base.id} view={view} count={graph.differences} onDecided={refresh} />
           </Line>
@@ -95,6 +97,7 @@ function ForAdministrator({ area, base, me, view, refresh }: WhereProps) {
   const lies = its.keeps !== null || (now?.state ?? null) !== null
   const [chosen, setChosen] = useState<'here' | 'there' | null>(null)
   const waitsText = useId()
+  const hasChanged = useHasChanged(now?.state?.differences ?? 0)
   if (!now) return null
   const { state } = now
   const waits = proposals.find(({ name }) => name === `connections.${now.connection}`)
@@ -167,7 +170,7 @@ function ForAdministrator({ area, base, me, view, refresh }: WhereProps) {
               </LinkButton>
             )}
           </Line>
-          {state && state.state !== 'goes' && <Line name={t('bases.graph.changed')}>{state.differences === 0 ? <p>{t('bases.graph.changed.none')}</p> : <NewestDifference area={area.id} base={base.id} view={view} count={state.differences} onDecided={async () => again()} />}</Line>}
+          {state && state.state !== 'goes' && state.state !== 'classed' && <Line name={t('bases.graph.changed')}>{!hasChanged ? <p>{t('bases.graph.changed.none')}</p> : <NewestDifference area={area.id} base={base.id} view={view} count={state.differences} onDecided={async () => again()} />}</Line>}
         </dl>
       )}
       {lies && !isClosed && state?.state !== 'goes' && (
@@ -177,6 +180,7 @@ function ForAdministrator({ area, base, me, view, refresh }: WhereProps) {
         </div>
       )}
       {state?.state === 'goes' && <p>{t('bases.graph.goes.more')}</p>}
+      {state?.state === 'classed' && <p>{t('bases.graph.classed.more')}</p>}
     </Card>
   )
 }
@@ -186,6 +190,7 @@ function Prefix({ area, base, me, now, prefix, isOff, at, refresh }: { area: str
   const { t } = useTexts()
   const { client } = useConsole()
   const [written, setWritten] = useState(prefix)
+  const saw = useSaw(now.now?.change ?? null)
   const id = useId()
   const box = useRef<HTMLDivElement>(null)
   const next = written.trim()
@@ -224,7 +229,8 @@ function Prefix({ area, base, me, now, prefix, isOff, at, refresh }: { area: str
           confirm={t('bases.graph.prefix.change')}
           confirmLook="main"
           reasonLabel={t('changes.reason')}
-          send={(reason) => client('knowledge_facts.save_graph', { params: { area, base }, body: { settings: { ...settings, keeps: { ...(keeps as object), prefix: next } }, secret: null, replaces: now.now!.change, reason } }, { timeoutMs: 90_000 })}
+          onOpen={saw.open}
+          send={(reason) => saw.send((replaces) => client('knowledge_facts.save_graph', { params: { area, base }, body: { settings: { ...settings, keeps: { ...(keeps as object), prefix: next } }, secret: null, replaces, reason } }, { timeoutMs: 90_000 }))}
           failed={(failure) => (failure.error?.reason === 'test_failed' ? <Notice kind="bad" title={t('bases.graph.refused.test')}><p lang="en">{visible(failure.error.message)}</p></Notice> : <Refused failure={failure} />)}
           refresh={refresh}
           at={at}

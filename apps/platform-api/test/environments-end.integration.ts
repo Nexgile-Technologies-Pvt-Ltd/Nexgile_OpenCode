@@ -136,6 +136,19 @@ describe('what goes by itself', () => {
 })
 
 describe('the data of an organisation and of a person', () => {
+  /** A proposal of "Write it for me" that is over, asked for by A's admin, with its hidden environment. */
+  async function proposal(): Promise<{ id: string; trial: string }> {
+    const { id: repositoryId } = await e.repository(A())
+    const [id, trial, at] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), new Date(e.w.clock.now)]
+    const admin = e.ctx.members.A.admin.userId
+    await e.w.t.admin`insert into environments (org_id, id, created_by, created_at, changed_at, is_trial) values (${A()}, ${trial}, ${admin}, ${at}, ${at}, true)`
+    await e.w.t.admin`insert into environment_repositories (org_id, environment_id, repository_id, position) values (${A()}, ${trial}, ${repositoryId}, 0)`
+    await e.w.t.admin`
+      insert into environment_proposals (org_id, id, repository_id, resource_class, time_zone, state, environment_id, text, usd, error_code, error_message, asked_by, asked_at, ended_at)
+      values (${A()}, ${id}, ${repositoryId}, 'medium', 'UTC', 'failed', ${trial}, 'steps: [npm ci]', 0.0123, 'tries', 'It failed.', ${admin}, ${at}, ${at})`
+    return { id, trial }
+  }
+
   function collecting(orgId: string | null, userId: string): { ctx: ExportPartContext; files: Record<string, string>; notes: string[]; counts: Record<string, number> } {
     const files: Record<string, string> = {}
     const notes: string[] = []
@@ -155,12 +168,16 @@ describe('the data of an organisation and of a person', () => {
   test('an export of the organisation has its environments with their builds, only of repositories that the person may open', async () => {
     const { id } = await e.environment(A(), { name: 'In the export' })
     await e.finish(id)
+    const asked = await proposal()
     const all = collecting(A(), e.ctx.members.A.owner.userId)
     await orgPart(all.ctx, null)
     const file = (name: string) => Object.entries(all.files).find(([path]) => path.includes(name))![1].trim().split('\n').filter(Boolean).map((l) => JSON.parse(l) as Record<string, any>)
     expect(file('environments.').some((row) => row.id === id && row.name === 'In the export')).toBe(true)
     expect(file('environment_builds').find((row) => row.environment_id === id)).toMatchObject({ number: 1, state: 'good', commits: [{ branch: 'main' }] })
     expect(file('environment_repositories').some((row) => row.environment_id === id)).toBe(true)
+    expect(file('environment_proposals').find((row) => row.id === asked.id)).toMatchObject({ state: 'failed', text: 'steps: [npm ci]', usd: 0.0123, error_message: 'It failed.' })
+    // the hidden environment of its tries is not one of the organisation's
+    expect(JSON.stringify(all.files)).not.toContain(asked.trial)
     // Nothing that opens or names a machine
     expect(JSON.stringify(all.files)).not.toContain('nexgile-copy-')
     await e.w.t.admin`insert into org_git_settings (org_id, agent_reads_person_access, updated_at) values (${A()}, true, now()) on conflict (org_id) do update set agent_reads_person_access = true`
@@ -168,6 +185,7 @@ describe('the data of an organisation and of a person', () => {
       const closed = collecting(A(), e.ctx.members.A.owner.userId)
       await orgPart(closed.ctx, null)
       expect(JSON.stringify(closed.files)).not.toContain(id)
+      expect(JSON.stringify(closed.files)).not.toContain(asked.id)
       expect(closed.notes.length).toBe(1)
     } finally {
       await e.w.t.admin`update org_git_settings set agent_reads_person_access = false where org_id = ${A()}`
@@ -177,14 +195,17 @@ describe('the data of an organisation and of a person', () => {
   test("a person's export has what they added and which builds they started, and nobody else's", async () => {
     const { id } = await e.environment(A(), { name: 'By the admin' })
     await e.finish(id)
+    const asked = await proposal()
     const mine = collecting(null, e.ctx.members.A.admin.userId)
     await minePart(mine.ctx)
-    const { added, builds: started } = JSON.parse(mine.files['environments.json']!) as { added: Array<{ id: string }>; builds: Array<{ environmentId: string }> }
+    const { added, builds: started, proposals } = JSON.parse(mine.files['environments.json']!) as { added: Array<{ id: string }>; builds: Array<{ environmentId: string }>; proposals: Array<{ id: string }> }
     expect(added.some((x) => x.id === id)).toBe(true)
     expect(started.some((x) => x.environmentId === id)).toBe(true)
+    expect(proposals.some((x) => x.id === asked.id)).toBe(true)
+    expect(added.some((x) => x.id === asked.trial)).toBe(false)
     const other = collecting(null, e.ctx.members.A.editor.userId)
     await minePart(other.ctx)
-    expect(JSON.parse(other.files['environments.json']!)).toEqual({ added: [], builds: [] })
+    expect(JSON.parse(other.files['environments.json']!)).toEqual({ added: [], builds: [], proposals: [] })
   })
 
   test('an organisation that goes takes its copies along, also when the first try fails in the middle', async () => {

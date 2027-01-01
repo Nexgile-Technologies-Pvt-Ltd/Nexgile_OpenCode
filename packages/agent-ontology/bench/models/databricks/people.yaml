@@ -1,0 +1,41 @@
+version: 1.1
+source: shop.public.customers
+joins:
+  - name: orders
+    source: shop.public.orders
+    on: orders.customer_id = source.id
+    cardinality: one_to_many
+    joins:
+      - name: lines
+        source: shop.public.order_lines
+        on: lines.order_id = orders.id
+        cardinality: one_to_many
+fields:
+  - name: customer
+    expr: name
+    display_name: Customer
+  - name: since
+    expr: since
+    format:
+      type: date
+measures:
+  - name: customer_count
+    expr: "count(*)"
+  - name: companies
+    expr: "count_if(segment = 'company')"
+  - name: credit_limit
+    expr: "sum(`Credit limit`)"
+  - name: active_customers
+    expr: "count_if(left_on is null or left_on > current_date())"
+  - name: credit_per_customer
+    expr: "sum(`Credit limit`) / count(distinct id)"
+  - name: orders_of_customers
+    expr: "count(distinct orders.id)"
+  - name: largest_of_customers
+    expr: "max(orders.total)"
+  - name: sum_over_lines
+    expr: "sum(orders.total)"
+  - name: weight_of_lines
+    expr: "sum(orders.lines.weight_g)"
+  - name: orders_per_customer
+    expr: "count(distinct orders.id) / count(*)"

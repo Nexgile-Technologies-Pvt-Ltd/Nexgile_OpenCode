@@ -12,6 +12,7 @@
  *   (https://confluence.atlassian.com/bitbucketserver/http-access-tokens-939515499.html). It is tried all the same, for the
  *   servers that take a person's token, and the refusal says what to do.
  */
+import { bitbucketStatusAt, type CheckAt } from '@nexgile/shared/threads/check-at'
 import { bitbucketBuildsOf, bitbucketServerMergeChecksOf } from '@nexgile/shared/threads/host-checks'
 import { Kept } from '../host-pull-requests.ts'
 import { cutText, type HostAnswer, type HostMethod } from '../host-rest.ts'
@@ -88,13 +89,26 @@ export class BitbucketServerClient implements BitbucketClient {
     return this.prOf('pr_get', r, await this.request('pr_get', r, 'GET', this.pr(number)))
   }
 
-  async updateDescription(r: BitbucketRepoRef, number: number, description: string): Promise<void> {
+  updateDescription(r: BitbucketRepoRef, number: number, description: string): Promise<void> {
+    return this.change(r, number, () => ({ description: cutText(description, BITBUCKET_DESCRIPTION_MAX, BITBUCKET_DESCRIPTION_CUT) }))
+  }
+
+  setTargetBranch(r: BitbucketRepoRef, number: number, branch: string): Promise<void> {
+    return this.change(r, number, pr => ({ description: text(pr.description) ?? '', toRef: { id: HEADS + branch } }))
+  }
+
+  async reopen(r: BitbucketRepoRef, number: number): Promise<void> {
+    const pr = obj((await this.request('pr_get', r, 'GET', this.pr(number))).json)
+    await this.request('pr_update', r, 'POST', `${this.pr(number)}/reopen?version=${pr.version}`, { version: pr.version })
+  }
+
+  private async change(r: BitbucketRepoRef, number: number, fields: (pr: Json) => Json): Promise<void> {
     for (let attempt = 1; ; attempt++) {
       const pr = obj((await this.request('pr_get', r, 'GET', this.pr(number))).json)
       // what is not sent is taken away
       const reviewers = list(pr.reviewers).flatMap(p => (text(obj(p.user).name) ? [{ user: { name: obj(p.user).name } }] : []))
       try {
-        await this.request('pr_update', r, 'PUT', this.pr(number), { id: number, version: pr.version, title: pr.title, description: cutText(description, BITBUCKET_DESCRIPTION_MAX, BITBUCKET_DESCRIPTION_CUT), reviewers, ...(typeof pr.draft === 'boolean' ? { draft: pr.draft } : {}) })
+        await this.request('pr_update', r, 'PUT', this.pr(number), { id: number, version: pr.version, title: pr.title, reviewers, ...fields(pr), ...(typeof pr.draft === 'boolean' ? { draft: pr.draft } : {}) })
         return
       } catch (error) {
         if (!(error instanceof BitbucketApiError) || error.code !== 'moved' || attempt >= CHANGE_TRIES) throw error
@@ -106,6 +120,10 @@ export class BitbucketServerClient implements BitbucketClient {
     // of the commit, in whatever repository of the server; the newer addresses answer one build of a key that one knows
     const a = await this.api.request('pr_statuses', r, 'GET', `/build-status/latest/commits/${enc(sha)}?limit=100`)
     return bitbucketBuildsOf(a.json)
+  }
+
+  async statusAt(r: BitbucketRepoRef, sha: string, name: string): Promise<CheckAt> {
+    return bitbucketStatusAt((await this.api.request('commit_statuses', r, 'GET', `/build-status/latest/commits/${enc(sha)}?limit=100`)).json, name)
   }
 
   async mergeChecks(r: BitbucketRepoRef, number: number): Promise<BitbucketMergeChecks | null> {

@@ -1,0 +1,555 @@
+{
+ "keys": {
+  "gpg-rsa": [
+   "lQOYBGs2IbABCADAY9WY5UTKE4QKBg7Wav2V8lgv9QMowULR0CGD3sqDcUaeH6z7lJRM5bMJEGVOJd/UooIKAy+ABiIfBJlVyzUa+KwqzRYhc/Fo9Y0dVWY4",
+   "7ObLkYHKyUkkLciM4U8G24q3sn6Y6jV0MCgC5/jwPbk8dLYN7mgUG6XPYA29i0ukEkZfJKVjaAUX5Xq4VZ/i+KmInXJ6A7KEY3SjCwT38thDLhh73BC9qThs",
+   "1BuHvTzFqt3GuUJw+/8rLmH3E2ZEsqVVaj7dpbHOar0GsSkUSDA/we7KuI1Y4qOri0K3DXbdEujtY2TOCdgDl9y1V84sAEwbRz9XqEMCaxXQiHdbII7fABEB",
+   "AAEAB/9MvmZBd89BZpiIoRMBICuoyUO5WZyZgMIlTMdZwaD53tFDGTKZJpMju4r35iTrD/uh5/NEiDHF+WxaAC0kRouYBzMyXZ3i2UumyTCxz1OYCJQmBxSF",
+   "rlZxSpwR6nxqKWBD171dRSvufZkwU5V/S7fc8FeA5iV5Q/AX8WJ5xht1xiziJ9CiG0/c7YI2l9XujdZjrgyoMU3T16yjqGJXPlgNpNABkdo9iIHFqOVU60li",
+   "nIamRLmWr/aABdcCPrsN30WwNmezW7zHTH5G0eJfj175eqH5wPtuL0kNTdRNKTCyr4mKmWOcyyu/6vmRCR9ejdKyJuY0QnNOFLWJOmqIiNOdBADNz+FOTHd6",
+   "xdetH/dqix0fG+fOKQvxzvoB3gt6eeumFdKRks8fkrRgJGTcacxHeOnsULph7WIqq9Ix70TMkq6LnhFd47P0L3BrqI3/tUiLBPbUMPhK/P2YO+qeLZjhsZeT",
+   "HxuhimpRdgOHB38gxVXJ7Tz+L3u5R/mFVu1fyklonQQA704QEF05x1IJHHK66J7DJzE9ieTPaFR9o/466u/tdV0QG9SoukbzYf419epBXwA57oKwGk9mzLKr",
+   "XUugnynZLKyyatARPeW0zN4R1jlBiKgbFuArTxAl0dN0CDM1S5Xf82KVUTCRsDqexgw4N/kFyqY8qakndwE3+T7TsKb0BqsD/i8Nj14QCkmQhKs2lCcK0vUK",
+   "/qQww+hX8kN2fj+e23qGspOU9PmcCLVIYFNIssr85l3Qczl/f2wJL3Zbqtob3cCWdQOAHIw7cLhFxqg4dvrd35QZanb+Uhnt3jfqRTzwrz0nu9VOdHJoR6Zn",
+   "i7BPQuf8ltRV/mKiTphgccJKIRkwRiO0EWdwZy1yc2FAa2V5cy50ZXN0iQFRBBMBCgA7FiEE29qy8TJY85h3h1wUxoYjr0vGNjkFAms2IbACGwMFCwkIBwIC",
+   "IgIGFQoJCAsCBBYCAwECHgcCF4AACgkQxoYjr0vGNjmATQf+KKWaxyoH4+IrCEXgKMUeXs03/znaeG9Cl1Dj/OE9Fd4NQugZI37DwPlqcazGzFUu0LkR8wA4",
+   "an3jTX29Az7VKvFn6d6XyYExsnDAkSPOvA5BfueNBLxzjYLFDmhKEH7wMYDD9bLN61juyrraMAp1cQSgDWzrRmnfOR0zRUv8SuA8tzrZfrY8O5Nlv0m/VbA0",
+   "aPierTCfu4iabPbG3vTpKiibMzb/7GufmuOyAE8YUOepxiOTirebzXIquyhoDSmzjsNKQRWvx3VnWeLmjVFEx7qyZxEIp5yalXyjsp6elmSZ57RP+Pa8LeS5",
+   "cHugiGRcWwjVKS33TRzw9YRdPYfTgZ0DlwRrNiGwAQgAwsd71hEW8qRweGZ+qbeLLn3qC2pQhoXPH2sRURDZMBgVq76K0HLs8h4iPGwGGtSdpgG0EC/u/1KX",
+   "YaNod5/YbJRnigeIkk2Rlazc6v775gQ1VsIHeHGH+wKaFIefSc4uvR+HQqxCZ1NGYrRxisKsZVlRp3Tn2TujdfmrZW+9hc4OVISwExe9Spe4TWqpRuSFn1Mk",
+   "ZN7kzEh5iuYQyEvop0UcC4U/YyAlTd7+VvKTYOIQSmr6OQ49dCMu91kuJ9tH9W7m9cTR9iwqejdUgacS/2XQpFtfpKW5aywcXptiEnOSCvHMIxkAux3TamoV",
+   "Wk9zAALud6f9yz0gUAj1v1earQARAQABAAf4uUQFBhg7O5AtalgTIlryh8Y8V59H+KxN1hSA5BqiepxuAG28m4i015bR+abGJ78UNFJqcvsk2LY2RyimtSHV",
+   "OXHvCdsgjAg78aH6f4sJDj/yfBMSB/302UwgQma9m/YBfuH+ReyTPLR4vmnjlZiVYdETWbRY0sdnM0/HNzSRkDJEjnKgBV6UGZBKclzLBqz4f/TzyO1akdZJ",
+   "SAVlHM6vYupQRqfwzUqm2R9swPuH0rFXAzUbXQmGhtc2gXRdwZ25IA0d/r+x85qoO39DPdjYGzoQWnzWW6xpfN/4VUq9Wsfd3teQGBh6SAUbAEkWZMyX1npN",
+   "GhCJcuAvlOfM/wCTBADP7H6GoNgFtiKmyqNDzAjhAKNJJwz0wHOFQv0rWKBkzhJkmKCgu3gt5B6QESuL/ZaYLG2nIHxP/KgtvNMTtva3BamxOKDH0ommpB5s",
+   "d4dbwO+TMgOilf5sJ/nvgNMnYXQ3NlBXd86A7Nheout5TMtBQsfQE7XyJWsruqILEC53ewQA79DuUOd6fLzIw7OBOwSdniCaWrl6h/en5faiRX4tCr3CA3gu",
+   "gta41iYte4tDUCJnKIaMLjmJG6iCHLmPLJ4eaUIC+93fgLq2YENGHnU+o9fh0qba9Gobt0cZg2H5kL8rRzjQT2nxD3E7D9Q5p23VKS8569e7wYO+XTx33Jg9",
+   "CfcEALHTaKuwJcHWwDf+nozzMc6I6OpaOrGTo0EMw73NJ8Itrnx2KCFGPIlIXdWGJFLqtgzs2mwL+nEJYgdk85/iSMzSwh87kYKsgpr2Xihcc8vsnW9dMoK+",
+   "YxcdPMYKOQ1Ur8brTu6lFN2tIkkTqU2ckT0g6vQ8qti1hA2YQBzW0wa9PwiJATYEGAEKACAWIQTb2rLxMljzmHeHXBTGhiOvS8Y2OQUCazYhsAIbDAAKCRDG",
+   "hiOvS8Y2ORShB/4/vmHr6IwxGqho6FGio/BiBp4t/EoEgbP0vwp8hCDb/2iRjYNajiWlJLm+u2rINrnU1oKz8YHxj/WbTXM/BkeZE9W2au5RVbmmKu1tIKIY",
+   "2uIXNqvydqtj9uBODCG6UzSnDjuhDi6wJME/exuNP1/QsZ/yOKMKJ1pD+kGDG6V0oMbCk8H91fAgIsBMec8scd/RuSRkuDia90S4yASWSmA8ZeYw59Qj9CeE",
+   "FICiTD4GGleZcIUdCkCmZthJQRn4WsRE67L8NE3DKtV9x0qszgDaz/fgfbQe1VKgVT7TjzIxITVoxaXuurvOe2c8O1QbaEMmfpM8yV4YtNyO2N4Uuutt"
+  ],
+  "gpg-nist": [
+   "lHcEazYhsBMIKoZIzj0DAQcCAwQBroCxkNiHR8H9l05tJ2F2gRnBRBXnS7AwtLhJsNvkgQRiOhEV01b9g9kuiuSYkmvppK1UQ5IQcr6zHCQu039oAAD/UIPs",
+   "ltTIa0vtxMsF84SeOYnlQ2rlXZdBrFWBHqNp/YoS3bQSZ3BnLW5pc3RAa2V5cy50ZXN0iJMEExMIADsWIQS3erPwhMx0zldkpM7/6UBkU0TBRgUCazYhsAIb",
+   "AwULCQgHAgIiAgYVCgkICwIEFgIDAQIeBwIXgAAKCRD/6UBkU0TBRuygAP9/bjZzSeZ+f9AR1lhi4tDE9vKkq0cYUR1R+gDblMD0ewD7BVSAY2bZNd9mhCDe",
+   "/A1lhMqH5pOx66qLNx9SfMBm9/acqARrNiGwEgUrgQQAIgMDBM9w1+V+HNh9HnPN4AFD7YmaWTDBfTw7kNDZLbJHxqvnYtCirBJ4ZKiDeSAIznJm/2TNBo5f",
+   "890gfK9jXrkASYpDAxnXsMPoYnbpoDzN8Ndf6TLzB2amM0rdmE0z5t/RVwMBCQkAAX93uWP86Eop9HvU7qcct9G2EoTehAqLbkO+mv6yGdz+spQjwTiHkEfl",
+   "mEi0OWltpUcbCYh4BBgTCAAgFiEEt3qz8ITMdM5XZKTO/+lAZFNEwUYFAms2IbACGwwACgkQ/+lAZFNEwUZisQEA7BIpobilVHcznvdIlG90ZThnRfe4O4dS",
+   "/nvsBDsSuwEBAIuI+064Iv0CwA2P+8QHKibVdBJhK+LclVsU72UOGozv"
+  ],
+  "gpg-new": [
+   "lFgEazYhsBYJKwYBBAHaRw8BAQdAMfH0NA1/gPQHnQfhaLeZSY1VvfrbSok5UwO79YSxULwAAQDeg9PtyXPHOmgSBm7OPTpKC33GtLHRgliGW27H3L5QOhB0",
+   "tBFncGctbmV3QGtleXMudGVzdIiTBBMWCgA7FiEEHFAORuKF2ZFXDWm4iZlxORsOkpQFAms2IbACGwMFCwkIBwICIgIGFQoJCAsCBBYCAwECHgcCF4AACgkQ",
+   "iZlxORsOkpSQLgEAoP5FT6RkoDuvfmTu1tyvoC1hpnwwVOhBLLtVu9tADrsA/1G7yjLIKQUh0XhVwIUhDkgTXhS8GDBs/9EwzSG/irgGnF0EazYhsBIKKwYB",
+   "BAGXVQEFAQEHQOZ0DDusS9cZ8LDlrB5UAS5U8iEqlCyCI6fer0PmFyUnAwEIBwAA/0UY5lAqCiVjRTY0dWowSgG39QpPPqUVKBiA8Jkb3+hADL+IeAQYFgoA",
+   "IBYhBBxQDkbihdmRVw1puImZcTkbDpKUBQJrNiGwAhsMAAoJEImZcTkbDpKUHl0BAK1+xINdUxQFf3jWQIw/OunXHSI8PXlXoR8hOYM1ydgtAP954lxus5qm",
+   "w54x4DvPzEdkzBaFyWRYSBjOkWGODlswBQ=="
+  ]
+ },
+ "odd": {
+  "message-old-cipher": [
+   "hE4DfqNA3NH9s/MSAQdAiTvh6PdIsSiQ0eeBUyagVuKjjw/BY73I8wqMW0Pmf3AgH6luklBrSvp5NQkhEGZasZFlcqROCCuyHiRvBUbVQlfShAEexUyEviEy",
+   "8wKJZ/03g7npQcyIjsgW4FDNluCy+KBOPbZW7PQp2zT4asxaqFFvvuLRlUCOTLQYLtBiCUfZmW+CXpI5Ndciv3wM6h8PPU5xYSwiNy6Jn3x/kZKK+BeNPPa3",
+   "WE6dZ3+MTiIrjVKFRT+5GUHOBhreV013rh3vpDGTXsXUUg=="
+  ],
+  "message-bzip2": [
+   "hF4DfqNA3NH9s/MSAQdA+8bPLSb6rH536T2L60T/C158dX2p7DxFRSpsm19LQRowCasdJ2JQzGfnlZHTmcK/aGa6bqPraZxh2T95ZKs3wiKJJ7NkJI9f1csH",
+   "GazWnXb10rgBLvMBtFS/taojfX5VBYQDsPpdqh6wzsCOXY9Ypt0oN/qVQ9r7Wu87qFO3lgdLBe/q+7BAVqaIbekvuO+nRKpg0fdQJwI2k/Jq8XTFFdLAS6ok",
+   "yIczFFE1wlLnEpnoGo1RpG/yj8pH6rnCmy9W6t1oZCQbA0x+RanOlIhvy0mQMRA/d1jeYztzFYqq32cl85PCbz75/5vdHnmw2be1tupn7ay378QpeZ/jmNX7",
+   "ILvnscLxEKbhRq7N"
+  ],
+  "message-password": [
+   "jA0ECQMKX96F9YqCSUj/0noBI0+MQ1wxR8e+y8o4ArR2KmPTNttZd9IOpS7s3Mxb20zJ1owoh4I5xi6ZS1AQho4YlZ2MJxKyVY/i6l6qoC/3N4vpWf9jaUsk",
+   "PxNK5ezbA/gdxTROczkrY+GZdFAahEJ/TUWYSRdh/3j5I1G+ORfjfm41eJOiMXXSJQ=="
+  ],
+  "message-only-signed": [
+   "owGbwMvMwCXmtHdj176AzVmMp4OSGLLNFDfmJeamWicmJ+eX5pVYJ+aCKC6vw9uK0hXciw5vOzw/VeHD/FkN1i6uBkYKhkYGxgoGQAAhjAyMDBRMDa1N9MwN",
+   "DXUMDLg62lkYxLgY9MUUWdr/rHORVtkce2HXkScwO1mZQBYKypRkpGYWFTtkp1YW65WkFpcwcHEKwNTwJzEy9O95bHSEqymA5WXHY++/Wj9MVOYKX/09s0fy",
+   "nG7NnckZDxgZ1sz6+tZU6MnxPjUlzdrDXzti6vh2/+1zdxFWKzTo+9bBAAA="
+  ],
+  "message-for-another": [
+   "hF4D1mkKeDHHoW8SAQdAnZWNh4LmYcj+t+ncjQxrs4ItuRf7phs7QVZEW0fZKFYwN3v8Z5hBrVyJImjzwqs1fm2gp9mw5oJcijGXVVk1nkzkZKMBOozPYRZL",
+   "mYS6NRoD0oABz94/ROpSwvIHpEdsvPAKqUG68OTLLAAXhCxrVNEoZhoRW8n/gOdHRDuZuHh5SudIGOg3CiS+FlI0jWhbguW1TPI/5i6j/HZR5SrEK2BoGe15",
+   "t9Fxu+y6FjQi5VDKIlYLYge0Im+5rwnTvvaQi2ft5roBClQ3Gdsse1UEl/eE4A=="
+  ],
+  "signature-sha1": [
+   "iQFGBAABAgAwFiEE29qy8TJY85h3h1wUxoYjr0vGNjkFAms2IbESHGdwZy1yc2FAa2V5cy50ZXN0AAoJEMaGI69LxjY5KX8IAJv9znl8Pyr7ti9fsmdRoBO7",
+   "VhtJZSF2eGdwr3OkrofKk2IqMCTbT9NQPbNNvQQFwoC4YryxXaj3S3cKVhioYJnjpij6l/7lTzuxMuzb7Pjgbl61cfU/clOlpF5OEZuRPdwRRvwcqelyOMp/",
+   "O25FHrks9HaQnyk8TO63wtBe3bF2XiY3eFPUYYsUGzd66FDcKCb3rxXVGa/521B84zc1mYrZPKLNL1aOOu5gUuYNDc8P3ech36Fd89e2mSIdvUr56+1T/VhP",
+   "LGny4Ti9TIALmKdNvfJvT/fHU3pMKR+jrvzai30Tv1uGZv9CGlJIwnIDZel3OsqrhjlbCKksqFYuXnQ="
+  ],
+  "signature-ended": [
+   "iI0EABYKADUWIQSH/K5EGySzXdC6xORCvbGKvlCzagUCZ3SFgAWDACmHQBEcdGhlaXJzQGtleXMudGVzdAAKCRBCvbGKvlCzat0XAQD6tp01PMwksXvnAFsw",
+   "/v5HMtCqS+Tpcilf+IdHLm7+sgEAkqd5veG8mdMnYILSBxaTPrpT4v1m342BI5bYLV43AQo="
+  ],
+  "signature-of-ended": [
+   "iIYEABYKAC4WIQR0HEtYGbMRwsWi24oTFS5BeYM9lQUCZlpkgBAcZW5kZWRAa2V5cy50ZXN0AAoJEBMVLkF5gz2V26UBANpctk0X1f5JM3w7tbYy5D5DPQos",
+   "DAfTYewJ0KrhQf2hAP9uR5OR6F+q1RGXoibMxotdmN3o7R0TQ0NOjyt1aoIoBQ=="
+  ],
+  "key-ended": [
+   "lFgEZZIAgBYJKwYBBAHaRw8BAQdAnfKF3o6cWkoCBUvGAIyIH2c7eR3ok2cPADgzql95g1IAAPwPQ3mjDnTMHkgSI1V6iFI15BunZJbQRxSHXz26RbzI7g6Q",
+   "tA9lbmRlZEBrZXlzLnRlc3SImQQTFgoAQRYhBHQcS1gZsxHCxaLbihMVLkF5gz2VBQJlkgCAAhsDBQkB4y3ABQsJCAcCAiICBhUKCQgLAgQWAgMBAh4HAheA",
+   "AAoJEBMVLkF5gz2VjL8A/R9Vf6QOXMXPgtcLs8PLwC0MI7tJfinG4YMRBgPWLnmcAQDvJ7Qx0CaKI8NfYD22r2/7ZabGgKAV3I7TEkpeBJaCCJxdBGWSAIAS",
+   "CisGAQQBl1UBBQEBB0DGwbcEZTuYQzwW4lULg09aysSyVHGHAiMC0jwP3J5vfAMBCAcAAP9csmz2asglgwiye4lLxIoND88k8gwRSRvXHt8tTgbKYA6hiH4E",
+   "GBYKACYWIQR0HEtYGbMRwsWi24oTFS5BeYM9lQUCZZIAgAIbDAUJAeMtwAAKCRATFS5BeYM9lbCjAQDCBo/tnCLg45lg+QTw8laSEjyeew/cmG4IVgtpt0kg",
+   "MgEAsO6Pl8KCoJSbyhm8dznUrLWfiFOA+6awp8351UnsKw8="
+  ],
+  "key-small": [
+   "lQHYBGs2IbEBBADoFQ3di35nyP8fWyNaDm8t2EkE1FCDhgmv1KaHcnClPbc/sodn8BhHo5dEGksKjQWFxuqyRmyoEGrWzghDnnAow1BdTz4KRe+8zYjkCZOx",
+   "3IMojfSJT5Kg6FqgCCcVR0BSMkzKkGyVulqMxuEWyB2n2d8DzRyhOknB61fxS5FXgwARAQABAAP/UfG9J5BtXW/WxNeFL/MQxnsrrQzaMNZO7UqEUibSJ0YX",
+   "QeJjdQuNRx439s/h1yPb41RM4g2DqAPD9Xxh5p42s0GssmPgAwnsI9Awq22AIgVI7PQ5GnnWZSQ4UCaYAu7DctilwM4IfQDd3kgs7Z/Z3NAjIUBYe+iuwFJb",
+   "2PtekoECAOw+vFS6dc5WLDkhRSIoCUXLbzjfkAk27eNcPoGcfIFOHSsT1AXobiW5f83RnJ5KtlA4kv4bA1eF9K+UaMtDwZMCAPt9NKR19lUA60seE9bJWJvo",
+   "J9FdNT+fSLJFF5eIUrDmX7sOuu98YHlh0s17COm1Piki6EBn7OhbAD6BbW1piFEB/38Zfb1wo4mp+qIpEjKfOJTBnb4/mbgSfiBFn/VR45mchkiVxqgX/kuc",
+   "48LLFuSMAb/kFNKhzXsWRMQcIvr7ncKhD7QPc21hbGxAa2V5cy50ZXN0iNEEEwEKADsWIQS/qh3p0tznDhCvPDiByNtWS1pRZQUCazYhsQIbAwULCQgHAgIi",
+   "AgYVCgkICwIEFgIDAQIeBwIXgAAKCRCByNtWS1pRZbFFA/400uHWz3lQSsvi7r2XgU68OCL6xNB5LgDsZRGJkzb4Vq4OUaEXKEKLKHKsK5IOgtLCRmFg331y",
+   "nkSUWxjTfAWimSABjZKtDOVgQXx+22WQYOG8ZYCgNavSKxjIrzW/DNcxAc+FuVn1wFWP1wNKYFa/tlcL5IS04+QoIhYfwiLDVg=="
+  ],
+  "key-dsa": [
+   "lQNTBGs2IbERCADy09YSioTx7yC5R1Og47EpdWsXB465SEwi89ox+S4+NSySycl6lgj+tC7M8Zl2L95pzrbf3UEplV7u27EP6sOdCjxcwFe0dcpC1KBnPEbc",
+   "GB5oMrZb77tnIcDl6viqUNFfoQ8u7pCHVCscMaUubRZnYyTFB7YLStPk6u3NCRiT0gioVPZdXy/upXJ294kwIHzJ95g1yZS2/ogLle28z+7vxZ8ltA100QA3",
+   "ODTj59BW9Wm3RlKF7IcagpRNoXzCei+phMGuEVW+zzJAW40+j4uXiKR58eAFlbS6xu6d/BqjmkjEjjzDzD071NzOkwrE6maY6vOUfJJr11EWeQdCoKA3AQCG",
+   "h/1b7BwL6yG+YuoBdv8IDiRwoqo2nX+T7QWvgRb1YQf+PC6lL9UjhLv3LwqnTTDNDmxxt2yZxDcZVVmwVTb1Mpxr2kazV7AOcSLIWhEHUy4+OAqF23+fkcgV",
+   "9jgHRV5w+QcLSmGTYL3fH38/6eWnBby4bW5T2vggtPeMiTntgKUpDkNfhgKozk783UMQVBWNTMnwpY154amXcN0opaaclanoTkNShE4usXUSqVLx+Y9RX6mF",
+   "nnjQkwZDJVW9Cb/qCnqughogF+Yf9nM70dBiqfmOp5hxjUA5nv6F1TUJjbBqs0RfSAHvgY46iodZcpBHdswFu3NHcp4LrtNDQbjMBkRjDWag6rObbfTr6Mc/",
+   "QKoBBs9pf7yKcV3bQcbRs59o8wf/Qc4NcVUhAwAV5z8JnC1ETzrltSqPVj9Dmh4ONHOjjbDrzUQTQ/U+c4Ry2ndq8XY7UPvsr1TkunnKVX/Qths1dihLobiT",
+   "52nG9h7l94BQTXrzjcRbsJZRB8WI6KzgMDlhJ9JzWh5bVq94wroqi4bCT06cfBtWkcJuOQ82+bNU47GznkYRln1t3wuAlz44bh6Yri5wwlL5SMlpFuNw3WoE",
+   "k8/7ouC+uamHv1qgLfye3xVO1DluzE5D0Z8vCAtcu2RSGlOVwJdm0S4jMDdPU+/Kie8daiBEvPyOjIdBoXDBKGg46qcBM9Jk9xGsMGLKnfSq3RUwpU6UXs1W",
+   "dJ5siUuk3wAA/Ryg2EmmGYsQTrG89Vcf8Qs0Rqy9csRDhqon2N7cVBNyEHS0DWRzYUBrZXlzLnRlc3SIkwQTEQgAOxYhBHBmKiBP6o21UYdk8sby55QprJ3z",
+   "BQJrNiGxAhsDBQsJCAcCAiICBhUKCQgLAgQWAgMBAh4HAheAAAoJEMby55QprJ3zfEMA/j2JHC1nY6in+0GIEwVyVNGkDpXzgu23OUlqvOyzJcTDAP48EEmt",
+   "voskTzcmAk3mcp0pTtDblhJEsHvqLBJzqFmofw=="
+  ],
+  "key-password": [
+   "lIYEazYhshYJKwYBBAHaRw8BAQdAxCecZdVe1e/tFg8KgBFPlnz3+3VpBXkrqEVp9jcjQYH+BwMCWjp/VvBTZFz/7afnAn2kUH/zCvKT0toEx9wcMOYgPDbk",
+   "SMQre0g31Bzb5R8A6QJcEwY/2OtopO0gPtFKmxVehXV9EEVnahXOUtaX+2GNJrQScGFzc3dvcmRAa2V5cy50ZXN0iJMEExYKADsWIQQUMfNHG8mZyT9sMz2Z",
+   "W/XncSXDUAUCazYhsgIbAwULCQgHAgIiAgYVCgkICwIEFgIDAQIeBwIXgAAKCRCZW/XncSXDUFOkAQD/PzlrWrM2p6pDDTxC7Rh0uQ/EOaEaDEFbiXuRrgo/",
+   "UAEA7hswnfVC6Nrick4y4CqGZwPdgfoSKP82p0bk+nMR6AU="
+  ],
+  "signature-of-taken-back": [
+   "iIUEABYKAC0WIQTemLK9OHSPzWSEM7QYHJnzGNTgFgUCazYhtA8cYmFja0BrZXlzLnRlc3QACgkQGByZ8xjU4BZNqwEA0EGuKs91jdIIzmOrK4YkM/ggZcXb",
+   "WqxmkSXV8SgyZ4wBAIdC2ztUjUSezxs5nb3ioBN0k4kT/E4/1iG7D0CYl/8C"
+  ],
+  "key-taken-back": [
+   "lFgEazYhtBYJKwYBBAHaRw8BAQdAmuqOkN13D9kE04ze/S8g/jlLJWo/b7OvI0iIlk7UKj4AAP4/6d7KHZhiqYSNV2QJxpdQlUIProRUhslPPOTjeu6OoRG0",
+   "iHgEIBYKACAWIQTemLK9OHSPzWSEM7QYHJnzGNTgFgUCazYhtAIdAAAKCRAYHJnzGNTgFt4DAQDm73O0dx0DSU8TV2uIyiElJitebAttiOKAHgSuiDnDMAEA",
+   "5gTObqRDmn3BT8fUnKxqIJVsOcROlt2qDLsSvJF3CwK0DmJhY2tAa2V5cy50ZXN0iJMEExYKADsWIQTemLK9OHSPzWSEM7QYHJnzGNTgFgUCazYhtAIbAwUL",
+   "CQgHAgIiAgYVCgkICwIEFgIDAQIeBwIXgAAKCRAYHJnzGNTgFjcKAPsGzy+CifDaZfg3rV6UBb8muw3gGtmhoYgAPw+ghBBUMAEA4+XuyIxldqkdqHkWIEqC",
+   "DUY/IRhAeHvr2YDsf9Bb8AmcXQRrNiG0EgorBgEEAZdVAQUBAQdAxHuekTkg8v+IKyp1+7Eq38/90IwbQrSGR+W4H2sE7SIDAQgHAAD/TrVayX9B39ctqacM",
+   "errBVXUEuiVKydw97Oy26NI773AS1Ih4BBgWCgAgFiEE3piyvTh0j81khDO0GByZ8xjU4BYFAms2IbQCGwwACgkQGByZ8xjU4BYFXAEAim3sQQ9iyCNjUUBx",
+   "cD5vXjzq4ARgVWDWP2FnLkLXfewBANNqTPLXTwJxxsNsqUovLvJ3fYfwP+/Q31znJWx/ZuQD"
+  ],
+  "certificate-ed25519": [
+   "MIIBODCB66ADAgECAhRs/UjH57UunjxVwcOZOy5VFPnCWjAFBgMrZXAwEjEQMA4GA1UEAwwHTWFkZSB1cDAeFw0yNjEyMzEwOTM0NDRaFw0yNzAxMDEwOTM0",
+   "NDRaMBIxEDAOBgNVBAMMB01hZGUgdXAwKjAFBgMrZXADIQBdVEjRnWdA2o3HeyYqUSdr/wQ5jsruvU8DxR4jewy8nKNTMFEwHQYDVR0OBBYEFBARcz8FJyqz",
+   "17fOXFWfEwb4iW9iMB8GA1UdIwQYMBaAFBARcz8FJyqz17fOXFWfEwb4iW9iMA8GA1UdEwEB/wQFMAMBAf8wBQYDK2VwA0EAcNsdkWYz95MKVViDWgH9giud",
+   "rwO7vN/y0UZN8Dh/YuWT5VUPScYGj/qGErHt5yjZfL6dD2pM0MfcjomrEauqAw=="
+  ],
+  "certificate-rsa": [
+   "MIIDBTCCAe2gAwIBAgIUR4Cww5HAYBVJTws/9ETTy5NX0TYwDQYJKoZIhvcNAQELBQAwEjEQMA4GA1UEAwwHTWFkZSB1cDAeFw0yNjEyMzEwOTM0NDRaFw0y",
+   "NzAxMDEwOTM0NDRaMBIxEDAOBgNVBAMMB01hZGUgdXAwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDXFCB8LxHHDojrU6G4O/ZOw/55i3nnUIwY",
+   "WBlZf1GXiIqFpiPsLp+ijGr5WuX5aGkkvsVHgh44fc5ckCyZvSPeOxJ+RTUeTZt/bkoyHjMg1XZegXY5LNCPXUlNGR66L9mDD0282/sz9pnL/f5zm9aF16AN",
+   "TNtWwxrJc0YVw5+6y5NUo4IplhLLY8cOYEfskwgCaHJleEE2FBA/Dmh3JmLBJmSydaa6/GHPNK2+8Qzgs5Oh7Bz+cWFNuZvQOV3qHMzcUETEnovr8sA5lLoA",
+   "WvBjarCrQf2YIBsUDWGF6mohjsbzwWbr/fZ+gxf4bKj0dhVdgEmvEFlBDZFp2WVrHozhAgMBAAGjUzBRMB0GA1UdDgQWBBSIH88Jc4EcouDBTIuMt5MEFGny",
+   "KzAfBgNVHSMEGDAWgBSIH88Jc4EcouDBTIuMt5MEFGnyKzAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBAQBQ2sEcV4MXJpUOqo+TpK1Kjm9x",
+   "u1wlg/1p4VDiz4+IIA3X34gJO1vQvR/II7zNJLLB7yeoSEcRA5HnuwDG8auxw4SOI9rfaWRekLGTNOO4AzwZtu4z7MBlKNwwkOLSDWahl1voV/PNICL5xFvv",
+   "nG3z7JMwCRXhwaHlYEsJhmUTmgkxfzhFBrbRpzwoQo3vmL0DMHRSESjsIFsf+WLEs6+xRXQ42cc0blGlZzz8lmFaY3TGOqL8x9cAc1ENu40/ZYYoBX53WY2M",
+   "LvkpdShtItDw2eiqf3nKzUKAgSLpB8BazE/XMVvYoe8+2OXiIFY3uK/MDYAzoEEmDGrnOwUb7lAK"
+  ]
+ },
+ "samples": [
+  {
+   "clear": "name;account;amount\nJörg Größe 🚀;DE02 1203 0000 0000 2020 51;4.711,00\n",
+   "id": "gpg-binary",
+   "by": "gpg (GnuPG) 2.4.4",
+   "does": "decrypt",
+   "way": "openpgp",
+   "key": "ours",
+   "bytes": [
+    "hF4DfqNA3NH9s/MSAQdA7GgHDj/CsdlMuAzBm0zqmiegBvQqX9vkTMx5xcPbGTswLpVMT1QXpfcpSNI2uWzxpD5VomeFhFTANsj4MVBBXGtO7LloE6L2v8wD",
+    "4xpBeJAE0owBlg9sxlWtmHD+knCiTNCvpQEL9zI+BOsgxFXKt/XFoWkdqP8kaj+YSz0sqLxBVLHpLR3deTttyW2kXW4w8VcAg3x4YRafGYoJ9My9yJ/qZLZZ",
+    "Ae1kAp/zNMTSo0Nkjqv2jbegw0g9T1da9KhYSZ1WvpnFg8Z+uksEbVmX3crq6viwaN0JzOgwoKea0Q=="
+   ]
+  },
+  {
+   "clear": "name;account;amount\nJörg Größe 🚀;DE02 1203 0000 0000 2020 51;4.711,00\n",
+   "id": "gpg-armor-signed",
+   "by": "gpg (GnuPG) 2.4.4",
+   "does": "decrypt",
+   "way": "openpgp",
+   "key": "ours",
+   "more": {
+    "signer": "theirs"
+   },
+   "bytes": [
+    "LS0tLS1CRUdJTiBQR1AgTUVTU0FHRS0tLS0tCgpoRjREZnFOQTNOSDlzL01TQVFkQXB5bVYwdlRPTjRsWDlZWWgySE8zd3AyclJnMFJWUFBQam9IZFppaFdp",
+    "UnN3CmJGSStCVTQxUkxIUU5hMU9YNGNSQ2NmMEIweXduWlZhT0lxcWl5ZC9haSt5VnUvUVRwUTQ2bWZNNys5RTlSY2IKMHNCY0FmT08zSmEyZUhiUVdWZzYv",
+    "WEJtdnJLZTIxRjFNZ1RmU2FRNFNyeFh4ZVdjS013ZHFVczRZU0c3RmNPRQpGUHBSU2dkeW1pRFYwVUl2ajFYb0xmc3lYOGNIdGtka1ZybUJuQmg4SXNGNExQ",
+    "Q2xtdzRBTXJrTUYwVEczdlpRCnczSzZ3NmdoWWtvbFl3SmhzZzdwcHAwTllvS0luM091dzg0RG9hRlZ1RStFcUtDTHhKeHpMcmxCNDRUTVJZNFUKQWVteEUr",
+    "VG5LMWsvWjBmaGQ1dTk3V3dzQ0hwK0YvV0NTNFJJZVYzZHcxVkZkL2N0djNVL2lDUlNMSUhCblkraApsUXFFUnhYRk1XK0RhRmRiQXhSamhqdEtGaURLdE1y",
+    "dHptYlRZRnMzbEFEVzFnL1YyaEhaZzc2bjNURFQ3OFBCCm5VdjhmekNVRURNNjBZYnBzcnp6YkhRekRsQ0NYUnVIOXJGRW5qVENxRXc5SkZWNEczYTA3MjRS",
+    "cGFQQi9laz0KPStrM2IKLS0tLS1FTkQgUEdQIE1FU1NBR0UtLS0tLQo="
+   ]
+  },
+  {
+   "clear": "name;account;amount\nJörg Größe 🚀;DE02 1203 0000 0000 2020 51;4.711,00\n",
+   "id": "gpg-zlib-aes128",
+   "by": "gpg (GnuPG) 2.4.4",
+   "does": "decrypt",
+   "way": "openpgp",
+   "key": "ours",
+   "bytes": [
+    "hE4DfqNA3NH9s/MSAQdAkJJilJOLgpCb6BzKY/pWshQSXNitIL6EWCsNQn4Cy3wgxKbolb7LkCwO6NWrYOH/Q2pMCa5I+DroDrY5Mkh+hx/SjAEMBtjWiPj1",
+    "2Ko1VdjvGw+cfTHyp2TrOjEDIK4wLH0A9Mv2zZMCgM3QE6exRMCoEpFRFmbbJtMe7nPS9793NgNKlZhK/Vk9WmHipWELUtdDMLOUxMGr7GGjQID/OImAHobr",
+    "8YEuBvnDhK1OcRc9hxrXPAw0rCtukdiSA0FfwVsb9sanOCad7UqKGLk6"
+   ]
+  },
+  {
+   "clear": "name;account;amount\nJörg Größe 🚀;DE02 1203 0000 0000 2020 51;4.711,00\n",
+   "id": "gpg-aes192-not-packed",
+   "by": "gpg (GnuPG) 2.4.4",
+   "does": "decrypt",
+   "way": "openpgp",
+   "key": "ours",
+   "bytes": [
+    "hFYDfqNA3NH9s/MSAQdAAkFnGSFrj2ePsykhnwOXi4hMcjsXEW4aDW7cLRz6jhoophcxlHYVm/jQ1xKE0p0U62QAm/VxmhBEOu6ij/MaDjC0mxDgFnTQx9KJ",
+    "AVfdCWD8mIwZ3e0LMdpjmVPG7dTUbWYD01val+2P4BqOUQP6TVIP2usBCdMUn6ZLi5AmOXL9Z2vAxqArDM403NXaL/7ohVJYCS1tprEPE83jgyXmxR3v2jiY",
+    "JdQVdtWr68mZP6fu6z41o1xHTgK8SPs7rEQv75EurhoA/Cl7khY7yr8QS9tQZ5M="
+   ]
+  },
+  {
+   "clear": "name;account;amount\nJörg Größe 🚀;DE02 1203 0000 0000 2020 51;4.711,00\n",
+   "id": "gpg-in-pieces-ocb",
+   "by": "gpg (GnuPG) 2.4.4",
+   "does": "decrypt",
+   "way": "openpgp",
+   "key": "ours",
+   "bytes": [
+    "hF4DfqNA3NH9s/MSAQdAZ21cpex7Ik953LA8gnIijC2FJivks2+tS5vpQZtQh2swDZfXU2xwko/QuDUL6sqonJXvEcmuFiHyaAv7y+CQvkrnCsQ1wO/sZRJj",
+    "0b5rNdKW1JYBCQIQzFgxvP8BA063mIPuu7D08pgOoW7FwiEN/Hks+MAHP1No4RRE05eGHBIzPrDYZLBemzx7Foy5QLxN0Rh+FUTHsVp5vOZsxhwDSkmjz0lb",
+    "Uxvci9Fg1ZKMpXG2qj3gaEpiD5b3+qKWBMLpJErA8QaWXQasn/ql93in6KFQ94GF8PHNR6PRtGSkae5ZgCIsoNEJ5BE="
+   ]
+  },
+  {
+   "clear": "name;account;amount\nJörg Größe 🚀;DE02 1203 0000 0000 2020 51;4.711,00\n",
+   "id": "gpg-two-readers",
+   "by": "gpg (GnuPG) 2.4.4",
+   "does": "decrypt",
+   "way": "openpgp",
+   "key": "ours",
+   "bytes": [
+    "hF4D1mkKeDHHoW8SAQdA7BvsUVkwo1/bJypQTGmGoupCL34PbkguBqoiKKNnWAcwh8Y5I5qApw9bciraLxW7DnX6xs0oXqdDjlt3iAFVR0i9ketp9og0NjUP",
+    "hXcJcCULhF4DfqNA3NH9s/MSAQdAKKbTx+6Z7gIlXBPsHgG00B6NCbZXNaRa3FrYJrqMC1cwXz2PWl6Y/KajMFRybpcjoDH52GSO3CQQP1I9355wxhNMBrKg",
+    "VmV67MdPgL44Sbz00oABliOmBmY0WYvBumxPWiGufZO18CVtsVT8XFW1zwiwtn8zqZUil9uBnkHcSDQeawYIVNUwqq4fpeJKCxIZp31rlivClB6aUeFGce3O",
+    "nF1x5WfbXwktJsSkgkRghCjH1kny/XM4vI8Bra3lr+qu/mHNg46Sne0ZKNGgDnmMeRuTpQ=="
+   ]
+  },
+  {
+   "clear": "name;account;amount\nJörg Größe 🚀;DE02 1203 0000 0000 2020 51;4.711,00\n",
+   "id": "gpg-hidden-reader",
+   "by": "gpg (GnuPG) 2.4.4",
+   "does": "decrypt",
+   "way": "openpgp",
+   "key": "ours",
+   "bytes": [
+    "hF4DAAAAAAAAAAASAQdAfQ19SzRNMr0UqlF7hJobN77amSnz82C66jIIt6b3zQowuVeUpTWnFXUx4ZEtxgaqNNTdqw1Xic6et5NIdfdrUYh/9o7bIkAapWM/",
+    "Iagep3kN0owBu0Hq3IdzltTRKjeCR8gwFOeUyJZmYKGMwE1aTvWiD02Nwm1ATWF9oulxJdgPRwjo9nK44xQSqn5pZZl4s2oLoBs97p8iT7ZxmNjryMfGBYlo",
+    "44v5KZdaEklIVm9tJC5TGtbMBy11f81L1N+qltXWz/lE8B5yLZM73Kv8pVydCKUf4oH/EJrrXrj5Hg=="
+   ]
+  },
+  {
+   "clear": "name;account;amount\nJörg Größe 🚀;DE02 1203 0000 0000 2020 51;4.711,00\n",
+   "id": "gpg-beside",
+   "by": "gpg (GnuPG) 2.4.4",
+   "does": "check",
+   "way": "openpgp",
+   "key": "theirs",
+   "bytes": [
+    "iIcEABYKAC8WIQSH/K5EGySzXdC6xORCvbGKvlCzagUCazYhsBEcdGhlaXJzQGtleXMudGVzdAAKCRBCvbGKvlCzanVWAP9vo2emyN7YQGfCHgBAHN674SSE",
+    "msr3zQ5IQf9/9HnDUQEAwpls8WARepgZYF7DaeGwyNRuOO3CYkmyBvn2z36xGAM="
+   ]
+  },
+  {
+   "clear": "name;account;amount\nJörg Größe 🚀;DE02 1203 0000 0000 2020 51;4.711,00\n",
+   "id": "gpg-beside-two",
+   "by": "gpg (GnuPG) 2.4.4",
+   "does": "check",
+   "way": "openpgp",
+   "key": "theirs",
+   "more": {
+    "also": "third"
+   },
+   "bytes": [
+    "LS0tLS1CRUdJTiBQR1AgU0lHTkFUVVJFLS0tLS0KCmlJY0VBQllLQUM4V0lRU0gvSzVFR3lTelhkQzZ4T1JDdmJHS3ZsQ3phZ1VDYXpZaHNCRWNkR2hsYVhK",
+    "elFHdGwKZVhNdWRHVnpkQUFLQ1JCQ3ZiR0t2bEN6YW5WV0FQOXZvMmVteU43WVFHZkNIZ0JBSE42NzRTU0Vtc3IzelE1SQpRZjkvOUhuRFVRRUF3cGxzOFdB",
+    "UmVwZ1pZRjdEYWVHd3lOUnVPTzNDWWtteUJ2bjJ6MzZ4R0FPSWhnUUFGZ29BCkxoWWhCSDRZMlRUYktVQ2lTR3ZzaFZZZ29kczJiSGpVQlFKck5pR3dFQngw",
+    "YUdseVpFQnJaWGx6TG5SbGMzUUEKQ2drUVZpQ2gyelpzZU5UQ3Z3RCtKUGVrK05LTVZwNlFta25aSWtjMS9LVHhrOENOUFYwNkhzZ3paSktpQ0VzQQovMmFs",
+    "OGNpdGo3aG1tMk9MWnA5Um5aeHh1QnBTaTJvOVgvZFB4emFqN05rTAo9QklLTwotLS0tLUVORCBQR1AgU0lHTkFUVVJFLS0tLS0K"
+   ]
+  },
+  {
+   "clear": "name;account;amount\nJörg Größe 🚀;DE02 1203 0000 0000 2020 51;4.711,00\n",
+   "id": "gpg-beside-textmode",
+   "by": "gpg (GnuPG) 2.4.4",
+   "does": "check",
+   "way": "openpgp",
+   "key": "theirs",
+   "bytes": [
+    "iIcEARYKAC8WIQSH/K5EGySzXdC6xORCvbGKvlCzagUCazYhsBEcdGhlaXJzQGtleXMudGVzdAAKCRBCvbGKvlCzap3lAQCYastRjV/Fb3UE7DyC5Tu91cTP",
+    "IkGdJ5D7RlAEygsDXgD+JUZNLZld1GWKU748u/X9GAnwqVCTSErAB2yT0qYuxgI="
+   ]
+  },
+  {
+   "clear": "Dear Acme,\n- the first point\nis right.",
+   "id": "gpg-letter",
+   "by": "gpg (GnuPG) 2.4.4",
+   "does": "check",
+   "way": "openpgp",
+   "key": "theirs",
+   "more": {
+    "isLetter": true
+   },
+   "bytes": [
+    "LS0tLS1CRUdJTiBQR1AgU0lHTkVEIE1FU1NBR0UtLS0tLQpIYXNoOiBTSEE1MTIKCkRlYXIgQWNtZSwKLSAtIHRoZSBmaXJzdCBwb2ludAppcyByaWdodC4g",
+    "ICAKLS0tLS1CRUdJTiBQR1AgU0lHTkFUVVJFLS0tLS0KCmlJY0VBUllLQUM4V0lRU0gvSzVFR3lTelhkQzZ4T1JDdmJHS3ZsQ3phZ1VDYXpZaHNCRWNkR2hs",
+    "YVhKelFHdGwKZVhNdWRHVnpkQUFLQ1JCQ3ZiR0t2bEN6YXJvUUFQNHp4RzhDa2pIbzBKa242NU5yVHl2bkJjM0k3Y2g2Q1gxbQpBaXV1ZzdRRlVRRUEyRVJL",
+    "Uzh5WTh5c2prMFdVb1lPbmdKd3U4cm1FNkpGaldreGFpL2ZHa1FnPQo9U0M1YgotLS0tLUVORCBQR1AgU0lHTkFUVVJFLS0tLS0K"
+   ]
+  },
+  {
+   "clear": "name;account;amount\nJörg Größe 🚀;DE02 1203 0000 0000 2020 51;4.711,00\n",
+   "id": "gpg-signed-message",
+   "by": "gpg (GnuPG) 2.4.4",
+   "does": "check",
+   "way": "openpgp",
+   "key": "theirs",
+   "more": {
+    "isMessage": true
+   },
+   "bytes": [
+    "owGbwMvMwCXmtHdj176AzVmMp4OSGLLNFDfkJeamWicmJ+eX5pVYJ+aCKC6vw9uK0hXciw5vOzw/VeHD/FkN1i6uBkYKhkYGxgoGQAAhjAyMDBRMDa1N9MwN",
+    "DXUMDLg62lkYxLgY9MUUWdr/rHORVtkce2HXkScwO1mZQBYKypRkpGYWFTtkp1YW65WkFpcwcHEKwNSUhjH8z1+cvuzEvRsO6YfkGBxk7u1+qNIy69T3s3we",
+    "jv/rv1QeDmRkODQz52OCYNUMyYS4w5kPN5y4kmfx9lCS5ya2n9/O122UYAYA"
+   ]
+  },
+  {
+   "clear": "name;account;amount\nJörg Größe 🚀;DE02 1203 0000 0000 2020 51;4.711,00\n",
+   "id": "gpg-rsa-locked",
+   "by": "gpg (GnuPG) 2.4.4",
+   "does": "decrypt",
+   "way": "openpgp",
+   "key": "gpg-rsa",
+   "more": {
+    "signer": "gpg-rsa"
+   },
+   "bytes": [
+    "hQEMAxJbewD1s+uuAQgArkODxMsyBRCGtaiQzQgyjlYnPK+1lwoajDJUbfYjpKSTxE8oJMzddYUtPB5N4EwlnH8qIQgQusNSKGl+krTQNd7tgPWLKX+4wGLk",
+    "nAhNWV2hKFcMEnFlu1znz5pdiJE1KOgsWrwxk2IZaFHv8WWiGopvekQIwYinjUZD6ynotx/SJryPQFgY5BQWDlFvZx+o/J4WqhT/v+XsI5TKYUsZ2pAguoCh",
+    "Me6CKKG6TGjUqAjU744l1CYjL9RSq0t7AmsbkmAr/8LILDHp69LgZMVhQkZS74Y6m36EwtfW3+iiaHvMPyMvAi2xfPBA74N6rlJlsZRG6Cgo3ihksm1TKVRP",
+    "MdTBEAEJAhD1jLcXXKz6U3XYQheUK2Fwpurrt3XDMwILyytcSSI9chBJGB1ASwtaiYVs7s8LGmuRDb4UHAwHvH9GKuJNackMLiFnn5FSdZwYM7XiuRI9PGSo",
+    "8F7rtMp1ai3+Ao4sZmDOAuutOmOnrbdbWjc+TaqIIzetnDECw904jd3XLY/o/cyk3k+XPdPmInrbUIwDjVFLZCE/FJszNd76TjpstSVNyKBcEM+w3gSWAmSP",
+    "+4bV/ATDa3fnvZtpWDQ6x3R+gfvaUkHOghf9fZgtAoXGS2ewGcbMgkmVFifcU5pcm1H/KpTps9Yicxmm0Eq61IpEFUdpWniFtV8L+nv1UWzaQ0QBEKB5kqD4",
+    "7tN1i0gBouwki/gg/gjLgEWDdu/iOqdPpuul1gxXXlMrxxjA7c3PV2tsNnAeSucO2eV7rvybxBJGD0poenzgdyCtcqsADW3+Q47qjRfbq2m8dajDb4kxYb4z",
+    "Js/6ZflZws/iaz++f90IKJX0en8eqZpVKEoTZGHKgHJlJfuTl1j123ul6+0xkwnXxFQNgCNvo1viAtzknJuPjzVlRw9ehWcz2H1VX3yc0Cqb5EhogijAnGeS",
+    "HxMKZfTy+y5g4zO/JZpzgGke"
+   ]
+  },
+  {
+   "clear": "name;account;amount\nJörg Größe 🚀;DE02 1203 0000 0000 2020 51;4.711,00\n",
+   "id": "gpg-nist-locked",
+   "by": "gpg (GnuPG) 2.4.4",
+   "does": "decrypt",
+   "way": "openpgp",
+   "key": "gpg-nist",
+   "more": {
+    "signer": "gpg-nist"
+   },
+   "bytes": [
+    "hJ4D5TPYoYDwrSoSAwMEcC0zk1ytmUILo9OP2d5JsLng0lrnl2S+3L5jDjTFuSCOGDLlNv+jlDByH+j+Yn0TLtWBsrAnA/VUeC08Zg13Vtr5VwTc6SID1W0V",
+    "/QNK+DSjTG9m/p3jTx5HFoT+fwtpMBnX8U4uD0c1l6wfpr8/1NjgUPNl3v9IKcAvN0aRWGzb7i0XqqCDm0wm1/zy1/BkCNTARwEJAhBevK/q9m3ddX58M4Sk",
+    "oeR8/4OpR7CzoVQqlO6KITMBLVX8IYMuzDtUw9+jBy5cYkUiN+PoVX+PrezJlHIjp7lRh1VDm7tK68ig9hZ2nS17yvWXIj4rbhCghvbrW+QYrk28hKHhiprc",
+    "5q4bz/Di5/6a+4Keg0hKjoKt+zZuP4RJbcWpXTMJu3r+FQJIgsgSPmSuAI+t+GHhtxzUlqjif6RdcFSVoes8687HLOD92HXF88BbkQ0GcfBnGeSxeKo1ly21",
+    "BoQ3CkG+RTHiGBe+unu0Wt3rRZV7UCwtO5hBIDFfYigwd2YwN/FXWvG7dWKLiERmikjIIKCtdfJpvlHfQQp/4bQM"
+   ]
+  },
+  {
+   "clear": "name;account;amount\nJörg Größe 🚀;DE02 1203 0000 0000 2020 51;4.711,00\n",
+   "id": "gpg-new-locked",
+   "by": "gpg (GnuPG) 2.4.4",
+   "does": "decrypt",
+   "way": "openpgp",
+   "key": "gpg-new",
+   "more": {
+    "signer": "gpg-new"
+   },
+   "bytes": [
+    "hF4DtFRQ0t7fcYcSAQdAmF79PpzIiOvREMjGgwGQzpsS7oL6UdL6Ild+dQId+mow6vyIzXQ0tlGvI27Jh9Ka46oubo4xVJ2xIyzBTIjn0qOetzhegEVcAgUx",
+    "cw91C7by1MBHAQkCEODo3KaelqP0W1oSE13oZ7sLD0Y/1JH+L06lUSb3qTZyfn3ZE/yY1L82PxG1LnXO3GI4xAClRM4iE+BUHmXD1t1a3PNxE0NxgcHFJXQn",
+    "eyShi/rPJSgzbDquRiZMMmmTd+PQ+ikSMP3QGRW0iYHftj9fXsesvJ7k54zsKsNqc34oqb/An6wRxvY6dXaCJFmoO4I1JW370YKaA3zCAXmHVMhufyno+f5I",
+    "DEDSqydnSyWT+X1ZmaoGt4S+IOF80pAXxpTjxmsFl9/jB9tZ+amRCDgbybcuX0aW3WSDEUuSF084mv25/i0TRe7yKoqIVRCi14A+iTFnsU2IYzzD0eeKgmm5",
+    "qNM="
+   ]
+  },
+  {
+   "clear": "name;account;amount\nJörg Größe 🚀;DE02 1203 0000 0000 2020 51;4.711,00\n",
+   "id": "openssl-oaep",
+   "by": "OpenSSL 3.0.13 30 Jan 2024 (Library: OpenSSL 3.0.13 30 Jan 2024)",
+   "does": "decrypt",
+   "way": "rsa-oaep-256",
+   "key": "ours",
+   "more": {
+    "as": "base64"
+   },
+   "bytes": [
+    "tIJdZgiM4Npx1t8tOqlwOSkVbbprPH+HArKqZtrAuokVwtEiHpbG3sCcnCkoE6/9nDNZhxkPU7256oe0W1wS7Rqv9Ex15OF91iSNLMqsgpLwAWig+83AmoFG",
+    "ZlRGRPep9ov0mfTFSBbBae+IlED5Sg09Hb8yqoS52ERT9UuCMHi1mtloiFfJMnUkllfsNHF/MioW9reyVcPcZ8jEkkJfLGjXFltMzKjoqSuMZ9nISwDqPPfA",
+    "vI6tvvLdjzek11TkKDJi2Ah6zUzOBDtxBsA68Zxz+tJLpqYilOkD2/ZX5qTDCM6nZz2WVesy4Wiu4va9BP62FcXJMcSmBg1FrNI1sw=="
+   ]
+  },
+  {
+   "clear": "name;account;amount\nJörg Größe 🚀;DE02 1203 0000 0000 2020 51;4.711,00\n",
+   "id": "openssl-rsa",
+   "by": "OpenSSL 3.0.13 30 Jan 2024 (Library: OpenSSL 3.0.13 30 Jan 2024)",
+   "does": "check",
+   "way": "rsa-sha256",
+   "key": "ours",
+   "bytes": [
+    "F2/igs9GQP2LZUm8e2HhHOmhZm6zm9J7Wtqtiz2qADWZY9oaL8sCM0OTNIm9d+RwYy+2u7nJ4vv+aQNQtUVfTQEw9REvLPJ+3LkQHaPZuPJCx8VXvZDne8v4",
+    "NxdirrOZ5qCP6xWctEbPAJDd7Gb8BXnkUUarvW6PowmRrpik2rZ5o7vVLOkUx+CCv2T3eW+CwiObTZx5aEjeqPNFcqaehUiQHXgWrqfyOisiPkbJHzDUkZsG",
+    "fhmiZP+kZDfHT/Yadqy/+Go8+i1EtBqQc88ObQzbd+SM3RRSxSilWSEV+x8Ro6ss13hk3kI02zwVSINz44zEZuYZJa2dpTMsaLn03A=="
+   ]
+  },
+  {
+   "clear": "name;account;amount\nJörg Größe 🚀;DE02 1203 0000 0000 2020 51;4.711,00\n",
+   "id": "openssl-pss",
+   "by": "OpenSSL 3.0.13 30 Jan 2024 (Library: OpenSSL 3.0.13 30 Jan 2024)",
+   "does": "check",
+   "way": "rsa-pss-sha256",
+   "key": "ours",
+   "bytes": [
+    "VWUgoGWao1glYbFGI1TO9w7nM1U37RI1uQ3BWSEhGqO00C8KyyEG9XjN32l5Sr/bftsMkV6XPHO6qZSD8dQ24CJcxVnZCFyrfL+jaSqCi7FTWjDJteCFRODb",
+    "HdFpj1T/5egHNVf84T/d/ka9Kb4vX+ya6DBorTj2ScJEc3mGj/Pu3yLOJKwF64zWoLosW2Ecp3/LhoHF2Vv0lXZkwcR8dsAcM8Mqme8vqoi2ULKa1HxkTS4E",
+    "WK0chE8GO0tD1UgXneev5ZvXAmyfusROAe62ID+XU8gWSPDWjcVpAsyaks1KvJ6YTsDyTTMAamNH9OASRRtT3xRshtaz6zNCrJPjEQ=="
+   ]
+  },
+  {
+   "clear": "name;account;amount\nJörg Größe 🚀;DE02 1203 0000 0000 2020 51;4.711,00\n",
+   "id": "openssl-ed25519",
+   "by": "OpenSSL 3.0.13 30 Jan 2024 (Library: OpenSSL 3.0.13 30 Jan 2024)",
+   "does": "check",
+   "way": "ed25519",
+   "key": "ours",
+   "bytes": [
+    "gIbFiZL61petvqccr9fNjBGUBWUjr35UujCiTgGq3bkojqi8DT1jpErq1Pdld4KlvG7Xu2DHG7S/XFbR8Rr/CA=="
+   ]
+  },
+  {
+   "clear": "name;account;amount\nJörg Größe 🚀;DE02 1203 0000 0000 2020 51;4.711,00\n",
+   "id": "openssl-hmac",
+   "by": "OpenSSL 3.0.13 30 Jan 2024 (Library: OpenSSL 3.0.13 30 Jan 2024)",
+   "does": "check",
+   "way": "hmac-sha256",
+   "key": "ours",
+   "bytes": [
+    "0MOf2G+/zJHuctiK8/G4Zg7iwGuuK5Y/rP/KyRqDt74="
+   ]
+  },
+  {
+   "clear": "name;account;amount\nJörg Größe 🚀;DE02 1203 0000 0000 2020 51;4.711,00\n",
+   "id": "python-aes",
+   "by": "Python, cryptography 50.0.1",
+   "does": "decrypt",
+   "way": "aes-256-gcm",
+   "key": "ours",
+   "more": {
+    "as": "base64"
+   },
+   "bytes": [
+    "wzYWMwkVTIFchfXrH6Lq68D4GDtGfkkUA69POfZxxxFHiqdqREBhutuHPAgEEDiHZA/WoYk7ZKbAEEsXw16bAQMu0Wq5gVHovhyCktnNeFkUxG8o0bFArHyV",
+    "drD8eH4BsKBd02yEKLU="
+   ]
+  },
+  {
+   "clear": "name;account;amount\nJörg Größe 🚀;DE02 1203 0000 0000 2020 51;4.711,00\n",
+   "id": "python-aes-other-order",
+   "by": "Python, cryptography 50.0.1",
+   "does": "decrypt",
+   "way": "aes-256-gcm",
+   "key": "ours",
+   "more": {
+    "as": "hex",
+    "order": [
+     "tag",
+     "nonce",
+     "text"
+    ],
+    "boundTo": "contract 4711"
+   },
+   "bytes": [
+    "xsFOEYmlgwICZGb7c4bPSfYyBTa6EwrOzAv42+srZYCWCU8icg3OuhDeoYXhhXCXAdekLrBVozhSvgMaQ+NyDoy91TTgBEo4tNBMiQnHsGSpdILMURlJcB0w",
+    "2fM4zD+FijzIAfTGI/I="
+   ]
+  },
+  {
+   "clear": "name;account;amount\nJörg Größe 🚀;DE02 1203 0000 0000 2020 51;4.711,00\n",
+   "id": "python-jwe",
+   "by": "Python, cryptography 50.0.1",
+   "does": "decrypt",
+   "way": "aes-256-gcm",
+   "key": "ours",
+   "bytes": [
+    "ZXlKaGJHY2lPaUFpWkdseUlpd2dJbVZ1WXlJNklDSkJNalUyUjBOTkluMC4ubHVjNllNbmctM2k3SUNNbC5Fb0ZOYXI3SXFsVW1NSk40LWw3R2xXcEdOWVFV",
+    "d0w1SWpnNzIyeTA1R0hXb0RoNUE2dWswT0Utb29YOWN6aE14UFRFdDByWnYtaDVYdGxpdF9HajRabE15bXNSckQ4M2xldlVwS3cuTkRDa0hYajlOcmo3SG1M",
+    "QTdRSjJnQQ=="
+   ]
+  },
+  {
+   "clear": "name;account;amount\nJörg Größe 🚀;DE02 1203 0000 0000 2020 51;4.711,00\n",
+   "id": "python-jwe-rsa",
+   "by": "Python, cryptography 50.0.1",
+   "does": "decrypt",
+   "way": "rsa-oaep-256",
+   "key": "ours",
+   "bytes": [
+    "ZXlKaGJHY2lPaUFpVWxOQkxVOUJSVkF0TWpVMklpd2dJbVZ1WXlJNklDSkJNalUyUjBOTklpd2dJbXRwWkNJNklDSmhJRzVoYldVZ2IyWWdkR2hsYVhJZ2Iz",
+    "ZHVJbjAuTXl3ZUdvSmVRN2E2SnZpUkhaUmlkOVlmOXZ1Q1BRbF9WaUNpNG1wUEZEMzViOERaZUJodG1FMThmSnRaUUdJdHZRYXNmcnlMbFo0blJfcHpHUkE4",
+    "VUhFSzA5aW9lZWhBQUtqN3hTbEp2c0hkbVl6TU9haEV6N052OVNLeGhSTGhmVDRYWFMtcW5sOEFuZU5HallMN0FpVUhIRTYzTmJxMDZxRXN2dkRzeHduUkRz",
+    "Qnh4aHUwTXJSN2xaN1Zrd2FIU3FGdWFSZFp0MkdxMk5sMFgtMm9idFVxYUJxTjZFVXpsTzdXYTlIcVlGSlQxQTJNaEducnlCMVVmRXNtWDdQREY5aFR1b2RP",
+    "emhmTU1VdjZLMjhGUlZ1M29HeVYyQnlBR1NvRVFlYTc0ODRfZldGS21ZX2hjejUzZ19wbmR2WmtGZmlrWlhOLWpxM25mSTZHdjhMRXpRLm9EdmpMQW1acVpm",
+    "Smstdm8uenlZUlJ0ZV9QSmo2ZjFNRGhSVFJzZmJad0pMcnR3OGtOVmdxWGhZTGZ1QW54TjBxZUxfaVJyRGNZWHZkcF9UbEM0X2xaMm5pWWR1X2pvMDdrdkRk",
+    "S3NPYjhvZ3Z6MEE3aUwtLVl3LjViSjR5RVJfd0IwalVyX1RlRkhLMEE="
+   ]
+  },
+  {
+   "clear": "DE02 1203 0000 0000 2020 51",
+   "id": "python-oaep",
+   "by": "Python, cryptography 50.0.1",
+   "does": "decrypt",
+   "way": "rsa-oaep-256",
+   "key": "ours",
+   "more": {
+    "as": "base64url"
+   },
+   "bytes": [
+    "Xkrapz9Mn3ow0N6rr2JmvebaLhO1nK9oLOxi5DBdXCLk3W5XQ09oDOEbPxHm7lvhn34goaFVsJxMnDE5RfJzAMVv3PJecULt0xHl7a3Ywa86l7cHXIoFXifW",
+    "+8BsO15aE18gz/f+Ugzws7HaP8T1qG0gRIrUaZMsQGNPa7+eHzLIvsLm0Gbwx9Pee/8QXlGIpiXhU46aJMC5jK80WFE7vxvLOYVz7HTiZ2tfk76U0U9WnWje",
+    "IYB7iZ0tI8fEkDHAh4kNDO+HhfcDjDWYxssljqF//SWp3S7yljKEGbPt35cHAxN03smOTIDm32FG61lQ2Pbn0dyiaWxHn3i2WGDEtQ=="
+   ]
+  },
+  {
+   "clear": "name;account;amount\nJörg Größe 🚀;DE02 1203 0000 0000 2020 51;4.711,00\n",
+   "id": "python-file",
+   "by": "Python, cryptography 50.0.1",
+   "does": "decrypt",
+   "way": "aes-256-gcm",
+   "key": "ours",
+   "more": {
+    "isFile": true
+   },
+   "bytes": [
+    "bmV4Z2lsZS1sb2NrZWQgMSBvdXJzLjFjMmMzYWM0MDBmNjQ5ZWUKVw5yvQwoeEuRWOaZoWK348svT/YMwFyl46vUvLL5UH0UY1QiRQPZAcBpHp5KEcR/a/f/",
+    "TNy4oSrjRWngLxWcg8jxJestnGHWvrfMYfEmZnA+EvMLSKkf5I4nD+ArClX183yM8uXb4aM="
+   ]
+  }
+ ]
+}

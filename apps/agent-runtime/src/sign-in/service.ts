@@ -21,7 +21,7 @@ const MOST_GROUPS = 5000
 /** Anybody can send a token with a key that nobody knows. The service is asked for new ones this often because of it, and no more. */
 const NEW_KEYS_MS = 60_000
 /** So much later a token still counts, because clocks differ. */
-const CLOCKS_DIFFER_S = 60
+export const CLOCKS_DIFFER_S = 60
 /** What a signed token can be besides one for access. A token of another kind was not made to be shown to others. */
 const OTHER_TOKENS = ['ID', 'Refresh', 'Offline', 'Logout']
 const ACCESS_TOKEN_TYPES = [undefined, 'JWT', 'AT+JWT', 'APPLICATION/AT+JWT']

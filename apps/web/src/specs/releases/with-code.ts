@@ -2,9 +2,10 @@
  * RPO-10: the releases of a project that name code (a branch, tag or commit in a repository of the project), planned and
  * frozen: what a document can be about, whose coverage can be counted, and what the agent can be asked about.
  */
+import { useCallback } from 'react'
 import type { Release } from '@nexgile/platform-client'
+import { useChoices, type Choices } from '../components/choices'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { useLoaded, type Loaded } from './useFrozenRelease'
 
 /** Pages of 100 read for a choice; a project keeps at most 200 releases. */
 const PAGES = 3
@@ -25,6 +26,7 @@ export async function readReleasesWithCode(client: Pick<SpecsClient, 'call'>, or
 }
 
 /** The releases to choose from, read once for the page; nothing is read while `on` is false. */
-export function useReleasesWithCode(client: Pick<SpecsClient, 'call'>, orgId: string, projectId: string, on: boolean): Loaded<Release[]> {
-  return useLoaded(on ? `${orgId}:${projectId}` : null, () => readReleasesWithCode(client, orgId, projectId))[0]
+export function useReleasesWithCode(client: Pick<SpecsClient, 'call'>, orgId: string, projectId: string, on: boolean): Choices<Release> {
+  const read = useCallback(() => readReleasesWithCode(client, orgId, projectId), [client, orgId, projectId])
+  return useChoices('releases', on ? read : null)
 }

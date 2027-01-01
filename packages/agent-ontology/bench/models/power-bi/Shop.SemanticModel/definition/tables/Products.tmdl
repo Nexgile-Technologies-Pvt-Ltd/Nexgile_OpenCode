@@ -1,0 +1,88 @@
+table Products
+	lineageTag: 0
+
+	column id
+		dataType: int64
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: id
+
+		annotation SummarizationSetBy = Automatic
+
+	column Name
+		dataType: string
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: name
+
+		annotation SummarizationSetBy = Automatic
+
+	column Size
+		dataType: string
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: größe
+
+		annotation SummarizationSetBy = Automatic
+
+	column category
+		dataType: string
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: category
+
+		annotation SummarizationSetBy = Automatic
+
+	column price
+		dataType: decimal
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: price
+
+		annotation SummarizationSetBy = Automatic
+
+	column active
+		dataType: boolean
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: active
+
+		annotation SummarizationSetBy = Automatic
+
+	column stock
+		dataType: int64
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: stock
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Stock Value'
+		dataType: decimal
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: Stock Value
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Clean Category'
+		dataType: string
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: Clean Category
+
+		annotation SummarizationSetBy = Automatic
+
+	partition Products = m
+		mode: import
+		source =
+				let
+				    Source = Shop,
+				    public_products = Source{[Schema="public",Item="products"]}[Data],
+				    #"Added Custom" = Table.AddColumn(public_products, "Stock Value", each [price] * [stock], type number),
+				    #"Duplicated Column" = Table.DuplicateColumn(#"Added Custom", "category", "Clean Category"),
+				    #"Trimmed Text" = Table.TransformColumns(#"Duplicated Column",{{"Clean Category", Text.Trim, type text}})
+				in
+				    #"Trimmed Text"
+
+	annotation PBI_ResultType = Table

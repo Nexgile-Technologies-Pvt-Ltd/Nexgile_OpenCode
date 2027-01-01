@@ -12,7 +12,16 @@ import { join, resolve } from 'node:path'
 export interface ModelFiles {
   repository: string
   revision: string
-  files: ReadonlyArray<{ from: string; as: string; sha256: string; bytes: number }>
+  files: readonly ModelFile[]
+}
+/** `repository` and `revision`: of a file that comes from another place than the others of the same model. */
+export interface ModelFile {
+  from: string
+  as: string
+  sha256: string
+  bytes: number
+  repository?: string
+  revision?: string
 }
 
 export interface EmbeddingModel extends ModelFiles {
@@ -62,13 +71,37 @@ export const RANKING_MODEL: RankingModel = {
   signs: { begin: 2, end: 1, pad: 0 },
 }
 
-/** What `bun run models:fetch` can bring, by the name that stands behind it. */
-export const MODELS = { granite: EMBEDDING_MODEL, sorting: RANKING_MODEL } as const
+const FORMULAS = { repository: 'breezedeus/pix2text-mfr-1.5', revision: '1cef9f0bdcd6a4c63df7de1311fb0894593340cc' }
+const LINES = { repository: 'PaddlePaddle/PP-OCRv6_medium_det_onnx', revision: '61323801669c338b7891481ec7bac61ce31b576a' }
+const WORDS = { repository: 'PaddlePaddle/PP-OCRv6_medium_rec_onnx', revision: '50c7eacafc52fa7bcf4194e8cd08e46f8558504b' }
+/**
+ * Four small models that together read everything on a page (BLD-4, docs/adr/0048-reading-everything-on-a-page.md): one finds the parts of the page,
+ * one its lines, one reads a line of print or of handwriting, and one writes a formula as LaTeX. `@nexgile/text-recognition` runs them.
+ */
+export const PAGE_MODELS: ModelFiles & { name: string; licence: string } = {
+  name: 'page-reader-1',
+  /** The one for formulas has MIT, the others have Apache-2.0. */
+  licence: 'Apache-2.0 AND MIT',
+  repository: 'PaddlePaddle/PP-DocLayoutV4_onnx',
+  revision: 'beb3488e0d7f3a3610d5dc9c2277de8fbdf40d1c',
+  files: [
+    { from: 'inference.onnx', as: 'parts.onnx', sha256: '47e158c877ba082674a00463e01a52aa84917f3ba5a2c77731688c85eb4b6e75', bytes: 136_832_715 },
+    { ...LINES, from: 'inference.onnx', as: 'lines.onnx', sha256: 'eb13b44b25bb36f89528b68720af8a61d9cf381176107f465db1757b65d086e1', bytes: 62_032_837 },
+    { ...WORDS, from: 'inference.onnx', as: 'words.onnx', sha256: '9c09abf0957f7968c7586464b7397b84ad2387a0497a351af40e9acc71b673ba', bytes: 76_554_979 },
+    { ...WORDS, from: 'inference.yml', as: 'words.yml', sha256: '991b700facf5b50a7de193468207d5f4255b538dde0d312ae3b7c7a9b6873129', bytes: 150_580 },
+    { ...FORMULAS, from: 'encoder_model.onnx', as: 'formula-seen.onnx', sha256: '080a3f660f08bc9ebcacdd96e34be6b6400f8c7e62d7cd0dd8251badc37f610b', bytes: 87_510_770 },
+    { ...FORMULAS, from: 'decoder_model.onnx', as: 'formula-written.onnx', sha256: '917deb98e91a0453c5f234f58a0f32f9fb037de8527c7eb4ed394daf9e692f2a', bytes: 32_026_253 },
+    { ...FORMULAS, from: 'tokenizer.json', as: 'formula-signs.json', sha256: '4ffbeb2143e6a38324bb6111b7a8109530d38a076a8439aa5777535f0a32758a', bytes: 113_168 },
+  ],
+}
 
-export const modelFileUrl = (model: ModelFiles, file: ModelFiles['files'][number]): string => `https://huggingface.co/${model.repository}/resolve/${model.revision}/${file.from}`
+/** What `bun run models:fetch` can bring, by the name that stands behind it. */
+export const MODELS = { granite: EMBEDDING_MODEL, sorting: RANKING_MODEL, pages: PAGE_MODELS } as const
+
+export const modelFileUrl = (model: ModelFiles, file: ModelFile): string => `https://huggingface.co/${file.repository ?? model.repository}/resolve/${file.revision ?? model.revision}/${file.from}`
 
 /** Where `bun run models:fetch` puts the model on a developer's machine, and where the service looks in development. */
-export const devModelDir = (model: Pick<EmbeddingModel | RankingModel, 'name'> = EMBEDDING_MODEL): string => resolve(import.meta.dir, '../../../infra/.data/models', model.name)
+export const devModelDir = (model: { name: string } = EMBEDDING_MODEL): string => resolve(import.meta.dir, '../../../infra/.data/models', model.name)
 
 /** Whether `dir` holds the model's files. */
 export function hasModelFiles(dir: string, model: Pick<ModelFiles, 'files'> = EMBEDDING_MODEL): boolean {

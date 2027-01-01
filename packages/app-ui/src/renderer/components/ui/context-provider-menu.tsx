@@ -23,6 +23,7 @@ import type {
 } from '@/lib/chat-context'
 import { listContextProviders } from '@/lib/chat-context'
 import {
+  INLINE_MENU_FITTED,
   INLINE_MENU_FOOTER,
   INLINE_MENU_ITEM,
   INLINE_MENU_ITEM_SELECTED,
@@ -31,7 +32,7 @@ import {
   INLINE_MENU_SECTION_LABEL,
   INLINE_MENU_SURFACE,
 } from './inline-menu-styles'
-import { inlineMenuBox, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
+import { inlineMenuBox, inlineMenuMaxHeight, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
 import type { InlineContextProviderItem } from './label-menu'
 import { isInputMethodKey } from '@nexgile/ui/input-method'
 
@@ -287,11 +288,11 @@ export function InlineContextArgumentMenu({ open, providerId, items, position, o
     <div
       ref={menuRef}
       data-inline-menu
-      className={cn('fixed z-dropdown', INLINE_MENU_SURFACE, INLINE_MENU_ORIGIN)}
-      style={{ left, bottom: bottomPosition, minWidth: 240, maxWidth: width }}
+      className={cn('fixed z-dropdown', INLINE_MENU_SURFACE, INLINE_MENU_ORIGIN, INLINE_MENU_FITTED)}
+      style={{ left, bottom: bottomPosition, maxHeight: inlineMenuMaxHeight(position), minWidth: 240, maxWidth: width }}
     >
       <div className={cn(INLINE_MENU_SECTION_LABEL, 'px-3')}>{token}</div>
-      <div ref={listRef} role="listbox" aria-label={t('chatContext.argumentMenuLabel', { token })} className={cn(INLINE_MENU_LIST, 'max-h-[240px] pt-0')}>
+      <div ref={listRef} data-menu-list role="listbox" aria-label={t('chatContext.argumentMenuLabel', { token })} className={cn(INLINE_MENU_LIST, 'max-h-[240px] pt-0')}>
         {items.map((item, index) => {
           const isSelected = index === selectedIndex
           return (

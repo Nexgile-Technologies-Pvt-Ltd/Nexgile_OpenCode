@@ -27,7 +27,6 @@ beforeEach(async () => {
 })
 afterEach(async () => {
   await docs.server.stop()
-  for (const one of Object.values(docs.issues)) await (one as { stop?: () => Promise<void> }).stop?.()
 })
 
 const look = async (settings: object, secret: string | null, old?: { secret: string; until: Date | null }) => {

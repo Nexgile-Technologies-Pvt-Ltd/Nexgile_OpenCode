@@ -1,8 +1,8 @@
 /** SHW-2 (#2340): the address of a thread's app in the text of its pull request, and a visitor's comment as the thread reads it. */
 import { describe, expect, it } from 'bun:test'
 import { readsItsFiles } from '../apps.ts'
-import { isPreviewUrl, previewCommentText, withPreviewLink, type CommentPlace } from '../previews.ts'
-import { threadPrBody } from '../pull-requests.ts'
+import { PREVIEW_SECTION_ROOM, isPreviewUrl, previewCommentText, withPreviewLink, type CommentPlace } from '../previews.ts'
+import { threadPrDescription } from '../pr-template.ts'
 
 const preview = { url: 'https://quiet-otter-12.previews.example.test/', until: '2027-01-13T10:00:00.000Z' }
 const COMMIT = '9f3ab21c0d5e6f7a8b9c0d1e2f3a4b5c6d7e8f90'
@@ -40,10 +40,26 @@ describe('withPreviewLink', () => {
     expect(withPreviewLink('', preview, 'main; rm -rf')).not.toContain('shows')
   })
 
+  it('never cuts what people wrote, and never stands there twice when a Git server cut it', () => {
+    const full = withPreviewLink('w'.repeat(3_900), preview, COMMIT)
+    expect(full.length).toBeGreaterThan(4_000)
+    expect(withPreviewLink('w'.repeat(3_900), preview, COMMIT, 4_000)).toBe('w'.repeat(3_900))
+    const cut = full.slice(0, 4_000)
+    expect(withPreviewLink(cut, preview, COMMIT, 60_000)).toBe(full)
+    expect(withPreviewLink(cut, preview, COMMIT, 4_000)).toBe('w'.repeat(3_900))
+    const longest = { ...preview, url: `https://${'a'.repeat(390)}/` }
+    expect(withPreviewLink('Words.', longest, COMMIT).length - 'Words.'.length).toBeLessThanOrEqual(PREVIEW_SECTION_ROOM)
+  })
+
   it('is in the text of a pull request that the app opens itself', () => {
     const thread = { id: 'thr_1', title: 'Voucher total', task: 'Show it', createdAt: '2026-12-31T10:00:00.000Z', folder: '/shop', isolation: 'worktree' as const, waitsFor: [], doneWhen: [], labels: [] }
-    expect(threadPrBody(thread)).not.toContain('See it running')
-    expect(threadPrBody({ ...thread, preview })).toContain(preview.url)
+    const template = { text: '## What\n\n<!-- say what -->\n\n## Tests\n', from: '.github/pull_request_template.md' }
+    for (const asked of [{}, { template }, { why: 'The template `x.md` was not used: it is not text.' }]) {
+      expect(threadPrDescription(thread, asked, {}, 'github')).not.toContain('See it running')
+      const text = threadPrDescription({ ...thread, preview }, asked, {}, 'github')
+      expect(text.split(preview.url)).toHaveLength(2)
+      expect(text).toBe(withPreviewLink(threadPrDescription(thread, asked, {}, 'github'), preview))
+    }
   })
 })
 

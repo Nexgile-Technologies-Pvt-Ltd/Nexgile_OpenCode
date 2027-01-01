@@ -6,10 +6,11 @@
  * - A turn that is under way ends before its next request to a model: what the agent did and wrote stays.
  * - The chat then waits. When a new day, week or month begins, or somebody raises the budget, it goes on by itself: the messages that were not begun are
  *   answered, or the agent carries on where it stopped. A thread is taken up by its project; a session of Specs or Studio, a project's coordinator or a
- *   sub-task whose parent waits for its answer by whoever sent it the message. A run of an automation that did not begin is left out: the next one comes by itself.
+ *   sub-task whose parent waits for its answer by whoever sent it the message.
+ * - A run of an automation that would begin a chat then is left out, and its history says why: the next one comes by itself.
  */
 import type { BudgetEndNotice, BudgetWait, Message } from '@nexgile/core/types'
-import { BUDGET_END_ENGLISH, budgetEndWords } from '@nexgile/shared/budgets'
+import { BUDGET_END_ENGLISH, budgetEndLine, budgetEndWords } from '@nexgile/shared/budgets'
 import { i18n } from '@nexgile/shared/i18n'
 import { generateMessageId, type SendMessageOptions } from '@nexgile/shared/protocol'
 import type { SessionManager } from '../SessionManager'
@@ -19,10 +20,19 @@ import { sessionLog } from './runtime'
 import { noteMessagePersons, noteTurnPersons, noteWaitingPersons } from './turn-persons'
 
 /** Asked before a turn: the budget that is at its end for whoever the session works for, or null. */
-export type TurnBudgets = (sessionId: string) => Promise<BudgetEndNotice | null>
+export type TurnBudgets = (sessionId: string, isAskedAgain?: boolean) => Promise<BudgetEndNotice | null>
+/** A run of an automation before it has a chat. Without a model it takes the one of its connection, and without a connection the one that new chats take. */
+export interface RunToBegin {
+  automationId: string
+  connection?: string | undefined
+  model?: string | undefined
+}
+export type RunBudgets = (run: RunToBegin) => Promise<BudgetEndNotice | null>
 let budgets: TurnBudgets | null = null
-export function setTurnBudgets(next: TurnBudgets | null): void {
+let budgetsOfRuns: RunBudgets | null = null
+export function setTurnBudgets(next: TurnBudgets | null, ofRuns: RunBudgets | null = null): void {
   budgets = next
+  budgetsOfRuns = ofRuns
 }
 
 /** What the agent reads when it goes on (hidden: the person did not write it). */
@@ -38,18 +48,18 @@ const unread = (managed: ManagedSession): Message[] =>
   (managed.budgetWait?.messages ?? []).flatMap(id => managed.messages.find(message => message.id === id && message.role === 'user') ?? [])
 
 /** Before a turn with these messages: the budget at its end. One that cannot be asked now stops nothing. */
-export async function budgetEndBefore(managed: ManagedSession, sent: readonly Message[]): Promise<BudgetEndNotice | null> {
+export async function budgetEndBefore(managed: ManagedSession, sent: readonly Message[], isAskedAgain = false): Promise<BudgetEndNotice | null> {
   if (!budgets) return null
   const waiting = unread(managed)
   for (const message of waiting) noteWaitingPersons(managed, message)
   const words = [...waiting.filter(message => !sent.includes(message)), ...sent]
   if (words.length > 0) noteTurnPersons(managed, words)
-  return budgetEndOf(managed.id)
+  return budgetEndOf(managed.id, isAskedAgain)
 }
 
-export async function budgetEndOf(sessionId: string): Promise<BudgetEndNotice | null> {
+export async function budgetEndOf(sessionId: string, isAskedAgain = false): Promise<BudgetEndNotice | null> {
   try {
-    return (await budgets?.(sessionId)) ?? null
+    return (await budgets?.(sessionId, isAskedAgain)) ?? null
   } catch (error) {
     sessionLog.warn(`Session ${sessionId}: its budget could not be asked: ${error instanceof Error ? error.message : String(error)}`)
     return null
@@ -60,6 +70,17 @@ const say = (key: string, values: Record<string, string> = {}): string =>
   translated(key, (BUDGET_END_ENGLISH[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_, name: string) => values[name] ?? ''), values)
 
 /** For a reader whose app is older than this notice, and for whoever reads the chat as text: without the amount, which is one person's to know. */
+/** Why a run of an automation begins no chat now, for its history, or null. A budget that cannot be asked now stops nothing: the chat asks again. */
+export async function runHasNoMoney(run: RunToBegin): Promise<string | null> {
+  try {
+    const end = await budgetsOfRuns?.(run)
+    return end ? `Not started: ${budgetEndLine(end, { say, language: i18n.language || 'en', isOwn: false })}` : null
+  } catch (error) {
+    sessionLog.warn(`Automation ${run.automationId}: its budget could not be asked: ${error instanceof Error ? error.message : String(error)}`)
+    return null
+  }
+}
+
 export function budgetEndText(end: BudgetEndNotice): string {
   const { title, text } = budgetEndWords(end, { say, language: i18n.language || 'en', isOwn: false })
   return `${title} ${text}`
@@ -179,12 +200,12 @@ export async function goOnAfterBudget(this: SessionManager, isAll = false): Prom
 /** `started`: a turn begins with what waited. `nothing`: nothing waited, and no budget stands in the way. */
 export type WentOn = { state: 'started' | 'nothing' } | { state: 'ended'; end: BudgetEndNotice }
 
-/** Goes on with one session, unless a budget is still at its end: then it waits for the new time. */
-export async function goOnWith(this: SessionManager, sessionId: string): Promise<WentOn> {
+/** Goes on with one session, unless a budget is still at its end: then it waits for the new time. `isAsked`: a person says that there is more now. */
+export async function goOnWith(this: SessionManager, sessionId: string, isAsked = false): Promise<WentOn> {
   const managed = this.sessions.get(sessionId)
   if (!managed || managed.isProcessing) return { state: 'nothing' }
   await this.ensureMessagesLoaded(managed)
-  const end = await budgetEndBefore(managed, [])
+  const end = await budgetEndBefore(managed, [], isAsked)
   if (managed.isProcessing) return { state: 'nothing' }
   if (end) {
     if (managed.budgetWait && managed.budgetWait.until !== end.resetsAt) {

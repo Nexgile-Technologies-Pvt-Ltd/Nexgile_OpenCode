@@ -68,6 +68,11 @@ export class ScriptedModel implements ModelClient {
   }
 
   async call(request: ModelRequest, signal?: AbortSignal, watch?: ModelWatch): Promise<ModelAnswer> {
+    const answer = await this.answerTo(request, signal, watch)
+    return request.shorterBy === undefined || answer.usage === null ? answer : { ...answer, shorterUsd: this.costOf(request.shorterBy, 0) }
+  }
+
+  private async answerTo(request: ModelRequest, signal?: AbortSignal, watch?: ModelWatch): Promise<ModelAnswer> {
     if (!request.tellsWhenCut) return this.answer(request, { text: '' }, signal, watch)
     if (signal?.aborted) return { ...this.failed('canceled'), tries: [] }
     const said = { text: '' }

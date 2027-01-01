@@ -19,8 +19,6 @@ interface AboutStore {
   audience?: string
   /** The name of the service with which AWS signs for it, where there is one that nearly everybody has. */
   signsAs?: string
-  /** Its maker offers no program that a test could start, so it was tried with a made-up service that follows the documents. Until somebody has done it with an account (#1960, #2113). */
-  isOnlyMadeUp?: true
   /** A service of Google: it is found by the project and the region, and not by an address. */
   google?: { regions: readonly string[]; at(region: string): string; /** The page that names them, and when it was read. */ page: string }
   /** It has several databases at one address, and the settings name one. */
@@ -50,10 +48,10 @@ const RAG_REGIONS = [
 ] as const
 
 export const STORES = {
-  pgvector: { title: 'PostgreSQL with pgvector', over: 'sql', ways: ['password', 'certificate', 'machine'], example: 'documents-db.example.com', audience: 'https://ossrdbms-aad.database.windows.net' },
+  pgvector: { title: 'PostgreSQL (pgvector)', over: 'sql', ways: ['password', 'certificate', 'machine'], example: 'documents-db.example.com', audience: 'https://ossrdbms-aad.database.windows.net' },
   yugabytedb: { title: 'YugabyteDB', over: 'sql', ways: ['password', 'certificate'], example: 'documents-db.example.com' },
   singlestore: { title: 'SingleStore', over: 'sql', ways: ['password'], example: 'documents-db.example.com' },
-  'azure-ai-search': { title: 'Azure AI Search', over: 'http', ways: ['machine', 'key', 'oauth'], example: 'https://example.search.windows.net', audience: 'https://search.azure.com', isOnlyMadeUp: true },
+  'azure-ai-search': { title: 'Azure AI Search', over: 'http', ways: ['machine', 'key', 'oauth'], example: 'https://example.search.windows.net', audience: 'https://search.azure.com' },
   opensearch: { title: 'OpenSearch', over: 'http', ways: ['aws', 'password', 'none'], example: 'https://search.example.com:9200', signsAs: 'es' },
   elasticsearch: { title: 'Elasticsearch', over: 'http', ways: ['key', 'password', 'none'], example: 'https://search.example.com:9200' },
   qdrant: { title: 'Qdrant', over: 'http', ways: ['key', 'none'], example: 'https://vectors.example.com:6333', lacks: { words: 'here' } },
@@ -63,14 +61,14 @@ export const STORES = {
   'mongodb-atlas': { title: 'MongoDB Atlas', over: 'commands', ways: ['password', 'machine'], example: 'cluster0.example.com' },
   neo4j: { title: 'Neo4j', over: 'graph', ways: ['password'], example: 'graph.example.com' },
   arangodb: { title: 'ArangoDB', over: 'http', ways: ['password', 'key'], example: 'https://documents.example.com:8529', hasDatabase: true },
-  neptune: { title: 'Neptune Database', over: 'http', ways: ['aws', 'none'], example: 'https://facts.example.com:8182', signsAs: 'neptune-db', isOnlyMadeUp: true, lacks: { words: 'here', meaning: 'no' } },
-  'neptune-analytics': { title: 'Neptune Analytics', over: 'http', ways: ['aws'], example: 'https://g-0123456789.eu-central-1.neptune-graph.example.com', signsAs: 'neptune-graph', isOnlyMadeUp: true, lacks: { words: 'here' } },
+  neptune: { title: 'Neptune Database', over: 'http', ways: ['aws', 'none'], example: 'https://facts.example.com:8182', signsAs: 'neptune-db', lacks: { words: 'here', meaning: 'no' } },
+  'neptune-analytics': { title: 'Neptune Analytics', over: 'http', ways: ['aws'], example: 'https://g-0123456789.eu-central-1.neptune-graph.example.com', signsAs: 'neptune-graph', lacks: { words: 'here' } },
   'vertex-ai-search': {
-    title: 'Vertex AI Search', over: 'http', ways: ['machine', 'key'], example: 'example-knowledge', isOnlyMadeUp: true, lists: true, asPerson: true, byQuestion: true, texts: 'may',
+    title: 'Vertex AI Search', over: 'http', ways: ['machine', 'key'], example: 'example-knowledge', lists: true, asPerson: true, byQuestion: true, texts: 'may',
     google: { regions: SEARCH_REGIONS, at: (region) => `https://${region === 'global' ? '' : `${region}-`}discoveryengine.googleapis.com`, page: 'https://docs.cloud.google.com/generative-ai-app-builder/docs/locations' },
   },
   'rag-engine': {
-    title: 'RAG Engine', over: 'http', ways: ['machine', 'key'], example: 'example-knowledge', isOnlyMadeUp: true, lists: true, byQuestion: true, texts: 'must', lacks: { words: 'no' },
+    title: 'RAG Engine', over: 'http', ways: ['machine', 'key'], example: 'example-knowledge', lists: true, byQuestion: true, texts: 'must', lacks: { words: 'no' },
     google: { regions: RAG_REGIONS, at: (region) => `https://${region}-aiplatform.googleapis.com`, page: 'https://docs.cloud.google.com/gemini-enterprise-agent-platform/build/rag-engine/rag-overview' },
   },
 } as const satisfies Record<string, AboutStore>

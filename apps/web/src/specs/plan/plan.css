@@ -47,7 +47,8 @@
 .plan-progress > i > i { display: block; height: 100%; border-radius: inherit; background: var(--product-specs); }
 .plan-progress[data-plan-progress='done'] > i > i { background: var(--success-solid); }
 @media (forced-colors: active) {
-  .plan-progress > i { outline: 1px solid CanvasText; }
+  /* Firefox leaves the grey of the track, on which the theme's own colour is hard to see */
+  .plan-progress > i { outline: 1px solid CanvasText; background: Canvas; }
   .plan-progress > i > i { background: Highlight; }
 }
 

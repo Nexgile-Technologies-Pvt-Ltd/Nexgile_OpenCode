@@ -65,6 +65,7 @@ export async function tellBreak(tx: OrgTx, env: TellEnv, one: Watched, { id, beg
 
 export const newTellSecret = (): string => `whsec_${randomBytes(32).toString('base64')}`
 export const sealTellSecret = (env: KeyEnv, tx: OrgTx, hostedId: string, secret: string): Promise<Uint8Array> => sealSecret(env, tx, LABEL, hostedId, secret)
+export const openTellSecret = (env: KeyEnv, tx: OrgTx, hostedId: string, sealed: Uint8Array): Promise<string> => openSecret(env, tx, LABEL, hostedId, sealed)
 
 export function signed(secret: string, id: string, at: number, body: string): Record<string, string> {
   const timestamp = String(Math.floor(at / 1000))
@@ -117,7 +118,7 @@ async function send(env: MessageEnv, { orgId, id, body, tries, madeAt, url, secr
   let problem: string | null = null
   if (url && secret) {
     try {
-      const key = await env.db.withOrg(orgId, (tx) => openSecret(env, tx, LABEL, hostedId, secret), { name: 'studio.hosted.tell_secret' })
+      const key = await env.db.withOrg(orgId, (tx) => openTellSecret(env, tx, hostedId, secret), { name: 'studio.hosted.tell_secret' })
       const answer = await env.fetch(url, { method: 'POST', body, headers: signed(key, id, env.now(), body), redirect: 'manual' })
       if (answer.status < 200 || answer.status >= 300) problem = `HTTP ${answer.status}`
     } catch (err) {

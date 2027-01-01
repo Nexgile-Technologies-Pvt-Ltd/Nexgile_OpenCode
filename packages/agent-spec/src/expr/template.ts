@@ -10,7 +10,7 @@ import { checkExpression } from './check.ts'
 import type { CheckedExpression, ExprReference } from './check.ts'
 import { evaluate } from './evaluate.ts'
 import type { ExprResult, ExprValues } from './evaluate.ts'
-import { notationWarnings } from './notation.ts'
+import { notationWarnings, whyNotCalculated } from './notation.ts'
 import { shown } from './problem.ts'
 import type { ExprProblem } from './problem.ts'
 import { commonType, valuesIn, whatMayLack, whyNotInto, whyTooLong } from './schema-types.ts'
@@ -55,6 +55,7 @@ const moved = <T extends { from: number; to: number }>(at: number, items: readon
 export function checkTemplate(text: string, types: ExprTypes): TemplateCheck {
   const result: TemplateCheck = { type: { kind: 'text' }, references: [], errors: [], warnings: [], template: null }
   const parts: Array<string | CheckedExpression> = []
+  const notCalculated = whyNotCalculated(text)
   let at = 0
   const words = (part: string, from: number) => {
     if (part === '') return
@@ -78,13 +79,14 @@ export function checkTemplate(text: string, types: ExprTypes): TemplateCheck {
       if (mayBeMissing) result.mayBeMissing = mayBeMissing
     }
     else if (type && (type.kind === 'list' || type.kind === 'object' || type.kind === 'unknown')) {
-      result.errors.push({ code: 'wrong_type', message: `${sayType(type).replace(/^a/, 'A')} cannot be written into a text. Use one of its fields, or let the text be only this reference.`, from: start, to: end + 1 })
+      result.errors.push({ code: 'wrong_type', message: notCalculated ?? `${sayType(type).replace(/^a/, 'A')} cannot be written into a text. Use one of its fields, or let the text be only this reference.`, from: start, to: end + 1 })
     }
     words(text.slice(at, start), at)
     if (expression) parts.push(expression)
     at = end + 1
   }
   words(text.slice(at), at)
+  if (notCalculated !== null && result.errors.length === 0) result.warnings.push({ code: 'other_notation', message: notCalculated, from: 0, to: text.length })
   if (result.type && result.errors.length === 0) {
     const all = parts.length > 1 ? textsOf(parts) : null
     if (all) result.type = { kind: 'text', oneOf: all }
@@ -172,8 +174,8 @@ export interface ValueCheck {
   value: CheckedValue | null
 }
 
-/** Checks a value and, with `into`, whether each part of it fits the shape that receives it. */
-export function checkValue(json: Json, types: ExprTypes, into?: DataSchema): ValueCheck {
+/** Checks a value and, with `into`, whether each part of it fits the shape that receives it. `leavesOut`: whoever receives it takes the fields of the shape out of a whole result, and leaves the others. */
+export function checkValue(json: Json, types: ExprTypes, into?: DataSchema, leavesOut = false): ValueCheck {
   const found: ValueCheck = { type: UNKNOWN, references: [], errors: [], warnings: [], value: null }
   const isTooMuch = (inside: readonly ExprType[], path: (string | number)[]): boolean => {
     if (inside.reduce((all, type) => all + valuesIn(type), 1) <= MOST_VALUES) return false
@@ -186,7 +188,7 @@ export function checkValue(json: Json, types: ExprTypes, into?: DataSchema): Val
       const { type, references, errors, warnings, mayBeMissing, template } = checkTemplate(value, types)
       found.references.push(...references)
       found.errors.push(...errors.map((error) => ({ ...error, path })))
-      const why = template && schema ? whyNotInto(template.type, schema) ?? whyNever(template.parts, schema) : null
+      const why = template && schema ? whyNotInto(template.type, schema, leavesOut) ?? whyNever(template.parts, schema) : null
       if (why) complain('wrong_type', why, path, value.length)
       const tooLong = template && schema && !why ? whyTooLong(template.type, schema) : null
       if (tooLong) found.warnings.push({ code: 'may_be_too_long', message: tooLong, from: 0, to: value.length, path })

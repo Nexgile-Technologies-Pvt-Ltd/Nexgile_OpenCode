@@ -3,6 +3,7 @@
  *
  * - `productAreaOf`: Home for the first page of an organisation, Agents for the Agents home and everything under it (New workspace, a workspace, its creation
  *   tab), Specs for every Specs page, Studio for every Studio page (STU-1), none for settings or pages outside an organisation.
+ * - The company map (GRF-1) for its page, and its link only when its flag says on.
  * - `productNavTarget`: the switch shows only signed in, on a page of an organisation the person belongs to.
  * - `ProductLinks`, rendered on the server with the real English strings: the current link per product with
  *   `aria-current="page"`, Specs hidden when the flag's answer says off, Studio unless it says on, the slug encoded in the links.
@@ -71,6 +72,10 @@ describe('productAreaOf', () => {
     expect([productAreaOf('/o/studio/agents'), productAreaOf('/o/studio/specs/p/NC'), productAreaOf('/o/studio/settings/general'), productAreaOf('/o/studio')]).toEqual(['agents', 'specs', null, null])
     expect(orgSlugOfPath('/o/studio/studio')).toBe('studio')
   })
+  test('the map for its page and every tab of it, also in an organisation whose short name is map', () => {
+    for (const path of ['/o/acme-dev/map', '/o/acme-dev/map/graph', '/o/map/map']) expect(productAreaOf(path), path).toBe('map')
+    expect([productAreaOf('/o/map/specs'), productAreaOf('/o/map'), productAreaOf('/o/acme-dev/maps')]).toEqual(['specs', null, null])
+  })
   test('neither for settings, the account, the inbox, sign-in and look-alike addresses', () => {
     for (const path of ['/o/acme-dev/settings/general', '/o/acme-dev', '/account', '/inbox', '/sign-in', '/', '/o/acme-dev/agentsx', '/o/acme-dev/specsx', '/o/acme-dev/studios', '/o/acme-dev/homes', '/o/home', '/studio', '/x/o/acme-dev/specs']) {
       expect(productAreaOf(path), path).toBeNull()
@@ -128,6 +133,10 @@ describe('ProductLinks', () => {
     ])
     expect(links(render({ slug: 'acme-dev', current: 'agents', specsOn: false, studioOn: true })).map(l => l.area)).toEqual(['home', 'agents', 'studio'])
     for (const studioOn of [false, undefined]) expect(links(render({ slug: 'acme-dev', current: 'studio', specsOn: true, ...(studioOn === undefined ? {} : { studioOn }) })).map(l => l.area)).toEqual(['home', 'agents', 'specs'])
+  })
+  test('Map after Studio, only when its flag is on', () => {
+    expect(links(render({ slug: 'acme-dev', current: 'map', specsOn: true, studioOn: true, mapOn: true })).at(-1)).toEqual({ area: 'map', href: '/o/acme-dev/map', current: true, text: 'Map' })
+    for (const mapOn of [false, undefined]) expect(links(render({ slug: 'acme-dev', current: 'map', specsOn: true, studioOn: true, ...(mapOn === undefined ? {} : { mapOn }) })).map(l => l.area)).toEqual(['home', 'agents', 'specs', 'studio'])
   })
   test('the slug is encoded in the links', () => {
     expect(links(render({ slug: 'a b', current: null, specsOn: true })).map(l => l.href)).toEqual(['/o/a%20b/home', '/o/a%20b/agents/open', '/o/a%20b/specs'])

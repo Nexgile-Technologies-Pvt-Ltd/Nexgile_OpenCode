@@ -67,7 +67,7 @@ export function OnlyTopicsCard({ rules, edit }: FitCardProps) {
           <table className="w-full table-fixed border-collapse text-start text-label-sm" data-rules-topics={topics.length}>
             <thead>
               <tr className="text-secondary">
-                <th scope="col" className="w-[24%] py-2 pe-3 max-sm:w-[34%] text-start font-normal">{t('studio.contentRules.onlyTopics.column.topic')}</th>
+                <th scope="col" className="w-[24%] py-2 pe-3 max-sm:w-[38%] text-start font-normal">{t('studio.contentRules.onlyTopics.column.topic')}</th>
                 <th scope="col" className="py-2 pe-3 text-start font-normal">{t('studio.contentRules.onlyTopics.column.sentence')}</th>
                 <th scope="col" className="py-2 pe-3 text-start font-normal max-sm:hidden">{t('studio.contentRules.onlyTopics.column.examples')}</th>
                 {edit && <th scope="col" className="w-[4.75rem] max-md:w-24 max-sm:w-11"><span className="sr-only">{t('studio.contentRules.change')}</span></th>}

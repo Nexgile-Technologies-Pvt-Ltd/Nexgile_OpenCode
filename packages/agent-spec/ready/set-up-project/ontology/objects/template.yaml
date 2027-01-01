@@ -1,0 +1,11 @@
+id: template
+title: Template
+description: What a project in Asana begins with.
+key: [template]
+fields:
+  template: { type: string, title: Its number }
+  name: { type: string, title: Name }
+state: approved
+source: { kind: document, ref: documents/how-we-set-up-projects.md, place: "One order, one project", quote: "In Asana it begins with one of our templates." }
+owner: role:project-lead
+valid: { from: 2026-01-01, until: null }

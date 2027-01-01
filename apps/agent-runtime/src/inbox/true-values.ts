@@ -3,8 +3,8 @@
  * name on it. Only on the page of the approval or the question, only for the people who decide there, and only the kinds that the area shows
  * to people (`shownToPeople`). The rows, the record, the lists and the emails keep the signs.
  */
-import { signsIn } from '@nexgile/agent-runtime/content-checks'
-import { CONTENT_SHAPES, type ContentShape } from '@nexgile/agent-runtime/contracts'
+import { type KindForPeople, KINDS_FOR_PEOPLE, signsIn } from '@nexgile/agent-runtime/content-checks'
+import { CONTENT_KINDS, type ContentKind, isOpened } from '@nexgile/agent-runtime/contracts'
 import { CannotDecrypt } from '@nexgile/agent-runtime/record'
 import { getApproval, listDecisions, type PersonInArea } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
@@ -12,7 +12,10 @@ import type { Runtime } from '../runtime.ts'
 import { mayDecideNow } from './sight.ts'
 
 /** The kinds of which this answer holds true values that the model read as signs. */
-export const TrueValues = z.array(z.enum(CONTENT_SHAPES))
+export const TrueValues = z.array(z.enum(KINDS_FOR_PEOPLE))
+
+/** An area says one thing about all that a step has decrypted, also about what agents may read of it. */
+const asSaid = (kind: ContentKind): ContentKind => (isOpened(kind) ? 'opened' : kind)
 
 /** The case of an approval, for a person who decides about it or did: they read its true values. Null for everybody else. */
 export async function caseForDecider(runtime: Runtime, area: string, approvalId: string, person: PersonInArea): Promise<string | null> {
@@ -37,24 +40,24 @@ export function hiddenSign(runtime: Pick<Runtime, 'areaSettings'>, area: string,
   const kinds: readonly string[] = runtime.areaSettings.of(area, 'content').shownToPeople
   let hidden: string | null = null
   inTexts(view, (text) => {
-    hidden ??= signsIn(text).find(({ kind }) => kinds.includes(kind))?.sign ?? null
+    hidden ??= signsIn(text).find(({ kind }) => kinds.includes(asSaid(kind)))?.sign ?? null
     return text
   })
   return hidden
 }
 
 /** `view` with the true values in the place of the signs, for a person who decides. `change`: does the same with one text. */
-export async function withTrueValues<T>(runtime: Runtime, { area, caseId }: { area: string; caseId: string }, view: T): Promise<{ view: T; trueValues: ContentShape[]; change(text: string): string }> {
+export async function withTrueValues<T>(runtime: Runtime, { area, caseId }: { area: string; caseId: string }, view: T): Promise<{ view: T; trueValues: KindForPeople[]; change(text: string): string }> {
   const asItIs = { view, trueValues: [], change: (text: string) => text }
   const kinds: readonly string[] = runtime.areaSettings.of(area, 'content').shownToPeople
   const signs = new Map<string, string>()
   inTexts(view, (text) => {
-    for (const { sign, kind } of signsIn(text)) if (kinds.includes(kind)) signs.set(sign, sign)
+    for (const { sign, kind } of signsIn(text)) if (kinds.includes(asSaid(kind))) signs.set(sign, sign)
     return text
   })
   if (signs.size === 0) return asItIs
   try {
-    const { value } = await runtime.content.reveal({ areaId: area, caseId, value: [...signs.keys()], kinds: CONTENT_SHAPES })
+    const { value } = await runtime.content.reveal({ areaId: area, caseId, value: [...signs.keys()], kinds: CONTENT_KINDS })
     for (const [i, sign] of [...signs.keys()].entries()) signs.set(sign, String(value[i]))
   } catch (err) {
     // the key is not in the settings any more: the page works with the signs
@@ -66,13 +69,13 @@ export async function withTrueValues<T>(runtime: Runtime, { area, caseId }: { ar
     let [out, from] = ['', 0]
     for (const { start, end, sign, kind } of signsIn(text)) {
       const real = signs.get(sign) ?? sign
-      if (real !== sign) shown.add(kind)
+      if (real !== sign) shown.add(asSaid(kind))
       out += text.slice(from, start) + (real === sign ? text.slice(start, end) : real)
       from = end
     }
     return out + text.slice(from)
   }
-  return { view: inTexts(view, change) as T, trueValues: CONTENT_SHAPES.filter((kind) => shown.has(kind)), change }
+  return { view: inTexts(view, change) as T, trueValues: KINDS_FOR_PEOPLE.filter((kind) => shown.has(kind)), change }
 }
 
 /** The same with other texts, also those that are the name of a field. A time stays one. */

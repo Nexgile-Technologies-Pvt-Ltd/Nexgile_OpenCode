@@ -1,0 +1,35 @@
+id: end-sprint-in-jira
+title: End the sprint
+description: What is not done goes where the workflow says. The product owner says yes first, and sees what is still open. It cannot be opened again.
+object: sprint
+connection: jira
+call: { action: close-sprint, version: "1" }
+input:
+  type: object
+  properties:
+    board: { type: string, title: Number of the board, minLength: 1, maxLength: 255 }
+    sprint: { type: string, title: Number of the sprint, minLength: 1, maxLength: 255 }
+    openTo: { type: string, title: "Where the open ones go: a sprint, or backlog", minLength: 1, maxLength: 255 }
+  required: [board, sprint, openTo]
+output:
+  type: object
+  properties:
+    done: { type: integer, title: Done }
+    moved: { type: integer, title: Went into the next sprint }
+    toBacklog: { type: integer, title: Went into the backlog }
+    issues:
+      type: array
+      title: What became of each
+      items: { type: object, properties: { issue: { type: string }, title: { type: string }, state: { type: string }, became: { type: string, enum: [done, moved, backlog] } }, required: [issue, title, state, became] }
+  required: [done, moved, toBacklog, issues]
+effect: final
+undo: null
+key_sent_as: connection
+key: ["${run.caseId}", "${input.sprint}"]
+check: { read: sprints-in-jira, with: { board: "${input.board}" }, expect: 'len(where(${output}, "sprint", "==", ${input.sprint})) == 0' }
+limit: { count_of: actions, max: 10, per: day, for: workflow }
+approval: { when: always, by: role:product-owner, stand_in: role:team-lead, deadline: 2d }
+state: approved
+source: { kind: document, ref: documents/how-we-plan-sprints.md, place: When it is over, quote: "The product owner ends it." }
+owner: role:product-owner
+valid: { from: 2026-01-01, until: null }

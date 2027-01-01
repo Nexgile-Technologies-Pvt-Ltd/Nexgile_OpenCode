@@ -91,6 +91,8 @@ export interface CaptureFileBaselineOptions {
   toolCallId: string | undefined
   input: Record<string, unknown>
   workingDirectory?: string
+  /** The person's own unsaved text was written to the file since the first snapshot of this call (CLI-3): that is no change of the agent. */
+  isAgain?: boolean
   onDebug?: (message: string) => void
 }
 
@@ -100,7 +102,7 @@ export interface CaptureFileBaselineOptions {
  * Returns the saved baseline, or null when nothing was captured.
  */
 export async function captureFileBaselineForTool(options: CaptureFileBaselineOptions): Promise<FileBaseline | null> {
-  const { workspaceRootPath, sessionId, toolName, toolCallId, input, workingDirectory, onDebug } = options
+  const { workspaceRootPath, sessionId, toolName, toolCallId, input, workingDirectory, isAgain, onDebug } = options
   if (!REVIEWABLE_FILE_TOOLS.has(toolName) || !sessionId || !toolCallId) return null
   try {
     const filePath = resolveToolFilePath(input, workingDirectory)
@@ -109,7 +111,7 @@ export async function captureFileBaselineForTool(options: CaptureFileBaselineOpt
     const dir = getFileBaselinesDir(sessionPath)
     const target = join(dir, toolCallIdToFileName(toolCallId))
     // A retried PreToolUse for the same call must not overwrite the first snapshot.
-    if (existsSync(target)) return await readFileBaseline(sessionPath, toolCallId)
+    if (!isAgain && existsSync(target)) return await readFileBaseline(sessionPath, toolCallId)
     const snapshot = await snapshotFile(filePath)
     const baseline: FileBaseline = {
       version: 1,

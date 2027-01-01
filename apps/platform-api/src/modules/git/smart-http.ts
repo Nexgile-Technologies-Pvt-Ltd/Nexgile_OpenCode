@@ -104,8 +104,9 @@ export function infoRefsUrl(cloneUrl: string, service: SmartHttpService): string
 }
 
 /** One `info/refs` request; the advertisement, or `SmartHttpError` (`SafeFetchError` for the network rules). */
-export async function fetchAdvertisement(cloneUrl: string, service: SmartHttpService, credentials: Credentials, opts: Omit<SafeFetchOptions, 'headers' | 'method'> = {}): Promise<Advertisement> {
+export async function fetchAdvertisement(cloneUrl: string, service: SmartHttpService, credentials: Credentials, opts: Omit<SafeFetchOptions, 'headers' | 'method' | 'out'> = {}): Promise<Advertisement> {
   const res = await safeFetch(infoRefsUrl(cloneUrl, service), {
+    out: 'git_host',
     ...opts,
     method: 'GET',
     headers: { authorization: basic(credentials), 'user-agent': 'nexgile-platform', accept: `application/x-${service}-advertisement` },
@@ -125,7 +126,7 @@ export interface RepositoryProbe {
 }
 
 /** Read access (required) and push access (reported) of one repository. */
-export async function probeRepository(cloneUrl: string, credentials: Credentials, opts: Omit<SafeFetchOptions, 'headers' | 'method'> = {}): Promise<RepositoryProbe> {
+export async function probeRepository(cloneUrl: string, credentials: Credentials, opts: Omit<SafeFetchOptions, 'headers' | 'method' | 'out'> = {}): Promise<RepositoryProbe> {
   const read = await fetchAdvertisement(cloneUrl, 'git-upload-pack', credentials, opts)
   let canPush = false
   try {

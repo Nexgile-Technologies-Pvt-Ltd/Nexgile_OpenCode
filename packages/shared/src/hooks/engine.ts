@@ -710,7 +710,8 @@ export async function runHooksJsonHooks(
     // A Claude Code exec-form hook (MSH-16): the literal ${CLAUDE_PROJECT_DIR} is the workspace root
     // and a plugin's ${CLAUDE_PLUGIN_ROOT} its folder (COW-01)
     const projectDir = (value: string) => {
-      if (loaded.origin.format !== 'claude' || loaded.origin.shellForm) return value;
+      // One that was taken over (`writtenFor`) says so by its shape: `sh -c <text>` reads the variable itself
+      if (!loaded.origin.claudeEvent || loaded.origin.shellForm || (loaded.origin.format === 'nexgile' && ['-c', '-Command'].includes(hook.args.at(-2) ?? ''))) return value;
       const withRoot = value.split('${CLAUDE_PROJECT_DIR}').join(exec.projectRoot);
       return loaded.origin.pluginRoot ? withRoot.split('${CLAUDE_PLUGIN_ROOT}').join(loaded.origin.pluginRoot) : withRoot;
     };

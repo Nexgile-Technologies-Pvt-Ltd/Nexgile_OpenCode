@@ -30,7 +30,7 @@ const VIEWER = 'viewer@acme.test'
 const EDITOR = 'editor@acme.test'
 const STABLE_ALL = { requirementIds: 'stable', terminology: true, behaviourRules: true } as const
 
-const templatesPath = (team: SpecsTeam, key: string) => `${specsPaths.project(team.orgSlug, key)}/settings/templates`
+const templatesPath = (team: SpecsTeam, key: string) => `${specsPaths.project(team.orgSlug, key)}/settings/templates?tab=change`
 const section = (page: Page) => page.locator('[data-writing-standard]')
 const idStyle = (page: Page, style: string) => page.locator(`[data-writing-standard-id-style="${style}"]`)
 const sectionBox = (page: Page, key: string) => page.locator(`[data-writing-standard-section="${key}"]`)

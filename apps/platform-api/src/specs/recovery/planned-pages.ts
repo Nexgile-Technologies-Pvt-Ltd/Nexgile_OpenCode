@@ -33,7 +33,7 @@ export async function pagesOfProject(tx: OrgTx, projectId: string): Promise<Proj
   const features = arrangeFeatures(await liveFeatures(tx, projectId))
   if (features.length === 0) return []
   const facts = await tx.named('specs.recovery.page_facts')<{ id: string; letters: string | null; sentence: string | null; places: string[] | null }>`
-    select d.id, coalesce(d.id_letters, case when d.depth_revision is null then substring(d.markdown from 'REQ-([A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*)-[0-9]') end) as letters, d.opening_sentence as sentence,
+    select d.id, coalesce(d.id_letters, case when d.depth_revision is null then substring(d.markdown from '(?n)^#+ +REQ-([A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*)-[0-9]') end) as letters, d.opening_sentence as sentence,
       (select array_agg(distinct l.target_path order by l.target_path) from spec_document_links l where l.org_id = d.org_id and l.document_id = d.id and l.kind = 'code' and l.target_path is not null) as places
     from spec_documents d where d.org_id = ${tx.orgId} and d.id = any(${uuidArray(features.map((f) => f.id))}::uuid[])`
   const of = new Map(facts.map((f) => [f.id, f]))

@@ -41,6 +41,18 @@ health.get('/refunds/:id/alive', alive)
   // Two constants of an enum on one line, as people write them: the second begins where the first ends
   'old/Plan.groovy': 'package old\nenum Plan {\n  Both({ int n ->\n    [n, 40]\n  }), First({ int n ->\n    [n]\n  })\n  Closure steps\n  Plan(Closure steps) { this.steps = steps }\n}\n',
   'old/Runs.groovy': 'package old\nclass Runs {\n  def one() { Plan.Both }\n  def two() { Plan.First }\n}\n',
+  // Packages from outside
+  'web/named.ts': "// one\n\nimport { merge } from 'lodash'\nexport const one = () => merge({}, {})\n",
+  'web/part.js': "const map = require('lodash/map')\nmodule.exports = () => map([])\n",
+  'web/destructured.cjs': "\nconst { merge } = require(\"lodash\")\nmodule.exports = merge\n",
+  'web/export.ts': "export { merge } from 'lodash'\n",
+  'web/late.ts': "export async function late() {\n  return (await import('lodash')).default\n}\n",
+  'web/other.js': "const merge = require('lodash.merge')\nmodule.exports = merge\n",
+  'web/named.test.ts': "import { only } from 'only-tested'\nonly()\n",
+  'tools/load.py': 'import os\nimport yaml\ndef load(x):\n    return yaml.load(x)\n',
+  'tools/parts.py': 'from yaml.loader import Loader\nimport yamllint\n',
+  'cmd/main.go': 'package main\n\nimport "golang.org/x/crypto/ssh"\n\nfunc main() { ssh.Dial() }\n',
+  'cmd/main.rs': 'use tokio::net::TcpListener;\nuse tokio_util::codec;\nfn main() {}\n',
   'shop/refund.test.ts': "import { mayRefund } from './refund'\ntest('limit', () => { expect(mayRefund(500)).toBe(true) })\n",
 }
 
@@ -177,6 +189,25 @@ describe.skipIf(!hasNode)('what a change reaches', () => {
     const without = (answer: ReachOfChange) => answer.rows.map(({ from: _, ...row }) => row)
     expect(without(turned)).toEqual(without(first))
     expect(turned.starts).toEqual([...first.starts].reverse())
+  }, 60_000)
+
+  it('a package from outside: the lines that load it, in every way that people write it, and not another one with the same beginning', async () => {
+    const { starts, rows } = await reach({
+      starts: [{ imports: ['lodash'] }, { imports: ['yaml'], inside: '.' }, { imports: ['golang.org/x/crypto'] }, { imports: ['tokio'], inside: '::' }, { imports: ['only-tested'] }, { imports: ['nowhere'] }, { imports: ['lodash.merge'] }, { symbol: 'mayRefund' }],
+    })
+    const places = starts.map(({ state, things, direct, tests }) => [state, things.map(({ file, line }) => `${file}:${line}`).join(' '), direct, tests])
+    expect(places).toEqual([
+      ['found', 'web/destructured.cjs:2 web/export.ts:1 web/late.ts:2 web/named.ts:3 web/part.js:1', 5, 0],
+      ['found', 'tools/load.py:2 tools/parts.py:1', 2, 0],
+      ['found', 'cmd/main.go:3', 1, 0],
+      ['found', 'cmd/main.rs:1', 1, 0],
+      ['found', 'web/named.test.ts:1', 0, 1],
+      ['not_found', '', 0, 0],
+      ['found', 'web/other.js:1', 1, 0],
+      ['found', 'shop/refund.ts:2', 2, 1],
+    ])
+    // nothing is followed from a package
+    expect(rows.flatMap(({ from }) => from).every((index) => index === 7)).toBe(true)
   }, 60_000)
 
   it('leaves hidden files out, as starts and on the way', async () => {

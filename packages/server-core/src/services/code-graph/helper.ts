@@ -11,6 +11,8 @@ import {
   type BuildFailure,
   type BuildMessage,
   type BuildRequest,
+  type PackMessage,
+  type PackRequest,
   type ServeMessage,
 } from '@nexgile/code-graph'
 import { getCommandLauncher, type CommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
@@ -24,7 +26,7 @@ export interface HelperOptions {
 
 const STDERR_TAIL = 4_000
 
-async function start(options: HelperOptions, mode: 'build' | 'serve', payload: string[], heapMb: number, folders: { cwd: string; cwdReadOnly: boolean; writable: string[] }): Promise<ChildProcess> {
+async function start(options: HelperOptions, mode: 'build' | 'serve' | 'pack', payload: string[], heapMb: number, folders: { cwd: string; cwdReadOnly: boolean; writable: string[] }): Promise<ChildProcess> {
   const { runtime } = options
   let file = runtime.command
   let args = [...hostFlags(heapMb), runtime.host, mode, ...payload]
@@ -119,6 +121,34 @@ export function runBuild(options: HelperOptions, request: BuildRequest, heapMb: 
       child?.kill('SIGKILL')
     },
   }
+}
+
+export type PackOutcome = { ok: true; files: number; version: number } | { ok: false; code: BuildFailure | 'not_started'; detail: string }
+
+/** Writes the portable form of a graph (WIS-1). It never rejects, and only the folder of `request.out` can be written. */
+export async function runPack(options: HelperOptions, request: PackRequest, folders: { store: string; out: string }, timeoutMs: number): Promise<PackOutcome> {
+  let child: ChildProcess
+  try {
+    child = await start(options, 'pack', [JSON.stringify(request)], 512, { cwd: folders.store, cwdReadOnly: true, writable: [folders.out] })
+  } catch (error) {
+    return { ok: false, code: 'not_started', detail: error instanceof Error ? error.message : String(error) }
+  }
+  const tail = keepTail(child)
+  let last: PackMessage | null = null
+  onLines(child, line => { last = parseHostLine<PackMessage>(line) ?? last })
+  const deadline = setTimeout(() => child.kill('SIGKILL'), timeoutMs)
+  return await new Promise<PackOutcome>(resolve => {
+    child.once('error', error => {
+      clearTimeout(deadline)
+      resolve({ ok: false, code: 'not_started', detail: error.message })
+    })
+    child.once('close', (code, signal) => {
+      clearTimeout(deadline)
+      if (last?.type === 'done') return resolve({ ok: true, files: last.files, version: last.version })
+      if (last?.type === 'failed') return resolve({ ok: false, code: last.code, detail: tail() })
+      resolve({ ok: false, code: signal === 'SIGKILL' || code === 137 ? 'memory' : 'engine_error', detail: `ended with ${signal ?? `code ${code}`}\n${tail()}` })
+    })
+  })
 }
 
 export interface GraphReaderOptions extends HelperOptions {

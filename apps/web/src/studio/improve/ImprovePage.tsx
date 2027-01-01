@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import type { ReadResult } from '@nexgile/agent-spec/files'
+import type { StudioProject } from '@nexgile/platform-client'
 import { Notice } from '../../pages/page-parts'
 import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -25,6 +26,7 @@ import { Groups } from './Groups'
 import { isOpen, linesOf, overSince, placeKey } from './improve'
 import { Refused } from './parts'
 import { AGAIN_MS, useAgain, useChange } from './use-change'
+import { useRights } from './use-rights'
 
 interface ImprovePageProps {
   client: StudioClient
@@ -38,14 +40,15 @@ interface ImprovePageProps {
   heading: RefObject<HTMLHeadingElement>
   /** What the files of the project say. */
   model: ReadResult['package']['model']
-  mayEdit: boolean
+  project: StudioProject
   onReload(): Promise<void>
 }
 
-export function ImprovePage({ client, params, place, hrefOf, onMove, onShown, onSay, heading, model, mayEdit, onReload }: ImprovePageProps) {
+export function ImprovePage({ client, params, place, hrefOf, onMove, onShown, onSay, heading, model, project, onReload }: ImprovePageProps) {
   const { t } = useTranslation()
   const { slug } = useCurrentOrg()
   const { orgId, projectId } = params
+  const { mayWork: mayEdit, isProtected, hasBranches } = useRights(project)
   const page = useKeptFresh(useCallback((signal: AbortSignal) => client.call('studio.improve.page', { params: { orgId, projectId } }, { signal }), [client, orgId, projectId]))
   const { value } = page
   const { now, before } = useMemo(() => (value ? linesOf(value) : { now: [], before: [] }), [value])
@@ -99,7 +102,8 @@ export function ImprovePage({ client, params, place, hrefOf, onMove, onShown, on
           {group && (changeId === null || look) && (
             <Change
               key={group.id} group={group} look={look} canPropose={canPropose} mayEdit={mayEdit} busy={doing.busy} error={doing.error} orgSlug={slug} projectId={projectId} model={model} newestVersion={look?.newestVersion ?? value.newestVersion}
-              heading={isAlone ? heading : undefined} onPropose={open.propose} onStop={open.stop} onTake={open.take} onChangeFirst={() => open.setDialog('own')} onRefuse={() => open.setDialog('no')} onAllow={open.allow}
+              heading={isAlone ? heading : undefined} onPropose={open.propose} onStop={open.stop} onTake={open.take} onTakeInto={hasBranches ? () => open.setDialog('into') : null} isProtected={isProtected}
+              onChangeFirst={() => open.setDialog('own')} onRefuse={() => open.setDialog('no')} onAllow={open.allow}
             />
           )}
         </div>
@@ -116,7 +120,7 @@ export function ImprovePage({ client, params, place, hrefOf, onMove, onShown, on
           }}
         />
       )}
-      <ChangeDialogs open={open} model={model} />
+      <ChangeDialogs open={open} model={model} client={client} params={params} />
     </>
   )
 }

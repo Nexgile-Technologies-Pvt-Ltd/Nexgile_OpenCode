@@ -19,6 +19,8 @@ export type ChartKind = (typeof CHART_KINDS)[number]
 export interface ChartSeriesSpec {
   name: string
   values: number[]
+  /** Places in `values` where there is none: nothing is drawn there, and a line has a gap. */
+  gaps?: readonly number[]
   /** `#RRGGBB`; the palette's colour for its place otherwise */
   color?: string
 }
@@ -164,7 +166,7 @@ export function chartTable(spec: ChartSpec): { columns: string[]; rows: (string 
     return { columns, rows }
   }
   const columns = [spec.xLabel ?? '', ...spec.series.map(s => s.name)]
-  const rows = spec.labels.map((label, i) => [label, ...spec.series.map(s => s.values[i] ?? '')])
+  const rows = spec.labels.map((label, i) => [label, ...spec.series.map(s => (s.gaps?.includes(i) ? '' : s.values[i] ?? ''))])
   return { columns, rows }
 }
 

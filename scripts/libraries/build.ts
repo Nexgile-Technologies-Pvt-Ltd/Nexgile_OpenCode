@@ -25,6 +25,16 @@ export async function run(command: string[], { cwd, env = {}, minutes = 10, hide
   throw new Error(`"${[basename(command[0]!), ...command.slice(1, 3)].join(' ')}" ended with ${code}:\n${said.slice(-4_000)}`)
 }
 
+/** `C:\a folder\file` as a shell of Unix on Windows writes it. */
+export const unixPath = (path: string): string => path.replace(/^([a-z]):(?=[\\/])/i, (_, drive: string) => `/${drive.toLowerCase()}`).replaceAll('\\', '/')
+let isUnixGpg: boolean | undefined
+/** A path for gpg. The one that comes with Git for Windows is a program of Unix: it takes `C:\…` for a name below the folder in which it runs. It says itself where its home is. */
+export function gpgPath(path: string): string {
+  if (process.platform !== 'win32') return path
+  isUnixGpg ??= /: \/[a-z]\//m.test(Bun.spawnSync(['gpg', '--version']).stdout.toString())
+  return isUnixGpg ? unixPath(path) : path
+}
+
 /** What a page of a registry cannot follow, it can follow afterwards: a way to a file of the repository becomes its address. */
 export function readmeFor(text: string, folder: string, version: string): string {
   const inside = text

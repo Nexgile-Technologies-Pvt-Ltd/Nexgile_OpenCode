@@ -49,6 +49,9 @@ export const AUDIT_RUNNER_EVENT_TYPES = [
   'browser_secret.deleted',
   'browser_project_file.approved',
   'browser_project_file.revoked',
+  'setup.taken',
+  'setup.keys_saved',
+  'setup.commands_allowed',
 ] as const satisfies readonly AuditAction[]
 
 /** Field names a runner may use in `data`, mapped to the catalogue's `details` keys. */
@@ -67,6 +70,8 @@ const DATA_FIELDS: Readonly<Record<string, string>> = {
   // RUN-18's browser_secret.* and browser_project_file.* events
   testAccount: 'test_account',
   contentHash: 'content_hash',
+  // CLI-9's setup.taken
+  kinds: 'kinds',
 }
 
 /** The `details` of a runner event's audit row: ids of the event and the runner, then the listed `data` fields. */

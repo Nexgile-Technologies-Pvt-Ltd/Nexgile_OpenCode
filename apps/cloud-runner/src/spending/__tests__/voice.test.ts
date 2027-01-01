@@ -35,7 +35,7 @@ const open = (): Spending => {
     report: (side: SideUsageInput) => meter.onSideUsage(side), waiting: () => [],
   })
   meter = new UsageMeter({ configDir: dir, enqueue: (more) => events.push(...more), spending: made.metered })
-  made.setEngine({ sessionIds: () => ['chat-1'], has: (id) => id === 'chat-1', connectionOf: () => 'speech', modelOf: () => 'm', spendingOf: () => ({ payer: null, work: 'chat' }), isWorking: () => false, stopAtBudget: () => { throw new Error('no chat stops at a dictation') }, budgetsChanged: () => {}, look: () => {} })
+  made.setEngine({ sessionIds: () => ['chat-1'], has: (id) => id === 'chat-1', connectionOf: () => 'speech', modelOf: () => 'm', newChatConnection: () => undefined, spendingOf: () => ({ payer: null, work: 'chat' }), isWorking: () => false, hasRoom: async () => true, stopAtBudget: () => { throw new Error('no chat stops at a dictation') }, budgetsChanged: () => {}, look: () => {} })
   return made
 }
 beforeEach(() => {
@@ -126,7 +126,7 @@ describe('at the end of a budget', () => {
 
   it('no recording leaves, and the notice names the person and no other model', async () => {
     const answer = await spending.voice.begin({ person: MIA, connection: OPENAI, model: 'gpt-transcribe', seconds: 60 })
-    const { limitKey: _, ...end } = END as typeof END & { limitKey?: string }
+    const { limitKey: _, group: __, ...end } = END as typeof END & { limitKey?: string }
     expect(answer).toEqual({ state: 'ended', end: { ...end, person: MIA } })
     expect(await spending.voice.endFor({ person: MIA, connection: OPENAI, model: 'gpt-transcribe' })).toMatchObject({ scope: 'person', person: MIA })
     expect(events).toEqual([])

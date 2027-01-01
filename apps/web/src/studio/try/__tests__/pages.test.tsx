@@ -21,7 +21,7 @@ import { TryColumn } from '../TryColumn'
 import { groupsOf, TryList } from '../TryList'
 import { TryStore } from '../try-store'
 import { tookWords, tryProblem } from '../words'
-import { approval, area, AT, DONE, EVERYTHING, INPUT, look, MODEL, OTHER, ours, question, result, runtime, said, START, step, tried, TRY } from './made-up'
+import { approval, area, AT, DONE, EVERYTHING, INPUT, look, MODEL, OFFER, OTHER, ours, question, result, runtime, said, START, step, tried, TRY } from './made-up'
 
 setupI18n()
 const html = (node: ReactNode) => renderToStaticMarkup(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>)
@@ -216,7 +216,7 @@ describe('the form of the input', () => {
 const nameOf = namesOf(MODEL, START)
 const card = (more: Parameters<typeof step>[0], over: Partial<ComponentProps<typeof StepCard>> = {}) => {
   const one = step(more)
-  return whole(html(<ul><StepCard tryId={TRY} step={one} name={(over.model ? namesOf(over.model, { kind: 'workflow', id: 'everything' }) : nameOf)(one)} model={MODEL} now={Date.parse(AT) + 3_000} said={[]} onSay={async () => 1} againHref={null} start={null} onMove={nothing} {...over} /></ul>))
+  return whole(html(<ul><StepCard tryId={TRY} step={one} name={(over.model ? namesOf(over.model, { kind: 'workflow', id: 'everything' }) : nameOf)(one)} model={MODEL} now={Date.parse(AT) + 3_000} said={[]} onSay={async () => 1} againHref={null} start={null} runsAt={null} onMove={nothing} {...over} /></ul>))
 }
 
 /** What a Runtime says about the sentences of an answer (SAF-5). */
@@ -230,6 +230,14 @@ const HELD = {
 } as const
 
 describe('a step', () => {
+  test('that wrote files says how many while it is closed, and lists them when it is open; those of a computer stand there with the computer', () => {
+    const written = [{ run: 'run-1', file: 'file-7', name: 'turnover-2026-12.json' }]
+    const shown = (more: object = {}, state: 'running' | 'done' = 'done') => card({ key: 'read-letter', kind: 'agent', state, written, ...more } as never, { runsAt: 'https://agents.acme.test/areas/try-out/runs' })
+    expect(shown()).toMatch(/data-step-files=""[^>]*>1 file</)
+    expect(shown({ written: [...written, ...written] })).toMatch(/data-step-files=""[^>]*>2 files</)
+    expect(shown({}, 'running')).toContain('href="https://agents.acme.test/areas/try-out/runs/run-1/files/file-7"')
+    for (const none of [{ written: [] }, { written: undefined }]) expect(shown(none, 'running')).not.toMatch(/data-step-files|data-step-written/)
+  })
   test('whose answer was held against what the agent has read shows each sentence with its source', () => {
     const open = (more: object = {}, state: 'running' | 'done' = 'running') => card({ key: 'read-letter', kind: 'agent', state, sentences: { ...HELD, ...more } as never })
     expect(words(open({}, 'done'))).toContain('2 of 3 sentences have a source.')
@@ -365,6 +373,18 @@ describe('a step', () => {
 
 describe('a question of a try', () => {
   const show = (props: Partial<ComponentProps<typeof Ask>> & Pick<ComponentProps<typeof Ask>, 'ask'>) => whole(html(<Ask model={MODEL} said={[]} onSay={async () => 1} {...props} />))
+  test('says that a real run asks people outside the company, and who is asked when they cannot answer', () => {
+    const [step] = Object.values(OFFER.workflows).flatMap(({ steps }) => steps).filter((one) => one.kind === 'ask' && one.outside !== undefined)
+    const asked = question({ type: 'object', properties: {} })
+    const ONE = /goes to one person outside the company, until Mar 3, 2027, \d+:\d\d [AP]M at the latest, and to finance-lead when that person cannot answer\. In a try you answer\./
+    expect(words(show({ ask: asked, model: OFFER, step }))).toMatch(ONE)
+    const two = step?.kind === 'ask' ? { ...step, outside: { ...step.outside!, people: [...step.outside!.people, { email: 'b@bank.example' }] } } : step
+    expect(words(show({ ask: asked, model: OFFER, step: two }))).toContain('goes to 2 people outside the company, until')
+    const report = approval({ action: 'publish-report', askedBy: 'action:publish-report', because: null })
+    expect(words(show({ ask: report, model: OFFER }))).toMatch(ONE)
+    // what a check of the area asks, and a question without anybody outside, goes to people of the area
+    for (const props of [{ ask: approval({ action: 'publish-report', askedBy: 'content-check', because: null }), model: OFFER }, { ask: asked, model: OFFER }]) expect(words(show(props))).toContain('goes to finance-lead, who has time until')
+  })
   test('whether an action may be done: marked as a test, with what it would do, how much, and why it is asked', () => {
     const page = show({ ask: approval() })
     expect(page).toContain('data-marked-test')
@@ -389,6 +409,15 @@ describe('a question of a try', () => {
     expect(words(show({ ask: approval({ shows: { ...shows, as: { name: 'Acme lamps', handle: '@acme-lamps' } } }) }))).toContain('It goes out as @acme-lamps.')
     const isNow = words(show({ ask: approval({ shows: { ...shows, parts: [{ to: null, title: 'Policy.docx', text: null, files: [] }], others: [], versions: [{ version: '5.0', by: 'Mia', at: null, comment: null, isNow: true }, { version: '4.0', by: 'Lee', at: null, comment: null, isNow: false }], rights: { rows: [{ who: 'Everybody', about: null, before: 'read', after: null }, { who: 'Finance', about: null, before: 'Approve', after: 'Approve' }], more: 2, moreChanges: 1 } } }) }))
     for (const part of ['What it changes', 'Policy.docx', 'Version 5.0 by Mia, the one of now', 'Version 4.0 by Lee', 'Everybody: may read, afterwards nothing', 'Finance: Approve, as before', 'And 2 more. A right changes for 1 of them.']) expect(isNow, part).toContain(part)
+    // a line that is no single person says so
+    const people = words(show({ ask: approval({ shows: { ...shows, rights: { rows: ([['Sales', 'everybody'], ['Olivia', 'us'], ['Finance', 'group']] as const).map(([who, standsFor]) => ({ who, about: null, standsFor, before: 'read', after: null })), more: 0, moreChanges: 0 } } }) }))
+    expect(people).toContain('Everybody who may open Sales: may read, afterwards nothing')
+    expect(people).not.toMatch(/studio\.try|undefined/)
+    // words that take the place of others: people read both, and which is which
+    const other = show({ ask: approval({ shows: { ...shows, parts: [{ to: null, title: null, before: 'It costs <i>5</i> EUR.', text: 'It costs 6 EUR.', files: [] }], others: [], people: null, leftOut: [], facts: [{ kind: 'stands_in', value: 'Offer' }] } }) })
+    expect(words(other)).toMatch(/What it changes .*As it is now It costs <i>5<\/i> EUR\. As it will be then It costs 6 EUR\./)
+    expect(words(other)).not.toContain('What goes out')
+    expect(other).not.toContain('<i>5')
     expect(show({ ask: approval() })).not.toContain('data-try-comes')
   })
   test('whether an agent may press something on its computer: what, why a person is asked, the form, and where it goes, and nothing of the page is markup', () => {

@@ -27,15 +27,30 @@ const VIEWER = 'viewer@acme.test', OLIVIA = 'owner@acme.test', OLIVIA_OF_GLOBEX 
 /** 64 × 32, green and white squares. */
 const LOGO = 'iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAYAAACinX6EAAAAc0lEQVR4nO3Q0QmAMADE0G7iRC7k8rqB/SqvYg7uMxAyjuu83z7b1/mhBTRfAC2g+QJoAc0XQAtofuwuuJovgBbQfAG0gOYLoAU0X4DdBVfzBdACmi+AFtB8AbSA5guwu+BqvgBaQPMF0AKaL4AW0PzvAzyc54Varc1dlgAAAABJRU5ErkJggg=='
 
-test.beforeEach(async ({ page, org }) => {
+/**
+ * Chromium's words when a frame without scripts is asked to run one. Playwright's recorder (a trace, as on GitHub) asks each preview of an email, so they
+ * come although nothing in the email could run. They are the same for a script in the email itself: `couldRun` looks for that.
+ */
+const REFUSED = /^Blocked script execution in 'about:srcdoc' because the document's frame is sandboxed/
+/** What would run in the emails that are shown now, were it allowed to. */
+const couldRun = (page: Page): Promise<string[]> => page.evaluate(() =>
+  [...document.querySelectorAll('iframe')]
+    .flatMap((shown) => [...(shown.contentDocument?.querySelectorAll('*') ?? [])])
+    .filter((one) => /^(?:script|iframe|object|embed)$/i.test(one.tagName) || one.getAttributeNames().some((name) => /^on/i.test(name)) || /^\s*javascript:/i.test(one.getAttribute('href') ?? ''))
+    .map((one) => one.outerHTML.slice(0, 200)))
+
+test.beforeEach(async ({ page, org, consoleGuard }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
+  if (test.info().project.use.trace !== 'off') consoleGuard.allow(REFUSED)
   await openStudio(page.request, org)
   await setGaps(page.request, org, 'flw', true)
 })
 test.afterEach(async ({ page, org }) => {
+  const runs = await couldRun(page)
   await page.goto('about:blank').catch(() => {})
   await setGaps(page.request, org, 'flw', false)
   await leaveStudio(page, org)
+  expect(runs, 'what could run in the email that is shown').toEqual([])
 })
 
 // ── what the tests use ───────────────────────────────────────────────────────
@@ -216,6 +231,23 @@ const BAD_HTML = `<table width="600">
   <tr><td>{{button}} {{no}}</td></tr>
   <tr><td>{{who}}</td></tr>
 </table>`
+
+test('with the keyboard alone one sees when the focus is in the email that is shown', async ({ page, org }) => {
+  const id = await make(page.request, org, 'suppliers', 'For suppliers')
+  await saved(page.request, org, id, PLAIN)
+  await open(page, org, id)
+  const frame = page.getByTitle('The email in this design')
+  const now = () => frame.evaluate((one) => ({ isIn: document.activeElement === one, outline: getComputedStyle(one.closest('[data-mail-screen]')!).outlineStyle }))
+  await frame.scrollIntoViewIfNeeded()
+  // the last thing in front of it that takes the focus
+  await frame.evaluate((one) => [...document.querySelectorAll<HTMLElement>('button:enabled, a[href], input:enabled')]
+    .filter((other) => other.offsetParent !== null && (one.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_PRECEDING) !== 0).at(-1)!.focus())
+  for (let i = 0; i < 12 && !(await now()).isIn; i++) await page.keyboard.press('Tab')
+  expect(await now()).toEqual({ isIn: true, outline: 'solid' })
+  await shot(page, 'focus-in-the-email')
+  await page.keyboard.press('Shift+Tab')
+  expect(await now()).toEqual({ isIn: false, outline: 'none' })
+})
 
 test('an own HTML: what is taken out stands there with its line, and a place that is missing stops it', async ({ page, org }) => {
   test.slow()

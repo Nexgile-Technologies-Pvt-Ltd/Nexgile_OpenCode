@@ -16,6 +16,7 @@ import type { Uses } from '../test-over-http.ts'
 import { failureIn, type Means } from './answer.ts'
 import { FileBody } from './file-body.ts'
 import { Gate, MOST_WAIT_MS, type Place, type Spaced } from './gate.ts'
+import { pacesHere, SharedPaces, type PaceBook, type SharedPace } from './paces.ts'
 import type { HttpRequest } from './request.ts'
 import { DEFAULT_AT_ONCE, type HttpSettings } from './settings.ts'
 import { digestOf } from './tokens.ts'
@@ -49,13 +50,17 @@ export interface HttpWayOptions {
   now?: () => Date
   /** How many calls go out at once and within a second, by the connection. Two ways with the same ones stay below its limits together. */
   gates?: Map<string, Gate>
+  /** Where it stands when a system was asked last that counts the calls of this whole Runtime together. Without it: in this program. */
+  paces?: PaceBook
+  /** Waits before a request goes once more. Without it: for as long as it is told. The tests that every system has to pass try thousands of failures, and wait less. */
+  pause?: typeof paused
 }
 
 /** What the settings of every kind of connection over HTTP say. */
 type WaySettings = Pick<HttpSettings, 'at_once' | 'per_second'> & SignInSettings
 
 /** `secrets`: what must not stand in a message that quotes the answer. */
-type Take<T> = (response: Response, at: Date, secrets: readonly string[]) => Promise<T>
+export type Take<T> = (response: Response, at: Date, secrets: readonly string[]) => Promise<T>
 
 /** The system during one call. */
 export interface OpenSystem<S> {
@@ -100,6 +105,8 @@ export interface SendOptions {
   hasOwnLimit?: boolean
   /** The system takes only one such request in some time. */
   spaced?: Spaced | null
+  /** The system counts it together with those of all areas and all copies of the program. */
+  together?: SharedPace | null
   /** Ends this request before the call is over. */
   signal?: AbortSignal
   /** `take` gets an answer that leads to another address, too. Without this, a read follows it inside the same system. */
@@ -116,6 +123,8 @@ export interface SendOptions {
 const TRIES = 3
 const WAIT_MS = 150
 const MOST_REDIRECTS = 5
+/** All ways of this program that have no other place for it. */
+const HERE = pacesHere()
 
 /** What one call tells while it runs. */
 interface Under {
@@ -135,6 +144,7 @@ interface Under {
   hasOwnDay: boolean
   hasOwnLimit: boolean
   spaced: Spaced | null
+  together: SharedPace | null
   takesRedirects: boolean
   takesStatus: readonly number[]
   means: Means | undefined
@@ -149,18 +159,24 @@ export class HttpWay<S extends WaySettings> {
   private readonly gates: Map<string, Gate>
   private readonly signIns: SignIns
   private readonly lines: KnownLines
+  private readonly paces: SharedPaces
+  private readonly pause: typeof paused
   private readonly fetch: Fetch
   private readonly now: () => Date
 
   constructor(
     private readonly schema: z.ZodType<S>,
     private readonly options: HttpWayOptions,
+    /** What tells one sign-in from another. Without this, all of the settings. Settings that carry a long text of ours leave it out here, because each call reads this. */
+    private readonly signedInBy: (settings: S) => unknown = (settings) => settings,
   ) {
     this.fetch = options.fetch ?? globalThis.fetch
     this.now = options.now ?? (() => new Date())
     this.gates = options.gates ?? new Map()
     this.signIns = new SignIns(this.fetch, this.now)
     this.lines = new KnownLines(this.now)
+    this.paces = new SharedPaces(options.paces ?? HERE)
+    this.pause = options.pause ?? paused
   }
 
   /** One call of the gateway, from its settings to its outcome. `work` may send several requests; the last one that writes decides whether something is open. */
@@ -195,14 +211,15 @@ export class HttpWay<S extends WaySettings> {
         const { secret, own: ownSecret = null } = connection
         const hide = (one: string) => void secrets.push(one)
         for (const one of [secret, ownSecret]) if (one !== null) hide(one)
+        const { pause } = this
         const openWith = (settings: S): OpenSystem<S> => {
           // one for the whole call: what one request has learned about a token holds for the others
           let own: SignIn | null = null
-          const signedInAs = digestOf(settings, secret, ownSecret)
+          const signedInAs = digestOf(this.signedInBy(settings), secret, ownSecret)
           const signInOnce = (): SignIn => (own ??= this.signIns.of({ ...connection, settings }, call, name, hide))
-          const send: OpenSystem<S>['send'] = (request, take, { isRead = way === 'read', withoutSignIn = false, signal: sooner, takesRedirects = false, takesStatus = [], prepares = false, means, part = '', hasOwnDay = false, hasOwnLimit = false, spaced = null } = {}) => {
+          const send: OpenSystem<S>['send'] = (request, take, { isRead = way === 'read', withoutSignIn = false, signal: sooner, takesRedirects = false, takesStatus = [], prepares = false, means, part = '', hasOwnDay = false, hasOwnLimit = false, spaced = null, together = null } = {}) => {
             const signIn: SignIn = withoutSignIn ? async () => null : signInOnce()
-            const under: Under = { way: isRead ? 'read' : 'write', signal: sooner ? AbortSignal.any([signal, sooner]) : signal, system: name, secrets, takesRedirects, takesStatus, means, part: `${signedInAs} ${part}`, hasOwnDay, hasOwnLimit, spaced, mayWait: () => deadline.mayWaitMs, place, tell: way === 'write' && (isRead || prepares) ? tellAsked(isRead) : tell }
+            const under: Under = { way: isRead ? 'read' : 'write', signal: sooner ? AbortSignal.any([signal, sooner]) : signal, system: name, secrets, takesRedirects, takesStatus, means, part: `${signedInAs} ${part}`, hasOwnDay, hasOwnLimit, spaced, together, mayWait: () => deadline.mayWaitMs, place, tell: way === 'write' && (isRead || prepares) ? tellAsked(isRead) : tell }
             return this.sent(request, signIn, gate, settings, under, take)
           }
           return {
@@ -230,7 +247,7 @@ export class HttpWay<S extends WaySettings> {
                   const wait = Math.max(WAIT_MS * attempt ** 2, error.waitMs ?? 0)
                   // when a write would come back too late, what is known of it now says more: nothing happened
                   if (wait > MOST_WAIT_MS || (!isRead && wait > deadline.mayWaitMs)) throw error
-                  await paused(wait, options?.signal ? AbortSignal.any([signal, options.signal]) : signal)
+                  await pause(wait, options?.signal ? AbortSignal.any([signal, options.signal]) : signal)
                 }
               }
             },
@@ -276,7 +293,7 @@ export class HttpWay<S extends WaySettings> {
   }
 
   /** One request with its sign-in, behind the gate of the system. `take` gets a good answer. */
-  private async sent<T>(request: HttpRequest, signIn: SignIn, gate: Gate, settings: S, { way, signal, system, secrets, tell, mayWait, place, part, hasOwnDay, hasOwnLimit, spaced, takesRedirects, takesStatus, means }: Under, take: Take<T>): Promise<T> {
+  private async sent<T>(request: HttpRequest, signIn: SignIn, gate: Gate, settings: S, { way, signal, system, secrets, tell, mayWait, place, part, hasOwnDay, hasOwnLimit, spaced, together, takesRedirects, takesStatus, means }: Under, take: Take<T>): Promise<T> {
     /** The secret that goes first was refused, and the other one of two is on its way. */
     let isOther = false
     /** With what this request goes once more after a no to its sign-in. */
@@ -293,7 +310,9 @@ export class HttpWay<S extends WaySettings> {
       const line = trusting(this.fetch, settings)
       const fetch = certificate ? showing(line, certificate) : line
       const leave = await gate.enter({ atOnce: settings.at_once ?? DEFAULT_AT_ONCE, perSecond: settings.per_second ?? null }, signal, mayWait(), place, part, spaced)
+      let isOver: (() => Promise<void>) | null = null
       try {
+        if (together) isOver = await this.paces.enter(together, system, { signal, mayWaitMs: mayWait() })
         // made before anything is told: a request that cannot be signed has not left
         if (request.body instanceof FileBody && (access?.readsBody || request.body.size === null)) await request.body.measure(signal)
         const ready = access?.signed(request, this.now(), (one) => void secrets.push(one)) ?? request
@@ -318,7 +337,7 @@ export class HttpWay<S extends WaySettings> {
           signal.throwIfAborted()
           if (certificate) this.lines.forget(settings.url, certificate)
         }
-        const failure = error instanceof CallFailure ? error : trustFailure((certificate ? certificateFailure : networkFailure)(error, system), settings.ca)
+        const failure = error instanceof CallFailure ? error : trustFailure((certificate ? certificateFailure : networkFailure)(error, system), settings)
         // a certificate that is not taken breaks the line. A write has not left then, because something without any meaning went before it
         const isOfLine = certificate !== undefined && (failure.code === SIGN_IN_NEEDED ? failure.kind === 'not_sent' : failure.code === 'connection_lost' && way === 'read')
         const after = isOfLine && !isOther ? (access?.other ?? null) : null
@@ -327,6 +346,7 @@ export class HttpWay<S extends WaySettings> {
         next = after
       } finally {
         leave()
+        await isOver?.()
       }
     }
   }
@@ -349,7 +369,11 @@ async function follow(fetch: Fetch, first: HttpRequest, { way, signal, system, t
     // a server of other days takes nothing without its length
     const headers = body instanceof FileBody ? new Headers([...request.headers, ['content-length', String(body.size)]]) : request.headers
     // on a line that stood open, a write can be lost without anybody knowing whether it arrived
-    const response = await fetch(at, { method, headers, body: (body instanceof FileBody ? body.stream(signal) : body) as RequestInit['body'], signal, redirect: 'manual', keepalive: way === 'read' })
+    const leaving = body instanceof FileBody ? await body.leaving(signal) : null
+    const response = await fetch(at, { method, headers, body: (leaving ? leaving.bytes : body) as RequestInit['body'], signal, redirect: 'manual', keepalive: way === 'read' }).catch((error: unknown) => {
+      leaving?.end()
+      throw error
+    })
     if (!isMoved(response) || takesRedirects || way === 'write' || method === 'POST') return response
     await response.body?.cancel()
     const place = response.headers.get('location')

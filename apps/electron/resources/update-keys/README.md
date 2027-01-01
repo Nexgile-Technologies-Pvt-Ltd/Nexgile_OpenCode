@@ -3,7 +3,7 @@
 The public keys the app checks every update with (DSK-15). Each release folder on the release host has
 `SHA256SUMS.sig`, an Ed25519 signature of `nexgile-update-v1\n<version>\n` followed by the release's
 `SHA256SUMS`; before an update is installed, the app checks that signature with the keys in this folder
-and the downloaded file's SHA-256 against the list (`apps/electron/src/main/update-verify.ts`).
+and the downloaded file's SHA-256 against the list (`packages/shared/src/version/update-verify.ts`).
 
 - One key per file, PEM (`-----BEGIN PUBLIC KEY-----`), named `<key id>.pem`. The key id is the first
   16 hex characters of the SHA-256 of the key's DER bytes: `bun scripts/release/update-key.ts id <file>`.

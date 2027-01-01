@@ -1,0 +1,103 @@
+/// All orders of the ERP.
+table Orders
+
+	/// Also those that were cancelled.
+	measure 'Number of orders' = COUNTROWS('Orders')
+		formatString: #,##0
+
+	measure 'Orders that count' = CALCULATE(COUNTROWS('Orders'), 'Orders'[State] <> "X")
+		formatString: #,##0
+
+	/// Net, in euros, without cancelled orders. Our test accounts are in it, because the ERP does not know them.
+	measure Turnover = CALCULATE(SUM('Orders'[Euros]), 'Orders'[State] <> "X")
+		formatString: #,##0.00 "€"
+
+	measure 'Turnover of the web' = CALCULATE([Turnover], 'Orders'[Channel] = "10")
+		formatString: #,##0.00 "€"
+
+	measure 'Average order' = DIVIDE([Turnover], [Orders that count])
+		formatString: #,##0.00 "€"
+
+	measure 'Share of cancelled orders' = DIVIDE(CALCULATE(COUNTROWS('Orders'), 'Orders'[State] = "X"), COUNTROWS('Orders'))
+		formatString: 0.0 %
+
+	measure 'Customers who ordered' = DISTINCTCOUNT('Orders'[Customer no])
+		formatString: #,##0
+
+	measure 'Turnover last year' = CALCULATE([Turnover], SAMEPERIODLASTYEAR('Calendar'[Date]))
+		formatString: #,##0.00 "€"
+
+	measure 'Turnover so far this year' = TOTALYTD([Turnover], 'Calendar'[Date])
+		formatString: #,##0.00 "€"
+
+	measure 'Share of all that is chosen' = DIVIDE([Turnover], CALCULATE([Turnover], ALLSELECTED('Customers'[Country])))
+		formatString: 0.0 %
+
+	column 'Order no'
+		dataType: string
+		isKey
+		summarizeBy: none
+		sourceColumn: VBELN
+
+	column 'Customer no'
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: KUNNR
+
+	column 'Ordered on'
+		dataType: dateTime
+		summarizeBy: none
+		sourceColumn: ERDAT
+
+	/// 10 web, 20 shop, 30 phone
+	column Channel
+		dataType: string
+		summarizeBy: none
+		sourceColumn: VTWEG
+
+	column 'Sales office'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: VKBUR
+
+	/// A open, C done, X cancelled
+	column State
+		dataType: string
+		summarizeBy: none
+		sourceColumn: GBSTK
+
+	column Currency
+		dataType: string
+		summarizeBy: none
+		sourceColumn: WAERK
+
+	/// Net amount in the currency of the order.
+	column Net
+		dataType: decimal
+		summarizeBy: none
+		sourceColumn: NETWR
+
+	column 'Promised on'
+		dataType: dateTime
+		summarizeBy: none
+		sourceColumn: VDATU
+
+	column 'Sent on'
+		dataType: dateTime
+		summarizeBy: none
+		sourceColumn: WADAT
+
+	/// With the rate of the month of the order.
+	column Euros = 'Orders'[Net] * IF('Orders'[Currency] = "USD", LOOKUPVALUE('Rates'[Rate], 'Rates'[Month], EOMONTH('Orders'[Ordered on], -1) + 1, 'Rates'[Currency], "USD"), 1)
+		dataType: decimal
+		summarizeBy: none
+
+	partition Orders = m
+		mode: import
+		source =
+				let
+					Source = Sql.Database(Server, Database),
+					Rows = Source{[Schema="dbo",Item="VBAK"]}[Data]
+				in
+					Rows

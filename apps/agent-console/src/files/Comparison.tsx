@@ -10,7 +10,7 @@ import { EVERY_LONG_MS, MOST_WAITED_MS } from './waits.ts'
 type Compared = Answer<'files.compare'>
 type Part = Compared['parts'][number]
 
-export function Comparison({ area, file, other }: { area: string; file: string; other: string }) {
+export function Comparison({ area, file, other, level: Title }: { area: string; file: string; other: string; level: 'h2' | 'h3' }) {
   const { t } = useTexts()
   const { data, error, isLost } = useAnswer('files.compare', { params: { area, file }, query: { with: other } }, { every: EVERY_LONG_MS, timeoutMs: MOST_WAITED_MS })
   const result = data && summaryOf(t, data)
@@ -21,9 +21,9 @@ export function Comparison({ area, file, other }: { area: string; file: string; 
   const { before, after, parts, more, isWhole } = data
   return (
     <section aria-labelledby="compared" className="min-w-0 rounded-lg border bg-paper p-4 text-label">
-      <h3 id="compared" className="font-semibold">
+      <Title id="compared" className="font-semibold">
         {t('written.compare.title', { before: before.version, after: after.version })}
-      </h3>
+      </Title>
       <p className="mt-1 text-secondary">{result}</p>
       {parts.length > 0 && (
         <ol className="mt-3 space-y-1">
@@ -55,12 +55,12 @@ function PartOfComparison({ part }: { part: Part }) {
           kind === 'same' ? (
             text
           ) : kind === 'removed' ? (
-            <del key={at} className="bg-destructive-tint">
+            <del key={at} className="bg-destructive-tint px-0.5">
               <span className="sr-only">{t('written.compare.went')} </span>
               {text}
             </del>
           ) : (
-            <ins key={at} className="bg-success-tint font-semibold">
+            <ins key={at} className="bg-success-tint px-0.5 font-semibold">
               <span className="sr-only">{t('written.compare.came')} </span>
               {text}
             </ins>

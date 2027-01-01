@@ -126,7 +126,7 @@ describe('the areas of a run while all workspaces are busy', () => {
     await question.answers()
     await until(async () => ((await l.w.t.admin`select 1 from jobs where status in ('queued', 'running') and run_at <= now()`) as unknown[]).length === 0)
     expect(ask.turns).toHaveLength(1)
-    await inOrg((tx) => continueRun(tx, sctx, actor(), { ready: async () => undefined, isModelThere: async () => true }, old, id))
+    await inOrg((tx) => continueRun(tx, sctx, actor(), { ready: async () => undefined, isModelThere: async () => true, day: async () => ({ limitUsd: 100, leftUsd: 100, areaUsd: 2 }) }, old, id))
     await until(async () => (await run(id)).state === 'done')
     expect(await areas(id)).toEqual(['done 1 -', 'done 1 -'])
   })

@@ -12,6 +12,7 @@ import { attachmentUrl, RELEASE_LIMITS, ReleaseAnswer, ReleaseCheck, ReleasePage
 import { sqlState, type OrgTx } from '@nexgile/db'
 import { yjsAdapter } from '@nexgile/spec-editor'
 import * as Y from 'yjs'
+import { whileHeld } from '../../../../test/helpers/at-once.ts'
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
 import { eraseOrgAudit } from '../../../audit/erase.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
@@ -358,6 +359,14 @@ describe('one moment', () => {
     expect(release.counts!.documents).toBe(3)
     expect(['through', '40P01']).toContain((await other) as string)
   })
+
+  test('whoever has one of its pages and then names the release, as a design whose code comes with it does: both go through', async () => {
+    const p = await project()
+    const s = await spec(p, 'Said at once')
+    const plan = (await call(P.admin, 'POST', releasesPath(p), { name: 'At once', kind: 'release' })).body.release as Release
+    const res = await whileHeld(w, s.documents.requirements!, () => call(P.admin, 'POST', `${releasePath(plan.id)}/freeze`, { version: 1 }), (theirs) => theirs`select 1 from spec_releases where id = ${plan.id} for key share`)
+    expect([res.status, res.body.release?.state]).toEqual([200, 'frozen'])
+  })
 })
 
 describe('what a release holds', () => {
@@ -585,13 +594,15 @@ describe('the cleaning jobs leave held versions alone', () => {
     const s = await spec(p, 'Old history')
     const d = s.documents.requirements!
     const ids: string[] = []
-    // forty automatic versions, one every six minutes, 200 days ago; the release holds the third
+    // forty automatic versions, one every six minutes from noon on, 200 days ago: the rules keep the last of a day, so no midnight (UTC) may lie between them.
+    // The release holds the third
+    const noon = Math.floor(at(200).getTime() / DAY) * DAY + DAY / 2
     for (let i = 0; i < 40; i++) {
       const id = Bun.randomUUIDv7()
       ids.push(id)
       const text = `# Requirements\n\nState ${i}.\n`
       await w.t.admin`insert into spec_document_versions (id, org_id, document_id, project_id, kind, markdown, markdown_sha256, created_at, revision, upto_update_id)
-        values (${id}, ${A}, ${d}, ${p}, 'auto', ${text}, ${sha(text)}, ${new Date(at(200).getTime() + i * 360_000)}, ${i + 2}, 0)`
+        values (${id}, ${A}, ${d}, ${p}, 'auto', ${text}, ${sha(text)}, ${new Date(noon + i * 360_000)}, ${i + 2}, 0)`
       if (i === 2) {
         await setText(d, text)
         await w.t.admin`update spec_document_versions set created_at = ${new Date(at(200).getTime() - DAY)} where document_id = ${d} and created_at > ${at(100)}`

@@ -243,6 +243,48 @@ describe('ClaudeEventAdapter', () => {
       });
     });
 
+    it('counts what the turn costs while it runs, each request once, sub-agents too (#2352)', async () => {
+      const { claudeListPrice } = await import('../backend/claude/requests-so-far.ts');
+      const model = 'claude-haiku-4-5-20251001';
+      const price = claudeListPrice(`us.anthropic.${model}-v1:0`)!;
+      expect(price).toEqual(claudeListPrice(`${model}[1m]`)!);
+      expect(price.output).toBeGreaterThan(price.input);
+      expect(claudeListPrice('claude-sonnet-5-6@20260901')).toEqual(claudeListPrice('claude-sonnet-5-6')!);
+      expect(claudeListPrice('somebody-elses-model')).toBeUndefined();
+      const usd = (input: number, output: number, cacheRead = 0) => (input * price.input + output * price.output + cacheRead * price.cacheRead) / 1_000_000;
+      const said = async (message: unknown) => (await adapter.adapt(message as any)).filter(e => e.type === 'usage_update');
+      const stream = (event: unknown, parent: string | null = null) => ({ type: 'stream_event', event, parent_tool_use_id: parent, session_id: 'sess-1' });
+      const answer = (id: string, usage: object, parent: string | null = null) =>
+        ({ type: 'assistant', message: { id, model, content: [], usage: { cache_read_input_tokens: 0, cache_creation_input_tokens: 0, ...usage } }, parent_tool_use_id: parent, session_id: 'sess-1' });
+
+      await said(stream({ type: 'message_start', message: { id: 'msg_1' } }));
+      const [first] = await said(answer('msg_1', { input_tokens: 1_000_000, output_tokens: 1 }));
+      expect(first).toMatchObject({ requestId: 'msg_1', turn: { isEstimate: true, inputTokens: 1_000_000 } });
+      // the same request again, now with the length of its answer
+      const [whole] = await said(stream({ type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 100_000 } }));
+      expect(whole).toMatchObject({ requestId: 'msg_1', usage: { inputTokens: 1_000_000 }, turn: { outputTokens: 100_000 } });
+      expect(whole!.type === 'usage_update' && whole!.turn!.costUsd).toBeCloseTo(usd(1_000_000, 100_000), 6);
+      // a sub-agent's request is paid for as well, and says whose it is
+      const [below] = await said(answer('msg_2', { input_tokens: 10_000, output_tokens: 2_000 }, 'task-1'));
+      expect(below).toMatchObject({ requestId: 'msg_2', parentToolUseId: 'task-1', usage: { inputTokens: 1_000_000 }, turn: { billedTokens: { input: 1_000_000, output: 100_000 } } });
+      expect(below!.type === 'usage_update' && below!.turn!.costUsd).toBeCloseTo(usd(1_010_000, 102_000), 6);
+      // two of them write at the same time: each length belongs to its own request
+      await said(answer('msg_5', { input_tokens: 0, output_tokens: 0 }, 'task-1'));
+      await said(answer('msg_6', { input_tokens: 0, output_tokens: 0 }, 'task-2'));
+      await said(stream({ type: 'message_start', message: { id: 'msg_5' } }, 'task-1'));
+      await said(stream({ type: 'message_start', message: { id: 'msg_6' } }, 'task-2'));
+      const [one] = await said(stream({ type: 'message_delta', delta: {}, usage: { output_tokens: 3_000 } }, 'task-1'));
+      const [other] = await said(stream({ type: 'message_delta', delta: {}, usage: { output_tokens: 1_000 } }, 'task-2'));
+      expect([one, other].map(e => (e?.type === 'usage_update' ? [e.requestId, e.parentToolUseId] : null))).toEqual([['msg_5', 'task-1'], ['msg_6', 'task-2']]);
+      expect(other!.type === 'usage_update' && other!.turn!.costUsd).toBeCloseTo(usd(1_010_000, 106_000), 6);
+      const [second] = await said(answer('msg_3', { input_tokens: 100, cache_read_input_tokens: 1_000_000, output_tokens: 0 }));
+      expect(second!.type === 'usage_update' && second!.turn!.costUsd).toBeCloseTo(usd(1_010_100, 106_000, 1_000_000), 6);
+      // the next turn begins at nothing
+      adapter.startTurn();
+      const [next] = await said(answer('msg_4', { input_tokens: 100, output_tokens: 0 }));
+      expect(next!.type === 'usage_update' && next!.turn!.costUsd).toBeCloseTo(usd(100, 0), 9);
+    });
+
     it('should not emit usage_update for sidechain messages', async () => {
       const events = await adapter.adapt({
         type: 'assistant',

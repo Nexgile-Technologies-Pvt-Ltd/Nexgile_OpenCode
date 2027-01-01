@@ -19,7 +19,7 @@ describe('why a model steps in for nobody', () => {
     expect(found.map(({ staysOut }) => staysOut)).toEqual([null, null, 'not_tested', 'test_failed', 'no_price'])
     expect(found.map(toneOf)).toEqual(['good', 'good', 'waiting', 'bad', 'waiting'])
   })
-  test('the rules of the organisation do not allow it', () => expect(lines([model('a', { notAllowed: { labels: [] } }), model('b', { notAllowed: { labels: ['eu'] } })]).map(toneOf)).toEqual(['bad', 'bad']))
+  test('the rules of the organisation do not allow it', () => expect(lines([model('a', { notAllowed: { labels: [], makers: [], places: [] } }), model('b', { notAllowed: { labels: ['eu'], makers: [], places: [] } })]).map(toneOf)).toEqual(['bad', 'bad']))
   test('the first one works without a test, so nothing is wrong with it', () => expect(lines([model('a', { test: null })]).map(toneOf)).toEqual(['plain']))
   const free = (names: string[]) => draftOf({ connection: 'house', model: names[0], temperature: 0.2, ...(names.length > 1 && { next: names.slice(1).map((name) => ({ connection: 'house', model: name })) }) })
   test('without a price of the first one no agent works, and the others are not to blame', () => {

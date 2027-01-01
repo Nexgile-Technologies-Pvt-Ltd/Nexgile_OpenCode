@@ -46,11 +46,11 @@ function fakeTx(world: World, orgId = ORG) {
       case 'knowledge.authz.file_for':
         return world.fileProject === undefined ? [] : [{ projectId: world.fileProject }]
       case 'knowledge.authz.org_role':
-        return world.orgRole ? [{ role: world.orgRole }] : []
+        return world.orgRole ? [{ who: { role: world.orgRole } }] : []
       case 'specs.authz.project':
         return [{ id: PROJECT, visibility: world.visibility, kind: 'project' }]
       case 'specs.authz.role':
-        return world.orgRole ? [{ orgRole: world.orgRole, projectRole: world.projectRole }] : []
+        return world.orgRole ? [{ who: { role: world.orgRole }, projectRole: world.projectRole }] : []
       case 'knowledge.object_version':
         return world.version ? [world.version] : []
       case 'knowledge.object_open':
@@ -146,7 +146,7 @@ describe('canRead for each role', () => {
   test('manage: project Editors and above, organisation owners and admins', () => {
     const manages = (scope: Parameters<typeof knowledgeActionsIn>[0]) => knowledgeActionsIn(scope)?.has('knowledge.manage') ?? null
     expect(PROJECT_ROLES.map((role) => manages({ kind: 'project', role }))).toEqual([true, true, true, false, false, null])
-    expect(ORG_ROLES_ALL.map((orgRole) => manages({ kind: 'org', orgRole }))).toEqual([true, true, false, false, null])
+    expect(ORG_ROLES_ALL.map((orgRole) => manages({ kind: 'org', who: orgRole }))).toEqual([true, true, false, false, null])
   })
 
   test('no file, a deleted one, another organisation, no owner reference or no transaction: false', async () => {

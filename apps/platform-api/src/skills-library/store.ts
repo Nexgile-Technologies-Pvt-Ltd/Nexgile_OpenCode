@@ -25,6 +25,7 @@ import type {
   LibrarySkillVersion,
   LibraryWorkspaceInstall,
 } from '@nexgile/platform-client'
+import { memberMay } from '../authz/own-roles.ts'
 import { likeWords } from '../text-search/like-words.ts'
 
 export interface LibraryViewer {
@@ -291,10 +292,10 @@ export async function reviewVersion(tx: OrgTx, skillId: string, version: number,
   return versionOf(rows[0]!)
 }
 
-/** How many members of the organisation are Owners or Admins (for the self-review rule). */
+/** How many members of the organisation may review (for the self-review rule). */
 export async function reviewerCount(tx: OrgTx): Promise<number> {
   const rows = await tx.named('skills_library.reviewers')<{ n: number }>`
-    select count(*)::int as n from memberships where org_id = ${tx.orgId} and role in ('owner', 'admin')`
+    select count(*)::int as n from memberships m where m.org_id = ${tx.orgId} and ${memberMay(tx, 'skills.review')}`
   return rows[0]?.n ?? 0
 }
 

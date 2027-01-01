@@ -8,8 +8,10 @@ import type { CommandRunner, ThreadGitHost } from '@nexgile/server-core/github-h
 import { CHECK_LOG_MAX_CHARS } from '@nexgile/shared/threads/check-logs'
 import { isToRepair, jobLogText, jobName, type HostJob, type JobLog, type LogLines, type RequestJobs } from '@nexgile/shared/threads/failed-jobs'
 import { MADE_UP_LOGS } from '../../../../packages/shared/src/threads/__tests__/made-up-logs.ts'
+import type { CheckAt } from '@nexgile/shared/threads/check-at'
 import { checkFailed, type PrView } from '@nexgile/shared/threads/pr-watch'
 import { createFakeAzureDevOps } from '../../../platform-api/test/fakes/fake-azure-devops.ts'
+import { postCommitStatus } from '../../../platform-api/test/fakes/fake-azure-git.ts'
 import { createFakeBitbucketCloud } from '../../../platform-api/test/fakes/fake-bitbucket-cloud.ts'
 import { startFakeGitLab } from '../../../platform-api/test/fakes/fake-gitlab.ts'
 import { bigLog, type MadeUpJob } from '../../../platform-api/test/fakes/pipelines.ts'
@@ -42,6 +44,10 @@ interface Place {
   again(jobs: MadeUpJob[], name: string, job: Partial<MadeUpJob>): void
   /** Another run for the same commit. */
   second(jobs: MadeUpJob[]): void
+  /** One check of the newest commit with this name, as this host has them: a job, a pipeline or a step. */
+  one(name: string, job: Pick<MadeUpJob, 'state' | 'minutes' | 'coverage'>): void
+  /** A program outside posts a status at the newest commit. */
+  post(name: string, state: 'passed' | 'failed' | 'running', said: string): Promise<void>
   /** From now on the connection's token may not read logs. */
   refuse(refused: boolean): void
   tokensSeen(): string[]
@@ -75,6 +81,12 @@ function gitLab(): Place {
     run: jobs => void gl.runPipeline(1, iid, jobs),
     again: (_, name, job) => gl.retryJob(1, iid, name, job),
     second: jobs => void gl.runPipeline(1, iid, jobs),
+    one: (name, job) => void gl.runPipeline(1, iid, [{ name, ...job }]),
+    post: async (name, state, description) => {
+      const { sha } = await client.getMergeRequest(gitLabProjectOf(`${gl.baseUrl}/${project}`, entries)!, iid)
+      const answer = await fetch(`${gl.baseUrl}/api/v4/projects/1/statuses/${sha}`, { method: 'POST', headers: { 'private-token': token, 'content-type': 'application/json' }, body: JSON.stringify({ name, ref: 'change', state: { passed: 'success', failed: 'failed', running: 'running' }[state], description }) })
+      expect(answer.ok).toBe(true)
+    },
     refuse: refused => gl.refuseLogs(refused),
     tokensSeen: () => [],
     stop: () => gl.stop(),
@@ -105,6 +117,11 @@ async function azureDevOps(): Promise<Place> {
     run,
     again: (jobs, name, job) => run(jobs.map(j => (j.name === name ? { ...j, ...job } : j))),
     second: jobs => run(jobs, 'nightly'),
+    one: (name, job) => void repository.build('change', [{ name: 'a job of it', ...job }], { pipeline: name }),
+    post: async (name, state, description) => {
+      const [genre, own] = name.includes('/') ? name.split('/') : [null, name]
+      postCommitStatus(repository.git, repository.git.head('change')!, { genre: genre!, name: own!, state: { passed: 'succeeded', failed: 'failed', running: 'pending' }[state], description })
+    },
     refuse: refused => void (refused ? org.noBuilds.add('app@contoso.test') : org.noBuilds.clear()),
     tokensSeen: () => [],
     stop: () => server.stop(),
@@ -132,6 +149,11 @@ async function bitbucketCloud(): Promise<Place> {
     run: jobs => void repository.runPipeline('change', jobs),
     again: (jobs, name, job) => void repository.runPipeline('change', jobs.map(j => (j.name === name ? { ...j, ...job } : j))),
     second: jobs => void repository.runPipeline('change', jobs, { custom: 'nightly' }),
+    one: (name, job) => void repository.runPipeline('change', [{ name, ...job }]),
+    post: async (name, state, description) => {
+      const answer = await server.ask(`https://api.bitbucket.org/2.0/repositories/${fullName}/commit/${repository.git.head('change')}/statuses/build`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ key: name, name, state: { passed: 'SUCCESSFUL', failed: 'FAILED', running: 'INPROGRESS' }[state], url: 'https://ci.example.test/1', description }) })
+      expect(answer.ok).toBe(true)
+    },
     refuse: refused => { used = refused ? less : token },
     tokensSeen: () => server.seen.filter(s => s.host.startsWith('pipelines-logs')).map(s => s.signIn),
     stop: () => server.stop(),
@@ -288,6 +310,67 @@ describe.each([['GitLab', async () => gitLab()], ['Azure DevOps', azureDevOps], 
     at.second([{ name: 'nightly unit', stage: 'test', state: 'failed', log: logOf('nightly') }])
     // GitLab says itself which one a merge request has
     expect((await toRepair()).map(j => j.name).sort()).toEqual(name === 'GitLab' ? ['nightly unit'] : ['nightly unit', 'unit'])
+  })
+
+  // ─── AUT-7: one check of a commit, by its name ─────────────────────────────
+
+  const checkOf = async (check: string, branch = 'change', sha?: string): Promise<CheckAt> => at.host.checkAt!(cwd, sha ?? (await view()).headRefOid!, check, branch)
+
+  test('a check by its name: how long it took, and only of that commit', async () => {
+    at.one('build the shop', { minutes: 12.5 })
+    expect(await checkOf('build the shop')).toMatchObject({ state: 'done', minutes: 12.5 })
+    expect(await checkOf('build the shops')).toEqual({ state: 'none' })
+    // the newest try counts
+    at.one('build the shop', { minutes: 9 })
+    expect(await checkOf('build the shop')).toMatchObject({ state: 'done', minutes: 9 })
+    const other = await checkOf('build the shop', 'change', 'c'.repeat(40)).catch((error: Error) => error.message)
+    expect(typeof other === 'string' ? other : other.state).toMatch(/^none$|not found|could not be resolved/i)
+    await expect(checkOf('build the shop', 'change', 'main; rm')).rejects.toThrow('is not a commit')
+  })
+
+  test('a check that failed, was cancelled or still runs measures nothing; without its times it is done, and no time is made up', async () => {
+    for (const [state, is] of [['failed', 'failed'], ['cancelled', 'failed'], ['running', 'running'], ['waiting', 'running']] as const) {
+      at.one(`one that is ${state}`, { state, minutes: 3 })
+      expect(await checkOf(`one that is ${state}`)).toEqual({ state: is })
+    }
+    at.one('no times', {})
+    const done = await checkOf('no times')
+    expect(done.state).toBe('done')
+    expect('minutes' in done).toBe(false)
+  })
+
+  test('a status that a program posted: its words, newest first, with the coverage of a job where GitLab read one', async () => {
+    await at.post('size of the page', 'running', 'is measured')
+    expect(await checkOf('size of the page')).toEqual({ state: 'running' })
+    await at.post('size of the page', 'passed', '412 kB')
+    expect(await checkOf('size of the page')).toEqual({ state: 'done', texts: ['412 kB'] })
+    await at.post('coverage', 'failed', 'fell to 61 %')
+    expect(await checkOf('coverage')).toEqual({ state: 'failed' })
+    if (name === 'Azure DevOps') {
+      await at.post('metrics/speed', 'passed', '95')
+      expect(await checkOf('metrics/speed')).toEqual({ state: 'done', texts: ['95'] })
+      expect(await checkOf('speed')).toEqual({ state: 'done', texts: ['95'] })
+    }
+    if (name === 'GitLab') {
+      // the same commit may be on several branches, each with statuses of its own
+      expect(await checkOf('size of the page', 'another')).toEqual({ state: 'none' })
+      at.one('unit with coverage', { minutes: 2, coverage: 91.4 })
+      expect(await checkOf('unit with coverage')).toEqual({ state: 'done', minutes: 2, texts: ['91.4'] })
+    }
+  })
+
+  test('a token that may not read the pipelines: a posted status is read all the same, and for another name the right is named', async () => {
+    if (name === 'GitLab') return
+    at.one('build the shop', { minutes: 9 })
+    await at.post('bundle', 'passed', '300')
+    at.refuse(true)
+    try {
+      expect(await checkOf('bundle')).toEqual({ state: 'done', texts: ['300'] })
+      await expect(checkOf('build the shop')).rejects.toThrow(`Could not read the check "build the shop": the connection lacks ${at.right}`)
+    } finally {
+      at.refuse(false)
+    }
+    expect(await checkOf('build the shop')).toMatchObject({ state: 'done', minutes: 9 })
   })
 
   test('no address of a store gets the token', () => {

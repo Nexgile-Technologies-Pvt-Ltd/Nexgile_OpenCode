@@ -12,7 +12,8 @@ import { join } from 'path';
 import { setManagedSettingsProvider } from '../runtime.ts';
 import { isProductMcpServer, setProductMcpServer } from '../own-servers.ts';
 import type { ManagedSettings } from '../types.ts';
-import { getAllowedConnectionModel, getMiniModel, getUtilityModel } from '../../config/llm-connections.ts';
+import { getAllowedConnectionModel, getMiniModel, getUtilityModel, type LlmConnection } from '../../config/llm-connections.ts';
+import { resolveModelForProvider } from '../../agent/backend/factory.ts';
 import { resolveAutoModelTiers, routeTurnModel } from '../../agent/model-router.ts';
 import { SourceServerBuilder } from '../../sources/server-builder.ts';
 import { mcpSourceIdentity } from '../../sources/managed-mcp.ts';
@@ -75,6 +76,17 @@ describe('utility and fallback models', () => {
     expect(getAllowedConnectionModel(conn)).toBe('m2');
     managed = { allowedModels: [] };
     expect(getAllowedConnectionModel(conn)).toBeUndefined();
+  });
+
+  it('runs a chat where nobody chose a model on an allowed one, and never changes a choice', () => {
+    const conn = { slug: 'c', name: 'C', authType: 'api_key', createdAt: 1, ...custom(['m1', 'm2', 'm3'], 'm1') } as LlmConnection;
+    const runs = (chosen?: string) => resolveModelForProvider('pi', chosen, conn);
+    expect([runs(), runs('m1'), runs('auto')]).toEqual(['m1', 'm1', 'm1']);
+    managed = { allowedModels: ['m3', 'm2'] };
+    // What somebody chose is refused with the reason, not changed in silence
+    expect([runs(), runs('m1'), runs('m3'), runs('auto')]).toEqual(['m2', 'm1', 'm3', 'm2']);
+    managed = { allowedModels: ['other'] };
+    expect(runs()).toBe('m1');
   });
 });
 

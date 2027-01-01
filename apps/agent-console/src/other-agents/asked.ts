@@ -1,4 +1,5 @@
 /** Which of our agents others may ask (docs/agents/asked-by-others.md): what the page shows of an offer, and which one it is by its address. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import type { Answer } from '../api/client.ts'
 import { agentsPath } from './address.ts'
 
@@ -18,7 +19,7 @@ export function chosenOf(offers: readonly Offer[], key: string | null): Offer | 
   return offers.find((one) => keyOf(one) === key) ?? there.find(({ on }) => on) ?? there[0] ?? offers[0]
 }
 
-export const matches = (offer: Offer, words: string): boolean => [offer.title, offer.packageTitle, offer.name, ...offer.callers.map(({ name }) => name)].some((text) => text.toLowerCase().includes(words))
+export const matches = (offer: Offer, words: string): boolean => [offer.title, offer.packageTitle, offer.name, ...offer.callers.map(({ name }) => name)].some((text) => lookedFor(text).includes(words))
 
 /** What somebody has to know to find and to ask the agent. The whole card has more, such as its signature. */
 export function shortCard(card: Readonly<Record<string, unknown>>): object {

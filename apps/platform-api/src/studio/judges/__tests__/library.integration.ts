@@ -323,7 +323,7 @@ describe('the judges of a project', () => {
     const project = await j.project()
     const { judge } = await j.judge({ ...POLITE, title: 'Broken here' })
     await j.m.save(project, [{ path: `judges/${judge.name}.yaml`, content: `id: ${judge.name}\ntitle: Without a question\nversion: 1\n` }])
-    expect(await j.inProject(project, judge.name)).toEqual({ name: judge.name, title: null, counts: null, of: null, isOn: false, tests: 0, severity: { own: null, organization: null, isLooser: false } })
+    expect(await j.inProject(project, judge.name)).toEqual({ name: judge.name, title: null, counts: null, language: null, of: null, isOn: false, tests: 0, severity: { own: null, organization: null, isLooser: false } })
     expect((await j.refused(A.editor, 'POST', `/projects/${project}/judges/use`, { name: judge.name, on: true, base: 2 }, 409, 'conflict')).details).toMatchObject({ reason: 'broken_judge' })
     await j.use(project, { name: judge.name, version: 1, replace: true })
     expect(await j.inProject(project, judge.name)).toMatchObject({ title: 'Broken here', of: { id: judge.id } })

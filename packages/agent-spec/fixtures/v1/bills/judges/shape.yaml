@@ -1,0 +1,11 @@
+id: shape
+title: Shape and rules
+code:
+  language: python
+  script: shape
+  values: { needed: [number, lines, total], pattern: "^INV-[0-9]{4}$", most: "5000" }
+sees: []
+scale: { levels: [Four mistakes or more., Three mistakes., Two mistakes., One mistake., Everything is as it has to be.] }
+good_from: 5
+severity: { high: 2, medium: 4 }
+real_work: [run, answer]

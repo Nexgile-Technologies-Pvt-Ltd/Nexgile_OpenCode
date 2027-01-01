@@ -8,7 +8,7 @@ import { accountIn, entryInEvent, eventsIn, isAboutTelling, isMeant, saidUnder, 
 import type { AppEvent, AppSenderToken, AppSignature, Place, StartDescription } from '@nexgile/agent-connectors/schema'
 import { APPS } from '@nexgile/agent-connectors/all'
 import type { AppEntry, EventFound, Json, JsonObject, NotProvenEvent, SentEvent, WaitingStart } from '../../contracts/index.ts'
-import { bearerIn, type KeysDeps, KeysNotRead, readToken, SigningKeys } from '../../http/signing-keys.ts'
+import { bearerIn, type KeysDeps, KeysNotRead, readToken, SigningKeys } from '../../chat/signing-keys.ts'
 import { type SecretsToTry, SecretUnreadable } from '../../secrets/index.ts'
 import { choiceProblem, entryFor, isWanted } from './happened.ts'
 import { type Apps, openApp, type OpenApp, placed } from './settings.ts'

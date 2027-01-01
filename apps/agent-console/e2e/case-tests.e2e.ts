@@ -1,5 +1,6 @@
 /** A real case becomes a test in the Console with the real Runtime (QUA-3, #2043): made, read, replaced, looked through by a second person, sent back, and found again. */
 import type { BrowserContext, Page } from '@playwright/test'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
@@ -332,7 +333,7 @@ test('where the area gives out no tests, no button offers one, the pages say why
   expect([refused.status(), (await refused.json()).error.reason]).toEqual([409, 'off'])
 })
 
-test('a thousand tests: the list is there within a second, and one is found by its case and by how far it is', async ({ context, bench }) => {
+test('a thousand tests: the list is there within a second, and one is found by its case and by how far it is', { tag: '@speed' }, async ({ context, bench }) => {
   test.slow()
   await bench.tell('service', { area: 'nocturne' })
   const { id: other } = await bench.tell('person', { name: 'Paul Many', roles: { nocturne: ['operator'] } })
@@ -372,8 +373,8 @@ test('light and dark, in both languages, on every width, with a name as people w
   const long = `Hilfe für ältere Geräte 🧾 مكتب المساعدة <b>fett</b> ${'Donaudampfschifffahrtsgesellschaft'.repeat(4)}`.slice(0, 199)
   const [run] = await lowRuns(bench, 'fugue', [long], `${LETTER} ${'Donaudampfschifffahrtsgesellschaft'.repeat(5)}`)
   const { page, api } = await open(bench, context, 'fugue', `runs/${run}`)
-  await button(page, `Make a test from ${long}`).click()
-  await expect(heading(page, 1, `Make a test from ${long}`)).toBeVisible()
+  await button(page, `Make a test from ${inItsPlace(long)}`).click()
+  await expect(heading(page, 1, `Make a test from ${inItsPlace(long)}`)).toBeVisible()
   const { caseTest } = await (await api('GET', `runs/${run}/quality`)).json()
   await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
   const paths = [`quality/service/help-desk?test=${caseTest.id}`, `quality/tests/${caseTest.id}`, 'quality/tests']
@@ -388,6 +389,8 @@ test('light and dark, in both languages, on every width, with a name as people w
       await page.goto(`${bench.address}/areas/fugue/${path}`)
       await expect(main(page)).toContainText(long)
       if (path !== paths[2]) await settled(page)
+      // its parts are below the title of the page where it stands alone, and below its own beside a list
+      if (path === paths[1]) await expect(main(page).getByRole('heading', { level: 3 })).toHaveCount(0)
       for (const colorScheme of ['dark', 'light'] as const) {
         await page.emulateMedia({ colorScheme })
         // 640: as a window of 1280 at a zoom of 200 %

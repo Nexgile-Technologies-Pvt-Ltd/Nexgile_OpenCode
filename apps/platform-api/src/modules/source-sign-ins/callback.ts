@@ -21,7 +21,7 @@
  *
  * Neither the code, the state nor the provider's `error_description` goes into an answer, a log field or an audit row.
  */
-import type { OAuthDoneResult, SourceCallbackQuery, WorkspaceRole } from '@nexgile/platform-client'
+import { mayThere, type OAuthDoneResult, type PersonPlace, type SourceCallbackQuery } from '@nexgile/platform-client'
 import { CompleteHostedResult, type CompleteHostedArgs } from '@nexgile/platform-client/internal'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { CallRunner } from '../runners/call-runner.ts'
@@ -46,7 +46,7 @@ export interface CallbackRequest {
 }
 
 /** `workspace.connect` on the row's workspace: the role when allowed, why not otherwise. */
-export type CallbackAccess = { allowed: true; role: WorkspaceRole | null } | { allowed: false; reason: string; member: boolean }
+export type CallbackAccess = { allowed: true; place: PersonPlace | null } | { allowed: false; reason: string; member: boolean }
 
 export interface CallbackPorts {
   now(): Date
@@ -134,8 +134,8 @@ export async function runSourceCallback(caller: CallbackCaller, query: SourceCal
 
   // 4. Still allowed to change the workspace's sources.
   const access = await ports.access(row, userId)
-  if (!access.allowed || (access.role !== 'owner' && access.role !== 'editor')) {
-    const reason = !access.allowed ? access.reason : access.role === 'viewer' ? 'workspace_viewer' : 'not_workspace_member'
+  if (!access.allowed || !mayThere(access.place, 'cowork.sources.use')) {
+    const reason = !access.allowed ? access.reason : access.place ? 'workspace_viewer' : 'not_workspace_member'
     await denied(reason, access.allowed || access.member)
     return { result: 'forbidden', log: { ...ids, reason } }
   }

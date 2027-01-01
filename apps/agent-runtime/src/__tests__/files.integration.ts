@@ -40,7 +40,7 @@ beforeAll(async () => {
     return pathname.endsWith('.pdf') ? new Response(pdf(pathname) as Uint8Array<ArrayBuffer>) : new Response('', { status: 404 })
   } })
   const archives = `    connections:\n      archive: { kind: http, settings: { url: "http://127.0.0.1:${archive.port}", sign_in: { header: X-Key } }, secret: { env: ARCHIVE_KEY } }\n`
-  t = await createInstallation((text) => text.replace('    timeZone: Europe/Berlin\n', `    timeZone: Europe/Berlin\n    features: [files]\n    files: { from: [archive], viruses: { clamd: "${scanner.address}" } }\n${archives}`))
+  t = await createInstallation((text) => text.replace('    timeZone: Europe/Berlin\n', `    timeZone: Europe/Berlin\n    features: [files]\n    files: { from: [archive], viruses: { clamd: "${scanner.address}" } }\n${archives}`), undefined, { off: ['event_addresses'] })
   program = await t.start({ env: { ...t.env, ARCHIVE_KEY: 'made-up-key' } })
   olga = await addPerson(program, 'Olga', { finance: ['operator'] })
   // a role that only the package names
@@ -71,8 +71,8 @@ describe('a file comes in', () => {
     const bytes = pdf()
     const { status, body } = await handIn(shop, bytes, 'Rechnung „Müller“.exe')
     expect([status, body]).toEqual([201, {
-      id: expect.stringMatching(/^file-[0-9a-f-]{36}$/), name: 'Rechnung „Müller“.exe', type: 'application/pdf', size: bytes.length, received: bytes.length, state: 'ready', digest: sha256(bytes), problem: null, hasPassword: false,
-      lookedBy: 'ClamAV', givenBy: 'builder of finance', addedAt: expect.any(String), until: expect.any(String), question: null, run: null, read: null, recognised: null, madeBy: null, hasPictures: true, written: null,
+      id: expect.stringMatching(/^file-[0-9a-f-]{36}$/), name: 'Rechnung „Müller“.exe', type: 'application/pdf', size: bytes.length, received: bytes.length, state: 'ready', digest: sha256(bytes), problem: null, hasPassword: false, isShut: false,
+      lookedBy: 'ClamAV', givenBy: 'builder of finance', addedAt: expect.any(String), until: expect.any(String), question: null, run: null, read: null, recognised: null, madeBy: null, hasPictures: true, written: null, linked: null,
     }])
     expect(Buffer.from(scanner.seen.at(-1)!).equals(Buffer.from(bytes))).toBe(true)
     // a day later it is gone
@@ -156,8 +156,8 @@ describe('a run begins with files', () => {
     const [first, ...rest] = await eventsOf(runId)
     expect(first).toMatchObject({ event: { type: 'run.started', input: { order, invoice: invoice.id, papers: [letter.id] } } })
     expect(rest.filter(({ event }) => event.type === 'file.given').map(({ event }) => event)).toEqual([
-      { type: 'file.given', v: 1, file: invoice.id, field: 'invoice', name: 'invoice.pdf', mediaType: 'application/pdf', size: invoice.size, digest: invoice.digest, lookedBy: 'ClamAV' },
-      { type: 'file.given', v: 1, file: letter.id, field: 'papers.1', name: 'letter.txt', mediaType: 'text/plain', size: 8, digest: letter.digest, lookedBy: 'ClamAV' },
+      { type: 'file.given', v: 2, file: invoice.id, field: 'invoice', name: 'invoice.pdf', mediaType: 'application/pdf', size: invoice.size, digest: invoice.digest, lookedBy: 'ClamAV', link: null },
+      { type: 'file.given', v: 2, file: letter.id, field: 'papers.1', name: 'letter.txt', mediaType: 'text/plain', size: 8, digest: letter.digest, lookedBy: 'ClamAV', link: null },
     ])
     // another run cannot have it, and nobody can take it away
     expect((await start(shop, { invoice: invoice.id })).body.error).toMatchObject({ reason: 'input_wrong', fields: [{ field: 'invoice', code: 'file_used' }] })
@@ -166,7 +166,7 @@ describe('a run begins with files', () => {
 
   test('the form of a start says how large a file can be and who looks for viruses; where the area takes no files, it says that', async () => {
     const formOf = async (caller: TestCaller) => (await call(program, caller, 'GET', `${AREA}/starts/orders.returns.by-hand/form`)).body.files
-    expect([await formOf(olga), await formOf(clara)]).toEqual(Array(2).fill({ most: 25 * 1024 * 1024, lookedBy: 'ClamAV' }))
+    expect([await formOf(olga), await formOf(clara)]).toEqual(Array(2).fill({ most: 25 * 1024 * 1024, ofArea: 50 * 1024 * 1024, together: null, lookedBy: 'ClamAV', links: [] }))
     const rolf = await addPerson(program, 'Rolf', { sales: ['operator'] })
     const releaseId = await installedRelease(program, { files: packageOf(workflow({ more: FIELDS })) }, 'sales')
     await program.runtime.releases.activate({ areaId: 'sales', releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })

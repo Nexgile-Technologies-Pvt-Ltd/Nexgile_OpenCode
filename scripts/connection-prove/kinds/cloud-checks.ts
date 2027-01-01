@@ -45,6 +45,7 @@ const placeOf = (given: Given): string => (given.kind === 'bedrock-guardrail' ? 
 
 export const EXAMPLES: Readonly<Record<CloudKind, string>> = {
   'azure-content-safety': 'url: https://example.cognitiveservices.azure.com\naccess: { key: { env: CONTENT_SAFETY_KEY } }\n',
+  'azure-ai-language': 'url: https://example.cognitiveservices.azure.com\naccess: { key: { env: LANGUAGE_KEY } }\n',
   'bedrock-guardrail': 'region: eu-central-1\nguardrail: abc123def456\nversion: 3\naccess: machine\n',
   'model-armor': 'project: example-shop\nlocation: europe-west4\ntemplate: agents\naccess: machine\n',
   'nemo-guardrails': 'url: https://guardrails.example.com/v1/checks\nconfig: agents\nmodel: the-name-of-the-model\n',

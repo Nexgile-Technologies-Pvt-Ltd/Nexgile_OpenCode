@@ -1,0 +1,97 @@
+/* Keep the add action next to the empty message until the inline form opens. */
+div:has(> p[data-knowledge-labels-empty] + button[data-knowledge-label-add]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .75rem 1rem;
+
+  & > [data-knowledge-label-defaults] { grid-column: 1 / -1; }
+
+  @container (width < 36rem) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+[data-knowledge-label-add] {
+  max-width: 100%;
+  min-height: 2.25rem;
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+:is([data-knowledge-label-defaults], [data-knowledge-label-form]) {
+  gap: 1rem;
+
+  & > fieldset:has(> label > input[type="radio"]) {
+    display: grid;
+    min-width: 0;
+    grid-template-columns: repeat(var(--label-columns, 1), minmax(0, 1fr));
+    gap: .625rem;
+  }
+
+  & legend {
+    margin-block-end: .5rem;
+    font-size: var(--fs-label);
+    font-weight: 600;
+  }
+
+  & > fieldset > label:has(> input[type="radio"]) {
+    min-width: 0;
+    gap: .625rem;
+    padding: .75rem;
+    line-height: 1.5;
+    border: 1px solid var(--border);
+    border-radius: .625rem;
+    cursor: pointer;
+
+    &:hover { background: var(--fill-hover); }
+    &:has(> input:checked) {
+      background: var(--accent-tint);
+      border-color: var(--accent-solid);
+    }
+    &:has(> input:focus-visible) {
+      outline: 2px solid var(--accent-solid);
+      outline-offset: 2px;
+    }
+    &:has(> input:disabled) { cursor: not-allowed; }
+  }
+
+  & input:is([type="radio"], [type="checkbox"]) {
+    width: 1rem;
+    height: 1rem;
+    margin-block-start: .125rem;
+    accent-color: var(--accent-solid);
+  }
+
+  & label:has(> input[type="checkbox"]:enabled) { cursor: pointer; }
+
+  & > div:last-child {
+    justify-content: flex-end;
+    padding-block-start: .875rem;
+    border-block-start: 1px solid var(--border);
+    & > button { min-height: 2.25rem; }
+    & > [data-knowledge-label-defaults-save] { min-width: 6rem; }
+  }
+}
+
+@container (width >= 44rem) {
+  [data-knowledge-label-form] { --label-columns: 2; }
+}
+
+[data-knowledge-label-defaults] {
+  border-block-start: 1px solid var(--border);
+  padding-block-start: 1rem;
+
+  @container (width >= 52rem) {
+    --label-columns: 3;
+  }
+
+  & > fieldset > p {
+    grid-column: 1 / -1;
+    order: -1;
+    color: var(--text-secondary);
+    margin-block-end: .25rem;
+  }
+
+  & > div > p { margin-inline-start: 1.5rem; color: var(--text-secondary); }
+}

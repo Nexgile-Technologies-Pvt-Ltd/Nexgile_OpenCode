@@ -19,10 +19,13 @@ import { EGRESS_MAX_HOSTS } from '@nexgile/platform-client'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
-import { useFlag } from '../../shell/flags'
+import { useFlag, useSetFlag } from '../../shell/flags'
+import { useKnownSession } from '../../shell/session'
+import { ShellLink } from '../../shell/ShellLink'
 import { platform } from '../../shell/platform'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
+import { settingsPath } from '../registry'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 import {
   addPreset,
@@ -33,7 +36,10 @@ import {
   hostFault,
   hostsOf,
   hostsText,
+  ANDROID_PRESET,
   BUILD_PRESETS,
+  CONTAINER_PRESETS,
+  EDITOR_PRESET,
   mergeHosts,
   NETWORK_PRESETS,
   networkControls,
@@ -47,7 +53,8 @@ import { PrivateNetworkCard } from './PrivateNetworkCard'
 export default function NetworkAccessPage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  const controls = networkControls(org.role)
+  const controls = networkControls(org)
+  const isOwnInstallation = !!useKnownSession().session?.isSingleOrg
   const hasSystems = useFlag(PRIVATE_NETWORK_FLAG, org.orgId) && controls.canEdit
   const [saved, setSaved] = useState<string[] | null>(null)
   const [loadProblem, setLoadProblem] = useState<SettingsProblem | null>(null)
@@ -75,15 +82,31 @@ export default function NetworkAccessPage() {
           : <HostsReadOnly hosts={saved} />)}
       </SettingsCard>
       <SettingsCard icon={ShieldCheck} id="settings-network-built-in" title={t('web.settings.network.builtInTitle')}>
-        <p className="text-label-sm text-secondary">{t('web.settings.network.builtInDescription')}</p>
-        <details className="rounded-md border border-border bg-sunken px-4 py-3" data-network-built-in="">
-          <summary className="cursor-pointer text-label-sm font-medium text-accent">{t('web.settings.network.builtInShow', { n: BUILT_IN_HOSTS.length })}</summary>
-          <ul className="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 border-t border-border pt-3 font-mono text-label-sm text-secondary sm:grid-cols-2 xl:grid-cols-3">
-            {BUILT_IN_HOSTS.map(host => <li key={host} className="break-all">{host}</li>)}
-          </ul>
-        </details>
+        <AlwaysReached isOwnInstallation={isOwnInstallation} slug={org.slug} />
       </SettingsCard>
     </SettingsColumn>
+  )
+}
+
+/** An installation of one organisation says itself whom its workspaces reach (CTL-10), on the card that lists everybody. */
+export function AlwaysReached({ isOwnInstallation, slug }: { isOwnInstallation: boolean; slug: string }) {
+  const { t } = useTranslation()
+  if (isOwnInstallation) return (
+    <p className="text-label-sm text-secondary" data-network-own="">
+      {t('web.settings.network.builtInOwn')}{' '}
+      <ShellLink href={settingsPath(slug, 'sign-in-data')} className="font-medium text-accent hover:underline">{t('web.settings.signInData.title')}</ShellLink>
+    </p>
+  )
+  return (
+    <>
+      <p className="text-label-sm text-secondary">{t('web.settings.network.builtInDescription')}</p>
+      <details className="rounded-md border border-border bg-sunken px-4 py-3" data-network-built-in="">
+        <summary className="cursor-pointer text-label-sm font-medium text-accent">{t('web.settings.network.builtInShow', { n: BUILT_IN_HOSTS.length })}</summary>
+        <ul className="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 border-t border-border pt-3 font-mono text-label-sm text-secondary sm:grid-cols-2 xl:grid-cols-3">
+          {BUILT_IN_HOSTS.map(host => <li key={host} className="break-all">{host}</li>)}
+        </ul>
+      </details>
+    </>
   )
 }
 
@@ -100,16 +123,18 @@ function HostsReadOnly({ hosts }: { hosts: string[] }) {
   )
 }
 
-const PRESET_GROUPS = [
+const presetGroups = (hasEditor: boolean, hasContainers: boolean, hasPhones: boolean) => [
   { id: 'presets-sources', labelKey: 'web.settings.network.presetsLabel', presets: NETWORK_PRESETS },
-  { id: 'presets-build', labelKey: 'web.settings.network.presetsBuild', presets: BUILD_PRESETS },
-] as const
+  { id: 'presets-build', labelKey: 'web.settings.network.presetsBuild', presets: [...BUILD_PRESETS, ...(hasPhones ? [ANDROID_PRESET] : []), ...(hasEditor ? [EDITOR_PRESET] : [])] },
+  ...(hasContainers ? [{ id: 'presets-containers', labelKey: 'web.settings.network.presetsContainers', presets: CONTAINER_PRESETS }] : []),
+]
 
 /** The editable list: one host per line, the presets, each wrong line's words, and Save. */
 function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[]): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const id = useId()
+  const groups = presetGroups(useFlag('cloud.web_editor', org.orgId), useSetFlag('cloud.containers', org.orgId), useSetFlag('cloud.phone_emulator', org.orgId))
   const [text, setText] = useState(() => hostsText(saved))
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SettingsProblem | null>(null)
@@ -191,6 +216,8 @@ function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[
             autoCapitalize="none"
             autoComplete="off"
             value={text}
+            // the answer takes the place of the list: what is added meanwhile would go with it
+            readOnly={busy}
             aria-invalid={blocked || serverFaults.length > 0 || listRefused ? true : undefined}
             aria-describedby={`${id}-hint${blocked || serverFaults.length > 0 || listRefused ? ` ${faultsId}` : ''}`}
             onChange={(event) => {
@@ -202,7 +229,7 @@ function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[
             data-network-hosts=""
           />
           <div className="flex flex-col gap-3 rounded-b-lg border border-t-0 border-border bg-sunken p-3 @min-[27rem]:px-4">
-            {PRESET_GROUPS.map(group => (
+            {groups.map(group => (
               <div key={group.id} className="flex flex-col gap-2 @min-[27rem]:flex-row @min-[27rem]:items-baseline @min-[27rem]:gap-3" role="group" aria-labelledby={`${id}-${group.id}`}>
                 <span className="text-label-sm font-medium @min-[27rem]:w-28 @min-[27rem]:shrink-0" id={`${id}-${group.id}`}>{t(group.labelKey)}</span>
                 <div className="flex flex-wrap gap-2 @max-[18rem]:flex-col">
@@ -213,7 +240,7 @@ function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[
                         key={preset.id}
                         className="gap-1.5 !px-2 !text-label-sm disabled:border-accent/25 disabled:bg-accent-tint disabled:!text-accent disabled:!opacity-100 @min-[27rem]:!px-3 @max-[27rem]:flex-auto"
                         disabled={listed}
-                        onClick={() => { setText(current => addPreset(current, preset)); setJustSaved(false) }}
+                        onClick={() => { if (busy) return; setText(current => addPreset(current, preset)); setJustSaved(false) }}
                         title={preset.hosts.join(', ')}
                         data-network-preset={preset.id}
                       >

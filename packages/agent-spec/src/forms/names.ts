@@ -9,6 +9,8 @@ const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
   ['agents', /^(?:memory\.propose\.|sources\.)?model$/, ['models']],
   ['agents', /^(?:team\.)?tools\.\*$/, TOOLS],
   ['agents', /^chat\.history\.model$/, ['models']],
+  ['agents', /^chat\.public\.tools\.\*\.use$/, ['reads', 'rules']],
+  ['agents', /^chat\.public\.hand_over\.workflow$/, ['workflows']],
   ['agents', /^knows\.\*$/, ['objects', 'rules']],
   ['agents', /^(?:skills|always_read)\.\*$/, ['skills']],
   ['agents', /^prompts\.\*\.read$/, ['reads']],
@@ -31,12 +33,19 @@ const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
   ['workflows', /steps\.\*\.score\.rule$/, ['rules']],
   ['workflows', /^triggers\.\*\.connection$/, ['connections']],
   ['links', /^(?:from|to)\.object$/, ['objects']],
+  ['links', /^(?:from|to)\.thing$/, ['things']],
+  ['things', /^in\.[^.]+\.source$/, ['connections']],
+  ['things', /^in\.[^.]+\.object$/, ['objects']],
+  ['words', /^stands_for\.thing$/, ['things']],
+  ['words', /^stands_for\.number$/, ['numbers']],
   ['facts', /^things\.[^.]+\.kind$/, ['objects']],
   ['facts', /^facts\.\*\.link$/, ['links']],
   ['objects', /^questions\.connection$/, ['connections']],
-  ['numbers', /^object$/, ['objects']],
+  ['numbers', /^(?:rates\.)?object$/, ['objects']],
+  ['numbers', /^thing$/, ['things']],
   ['reads', /^(?:object|call\.question\.\*)$/, ['objects']],
-  ['reads', /^connection$/, ['connections']],
+  ['reads', /^call\.things\.\*$/, ['things']],
+  ['reads', /^(?:connection|call\.across\.\*)$/, ['connections']],
   ['actions', /^object$/, ['objects']],
   ['actions', /^connection$/, ['connections']],
   ['actions', /^undo$/, ['actions']],
@@ -60,6 +69,7 @@ const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
   ['tests', /^expect\.judges\.\*\.judge$/, ['judges']],
   ['tests', /^expect\.judges\.\*\.check\.(?:tool|tools\.\*)$/, TOOLS],
   ['judges', /^model$/, ['models']],
+  ['judges', /^code\.script$/, ['python', 'javascript']],
   ['judges', /^check\.(?:tool|tools\.\*)$/, TOOLS],
   ['wishes', /^with\.agent$/, ['agents']],
   ['wishes', /^with\.workflow$/, ['workflows']],
@@ -75,5 +85,5 @@ const patternOf = (part: PartName, path: StepPath) => path.map((name, index) => 
 export function namedAt(part: PartName, path: StepPath): { part: PartName; before: string }[] {
   const where = patternOf(part, path)
   const found = NAMES.find(([of, pattern]) => of === part && pattern.test(where))
-  return (found?.[2] ?? []).map((named) => ({ part: named, before: ((part === 'agents' || part === 'workflows') && /(?:tools|knows)\.\*$/.test(where)) || where === 'talk.*.answer.sources.*' ? `${WITH_KIND[named]}:` : '' }))
+  return (found?.[2] ?? []).map((named) => ({ part: named, before: ((part === 'agents' || part === 'workflows') && /(?:tools|knows)\.\*(?:\.use)?$/.test(where)) || where === 'talk.*.answer.sources.*' ? `${WITH_KIND[named]}:` : '' }))
 }

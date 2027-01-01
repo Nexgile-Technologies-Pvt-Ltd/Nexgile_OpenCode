@@ -5,7 +5,7 @@
  * there, and its slowest answer.
  */
 import { alone } from '../support/alone.ts'
-import { onDevelopmentServer } from '../support/perf.ts'
+import { isDevelopmentVersion } from '../support/perf.ts'
 import { oldSystemAtSize } from './support/old-system-at-size.ts'
 import { openedIn, openingLine, watchOpening, type Opened } from './support/page-opens.ts'
 import { expect, specsPaths, test } from './support/specs-fixtures.ts'
@@ -18,7 +18,7 @@ const middle = (numbers: readonly number[]) => numbers.toSorted((a, b) => a - b)
 
 test('@perf an old system with 2,140 programs and 8,420 rules: each place, the map and the largest feature open in under 1.5 s (Chromium, built app)', async ({ browser, browserName, fakeGithub, page, specsTeam }) => {
   test.skip(browserName !== 'chromium', 'the budget is measured in Chromium')
-  test.skip(await onDevelopmentServer(page), 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
+  test.skip(await isDevelopmentVersion(page), 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
   test.setTimeout(900_000)
   const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
   const old = await oldSystemAtSize(team, fakeGithub, 'POL', [[EDDIE, 'editor']])

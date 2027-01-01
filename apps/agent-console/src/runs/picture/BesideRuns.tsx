@@ -15,7 +15,13 @@ import type { Times } from '../times.ts'
 
 const MOST = 20
 
-export function BesideRuns({ area, run, times }: { area: string; run: Answer<'runs.get'>; times: Times }) {
+export interface BesideRunsProps {
+  area: string
+  run: Answer<'runs.get'>
+  times: Times
+}
+
+export function BesideRuns({ area, run, times }: BesideRunsProps) {
   const { t, language } = useTexts()
   const [search, setSearch] = useState('')
   const known = useAnswer('runs.list', { params: { area }, query: { package: run.package, workflow: run.workflow, limit: MOST + 1, with: 'facts', ...(search !== '' && { search }) } })

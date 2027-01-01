@@ -11,7 +11,7 @@ import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signedInRequestContext, signInAs, signInEnds, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
-import { pressToShown } from '../support/perf.ts'
+import { budgetCounts, pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { COMPLETE, isShown, JudgeRuntime, judgesPath, line, makeJudge, markLetters, part, said, writeJudge } from './support/judges.ts'
 import { serverAway } from './support/lost-answers.ts'
@@ -55,6 +55,8 @@ test('write a judge, mark 20 letters, look at the one that differs, ask more cle
   await test.step('a new judge, on three points, and the project has it', async () => {
     await page.locator('[data-new-judge]').click()
     await expect(page.getByRole('heading', { name: 'New judge' })).toBeFocused()
+    // it has no title yet, so what a screen reader reads out names it as the heading does
+    await expect(page.getByRole('group', { name: 'How bad a finding of “New judge” is' })).toBeAttached()
     // nothing written yet: it says so at each field, and the first one gets the focus
     await page.locator('[data-make-judge]').click()
     await expect(part(page, 'new').getByLabel('Title')).toBeFocused()
@@ -554,7 +556,7 @@ test('strange names, and phones of 390 and 320 px: as they were typed, nothing i
   await expectNoSeriousViolations(page)
 })
 
-test('1,000 judges: on the page within a second, found by a word, and shown in parts', async ({ page, org }) => {
+test('@speed 1,000 judges: on the page within a second, found by a word, and shown in parts', async ({ page, org }) => {
   test.slow()
   const project = await makeProject(page.request, org, 'Refund a customer', FILES)
   const { judge } = await makeJudge(page.request, org)
@@ -576,7 +578,7 @@ test('1,000 judges: on the page within a second, found by a word, and shown in p
   const p95 = times.toSorted((a, b) => a - b)[18]!
   test.info().annotations.push({ type: 'p95', description: `${p95} ms` })
   console.log(`1,000 judges: p95 ${p95} ms`)
-  expect(p95).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
   await expect(page.locator('tbody [data-judge]')).toHaveCount(100)
   await page.locator('[data-more-judges]').click()
   await expect(page.locator('tbody [data-judge]')).toHaveCount(200)

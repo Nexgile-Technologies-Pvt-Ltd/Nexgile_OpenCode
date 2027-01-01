@@ -1,5 +1,6 @@
 /** The page "Where the index of a knowledge base lies" (KBS-7, #2000): it is tested before it is kept, people and agents search in it from then on, and nothing is lost on the way back. */
 import type { BrowserContext, Page } from '@playwright/test'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import { expectAccessible } from './support/axe.ts'
 import { type GivenBase, madeBase, rule } from './support/bases.ts'
 import { type Bench, expect, test } from './support/bench.ts'
@@ -466,6 +467,7 @@ test('who sees what: only administrators see and change the index, others see wh
 })
 
 test('where only the settings file has connections, the page shows the index of the file and says who changes it', async ({ context, bench }) => {
+  await bench.asWritten('bindery')
   await bench.tell('base', { area: 'bindery', id: 'handbook', title: 'Handbook', changes: [], searchers: ['support'] })
   const page = await open(bench, context, 'knowledge-bases/handbook/index', { area: 'bindery' })
   await expect(usedNow(page)).toContainText('Qdrant, handbook-v3')
@@ -484,10 +486,11 @@ test('where only the settings file has connections, the page shows the index of 
   await expect(alert(page)).toBeVisible()
 })
 
-test('an index with 1,000 more fields and a name as long as they get: each field can be chosen, and the page is there within a second', async ({ context, bench }) => {
+test('an index with 1,000 more fields and a name as long as they get: each field can be chosen, and the page is there within a second', { tag: '@speed' }, async ({ context, bench }) => {
   const title = `Hilfe für <b>alle</b> 🏥 مساعدة ${'Donaudampfschifffahrt'.repeat(7)}`.slice(0, 200)
   const { page, given, at } = await form(bench, context, { area: CROWDED_AREA, title, index: { moreFields: 1_000, name: `-<b>für</b>-🏥-مساعدة-${'long'.repeat(40)}` } })
-  await expect(link(page, `← ${title}`).or(link(page, title))).toBeVisible()
+  const shown = inItsPlace(title)
+  await expect(link(page, `← ${shown}`).or(link(page, shown))).toBeVisible()
   await typeIndex(page, given)
   await tests(page)
   await testedWell(page)
@@ -652,13 +655,15 @@ for (const [width, height] of [[1440, 900], [1280, 800], [640, 450], [390, 844],
 }
 
 test('in an area without the part, no page and no route says anything of an index of the company', async ({ context, bench }) => {
+  await bench.asWritten('parchment')
   const area = 'parchment'
   const base = await madeBase(bench, { area, title: 'Help desk' })
   const page = await open(bench, context, `knowledge-bases/${base}/sources`, { area })
   await expect(link(page, 'Add a source').first()).toBeVisible()
   await expect(main(page).getByText('Where the index is kept')).toHaveCount(0)
   await page.goto(`${bench.address}/areas/${area}/knowledge-bases/${base}/index?store=qdrant`)
-  await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('There is no such knowledge base')
+  // the base is there, only this page of it is not
+  await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('There is no such page')
   await expect(button(page, 'Test it')).toHaveCount(0)
   expect((await page.request.get(`${bench.address}/api/v1/areas/${area}/knowledge-bases/${base}/index`)).status()).toBe(404)
 })

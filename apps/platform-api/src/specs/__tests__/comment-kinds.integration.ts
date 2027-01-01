@@ -13,6 +13,7 @@ import { FINDING_KINDS, ProjectFindingCounts, SpecCommentThread, SpecCommentThre
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { guestRows } from '../../../test/helpers/guests.ts'
 import { addKnowledgeFile, readByOnly } from '../../../test/helpers/knowledge-file.ts'
+import { madeUpRepository } from '../../../test/helpers/tree-run.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { WebSocketRouteRegistry } from '../../server.ts'
 import { applyServerChange, readLiveDocument, startCollab, type CollabService } from '../collab/index.ts'
@@ -379,10 +380,30 @@ describe('the other place', () => {
     expect(await threadsIn(doc)).toBe(1)
   })
 
+  test('lines of code open on the host of a repository that is connected to the project, one without a name in the only one that is', async () => {
+    const at = { type: 'code' as const, path: 'src/refunds.ts', line: 14 }
+    const doc = await newDoc('A shopper can ask for 60 days. Nobody pays.')
+    const [named, unnamed] = [await made(P.ana, doc, '60 days', { kind: 'differs', other: { ...at, repository: 'shop/api' } }), await made(P.ana, doc, 'Nobody pays', { kind: 'differs', other: at })]
+    const urls = async () => { const all = await list(P.ana, doc); return [named, unnamed].map((t) => (all.find((x) => x.id === t.id)!.other as { code: { url: string | null } }).code.url) }
+    expect(await urls()).toEqual([null, null])
+    const connected = async (name: string) => {
+      const { id } = await madeUpRepository(w.t.admin, { orgId: A, by: P.owner.userId, name })
+      const link = Bun.randomUUIDv7()
+      await w.t.admin`insert into spec_project_repositories (id, org_id, project_id, git_repository_id) values (${link}, ${A}, ${projectId}, ${id})`
+      return link
+    }
+    const links = [await connected('Shop/API')]
+    const address = 'https://github.test/Shop/API/blob/main/src/refunds.ts#L14'
+    expect(await urls()).toEqual([address, address])
+    links.push(await connected('shop/web'))
+    expect(await urls()).toEqual([address, null])
+    for (const id of links) await w.t.admin`delete from spec_project_repositories where id = ${id}`
+  })
+
   test('lines of code: for people of the project, not for a guest or somebody the document was shared with', async () => {
     const doc = await newDoc('A shopper can ask for 60 days.')
     const t = await made(P.ana, doc, '60 days', { kind: 'differs', other: { type: 'code', repository: 'shop/api', path: './src/refunds.ts', line: 14 } })
-    expect(t.other).toEqual({ readable: true, type: 'code', name: 'refunds.ts', document: null, anchor: null, fileId: null, code: { repository: 'shop/api', path: 'src/refunds.ts', line: 14, endLine: 14 }, quote: null, offer: null })
+    expect(t.other).toEqual({ readable: true, type: 'code', name: 'refunds.ts', document: null, anchor: null, fileId: null, code: { repository: 'shop/api', path: 'src/refunds.ts', line: 14, endLine: 14, url: null }, quote: null, offer: null })
     await w.t.admin`insert into spec_document_shares (org_id, project_id, document_id, user_id, role, shared_by) values (${A}, ${projectId}, ${doc.id}, ${P.stranger.userId}, 'viewer', ${P.owner.userId})`
     expect((await list(P.stranger, doc)).map((x) => [x.kind, x.other])).toEqual([['differs', { readable: false, type: 'code' }]])
     const guest = await w.signIn(`knd-guest-${Date.now()}@guest.test`)

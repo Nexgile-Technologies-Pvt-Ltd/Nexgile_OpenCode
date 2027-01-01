@@ -1,8 +1,8 @@
 # Connect the meetings of Microsoft Teams to Nexgile Specs
 
 This page is for the person who looks after Microsoft Entra in your company. A colleague asked you to let the transcripts of Teams meetings come to
-Nexgile Specs by themselves. You make one app registration in your own tenant and agree to its permissions. It takes about 15 minutes. You do not
-need an account at Nexgile.
+Nexgile Specs by themselves. You make one app registration in your own tenant, agree to its permissions, and let programs read transcripts in the settings of
+Teams. It takes about 20 minutes. You do not need an account at Nexgile.
 
 The app belongs to you, and you can take it away at any time.
 
@@ -25,7 +25,8 @@ tenant, Nexgile shows a warning that names it.
 
 ## Before you start
 
-- You need to be allowed to register applications in Microsoft Entra, and to give consent for the tenant (**Cloud Application Administrator** or above).
+- You need to be allowed to register applications in Microsoft Entra, and to give consent for the tenant (**Cloud Application Administrator** or above). For step 3
+  you, or a colleague, need the role **Teams Administrator**.
 - Your colleague sends you the **redirect address**. They find it in Nexgile under **Settings, Connections**, when they connect something new and choose
   **Meetings in Microsoft Teams**. It ends in `/api/v1/oauth/system-callback`.
 - People can turn on a transcript in their meetings. In the Teams admin center this is **Meetings**, **Meeting policies**, the policy, **Transcription**.
@@ -52,7 +53,26 @@ A new app often has `User.Read`. Nexgile does not use it, so you can remove it.
 **To let only some people do this,** open the app under **Enterprise apps**, set **Assignment required** to **Yes** under **Properties**, and add the people
 under **Users and groups**.
 
-## Step 3: send your colleague what they enter
+## Step 3: let programs read transcripts
+
+Since the end of July 2026 Teams gives no transcript to any program until an administrator of Teams allows it, whatever its permissions are.
+Both settings are off in the beginning.
+
+1. Open the [Teams admin center](https://admin.teams.microsoft.com) and go to **Meetings**, **Meeting settings**, **Transcript API access**.
+2. Turn on **Microsoft Graph access**.
+3. Select **Configure**, and turn on **Include speaker attribution**. Without it a transcript comes without names: nobody can see who said what. Each
+   meeting then waits for its person, because nobody can tell whether somebody from outside spoke.
+
+In PowerShell for Teams the same is:
+
+```powershell
+Set-CsTeamsMeetingConfiguration -EnableGraphTranscriptAccess $true -EnableAttributedTranscripts $true -Identity Global
+```
+
+A change needs a while until it counts. The settings hold for every program of your tenant that has a permission for transcripts. Nexgile asks again by
+itself for the meetings of the last 14 days, so nobody has to do anything afterwards.
+
+## Step 4: send your colleague what they enter
 
 | What | Where it comes from |
 | --- | --- |
@@ -72,7 +92,10 @@ Send the secret the way your company sends passwords, not in an email or a chat.
 | The sign-in was refused. | Send the **Value** of the secret and not its ID, or make a new one. |
 | Microsoft shows an error about the redirect address when somebody signs in (`AADSTS50011`). | Compare the address of step 1 with the one in Nexgile, letter by letter. |
 | Microsoft asks people for the approval of an administrator. | Grant the consent of step 2. |
-| Your company does not allow it there. | A setting of Teams keeps programs from reading transcripts, or from reading who said what. An administrator of Teams turned it on. |
+| Your company does not let programs read transcripts there. | **Microsoft Graph access** of step 3 is off. |
+| The names of the speakers are missing, and every meeting waits for its person. | **Include speaker attribution** of step 3 is off. |
+| You may not read its transcript there. | Whoever made the meeting chose under **Meeting options** who may open its transcript. |
+| This account has no calendar there. | The person signed in with an account without a mailbox in Exchange Online. |
 
 ## What the check does
 
@@ -103,7 +126,7 @@ Any one of these is enough, and none of them needs Nexgile:
 
 - **One person:** under **Enterprise apps**, the app, **Users and groups**, or by ending this person's sessions.
 - **Everything at once:** delete the secret or the app registration. A sign-in that Microsoft gave out before that can still work for about an hour.
-- **All programs:** a setting of Teams lets no program read transcripts.
+- **All programs:** turn off **Microsoft Graph access** of step 3.
 
 In Nexgile, an Owner or Admin can pause the connection or remove it. When they remove it, Nexgile asks whether the files stay or are deleted too.
 

@@ -3,7 +3,7 @@ import { CONTENT_MEANINGS, CONTENT_SHAPES, type ContentRule } from '../contracts
 import { holdsForHarm } from './harm/rules.ts'
 import { wholeSentences } from './harm/sentences.ts'
 import type { OutsideCheck } from './outside-checks.ts'
-import type { ContentPolicy } from './policy.ts'
+import { type ContentPolicy, movesDays } from './policy.ts'
 import { type HiddenWhileWritten, settledTo } from './settled.ts'
 
 export interface RulesOfAnswer {
@@ -14,8 +14,9 @@ export interface RulesOfAnswer {
 
 const changes = (rule: ContentRule): boolean => rule !== 'let_through' && rule !== 'note'
 
-/** Null: a check of the whole text can take all of it back, so nobody reads any of it before the end. */
+/** Null: a check of the whole text can take all of it back, so nobody reads any of it before the end. And a day that a model has worked out from days that were moved is known when its answer is whole. */
 function hiddenIn({ policy, outside, areaId }: RulesOfAnswer): HiddenWhileWritten | null {
+  if (movesDays(policy)) return null
   if (outside.some((other) => other.isOwn && other.places.has('to_system') && other.isFor?.(areaId, 'to_system', policy) !== false && other.onlyMarks?.(areaId, 'to_system', policy) !== true)) return null
   const rules = policy.places.to_system
   return {

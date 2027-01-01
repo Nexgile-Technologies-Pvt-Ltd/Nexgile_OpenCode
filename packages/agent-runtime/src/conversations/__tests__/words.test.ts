@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { conversationAsMarkdown } from '../markdown.ts'
 import { problemOfAnswer } from '../sentences.ts'
-import { titleOf } from '../title.ts'
+import { signsOnly, titleOf } from '../title.ts'
 import type { ConversationView, MessagePart, MessageView } from '../types.ts'
 
 describe('the title', () => {
@@ -25,6 +25,10 @@ describe('the title', () => {
   ] as const) {
     test(`of ${JSON.stringify(message)} is ${JSON.stringify(title)}`, () => expect(titleOf(message)).toBe(title))
   }
+
+  test('a message of signs alone is its own title, so that nobody has a line without words in the list of conversations', () => {
+    expect(['?', ' \n ?!  ?\r\nmore', '👍', '👍'.repeat(100), '', ' \n\t'].map(signsOnly)).toEqual(['?', '?! ?', '👍', '👍'.repeat(60), '', ''])
+  })
 
   test('is cut behind a word, at 60 characters at most', () => {
     expect(titleOf('I would like to know when the refund for my order of last Tuesday arrives')).toBe('I would like to know when the refund for my order of last…')
@@ -60,7 +64,7 @@ describe('the file', () => {
   const at = new Date('2026-12-28T13:05:00Z')
   const conversation = { id: 'c', agentTitle: 'IT Help', title: 'VPN', release: { version: '1.2.0', digest: 'd', since: at }, createdAt: at } as ConversationView
   const said = (text: string): MessageView => ({ role: 'person', number: 1, turn: 1, at, isReadable: true, parts: [{ kind: 'text', text }] })
-  const answered = (parts: MessagePart[], more: object = {}): MessageView => ({ role: 'agent', number: 2, turn: 1, at, isReadable: true, parts, state: 'answered', problem: null, canTryAgain: false, release: { version: '1.2.0', digest: 'd' }, isNewer: false, tokens: 0, costUsd: '0', runId: 'r', waitsFor: null, later: [], ...more }) as MessageView
+  const answered = (parts: MessagePart[], more: object = {}): MessageView => ({ role: 'agent', number: 2, turn: 1, at, isReadable: true, parts, state: 'answered', problem: null, reads: null, canTryAgain: false, release: { version: '1.2.0', digest: 'd' }, isNewer: false, tokens: 0, costUsd: '0', runId: 'r', waitsFor: null, later: [], ...more }) as MessageView
   const file = (messages: MessageView[], language: 'en' | 'de' = 'en', about = conversation) => conversationAsMarkdown({ conversation: about, deleted: 0, messages, summary: null, heard: [], sheets: [] }, { language, timeZone: 'Europe/Berlin' })
   const asks = { id: 'a', call: 'answer/tool-1', from: 0, role: 'finance-head', to: [], standIn: null, at, until: at, endedAt: null, you: null }
   const approval = (state: 'open' | 'used' | 'refused', by: string[] = []): MessagePart => ({

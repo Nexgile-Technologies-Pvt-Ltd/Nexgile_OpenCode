@@ -5,14 +5,16 @@
  */
 import { STUDIO_RELEASE_LIMITS as L, type STUDIO_RELEASE_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
-import { roleAllows } from '../../authz/policy.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { requireRecentAuth } from '../../modules/identity/recent-auth.ts'
+import { viewerOf } from '../../company-map/viewer.ts'
 import { contentDisposition } from '../../modules/storage/object-store.ts'
 import { studioEnv } from '../env.ts'
+import { judgesPrograms } from '../judges/on.ts'
 import { actorOf, standingIn } from '../projects/routes.ts'
 import type { ReleaseEnv } from './env.ts'
 import { setKey, signingOf, updateSigning } from './keys.ts'
@@ -35,6 +37,7 @@ const GZIP = 'application/gzip'
 export const releaseEnvOf = (deps: AppDeps): ReleaseEnv => ({
   ...studioEnv(deps), notifier: deps.notifier, namesOwners: (orgId) => deps.flags.holds('studio.gaps.lib', { orgId }),
   signsAgain: (orgId) => deps.flags.isEnabled('studio.gaps.cnx', { orgId }), saysHowBad: (orgId) => deps.flags.holds('studio.gaps.qua', { orgId }),
+  triesPrograms: (orgId) => judgesPrograms(deps.flags, { orgId }),
   asksKnownAnswers: (orgId) => deps.flags.holds('studio.gaps.dat', { orgId }),
   encryptForOrg: (tx, c, plaintext) => deps.keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => deps.keys.decryptForOrg(tx, c, value),
 })
@@ -49,7 +52,7 @@ export function studioReleaseHandlers(deps: AppDeps): Handlers<typeof STUDIO_REL
     'studio.releases.page': { authz: VIEW, rateLimit: PAGES, audit: null, handle: (ctx, { params }) => pageOf(env, orgScope(ctx).tx, who(ctx), params.projectId) },
     'studio.releases.list': { authz: VIEW, rateLimit: PAGES, audit: null, handle: (ctx, { params, query }) => releasesOf(orgScope(ctx).tx, params.projectId, query.before ?? null, query.limit) },
     'studio.releases.ask': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => askFor(env, orgScope(ctx).tx, who(ctx), params.projectId, body) },
-    'studio.releases.get': { authz: VIEW, rateLimit: PAGES, audit: null, handle: (ctx, { params }) => detailsOf(env, orgScope(ctx).tx, who(ctx), params.projectId, params.releaseId) },
+    'studio.releases.get': { authz: VIEW, rateLimit: PAGES, audit: null, handle: (ctx, { params }) => detailsOf(env, orgScope(ctx).tx, who(ctx), viewerOf(ctx), params.projectId, params.releaseId) },
     'studio.releases.signAgain': {
       authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS,
       handle(ctx, { params, body }) {
@@ -98,7 +101,7 @@ export function studioReleaseHandlers(deps: AppDeps): Handlers<typeof STUDIO_REL
         return allow(env, orgScope(ctx).tx, who(ctx), params.projectId, params.reportId, body)
       },
     },
-    'studio.signing.get': { authz: VIEW, rateLimit: PAGES, audit: null, handle: (ctx) => signingOf(orgScope(ctx).tx, roleAllows(orgScope(ctx).role, 'studio.runtime.manage')) },
+    'studio.signing.get': { authz: VIEW, rateLimit: PAGES, audit: null, handle: (ctx) => signingOf(orgScope(ctx).tx, memberAllows(orgScope(ctx).standing, 'studio.runtime.manage')) },
     'studio.signing.setKey': {
       authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS,
       handle(ctx, { body }) {

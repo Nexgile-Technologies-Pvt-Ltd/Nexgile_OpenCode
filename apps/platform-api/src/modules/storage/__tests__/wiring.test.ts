@@ -67,9 +67,60 @@ describe('readiness', () => {
     registerObjectStorageReadiness(hung, store(() => new Promise(() => {})))
     expect(await hung.evaluate()).toEqual({ ready: false, checks: { object_storage: 'timeout' } })
   })
+
+  test('a store that every instance reached before and that goes away takes none of them out; another check does', async () => {
+    let answers = false
+    const readiness = new ReadinessRegistry(200)
+    registerObjectStorageReadiness(readiness, store(async () => (answers ? { ok: true } : { ok: false, problem: 'the objects bucket "x" is not reachable (SlowDown)', isAway: true })))
+    let database = true
+    readiness.register({ name: 'database', check: async () => { if (!database) throw new Error('gone') } })
+    expect(await readiness.evaluate()).toEqual({ ready: false, checks: { object_storage: 'failed', database: 'ok' } })
+    answers = true
+    expect(await readiness.evaluate()).toEqual({ ready: true, checks: { object_storage: 'ok', database: 'ok' } })
+    answers = false
+    expect(await readiness.evaluate()).toEqual({ ready: true, checks: { object_storage: 'failed', database: 'ok' } })
+    database = false
+    expect(await readiness.evaluate()).toEqual({ ready: false, checks: { object_storage: 'failed', database: 'failed' } })
+    database = true
+    expect((await readiness.evaluate()).ready).toBe(true)
+  })
 })
 
 describe('startup', () => {
+  test('while the store answers 503 the process starts, gets no traffic until the store answers, and keeps it when the store goes away again', async () => {
+    let status = 503
+    const bucket = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      fetch: () => new Response(`<Error><Code>${status === 503 ? 'SlowDown' : 'NoSuchKey'}</Code></Error>`, { status, headers: { 'content-type': 'application/xml' } }),
+    })
+    const p = spawnPlatform(['bun', 'test/fixtures/platform-process.ts'], {
+      env: baseEnv({
+        OBJECT_STORAGE_DRIVER: 's3', OBJECT_STORAGE_ENDPOINT: `http://127.0.0.1:${bucket.port}`, OBJECT_STORAGE_FORCE_PATH_STYLE: 'true',
+        OBJECT_STORAGE_BUCKET: 'nexgile-startup-objects', OBJECT_STORAGE_EXPORTS_BUCKET: 'nexgile-startup-exports',
+        OBJECT_STORAGE_ACCESS_KEY_ID: 'startup-test-id', OBJECT_STORAGE_SECRET_ACCESS_KEY: 'not-a-real-secret',
+      }),
+    })
+    try {
+      const { publicPort } = await p.waitForListening(30_000)
+      const away = p.entries().find((e) => e.event === 'object_storage_away')
+      expect(away).toMatchObject({ level: 'warn', problems: [expect.stringContaining('nexgile-startup-objects'), expect.stringContaining('nexgile-startup-exports')] })
+      const ready = async () => {
+        const answer = await fetch(`http://127.0.0.1:${publicPort}/readyz`)
+        return [answer.status, ((await answer.json()) as { checks: Record<string, string> }).checks.object_storage]
+      }
+      expect(await ready()).toEqual([503, 'failed'])
+      status = 404
+      expect(await ready()).toEqual([200, 'ok'])
+      status = 503
+      expect(await ready()).toEqual([200, 'failed'])
+    } finally {
+      p.kill('SIGTERM')
+      await p.exited
+      await bucket.stop(true)
+    }
+  }, 60_000)
+
   test('a process whose buckets do not answer exits 1 with a fatal line naming both buckets and no credential', async () => {
     const secret = `not-a-real-secret-${crypto.randomUUID()}`
     const p = spawnPlatform(['bun', 'test/fixtures/platform-process.ts'], {

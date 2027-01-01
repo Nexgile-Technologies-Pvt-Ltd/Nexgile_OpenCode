@@ -3,7 +3,7 @@
  * is when the search is empty again. When a page opens it says nothing of it. A screen reader reads the line that the test reads.
  */
 import { randomUUID } from 'node:crypto'
-import { clientOf, createProject, createSpec, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, createProject, createSpec, expect, isInDepth, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const KEY = 'ALOUD'
 
@@ -29,7 +29,7 @@ test('a search in a list says how much is left, that nothing matches, and how mu
   const none = 'Nothing here has the words “zzqqx”.'
   const lists = [
     { path: '/items', left: '2 items', none, all: '3 items' },
-    { path: '/features', left: '2 features found', none: 'No feature title holds “zzqqx”.', all: '3 features found' },
+    { path: '/features', left: '2 features found', none: (await isInDepth(team)) ? 'No feature is like that.' : 'No feature title holds “zzqqx”.', all: '3 features found' },
     { path: '/contents', left: '2 lines found', none, all: '3 lines found' },
     { path: '/tests', left: '2 test cases', none, all: '3 test cases' },
     { path: '/tests/runs', left: '2 test runs', none: 'No test run matches these filters.', all: '3 test runs' },

@@ -3,7 +3,7 @@ name: design-writing-rules
 description: "How this project writes designs: the sections of design.md at each level, how a design traces to the requirements, and what it leaves to the tasks. Read it before writing or changing a design document or a system design document."
 category: design
 rules: [design.write]
-version: 4
+version: 5
 ---
 
 # Design writing rules
@@ -54,12 +54,12 @@ What holds for all of them:
 - **What was concluded says so:** a sentence that the code does not show directly begins with "Concluded:" and says from what.
 - **A decision has its reason and the place where it is said:** a commit, a ticket, a document, a remark. Where nothing says it, write "reason not known", and ask. A reason that only sounds right is worse than none.
 - **A feature is linked, not repeated.** Amounts, deadlines, messages and what a person sees stand on the page of the feature.
-- **Settings by their names, never a value.**
+- **Settings by their names,** with what holds when nobody sets them: a number has its unit ("14 days"). Of a key, an address, a user or a password never a value.
 - **What nobody knows has a section of its own**, with who may know it.
 
 ### A part that runs
 
-A service, an application or a job (scope service). It says what the part is responsible for and what it leaves to which other part; what it offers and to whom (routes, events, messages); the data that only it writes; for each thing it uses, what happens here while that is away; its settings; how it is started, tested and deployed; what looks wrong and is there on purpose; the decisions; and what is not known.
+A service, an application or a job (scope service). It says what the part is responsible for and what it leaves to which other part; what it offers and to whom (routes, events, messages); the data that only it writes, by its fields; for each thing it uses, what happens here while that is away: what was written before the call failed and stays, and whether the next try still finds it; its settings, and whether each is read at the start or at its first use; how it is started, tested and deployed; what looks wrong and is there on purpose; the decisions; and what is not known.
 
 A good page is short and exact. In part:
 
@@ -74,11 +74,21 @@ Library Loans lends books and takes them back. It does not know who may borrow: 
 | --- | --- | --- |
 | `POST /loans` | Web app, desk app | #[[file:acme/library//loans/src/routes.ts#L12-L40]] |
 | Event `loan.overdue` | Letters | #[[file:acme/library//loans/src/overdue.ts#L22-L29]] |
+| Message `member.left` in: ends the holds of that member, and sends `hold.ended` for each | Members | #[[file:acme/library//loans/src/members-left.ts#L9-L26]] |
 
 ## Depends on
 
 - **Members:** may this person borrow. While it does not answer, a loan is refused with 503 after two seconds, and nothing is stored #[[file:acme/library//loans/src/lend.ts#L20-L27]].
 - **Queue:** `loan.overdue`. While it is away the event stays in the table `outbox` and is sent later #[[file:acme/library//loans/src/outbox.ts#L8-L35]].
+- **Print room:** the slip of a loan. While it is away no slip is printed, and none is later: the loan is `slipped` before the call, and the next round looks only for `new` #[[file:acme/library//loans/src/slips.ts#L11-L24]].
+
+## Settings
+
+| Name | What it changes | When nobody sets it |
+| --- | --- | --- |
+| `LOAN_DAYS` | How long a loan lasts | 21 days #[[file:acme/library//loans/src/settings.ts#L6]] |
+| `DATABASE_URL` | Where the loans are stored | The part does not start |
+| `PRINT_ROOM_KEY` | Opens the print room | The part starts, and the first slip fails: it is read there #[[file:acme/library//loans/src/slips.ts#L13]] |
 
 ## Do not clean this up
 

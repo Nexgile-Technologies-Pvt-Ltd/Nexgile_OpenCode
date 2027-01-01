@@ -31,6 +31,7 @@ allow:                         # what of the server may be used here. Without it
 
 - The secret is no part of the settings. It goes only to the address of the settings. An answer that sends the call to another address is not followed.
 - With `sign_in: { person: … }` the Runtime cannot sign in by itself, so nobody looks at the tools once an hour. A tool that has changed is found at the next call: before a write it is always compared. How people connect their accounts is in [person-access.md](person-access.md).
+- Twenty accounts at the same server are twenty connections, and the start of a run [chooses one of them](connection-choices.md). The tools are compared for each: when one server has changed a tool, only the runs that work with it wait.
 - With `allow`, an administrator of the area opens single tools, texts and prompts. A list that is left out has nothing in it. A package that names something else is refused with `no_access` before anybody is asked for an approval, and the record has it. A text is open by the address that the server lists, also with a value in its place.
 - `tls: off` is for an address with `http:` on another machine. Then nothing is encrypted, also not the secret.
 

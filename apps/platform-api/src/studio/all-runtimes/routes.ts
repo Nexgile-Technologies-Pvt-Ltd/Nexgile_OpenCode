@@ -1,7 +1,8 @@
 /** The routes of the page over all Runtimes (OBS-5, `STUDIO_ALL_RUNTIMES_ROUTES`; docs/agents/all-runtimes.md). Every member reads it, each with what they may see. */
-import { STUDIO_USE_LIMITS, type OrgRole, type STUDIO_ALL_RUNTIMES_ROUTES, type STUDIO_USE_ROUTES } from '@nexgile/platform-client'
+import { STUDIO_USE_LIMITS,  type STUDIO_ALL_RUNTIMES_ROUTES, type STUDIO_USE_ROUTES } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import { orgScope } from '../../authz/authorize.ts'
+import { type Who } from '../../authz/own-roles.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -22,8 +23,8 @@ const VIEW = { action: 'studio.project.view', orgFrom: 'params.orgId' } as const
 const ROUNDS = 40
 
 /** The page with every agent in it, as this person may see it. */
-export async function wholePage(tx: OrgTx, role: OrgRole, range: Range) {
-  const hidden = await hiddenFor(tx, role)
+export async function wholePage(tx: OrgTx, who: Who, range: Range) {
+  const hidden = await hiddenFor(tx, who)
   let page = await readAllRuntimes(tx, hidden, range)
   for (let round = 1; page.reading > 0 && round < ROUNDS; round++) page = await readAllRuntimes(tx, hidden, range)
   return page
@@ -34,16 +35,16 @@ export function studioAllRuntimesHandlers(deps: AppDeps): Handlers<typeof STUDIO
     'studio.allRuntimes.get': {
       authz: VIEW, rateLimit: READS, audit: null,
       async handle(ctx, { query }) {
-        const { tx, role } = orgScope(ctx)
-        return readAllRuntimes(tx, await hiddenFor(tx, role), { days: query.days, now: deps.now() })
+        const { tx, standing } = orgScope(ctx)
+        return readAllRuntimes(tx, await hiddenFor(tx, standing), { days: query.days, now: deps.now() })
       },
     },
     'studio.allRuntimes.csv': {
       authz: { ...VIEW, transaction: 'authz-only' }, rateLimit: FILES, audit: { none: 'studio.all_runtimes.exported is recorded with the number of lines in the file' },
       async handle(ctx, { params, query }) {
-        const [by, { role }, now] = [actorOf(ctx), ctx.org!, deps.now()]
+        const [by, who, now] = [actorOf(ctx), ctx.org!.standing, deps.now()]
         const page = await deps.db.withOrg(params.orgId, async (tx) => {
-          const read = await wholePage(tx, role, { days: query.days, now })
+          const read = await wholePage(tx, who, { days: query.days, now })
           await deps.auditSink.record({
             orgId: tx.orgId, actor: by.audit, action: 'studio.all_runtimes.exported', target: { type: 'studio_all_runtimes', id: tx.orgId }, outcome: 'success', ...by.meta, details: { days: query.days, lines: read.lines.length },
           }, tx)
@@ -63,19 +64,19 @@ export function studioUseHandlers(deps: AppDeps): Handlers<typeof STUDIO_USE_ROU
     'studio.allRuntimes.use': {
       authz: VIEW, rateLimit: READS, audit: null,
       async handle(ctx, { query }) {
-        const { tx, role } = orgScope(ctx)
-        return readUse(tx, { query, role, now: deps.now(), most: STUDIO_USE_LIMITS })
+        const { tx, standing } = orgScope(ctx)
+        return readUse(tx, { query, who: standing, now: deps.now(), most: STUDIO_USE_LIMITS })
       },
     },
     'studio.allRuntimes.useFile': {
       authz: { ...VIEW, transaction: 'authz-only' }, rateLimit: FILES, audit: { none: 'studio.use.exported is recorded with the days, what the file is by and the number of its lines' },
       async handle(ctx, { params, query: { as, separator, columns, ...query } }) {
-        const [by, { role }, now] = [actorOf(ctx), ctx.org!, deps.now()]
+        const [by, who, now] = [actorOf(ctx), ctx.org!.standing, deps.now()]
         const chosen = columnsAsked(columns)
         if (!chosen) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.columns', message: 'names a column that there is not' }] })
         const most = STUDIO_USE_LIMITS.fileLines
         const report = await deps.db.withOrg(params.orgId, async (tx) => {
-          const read = await readUse(tx, { query, role, now, most: { lines: most, inner: most } })
+          const read = await readUse(tx, { query, who, now, most: { lines: most, inner: most } })
           if (read.moreLines > 0 || read.lines.some(({ moreLines }) => moreLines > 0)) {
             throw new ApiError('validation_failed', `A file has at most ${most} lines. Take fewer days, or one grouping.`, { details: [{ path: 'query.then', message: `makes more than ${most} lines` }] })
           }

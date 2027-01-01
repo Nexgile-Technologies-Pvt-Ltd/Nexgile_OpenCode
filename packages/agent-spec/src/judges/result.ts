@@ -32,13 +32,13 @@ export interface JudgeResult {
 /** What of a point is really there: a model can name a call that was never made. Null: nothing. */
 export function placeOf(point: JudgePoint | undefined, { calls = [], talk = [] }: SeenWork): JudgedPlace | null {
   if (!point) return null
-  const { sentence } = point
+  const { sentence, fields = [] } = point
   const call = point.call === undefined ? undefined : calls[point.call - 1]
   const message = point.message === undefined ? undefined : talk[point.message - 1]
   const there = call ?? message
-  if (!call && !message && sentence === undefined) return null
+  if (!call && !message && sentence === undefined && fields.length === 0) return null
   return {
-    ...(call && { call: point.call }), ...(message && { message: point.message }), ...(sentence !== undefined && { sentence }),
+    ...(call && { call: point.call }), ...(message && { message: point.message }), ...(sentence !== undefined && { sentence }), ...(fields.length > 0 && { fields: [...fields] }),
     ...(there?.event !== undefined && { event: there.event }), ...(there?.run !== undefined && { run: there.run }),
   }
 }
@@ -51,6 +51,7 @@ export function sayPlace(place: JudgePoint | null, { calls = [] }: SeenWork = {}
     ...(place.call === undefined ? [] : [`Call ${place.call}${call ? `, ${titleOfCall(call)}` : ''}`]),
     ...(place.message === undefined ? [] : [`Message ${place.message}`]),
     ...(place.sentence === undefined ? [] : [`Sentence ${place.sentence}`]),
+    ...(place.fields === undefined ? [] : [place.fields.join(', ')]),
   ]
   return parts.length === 0 ? '' : `${parts[0]}: `
 }

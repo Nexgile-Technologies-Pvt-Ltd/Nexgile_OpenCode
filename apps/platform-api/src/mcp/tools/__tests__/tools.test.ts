@@ -16,7 +16,7 @@ import { acceptanceOf } from '../get-work-item.ts'
 import { OrgRefused, pickOne } from '../lookup.ts'
 import { pageOf } from '../read-spec-document.ts'
 
-const org = (slug: string): McpOrganisation => ({ id: `01900000-0000-7000-8000-${slug.padStart(12, '0').slice(-12)}`, slug, name: slug, role: 'editor' })
+const org = (slug: string): McpOrganisation => ({ id: `01900000-0000-7000-8000-${slug.padStart(12, '0').slice(-12)}`, slug, name: slug, standing: { role: 'editor' } })
 const ACME = org('acme')
 const GLOBEX = org('globex')
 

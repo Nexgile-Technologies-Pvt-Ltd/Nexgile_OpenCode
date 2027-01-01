@@ -1,0 +1,23 @@
+/* =============================================================================
+   What somebody marks on a page and copies (END-5). Imported by apps/web and by the Console.
+
+   Some words stand on a page only for whoever listens to it (`sr-only`): "Added" before each line of a comparison, "1,204 runs of Refunds"
+   behind a 1,204. Whoever copies code out of a comparison, or a row of a table into another program, does not see them, and got them
+   in between. So they are not copied. Where something is seen that is no text, a picture or a dot, its word stays: without it nothing
+   would be left of it.
+
+   The other way round, a mark behind a sentence is set apart by its ground, which no other program gets: `copied-only` puts brackets round
+   it that nobody sees (components/InBrackets.tsx).
+   ============================================================================= */
+@layer base {
+  .sr-only:not(svg ~ *, [aria-hidden]:empty ~ *, :has(> svg) ~ *, :has(~ svg, ~ * > svg, ~ [aria-hidden]:empty)) {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .copied-only {
+    font-size: 0;
+    /* or the line of the mark grows, and its words stand higher than those beside it */
+    line-height: 0;
+  }
+}

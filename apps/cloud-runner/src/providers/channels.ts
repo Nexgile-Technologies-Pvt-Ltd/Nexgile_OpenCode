@@ -31,7 +31,7 @@ import { getLlmConnection, getLlmConnections, uniqueProfileSlug } from '@nexgile
 import { isOrgConnectionSlug } from '@nexgile/shared/config/org-ai-connections'
 import { cloudEndpointHost } from '@nexgile/shared/config/cloud-endpoint-url'
 import { getCatalogProvider, vertexHost } from '@nexgile/shared/config/provider-catalog'
-import { API_KEY_PRESETS } from '@nexgile/shared/config/provider-presets'
+import { ORG_PRESETS } from '@nexgile/shared/config/provider-presets'
 import { providerInputOfSetup, type CloudProviderPolicy, type CloudSignInKind } from '@nexgile/shared/config/provider-availability'
 import { CodedError, RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { ChannelOverride } from '../channel-guard.ts'
@@ -120,7 +120,7 @@ export function connectionHost(connection: Record<string, unknown> | null): stri
   }
   if (pi && SIGNIN_HOSTS[pi]) return SIGNIN_HOSTS[pi]!
   if (pi) {
-    const preset = API_KEY_PRESETS.find(p => p.key === pi)
+    const preset = ORG_PRESETS.find(p => p.key === pi)
     return preset?.url ? cloudEndpointHost(preset.url) : null
   }
   return connection.providerType === 'anthropic' ? 'api.anthropic.com' : null

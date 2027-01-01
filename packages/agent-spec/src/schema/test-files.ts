@@ -18,7 +18,7 @@ const READABLE: Readonly<Record<string, string>> = {
   pdf: 'application/pdf',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', docm: 'application/vnd.ms-word.document.macroenabled.12', dotx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.template',
   html: 'text/html', htm: 'text/html', md: 'text/markdown', markdown: 'text/markdown', csv: 'text/csv', tsv: 'text/tab-separated-values', txt: 'text/plain', text: 'text/plain', log: 'text/plain',
-  json: 'application/json', xml: 'application/xml', yaml: 'application/yaml', yml: 'application/yaml',
+  json: 'application/json', jsonl: 'application/jsonl', xml: 'application/xml', yaml: 'application/yaml', yml: 'application/yaml',
 }
 /** A program recognises the text in them. */
 const PICTURES: Readonly<Record<string, string>> = {

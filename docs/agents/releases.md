@@ -72,6 +72,7 @@ It answers 201 for a new release, and 200 when exactly this release was there, s
 | `missing_connections` | 409, when it is activated | The area has no connection of a name in `connections.yaml`, or has it as another `kind`. The message says which |
 | `missing_models` | 409, when it is activated | The settings of the area name no model for a role that an agent uses |
 | `missing_labels` | 409, when it is activated | An agent asks for models with a label (`model_labels` in its file), and the first model of its role lacks it in this area. The message says which, and `missingLabels` of its page and of the installation too. [Models](models.md#labels) says where a label is written |
+| `missing_tools` | 409, when it is activated | An agent has tools, and a model of its role calls none, [as its maker says](models.md#a-model-that-calls-no-tools). The message says which, and `missingTools` of its page and of the installation too. A good test of that model here counts more, and without the part `models` of the area nobody looks. Send `isConfirmed: true` to activate it all the same |
 | `missing_features` | 409, when it is activated | It uses a [part of the Runtime](runtime.md#new-parts-of-an-area) that is switched off in this area. The message says which, and `missingFeatures` of its page and of the installation too |
 | `packages_later` | 409, when it is activated | It uses a [package](other-packages.md) that has no fitting release here yet. Send `isConfirmed: true` to activate it all the same |
 | `missing_packages` | 409, when it is activated | A package that it uses is here and does not give what it expects. `missingPackages` says what does not fit |
@@ -117,6 +118,12 @@ A new version may give an agent another name or leave it out, and somebody may r
 | `alert.agent_gone` | An [alert](alerts.md) about this agent or this package never comes |
 | `quality.agent_gone` | Nobody [judges](quality.md) the work of this agent |
 | `channel.agent_gone` | The agent answers nobody in this [chat program](channels.md) |
+| `public.agent_gone` | An agent that is [open to people without an account](public-agents.md) gives its visitors no answer |
+| `a2a.agent_gone` | [Agents of other platforms](other-agents.md) ask for an agent or a workflow that is offered to them, and find nothing |
+
+`alert.subject_gone` says the same of an alert about a connection or a budget that is not there any more.
+
+**It is said before, too.** The dialogs **Activate** and **Retire it** list what stands still then: schedules, addresses for events, limits, alerts, the judging, chat programs, agents for visitors and what agents of other platforms ask for. They name only what this release changes, not what stands still already. They keep nobody from it. A program reads the same at `GET …/releases/<id>/stands-still?by=activate` (or `by=retire`), with at most 100 of them and the number of all.
 
 The entry goes away by itself when the setting names an agent that is there, or when a release has the agent again. A package of which there has never been an active release is no problem: somebody may write the settings before the first release comes. For a workflow that is gone, see [schedules](schedules.md) and [addresses for events](event-addresses.md).
 

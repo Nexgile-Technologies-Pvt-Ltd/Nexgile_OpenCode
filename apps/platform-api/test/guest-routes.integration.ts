@@ -65,6 +65,8 @@ const ABOUT_THEMSELVES: Record<string, string> = {
   'guest.orgs': 'the name and address of each organisation they are a guest of',
   'me.notificationPreferences.put': 'which emails of the organisation they want: they get those about their documents',
   'me.notificationPreferences.reset': 'the same, back to the usual',
+  'oauth.device.open': 'that signing in from a terminal is not turned on for them: said before the code is looked at, so it is the same for every code (CLI-1; the test below)',
+  'threads.places': 'that there is no place where they could start a thread (CLI-2; the test below)',
 }
 
 /**
@@ -74,7 +76,13 @@ const ABOUT_THEMSELVES: Record<string, string> = {
 const LOOKED_AT: Record<string, string> = {
   'specs.collab.socket': 'takes the ticket of specs.collab.ticket, which guests get for their own documents (guests.integration.ts)',
   'workspaces.rpc': 'a WebSocket that asks for workspace.connect with inOrg() and says nothing of guests: refused like anybody outside (guests.integration.ts)',
+  'chatPrograms.lookAtLink': 'what the link from a chat program is for: asks for org.read like the page of the chat programs and lets no guest in, whatever the link is',
+  'chatPrograms.claimLink': 'the same link, taken for an account: the same',
   'specs.cloudRuns.publicPicture': 'public: the first picture of a run in a pull request, for whoever has its address of 32 random bytes; the routes that would tell a guest the address answer them 404',
+  'installation.get': 'what an installation for one organisation lets out: asks for org.installation.manage and lets no guest in (installation.integration.ts)',
+  'installation.switch': 'the same',
+  'installation.look': 'the same',
+  'installation.update': 'the same',
   'specs.feedback.publicForm': 'public: a feedback form for whoever has its link',
   'specs.feedback.publicSubmit': 'public: the same form sent in',
 }
@@ -137,6 +145,57 @@ describe('every route of the API as a guest', () => {
     expect(exempt.sort()).toEqual(Object.keys(LOOKED_AT).sort())
     // none of the named ones is open to an API token's holder who is a guest: a token is never a guest (authorize.ts)
     expect(Object.keys(FOR_GUESTS).filter((id) => responseKind((ROUTES as RouteTable)[id]!) === 'websocket')).toEqual([])
+  })
+
+  test('a guest gets 404 for the link of a chat program, before anybody looks what it is', async () => {
+    for (const id of ['chatPrograms.lookAtLink', 'chatPrograms.claimLink'] as const) {
+      const ask = async (who: Person) => {
+        const { status, body } = await w.call(who, ROUTES[id].method, ROUTES[id].path.replace(':orgId', ctx.orgA.id), { token: 'a'.repeat(43) })
+        return [status, (body as { error?: { message?: string } }).error?.message]
+      }
+      expect([id, await ask(guest)]).toEqual([id, [404, 'Not found.']])
+      // only a member hears that the switch is off here
+      expect([id, await ask(ctx.members.A.viewer)]).toEqual([id, [403, 'This feature is turned off for now.']])
+    }
+  })
+
+  test('a guest who types the code of a program hears the same for every code, also where the organisation signs in with codes', async () => {
+    const rule = (orgs: string[]) => w.t.admin`
+      insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.terminal_program', ${orgs.length ? { enabled: true, allowOrgs: orgs } : { enabled: false }}::jsonb, now(), 'test')
+      on conflict (key) do update set rules = excluded.rules`
+    const { input: asked } = await (ISOLATION_FIXTURES as Record<string, IsolationFixture>)['oauth.device.open']!.setup!(ctx)
+    const { userCode } = asked!.body as { userCode: string }
+    const type = async (who: Person, code: string) => {
+      const { status, body } = await w.call(who, 'POST', ROUTES['oauth.device.open'].path, { userCode: code })
+      const { error } = body as { error?: { code: string; message: string; details?: unknown } }
+      return { status, said: error && { code: error.code, message: error.message, details: error.details } }
+    }
+    const { owner } = ctx.members.A
+    try {
+      await rule([ctx.orgA.id])
+      await w.deps.flags.refresh()
+      // the codes are told apart for a member, or the rest would say nothing
+      expect([(await type(owner, 'BBBB-BBBB')).status, (await type(owner, userCode)).status]).toEqual([404, 200])
+      const unknown = await type(guest, 'BBBB-BBBB')
+      expect(unknown).toMatchObject({ status: 403, said: { code: 'feature_disabled' } })
+      expect(await type(guest, userCode)).toEqual(unknown)
+      expect(JSON.stringify(unknown)).not.toContain(ctx.orgA.id)
+      // and it is still its owner's
+      expect((await type(owner, userCode)).status).toBe(200)
+      // the same where nobody has it: a guest does not learn which organisation does
+      await rule([])
+      await w.deps.flags.refresh()
+      expect(await type(guest, userCode)).toEqual(unknown)
+    } finally {
+      await w.t.admin`delete from feature_flags where key = 'cloud.terminal_program'`
+      await w.deps.flags.refresh()
+    }
+  })
+
+  test('a guest hears of no place where threads start: not of the organisation, nor of a repository of it', async () => {
+    const [repository] = await w.t.admin<Array<{ full_name: string }>>`select full_name from repositories where org_id = ${ctx.orgA.id} and provider <> 'import' limit 1`
+    const { status, body } = await w.call(guest, 'GET', `/api/v1/threads/places?remote=${encodeURIComponent(repository?.full_name ?? 'secret/repository')}`)
+    expect([status, body]).toEqual([200, { items: [] }])
   })
 
   test('a guest who was given every document of the organisation gets 404 from every other route', async () => {

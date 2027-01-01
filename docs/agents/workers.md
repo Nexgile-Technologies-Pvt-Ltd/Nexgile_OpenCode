@@ -77,7 +77,7 @@ const stamp = defineFunction({
 - **Only the files of this call.** For another number the function hears `file_not_there`, whatever the case has.
 - **The rules of the area hold as for every other system:** what a file says [leaves with it](files.md#files-that-go-to-a-system-and-that-come-from-one). For a read or an action of the business map they are asked before the function begins, and a person decides where they want one. In a step `code` they are asked when the function reads the file. Where they refuse something in it, or a person would have to decide, `read` fails with `file_held`: write an action with an approval for such a file.
 - **What the function gives is looked into** as every file that comes in: its kind by its content, viruses, `types` and `max_bytes` of the field in the package. One that cannot be taken ends the step with `file_not_kept`.
-- **A file has 50 MB at most,** and is in the memory of the worker as a whole. Give `atOnce` with that in mind.
+- **A file has 50 MB at most,** or [as much as the area takes](files.md#how-large-files-can-be), up to 100 MB, and is in the memory of the worker as a whole. Give `atOnce` with that in mind.
 - **The record** has `file.sent` when the file leaves for the function, and `file.came` for each one that it gives.
 - **When it goes wrong,** the function gets a `FunctionFailure` with one of these codes, and need not catch it: `file_not_there`, `file_lost`, `file_held`, `file_not_taken`, `too_large`, and `no_files` when the Runtime is older than files for workers.
 - **A file that is in no output** is deleted after a day, or after the [`keepUnusedHours`](files.md#look-for-viruses) of the area. So nothing is left when a function fails halfway.

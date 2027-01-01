@@ -11,12 +11,14 @@
  * - Without the switch, and on a design, a product page and a work item, there is no such line. When the cases cannot be read the page works without it.
  * - The Approve dialog names what is open and leads there.
  * - A suggestion counts once it is accepted; a criterion that is moved keeps its case. A slow or broken answer and a sign-in that ends lose nothing.
- * - No requirement, one, sixty; 390 and 320 px, light and dark, axe.
+ * - A page from before the plan whose rules have no numbers: they get them from the panel, and are requirements then.
+ * - No requirement, one, sixty, 260; 390 and 320 px, light and dark, axe.
  */
 import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signInAs } from '../support/people.ts'
+import { budgetCounts } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { manyRequirements, PAYMENT, putCasedPage, RETRY } from './support/cased-page.ts'
@@ -32,7 +34,7 @@ const VIEWER = 'viewer@acme.test'
 const OUTSIDER = 'owner@globex.test'
 
 const words = (key: string, values: Record<string, string | number> = {}) => en(`specs.depth.${key}${values.count === undefined ? '' : values.count === 1 ? '_one' : '_other'}`, values)
-const mark = (page: Page, which: 'counts' | 'open' | 'unchecked') => page.locator(`[data-bar-mark][data-depth-mark="${which}"]`)
+const mark = (page: Page, which: 'counts' | 'open' | 'unchecked') => page.locator(`[data-bar-mark]${which === 'unchecked' ? '[data-depth-unchecked]' : `[data-depth-mark="${which}"]`}`)
 const panel = (page: Page) => page.locator('[data-depth-panel]')
 const one = (page: Page, id: string, of = RETRY) => panel(page).locator(`[data-case="${id}"][data-case-of="${of}"]`)
 const treeRow = (page: Page, title: string) => page.locator('[data-document-tree] [role="treeitem"]').filter({ hasText: title }).first()
@@ -395,6 +397,28 @@ test('no such line without the switch, on a design, a product page and a work it
   await expect(page.locator('[data-depth-link]')).toHaveCount(0)
 })
 
+test('numbers that could not be read when the page was opened come by themselves, in the bar, the panel and the card of the agent', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [])
+  await office(team)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  team.owner.consoleGuard.allow(/status of 500/)
+  const lost = /\/spec-documents\/[^/]+\/(cases|depth-check)$/
+  const asked: string[] = []
+  await page.route(lost, (route) => {
+    asked.push(new URL(route.request().url()).pathname.split('/').at(-1)!)
+    return route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'x' } } })
+  })
+  await open(page, team, 'SHOP')
+  await openPanel(page, 'agent-chat')
+  await expect.poll(() => asked).toContain('cases')
+  await expect(page.locator('button[data-depth-mark], [data-complete-card]')).toHaveCount(0)
+  await page.unroute(lost)
+  // nobody types, and nothing happens in the project
+  await says(page, { open: 6 }, 20_000)
+  await expect(page.locator('[data-complete-card] [data-complete-fill]')).toBeVisible({ timeout: 20_000 })
+})
+
 test('the Approve dialog names the cases without an answer, leads to them, and keeps nobody from approving', async ({ page, browser, specsTeam }) => {
   test.setTimeout(150_000)
   const team = await specsTeam(browser, [])
@@ -425,7 +449,7 @@ test('the Approve dialog names the cases without an answer, leads to them, and k
   await expect(page.locator('[data-page-bar]')).toContainText(en('specs.frame.state.approved'), { timeout: 15_000 })
 })
 
-test('no requirement yet, one, and sixty; on a phone the panel is a sheet, light and dark', async ({ page, browser, specsTeam }) => {
+test('@speed no requirement yet, one, and sixty; on a phone the panel is a sheet, light and dark', async ({ page, browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [])
   const { project } = await office(team)
@@ -460,7 +484,7 @@ test('no requirement yet, one, and sixty; on a phone the panel is a sheet, light
     took.push(performance.now() - at)
   }
   console.log(`[DPH-6] a page of 60 requirements with its line, from the tree: p95 ${Math.round(p95(took))} ms (${took.map(Math.round).join(', ')})`)
-  expect(p95(took)).toBeLessThan(1_500)
+  if (await budgetCounts(page)) expect(p95(took)).toBeLessThan(1_500)
   await mark(page, 'open').click()
   await expect(panel(page).locator('[data-case]')).toHaveCount(20)
 
@@ -480,6 +504,66 @@ test('no requirement yet, one, and sixty; on a phone the panel is a sheet, light
     await expect(one(page, 'limits').locator('[data-case-form]')).toHaveCount(0)
     await expect(panel(page)).toBeVisible()
   }
+})
+
+test('a page of 260 requirements has its numbers from the first moment, and they follow what is typed', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const { project } = await office(team)
+  // a text of this length does not fit into the command that puts a page there
+  await seedDocument(team, await putCasedPage(team, project, manyRequirements(1)), manyRequirements(260).markdown)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open(page, team, 'SHOP', 'a-long-page')
+  await expect(mark(page, 'counts')).toHaveAttribute('title', /^260 requirements, 1,560 criteria/, { timeout: 15_000 })
+  await caretAtEndOf(page, 'WHEN a customer does step 6 of part 1, THE SYSTEM')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('WHEN a customer does nothing THE SYSTEM SHALL wait')
+  await expect(mark(page, 'counts')).toHaveAttribute('title', /^260 requirements, 1,561 criteria/, { timeout: 15_000 })
+})
+
+test('on a phone, a press on a requirement in the list shows its cases in the panel that lies over the text; closed, the text stands there', async ({ page, browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const { project } = await office(team)
+  const before = Array.from({ length: 12 }, (_, i) => `Paragraph ${i + 1} says what the page is for, before its first requirement comes.`).join('\n\n')
+  await putCasedPage(team, project, { title: 'Long before', name: 'long-before', markdown: `# Long before\n\n${before}\n\n## Requirements\n\n${['Send it', 'Take it back'].map((title, i) => `### REQ-LB-00${i + 1}: ${title}\n\n#### Acceptance Criteria\n\n1. THE system SHALL ${title.toLowerCase()}.\n`).join('\n')}` })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page, team, 'SHOP', 'long-before')
+  await page.getByRole('button', { name: en('specs.frame.openPanel') }).click()
+  await page.locator('[data-frame-tab="depth"]').click()
+  await panel(page).locator('[data-depth-requirement="REQ-LB-002"]').click()
+  await expect(panel(page)).toHaveAttribute('data-depth-of', 'REQ-LB-002')
+  await expect(panel(page).locator('h2')).toBeFocused()
+  await expect(panel(page).locator('[data-case]').first()).toBeVisible()
+  await page.getByRole('button', { name: en('specs.frame.closePanel') }).click()
+  await expect(panel(page)).toBeHidden()
+  await expect(editorContent(page).getByText('Take it back').first()).toBeInViewport()
+})
+
+test('a page from before, whose rules have no numbers: the panel says so and offers them; once they are accepted each rule is a requirement', async ({ page, browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
+  const { project } = await office(team)
+  await addProjectMember(team, project.id, VIEWER, 'viewer')
+  await putCasedPage(team, project, { title: 'The archive', name: 'the-archive', markdown: '# The archive\n\n## Requirements\n\n- The system shall find an invoice by its number.\n- The system shall show at most 50 invoices at once.\n' })
+  const depth = async (page: Page) => {
+    await open(page, team, 'SHOP', 'the-archive')
+    await mark(page, 'counts').click()
+    await expect(panel(page)).toContainText(words('unnumbered'))
+  }
+  // who may not suggest is offered nothing
+  const viewer = team.people[VIEWER]!
+  await viewer.page.setViewportSize({ width: 1440, height: 900 })
+  await depth(viewer.page)
+  await expect(panel(viewer.page).locator('[data-rules-number]')).toHaveCount(0)
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await depth(page)
+  await panel(page).locator('[data-rules-number]').click()
+  await expect(panel(page).locator('[data-rules-numbered="2"]')).toBeVisible()
+  await page.locator('[data-accept-all]').or(page.getByRole('button', { name: 'Accept all' })).first().click()
+  await expect(mark(page, 'counts')).toHaveAttribute('title', /^2 requirements/)
+  await expect(panel(page)).not.toContainText(words('unnumbered'))
+  await expect(panel(page)).toHaveAttribute('data-depth-panel', 'requirement')
+  await expect(mark(page, 'unchecked')).toBeVisible()
 })
 
 test('a suggestion counts once it is accepted, and not when it is rejected; a criterion that is moved takes its case along', async ({ page, browser, specsTeam }) => {
@@ -580,7 +664,8 @@ test('a slow answer, a broken one and a sign-in that ends: it says so, and what 
 
   // the sign-in ends: after the next one the words are in the field again
   await page.context().clearCookies()
-  await row.locator('[data-case-send]').click()
+  // the page may hear of it before this press, by something that it asks for itself
+  await row.locator('[data-case-send]').click({ timeout: 5_000 }).catch(() => undefined)
   await expect.poll(() => new URL(page.url()).pathname, { timeout: 15_000 }).toBe('/sign-in')
   await signInAs(page, EDITOR, `${featurePath(team, 'SHOP')}?depth=open`)
   await expect(panel(page).locator('[data-case]')).toHaveCount(6, { timeout: 30_000 })

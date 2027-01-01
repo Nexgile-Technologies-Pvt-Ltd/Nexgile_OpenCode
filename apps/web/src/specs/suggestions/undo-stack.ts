@@ -45,8 +45,8 @@ type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>
 export interface UndoStack {
   /** The decisions, the last one first. */
   entries(): readonly DecidedEntry[]
-  /** `at`: when the person decided, where the server's answer came later. */
-  add(entry: Omit<DecidedEntry, 'key' | 'at'>, at?: number): void
+  /** `at`: when the person decided, where the server's answer came later. The answer is the entry; null where nothing of it can be brought back. */
+  add(entry: Omit<DecidedEntry, 'key' | 'at'>, at?: number): DecidedEntry | null
   remove(key: string): void
   subscribe(listener: () => void): () => void
 }
@@ -84,7 +84,10 @@ export function createUndoStack(storage: Storage | null, name: string, now: () =
     entries: () => entries,
     add(entry, at = now()) {
       const parts = entry.parts.filter((p) => p.count > 0)
-      if (parts.length > 0) set(fresh([{ ...entry, parts, key: `${at}-${++made}`, at }, ...entries].sort((a, b) => b.at - a.at)))
+      if (parts.length === 0) return null
+      const added: DecidedEntry = { ...entry, parts, key: `${at}-${++made}`, at }
+      set(fresh([added, ...entries].sort((a, b) => b.at - a.at)))
+      return added
     },
     remove(key) {
       const next = entries.filter((e) => e.key !== key)

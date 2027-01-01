@@ -64,6 +64,8 @@ switch first. Nothing is ever switched on without a person.
 - **One answer counts for everybody in the project.** **Not now** is quiet for two weeks; then the offer is there again. **Never here** is
   for ever, and so is **Switch it on**: who switches the automation off later is not asked again. Somebody who presses after somebody else
   answered is told who it was. The answer is in the project's history.
+- **It is called what the offer calls it**, on the page Automations, on the home, at its runs and in the letters (**Keep the design in
+  step**). So is one that is made with a [switch of the page](#from-idea-to-live-code). Give it another name in its editor.
 - **At most one new offer in 24 hours** for a person, in all projects of the organisation together, and none in their first ten minutes in a
   project. The newest moment comes first. What a person was shown stays on their page until somebody answers it, so several can
   stand beside each other.
@@ -76,7 +78,7 @@ switch first. Nothing is ever switched on without a person.
 - The same question at other places (under a repository, on the page Designs) follows the same rules and the same answer.
 
 A moment is over after 14 days. Of a push to the main branch only its commits, the repository and the number of pages are kept for that,
-for 90 days; never a path. The switch is `specs.full_depth`; without it only the question about a connected repository is asked, as before.
+for 90 days; never a path.
 
 ### What a month costs
 
@@ -97,7 +99,8 @@ Beside each of the three lines stands what a month of it costs, and while it is 
   the project create, change, turn on and off, run and delete them. Some settings are only for Admins and Owners (see
   [Restrictions](#restrictions)).
 - **Pause all automations**: **Settings → Automations** (`/o/<organisation>/settings/automations`). Every member sees
-  whether the organisation's automations run; organisation Owners and Admins pause and resume them.
+  whether the organisation's automations run; organisation Owners and Admins pause and resume them. Below it stands which
+  [tickets start the agent](../cloud/agents-in-tickets.md).
 - **The inbox**: the person asked to run an automation, and the people told that one was paused, get a notice that
   opens the automation.
 
@@ -149,7 +152,7 @@ editor names the second.
 | Feedback arrives | A feedback item is created | A theme, kept as it was set. |
 | A test case is created | A test case of the project's [Tests](tests.md) is made (by hand, by a person accepting the agent's draft, or through the API) | — |
 | A test case is edited | A test case was changed and then left alone (also a change made to many cases at once) | The quiet minutes (5 to 240, default 10). It runs once nobody has changed the case for that long, and at most once an hour for each case. A case deleted meanwhile starts nothing. |
-| A test run ends | A test run is ended (**End run**) | — |
+| A test run ends | A test run is ended (**End run**) | Only runs in which something failed (a test case failed or was blocked), where `cloud.task_starts` is on (AUT-2). |
 | A bug is reported | A [bug](tests.md#bugs) is filed: with a result (**Report & file bug**), from an execution (**Log bug**), from a run (**+ Bug**) or on its own | — |
 | A review is asked for | Somebody asks people to review a phase of a spec ([Ask for a review](approvals.md)) | The phases: requirements, bugfix, design, tasks; none for each of them. |
 | A document is approved | A phase is approved: with several approvals or steps, once the last one is given | The phases, as above. |
@@ -697,7 +700,7 @@ knowledge skill of KB-4 ([skills.md](skills.md#knowledge-skills)):
 ### Triage feedback (FB-3)
 
 **Triage feedback** runs the built-in skill Triage feedback ([skills.md](skills.md#feedback-skills)) on each new
-feedback item of the project (**A feedback item is created**): its first message names the item's key (`feedback:
+feedback item of the project (**Feedback arrives**): its first message names the item's key (`feedback:
 FB-12`), and the agent proposes the theme it belongs in (or a new theme with its feature), a quote of its words, the
 work item that already covers it and the theme's new brief ([feedback.md](feedback.md#the-project-agents-triage-fb-3)).
 
@@ -716,6 +719,9 @@ work item that already covers it and the theme's new brief ([feedback.md](feedba
 - **While it is on, the agent also says what each theme is** (known, new, a bug or not clear), again when something changes
   ([feedback.md](feedback.md#what-a-theme-is)). That is an agent job of its own, as the person it runs as, at most every
   five minutes for each theme because of new items; it writes nothing but that answer, so it waits for nobody.
+- **Two messages about one problem become one theme.** A run waits while the one before it works
+  (30 minutes at the most), and every run hears which new themes are proposed and wait for a yes. When two of these proposals name the
+  same new theme, the first yes makes it and the second one puts its message into it.
 - 50 runs a day and $0.50 a run by default (its restrictions). Feedback from a public form arrives as fast as people
   send it (5 an hour from one address, 500 a day a form): lower the daily limit for a busy form.
 - **Test** runs it at once on an item you pick, marked "Test run".
@@ -785,6 +791,8 @@ there starts it too. Jira has no label with a space in it: `build-it` does. Nexg
   tracker by itself starts nothing, and the comment says so. For Azure Boards made by hand, the service hook **Work item updated** needs
   **Resource details to send** set to **All**.
 - The labels of such an item are the tracker's: Nexgile does not change them. To try again, take the label off there.
+
+In Jira, a ticket can also be assigned to the agent, or a comment can mention it, and it answers in the ticket: [Agents in tickets](../cloud/agents-in-tickets.md).
 
 **An older "Build it"** (version 1) starts only for an item that is made with the label. Open it and press **Update**.
 
@@ -959,8 +967,8 @@ again.
 
 A call of a **Run the agent with a prompt** automation that waits for approval (see
 [Calls that wait for approval](#calls-that-wait-for-approval)) is listed on the project's home under
-[**Waits for you**](getting-started.md#waits-for-you), with the automation's name and the tool,
-until it is approved, rejected or expires. The person the automation
+[**Waits for you**](getting-started.md#waits-for-you), with the automation's name, the message of Feedback or the page
+that started the run, and the tool, until it is approved, rejected or expires. The person the automation
 runs as sees the calls of their runs; project Admins and Owners see every one. Other members do not see them there.
 
 A run's page shows what started it, when it was queued, started and finished, what it cost, what it was allowed, and
@@ -1003,6 +1011,11 @@ of the run, which says why it failed or what waits; that of a limit opens the au
 - **Pause all automations** stops every automation of the organisation: new runs are skipped, and runs that are queued
   or running are canceled within a minute (their agent jobs and cloud tasks are stopped too). Every Automations page
   shows a banner saying since when and by whom, with a link to the setting. **Resume** lets the next trigger run.
+- **In an archived project**, and in that of [an old system that was switched off](close-old-system.md), no automation starts:
+  not at its time, not for a push, and not for what happened a moment before. A run that is queued, going or waiting for somebody is
+  canceled within a minute, with its work, and says why. Nothing is switched off for it: when the project is restored, or the system
+  opened again, each automation goes on at its next time or with the next thing that happens, and items that wait with a label go on
+  within half an hour. What it missed is not made up for. Until then the automations of a project that can only be read say **Rests: read only**.
 - An operator can turn automations off for every organisation or for one (OPS-16's kill switch `specs.automations`,
   or `AUTOMATIONS_DISABLED=true` for all): creating, adding a recommended automation, turning on, Run now and Test
   then say "Automations are turned off for your organisation right now", and runs are skipped. Reading, editing,

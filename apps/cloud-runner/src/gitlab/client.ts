@@ -11,6 +11,7 @@
  *
  * GitLab's documentation of each call is listed in `apps/cloud-runner/README.md`, "GitLab" (checked 2026-12-04).
  */
+import { gitlabCheckAt, type CheckAt } from '@nexgile/shared/threads/check-at'
 import { gitlabApprovalsOf, type GitLabApprovals } from '@nexgile/shared/threads/host-checks'
 import { failedTestsOfGitLab, gitlabChildrenOf, gitlabJobsOf, type GitLabChild } from '@nexgile/shared/threads/host-jobs'
 import type { FailedTest, HostJob } from '@nexgile/shared/threads/failed-jobs'
@@ -172,6 +173,16 @@ export class GitLabClient {
     await this.request('mr_update', p.apiBase, 'PUT', `${projectPathOf(p)}/merge_requests/${iidOf(iid)}`, { description }, p.projectPath)
   }
 
+  /** PRQ-10: `PUT /projects/:id/merge_requests/:iid` with `target_branch`. */
+  async setTargetBranch(p: GitLabProjectRef, iid: number, branch: string): Promise<void> {
+    await this.request('mr_update', p.apiBase, 'PUT', `${projectPathOf(p)}/merge_requests/${iidOf(iid)}`, { target_branch: branch }, p.projectPath)
+  }
+
+  /** PRQ-10: the same with `state_event=reopen`. */
+  async reopenMergeRequest(p: GitLabProjectRef, iid: number): Promise<void> {
+    await this.request('mr_update', p.apiBase, 'PUT', `${projectPathOf(p)}/merge_requests/${iidOf(iid)}`, { state_event: 'reopen' }, p.projectPath)
+  }
+
   /** `GET /projects/:id/merge_requests/:iid/approvals`. */
   async approvals(p: GitLabProjectRef, iid: number): Promise<GitLabApprovals> {
     const a = await this.request('mr_approvals', p.apiBase, 'GET', `${projectPathOf(p)}/merge_requests/${iidOf(iid)}/approvals`, undefined, p.projectPath)
@@ -198,16 +209,34 @@ export class GitLabClient {
 
   /**
    * `GET /projects/:id`: how the project merges (`squash_option`: `always`, `default_on`, `default_off`, `never`), its
-   * default branch and its visibility (`private`, `internal`, `public`).
+   * default branch, its visibility (`private`, `internal`, `public`) and the description that its settings give to a merge
+   * request (`merge_requests_template`, which only those who may change the project get, on a paid plan).
    */
-  async project(p: GitLabProjectRef): Promise<{ squashOption: string; defaultBranch: string | null; visibility: string | null }> {
+  async project(p: GitLabProjectRef): Promise<{ squashOption: string; defaultBranch: string | null; visibility: string | null; mergeRequestsTemplate: string | null }> {
     const a = await this.request('project', p.apiBase, 'GET', projectPathOf(p), undefined, p.projectPath)
     const o = (a.json ?? {}) as Record<string, unknown>
     return {
       squashOption: typeof o.squash_option === 'string' ? o.squash_option : 'default_off',
       defaultBranch: typeof o.default_branch === 'string' ? o.default_branch : null,
       visibility: typeof o.visibility === 'string' ? o.visibility : null,
+      mergeRequestsTemplate: typeof o.merge_requests_template === 'string' && o.merge_requests_template.trim() ? o.merge_requests_template : null,
     }
+  }
+
+  /**
+   * PRQ-11: `GET /projects/:id/templates/merge_requests`: the names of the templates that a merge request of the project can take,
+   * those of its groups and of the instance too (https://docs.gitlab.com/api/project_templates/, read 31 December 2026).
+   */
+  async mergeRequestTemplates(p: GitLabProjectRef): Promise<string[]> {
+    const { json } = await this.request('mr_templates', p.apiBase, 'GET', `${projectPathOf(p)}/templates/merge_requests?per_page=100`, undefined, p.projectPath)
+    return Array.isArray(json) ? json.flatMap((t: unknown) => (typeof (t as { key?: unknown } | null)?.key === 'string' ? [(t as { key: string }).key] : [])) : []
+  }
+
+  /** The text of one of them. */
+  async mergeRequestTemplate(p: GitLabProjectRef, key: string): Promise<string | null> {
+    const { json } = await this.request('mr_template', p.apiBase, 'GET', `${projectPathOf(p)}/templates/merge_requests/${encodeURIComponent(key)}`, undefined, p.projectPath)
+    const content = (json as { content?: unknown } | null)?.content
+    return typeof content === 'string' ? content : null
   }
 
   /**
@@ -231,6 +260,12 @@ export class GitLabClient {
       if (Number(a.headers.get('x-next-page')) !== page + 1) break
     }
     return jobs
+  }
+
+  /** AUT-7: the newest try of one job of a commit, or of the status that a program outside posted (`GET …/repository/commits/:sha/statuses`). Without `ref` GitLab takes the default branch. */
+  async checkAt(p: GitLabProjectRef, sha: string, name: string, ref?: string): Promise<CheckAt> {
+    const q = new URLSearchParams({ name, per_page: '100', ...(ref ? { ref } : {}) })
+    return gitlabCheckAt((await this.request('commit_statuses', p.apiBase, 'GET', `${projectPathOf(p)}/repository/commits/${encodeURIComponent(sha)}/statuses?${q}`, undefined, p.projectPath)).json, name)
   }
 
   /** The pipelines that a pipeline started: `GET …/trigger_jobs`, and `…/bridges` at a GitLab before 19.2. */

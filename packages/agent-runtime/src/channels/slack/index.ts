@@ -1,5 +1,2 @@
-/** Agents in Slack (CHN-3). docs/agents/slack-channel.md is the page. */
-export { appFile, EVENTS, makeAppAddress, manifestOf, RIGHTS, type SlackApp, type SlackRight } from './app-file.ts'
-export { signatureOf } from './proof.ts'
-export { MEANS, METHODS, type SlackDeps, type SlackLogin, type SlackMethod } from './service.ts'
-export { greets, SlackChannel, type SlackBot } from './slack.ts'
+/** Slack: its file is in the package that Cowork shares (DOR-4). */
+export * from '../../chat/slack/index.ts'

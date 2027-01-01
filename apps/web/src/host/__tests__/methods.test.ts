@@ -215,8 +215,12 @@ describe('how a person types, per browser (#1230)', () => {
     await api.setSendMessageKey('cmd-enter')
     await api.setSpellCheck(true)
     await api.setAutoCapitalisation(true)
-    expect(JSON.parse(page.storageArea!.data.get(INPUT_SETTINGS_KEY)!)).toEqual({ autoCapitalisation: true, spellCheck: true, sendMessageKey: 'cmd-enter' })
+    expect(JSON.parse(page.storageArea!.data.get(INPUT_SETTINGS_KEY)!)).toEqual({ autoCapitalisation: true, spellCheck: true, sendMessageKey: 'cmd-enter', promptHints: true })
     expect([await api.getSendMessageKey(), await api.getSpellCheck(), await api.getAutoCapitalisation()]).toEqual(['cmd-enter', true, true])
+    // EVR-6: hints are wanted until "Do not show again"; whether there are any is the organisation's switch
+    expect(await api.getPromptHints()).toBe(true)
+    await api.setPromptHints(false)
+    expect(await setupHost({ page }).api.getPromptHints()).toBe(false)
     expect(client.invoked).toEqual([])
   })
 
@@ -229,7 +233,7 @@ describe('how a person types, per browser (#1230)', () => {
     first.api.onInputSettingsChanged(settings => here.push(settings))
     const off = second.api.onInputSettingsChanged(settings => there.push(settings))
     await first.api.setSendMessageKey('cmd-enter')
-    const now = { autoCapitalisation: false, spellCheck: false, sendMessageKey: 'cmd-enter' }
+    const now = { autoCapitalisation: false, spellCheck: false, sendMessageKey: 'cmd-enter', promptHints: true }
     expect({ here, there }).toEqual({ here: [now], there: [now] })
     off()
     await first.api.setSpellCheck(true)
@@ -244,8 +248,8 @@ describe('how a person types, per browser (#1230)', () => {
     await api.setSpellCheck(true)
     expect([await api.getSendMessageKey(), await api.getSpellCheck()]).toEqual(['cmd-enter', true])
     const other = setupHost()
-    other.page.storageArea!.data.set(INPUT_SETTINGS_KEY, JSON.stringify({ sendMessageKey: 'space', spellCheck: 'yes', autoCapitalisation: true }))
-    expect([await other.api.getSendMessageKey(), await other.api.getSpellCheck(), await other.api.getAutoCapitalisation()]).toEqual(['enter', false, true])
+    other.page.storageArea!.data.set(INPUT_SETTINGS_KEY, JSON.stringify({ sendMessageKey: 'space', spellCheck: 'yes', autoCapitalisation: true, promptHints: 'no' }))
+    expect([await other.api.getSendMessageKey(), await other.api.getSpellCheck(), await other.api.getAutoCapitalisation(), await other.api.getPromptHints()]).toEqual(['enter', false, true, true])
   })
 })
 

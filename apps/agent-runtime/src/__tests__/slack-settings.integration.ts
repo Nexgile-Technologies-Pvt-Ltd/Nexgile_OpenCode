@@ -205,6 +205,11 @@ describe('on the page', () => {
     await takeAway()
     expect((await listed()).channels).toEqual([])
     expect(await t.owner`select count(*)::int as n from channel_secrets`).toEqual([{ n: 0 }] as never)
+    // the token was given back to Slack, which sends this app nothing any more
+    expect(await say('Hello?')).toMatchObject({ sent: false })
+    // and when somebody lets the app in there again, nobody here knows it
+    slack.reset()
+    await over(eventsOf(program))
     expect((await say('Hello?') as { answer: { status: number } }).answer.status).toBe(401)
   })
 })

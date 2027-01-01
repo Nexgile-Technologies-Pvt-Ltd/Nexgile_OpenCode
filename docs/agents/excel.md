@@ -91,6 +91,8 @@ A table is a range that Excel knows by a name: it grows with its rows, and a col
 | Action | What it does | Taken back by |
 | --- | --- | --- |
 | `find-row` | Finds rows by what stands in one column: exactly this, with it in the text, or beginning with it | |
+| `add-rows` | Puts new rows at the end of the table. The version `1` of before cannot be taken back | `take-rows-away` |
+| `take-rows-away` | Takes these rows out again, also when somebody has sorted the table since. When one of them was changed since, all of them stay | Nothing: `add-rows` writes them again |
 | `change-row` | Changes some columns of one row | `put-cells-back` |
 | `delete-row` | Deletes one row. The rows below move up, and what stands beside the table stays | Nothing. A person is asked first, and sees the row |
 | `add-column` | Adds a column: empty, with a value for each row, or with one formula for all of them | `delete-column` |
@@ -101,7 +103,7 @@ A table is a range that Excel knows by a name: it grows with its rows, and a col
 | `change-table` | Changes the name, the look, and the row with the totals | `put-table-back` |
 | `delete-table-keep-cells` | The table is gone, and everything in it stays as plain cells | `make-table` |
 
-**A new row** comes into a table with `add-rows`. Do not write it below the table with `change-cells`: Microsoft does not promise that the table grows then.
+**A new row** comes into a table with `add-rows`, and its answer says in `added` where each new row stands and what is in it, as a sum. A row that somebody has written into since is no longer the one that was added, so it is not taken out. When Excel shows a row otherwise than it was written, the answer has no `added`, and a note says so. Do not write it below the table with `change-cells`: Microsoft does not promise that the table grows then.
 
 **Which row.** `row` is its number in the sheet, as `find-row` and `read-rows` give it. `column` and `value` name it by what stands in it, such as the number of an invoice. With both, nothing is written when somebody has moved the rows in the meantime, and the refusal says so. When several rows fit, the refusal lists them. Where many change the same table, name a row by `column` and `value` alone: then it stays the same row when others above it come and go, also between the moment in which a person agrees to delete it and the moment in which it goes. It is not deleted when anything in it has changed since they saw it.
 

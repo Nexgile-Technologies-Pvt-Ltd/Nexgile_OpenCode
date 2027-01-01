@@ -10,8 +10,9 @@
 #
 # Local staging (RUN-09 A13, BREAKOUT_TARGET=stack): the same checks against runners platform-api starts. The suite's
 # stand-ins (compose.breakout-stack.yaml: the logging resolver, the exfil capture server, the fake database) join the
-# network the stack's runners leave by, which run.sh creates first; the stack must use it:
-#   NEXGILE_DEV_RUNNERS=provider RUNNER_DOCKER_NETWORK=nexgile-breakout-stack bun run cloud:dev --detach
+# network the stack's runners leave by, which run.sh creates first; the stack must use it. cloud:dev reads the name
+# from infra/.env.local (RUNNER_DOCKER_NETWORK=nexgile-breakout-stack) and not from the shell:
+#   NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach
 #   BREAKOUT_TARGET=stack bash infra/runner/breakout/run.sh
 # stack.ts then makes two workspaces of acme-dev (the target and a neighbour, which stands in for runner2) as their
 # owner, and the driver goes through platform-api's runner gateway with the owner's session, as the web app does. A
@@ -22,6 +23,8 @@
 #   BREAKOUT_TARGET       compose (default: compose.breakout.yaml) or stack (the local stack, above)
 #   BREAKOUT_STACK_NETWORK  stack: the network (default nexgile-breakout-stack; 172.30.90.0/24, so the compose
 #                         suite's `runners` network cannot exist at the same time)
+#   BREAKOUT_STACK_PARTS  stack: all = with containers, databases, the screen, phones and the other parts of the
+#                         machine switched on in acme-dev until the end, and check 48 with all of them at once
 #   RUNNER_IMAGE          the image to test (default nexgile/cloud-runner:dev)
 #   BREAKOUT_CHECKS       run only these checks, by number ("1 7 28"); default all
 #   BREAKOUT_DROP         remove one hardening setting from the runner first, to show a check then fails:

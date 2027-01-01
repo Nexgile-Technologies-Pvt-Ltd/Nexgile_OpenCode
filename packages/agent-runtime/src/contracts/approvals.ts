@@ -34,6 +34,8 @@ export interface AskedMail {
   kinds: MailKind[]
   /** The design of the organization that the package names, by its name (STP-3). */
   design?: string
+  /** What looks like an address of the web in the values of the text: the email makes no link of it. */
+  foreign?: string[]
 }
 
 /** People outside the company who may answer, without an account (FLW-9). Without `enough`, the answer of one of them is enough. */
@@ -64,6 +66,8 @@ export interface OutsidePerson {
   text: string
   /** What the question is about, one line for each, below the text and on the page. */
   facts?: Array<{ label: string; value: string }>
+  /** As in `AskedMail`. */
+  foreign?: string[]
   /** On the button of the email, and on the link below it for whoever says no. */
   button?: string
   no?: string
@@ -140,8 +144,11 @@ export interface ApprovalRequest {
   workbench?: { step: string; from: PackageKind; name: string; why: string }
   /** Files that leave with it, and hold something that a rule of the area hides or asks about, or that nobody could read (FIL-5). `askedBy` is `content-check` then, unless there is another reason too. */
   inFiles?: FoundInFile[]
-  /** The servers of the company that want a person to look, or that did not answer (SAF-7). `askedBy` is `company-check` then, unless the package asks too. */
-  checks?: Array<Pick<CheckFinding, 'check' | 'reason' | 'isAway'>>
+  /**
+   * The servers of the company that want a person to look, or that did not answer (SAF-7). `askedBy` is `company-check` then, unless the package
+   * asks too. With `judged` it is no server: a model has judged the text by a rule in words (GRD-4), and `askedBy` is `content-check`.
+   */
+  checks?: Array<Pick<CheckFinding, 'check' | 'reason' | 'isAway' | 'judged'>>
   /**
    * The same was done before, and a person has taken it back. So a person says whether it is done once more, also when the package does not
    * ask for one. `askedBy` is `taken-back-check` then. `attemptId`: what took it back.
@@ -153,7 +160,7 @@ export interface ApprovalRequest {
   excluded: string[]
   /** The package lets those of `excluded` approve it all the same, for this reason. The reason is kept with the decision. */
   ownAllowed?: string | null
-  /** Who said no to an earlier request and wanted exactly this one instead. They never approve it: it is their own request now. */
+  /** Who said no to an earlier request and wanted this one instead. They never approve it: it is their own request now. The inbox finds them itself, so this is only for whom it cannot know. */
   wantedBy?: string[]
   /** As in the request of the action (`ActionRequest`). Not there: 0. */
   retries?: number
@@ -263,6 +270,8 @@ export interface QuestionFieldDetails {
   /** Which kinds of files are taken, such as "application/pdf" or "image/*", and how large one may be. */
   types?: string[]
   maxBytes?: number
+  /** How much is read on the pages of a file that are pictures. */
+  reading?: 'text' | 'everything' | 'itself'
 }
 
 export interface QuestionRequest {

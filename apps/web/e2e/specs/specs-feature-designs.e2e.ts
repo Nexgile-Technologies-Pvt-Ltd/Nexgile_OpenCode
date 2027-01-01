@@ -28,7 +28,7 @@ import { shareConnection } from './support/chat-turns.ts'
 import { openFacts } from './support/facts.ts'
 import { openPanel } from './support/side-panel.ts'
 import { seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, testBefore, type SpecsTeam } from './support/specs-fixtures.ts'
 import { rowOf, treeOf } from './support/tree-shop.ts'
 import { expectBackAt, pressTool, toolOrMenu } from './support/own-bar.ts'
 
@@ -109,7 +109,7 @@ const cut = (page: Page) =>
     }),
   )
 
-test('MAP-4: a feature without a design: the person writes it; it names its feature and stands under By feature; one for each feature', async ({ browser, specsTeam }) => {
+testBefore('MAP-4: a feature without a design: the person writes it; it names its feature and stands under By feature; one for each feature', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, PEOPLE)
   const shop = await shopOf(team, 'INSIDE')
@@ -262,7 +262,7 @@ test('MAP-4: no AI connection, a server that is away, a double click: the reason
   await expect(card).toHaveCount(0)
 })
 
-test('MAP-4: how features work inside: all of them with their state; chosen already is what has something to write from; at most 20; keyboard, phone, dark, large text', async ({ browser, specsTeam }) => {
+testBefore('MAP-4: how features work inside: all of them with their state; chosen already is what has something to write from; at most 20; keyboard, phone, dark, large text', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, PEOPLE)
   const shop = await shopOf(team, 'MANY')
@@ -415,7 +415,7 @@ test.describe('MAP-4 with runner containers', () => {
     expect(one.items[0]!.jobId).toBe(two.items[0]!.jobId)
     first.open()
     await expect(line(viewer)).toHaveAttribute('data-feature-design', 'suggested', { timeout: 300_000 })
-    await list(editor).getByRole('link').first().click()
+    await row(editor, 'saved-basket').getByRole('link').click()
     await expect(editor).toHaveURL(/\/design\/saved-basket$/)
     await openFacts(editor)
     const design = (await shop.designs()).find((d) => d.featureId === basket.id)!.design!

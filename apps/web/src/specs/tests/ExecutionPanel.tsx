@@ -25,7 +25,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ATTACHMENT_LIMITS, TEST_RUN_LIMITS, type TestBugAnswer, type TestExecution, type TestExecutionAnswer, type TestResult } from '@nexgile/platform-client'
+import { ATTACHMENT_LIMITS, createIdempotencyKey, TEST_RUN_LIMITS, type TestBugAnswer, type TestExecution, type TestExecutionAnswer, type TestResult, type UpdateTestExecutionBody } from '@nexgile/platform-client'
 import { copiedFiles } from '@nexgile/ui/copied-files'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -37,6 +37,7 @@ import { CommentMarkdown } from '../comments/markdown'
 import { pasteMarkdown } from '../markdown-paste'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { ShellLink, SkeletonRows } from '../components/parts'
+import { tellRefused } from '../components/unsaved-elsewhere'
 import { evidenceFailureKey } from '../editor/attachments/upload'
 import { useHeldRights } from '../hooks/use-own-rights'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -46,6 +47,7 @@ import { testBugPath, testCasePath } from '../paths'
 import { BugFields, BugStatusBadge, NewBugDialog, useBugList, type BugValues } from './bug-parts'
 import { bugNumberOf, fileBugFaults, NO_BUG_FILTERS } from './bugs-model'
 import { testsProblem, type TestsProblem } from './errors'
+import { NotRecorded } from './NotRecorded'
 import { CaseTestData } from './data/CaseTestData'
 import { faultOf, testsRights } from './model'
 import { AgentMark, AREA, FIELD, FieldFault, LABEL, ResultBadge, TestsProblemNotice } from './parts'
@@ -484,6 +486,8 @@ export function ExecutionPanel({
   const [logged, setLogged] = useState<{ key: string } | null>(null)
   const opened = useRef(new Date(serverNow()).toISOString())
   const sending = useRef(false)
+  /** What was sent last and got no answer. Pressed again it goes out as the same request, so that the result counts once, and its bug is filed once. */
+  const unheard = useRef<{ words: string; idempotencyKey: string; body: UpdateTestExecutionBody } | null>(null)
   const alive = useRef(true)
   const heading = useRef<HTMLHeadingElement>(null)
   const evidence = useItemAttachments({ orgId, projectId, itemId: executionId, itemKey: executionId, client, targetType: 'test_execution' })
@@ -550,12 +554,14 @@ export function ExecutionPanel({
     setBusy(true)
     setProblem(null)
     const e = answer.execution
+    const first = body.result !== undefined && body.result !== 'untested' && e.result === 'untested'
+    const words = JSON.stringify(body)
+    const sent = unheard.current?.words === words ? unheard.current : { words, idempotencyKey: createIdempotencyKey(), body: { version: e.version, ...body, ...(first ? { startedAt: opened.current } : {}) } }
+    unheard.current = sent
+    const record = () => client.call('specs.testExecutions.update', { params: { orgId, executionId }, body: sent.body }, { idempotencyKey: sent.idempotencyKey })
     try {
-      const first = body.result !== undefined && body.result !== 'untested' && e.result === 'untested'
-      const next = await client.call('specs.testExecutions.update', {
-        params: { orgId, executionId },
-        body: { version: e.version, ...body, ...(first ? { startedAt: opened.current } : {}) },
-      })
+      const next = await record()
+      unheard.current = null
       if (!alive.current) return true
       order.changed()
       setAnswer(next)
@@ -565,8 +571,14 @@ export function ExecutionPanel({
       if (next.filedBug) bugList.reload()
       return true
     } catch (error) {
-      if (!alive.current) return false
+      if (!alive.current) {
+        // the tester went on to the next case: the result of this one is missing
+        tellRefused({ orgId, name: e.caseKey }, error, testsProblem, record)
+        return false
+      }
       const p = testsProblem(error)
+      // an answer that refuses it: what is pressed next is a new request
+      if (!p.retryable) unheard.current = null
       if (p.gone) {
         onGone()
         return false
@@ -661,6 +673,18 @@ export function ExecutionPanel({
               }}
               onCancel={closeForm}
             />
+          ) : form ? (
+            <NotRecorded
+              result={form.result}
+              comment={form.comment === e.comment ? '' : form.comment}
+              bug={form.bug}
+              hasEnded={e.runStatus === 'completed'}
+              onLogBug={canFileBugs ? () => setLogging(true) : undefined}
+              onPutAway={() => {
+                setForm(null)
+                setProblem(null)
+              }}
+            />
           ) : null
         }
         evidence={<ItemAttachmentsView {...evidence.view} canWrite={answer.mayRecord} accept={EVIDENCE_ACCEPT} max={ATTACHMENT_LIMITS.perTestExecution} headingKey="specs.tests.execution.evidence" failureKey={evidenceFailureKey} preview />}
@@ -683,10 +707,14 @@ export function ExecutionPanel({
           people={writers}
           where={{ executionId: e.id }}
           whereLabel={t('specs.tests.bugs.new.fromExecution', { key: e.caseKey, result: t(RESULT_KEYS[e.result]) })}
-          description={e.comment}
+          title={form?.bug?.title}
+          description={form ? form.bug?.description || form.comment : e.comment}
           onClose={() => setLogging(false)}
           onCreated={(created) => {
             setLogging(false)
+            // what the run did not take is a bug now
+            if (form) setForm(null)
+            setProblem(null)
             setLogged({ key: created.bug.key })
             bugList.reload()
           }}

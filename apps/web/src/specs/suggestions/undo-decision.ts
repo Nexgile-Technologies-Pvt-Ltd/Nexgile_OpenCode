@@ -27,8 +27,8 @@ export interface UndoneDecision {
   back: ReadonlyMap<string, readonly string[]>
   /** The i18n key of what went wrong. */
   problem: string | null
-  /** Nothing was brought back, and trying again can help. */
-  canRetry: boolean
+  /** What trying again can still bring back: all of it, or the documents that nobody answered for. */
+  left: DecidedEntry | null
 }
 
 export async function undoDecision(client: Pick<PlatformClient, 'call'>, stack: UndoStack, entry: DecidedEntry, t: Translate, wait: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms))): Promise<UndoneDecision> {
@@ -65,11 +65,12 @@ export async function undoDecision(client: Pick<PlatformClient, 'call'>, stack: 
   const isNothingBack = problem !== null && words.length === 0
   const canRetry = isNothingBack && RETRYABLE_ERRORS.has(problem!)
   // in an approved document it can be brought back once somebody opened that again
+  let left = canRetry ? entry : null
   if (!canRetry && !(isNothingBack && problem === SUGGESTION_ERROR_KEYS.document_locked)) {
     stack.remove(entry.key)
-    if (unanswered.length > 0) stack.add({ orgId: entry.orgId, projectId: entry.projectId, chatId: entry.chatId, decision: entry.decision, parts: unanswered }, entry.at)
+    if (unanswered.length > 0) left = stack.add({ orgId: entry.orgId, projectId: entry.projectId, chatId: entry.chatId, decision: entry.decision, parts: unanswered }, entry.at)
   }
-  return { words, back, problem, canRetry }
+  return { words, back, problem, left }
 }
 
 /** "Undo: accept 4 changes in Basket merge". */

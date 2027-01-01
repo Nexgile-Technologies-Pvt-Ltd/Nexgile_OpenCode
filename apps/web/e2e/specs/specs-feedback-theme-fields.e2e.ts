@@ -162,9 +162,21 @@ test('FB-2: an Editor sets a theme’s type, priority, feature, assignee, labels
   await details(editor).locator('[data-theme-brief-edit]').click()
   await brief.fill('Mine')
   const other = 'A colleague wrote **this**.'
+  // the page hears of it only by the answer to Save: on a slow machine it heard sooner, showed their brief, and the press replaced it
+  let hears = () => {}
+  const isRefused = new Promise<void>((done) => (hears = done))
+  const ofTheme = new RegExp(`/themes/${slow.id}$`)
+  await editor.route(ofTheme, async (route) => {
+    if (route.request().method() === 'GET') await isRefused
+    await route.fallback()
+  })
   await client.call('specs.themes.update', { params: { orgId: team.orgId, themeId: slow.id }, body: { labelsAdd: ['theirs'], brief: other } })
+  const refusal = editor.waitForResponse((answer) => ofTheme.test(new URL(answer.url()).pathname) && answer.request().method() === 'PATCH')
   await details(editor).locator('[data-theme-brief-save]').click()
+  expect((await refusal).status()).toBe(409)
+  hears()
   await expect(details(editor).locator('[data-theme-brief]')).toContainText(en('specs.feedback.themes.field.briefChanged'))
+  await editor.unroute(ofTheme)
   await expect(details(editor).locator('[data-theme-brief-now] strong')).toHaveText('this')
   await expect(brief).toHaveValue('Mine')
   expect((await themeOf(team, slow.id)).brief).toBe(other)

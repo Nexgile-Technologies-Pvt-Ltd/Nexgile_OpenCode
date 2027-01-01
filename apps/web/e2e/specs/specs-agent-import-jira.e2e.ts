@@ -21,6 +21,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { REPO_ROOT } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { finishWith, shareConnection } from './support/chat-turns.ts'
+import { answerQuestions } from './support/question-card.ts'
 import { buildSkillProject } from './support/skill-projects.ts'
 import { clientOf, expect, specsPaths, test, userIdOf } from './support/specs-fixtures.ts'
 
@@ -154,12 +155,7 @@ test('BRN-6: the Jira export attached; four features, then a card before any wor
   expect(made.map((f) => [f.title, f.name]).sort()).toEqual(FEATURES.map((t) => [t, t.toLowerCase().replace(/[^a-z0-9]+/g, '-')]).sort())
 
   // the card by keyboard: Create them, and the site's address in words
-  await card(ana).locator('[data-question-option="q1:a"] input').focus()
-  await ana.keyboard.press('Space')
-  await expect(card(ana).locator('[data-question-option="q1:a"] input')).toBeChecked()
-  await card(ana).locator('[data-question-text="q2"]').fill(SITE)
-  await card(ana).locator('[data-questions-submit]').focus()
-  await ana.keyboard.press('Enter')
+  await answerQuestions(card(ana), { q1: 'a' }, { q2: SITE }, { byKey: true })
   await expect(card(ana)).toHaveAttribute('data-questions-state', 'answered', { timeout: 30_000 })
   expect(await items()).toEqual([])
 

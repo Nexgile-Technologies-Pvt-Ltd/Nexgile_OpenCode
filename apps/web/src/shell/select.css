@@ -1,5 +1,5 @@
 /* Include dialogs and popovers mounted beside the shell. Grid cells use a roving tab stop,
- * so their visible single selects also need the shared picker. */
+ * so their visible single selects also need the shared picker. How the open list looks is in select-list.css. */
 @supports (appearance: base-select) and selector(select::picker(select)) {
   @media (forced-colors: none) {
     :is([data-shell-frame], dialog, [role="dialog"], [role="alertdialog"], [popover]) select:not([multiple], [size], [aria-hidden="true"], [tabindex="-1"]:not([data-cell-edit])) {
@@ -17,7 +17,7 @@
       /* One line inside the border, by the height that the field says it has. Only a field that stays that high uses it. */
       &.h-7 { --select-line: 1.625rem; }
       &:is(.h-8, .min-h-8) { --select-line: 1.875rem; }
-      &:is(.h-9, .min-h-9) { --select-line: 2.125rem; }
+      &:is(.h-9, .h-9\!, .min-h-9) { --select-line: 2.125rem; }
       &:is(.h-10, .min-h-10) { --select-line: 2.375rem; }
       &:is(.h-11, .min-h-11) { --select-line: 2.625rem; }
 
@@ -36,6 +36,9 @@
 
       @media (pointer: coarse) {
         &:is(.pointer-coarse\:h-11, .pointer-coarse\:min-h-11) { --select-line: 2.625rem; }
+
+        /* On the pages of Specs every field is so high for a finger (thumb.css), whatever its own height says */
+        :is(.specs-thumb, .specs-over > :not(#root)) &:not(.h-11, .page-bar *, .spec-editor-content *, p > *) { --select-line: 2.625rem; }
       }
 
       &[data-cell-edit] {
@@ -111,101 +114,11 @@
 
       &[data-cell-edit] {
         padding-inline-end: 1.5rem;
-        line-height: 1.875rem;
+        line-height: var(--select-line, 1.875rem);
 
         &::picker-icon {
           inset-inline-end: .5rem;
         }
-      }
-
-      &::picker(select) {
-        min-inline-size: min(100% - 1rem, max(anchor-size(width), 12rem));
-        max-inline-size: min(100% - 1rem, max(anchor-size(width), min(24rem, 100vw - 5rem)));
-        max-block-size: min(18rem, 42dvh);
-        margin-block: 0.375rem;
-        padding: 0.25rem;
-        border: 1px solid var(--border);
-        border-radius: var(--radius-lg);
-        /* A shade at the end that has more: the list itself covers it (`local`) once it is scrolled to there. */
-        background:
-          linear-gradient(var(--surface-floating) 40%, transparent) top / 100% 2.5rem no-repeat local,
-          linear-gradient(transparent, var(--surface-floating) 60%) bottom / 100% 2.5rem no-repeat local,
-          linear-gradient(var(--more-to-come), transparent) top / 100% .875rem no-repeat scroll,
-          linear-gradient(transparent, var(--more-to-come)) bottom / 100% .875rem no-repeat scroll,
-          var(--surface-floating);
-        --more-to-come: color-mix(in srgb, var(--text) 16%, transparent);
-        color: var(--text);
-        box-shadow: var(--elev-2);
-        font-size: var(--fs-label-sm);
-        line-height: var(--lh-label-sm);
-        font-weight: 400;
-        text-align: start;
-        white-space: normal;
-        overflow-wrap: anywhere;
-        overscroll-behavior: contain;
-        overflow-y: auto;
-        scrollbar-width: thin;
-      }
-
-      optgroup {
-        padding: 0.375rem 0 0;
-        color: var(--text-tertiary);
-        font-size: var(--fs-caption);
-        font-weight: 600;
-      }
-
-      optgroup > option:first-child {
-        margin-block-start: 0.375rem;
-      }
-
-      optgroup + optgroup {
-        border-top: 1px solid var(--border);
-        margin-top: 0.25rem;
-      }
-
-      option {
-        align-items: center;
-        gap: 0.75rem;
-        white-space: normal;
-        overflow-wrap: anywhere;
-        min-block-size: 2.25rem;
-        padding: 0.5rem 0.625rem;
-        border-radius: var(--radius-md);
-        font-size: var(--fs-label-sm);
-        font-weight: 400;
-        color: var(--text);
-        cursor: pointer;
-      }
-
-      option::checkmark {
-        flex: none;
-        order: 1;
-        margin-inline-start: auto;
-        color: var(--accent-text);
-      }
-
-      option + option {
-        margin-block-start: 0.25rem;
-      }
-
-      option:enabled:hover {
-        background: var(--fill-hover);
-      }
-
-      option:checked {
-        background: var(--accent-tint);
-        color: var(--accent-text);
-        font-weight: 600;
-      }
-
-      option:focus-visible {
-        outline: 2px solid var(--focus-ring);
-        outline-offset: -2px;
-      }
-
-      option:disabled {
-        color: var(--text-disabled);
-        cursor: not-allowed;
       }
     }
   }

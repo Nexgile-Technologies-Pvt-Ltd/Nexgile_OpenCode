@@ -19,7 +19,7 @@ export interface FeaturePage {
 }
 
 export async function deepFeature(team: SpecsTeam, { isOn = true, key = 'ORD', title = 'Cancel an order', name = 'cancel-an-order' } = {}): Promise<FeaturePage> {
-  if (isOn) await setFlag('specs.full_depth', '--enabled', 'true', '--allow-org', team.orgSlug)
+  await setFlag('specs.full_depth', '--enabled', 'true', isOn ? '--allow-org' : '--deny-org', team.orgSlug)
   const project = await createProject(team, { name: `Orders ${key}`, key })
   for (const email of Object.keys(team.people)) await addProjectMember(team, project.id, email, email === VIEWER ? 'viewer' : 'editor')
   return anotherFeature({ team, projectId: project.id, key }, title, name)

@@ -72,10 +72,14 @@ test('every page of a project comes back as it was left, and a new one begins at
     await open(page, path)
     await placeOf(page)
     await goDown(page, 0.6)
-    const [place, from] = [await placeOf(page), await address(page)]
+    await placeOf(page)
+    const from = await address(page)
     const at = await linkInWindow(page)
     if (at < 0) continue
     const link = page.locator('#main a[href]').nth(at)
+    // the browser moves the page for a link that is cut off at the lower edge, when the keyboard comes to it
+    await link.focus()
+    const place = await placeOf(page)
     const to = (await link.getAttribute('href'))!
     // the page may have a link more by then, such as to what was opened last
     const height = async () => Math.round((await page.locator(`#main a[href="${to}"]`).last().boundingBox())?.y ?? -1)
@@ -88,7 +92,8 @@ test('every page of a project comes back as it was left, and a new one begins at
     // a row of a list opens beside the list, which stays as it is (the next test)
     if (there.includes('sheet=')) continue
     if (place.top > 0) scrolled++
-    if (next.top > 0 && !there.includes('#')) say(`${there} begins ${next.top} pixels down`)
+    // an address that names a place of a document opens there
+    if (next.top > 0 && !/#|[?&]place=/.test(there)) say(`${there} begins ${next.top} pixels down`)
 
     await page.goBack()
     await heading(page).waitFor()

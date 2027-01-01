@@ -27,7 +27,7 @@ function ShortList({ list }: { list: readonly string[][] }) {
       {list.map(([name = '–', ...more], index) => (
         <li key={index}>
           <bdi>{visible(name)}</bdi>
-          {more.length > 0 && <bdi className="text-secondary"> {visible(more.join(', '))}</bdi>}
+          {more.length > 0 && <bdi className="text-secondary"> {more.map(visible).join(', ')}</bdi>}
         </li>
       ))}
     </ul>
@@ -75,7 +75,7 @@ export function RecordTable({ records: { title, schema, entries, columns, same }
           ))}
         </Table>
       ) : (
-        <div className="overflow-x-auto" tabIndex={0} role="region" {...named}>
+        <div className="overflow-x-auto" tabIndex={0} role="group" {...named}>
           <table {...named} className="w-full border-collapse">
             <thead>
               <tr className="text-secondary">

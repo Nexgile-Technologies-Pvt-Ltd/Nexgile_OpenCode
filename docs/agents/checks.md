@@ -426,6 +426,22 @@ A read that is used, or the object that it gives, is not approved. The Runtime r
 - **The check says:** The read "search-invoices" is a draft that nobody has approved. It is used in agents/reader.yaml.
 - **Repair:** Let its owner (role:finance-head) approve it in Studio, or name an approved read in agents/reader.yaml instead ("find-invoices", "get-invoice" or "get-letter"). Never write "state: approved" by hand: that is the decision of a person.
 
+### NO_TOOL_CALLS
+
+**A warning.** An agent has tools or skills, and may call no tool. With `max_tool_calls: 0` every call is refused. So the agent never opens its skills and never looks anything up, and answers without them. A skill that it always reads needs a call too when it has files or programs.
+
+`agents/letter-reader.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ max_model_calls: 8
+-max_tool_calls: 0
++max_tool_calls: 5
+ timeout: 5m
+```
+
+- **The check says:** The agent "letter-reader" may call no tool in a step, and it needs a call for "refund-letters" and "read:get-invoice". So it works without them.
+- **Repair:** Write "max_tool_calls: 5" in line 35 of agents/letter-reader.yaml, or as many calls as its work needs.
+
 <!-- end -->
 
 ## The order of the steps
@@ -646,7 +662,7 @@ A file names something that the package does not have: an agent, a read, an acti
 
 ### UNKNOWN_OBJECT_FIELD
 
-A link, an action or the currency of an amount names a field that the object does not have. The program could not compare it, and nobody would know in which currency an amount is.
+A link, an action, a thing or the currency of an amount names a field that the object does not have. The program could not compare it, and nobody would know in which currency an amount is.
 
 `ontology/links/letter-invoice.yaml`, where `-` is wrong and `+` is right:
 
@@ -905,6 +921,22 @@ At most five findings of each kind are said for one table. The [page of the tabl
 
 - **The check says:** The row "too-much" never decides anything, because the row "paid" above takes all its cases.
 - **Repair:** Move the row in line 22 of ontology/rules/refund-allowed.yaml further up, or take it out.
+
+### VARIANT_HOLDS_AGAINST_CHANGE
+
+**A warning.** The basis of a decision table was changed in a cell in which a variant has a value of its own. The variant keeps its own value, and that may be right. But nobody has looked since, and the other variants all follow the basis.
+
+`ontology/rules/refund-allowed.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ cells:
+-  paid: { when: { amount: { at_most: "300.00" } }, basis: { when: { amount: { at_most: "4000.00" } } } }
++  paid: { when: { amount: { at_most: "300.00" } }, basis: { when: { amount: { at_most: "5000.00" } } } }
+   too-much: { when: { amount: { more: "300.00" } } }
+```
+
+- **The check says:** The basis has changed "amount" in the row "paid" from "at most 4000.00" to "at most 5000.00", and the variant "Austria" keeps its own value, "at most 300.00".
+- **Repair:** Look whether the own value still holds in line 36 of ontology/rules/refund-allowed.yaml. If it does, write what the basis says now under "basis" of that row; if not, take the cell out of the variant.
 
 <!-- end -->
 
@@ -1458,6 +1490,274 @@ People can talk with an agent whose memory, or that of a helper, is about a fiel
 - **The check says:** People can talk with the agent "orders", and its memory is about "customerId". Nobody gives an input in a conversation, so nobody could say whose memory it is.
 - **Repair:** Take "chat" out in line 11 of agents/orders.yaml, or "about" out of the memory in "agents/orders.yaml": then all cases of the area share one memory. Or make a second agent for conversations, without this memory.
 
+### PUBLIC_FOR_OTHERS
+
+An agent is made for people without an account, and it is open to somebody else, or not to them. Who has no account has the role "role:visitor" and no other. An agent for visitors and for employees at once would have the tools of one of them wrong.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ chat:
+-  open_to: [role:visitor, role:employee]
++  open_to: [role:visitor]
+   time_zone: Europe/Berlin
+```
+
+- **The check says:** The agent "help" is made for people without an account, and "open_to" names "role:visitor" and "role:employee". Who has no account has the role "role:visitor" and no other.
+- **Repair:** Write open_to: [role:visitor] in line 23 of agents/help.yaml. For people of the company, make a second agent with tools of its own.
+
+### PUBLIC_HAS_MORE
+
+An agent for people without an account has something that no visitor gets: a team, a memory, a computer, files, or a person who looks at its answers. Everybody on the internet would use it, and what one visitor says would reach another one.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ tools: [read:search-help, read:get-order, read:get-parcel, rule:sending-costs]
+-memory: { what: What visitors like, keep: 30d }
+ output:
+```
+
+- **The check says:** The agent "help" is made for people without an account, and it remembers something from one talk for the next. What one visitor says would reach the others.
+- **Repair:** Take "memory" out in line 17 of agents/help.yaml, or make a second agent for people of the company that has it.
+
+### PUBLIC_TOOL
+
+An agent for people without an account has a tool that is not named for them, or that no visitor may have. Everybody on the internet could change something, let a system of the company work, or see what nobody has thought about.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   - { use: read:get-parcel, proof: { number: customerNumber, asks: { en: Your customer number, de: Ihre Kundennummer } } }
++  - { use: rule:sending-costs }
+ texts:
+```
+
+- **The check says:** The agent "help" is made for people without an account, and "tools" of "public" does not say that they may have "rule:sending-costs".
+- **Repair:** Write { use: rule:sending-costs } into "tools" of "public" when everybody on the internet may see what it gives, or take it out in line 16 of agents/help.yaml.
+
+### PUBLIC_WITHOUT_PROOF
+
+People without an account can see something about a person, and nobody has to prove who they are. Whoever tries numbers sees the orders of all customers.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ - { use: read:search-help }
+-- { use: read:get-order }
++- { use: read:get-order, proof: { email: email } }
+ - { use: read:get-parcel, proof: { number: customerNumber, asks: { en: Your customer number, de: Ihre Kundennummer } } }
+```
+
+- **The check says:** Everybody on the internet could see what "read:get-order" gives, and "email" says something about a person.
+- **Repair:** Say how somebody proves that it is theirs in line 32 of agents/help.yaml: { use: read:get-order, proof: { email: email } }, or proof: { number: customerNumber, asks: { en: Your customer number } }. Or take "email" out of "output" in ontology/reads/get-order.yaml.
+
+### PUBLIC_MAYBE_PERSONAL
+
+**A warning.** People without an account can see a field whose name sounds like something about a person. Nobody has to mark a field as personal, so it is easily forgotten, and everybody on the internet sees it.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ - { use: read:get-order, proof: { email: email } }
+-- { use: read:get-parcel, }
++- { use: read:get-parcel, proof: { number: customerNumber, asks: { en: Your customer number, de: Ihre Kundennummer } } }
+ - { use: rule:sending-costs }
+```
+
+- **The check says:** Everybody on the internet can see what "read:get-parcel" gives, and "phone" sounds like something about a person.
+- **Repair:** Say how somebody proves that it is theirs in line 33 of agents/help.yaml: { use: read:get-parcel, proof: { email: email } }, or proof: { number: customerNumber, asks: { en: Your customer number } }. When it is about no person, give the field another name, such as "shopPhone".
+
+### PUBLIC_PROOF
+
+The proof of a tool for people without an account names a field that its result does not have, or that cannot be compared. Nobody could ever prove that something is theirs, so no visitor would get an answer.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ - { use: read:search-help }
+-- { use: read:get-order, proof: { email: customer.email } }
++- { use: read:get-order, proof: { email: email } }
+ - { use: read:get-parcel, proof: { number: customerNumber, asks: { en: Your customer number, de: Ihre Kundennummer } } }
+```
+
+- **The check says:** "read:get-order" gives no field "customer.email", so nobody could compare what a person has proven.
+- **Repair:** Write the name of a field of "output" in ontology/reads/get-order.yaml, or add "customer.email" there.
+
+### PUBLIC_HAND_OVER
+
+A visitor who wants a person begins a workflow that is not there, or that needs more than a message and a way to answer. The case would never begin, and nobody would hear of them.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+     privacy: https://shop.example/privacy
+-    hand_over: { workflow: service, contact: contact, message: message }
++    hand_over: { workflow: service, contact: contact, message: message, talk: talk }
+ budget: { money: { amount: "0.10", currency: EUR } }
+```
+
+- **The check says:** The workflow "service" needs "talk" too, and the window asks only for a message and a way to answer. Its case would never begin.
+- **Repair:** Take "talk" out of "required" in workflows/service.yaml, or make a workflow of its own for the visitors.
+
+### PUBLIC_TALK_NOT_SHOWN
+
+**A warning.** A visitor who wants a person is told that what was said goes along, and the person who answers does not see it. They begin with a customer who has to tell everything once more.
+
+`workflows/service.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   ${input.message}
++
++  What was said before:
++
++  ${input.talk}
+ form:
+```
+
+- **The check says:** The window tells the visitor that what was said goes along, and no step of "service" uses ${input.talk}. Whoever answers does not see it, so the visitor has to tell everything once more.
+- **Repair:** Write ${input.talk} into the question in line 21 of workflows/service.yaml, and "talk" into "required" of the input.
+
+### PUBLIC_WORDS_MISSING
+
+**A warning.** The window of an agent has some words in one language, and not in the other one. Visitors who read the other language do not see the questions, or how they reach the company.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ data: Was Sie schreiben, lesen dieses Programm und unsere Hilfe. Wir löschen es nach 30 Tagen, oder sofort, wenn Sie es sagen.
++questions: [Wo ist meine Bestellung?, Wie wechsle ich eine Birne?, Wie schicke ich eine Lampe zurück?, Was kostet der Versand?]
+ closed: Wir haben heute viele Fragen beantwortet. Morgen sind wir wieder da.
+```
+
+- **The check says:** The window has "questions" in "en", and not in "de".
+- **Repair:** Write "questions" for "de" in line 43 of agents/help.yaml, or take it out of "en".
+
+### VISITOR_DECIDES
+
+A package has an agent for people without an account, and somewhere the role of the visitors decides, approves or starts something. That is everybody on the internet.
+
+`workflows/service.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ kind: ask
+-to: role:visitor
++to: role:service
+ question: |
+```
+
+- **The check says:** "role:visitor" stands here, and since the agent "help" is made for people without an account, that is everybody on the internet. They only talk with it: they start, decide and approve nothing.
+- **Repair:** Write the role of people of the company in line 20 of workflows/service.yaml, such as "role:service".
+
+<!-- end -->
+
+## What is encrypted and opened
+
+A step `protect` [encrypts, opens, signs and checks a signature](protect.md). What it has opened is hidden from people, from agents and in the
+record, and most steps get only a sign of it. So not every step can take it.
+
+<!-- codes: protect -->
+
+### PROTECT_DOES_NOT_FIT
+
+A step `protect`, or the list `protect` of a test, works on something that its way, or one of its fields, cannot take. A file, a text and the fields of a list are encrypted in different ways, and the step would fail in each run.
+
+`workflows/take-salaries.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ do: encrypt
+-way: rsa-oaep-256
+-key: bank-rsa
++way: openpgp
++key: bank-pgp
+ value: ${steps.table.output.file}
+```
+
+- **The check says:** RSA alone holds only a few letters, so a file cannot be encrypted with it.
+- **Repair:** Write "way: openpgp" in line 71 of workflows/take-salaries.yaml, which is made for files, or "way: aes-256-gcm".
+
+### PROTECT_FIELD_NOT_THERE
+
+A step `protect`, or the list `protect` of a test, names a field that is not there. Nothing would be encrypted there, and nobody would hear of it.
+
+`workflows/take-salaries.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ value: ${steps.sums.output.people}
+-fields: [account]
++fields: [iban]
+ bound_to: salaries ${input.month}
+```
+
+- **The check says:** There is no field "account" in the value. There are "number", "name", "iban", "gross", "net".
+- **Repair:** Write the name of a field that is there in line 53 of workflows/take-salaries.yaml, or take it out.
+
+### OPENED_VALUE_NOT_HERE
+
+Something that a step `protect` has opened goes to a place where it would not be hidden any more. What was encrypted on its way would stand there in the clear, for everybody who may look there.
+
+`workflows/take-salaries.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+       then: stop
+-  - { id: remember, title: Remember the sum, kind: remember, name: last-sum, set: "${steps.sums.output.gross}" }
+-  - { id: taken, title: The salaries are taken, kind: end, result: taken }
+-output:
+-  people: ${steps.answer.output.people}
+-  gross: ${steps.answer.output.gross}
+-  net: ${steps.answer.output.net}
+-  rows: ${steps.lock.output.value}
+-  for_bank: ${steps.for-bank.output.file}
+-  locked_with: ${steps.lock.output.key}
+-  signed_by: ${steps.open.output.signedBy}
+-kept:
+-  last-sum: { schema: { type: string, format: decimal }, keep: 400d }
++  - { id: taken, title: The salaries are taken, kind: end, result: taken }
++output:
++  people: ${steps.answer.output.people}
++  gross: ${steps.answer.output.gross}
++  net: ${steps.answer.output.net}
++  rows: ${steps.lock.output.value}
++  for_bank: ${steps.for-bank.output.file}
++  locked_with: ${steps.lock.output.key}
++  signed_by: ${steps.open.output.signedBy}
+```
+
+- **The check says:** ${steps.sums.output.gross} was opened by a step "protect", and this would put it into what a workflow keeps for its next run. There it would not be hidden any more.
+- **Repair:** Put in what is not secret in line 108 of workflows/take-salaries.yaml, or encrypt it again in a step "protect" before.
+
+### OPENED_VALUE_IS_A_SIGN
+
+**A warning.** An agent gets something that a step `protect` has opened, and may not read it. The model reads a sign in its place, and answers without knowing the value.
+
+`workflows/take-receipt.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+     required: [number, booked, account, amount]
+-  agents_may_read: [number]
++  agents_may_read: [number, booked]
+ - id: note
+```
+
+- **The check says:** ${steps.open.output.value.booked} was opened by a step "protect", and the model reads only a sign such as "[opened 1 kfzqt]" there.
+- **Repair:** Name the field in "agents_may_read" of the step that opens it, when agents may read it. Or leave it out here, when the model does not need it.
+
+### SIGNATURE_NOT_ASKED
+
+**A warning.** A step `protect` looks whether a signature is right, and nothing asks for the answer. Whoever changes the text on its way is found, and the case goes on all the same.
+
+`workflows/take-receipt.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   layout: { as: hex }
+-- { id: refused, title: Somebody has changed it, kind: end, when: "${input.month} == '2027-02'", result: refused, state: failed, message: The signature of the bank is not right. }
++- { id: refused, title: Somebody has changed it, kind: end, when: "not ${steps.is-right.output.valid}", result: refused, state: failed, message: The signature of the bank is not right. }
+ - id: open
+```
+
+- **The check says:** The step "is-right" looks whether the signature is right, and nothing after it asks for the answer. The case goes on in the same way when the signature is wrong.
+- **Repair:** Add a step behind it that ends the case or asks a person, with "when: not ${steps.is-right.output.valid}".
+
 <!-- end -->
 
 ## Files that people give
@@ -1537,7 +1837,7 @@ A number is worked out over an object that agents are not asked about, or a read
 
 ### SAME_WORD
 
-**A warning.** One word means two tables, two columns of a table, two numbers, or a number and a table or one of its columns. Whoever asks for "sales" gets one of the two, and the answer does not look wrong.
+**A warning.** One word means two tables, two columns of a table, two numbers, two things, or a number and something else. Whoever asks for "sales" gets one of the two, and the answer does not look wrong.
 
 `ontology/objects/order.yaml`, where `-` is wrong and `+` is right:
 
@@ -1636,6 +1936,189 @@ A test makes up rows that do not fit the business object that they are for, or i
 
 - **The check says:** "fifty" cannot stand in the field "amount", which is a number, such as 1200.50.
 - **Repair:** Write a number, such as 1200.50, in line 11 of tests/target-of-each-country.yaml. Leave the field out when nothing stands there.
+
+<!-- end -->
+
+## Things in several sources
+
+A customer lies in the CRM, in the ERP and in the support, and each of them has its own number for it. A thing of the business
+map says how these numbers become one key, and which source counts when two of them differ ([Things](package-format.md#things)).
+These checks look at the files only. Whether the keys of the real rows meet is asked by
+the [checks of the map](map-checks.md).
+
+<!-- codes: things -->
+
+### PART_ELSEWHERE
+
+A part of a thing lies in one source, and the table of its object in another one. The question would go to a source that does not have the table, or to the wrong one of two that look alike.
+
+`ontology/things/customer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ # 0000004711 becomes 4711
+-erp: { source: support, object: kna1, key: kunnr, zeros: none }
++erp: { object: kna1, key: kunnr, zeros: none }
+ # c4711 becomes 4711. Somebody who was typed in twice has the number that counts beside the old one, and of two rows the older one counts
+```
+
+- **The check says:** The part "erp" lies in the connection "support", and the table of its object "kna1" lies in "erp".
+- **Repair:** Write "erp" in line 8 of ontology/things/customer.yaml, or name the object that it is in "support".
+
+### NO_KEY
+
+A part of a thing has a field in its key that can be none, such as a point in time or yes or no. Each system writes such a value in its own way, so no row would find its partner.
+
+`ontology/things/customer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ # C-004711 becomes 4711
+-crm: { object: account, key: key_account, fields: { name: account_name } }
++crm: { object: account, key: account_no, strip: "C-", zeros: none, fields: { name: account_name } }
+ # 0000004711 becomes 4711
+```
+
+- **The check says:** "key_account" of "account" is true or false, and that is no part of a key.
+- **Repair:** Name a field in line 6 of ontology/things/customer.yaml that holds a number, a code or a day by which the other sources know it too.
+
+### KEYS_NOT_ALIKE
+
+The key rules of two parts of a thing, or of a link and its thing, make two different keys of one number. The customers of the one source would not be found in the other one, and every number over both would be wrong.
+
+`ontology/things/customer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ # 0000004711 becomes 4711
+-erp: { object: kna1, key: kunnr, zeros: 10 }
++erp: { object: kna1, key: kunnr, zeros: none }
+ # c4711 becomes 4711. Somebody who was typed in twice has the number that counts beside the old one, and of two rows the older one counts
+```
+
+- **The check says:** The keys of "crm" and "erp" are not alike: the number 47 becomes "47" in "crm", and it becomes "0000000047" in "erp".
+- **Repair:** Write the same "zeros" in line 8 of ontology/things/customer.yaml as in the part "crm", or change it there.
+
+### KEY_NOT_JOINED
+
+**A warning.** A field of the key of a thing may not be used to join. A question that goes across the sources is refused, although the map shows how they belong together.
+
+`ontology/objects/account.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ fields:
+-  account_no: { type: string, title: Account number, description: 'Such as C-004711.', agents_may: [show] }
++  account_no: { type: string, title: Account number, description: 'Such as C-004711.', agents_may: [show, join] }
+   account_name: { type: string, title: Name, agents_may: [show, group] }
+```
+
+- **The check says:** By "account_no" of "account" this part finds the others, and the field does not say "join". A question that goes across the sources is refused.
+- **Repair:** Add "join" to "agents_may" of "account_no" in ontology/objects/account.yaml.
+
+### NO_FIRST_ROW
+
+Of several rows that are one thing the first one counts, and the field by which it is the first holds no day, or agents may not use it. Another row could count each time, and with it another month, another number of stars and another answer.
+
+`ontology/things/customer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   # c4711 becomes 4711. Somebody who was typed in twice has the number that counts beside the old one, and of two rows the older one counts
+-  support: { object: client, key: ref, only: digits, zeros: none, moved_to: new_ref, first_by: name }
++  support: { object: client, key: ref, only: digits, zeros: none, moved_to: new_ref, first_by: since }
+ leading: crm
+```
+
+- **The check says:** "name" of "client" is a text, and by that no row is the first.
+- **Repair:** Name a field in line 10 of ontology/things/customer.yaml with "format: date" or "format: date-time".
+
+### FIELD_TWO_KINDS
+
+**A warning.** Two parts of a thing have a field of the same name, and one holds a number where the other one holds a text or a day. They hardly mean the same. An answer would hold two things against each other that have nothing to do with each other.
+
+`ontology/objects/client.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ since: { type: string, format: date, title: First asked, agents_may: [show, group] }
+-name: { type: integer, title: Name, agents_may: [show, group] }
++name: { type: string, title: Name, agents_may: [show, group] }
+ country: { type: string, title: Country, agents_may: [show, group] }
+```
+
+- **The check says:** "name" is a text in "crm" and a whole number in "support", so the two hardly say the same.
+- **Repair:** Say under "fields" of the part "support" which of its fields means the same in line 10 of ontology/things/customer.yaml, or give this field another name in ontology/objects/client.yaml.
+
+### FIELD_UNDECIDED
+
+**A warning.** Several parts of a thing have the same field, and nobody has said which one counts. Where the sources differ, people get two values and have to decide each time.
+
+`ontology/things/customer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ leading: crm
+-leads: { country: erp, account_manager: crm }
++leads: { name: crm, country: erp, account_manager: crm }
+ company_map: 2027-01-04T09:00:00Z
+```
+
+- **The check says:** "name" is in several parts, and nobody has said which one counts. Where they differ, an answer shows each value.
+- **Repair:** Write under "leads" in line 12 of ontology/things/customer.yaml which part counts, such as name: crm.
+
+### LEADING_PART_NOT_ASKED
+
+A read lets an agent ask about a thing of several sources, and does not ask the source that leads. The part that leads says which ones there are. Without it an answer would leave out some, and nobody would see that.
+
+`ontology/reads/ask-company.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ description: Answers one question out of the CRM, the ERP and the support. The freight company is not asked.
+-connection: erp
+-call:
+-  question: [invoice]
+-  things: [customer]
+-  across: [support]
++connection: crm
++call:
++  question: [invoice]
++  things: [customer]
++  across: [erp, support]
+   limit: 200
+```
+
+- **The check says:** Questions of the read "ask-company" can be about "customer", and its leading part lies in "crm", which this read does not ask.
+- **Repair:** Add "crm" to "across" in line 7 of ontology/reads/ask-company.yaml, or take "customer" out.
+
+### SOURCE_NOT_NEEDED
+
+**A warning.** A read may ask a source in which nothing lies that its questions can be about. The agent gets a way to a system that it does not need, and whoever lets the package in has to allow it.
+
+`ontology/reads/ask-company.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ things: [customer]
+-across: [erp, support, freight]
++across: [erp, support]
+ limit: 200
+```
+
+- **The check says:** The read "ask-company" may ask "freight", and nothing that its questions can be about lies there.
+- **Repair:** Take "freight" out of "across" in line 8 of ontology/reads/ask-company.yaml, or add an object that lies there to "question".
+
+### SOURCE_NOT_LINKED
+
+**A warning.** A read may ask two sources in one question, and neither a thing nor a link says how they belong together. Every question that needs both would be refused.
+
+`ontology/reads/ask-company.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ call:
+-  question: [invoice, depot]
+-  things: [customer]
+-  across: [erp, support, freight]
++  question: [invoice]
++  things: [customer]
++  across: [erp, support]
+   limit: 200
+```
+
+- **The check says:** The read "ask-company" may ask "crm" and "freight" in one question, and nothing in the map says how what lies in the one belongs to what lies in the other.
+- **Repair:** Add the thing that lies in both to "things" in line 8 of ontology/reads/ask-company.yaml, such as the customer, or a link between them to the map. Or write a read of its own for "freight".
 
 <!-- end -->
 
@@ -1812,6 +2295,22 @@ A judge says how bad a result is that it never gives, or that is good. Nobody wo
 
 - **The check says:** No result of this judge is "critical": up to 1 is written, and from 1 on an answer is good.
 - **Repair:** Write 0, the only result that is not good, in line 7 of judges/polite.yaml, or take the line out.
+
+### JUDGE_VALUES
+
+The values in the file of a judge are not those that the function "judge" of its program takes. The program would end with a mistake each time, and no answer would ever be judged.
+
+`judges/sums.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ title: Sums are right
+-code: { language: python, script: sums, values: { tolerence: "0.01" } }
++code: { language: python, script: sums, values: { tolerance: "0.01" } }
+ for: every_test
+```
+
+- **The check says:** The file judges/sums.yaml has the value "tolerence", and the function "judge" does not take it. Did you mean "tolerance"?
+- **Repair:** Write "tolerance" into "values" of judges/sums.yaml.
 
 ### JUDGE_REAL_WORK
 
@@ -2038,7 +2537,7 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 | `unknown_reference` | A reference names a step that is not always finished before, or something that there is not. | `status: ${steps.bill.output.status}` | There is no step "bill" in this workflow. At "steps[2].with.status" in workflows/refund.yaml: correct the name inside "${…}", or let the step that it names be finished before. |
 | `unknown_field` | A reference names a field that the schema does not have. | `status: ${steps.invoice.output.state}` | ${steps.invoice.output} has no field "state". It has invoiceId, customerId, amount, status. At "steps[2].with.status" in workflows/refund.yaml: correct the name of the field, or add the field to the schema that it comes from. |
 | `bad_reference` | What stands in `${…}` is no reference. | `decimal(${amount}) > 500` | "amount" is not known. References are ${steps.&lt;id>.output.&lt;field>}, ${input.&lt;field>}, ${output.&lt;field>}, ${item}, ${index}, ${kept.&lt;name>}, ${run.id}, ${run.caseId}, ${run.startedAt} and ${run.person.email}. At "approval.when" in ontology/actions/book-refund.yaml: write the reference as "${input.&lt;field>}" or "${steps.&lt;id>.output.&lt;field>}". |
-| `other_notation` | A reference is written as in another tool, such as `{{input.letter}}`, and stays in the text. A warning. | `letter: "{{input.letter}}"` | Nothing is filled in here, and "{{input.letter}}" stays in the text. Write "${input.letter}". At "steps[0].with.letter" in workflows/refund.yaml: write "${input.letter}". |
+| `other_notation` | A reference is written as in another tool, such as `{{input.letter}}`, or a whole calculation such as `sum(…)` stands where only values are filled in, and it stays in the text. A warning. | `letter: "{{input.letter}}"` | Nothing is filled in here, and "{{input.letter}}" stays in the text. Write "${input.letter}". At "steps[0].with.letter" in workflows/refund.yaml: write "${input.letter}". |
 | `may_be_missing` | A value may be missing, and the run would stop. A warning. | `on_failure: continue` | ${steps.invoice.output.status} may be missing, and "status" is needed here: then this stops the run. Come here only when it is there: "when: not is_missing(${steps.invoice.output})". At "steps[2].with.status" in workflows/refund.yaml: add "when: not is_missing(${steps.invoice.output})" to this step or to the branch around it, or make sure that the step "invoice" always has a result. |
 | `may_be_too_long` | A text or a list can be longer than the one who gets it takes, and a long one stops the run. A warning. | `letter: { type: string, maxLength: 5000 }` | This text can have 20000 characters, and only 5000 are taken here. A longer one stops the run. Write "maxLength: 5000" in the schema where it comes from, or a larger number in the schema that takes it. At "steps[0].with.letter" in workflows/refund.yaml: write "maxLength: 5000" in the schema where it comes from, or a larger number in the schema that takes it. |
 | `odd_blank` | A text in a comparison has a blank that is not the one of the keyboard, as Word puts it there. It fits only a text that has it too. A warning. | `decimal(${input.amount}) > 500 or ${input.invoiceId} == 'INV 7'` | The text "INV 7" has another blank than the one of the keyboard (U+00A0), and fits only a text that has it too. Write it again with the keyboard. At "approval.when" in ontology/actions/book-refund.yaml: write it again with the keyboard. |
@@ -2051,7 +2550,7 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 | `wrong_currency` | Amounts in two currencies are compared or added. | `limit: { sum_of: "${input.amount}", currency: USD, max: "5000.00", per: day, for: agent }` | This amount is in EUR, and the limit counts USD. Nothing is converted. At "limit.sum_of" in ontology/actions/book-refund.yaml: use amounts of one currency, because nothing is converted. |
 | `never_equal` | A field is compared with a value that it never has. | `check: { read: get-refund, expect: "${output.status} == 'done'" }` | This value is never "done". It is one of "none", "booked". At "check.expect" in ontology/actions/book-refund.yaml: write one of "none", "booked". |
 | `not_allowed` | A formula or a condition over the rows of a table uses something that is not possible there, or a column that agents may not use for it. | `pieces: { type: integer, title: Pieces, column: qty, also: [...` | "pieces" may not be added up: its table does not say "add_up" for it. A price of one piece or the number of an order has no sum. Take another column, or add "add_up" when a sum of it means something. At "formula" in ontology/numbers/turnover.yaml: take another column, or add "add_up" when a sum of it means something. |
-| `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, today, where, sort, first, unique, pick, sum, join, merge, group, group_sum, chunk, flatten, keys, values, date_add, working_days_between, month_start, month_end, format_date, parse_date, hash, base64_encode, base64_decode, url_encode, url_decode, parse_json, parse_csv, to_csv, format_number, parse_number, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that there is. |
+| `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, today, where, sort, first, unique, pick, sum, join, merge, group, group_sum, chunk, flatten, keys, values, date_add, working_days_between, month_start, month_end, format_date, parse_date, hash, base64_encode, base64_decode, url_encode, url_decode, parse_json, parse_csv, to_csv, to_short_table, parse_short_table, format_number, parse_number, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that there is. |
 | `wrong_arguments` | A function gets too much or too little. | `decimal() > 500` | Write decimal(text). Nothing stands between its brackets. At "approval.when" in ontology/actions/book-refund.yaml: write decimal(text). |
 | `bad_pattern` | The pattern of `matches` cannot be read. | `matches(${input.invoiceId}, 'INV-(')` | A "(" is not closed. Write "\\(" for the sign itself. At "approval.when" in ontology/actions/book-refund.yaml: write "\\(" for the sign itself. |
 | `division_by_zero` | Something is divided by zero. | `decimal(${input.amount}) / 0 > 500` | This divides by zero. At "approval.when" in ontology/actions/book-refund.yaml: divide by something else than zero. |
@@ -2091,7 +2590,7 @@ A script is not written as its language wants it. Every run would fail at this s
 
 ### SCRIPT_WITHOUT_RUN
 
-A script has no function "run" that takes the input and gives a result. The step would have nothing to call, or no result for the steps after it.
+A script has no function "run" that takes the input and gives a result, or the program of a judge has no function "judge" that gives a mark. The step would have nothing to call, or no result for the steps after it, and the judge would judge nothing.
 
 `scripts/days-late.py`, where `-` is wrong and `+` is right:
 
@@ -2106,22 +2605,22 @@ A script has no function "run" that takes the input and gives a result. The step
 
 ### SCRIPT_WRONG_RESULT
 
-A result that stands in a script does not fit the output of its step. The step would fail each time that the script takes this way.
+A result that stands in a script does not fit the output of its step, or is no mark of its judge. The step would fail each time that the script takes this way, and an answer would not be judged.
 
-`scripts/days-late.py`, where `-` is wrong and `+` is right:
+`scripts/sums.py`, where `-` is wrong and `+` is right:
 
 ```diff
- claim = Decimal(input["value"]) * days * Decimal("0.005")
--return {"days": days}
-+return {"days": days, "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}
+     return {"mark": "wrong", "reason": f"{total} is not {summed}", "places": ["total"]}
+-return {"mark": 7, "reason": f"{len(lines)} lines make {summed}"}
++return {"mark": "right", "reason": f"{len(lines)} lines make {summed}"}
 ```
 
-- **The check says:** The field "claim" is missing in this result, and the output of the step "days-late" of workflows/late-delivery.yaml needs it.
-- **Repair:** Add "claim" to the result in line 11 of scripts/days-late.py, or take it out of "required" in the step "days-late" of workflows/late-delivery.yaml.
+- **The check says:** The program gave the mark 7, and this judge says "right" or "wrong".
+- **Repair:** Give "right" or "wrong" as "mark" in line 10 of scripts/sums.py, with "reason" as text.
 
 ### SCRIPT_RESULT_LEFT_OUT
 
-**A warning.** A script gives a field that the output of its step does not name. The field is left out, and no later step ever sees it.
+**A warning.** A script gives a field that the output of its step does not name, or that no judge takes. The field is left out, and nobody ever sees it.
 
 `scripts/days-late.py`, where `-` is wrong and `+` is right:
 
@@ -2136,19 +2635,19 @@ A result that stands in a script does not fit the output of its step. The step w
 
 ### SCRIPT_UNKNOWN_FIELD
 
-A script takes a field from its input that the step does not give it. The field is never there, so the script fails or works with nothing.
+A script takes a field from its input that the step, or the judge, does not give it. The field is never there, so the script fails or works with nothing.
 
-`scripts/days-late.py`, where `-` is wrong and `+` is right:
+`scripts/sums.py`, where `-` is wrong and `+` is right:
 
 ```diff
- def run(input):
--    due = date.fromisoformat(input["due_date"])
-+    due = date.fromisoformat(input["due"])
-     came = date.fromisoformat(input["came"])
+ def judge(seen, tolerance="0.01"):
+-    lines = seen["calls"]["lines"]
++    lines = seen["output"]["lines"]
+     total = Decimal(seen["output"]["total"])
 ```
 
-- **The check says:** The input of the step "days-late" of workflows/late-delivery.yaml has no field "due_date".
-- **Repair:** Add the field to "input" of the step "days-late" of workflows/late-delivery.yaml, or take it out in line 6 of scripts/days-late.py.
+- **The check says:** The judge "sums" does not see "calls": its file does not name it in "sees".
+- **Repair:** Add "calls" to "sees" of judges/sums.yaml, or take it out in line 5 of scripts/sums.py.
 
 ### SCRIPT_NOT_IN_BOX
 
@@ -2181,7 +2680,7 @@ A script takes a package or a file that is not in the sealed box. Nothing can be
 
 ### SCRIPT_UNUSED
 
-**A warning.** No step uses a script. A second person has to read every script before a release, and this one for nothing.
+**A warning.** No step uses a script, and no judge. A second person has to read every script before a release, and this one for nothing.
 
 `scripts/old.py`, where `-` is wrong and `+` is right:
 
@@ -2199,8 +2698,8 @@ A script takes a package or a file that is not in the sealed box. Nothing can be
 -    return {"days": days, "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}
 ```
 
-- **The check says:** No step uses the script "old".
-- **Repair:** Take the file scripts/old.py away, or name it in a step of the kind "script".
+- **The check says:** No step uses the script "old", and no judge.
+- **Repair:** Take the file scripts/old.py away, or name it in a step of the kind "script" or in "code" of a judge.
 
 <!-- end -->
 
@@ -2658,6 +3157,30 @@ be reached, or where it says nothing.
 
 <!-- end -->
 
+## Lists in a short form
+
+With `lists`, long lists stand in what a model reads with their names once: [Long lists in a short form](short-lists.md).
+
+<!-- codes: lists -->
+
+### NO_LIST_IN_ANSWER
+
+**A warning.** The file of an agent says how lists stand in its answer, and its answer has none. Only a list of objects gets shorter in the short form. This line does nothing, and a reader could think that it does.
+
+`agents/letter-reader.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   required: [amount, reason]
+-lists: { as: itself, answer: table }
++lists: { as: itself }
+ budget:
+```
+
+- **The check says:** The answer of the agent "letter-reader" has no list of objects, and "lists.answer" says how one stands in it.
+- **Repair:** Take "answer" out in line 32 of agents/letter-reader.yaml.
+
+<!-- end -->
+
 ## Texts that an agent always reads
 
 What stands in `always_read` is in the instructions at every call of the model ([Shared texts](shared-texts.md#always-or-when-it-needs-it)).
@@ -2829,6 +3352,37 @@ A list cannot become a table: its entries have no fields, a column names a field
 
 - **The check says:** No step and no agent uses the template "week.pptx".
 - **Repair:** Take the file templates/week.pptx away, or name it in a step of the kind "write-file" or in "write_files" of an agent.
+
+### TAKEN_OUT_OF_PAGE
+
+**A warning.** Something in a template of HTML will not be in the file: a script, a frame, a form, or something from outside. It could do something on the computer of whoever opens the file. A script or a picture from outside stays only where the package says so.
+
+`templates/product.html`, where `-` is wrong and `+` is right:
+
+```diff
+ </style>
+-<script>count("{{sku}}")</script>
+ </head>
+```
+
+- **The check says:** In line 22: a script will not be in the file: &lt;script>
+- **Repair:** Take it out of the template. If people need it, write "html: { scripts: true }" where the template is named: then whoever approves this package approves the script.
+
+### PICTURE_WITHOUT_WORDS
+
+**A warning.** A picture in a template of HTML has no words. Whoever has the page read out does not hear that something is there.
+
+`templates/product.html`, where `-` is wrong and `+` is right:
+
+```diff
+   <li><img src="{{side}}" alt="{{name}}, from the side"></li>
+-  <li><img src="{{sole}}"></li>
++  <li><img src="{{sole}}" alt="The sole of {{name}}"></li>
+ </ul>
+```
+
+- **The check says:** In line 32: the picture has no "alt", and whoever cannot see it hears nothing of it.
+- **Repair:** Write what is on it, alt="…", or alt="" for a picture that only decorates.
 
 ### FILE_NAME_CHANGED
 

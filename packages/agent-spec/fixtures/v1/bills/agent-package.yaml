@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: bills
+version: "1.0.0"
+title: Bills of suppliers
+description: One agent reads the bills of suppliers. Programs of this package say whether it read them right, and no model is asked.
+owner: role:accounting-lead

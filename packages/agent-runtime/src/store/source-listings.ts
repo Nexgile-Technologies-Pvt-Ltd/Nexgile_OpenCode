@@ -67,7 +67,7 @@ export async function getListing(tx: AreaTx, source: string, number: number): Pr
   return row?.listing ? { listing: row.listing, marker: markerIn(row), isListed: row.isListed, isFull: row.isFull } : null
 }
 
-/** A place where a listing goes on, for another key (`../keys`). `number`: of this reading. 0: of the source itself. */
+/** A place where a listing goes on, for another key (`../keys`). `number`: of this reading. 0: of the source itself, and -1: where things were when its last listing began (`source-news.ts`). */
 export interface EncryptedMarker extends Encrypted {
   source: string
   number: number
@@ -83,11 +83,15 @@ export async function takeMarkers(tx: AreaTx, { keys, limit, after }: TakeOption
   const ofReadings = await sql<EncryptedMarker>`
     select r.source_id::text as source, r.number, r.marker as ciphertext, r.marker_key as "keyId" from knowledge_readings r
     where r.area_id = ${tx.area} and (r.source_id, r.number) > (${source}::uuid, ${number}::int) and r.marker_key = any(${names}) order by r.source_id, r.number limit ${limit} for update skip locked`
-  return [...ofSources, ...ofReadings].toSorted((a, b) => (a.source < b.source ? -1 : a.source > b.source ? 1 : a.number - b.number)).slice(0, limit).map((row) => ({ ...row, ciphertext: new Uint8Array(row.ciphertext) }))
+  const ofNews = await sql<EncryptedMarker>`
+    select n.source_id::text as source, -1 as number, n.mark as ciphertext, n.mark_key as "keyId" from knowledge_source_news n
+    where n.area_id = ${tx.area} and (n.source_id, -1) > (${source}::uuid, ${number}::int) and n.mark_key = any(${names}) order by n.source_id limit ${limit} for update skip locked`
+  return [...ofSources, ...ofReadings, ...ofNews].toSorted((a, b) => (a.source < b.source ? -1 : a.source > b.source ? 1 : a.number - b.number)).slice(0, limit).map((row) => ({ ...row, ciphertext: new Uint8Array(row.ciphertext) }))
 }
 
 export async function putMarker(tx: AreaTx, { source, number, ciphertext, keyId }: EncryptedMarker): Promise<void> {
-  if (number === 0) await sqlOf(tx)`update knowledge_sources set marker = ${ciphertext}, marker_key = ${keyId} where area_id = ${tx.area} and id = ${source}::uuid and marker is not null`
+  if (number === -1) await sqlOf(tx)`update knowledge_source_news set mark = ${ciphertext}, mark_key = ${keyId} where area_id = ${tx.area} and source_id = ${source}::uuid and mark is not null`
+  else if (number === 0) await sqlOf(tx)`update knowledge_sources set marker = ${ciphertext}, marker_key = ${keyId} where area_id = ${tx.area} and id = ${source}::uuid and marker is not null`
   else await sqlOf(tx)`update knowledge_readings set marker = ${ciphertext}, marker_key = ${keyId} where area_id = ${tx.area} and source_id = ${source}::uuid and number = ${number} and marker is not null`
 }
 

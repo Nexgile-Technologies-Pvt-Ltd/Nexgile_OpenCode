@@ -245,7 +245,12 @@ describe('the states', () => {
     ] as const) {
       const p = await newProject()
       await aRecoveryRun(sql(), forMia(p), of as never)
-      expect([of, await only(P.mia, p, 'recovery_run')]).toEqual([of, expect.objectContaining(expected as object)] as never)
+      const work = await only(P.mia, p, 'recovery_run')
+      expect([of, work]).toEqual([of, expect.objectContaining(expected as object)] as never)
+      expect(work).not.toHaveProperty('isWhole')
+      // WLK-1: the same run from one tree of the whole product says so; a check never does
+      await sql()`update recovery_runs set way = 'tree' where project_id = ${p}`
+      expect((await only(P.mia, p, 'recovery_run') as { isWhole?: true }).isWhole).toBe('kind' in of ? undefined : true)
     }
   })
 

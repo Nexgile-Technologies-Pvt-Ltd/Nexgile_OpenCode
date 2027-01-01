@@ -20,7 +20,7 @@ import { waitAfter } from '../editor/edit-mapping'
 import { showSpecSidePanel } from '../editor/registries'
 import { reportEditorProblem } from '../editor/report'
 import { OPENING_MS } from '../editor/open-at-text'
-import { keepInSight, revealRange } from '../editor/reveal'
+import { keepInSight, revealRange, type RevealOptions } from '../editor/reveal'
 import { badgeOf } from '../knowledge/state-model'
 import { dayWords } from '../knowledge/validity-model'
 import { useSourceRequired } from './coverage'
@@ -49,13 +49,13 @@ export function placesIn(editor: Pick<SourcesEditor, 'state'>, kind: string): re
 }
 
 /** Puts the caret at a place of the text and brings it into view; nothing when the text has no such place. */
-export function goToPlace(editor: Pick<Editor, 'state' | 'view' | 'isDestroyed'> | null, kind: string, anchor: string): boolean {
+export function goToPlace(editor: Pick<Editor, 'state' | 'view' | 'isDestroyed'> | null, kind: string, anchor: string, options: RevealOptions = {}): boolean {
   if (!editor || editor.isDestroyed) return false
   const place = placesIn(editor, kind).find((p) => p.anchor.id === anchor)
   if (!place) return false
   const { $from } = TextSelection.near(editor.state.doc.resolve(Math.min(place.from, editor.state.doc.content.size)))
   // the caret at its start; for somebody who only reads, and has no caret, its words
-  revealRange(editor, { from: $from.pos, to: editor.view.editable ? $from.pos : $from.end() })
+  revealRange(editor, { from: $from.pos, to: editor.view.editable ? $from.pos : $from.end() }, options)
   return true
 }
 

@@ -8,7 +8,7 @@
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import { estimateTokensDensityAware, guardLargeResult, resultTokenLimit } from '../../utils/large-response.ts'
 import type { RedirectMetadata } from '../backend/types.ts'
-import type { SdkAutomationInput } from '../../automations/index.ts'
+import type { SdkAutomationCallback, SdkAutomationInput } from '../../automations/index.ts'
 import { blockWithReason } from '../mode-manager.ts'
 import { getSessionPath } from '../../sessions/storage.ts'
 import { AbortReason } from '../core/index.ts'
@@ -21,7 +21,9 @@ import { expandPath } from '../../utils/paths.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
 import { getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
 import { commandTimeoutNote, isCommandTimeoutMessage } from '../core/command-timeout.ts'
-import { answersWithFileText, maskTexts, sessionSecretMask } from '../secret-output.ts'
+import { maskTexts, sessionSecretMask, showsSecrets } from '../secret-output.ts'
+import { callWithValues, messageRulesOf, resultUnderRules } from '../../message-rules/index.ts'
+import { afterCallInEditor, commandBeforeEditor, commandThatShows, type EditorCall, endedInEditor, readFromEditor, shownInEditor } from '../editor/index.ts'
 
 export function clearHistory(this: ClaudeAgent): void {
   this.pendingSteers.pause();
@@ -122,19 +124,102 @@ export async function enforceCommandTimeoutHook(this: ClaudeAgent, input: SdkAut
  * PostToolUse: what the model and the chat get of a tool's output. The values of the workspace's and the project's
  * secrets are replaced by their names (`secret-output.ts`), and a large MCP output by its saved-file form. One hook,
  * because the SDK runs hooks in parallel on the original output and two replacements would not add up.
+ * Where the organisation has rules for messages (CTL-13), they hold here too, after the ignore files and before a summary.
+ * A file that the person has in an editor is read with what they typed there, before any of these (CLI-3).
  * The output of a failed command cannot be replaced here; the chat's copy is masked when it is stored.
  */
-export async function replaceToolOutput(this: ClaudeAgent, input: SdkAutomationInput): Promise<{
+export async function replaceToolOutput(this: ClaudeAgent, input: SdkAutomationInput, signal?: AbortSignal): Promise<{
   continue: boolean;
-  hookSpecificOutput?: { hookEventName: 'PostToolUse'; updatedToolOutput: unknown };
+  hookSpecificOutput?: { hookEventName: 'PostToolUse'; updatedToolOutput?: unknown; additionalContext?: string };
 }> {
   if (input.hook_event_name !== 'PostToolUse') return { continue: true };
-  const mask = answersWithFileText(input.tool_name) ? null : sessionSecretMask(this.config.envOverrides);
-  const response: unknown = input.tool_response;
-  const masked = mask ? maskTexts(response, mask) : response;
-  const guarded = await this.guardLargeMcpToolOutput(masked === response ? input : { ...input, tool_response: masked } as SdkAutomationInput);
-  if (guarded.hookSpecificOutput || masked === response) return guarded;
-  return { continue: true, hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput: masked } };
+  const cwd = this.config.session?.workingDirectory ? expandPath(this.config.session.workingDirectory) : this.workspaceRootPath;
+  const mask = showsSecrets(input.tool_name, input.tool_input, cwd) ? null : sessionSecretMask(this.config.envOverrides);
+  const editor = await readFromEditor(editorCall.call(this, input), input.tool_response);
+  const response: unknown = editor?.response ?? input.tool_response;
+  let masked = mask ? maskTexts(response, mask) : response;
+  const chat = this.config.session?.id;
+  const rules = messageRulesOf(chat);
+  if (rules && chat) {
+    const shown = (await withoutIgnoredPaths.call(this, input)).hookSpecificOutput;
+    const call = { tool: input.tool_name ?? '', id: input.tool_use_id ?? '', input: input.tool_input as Record<string, unknown> | undefined };
+    masked = await resultUnderRules(chat, call, shown ? shown.updatedToolOutput : masked, { asks: true, signal });
+    signal?.throwIfAborted();
+    rules.isDoneWith(chat, call.id);
+  }
+  const isSame = masked === input.tool_response;
+  const guarded = await this.guardLargeMcpToolOutput(isSame ? input : { ...input, tool_response: masked } as SdkAutomationInput);
+  if (guarded.hookSpecificOutput || (isSame && !editor)) return guarded;
+  return { continue: true, hookSpecificOutput: { hookEventName: 'PostToolUse', ...(isSame ? {} : { updatedToolOutput: masked }), ...(editor?.note ? { additionalContext: editor.note } : {}) } };
+}
+
+/** The call as the editor that the chat is used from is asked about it (CLI-3). */
+function editorCall(this: ClaudeAgent, input: SdkAutomationInput): EditorCall {
+  const { tool_name: toolName = '', tool_use_id: callId, tool_input: toolInput } = input as { tool_name?: string; tool_use_id?: string; tool_input?: unknown };
+  const folder = this.config.session?.workingDirectory;
+  return {
+    sessionId: this.config.session?.id,
+    toolName,
+    callId,
+    input: toolInput && typeof toolInput === 'object' ? toolInput as Record<string, unknown> : undefined,
+    cwd: folder ? expandPath(folder) : this.workspaceRootPath,
+  };
+}
+
+const doesRun = (result: unknown): boolean => {
+  const { continue: goesOn, decision } = (result ?? {}) as { continue?: boolean; decision?: string };
+  return goesOn === true && decision !== 'block';
+};
+/**
+ * PreToolUse, around all else: a changed file gets its own values in the place of the signs that the model has for them (CTL-13). Hooks, cards and records see the
+ * signs.
+ */
+export function withOwnValues(chat: string | undefined, cwd: string, inner: SdkAutomationCallback): SdkAutomationCallback {
+  return async (input, toolUseId, options) => {
+    const result = await inner(input, toolUseId, options);
+    if (input.hook_event_name !== 'PreToolUse' || !input.tool_name || !doesRun(result)) return result;
+    const specific = (result as { hookSpecificOutput?: { updatedInput?: Record<string, unknown> } }).hookSpecificOutput;
+    const own = await callWithValues(chat, input.tool_name, specific?.updatedInput ?? (input.tool_input as Record<string, unknown> | undefined) ?? {}, cwd);
+    if (!own) return result;
+    if ('refusal' in own) return blockWithReason(own.refusal);
+    return { ...result, hookSpecificOutput: { ...specific, hookEventName: 'PreToolUse' as const, updatedInput: own.input } } as Awaited<ReturnType<SdkAutomationCallback>>;
+  };
+}
+
+/** PreToolUse, last of all: what an allowed command writes is shown in a terminal of the editor that the chat is used from, while it runs (CLI-3). */
+export function withEditorTerminal(this: ClaudeAgent, inner: SdkAutomationCallback): SdkAutomationCallback {
+  return async (input, toolUseId, options) => {
+    const result = await inner(input, toolUseId, options);
+    if (input.hook_event_name !== 'PreToolUse' || input.tool_name !== 'Bash' || !doesRun(result)) return result;
+    const specific = (result as { hookSpecificOutput?: { updatedInput?: Record<string, unknown> } }).hookSpecificOutput;
+    const toolInput = specific?.updatedInput ?? (input.tool_input as Record<string, unknown> | undefined) ?? {};
+    const folder = shownInEditor({ ...editorCall.call(this, input), input: toolInput }, sessionSecretMask(this.config.envOverrides) !== null);
+    if (folder === null) return result;
+    return { ...result, hookSpecificOutput: { ...specific, hookEventName: 'PreToolUse' as const, updatedInput: { ...toolInput, command: commandThatShows(folder, toolInput.command as string) } } } as Awaited<ReturnType<SdkAutomationCallback>>;
+  };
+}
+
+/** PostToolUse and PostToolUseFailure: everybody sees the command as the model wrote it, and not as `withEditorTerminal` gave it to the shell. */
+export function withModelsCommand(sessionId: string | undefined, hooks: SdkAutomationCallback[]): SdkAutomationCallback[] {
+  return hooks.map((hook) => (input, toolUseId, options) => {
+    const command = commandBeforeEditor(sessionId, input.tool_use_id);
+    return hook(command === undefined ? input : { ...input, tool_input: { ...input.tool_input as Record<string, unknown>, command } } as typeof input, toolUseId, options);
+  });
+}
+
+/**
+ * PostToolUseFailure: the engine lets nobody change what a failed call printed. Under the rules for messages (CTL-13) it is looked at here, with a question where
+ * one asks, and what came out goes to the model in its place.
+ */
+export async function lookAtFailure(this: ClaudeAgent, input: SdkAutomationInput, signal?: AbortSignal): Promise<{ continue: boolean }> {
+  const chat = this.config.session?.id;
+  const rules = messageRulesOf(chat);
+  const { error } = input as { error?: unknown };
+  if (input.hook_event_name !== 'PostToolUseFailure' || !rules || !chat || typeof error !== 'string') return { continue: true };
+  const call = { tool: input.tool_name ?? '', id: input.tool_use_id ?? '', input: input.tool_input as Record<string, unknown> | undefined };
+  const next = await resultUnderRules(chat, call, error, { asks: true, signal });
+  if (next !== error) rules.standsFor(chat, error, next);
+  return { continue: true };
 }
 
 /**
@@ -178,7 +263,12 @@ export async function guardLargeMcpToolOutput(this: ClaudeAgent, input: SdkAutom
  * built-in Glob / Grep results via `updatedToolOutput` (same shape, counts
  * updated). Direct access to an ignored path is blocked earlier, in PreToolUse.
  */
-export async function filterIgnoredSearchOutput(this: ClaudeAgent, input: SdkAutomationInput): Promise<{
+export async function filterIgnoredSearchOutput(this: ClaudeAgent, input: SdkAutomationInput): ReturnType<typeof withoutIgnoredPaths> {
+  // with rules for messages `replaceToolOutput` does both
+  return messageRulesOf(this.config.session?.id) ? { continue: true } : withoutIgnoredPaths.call(this, input);
+}
+
+async function withoutIgnoredPaths(this: ClaudeAgent, input: SdkAutomationInput): Promise<{
   continue: boolean;
   hookSpecificOutput?: { hookEventName: 'PostToolUse'; updatedToolOutput: unknown };
 }> {
@@ -309,6 +399,7 @@ export async function answerInactiveSourceCall(this: ClaudeAgent, sourceSlug: st
  * @param reason - Why the abort is happening (affects UI feedback)
  */
 export function forceAbort(this: ClaudeAgent, reason: AbortReason = AbortReason.UserStop): void {
+  this.stops++;
   this.lastAbortReason = reason;
   if (this.activeTurnState) this.activeTurnState.aborted = true;
   // Keep-alive: end the stopped turn now, not when the killed CLI finally exits (seconds later).
@@ -351,6 +442,10 @@ export async function agentPostToolUseHook(this: ClaudeAgent, input: SdkAutomati
   const toolInput = input.tool_input && typeof input.tool_input === 'object' ? input.tool_input as Record<string, unknown> : undefined;
   const toolUseId = typeof (input as { tool_use_id?: unknown }).tool_use_id === 'string' ? (input as { tool_use_id: string }).tool_use_id : undefined;
   const hooks = await this.runPostToolUseHooks(input.tool_name, toolInput, output, event === 'PostToolUseFailure', undefined, toolUseId);
+  // After the hooks, which may have put the file into its form: the editor shows what stands there now (CLI-3)
+  await afterCallInEditor(editorCall.call(this, input));
+  // A command that took too long, or that the person sent there, runs on in the background
+  endedInEditor(this.config.session?.id, toolUseId, typeof (response as { backgroundTaskId?: unknown } | null)?.backgroundTaskId === 'string');
   // Skills that apply only to some files (SKL-06), offered once the agent works on one
   const skillOffer = event === 'PostToolUse' ? this.fileSkillOfferFor(toolInput) : null;
   const context = [hooks, skillOffer].filter(Boolean).join('\n') || null;

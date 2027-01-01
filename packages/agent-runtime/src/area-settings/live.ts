@@ -155,10 +155,10 @@ export class LiveSettings<Kinds extends SettingKinds> {
   }
 
   /** What holds without a change is another one now, such as when Studio said something about it. Whoever listens is told as after a change. */
-  renew(areaId: string, id: keyof Kinds & string): void {
-    this.areas.get(areaId)?.values.delete(id)
+  renew(areaId: string, ...names: (keyof Kinds & string)[]): void {
+    for (const name of names) this.areas.get(areaId)?.values.delete(name)
     this.older.clear()
-    for (const listener of this.listeners) listener({ areaId, names: [id] })
+    for (const listener of this.listeners) listener({ areaId, names })
   }
 
   /** Is told after a change of these names came to this copy of the program. Returns how to stop that. */

@@ -28,18 +28,23 @@
  *   while that screen shows (after `ERROR_RETRY_MS`, then twice as long each time, at most
  *   `ERROR_RETRY_MAX_MS`; at once when it becomes visible or the network is back), and the screen stays
  *   as it is until an answer comes: a page opened during a restart of the service opens after it.
+ * - `refreshEverywhere` says `{ type: 'changed', person }` after a change that every tab shows (the language, EVR-5): the
+ *   others read the session too, one in the background when it is looked at.
  * - Every way a signed-in tab's session ends (its own sign-out, another tab's, a 401) removes the
  *   workspace data the browser holds (`clearWorkspaceDataFromBrowser`, WEB-10 step 11); a sign-out
  *   waits for it before it leaves the page.
  */
 import { useEffect, useSyncExternalStore } from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import type { Me, PlatformClient } from '@nexgile/platform-client'
 import { leavePageOnPurpose } from '@nexgile/app-ui/shared/page-leave'
 import { navigateShell } from './router'
 import { flagsStore, type FlagsStore } from './flags'
 import { keepTyping, returnComments } from './kept-typing'
 import { keepWords } from './new-build'
-import { platform, setLegalNotAcceptedHandler, setOrgSuspendedHandler, setSamePersonHandler, setSsoRequiredHandler, setUnauthorizedHandler } from './platform'
+import { noteRefusal } from './address-refusals'
+import { noteKeyRefusal } from './key-refusals'
+import { platform, setAddressRefusedHandler, setLegalNotAcceptedHandler, setOrgSuspendedHandler, setOwnKeyRefusedHandler, setSamePersonHandler, setSsoRequiredHandler, setUnauthorizedHandler } from './platform'
 import { switcherOrg } from './org-switch'
 import { rememberReauth } from './reauth-back'
 import { keepHash } from './kept-hash'
@@ -54,6 +59,10 @@ export interface ShellSession {
   currentOrgId: string | null
   /** SWI-2: one of the people who run the product, whom the settings of the installation name. */
   operates?: true
+  /** CTL-10: an installation for one organisation: nobody creates another one or a personal space. */
+  isSingleOrg?: true
+  /** EVR-5: the languages that count for them; absent: everything is in English. */
+  languages?: Me['languages']
 }
 
 /** `legal`: signed in, but the legal documents must be accepted first (OPS-14). */
@@ -80,6 +89,8 @@ export const SESSION_ENDED_MESSAGE = { type: 'signed-out', ended: true } as cons
 export const SIGNED_IN = 'signed-in'
 /** `person`: whose it is, for the tabs that still show the pages of another one. */
 export const signedInMessage = (person: string) => ({ type: SIGNED_IN, person })
+/** Something that every tab of the person shows has changed: each one reads the session again. */
+export const CHANGED = 'changed'
 
 /** A refresh on `visibilitychange` happens when the last answer is older than this. */
 export const REFRESH_AFTER_MS = 5 * 60_000
@@ -125,7 +136,11 @@ export class SessionStore {
   private readonly listeners = new Set<() => void>()
   private loadedAt = 0
   private sequence = 0
+  /** The newest `me.get`. */
+  private latest: Promise<void> | undefined
   private first: Promise<void> | null = null
+  /** On its way, until somebody is signed in again. */
+  private signingOut: Promise<void> | null = null
   /** Failures in a row that show the error screen. */
   private failures = 0
   /** Whose session it was before this tab was signed out. */
@@ -146,6 +161,12 @@ export class SessionStore {
     deps.channel?.addEventListener('message', event => {
       const { type, ended, person } = (event.data ?? {}) as { type?: unknown; ended?: unknown; person?: unknown }
       if (type === SIGNED_OUT_MESSAGE.type) this.clear(false, false, ended !== true)
+      else if (type === CHANGED) {
+        if (this.snap.session?.user.id !== person) return
+        // One that nobody looks at asks when it is looked at
+        if (this.deps.hidden?.()) this.loadedAt = 0
+        else void this.refresh()
+      }
       else if (type !== SIGNED_IN) return
       else if (this.snap.state === 'signed-out') void this.refresh()
       else if (this.snap.session && typeof person === 'string') this.isSamePerson({ user: { id: person } })
@@ -160,6 +181,7 @@ export class SessionStore {
   readonly snapshot = (): SessionSnapshot => this.snap
 
   private set(next: SessionSnapshot): void {
+    if (next.state === 'signed-in' && this.snap.state !== 'signed-in') this.signingOut = null
     this.snap = next
     for (const listener of [...this.listeners]) listener()
   }
@@ -170,13 +192,29 @@ export class SessionStore {
     return this.first
   }
 
-  /** `me.get` now; only the latest call's answer is kept. */
+  /** `me.get` now; only the latest call's answer is kept, and whoever waits for an older one waits for it: the session is new after this. */
   readonly refresh = (): Promise<void> => {
     if (this.snap.state === 'idle' || this.snap.state === 'error') this.set({ state: 'loading' })
     return this.load()
   }
 
-  private async load(): Promise<void> {
+  /** After a change that every tab of this person shows, such as their language (EVR-5): `me.get` here and in the others. */
+  readonly refreshEverywhere = (): Promise<void> => {
+    if (this.snap.session) this.post({ type: CHANGED, person: this.snap.session.user.id })
+    return this.refresh()
+  }
+
+  /**
+   * An organisation tells its pages that somebody left it, and they ask at the same moment as the page of the person who leaves. That page goes
+   * on to "/" when its own question is answered: with the old session it would lead back to the organisation.
+   */
+  private load(): Promise<void> {
+    const mine: Promise<void> = this.read().then(() => (this.latest === mine ? undefined : this.latest))
+    this.latest = mine
+    return mine
+  }
+
+  private async read(): Promise<void> {
     const mine = ++this.sequence
     try {
       const me = await this.deps.client.call('me.get', {})
@@ -192,7 +230,7 @@ export class SessionStore {
         this.post(signedInMessage(me.user.id))
       }
       const currentOrgId = this.ownOrg(me.memberships) ?? me.currentOrgId
-      this.set({ state: 'signed-in', session: { user: me.user, memberships: me.memberships, currentOrgId, ...(me.operates && { operates: true as const }) }, ...(this.snap.reauth ? { reauth: this.snap.reauth } : {}) })
+      this.set({ state: 'signed-in', session: { user: me.user, memberships: me.memberships, currentOrgId, ...(me.operates && { operates: true as const }), ...(me.isSingleOrg && { isSingleOrg: true as const }), ...(me.languages && { languages: me.languages }) }, ...(this.snap.reauth ? { reauth: this.snap.reauth } : {}) })
     } catch (error) {
       if (mine !== this.sequence) return
       const code = (error as { code?: unknown } | null)?.code
@@ -355,8 +393,14 @@ export class SessionStore {
    * straight to the sign-in page or the account chooser (`otherAccountUrl`).
    * On the acceptance screen the client may have no CSRF token yet, or the documents that bring it did not load, and
    * `me.get`, where it would fetch one, answers 403 there: they are asked again, so the session really ends.
+   * Whoever presses twice signs out once (#2215): the second answer would be a 401 and lead to `/sign-in`, before the provider's page has
+   * ended the session there, and the next person at this computer would be let in without a password.
    */
-  async signOut(options: { next?: string } = {}): Promise<void> {
+  signOut(options: { next?: string } = {}): Promise<void> {
+    return this.signingOut ??= this.signOutOnce(options)
+  }
+
+  private async signOutOnce(options: { next?: string }): Promise<void> {
     let endSessionUrl: string | null = null
     const end = () => this.deps.client.call('auth.signOut', {})
     try {
@@ -438,6 +482,10 @@ setSsoRequiredHandler(sessionStore.ssoRequired)
 setOrgSuspendedHandler(() => void sessionStore.refresh())
 // OPS-14: a 403 legal_not_accepted shows the acceptance screen
 setLegalNotAcceptedHandler(sessionStore.legalNotAccepted)
+// CTL-4: a 403 address_refused puts the page that says so in the place of the organisation's
+setAddressRefusedHandler((details, url) => noteRefusal(details, url, sessionStore.snapshot().session?.memberships ?? [], window.location.pathname))
+// CTL-9: a 403 own_key_refused puts the page that says so there
+setOwnKeyRefusedHandler((details, url) => noteKeyRefusal(details, url, sessionStore.snapshot().session?.memberships ?? [], window.location.pathname))
 // A fresh CSRF token of somebody else: what this page was asked to do is not theirs
 setSamePersonHandler(sessionStore.isSamePerson)
 if (typeof document !== 'undefined') {
@@ -481,7 +529,7 @@ export function homeOrgFor(session: ShellSession): Membership | null {
   const open = session.memberships.filter(m => !m.suspended)
   const pool = open.length > 0 ? open : session.memberships
   const current = pool.find(m => m.orgId === session.currentOrgId)
-  return current ?? [...pool].sort((a, b) => a.name.localeCompare(b.name) || a.slug.localeCompare(b.slug))[0]!
+  return current ?? [...pool].sort((a, b) => a.name.localeCompare(b.name, shownLocale()) || a.slug.localeCompare(b.slug, shownLocale()))[0]!
 }
 
 /** The first page of an organisation: what waits for the person, and the box to start something new. */

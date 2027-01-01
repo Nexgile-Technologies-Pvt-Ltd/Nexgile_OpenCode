@@ -5,6 +5,7 @@
  *
  *   node <flags> host.cjs build '<BuildRequest JSON>'    one build or update, then exits
  *   node <flags> host.cjs serve                          answers questions from finished graphs, one JSON line each
+ *   node <flags> host.cjs pack '<PackRequest JSON>'      writes the portable form of a finished graph (portable.cjs), then exits
  *
  * The protocol (types: ../src/protocol.ts) is one JSON object a line. Only stdout carries it: the engine's own console
  * output goes to stderr.
@@ -42,6 +43,7 @@ const { linkQueryBuilders } = require('./query-builders.cjs')
 const { linkSqlStrings } = require('./sql-strings.cjs')
 const { fromText, openCalls, toText } = require('./open-calls.cjs')
 const { findPackageSources } = require('./packages.cjs')
+const { writePortable } = require('./portable.cjs')
 const { reachOf } = require('./reach.cjs')
 const { settingsOf } = require('./settings.cjs')
 const { unusedOf } = require('./unused.cjs')
@@ -106,10 +108,11 @@ async function main() {
   for (const name of ['log', 'info', 'debug']) console[name] = (...args) => console.error(...args)
   const mode = process.argv[2]
   // When the machine runs out of memory, Linux ends this process before anything the person is working with
-  if (process.platform === 'linux') try { fs.writeFileSync('/proc/self/oom_score_adj', mode === 'build' ? '1000' : '800') } catch { /* no /proc */ }
+  if (process.platform === 'linux') try { fs.writeFileSync('/proc/self/oom_score_adj', mode === 'serve' ? '800' : '1000') } catch { /* no /proc */ }
   if (mode === 'build') return build(JSON.parse(process.argv[3]))
   if (mode === 'serve') return serve()
-  throw fail('bad_request', 'Usage: host.cjs build <json> | serve')
+  if (mode === 'pack') return pack(JSON.parse(process.argv[3]))
+  throw fail('bad_request', 'Usage: host.cjs build <json> | serve | pack <json>')
 }
 
 function engineRoot() {
@@ -525,6 +528,14 @@ function dataLinks(findAllSymbols) {
       return join(answer, [...new Set(lists)].filter(Boolean))
     },
   }
+}
+
+/** The file of `hidden` holds the paths to leave out, a JSON list: there can be more of them than a command line takes. */
+function pack({ database, out, hidden }) {
+  try { os.setPriority(10) } catch { /* not allowed: it runs as it is */ }
+  const { codeEdgeSql } = require(path.join(engineRoot(), 'dist', 'docs', 'isolation.js'))
+  const made = writePortable({ database, out, hidden: hidden ? JSON.parse(fs.readFileSync(hidden, 'utf8')) : [], isCodeEdge: codeEdgeSql('e.') })
+  send({ type: 'done', ...made })
 }
 
 function serve() {

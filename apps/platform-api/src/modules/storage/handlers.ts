@@ -19,6 +19,7 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { requireAll } from '../address-lists/pages.ts'
 import { callerUserId, type ObjectRow, type ObjectState } from './classes.ts'
 import { COUNTED_STATES, namesLiteral } from './quota.ts'
 
@@ -160,7 +161,10 @@ export function storageHandlers(deps: AppDeps): {
         const userId = callerUserId(ctx)
         if (!userId) throw new ApiError('not_found')
         const o = await readable(ctx, await objects().findPersonal(userId, input.params.objectId))
-        const link = await objects().signDownload(o)
+        // it holds something of every organisation of the person: each may have a list of its addresses (CTL-4)
+        const { principal } = ctx
+        const expiresInSeconds = principal.kind === 'user' ? await deps.db.withUser(userId, (tx) => requireAll(deps.addressLists, tx, principal), { name: 'storage.personal_link' }) : undefined
+        const link = await objects().signDownload(o, expiresInSeconds ? { expiresInSeconds } : {})
         await auditLink(ctx, o)
         return link
       },

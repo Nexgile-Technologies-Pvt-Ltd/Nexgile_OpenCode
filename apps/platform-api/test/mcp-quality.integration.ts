@@ -23,6 +23,7 @@ import { createProject, createSpec, putMember } from '../src/specs/store.ts'
 import { decideSuggestion, suggestionsEnv } from '../src/specs/suggestions.ts'
 import { insertVersion } from '../src/testing/ai-sets/store.ts'
 import { BASE, orgsWorld, type OrgsWorld, type WorldApp } from './helpers/two-orgs.ts'
+import { readRulesOf } from './helpers/skills-read.ts'
 
 setDefaultTimeout(30_000)
 
@@ -131,10 +132,7 @@ async function withTurn<T>(who: { userId: string }, fn: (c: Client) => Promise<T
   await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${f.project.id}, ${who.userId})`
   await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5)`
   if (opts.rules !== false) {
-    await w.t.admin`
-      update spec_agent_chat_messages set skill_reads = (
-        select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d where d.project_id = ${f.project.id} and d.kind = 'skill' and d.deleted_at is null)
-      where id = ${messageId}`
+    await readRulesOf(w.t, messageId)
   }
   const issued = await issueInternalAgentToken(w.t.db, {
     userId: who.userId, orgId: A, projectId: f.project.id, scopes: opts.scopes ?? ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now),

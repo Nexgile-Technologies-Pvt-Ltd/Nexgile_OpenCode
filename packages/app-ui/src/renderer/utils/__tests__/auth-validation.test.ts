@@ -5,6 +5,7 @@
  * used by both CredentialRequest and AuthRequestCard components.
  */
 import { describe, it, expect } from 'bun:test'
+import { setupI18n } from '@nexgile/shared/i18n'
 import {
   authOutcomeTitleKey,
   validateBasicAuthCredentials,
@@ -13,6 +14,8 @@ import {
   getPasswordPlaceholder,
   getFieldPlaceholder,
 } from '../auth-validation'
+
+setupI18n()
 
 // ============================================================================
 // validateBasicAuthCredentials Tests

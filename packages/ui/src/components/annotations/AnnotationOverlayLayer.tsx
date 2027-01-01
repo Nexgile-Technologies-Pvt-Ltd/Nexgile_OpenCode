@@ -7,6 +7,7 @@ import { getAnnotationRectVisual, getAnnotationChipVisual } from './annotation-s
 import { getAnnotationChipInteraction } from './interaction-policy'
 import type { AnnotationOverlayRect } from './annotation-core'
 import type { AnnotationOverlayChip } from './annotation-overlay-geometry'
+import { useTranslation } from 'react-i18next'
 
 export interface AnnotationOverlayLayerProps {
   rects: AnnotationOverlayRect[]
@@ -28,6 +29,7 @@ export function AnnotationOverlayLayer({
   commentMode = false,
   onChipOpen,
 }: AnnotationOverlayLayerProps) {
+  const { t } = useTranslation()
   const annotationMap = React.useMemo(() => {
     return new Map((annotations ?? []).map((annotation) => [annotation.id, annotation]))
   }, [annotations])
@@ -72,7 +74,7 @@ export function AnnotationOverlayLayer({
             data-ca-annotation-id={chip.id}
             data-ca-annotation-index={String(chip.index)}
             aria-disabled={!canOpenChip}
-            aria-label={commentMode ? 'View comment' : undefined}
+            aria-label={commentMode ? t('turnCard.comment.viewComment') : undefined}
             onClick={canOpenChip ? (event) => {
               const rect = event.currentTarget.getBoundingClientRect()
               onChipOpen({

@@ -45,7 +45,7 @@ export function evidenceHandlers(deps: AppDeps): Handlers<Pick<typeof SPECS_CONN
         const scope = ctx.org
         const t = translator()
         const env = { db: deps.db, flags: deps.flags, git: deps.git, host: commitsHost(deps), log: ctx.log, now: deps.now }
-        const evidence = await readEvidence(env, { ...params, of: query.of, who: readerOf(ctx.principal), ...(scope ? { orgRole: scope.projectGuest ? null : scope.role } : {}) }, t, (tx, documentId) =>
+        const evidence = await readEvidence(env, { ...params, of: query.of, who: readerOf(ctx.principal), ...(scope ? { member: scope.projectGuest ? null : scope.standing } : {}) }, t, (tx, documentId) =>
           askBeforeSending(tx, askEnv(deps), actor, 'download', params.projectId, { documentIds: [documentId] }, query.acceptRestricted),
         )
         const file = evidenceFile(evidence, query.paper, { t, timeZone: query.timeZone ?? 'UTC', code: query.code })

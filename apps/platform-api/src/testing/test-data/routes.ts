@@ -7,7 +7,7 @@
  * go to a person who is signed in and never to a program: a token may belong to an agent. Every change writes its own activity and audit
  * row, a download an audit row. While the switch `specs.test_data` is off (`flags/registry.ts`), nothing is made or changed.
  */
-import { TEST_DATA_LIMITS, type SPECS_TEST_DATA_ROUTES, type TestCaseData, type TestDataSetDetail, type TestDataSetList } from '@nexgile/platform-client'
+import { isOwner, type SPECS_TEST_DATA_ROUTES, TEST_DATA_LIMITS, type TestCaseData, type TestDataSetDetail, type TestDataSetList } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
@@ -43,7 +43,7 @@ export function testDataEnv(deps: AppDeps, ctx?: RequestContext, work: TestDataE
 }
 
 const isPerson = (ctx: RequestContext): boolean => ctx.principal.kind === 'user'
-const isOwner = (ctx: RequestContext): boolean => isPerson(ctx) && orgScope(ctx).role === 'owner'
+const isOwnerHere = (ctx: RequestContext): boolean => isPerson(ctx) && isOwner(orgScope(ctx).standing)
 
 function personFor(ctx: RequestContext, set: Pick<SetRow, 'way'>): void {
   if (set.way === 'real' && !isPerson(ctx)) throw new ApiError('forbidden', 'Real data is shown to a person who is signed in, not to a program.', { details: { reason: 'people_only' } })
@@ -133,7 +133,7 @@ export function testDataHandlers(deps: AppDeps): Handlers<typeof SPECS_TEST_DATA
           enabled: deps.flags.isEnabled(TEST_DATA_FLAG, { orgId: params.orgId }),
           mayWrite,
           mayManage: isPerson(ctx) && allowed.includes('tests.manage'),
-          real: !(await realTestDataAllowed(tx)) ? 'off' : isOwner(ctx) ? 'allowed' : 'owners_only',
+          real: !(await realTestDataAllowed(tx)) ? 'off' : isOwnerHere(ctx) ? 'allowed' : 'owners_only',
         }
       },
     },
@@ -149,7 +149,7 @@ export function testDataHandlers(deps: AppDeps): Handlers<typeof SPECS_TEST_DATA
         if (body.way !== 'made_up' && !isPerson(ctx)) throw new ApiError('forbidden', 'A person who is signed in uploads files for test data.', { details: { reason: 'people_only' } })
         if (body.way === 'real') {
           if (!(await realTestDataAllowed(tx))) throw new ApiError('forbidden', 'This organisation does not allow real data in tests. An owner can change that in the settings.', { details: { reason: 'real_data_off' } })
-          if (!isOwner(ctx)) throw new ApiError('forbidden', 'Only an owner of the organisation brings in real data.', { details: { reason: 'owners_only' } })
+          if (!isOwnerHere(ctx)) throw new ApiError('forbidden', 'Only an owner of the organisation brings in real data.', { details: { reason: 'owners_only' } })
         }
         const { set, uploads } = await createSet(tx, testDataEnv(deps, ctx), testsActorOf(ctx), params.projectId, body)
         return { set: await answer(ctx, tx, set), uploads }
@@ -173,7 +173,7 @@ export function testDataHandlers(deps: AppDeps): Handlers<typeof SPECS_TEST_DATA
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
         await found(ctx, tx, params.setId)
-        return answer(ctx, tx, await updateSet(tx, testDataEnv(deps, ctx), testsActorOf(ctx), params.setId, body, { isOwner: isOwner(ctx) }))
+        return answer(ctx, tx, await updateSet(tx, testDataEnv(deps, ctx), testsActorOf(ctx), params.setId, body, { isOwner: isOwnerHere(ctx) }))
       },
     },
 

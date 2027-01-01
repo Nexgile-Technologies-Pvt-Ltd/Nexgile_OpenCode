@@ -15,7 +15,7 @@ import { WeekOfModels } from '../../models/pages/WeekOfModels.tsx'
 import { OVER } from '../follow.ts'
 import { amountIn, lengthIn, tagOf } from '../lengths.ts'
 import type { RunEventView } from '../types.ts'
-import { type CallOfModel, type LineOfTime, linesOfTime, NamesAt, numbersAtTop, otherTries, stoppedText, type TimesOfRun, whyText } from '../where-time-went.ts'
+import { type CallOfModel, type LineOfTime, linesOfTime, NamesAt, numbersAtTop, otherTries, pauseAfter, stoppedText, type TimesOfRun, whyText } from '../where-time-went.ts'
 import type { Words } from '../words.ts'
 
 type Run = Answer<'runs.get'>
@@ -52,7 +52,7 @@ export function RunTimes({ area, run, events, words }: { area: AreaOfMe; run: Ru
       <dl className="grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-3">
         {numbersAtTop(texts, data).map(({ id, value, name }) => (
           // the number stands first for the eye, and its name for whoever hears it
-          <div key={id} data-number={id} className={`flex flex-col-reverse justify-end ${CARD}`}>
+          <div key={id} data-number={id} className={`flex flex-col-reverse justify-end ${CARD} px-3!`}>
             <dt className="text-label text-secondary">{name}</dt>
             <dd className="text-title font-semibold">{value}</dd>
           </div>
@@ -62,7 +62,7 @@ export function RunTimes({ area, run, events, words }: { area: AreaOfMe; run: Ru
       {models.notMeasured > 0 && <Notice>{models.notMeasured === models.calls ? t('times.notMeasured.all') : t('times.notMeasured.some', { count: models.notMeasured })}</Notice>}
       <WhereItWent times={data} names={names} words={words} />
       {calls.length > 0 && (
-        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 min-[1400px]:grid-cols-[minmax(0,1fr)_minmax(0,23rem)]">
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 min-[87.5rem]:grid-cols-[minmax(0,1fr)_minmax(0,23rem)]">
           <Calls area={area.id} run={run.id} times={data} names={names} events={events} />
           <WeekOfModels area={area} asked={calls} />
         </div>
@@ -162,6 +162,7 @@ function Calls({ area, run, times: { calls, moreCalls }, names, events }: { area
   const [shown, setShown] = useState(FIRST_CALLS)
   const columns = useMemo((): Column[] => (['call', 'firstWord', 'speed', 'in', 'cached', 'thinking', 'out', 'stopped'] as const).map((id) => ({ id, name: t(`times.calls.${id}`) })), [t])
   const tries = useMemo(() => otherTries(texts, calls, names), [texts, calls, names])
+  const paused = useMemo(() => calls.reduce((sum, call) => sum + (pauseAfter(calls, call) ?? 0), 0), [calls])
   const thoughts = useMemo(() => new Map(events.map((event) => [event.number, event])), [events])
   const count = (tokens: number, isEstimated = false): string => {
     const number = tokens.toLocaleString(tagOf(language))
@@ -180,6 +181,7 @@ function Calls({ area, run, times: { calls, moreCalls }, names, events }: { area
         {calls.slice(0, shown).map((call) => {
           const { run: of, number, step, model, tokens, firstWordMs, ms, wordsInSecond, thinkingUsd, stopped, failure, isMeasured, thought } = call
           const workflow = names.workflow(of)
+          const pause = pauseAfter(calls, call)
           return (
             <Row key={`${of} ${number}`}>
               <RowName className="min-w-32">
@@ -189,7 +191,7 @@ function Calls({ area, run, times: { calls, moreCalls }, names, events }: { area
                 {thought !== null && (of === run ? <Thought view={thoughts.get(thought)} /> : <Link to={areaPath(area, 'runs', of)} className="underline underline-offset-2">{t('times.thought')}</Link>)}
               </RowName>
               <Cell of="firstWord" className="whitespace-nowrap">
-                {!isMeasured ? notMeasured : firstWordMs === null ? t('times.calls.noWord') : lengthIn(language, firstWordMs)}
+                {!isMeasured ? notMeasured : firstWordMs === null ? <span className="whitespace-normal">{t('times.calls.noWord')}</span> : lengthIn(language, firstWordMs)}
                 {ms !== null && <span className="block text-secondary">{t('times.calls.of', { time: lengthIn(language, ms) })}</span>}
               </Cell>
               <Cell of="speed">{!isMeasured ? notMeasured : wordsInSecond !== null ? wordsInSecond.toLocaleString(tagOf(language), { maximumFractionDigits: wordsInSecond < 10 ? 1 : 0 }) : firstWordMs === null ? '–' : t('times.calls.atOnce')}</Cell>
@@ -203,7 +205,11 @@ function Calls({ area, run, times: { calls, moreCalls }, names, events }: { area
               ))}</Cell>
               <Cell of="out" className="whitespace-nowrap">{tokens ? count(tokens.output, tokens.estimated) : '–'}</Cell>
               <Cell of="stopped">
-                {failure === 'canceled' ? t('times.calls.cut') : failure !== null ? <span className="text-destructive">{t('times.calls.failed', { why: whyText(texts, failure) })}</span> : stopped !== null ? visible(stoppedText(texts, stopped)) : isMeasured ? notTold : notMeasured}
+                {/* no word is broken to make the column narrower */}
+                <span className="wrap-break-word">
+                  {failure === 'canceled' ? t('times.calls.cut') : failure !== null ? <span className="text-destructive">{t('times.calls.failed', { why: whyText(texts, failure) })}</span> : stopped !== null ? visible(stoppedText(texts, stopped)) : isMeasured ? notTold : notMeasured}
+                  {pause !== null && <span className="block text-secondary">{t('times.calls.again', { time: lengthIn(language, pause) })}</span>}
+                </span>
               </Cell>
             </Row>
           )
@@ -218,6 +224,7 @@ function Calls({ area, run, times: { calls, moreCalls }, names, events }: { area
         {tries.slice(0, FIRST_TRIES).map((sentence, index) => (
           <p key={index}>{visible(sentence)}</p>
         ))}
+        {paused >= 1_000 && <p>{t('times.calls.paused', { time: lengthIn(language, paused) })}</p>}
         {tries.length > FIRST_TRIES && <p>{t('times.calls.insteadMore', { count: tries.length - FIRST_TRIES })}</p>}
         {moreCalls > 0 && <p>{t('times.calls.more', { count: moreCalls })}</p>}
       </div>
@@ -233,7 +240,7 @@ function Thought({ view }: { view: RunEventView | undefined }) {
   return (
     <details>
       <summary className="inline-flex min-h-6 items-center underline underline-offset-2 pointer-coarse:min-h-11">{t('times.thought')}</summary>
-      <p className="mt-1 max-h-96 overflow-auto rounded-md bg-sunken p-3 whitespace-pre-wrap" tabIndex={0} role="region" aria-label={t('times.thought')}>
+      <p className="mt-1 max-h-96 overflow-auto rounded-md bg-sunken p-3 whitespace-pre-wrap" tabIndex={0} role="group" aria-label={t('times.thought')}>
         {view!.values !== 'shown' ? t('times.thought.hidden') : event.text === null ? t('times.thought.held') : visible(event.text)}
       </p>
       {event.isCut && <p className="mt-1 text-secondary">{t('times.thought.cut')}</p>}

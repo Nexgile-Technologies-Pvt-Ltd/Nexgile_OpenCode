@@ -10,6 +10,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import { MEMBERSHIP_DAYS_MAX } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
+import { peopleWho } from '../../authz/own-roles.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Notifier } from '../../notifications/notify.ts'
 import { askedNow, askNow, DAY_MS, endsAtOf, lastDayOf } from './last-day.ts'
@@ -39,14 +40,14 @@ export async function endMemberships(env: MembershipEndEnv, tx: OrgTx, now: Date
   return due.length
 }
 
-/** Asks who set the last day of a member, 14 days and 1 day before it; the organisation's owners and admins when that person may not decide it any more. */
+/** Asks who set the last day of a member, 14 days and 1 day before it; whoever may change members when that person may not decide it any more. */
 export async function askBeforeMembershipEnds(env: Pick<MembershipEndEnv, 'notifier'>, tx: OrgTx, now: Date): Promise<number> {
   const due = await tx.named('orgs.memberships_ending')<{ userId: string; name: string | null; endsAt: Date; told: 14 | 1; by: string | null }>`
     update memberships m set ending_told = ${askedNow(tx, now, tx.fragment`m`)} from users u
     where m.org_id = ${tx.orgId} and u.id = m.user_id and m.ends_at > ${now} and ${askNow(tx, now, tx.fragment`m`)}
     returning m.user_id::text as "userId", left(u.display_name, 200) as name, m.ends_at as "endsAt", m.ending_told as told, m.ends_set_by::text as by`
   if (due.length === 0) return 0
-  const managers = (await tx.named('orgs.managers')<{ userId: string }>`select user_id::text as "userId" from memberships where org_id = ${tx.orgId} and role in ('owner', 'admin') order by user_id`).map((m) => m.userId)
+  const managers = await peopleWho(tx, 'member.role.update')
   for (const m of due) {
     await env.notifier.notify(tx, {
       type: 'member.access_ending',

@@ -303,7 +303,7 @@ describe('a world for one test of a package', () => {
     expect(tasksOf().map((task: any) => task.id)).not.toContain('t-1')
   })
 
-  it.each([[{ start: { slack: {} } }, 'nobody can say'], [{ start: { todoist: { tasks: [{ title: 1 }] } } }, 'title is a text'], [{ start: { todoist: { tasks: [{ title: 'x', due: 'some day' }] } } }, 'is not understood'], [{ start: { todoist: { task: [] } } }, 'begins with'], [{ begin: {} }, 'the body is']])('refuses a start that it cannot hold: %j', async (body, says) => {
+  it.each([[{ start: { slack: {} } }, 'slack begins with { "did"'], [{ start: { slack: { did: [{ text: 'x' }] } } }, 'slack begins with { "did"'], [{ start: { slack: { did: [{ command: 'fly' }] } } }, 'no command'], [{ start: { todoist: { tasks: [{ title: 1 }] } } }, 'title is a text'], [{ start: { todoist: { tasks: [{ title: 'x', due: 'some day' }] } } }, 'is not understood'], [{ start: { todoist: { task: [] } } }, 'begins with'], [{ begin: {} }, 'the body is']])('refuses a start that it cannot hold: %j', async (body, says) => {
     const { status, body: answer } = await ask(`${apps.url}/_dev/worlds`, 'POST', body)
     expect([status, answer.error]).toEqual([400, expect.stringContaining(says)])
   })

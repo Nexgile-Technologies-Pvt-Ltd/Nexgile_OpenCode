@@ -8,5 +8,5 @@
 import type { OrgTx } from '@nexgile/db'
 
 export const textList = (tx: Pick<OrgTx, 'fragment'>, list: readonly string[]) => tx.fragment`array(select jsonb_array_elements_text((${{ list }}::jsonb)->'list'))`
-export const uuidList = (tx: Pick<OrgTx, 'fragment'>, list: readonly string[]) => tx.fragment`array(select jsonb_array_elements_text((${{ list }}::jsonb)->'list')::uuid)`
+export const uuidList = (tx: Pick<OrgTx, 'fragment'>, list: ReadonlyArray<string | null>) => tx.fragment`array(select jsonb_array_elements_text((${{ list }}::jsonb)->'list')::uuid)`
 export const intList = (tx: Pick<OrgTx, 'fragment'>, list: readonly number[]) => tx.fragment`array(select jsonb_array_elements_text((${{ list }}::jsonb)->'list')::int)`

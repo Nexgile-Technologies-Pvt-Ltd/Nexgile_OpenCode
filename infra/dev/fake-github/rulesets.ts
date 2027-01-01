@@ -27,6 +27,11 @@ export class Rulesets {
     return made
   }
 
+  /** Whether an active set of a branch has the rule. */
+  has(fullName: string, branch: string, rule: string): boolean {
+    return (this.of.get(fullName.toLowerCase()) ?? []).some((s) => s.target === 'branch' && s.enforcement === 'active' && (s.name === '*' || s.name === branch) && s.rules.includes(rule))
+  }
+
   /** The answer of one of the routes below `/repos/:owner/:repo`; undefined: it is none of them. Null: there is no such set. */
   answer(fullName: string, rest: readonly string[], query: URLSearchParams, login: string): unknown {
     const sets = this.of.get(fullName.toLowerCase()) ?? []

@@ -90,26 +90,49 @@ export interface TrustSummaryOptions {
 
 const toSlash = (path: string) => (sep === '/' ? path : path.split(sep).join('/'))
 
+/** For Git in a checkout, with nothing that could run the repository's code or reach the network. */
+export const READING_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'diff.external=', '-c', 'protocol.allow=never'] as const
+export const readingGitEnv = (): NodeJS.ProcessEnv => ({
+  ...process.env,
+  GIT_TERMINAL_PROMPT: '0',
+  // A partial clone (`--filter=blob:none`) never fetches a missing object for these commands
+  GIT_NO_LAZY_FETCH: '1',
+  GIT_OPTIONAL_LOCKS: '0',
+})
+
 /** A Git command run in a checkout, with nothing that could run the repository's code or reach the network. */
 export function gitIn(cwd: string, args: string[]): Promise<{ code: number | null; stdout: string; stderr: string }> {
-  const env: NodeJS.ProcessEnv = {
-    ...process.env,
-    GIT_TERMINAL_PROMPT: '0',
-    // A partial clone (`--filter=blob:none`) never fetches a missing object for these commands
-    GIT_NO_LAZY_FETCH: '1',
-    GIT_OPTIONAL_LOCKS: '0',
-  }
-  const config = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'diff.external=', '-c', 'protocol.allow=never']
   return new Promise(done => {
     let stdout = ''
     let stderr = ''
-    const child = spawn('git', [...config, '-C', cwd, ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn('git', [...READING_GIT, '-C', cwd, ...args], { env: readingGitEnv(), stdio: ['ignore', 'pipe', 'pipe'] })
     const timer = setTimeout(() => child.kill('SIGKILL'), GIT_TIMEOUT_MS)
     child.stdout.on('data', (c: Buffer) => { stdout += c.toString('utf8') })
     child.stderr.on('data', (c: Buffer) => { stderr = (stderr + c.toString('utf8')).slice(-4_096) })
     child.on('error', error => { clearTimeout(timer); done({ code: null, stdout, stderr: error.message }) })
     child.on('close', code => { clearTimeout(timer); done({ code, stdout, stderr }) })
   })
+}
+
+/**
+ * `readingGitEnv` for a command that reads the files as they lie there (`git diff <commit>`). Git passes each through the
+ * `filter` that `.gitattributes` names for it, and what that runs is a setting of the checkout. It has no switch for all
+ * of them, so each one that is set is set to nothing. In the environment and not with `-c`, where a name ends at its first `=`.
+ */
+export async function readingFilesEnv(checkoutPath: string): Promise<NodeJS.ProcessEnv> {
+  const { stdout } = await gitIn(checkoutPath, ['config', '--null', '--name-only', '--get-regexp', '^filter\\..*\\.'])
+  const names = new Set(stdout.split('\0').filter(Boolean).map(key => key.slice('filter.'.length, key.lastIndexOf('.'))))
+  const env = readingGitEnv()
+  let count = Number(env.GIT_CONFIG_COUNT) || 0
+  for (const name of names) {
+    for (const [setting, value] of [['clean', ''], ['process', ''], ['required', 'false']] as const) {
+      env[`GIT_CONFIG_KEY_${count}`] = `filter.${name}.${setting}`
+      env[`GIT_CONFIG_VALUE_${count}`] = value
+      count += 1
+    }
+  }
+  if (names.size > 0) env.GIT_CONFIG_COUNT = String(count)
+  return env
 }
 
 /** The commit checked out in `checkoutPath`, or '' when it has none (an empty repository). */

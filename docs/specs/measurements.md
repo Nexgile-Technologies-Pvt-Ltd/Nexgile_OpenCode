@@ -204,6 +204,9 @@ opens the list of what it was counted from.
 - **Too little says nothing.** With fewer than five of what a number is counted from, the page says "Not enough yet, from 5 finished
   items on" and shows no number. Differences are counted from the first one on. When agents worked and no cost is known, it says
   "Cost not known", never 0.
+- **Work that was finished before the project was planned here is in none of these numbers.** [What is taken over](work-items.md#correct-it-and-take-it-over)
+  from the history of the code never counts as work of today: not here, not in the progress of a project, a phase or a programme, not on the home page and in no weekly
+  report. An item that somebody opens again counts from that day. What it cost to read the history is left out too, and stands on its own page.
 - **A period is one of the calendar, in UTC.** The small line has a point for each of the last twelve months; for a quarter or a year each point is the
   quarter or the year that ends with that month. A period that is not over can still change.
 - **For the organisation** the same six numbers stand over all projects that you see as a whole, and below them each project with its own.

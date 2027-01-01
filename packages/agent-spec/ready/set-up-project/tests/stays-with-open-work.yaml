@@ -1,0 +1,10 @@
+id: stays-with-open-work
+title: A bill is still open, and the project stays
+workflow: put-away
+input: { name: Shop in Linz, where: asana }
+recorded:
+  - { read: projects-in-asana, gave: [{ project: p-1, name: Shop in Linz, isArchived: false, link: "https://asana.test/p-1" }, { project: p-2, name: Shop in Linz, isArchived: true, link: "https://asana.test/p-2" }, { project: p-3, name: Shop in Linz two, isArchived: false, link: "https://asana.test/p-3" }] }
+  - { read: work-in-asana, gave: [{ task: w-7, title: Send the last bill, isDone: false, link: "https://asana.test/w-7" }] }
+answers:
+  - { step: all-the-same, by: role:project-lead, value: { decision: "no" } }
+expect: { result: stays, actions: [{ action: put-away-in-asana, times: 0 }] }

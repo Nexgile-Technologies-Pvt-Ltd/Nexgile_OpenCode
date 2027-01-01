@@ -148,7 +148,7 @@ describe('SPC-11 on 20,000 items', () => {
       const plan = await w.t.db.withOrg(
         A,
         async (tx) => {
-          const rows = await tx.named('test.explain')<{ 'QUERY PLAN': string }>`explain ${pageStatement(tx, { projectId: seeded.projectId, viewer: { userId: owner.userId, orgRole: 'owner' }, today: '2027-01-04' }, q)}`
+          const rows = await tx.named('test.explain')<{ 'QUERY PLAN': string }>`explain ${pageStatement(tx, { projectId: seeded.projectId, viewer: { userId: owner.userId, who: 'owner' }, today: '2027-01-04' }, q)}`
           return rows.map((r) => r['QUERY PLAN']).join('\n')
         },
         { userId: owner.userId },

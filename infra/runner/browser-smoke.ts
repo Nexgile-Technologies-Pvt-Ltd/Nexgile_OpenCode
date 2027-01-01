@@ -24,7 +24,7 @@
  * check, exit 1 on any FAIL; `--transcript` writes the chats' browser calls and results (shortened) as JSON.
  */
 import { readFileSync, writeFileSync } from 'node:fs'
-import { CliRpcClient } from '../../apps/cli/src/client.ts'
+import { CliRpcClient } from '../../apps/test-client/src/client.ts'
 import { startScriptedLlmServer, type ScriptedLlmServer, type ScriptedToolCall } from '../../apps/electron/e2e/support/scripted-llm-server.ts'
 import { BROWSER_GUIDE, BROWSER_TOOL } from './breakout/scripted-model.ts'
 

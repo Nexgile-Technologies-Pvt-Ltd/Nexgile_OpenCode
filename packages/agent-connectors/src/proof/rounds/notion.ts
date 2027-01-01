@@ -2,7 +2,10 @@ import type { Round } from '../round.ts'
 import { always, has, ownField, TEXT } from './help.ts'
 
 export const notion: Round = {
-  back: { 'make-page': ({ page }) => ['trash-page', { page }], 'make-row': ({ page }) => ['trash-page', { page }] },
+  back: {
+    ...Object.fromEntries(['make-page', 'make-row', 'copy-page', 'make-row-from-template'].map((name) => [name, ({ page }: any) => ['trash-page', { page }] as const])),
+    'make-database': ({ database }) => ['trash-database', { database }],
+  },
   ownNames: ['properties'],
   async run(here) {
     const { read, make, change, start, choices, fields, pick, part, name, file, wait } = here
@@ -24,6 +27,8 @@ export const notion: Round = {
       const { comment } = await change('write-comment', { page, text: name('a comment') })
       await read('read-comments', { page }, { has: has('comment', comment) })
       await start('comment-written', { page, alsoOwn: true }, { comment })
+      const answer = await change('answer-comment', { page, comment, text: name('an answer') })
+      await change('delete-comment', { page, comment: answer.comment })
       await change('delete-comment', { page, comment })
     })
     await part(async () => {
@@ -31,6 +36,24 @@ export const notion: Round = {
       await read('read-file', { page, file: added.file }, { holds: name('a file') })
       await change('remove-file', { page, file: added.file })
     })
+    await part(async () => {
+      const { blocks } = await change('add-blocks', { page, text: `- [ ] ${name('a thing to do')}\n\nOne more **block**.` })
+      await read('read-blocks', { page }, { has: has('block', blocks[0]) })
+      await change('change-block', { page, block: blocks[0], isDone: true })
+      await change('delete-block', { page, blocks: [blocks[1]] })
+      await change('restore-block', { page, blocks: [blocks[1]] })
+      await make('copy-page', { page, title: name('a copy') })
+    })
+    await part(async () => {
+      const { database: made } = await make('make-database', { parent: page, name: name('a database'), columns: [{ name: 'Country', kind: 'choice', choices: ['Germany', 'France'] }, { name: 'Days', kind: 'text' }] })
+      await change('change-database', { database: made, name: name('a database, changed'), about: name('what it is for') })
+      await change('add-column', { database: made, name: 'Budget', kind: 'number', format: 'euro' })
+      await change('change-column', { database: made, column: 'Days', kind: 'number', name: 'Number of days' }, { has: { kind: 'number', lost: 0 } })
+      await change('delete-column', { database: made, column: 'Budget' })
+      await change('trash-database', { database: made })
+      await change('restore-database', { database: made })
+    })
+    await part(async () => void (await read('list-people', {})))
     await part(async () => {
       const inside = await make('make-page', { parent: page, title: name('a page below it') })
       await change('move-page', { page: inside.page, toPage: parent })
@@ -45,6 +68,14 @@ export const notion: Round = {
       await change('change-row', { database, page: row.page, title: name('a row, changed'), more: ownField(kind, here) })
       await start('row-made', { database, alsoOwn: true }, { page: row.page })
       await start('row-changed', { database, alsoOwn: true }, { page: row.page })
+    })
+    await part(async () => {
+      const { template } = pick(await read('list-templates', { database }), always, 'a template')
+      const row = await make('make-row-from-template', { database, title: name('a row from a template'), template })
+      await read('read-row', { database, page: row.page }, { has: { title: name('a row from a template') } })
+      // Notion puts the text of the template there some moments later
+      await wait(5)
+      await read('read-row', { database, page: row.page }, { has: { isInTrash: false } })
     })
     await read('find-pages', { words: name('a page') }, { within: '2m', has: has('page', page) })
   },

@@ -17,6 +17,8 @@ export type SaysTopics = (topics: readonly AllowedTopic[], before: readonly Said
 export interface FitToTry {
   /** As the person has written it, after the rules for what comes in. */
   text: string
+  /** The same with what the small models have hidden (`KINDS_TO_JUDGE`), for whether it has sense and for nothing else. */
+  written: () => Promise<string>
   /** As a model reads it. */
   reads: string
   before: readonly SaidBefore[]
@@ -27,9 +29,9 @@ export interface FitToTry {
 }
 
 /** Undefined: no rule asks for anything. */
-export async function tryFit({ text, reads, before, policy: { onlyTopics: lists, sense: rule }, topics: says, signal }: FitToTry): Promise<TriedFit | undefined> {
+export async function tryFit({ text, written, reads, before, policy: { onlyTopics: lists, sense: rule }, topics: says, signal }: FitToTry): Promise<TriedFit | undefined> {
   if (rule === null && lists.length === 0) return undefined
-  const seen = rule && judgeSense(text, await senseModel())
+  const seen = rule && judgeSense(await written(), await senseModel())
   const sense: TriedFit['sense'] = rule && seen && { sure: seen.sure, why: seen.why, least: rule.least, then: rule.then }
   const isSenseless = rule !== null && seen !== null && seen.sure >= Number(rule.least)
   if (isSenseless && rule.then !== 'note') return { agent: 'none', sense, topics: null, says: rule.then === 'refuse' ? null : whenSenseless(rule, text, before) }

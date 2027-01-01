@@ -3,9 +3,16 @@ import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { resolve } from 'node:path'
 import { test as base, type BrowserContext } from '@playwright/test'
+import { lateAnswers, withLateAnswers } from '@nexgile/ui/late-answers'
 import { lateDrawing, withLateDrawing } from '@nexgile/ui/late-drawing'
+import { looksAtEnd } from '@nexgile/ui/looks-at-end'
+import { withWideText } from '@nexgile/ui/wide-text'
+import { withWrongClock, wrongClock } from '@nexgile/ui/wrong-clock'
 
 type Roles = Record<string, string[]>
+
+/** The mode in which every new part is on: `NEXGILE_TEST_PARTS=all` (docs/agents/new-parts.md#tests-with-every-part-on). */
+export const ALL_ON = process.env.NEXGILE_TEST_PARTS === 'all'
 
 export class Bench {
   constructor(
@@ -21,6 +28,11 @@ export class Bench {
     return response.json()
   }
 
+  /** Until the test is over, these areas have only the parts that the settings of the bench write, also in the mode "all on": for a test that is about a part that is off. */
+  async asWritten(...areas: string[]): Promise<void> {
+    await this.tell('asWritten', { areas })
+  }
+
   /** Signs a new person in, without the way over the sign-in service. */
   async signInAs(context: BrowserContext, name: string, roles: Roles, more: { /** Of the sign-in service. */ groups?: string[]; email?: string } = {}): Promise<{ id: string }> {
     const { id, cookie } = await this.tell('person', { name, roles, ...more })
@@ -32,9 +44,9 @@ export class Bench {
 /** What nginx answers to a request that is larger than its limit, which is 1 MB until somebody raises it. The Runtime hears nothing of it. */
 export const TOO_LARGE_FOR_NGINX = { status: 413, contentType: 'text/html', body: '<html>\r\n<head><title>413 Request Entity Too Large</title></head>\r\n<body>\r\n<center><h1>413 Request Entity Too Large</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n' }
 
-export const test = base.extend<{ quiet: void; isRefusal: RegExp | null }, { bench: Bench }>({
-  /** With `NEXGILE_E2E_LATE_DRAWING=120` the Console draws each answer that much later, as on a slow computer. */
-  browser: [async ({ browser }, use) => use(withLateDrawing(browser, lateDrawing())), { scope: 'worker' }],
+export const test = base.extend<{ quiet: void; everyPart: void; isRefusal: RegExp | null }, { bench: Bench }>({
+  /** With `NEXGILE_E2E_LATE_DRAWING=120` the Console draws each answer that much later, as on a slow computer. With `NEXGILE_E2E_LATE_ANSWERS=900` each comes up to that much later, as over a slow line. With `NEXGILE_E2E_WRONG_CLOCK=120` the computer of the person is two hours ahead. With `NEXGILE_E2E_WIDE_TEXT=<file>` each page says what it loses with wider spaces. */
+  browser: [async ({ browser }, use) => use(withWideText(withWrongClock(withLateAnswers(withLateDrawing(browser, lateDrawing()), lateAnswers()), wrongClock()))), { scope: 'worker' }],
   bench: [
     async ({}, use) => {
       const child = spawn('bun', [resolve(import.meta.dirname, '../../../agent-runtime/src/__tests__/bench.ts')], { stdio: ['pipe', 'pipe', 'inherit'] })
@@ -46,13 +58,14 @@ export const test = base.extend<{ quiet: void; isRefusal: RegExp | null }, { ben
       child.stdin.end()
       await over
     },
-    { scope: 'worker', timeout: 60_000 },
+    // 15 seconds on a quiet machine. One that is busy takes longer, and each start that is given up makes the next one slower
+    { scope: 'worker', timeout: 180_000 },
   ],
   /** What a browser says when it refuses the page of an attack something. For all other tests there is none. */
   isRefusal: [null, { option: true }],
   /** No page may write a mistake to the console: a refused style or script would show only there. */
   quiet: [
-    async ({ context, isRefusal }, use) => {
+    async ({ context, isRefusal }, use, { title }) => {
       const mistakes: string[] = []
       // An answer such as 401, a Runtime that is away, and a picture for the tab that only Firefox asks for, are no mistakes of the page; the
       // browser writes them down itself. WebKit gives some of them as errors of the page, also for a request that a click on a link ends
@@ -65,11 +78,20 @@ export const test = base.extend<{ quiet: void; isRefusal: RegExp | null }, { ben
         if (message.type() === 'error') note(message.text())
       })
       await use()
+      await looksAtEnd(context.pages(), title)
       // a page can ask for something in the last moment of its test, and what the test has put in between must not fail because the page is gone
       for (const one of [context, ...context.pages()]) await one.unrouteAll({ behavior: 'ignoreErrors' })
       base.expect(mistakes).toEqual([])
     },
     { auto: true },
+  ],
+  /** In the mode "all on" (docs/agents/new-parts.md), an area has every part from the moment a test names it, until the test is over. */
+  everyPart: [
+    async ({ bench }, use) => {
+      await use()
+      await bench.tell('over', {})
+    },
+    { auto: ALL_ON },
   ],
 })
 export const { expect } = test

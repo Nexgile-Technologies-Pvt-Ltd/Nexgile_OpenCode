@@ -7,9 +7,9 @@
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
-import { wholeOf } from '../files.ts'
+import { fits, inParts, MOST_OF_A_FILE } from '../files.ts'
 import { type Asks, got, instant, isAddress, refusalIn, sent, timeIn } from '../asking.ts'
-import { isText } from '../common.ts'
+import { asAsked, inAnswer, isText } from '../common.ts'
 import { listed } from './common.ts'
 
 const TYPE = 'application/vnd.google-apps.'
@@ -22,8 +22,6 @@ const EXPORTS: Readonly<Record<string, { type: string; ending: string }>> = {
   [KINDS.document!]: { type: `${OFFICE}wordprocessingml.document`, ending: '.docx' }, [KINDS.sheet!]: { type: `${OFFICE}spreadsheetml.sheet`, ending: '.xlsx' }, [KINDS.slides!]: { type: `${OFFICE}presentationml.presentation`, ending: '.pptx' },
 }
 const MB = 1024 * 1024
-/** As much as one file of a case can have. */
-const MOST = 50 * MB
 
 export interface DriveFile {
   id: string
@@ -55,7 +53,7 @@ const shown = ({ id, name, mimeType, size, parents = [], driveId, webViewLink, m
 /** Null: it is not there, or this account may not see it. */
 export async function fileWith({ ask }: Asks, file: string, fields = FIELDS): Promise<DriveFile | null> {
   const { status, value } = await ask({ method: 'GET', at: 'drive', path: '/files/{file}', query: { ...EVERYWHERE, fields } }, { file }, { takes: [404] })
-  return status === 404 ? null : (value as unknown as DriveFile)
+  return status === 404 ? null : asAsked(value as unknown as DriveFile, file)
 }
 /** What a shortcut leads to, and else the file itself. */
 export async function realFile(parts: Asks, file: string, fields = FIELDS): Promise<DriveFile> {
@@ -123,16 +121,18 @@ const MAY: Readonly<Record<string, string>> = { reader: 'read', commenter: 'comm
 
 const readFile: AppFunction = async (parts) => {
   const file = await realFile(parts, String(parts.input.file))
+  inAnswer(file.name, 'the name of the file')
   const office = EXPORTS[file.mimeType]
   if (file.mimeType === FOLDER) throw new BadInput(`"${file.name}" is a folder. Find the files in it, and read those.`)
   if (office === undefined && file.mimeType.startsWith(TYPE)) throw new BadInput(`"${file.name}" is a ${kindOf(file.mimeType) === 'form' ? 'form' : 'page'} of Google that cannot be read as a file.`)
-  if (Number(file.size ?? 0) > MOST) throw new BadInput(`"${file.name}" has ${Math.ceil(Number(file.size) / MB)} MB, and a case takes at most ${MOST / MB} MB. Its link leads to it.`)
+  fits(Number(file.size ?? 0), `"${file.name}"`, ' Its link leads to it.')
   const wanted = office === undefined ? null : parts.input.as === 'pdf' ? { type: 'application/pdf', ending: '.pdf' } : office
-  const { file: came } = wanted === null
-    ? await parts.ask({ method: 'GET', at: 'drive', path: '/files/{file}', query: { ...EVERYWHERE, alt: 'media' } }, { file: file.id }, { asFile: MOST })
-    : await parts.ask({ method: 'GET', at: 'drive', path: '/files/{file}/export', query: { mimeType: wanted.type } }, { file: file.id }, { asFile: MOST })
   const name = wanted !== null && !file.name.toLowerCase().endsWith(wanted.ending) ? `${file.name}${wanted.ending}` : file.name
-  return { ...shown(file), content: parts.keep({ name, type: wanted?.type ?? file.mimeType, bytes: came!.bytes }) }
+  const how = { asFile: MOST_OF_A_FILE, goesOn: () => ({ name, type: wanted?.type ?? file.mimeType }) }
+  const { file: came } = wanted === null
+    ? await parts.ask({ method: 'GET', at: 'drive', path: '/files/{file}', query: { ...EVERYWHERE, alt: 'media' } }, { file: file.id }, how)
+    : await parts.ask({ method: 'GET', at: 'drive', path: '/files/{file}/export', query: { mimeType: wanted.type } }, { file: file.id }, how)
+  return { ...shown(file), content: parts.keep(came!) }
 }
 
 // ── Making ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -145,7 +145,7 @@ export async function nameIsFree(parts: FunctionParts, name: string, folder: str
   if (all.some((one) => one.id !== except && one.name === name)) throw new BadInput(`This folder has something with the name "${name}" already. Take another name, or say in "sameName" that both can be there.`)
 }
 export const folderIn = ({ folder }: JsonObject): string => (isText(folder) ? folder.trim() : 'root')
-function nameIn(name: Json | undefined, usual?: string): string {
+export function nameIn(name: Json | undefined, usual?: string): string {
   const wanted = (isText(name) ? name : (usual ?? '')).replace(/[\r\n]+/g, ' ').trim()
   if (wanted === '') throw new BadInput('It needs a name.')
   return wanted
@@ -164,7 +164,7 @@ async function madeBefore(parts: Asks, id: string): Promise<DriveFile> {
   if (made === null) throw new TypeError('Drive says that the file is there, and does not show it.')
   return made
 }
-const NEW = { ...EVERYWHERE, fields: FIELDS }
+export const NEW = { ...EVERYWHERE, fields: FIELDS }
 
 const makeFolder: AppFunction = async (parts) => {
   const [name, folder] = [nameIn(parts.input.name), folderIn(parts.input)]
@@ -176,31 +176,37 @@ const makeFolder: AppFunction = async (parts) => {
 
 /** Each part but the last has a multiple of 256 KB: https://developers.google.com/workspace/drive/api/guides/manage-uploads#resumable */
 const PART = 8 * MB
+/** So often Drive can say that nothing more of a part has arrived. */
+const MOST_STANDS = 5
 const putFile: AppFunction = async (parts) => {
   const content = parts.file(parts.input.content)
   const [name, folder] = [nameIn(parts.input.name, content.name), folderIn(parts.input)]
-  const bytes = await wholeOf(content, MOST)
   const { id, made } = await numberFor(parts, name, folder)
   if (made) return shown(made)
   const type = /^[\w.+-]+\/[\w.+-]+$/.test(content.type) ? content.type : 'application/octet-stream'
   // nobody sees the file before its last byte is there
-  const begun = await parts.ask({ method: 'POST', at: 'drive-upload', path: '/files', query: { ...NEW, uploadType: 'resumable' }, body: '${input.about}', headers: { 'X-Upload-Content-Type': type, 'X-Upload-Content-Length': String(bytes.length) } }, { about: { id, name, mimeType: type, parents: [folder] } }, { prepares: true, mayRepeat: true, takes: [409] })
+  const begun = await parts.ask({ method: 'POST', at: 'drive-upload', path: '/files', query: { ...NEW, uploadType: 'resumable' }, body: '${input.about}', headers: { 'X-Upload-Content-Type': type, 'X-Upload-Content-Length': String(content.size) } }, { about: { id, name, mimeType: type, parents: [folder] } }, { prepares: true, mayRepeat: true, takes: [409] })
   if (begun.status === 409) return shown(await madeBefore(parts, id))
   const link = begun.headerOf('location')
   if (link === null) throw new TypeError('Drive did not say where the file goes.')
-  for (let at = 0; ; ) {
-    const end = Math.min(at + PART, bytes.length)
-    const isLast = end === bytes.length
-    const range = bytes.length === 0 ? 'bytes */0' : `bytes ${at}-${end - 1}/${bytes.length}`
-    const { status, value, headerOf } = await parts.ask({ method: 'PUT', at: 'drive-upload', path: '/files', headers: { 'Content-Range': range } }, {}, { link, bytes: { data: bytes.subarray(at, end), type }, mayRepeat: true, takes: [308, 409], ...(!isLast && { prepares: true }) })
-    if (status === 409) return shown(await madeBefore(parts, id))
-    if (status !== 308) return shown(value as unknown as DriveFile)
-    // it says how much of it has arrived, which can be less than what was sent
-    const arrived = /-(\d+)$/.exec(headerOf('range') ?? '')
-    const next = arrived ? Number(arrived[1]) + 1 : 0
-    if (next <= at && isLast) throw new TypeError('Drive does not take the file.')
-    at = next
+  let [at, stands] = [0, 0]
+  for await (const { from, data } of inParts(content, PART)) {
+    const end = from + data.length
+    const isLast = end === content.size
+    do {
+      const range = content.size === 0 ? 'bytes */0' : `bytes ${at}-${end - 1}/${content.size}`
+      const { status, value, headerOf } = await parts.ask({ method: 'PUT', at: 'drive-upload', path: '/files', headers: { 'Content-Range': range } }, {}, { link, bytes: { data: data.subarray(at - from), type }, mayRepeat: true, takes: [308, 409], ...(!isLast && { prepares: true }) })
+      if (status === 409) return shown(await madeBefore(parts, id))
+      if (status !== 308) return shown(value as unknown as DriveFile)
+      // it says how much of it has arrived, which can be less than what was sent
+      const arrived = /-(\d+)$/.exec(headerOf('range') ?? '')
+      const next = arrived ? Number(arrived[1]) + 1 : 0
+      if (next <= at) stands++
+      if (next < from || next > end || stands > MOST_STANDS) throw new TypeError('Drive does not take the file.')
+      at = next
+    } while (at < end)
   }
+  throw new TypeError('Drive has all of the file, and does not say so.')
 }
 
 // ── Sharing ───────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -222,7 +228,7 @@ async function share(parts: FunctionParts, what: { type: string; emailAddress?: 
     if (isEnough) parts.note('They had this right before, so nothing was changed.')
     // taking it back would take away what they had before too, so it names no permission
     if (isEnough) return { file }
-    throw new BadInput(`They may only ${MAY[before.role] ?? before.role} it so far. Take that right away first, so somebody can see later what was given here.`)
+    throw new BadInput(`They may only ${MAY[before.role] ?? inAnswer(before.role, 'what they may do so far')} it so far. Take that right away first, so somebody can see later what was given here.`)
   }
   if (known === null) await writeDown({ begun: true })
   const give = (type: string, takes: readonly number[]) => sent(parts, 'POST', '/files/{file}/permissions', { at: 'drive', values: { file }, query: { ...EVERYWHERE, ...query, fields: 'id' }, body: { ...what, type, role }, how: { takes } })
@@ -258,7 +264,7 @@ const unshareFile: AppFunction = async (parts) => {
     if (!isText(input.mail)) throw new BadInput('Say from whom: with "permission" or with "mail".')
     const found = (await permissionsOf(parts, file))?.find(({ emailAddress }) => emailAddress?.toLowerCase() === (input.mail as string).trim().toLowerCase())
     if (!found) throw new BadInput('This person has no right of their own on this file. They may see it through a folder, a group or the company.')
-    permission = found.id
+    permission = inAnswer(found.id, 'the number of this right')
   }
   if (known === null) await writeDown({ permission })
   const { status } = await sent(parts, 'DELETE', '/files/{file}/permissions/{permission}', { at: 'drive', values: { file, permission }, query: EVERYWHERE, how: { mayRepeat: true, takes: [404] } })

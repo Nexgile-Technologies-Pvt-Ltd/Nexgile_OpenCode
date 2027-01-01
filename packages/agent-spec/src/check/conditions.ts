@@ -5,6 +5,7 @@
 import { checkExpression, evaluate, typeOfData, writeReference, type CheckedExpression, type Expr, type ExprType, type Reference } from '../expr/index.ts'
 import type { Place, PlaceCheck } from '../places/index.ts'
 import { filePath, givesOf, type ProblemPath, type Rule } from '../schema/index.ts'
+import { tableOf } from '../tables/index.ts'
 import { HERE, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 
@@ -144,13 +145,19 @@ function ofTable(rule: Rule, table: NonNullable<Rule['table']>, field: string): 
   const gives = givesOf(rule)
   if ('why' in gives || gives.as === 'list' || gives.as === 'count' || (table.fits === 'sum' && gives.as === 'value' && gives.name === field)) return null
   const values = new Set<Value>()
-  for (const then of [...table.rows.map((row) => row.then), ...(table.otherwise ? [table.otherwise] : [])]) {
+  for (const then of partsOf({ ...rule, table }).flatMap(({ rows, otherwise }) => [...rows.map((row) => row.then), ...(otherwise ? [otherwise] : [])])) {
     const value = Object.hasOwn(then, field) ? then[field] : undefined
     if (typeof value === 'boolean') values.add(value)
     else if (typeof value === 'string' && !value.includes('${')) values.add(value)
     else return null
   }
   return values
+}
+
+/** Every table that can decide: the basis, unless it never does so alone, and each variant. */
+const partsOf = (rule: Rule & { table: NonNullable<Rule['table']> }): NonNullable<Rule['table']>[] => {
+  const { variants } = rule.table
+  return [...(variants?.when_none === 'refuse' ? [] : [rule.table]), ...(variants?.of ?? []).map((variant) => tableOf(rule, variant))]
 }
 
 function ofType(type: ExprType | undefined): Possible {

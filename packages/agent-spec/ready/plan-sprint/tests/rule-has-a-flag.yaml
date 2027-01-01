@@ -1,0 +1,5 @@
+id: rule-has-a-flag
+title: An issue with a flag waits
+rule: may-go-in
+input: { isFlagged: true, points: "3" }
+expect: { output: ["not ${output.goes} and contains(${output.why}, 'flag')"] }

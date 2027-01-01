@@ -3,7 +3,9 @@ import { describe, expect, test } from 'bun:test'
 import { isDeepStrictEqual } from 'node:util'
 import type { Rule } from '../../schema/rules.ts'
 import type { ObjectData } from '../../schema/data.ts'
-import { checkRule, columnsOf, evaluateRule, readDraft, sidesOf } from '../../tables/index.ts'
+import type { Table, Variant } from '../../schema/rules.ts'
+import { allInOne } from '../../tables/__tests__/countries.ts'
+import { checkRule, columnsOf, evaluateRule, readDraft, sidesOf, tableOf as tableOfVariant } from '../../tables/index.ts'
 import { cellOf, readLiteral, readTests, resultOf } from '../feel.ts'
 import { type DmnTable, readDmn, writeDmn } from '../index.ts'
 import { attributeOf, readXml } from '../../xml/read.ts'
@@ -350,7 +352,7 @@ describe('files that are refused', () => {
     ['one that grows while it is read', '<!DOCTYPE a [<!ENTITY a "aaaa"><!ENTITY b "&a;&a;&a;">]><a>&b;</a>', 'doctype'],
     ['levels without end', '<a>'.repeat(200) + '</a>'.repeat(200), 'too_large'],
     ['a process and no decision', '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"/>', 'no_dmn'], ['a page', '<html/>', 'no_dmn'], ['no decision', file(''), 'no_decision'],
-    ['more than 10 MB', good.padEnd(11_000_000, ' '), 'too_large'],
+    ['more than 40 MB', good.padEnd(42_000_000, ' '), 'too_large'],
   ])('%s', (_, text, why) => expect(refused(text)).toBe(why))
 
   test('a file is read in the letters that it names', () => {
@@ -395,5 +397,75 @@ describe('FEEL', () => {
   test('a text that looks like XML inside of a text is a text', () => {
     const found = readXml('<a b="1 &lt; 2 &#x1F642;">x &amp;lt; y<!-- <c> --><![CDATA[<d>]]></a>')
     expect(found.ok && [attributeOf(found.root, 'b'), found.root.text]).toEqual(['1 < 2 🙂', 'x &lt; y<d>'])
+  })
+})
+
+describe('a table with variants', () => {
+  const rule = { ...allInOne(), title: 'Which refund needs a person?' }
+  const { text, formulas } = writeDmn(rule)
+  const variantsOf = (table: Table) => table.variants!.of.map(({ state: _state, cells, ...said }) => ({ ...said, cells: cells && Object.fromEntries(Object.entries(cells).map(([row, { basis: _basis, ...one }]) => [row, one])) }))
+
+  test('is one table for each variant in the file, and each decides as the variant does', () => {
+    const plain = read(text.replaceAll(/<nexgile:variants?\b.*?(?:\/>|<\/nexgile:variant>)/g, ''))
+    expect(formulas).toEqual([])
+    expect(plain.left).toEqual([])
+    expect(plain.tables.map(({ title }) => title)).toEqual(['Which refund needs a person?', ...rule.table.variants.of.map(({ title }) => `Which refund needs a person?: ${title}`)])
+    rule.table.variants.of.forEach((variant, index) => {
+      const { table } = tableOf(plain.tables[index + 1]!)
+      expect(table?.rows.map(({ when, then }) => ({ when, then }))).toEqual(tableOfVariant(rule, variant).rows.map(({ when, then }) => ({ when, then })))
+    })
+    // every element has a name of its own, as XML wants it, and so has every decision
+    const ids = [...text.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id)
+    // the marks of Studio name what is in the file
+    const marks = [...text.matchAll(/<nexgile:variant [^>]* id="([^"]+)"/g)].length
+    expect(ids.length - new Set(ids).size).toBeLessThanOrEqual(marks)
+    const names = [...text.matchAll(/<decision [^>]*name="([^"]+)"/g)].map(([, name]) => name)
+    expect(new Set(names).size).toBe(names.length)
+  })
+
+  test('and comes back as one table with the same variants', () => {
+    const back = only(text)
+    expect([back.title, back.id, back.notes]).toEqual([rule.title, rule.id, []])
+    const { table, mistakes, variants } = tableOf(back)
+    expect([mistakes, variants]).toEqual([[], []])
+    expect(table!.rows).toEqual(rule.table.rows)
+    expect([table!.variants!.by, table!.variants!.when_none ?? 'basis']).toEqual(['customer.region', 'basis'])
+    expect(JSON.parse(JSON.stringify(variantsOf(table!)))).toEqual(JSON.parse(JSON.stringify(variantsOf(rule.table))))
+    // nobody has approved what came out of a file
+    expect(table!.variants!.of.every(({ state, approved }) => state === 'draft' && approved === undefined)).toBe(true)
+    expect(tableOf(only(writeDmn({ ...rule, table: { ...rule.table, variants: { ...rule.table.variants, when_none: 'refuse' } } }).text)).table!.variants!.when_none).toBe('refuse')
+  })
+
+  test('what another program changed in one of them is what this variant says now', () => {
+    const austria = text.indexOf('id="rule_refund-needs-person.austria"')
+    const changed = text.slice(0, austria) + text.slice(austria).replace('&lt;= 300', '&lt;= 250')
+    const { table } = tableOf(only(changed))
+    expect(table!.variants!.of.find(({ id }) => id === 'austria')!.cells!.small!.when).toEqual({ amount: { at_most: '250.00' } })
+    expect(variantsOf(table!).filter(({ id }) => id !== 'austria')).toEqual(variantsOf(tableOf(only(text)).table!).filter(({ id }) => id !== 'austria'))
+  })
+
+  test('one that cannot be a variant any more is a table of its own, and a person reads why', () => {
+    // the basis is gone
+    const start = text.indexOf('  <decision id="rule_refund-needs-person"')
+    const without = text.slice(0, start) + text.slice(text.indexOf('</decision>', start) + '</decision>'.length)
+    const alone = read(without)
+    expect(alone.tables).toHaveLength(rule.table.variants.of.length)
+    expect(alone.tables.every(({ notes }) => notes.some((note) => note.about === 'alone' && note.of === ''))).toBe(true)
+    // another way to read several rows in one of them
+    const austria = text.indexOf('id="rule_refund-needs-person.austria"')
+    const other = read(text.slice(0, austria) + text.slice(austria).replace('hitPolicy="UNIQUE"', 'hitPolicy="FIRST"'))
+    expect(other.tables.map(({ title, notes }) => [title, notes])).toEqual([[rule.title, []], [`${rule.title}: Austria`, [{ about: 'alone', of: rule.title }]]])
+    expect(other.tables[0]!.draft.variants!.of).toHaveLength(rule.table.variants.of.length - 1)
+    // a cell that nobody can read is named with its variant
+    const unread = only(text.slice(0, austria) + text.slice(austria).replace('&lt;= 300.00', 'most(300.00)'))
+    expect(unread.notes).toEqual([{ about: 'cell', row: 'small', column: 'Amount', text: 'most(300.00)', variant: 'Austria' }])
+  })
+
+  test('two variants with one title have two names, and a formula says in which variant it stands', () => {
+    const [, austria, switzerland] = rule.table.variants.of as [Variant, Variant, Variant]
+    const twice = writeDmn({ ...rule, table: { ...rule.table, variants: { by: 'customer.region', of: [austria, { ...switzerland, title: 'Austria', cells: undefined, rows: undefined, without: undefined, otherwise: { then: { result: 'ask', role: '${input.reason}' } } }] } } })
+    expect([...twice.text.matchAll(/<decision [^>]*name="([^"]+)"/g)].map(([, name]) => name)).toEqual(['Which refund needs a person?', 'Which refund needs a person? Austria', 'Which refund needs a person? Austria switzerland'])
+    expect(twice.formulas).toEqual([{ row: 'otherwise', column: 'role', variant: 'Austria' }])
+    expect(tableOf(only(twice.text)).table!.variants!.of.map(({ id, title }) => [id, title])).toEqual([['austria', 'Austria'], ['switzerland', 'Austria']])
   })
 })

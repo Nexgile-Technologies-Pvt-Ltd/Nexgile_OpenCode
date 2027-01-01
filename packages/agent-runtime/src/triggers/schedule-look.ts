@@ -1,10 +1,11 @@
 /** What would come of a schedule, for a form before somebody saves it and for the check when they do (FLW-1, #2062): its next times, with what each of them begins. */
 import { evaluate, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type AgentPackage, checkData } from '@nexgile/agent-spec/schema'
+import { type ConnectionChoices, problemsOfSaid } from '../connection-choices/index.ts'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { filePlaces } from '../files/index.ts'
 import { CannotRun, nameOfCase } from '../interpreter/index.ts'
-import { type AreaSchedule, isOwnSchedule, placeOfSchedule } from '../schedules/index.ts'
+import { type AreaSchedule, type CallTrouble, inputOfCall, isOwnSchedule, placeOfSchedule, type ScheduleCall, troubleInWords } from '../schedules/index.ts'
 import type { TriggerRow } from '../store/index.ts'
 import { caseOfPlanned, checkedStart, type CheckedStart, inputOfPlanned, triggerOf } from './checked-start.ts'
 import { whyNotBegins } from '../series/setting.ts'
@@ -29,17 +30,22 @@ export interface ScheduleLook {
   first: { input: JsonObject; caseKey: string } | null
   /** The first two are the same case, so the second one starts nothing. */
   isSameCase: boolean
+  /** What goes out when somebody calls at once. Null: it is none that calls a web address, or nothing would go out. */
+  now: JsonObject | null
 }
 
 const WHY = {
   no_such_workflow: 'No active release of this area has this workflow.',
   only_by_events: 'This workflow begins only when another system tells something: nobody can write down what it brings along.',
   needs_person: 'This workflow does something in the name of a person or with the rights of a person, and nobody is there when the clock starts it.',
+  needs_file: 'This workflow has to begin with a file, and the clock has none to give.',
 } as const
-const none = (path: ScheduleProblem['path'], message: string): ScheduleLook => ({ problems: [{ path, message }], next: [], first: null, isSameCase: false })
+const NO_DAY = 'No day has this time.'
+const ALL_LEFT_OUT = 'Every day with this time is left out, so nothing would ever start.'
+const none = (path: ScheduleProblem['path'], message: string): ScheduleLook => ({ problems: [{ path, message }], next: [], first: null, isSameCase: false, now: null })
 
-/** `key`: of the setting. `value`: null for a schedule of the package as it is. `pkg`: null when no release of it is active. */
-export function lookAtSchedule(pkg: AgentPackage | null, key: string, value: AreaSchedule | null, now: Date): ScheduleLook {
+/** `key`: of the setting. `value`: null for a schedule of the package as it is. `pkg`: null when no release of it is active. `choices`: what the area has several of under one name. */
+export function lookAtSchedule(pkg: AgentPackage | null, key: string, value: AreaSchedule | null, now: Date, choices: ConnectionChoices = {}): ScheduleLook {
   const place = placeOfSchedule(key)
   const workflow = pkg && Object.hasOwn(pkg.workflows, place.workflow) ? pkg.workflows[place.workflow]! : null
   if (!pkg || !workflow) return none([], WHY.no_such_workflow)
@@ -55,26 +61,48 @@ export function lookAtSchedule(pkg: AgentPackage | null, key: string, value: Are
   const row = { id: place.id, kind: 'schedule' as const, settings, byArea: value as JsonObject | null }
   const next = plannedTimes(scheduleOf(row), now, NEXT)
   const starts = next.filter(({ leftOut }) => !leftOut)
-  if (starts.length === 0) return { ...none(value?.at || next.length === 0 ? ['at'] : ['leaveOut'], next.length === 0 ? 'No day has this time.' : 'Every day with this time is left out, so nothing would ever start.'), next }
+  if (starts.length === 0) return { ...none(value?.at || next.length === 0 ? ['at'] : ['leaveOut'], next.length === 0 ? NO_DAY : ALL_LEFT_OUT), next }
   const unsafe = whyNotBegins(value?.tryAgain?.begins, workflow.safe_again)
   if (unsafe) return { ...none(['tryAgain', 'begins'], unsafe), next }
   const start = opened(pkg, place.workflow)
   if (!start) return none([], 'This version of the Runtime cannot read the workflow.')
+  const wrong = problemsOfChoice(choices, pkg, place, value)
+  if (wrong.length > 0) return { problems: wrong, next, first: null, isSameCase: false, now: null }
   const [first, second] = starts.slice(0, 2).map(({ at }, n) => beginning(start, row, at, n))
-  if ('problems' in first!) return { problems: first.problems, next, first: null, isSameCase: false }
+  if ('problems' in first!) return { problems: first.problems, next, first: null, isSameCase: false, now: null }
   const isSameCase = second !== undefined && !('problems' in second) && second.caseKey === first!.caseKey && starts[1]!.at.getTime() - starts[0]!.at.getTime() < start.keepMs
-  return { problems: [], next, first: first!, isSameCase }
+  return { problems: [], next, first: first!, isSameCase, now: null }
 }
 
-/** The first thing that keeps a start from beginning a run: a value that the workflow asks for and that nobody gives, or one that does not fit. */
+/** The same for a schedule that calls a web address: `first` is what goes out, and nothing of it has a secret. `trouble`: why its connection cannot be used now. */
+export function lookAtCall(key: string, value: AreaSchedule & { call: ScheduleCall }, trouble: CallTrouble | null, now: Date): ScheduleLook {
+  const row = { id: placeOfSchedule(key).id, kind: 'schedule' as const, settings: {}, byArea: value as unknown as JsonObject }
+  const schedule = scheduleOf(row)
+  const next = plannedTimes(schedule, now, NEXT)
+  const [first] = next.filter(({ leftOut }) => !leftOut)
+  if (trouble) return { ...none(['call', 'connection'], `${troubleInWords(value.call.connection, trouble).replace(' any more', '')}`), next }
+  // whoever calls at once does not wait for its times
+  const atOnce = inputOfCall(value.call, now, schedule.timeZone)
+  if (!first) return { ...none(next.length === 0 ? ['at'] : ['leaveOut'], next.length === 0 ? NO_DAY : ALL_LEFT_OUT), next, now: atOnce }
+  const unsafe = whyNotBegins(value.tryAgain?.begins, undefined)
+  if (unsafe) return { ...none(['tryAgain', 'begins'], unsafe), next, now: atOnce }
+  return { problems: [], next, first: { input: inputOfCall(value.call, first.at, schedule.timeZone), caseKey: caseOfPlanned(row, first.at)! }, isSameCase: false, now: atOnce }
+}
+
+const problemsOfChoice = (choices: ConnectionChoices, pkg: AgentPackage, { id, workflow }: { id: string; workflow: string }, value: Pick<AreaSchedule, 'connections'> | null): ScheduleProblem[] =>
+  problemsOfSaid(choices, pkg, { part: 'workflows', id: workflow }, Object.fromEntries(Object.entries(value?.connections ?? {}).map(([name, key]) => [name, [{ path: [], key }]])), id)
+
+/** The first thing that keeps a start from beginning a run: a value that the workflow asks for and that nobody gives, one that does not fit, or a connection that has to be chosen. */
 export interface StartWrong {
-  what: 'missing' | 'other'
-  /** The value of the run, such as `customer.id`. Null: it is about no single one. */
+  what: 'missing' | 'other' | 'choice'
+  /** The value of the run, such as `customer.id`, or the connection. Null: it is about no single one. */
   field: string | null
 }
 
 /** Why this schedule would begin nothing at that time, for example because a new release asks for a value that nobody gives. Null: nothing is wrong, or it cannot be said. */
-export function wrongAt(pkg: AgentPackage, row: Pick<TriggerRow, 'id' | 'kind' | 'settings' | 'byArea' | 'workflow'>, at: Date): StartWrong | null {
+export function wrongAt(pkg: AgentPackage, row: Pick<TriggerRow, 'id' | 'kind' | 'settings' | 'byArea' | 'workflow'>, at: Date, choices: ConnectionChoices = {}): StartWrong | null {
+  const [chosen] = Object.hasOwn(pkg.workflows, row.workflow) ? problemsOfChoice(choices, pkg, row, row.byArea as AreaSchedule | null) : []
+  if (chosen) return { what: 'choice', field: String(chosen.path[1]) }
   const start = Object.hasOwn(pkg.workflows, row.workflow) ? opened(pkg, row.workflow) : null
   const made = start && triggerOf(start, row) ? beginning(start, row, at, 0) : null
   if (!made || !('problems' in made)) return null

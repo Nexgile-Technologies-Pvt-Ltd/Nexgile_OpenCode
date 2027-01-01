@@ -16,6 +16,8 @@ export interface TracesOptions {
   /** Opens the personal part of an event, for the time for which an administrator lets an area's traces hold it. */
   keys: RuntimeKeys
   salt: Uint8Array
+  /** Whether nothing that a case holds may go to the system that gets the telemetry, because of its class (GRD-3). */
+  staysHere?(tx: AreaTx, caseId: string): Promise<boolean>
   /** The receiver took a request and refused spans in it. They are not sent again. */
   onRefused(refused: { areaId: string; spans: number }): void
   /** So many spans of one case go out. The runs themselves come all the same, and say how many are missing. */
@@ -38,14 +40,19 @@ export function traces(options: TracesOptions): Receiver {
       const runs = byRun(events)
       const caseIds = [...new Set(runs.map(({ run }) => run.caseId))]
       const read = <T>(work: (tx: AreaTx) => Promise<T>) => store.inArea(areaId, work, 'telemetry.traces')
-      const [before, allowed] = await read(async (tx) => [await readSpanCounts(tx, caseIds), await getTraceContent(tx)] as const)
+      const [before, allowed, kept] = await read(async (tx) => {
+        const content = await getTraceContent(tx)
+        const stay = new Set<string>()
+        if (content !== null) for (const id of caseIds) if (await options.staysHere?.(tx, id)) stay.add(id)
+        return [await readSpanCounts(tx, caseIds), content, stay] as const
+      })
 
       const spans: Span[] = []
       const added = new Map<string, number>()
       for (const { run, events: ofRun } of runs) {
         const past = new StoredPast(ofRun, (number) => read((tx) => listRunEventsBefore(tx, run.runId, number)))
         const spanOptions: SpanOptions = { areaId, salt: options.salt, past, content: null }
-        const content = allowed && contentOf(options, areaId, run)
+        const content = allowed && !kept.has(run.caseId) ? contentOf(options, areaId, run) : null
         for (const event of ofRun) {
           const isAllowed = allowed !== null && event.at >= allowed.from && event.at < allowed.until
           const span = await spanOf(run, event, { ...spanOptions, content: isAllowed ? content : null })

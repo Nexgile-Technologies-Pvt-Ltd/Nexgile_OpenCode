@@ -24,7 +24,7 @@ import { currentMap, holdMap } from '../ontology/catch-up.ts'
 import { mapOf, putDrafts } from '../ontology/drafts.ts'
 import type { MapActor } from '../ontology/service.ts'
 import { readEntries, stateOf, type MapRow } from '../ontology/store.ts'
-import { entriesNamedIn, mayDecide, ownerPersonOf } from '../ontology/view.ts'
+import { entriesNamedIn, mayDecide, ownerPersonOf, problemsOf } from '../ontology/view.ts'
 import { holdProject, openProject, type StudioEnv } from '../projects/service.ts'
 import { person, type ProjectRow } from '../projects/store.ts'
 import { namesOf } from '../releases/store.ts'
@@ -264,11 +264,14 @@ export async function listExamples(tx: OrgTx, projectId: string, { search, limit
   const names = [...new Set(read.flatMap(({ example }) => (example ? [...namedIn(example.query)] : [])))]
   const entries = names.length === 0 ? [] : await entriesNamedIn(tx, projectId, names.join(' '))
   const today = new Date(now).toISOString().slice(0, 10)
+  const examples: StudioExamples['examples'] = []
+  for (const { row, example } of read) {
+    // one over several sources needs more of the map than the tables that it names
+    const fits = example !== null && (exampleProblems(example, entries, today).length === 0 || (await problemsOf(tx, projectId, { kind: 'example', content: JSON.parse(row.content) as EntryContent })).length === 0)
+    examples.push({ id: row.id, title: row.title, question: example?.question ?? '', state: row.state, used: row.used, fits })
+  }
   return {
-    examples: read.map(({ row, example }) => ({
-      id: row.id, title: row.title, question: example?.question ?? '', state: row.state, used: row.used,
-      fits: example !== null && exampleProblems(example, entries, today).length === 0,
-    })),
+    examples,
     ...(await countExamples(tx, projectId, search)),
   }
 }

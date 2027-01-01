@@ -29,7 +29,7 @@ import { SPECS_FILTER_SELECT, SPECS_LINK_ACTION } from '../components/specs-styl
 import { useSearchAndAgent } from '../components/useSearchAndAgent'
 import { NothingFound } from '../help/NothingFound'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { differencesPath, projectSettingsPath } from '../paths'
 import { projectAllows, seesLess } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -40,6 +40,7 @@ import { JobCards } from './JobCards'
 import { LineCards } from './LineCards'
 import { cardsOf, choiceOf, chosenIn, GROUPED_BY, listAddressOf, listSearchOf, MOST_TOGETHER, NOTHING_CHOSEN, orderOf, SHOWN, type GroupedBy, type ListAddress, type Shown } from './list-model'
 import { leftWords, checkedParts } from './list-words'
+import { personProblem } from './PersonForm'
 import { openInTurn } from './queue'
 import { useOverview } from './useOverview'
 
@@ -115,7 +116,7 @@ function Page({ org, project, client }: { org: CurrentOrg; project: SpecProjectD
       setOutcome({ answer, result })
       letGo()
     } catch (error) {
-      const why = answer === 'text_wrong' ? agentProblem(error) : specsProblem(error)
+      const why = answer === 'text_wrong' ? agentProblem(error) : personProblem(error)
       if (!why.silent) setRefused(why)
       const { gone, notAllowed } = specsProblem(error)
       if (gone || notAllowed) await reload()
@@ -332,6 +333,8 @@ export function NothingWaits({ overview, checks, org, project, client, isPart }:
   const { checks: now } = checks
   // what the code says now is not known, so nothing says that they are the same
   const isUnread = (overview.unread?.length ?? 0) > 0
+  // a check of a pull request reads what that changes, so it does not say that all documents are like the code
+  const pull = isUnread ? null : (overview.checked?.pullRequest ?? null)
   const { code = 0, documents = 0 } = overview.toPutRight ?? {}
   const decided = code + documents
   const place = { orgSlug: org.slug, projectKey: project.key }
@@ -348,10 +351,11 @@ export function NothingWaits({ overview, checks, org, project, client, isPart }:
           <ShellLink href={differencesPath(org.slug, project.key, listSearchOf({ show: 'decided', by: 'kind', found: null }))} className={`${SPECS_LINK_ACTION} text-label-sm font-medium text-accent`} data-to-put-right-link="">{t('specs.differences.list.toPutRight.show', { count: decided })}</ShellLink>
         </ProjectEmpty>
       ) : overview.checked ? (
-        <ProjectEmpty icon={isUnread ? CircleQuestionMark : CircleCheck} {...{ [isUnread ? 'data-differences-unknown' : 'data-differences-same']: '' }}>
+        <ProjectEmpty icon={isUnread ? CircleQuestionMark : CircleCheck} {...{ [isUnread ? 'data-differences-unknown' : pull !== null ? 'data-differences-of-pull' : 'data-differences-same']: '' }}>
           <p className="text-label font-medium" data-same-words="">
-            {t(isUnread ? 'specs.differences.list.unread.title' : 'specs.differences.list.same.title')} <CheckedAt checked={overview.checked} start={isUnread ? 'last' : 'now'} />
+            {t(isUnread ? 'specs.differences.list.unread.title' : pull !== null ? 'specs.differences.list.same.noneOpen' : 'specs.differences.list.same.title')} <CheckedAt checked={overview.checked} start={isUnread ? 'last' : 'now'} />
           </p>
+          {pull !== null && <p className="text-label-sm text-muted-foreground">{t('specs.differences.list.same.ofPull', { number: pull })}</p>}
         </ProjectEmpty>
       ) : (
         // nobody compared them yet, so nothing says that they are the same

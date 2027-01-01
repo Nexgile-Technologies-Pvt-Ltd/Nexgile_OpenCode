@@ -3,9 +3,9 @@
  * real git repositories.
  */
 
-import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout, setSystemTime } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ThreadRecord } from '@nexgile/shared/threads'
@@ -64,6 +64,7 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
+  setSystemTime()
   // On Windows a git the code started can hold a file for a moment after the test (EBUSY)
   for (let attempt = 0; ; attempt++) {
     try {
@@ -100,6 +101,20 @@ describe('Review changes', () => {
     expect(byPath['bin.dat']).toMatchObject({ status: 'added', binary: true })
     // Reading changes nothing in the worktree: its index still has only the commit.
     expect(sh(t.worktree!, ['diff', '--cached', '--name-only'])).toBe('')
+  })
+
+  it('reads the same when many ask in the same moment, and never lists every file as deleted', async () => {
+    const t = await worktreeThread()
+    writeFileSync(join(t.worktree!, 'app.ts'), 'export const a = 10\nexport const b = 2\n')
+    const alone = (await review.changes({ thread: t, folder: repo, show: 'all' })).files
+    expect(alone.map(f => [f.path, f.status])).toEqual([['app.ts', 'modified']])
+
+    // The clock stands still: two people, or two windows of one, open the review in one millisecond
+    setSystemTime(new Date('2026-12-31T08:00:00Z'))
+    const together = await Promise.all(Array.from({ length: 6 }, () => review.changes({ thread: t, folder: repo, show: 'all' })))
+    for (const changes of together) expect(changes.files).toEqual(alone)
+    // Nothing of it stays behind
+    expect(readdirSync(join(dir, 'home', '.nexgile', 'worktrees')).filter(name => name.endsWith('.index') || name.endsWith('.lock'))).toEqual([])
   })
 
   it('lists only the last turn\'s changes after a turn snapshot', async () => {
@@ -389,5 +404,46 @@ describe('Move to a thread', () => {
     const plain = join(dir, 'plain')
     mkdirSync(plain)
     expect(await review.inspectFolder(plain)).toEqual({ top: null, hasCommits: false, branch: null })
+  })
+})
+
+describe('a thread on a machine of its own (MCH-2)', () => {
+  /** What its machine handed over: a commit, and what it had not committed as a commit on top. */
+  function handedOver(): ThreadRecord {
+    sh(repo, ['checkout', '-q', '--detach'])
+    const base = sh(repo, ['rev-parse', 'HEAD'])
+    writeFileSync(join(repo, 'app.ts'), 'export const a = 10\nexport const b = 2\n')
+    sh(repo, ['commit', '-qam', 'a ten'])
+    const commit = sh(repo, ['rev-parse', 'HEAD'])
+    writeFileSync(join(repo, 'new.ts'), 'hello\n')
+    sh(repo, ['add', '-A'])
+    sh(repo, ['commit', '-qm', 'not committed there'])
+    const changes = sh(repo, ['rev-parse', 'HEAD'])
+    sh(repo, ['checkout', '-q', 'main'])
+    const at = new Date().toISOString()
+    // Its folder is on that machine: here is none of that name
+    return thread({ worktree: join(dir, 'on-its-machine'), branch: 'nexgile/edit-app', base: 'origin/main', folder: repo, machine: { at, id: 'm', since: at, handedOver: { at, base, commit, changes } } })
+  }
+
+  it('its changes are read from what it handed over, without a folder of it here', async () => {
+    const t = handedOver()
+    const changes = await review.changes({ thread: t, folder: repo, show: 'all' })
+    expect([changes.kind, changes.comparedWith, changes.files.map(f => [f.path, f.status]).sort()]).toEqual(['worktree', 'origin/main', [['app.ts', 'modified'], ['new.ts', 'added']]])
+    const outside = await review.changedSinceBase(t, repo)
+    expect(outside).toMatchObject({ base: 'origin/main' })
+    expect((outside as { files: Array<{ path: string }> }).files.map(f => f.path).sort()).toEqual(['app.ts', 'new.ts'])
+  })
+
+  it('Apply to my folder brings them over as changes that nobody committed', async () => {
+    expect(await review.applyToFolder({ thread: handedOver(), folder: repo })).toMatchObject({ outcome: 'applied' })
+    expect(readFileSync(join(repo, 'app.ts'), 'utf8')).toContain('a = 10')
+    expect(sh(repo, ['status', '--porcelain']).split('\n').sort()).toEqual(['?? new.ts', 'M app.ts'].sort())
+  })
+
+  it('before it handed anything over there is nothing to read', async () => {
+    const t = handedOver()
+    delete t.machine!.handedOver
+    expect(await review.changedSinceBase(t, repo)).toBeNull()
+    expect(await review.applyToFolder({ thread: t, folder: repo })).toEqual({ outcome: 'refused', reason: 'no_worktree' })
   })
 })

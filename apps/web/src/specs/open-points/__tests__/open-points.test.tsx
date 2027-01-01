@@ -12,7 +12,8 @@ import { FIND_CONTRADICTIONS } from '../agent'
 import { linkBody } from '../LinkDialog'
 import { checkPoint, countOf, dueFault, emptyPoint, emptySide, eventText, eventWords, hasPointFilters, isOverdue, isSound, mayChangePoint, NO_FILTERS, POINT_KIND_KEYS, POINT_STATE_FILTERS, POINT_STATE_KEYS, pointBody, pointFiltersOf, pointFiltersSearch, pointListQuery, pointProblem, pointRights, sideName, today, type PointFilters, type PointValues } from '../model'
 import { HISTORY_SHOWN, PointView, type PointViewProps } from '../OpenPointPage'
-import { PointFiltersBar, PointsSection, togetherOf, type PointsList } from '../OpenPointsPage'
+import { PointFiltersBar, PointsSection, type PointsList } from '../OpenPointsPage'
+import { togetherOf } from '../walk'
 import { PointsList as PointsBehind } from '../PointsOfDocument'
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -190,6 +191,15 @@ describe('the page of a point', () => {
     expect(options(commenter)).toBe('Nobody yet Me')
     // an owner who left the project keeps their name
     expect(textOf(show(point({ ownerId: id(8), ownerName: 'Olivia Owner' })))).toContain('Olivia Owner')
+  })
+
+  test('who is asked but cannot settle it is named with the role, and who can only read is told so on a point that is theirs', () => {
+    const members = [{ userId: ME, displayName: 'Mia Member', role: 'editor' as const }, { userId: EDDIE, displayName: 'Eddie Editor', role: 'editor' as const, countsAs: 'viewer' as const }, { userId: id(9), displayName: null, role: 'commenter' as const }, { userId: id(10), displayName: 'Olivia Owner', role: 'owner' as const }]
+    expect(textOf(/data-point-owner-select=""[^>]*>(.*?)<\/select>/.exec(show(point(), { members }))![1]!)).toBe('Nobody yet Me Eddie Editor (Viewer) Unnamed member (Commenter) Olivia Owner')
+    const reads = 'You are the owner of this point, but you can only read this project.'
+    expect(textOf(show(point({ ownerId: ME }), { rights: viewer }))).toContain(reads)
+    for (const markup of [show(point({ ownerId: ME }), { rights: commenter }), show(point({ ownerId: ME }), { rights: editor }), show(point({ ownerId: EDDIE }), { rights: viewer }), show(point({ ownerId: ME, state: 'decided', decision }), { rights: viewer })]) expect(textOf(markup)).not.toContain(reads)
+    expect(textOf(show(point({ ownerId: ME }), { rights: commenter }))).toContain('Write what you know as a comment')
   })
 
   test('the decision: what holds, why, who, when, and which side it follows', () => {

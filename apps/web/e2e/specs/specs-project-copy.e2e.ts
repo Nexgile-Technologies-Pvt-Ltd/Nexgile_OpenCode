@@ -59,6 +59,35 @@ async function openDialog(page: Page, team: SpecsTeam, key: string): Promise<voi
   await expect(nameField(page)).toBeFocused()
 }
 
+test('WLK-6: Copy project stands in the settings too, in the page of who looks after the project and in the menu; not for somebody who may not make a project', async ({ browser, specsTeam, consoleGuard }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  await createProject(team, { name: 'Checkout', key: 'CHK', visibility: 'organisation' })
+  const settings = `${specsPaths.project(team.orgSlug, 'CHK')}/settings/general`
+  // the key check's answer for a free key, for whoever has the dialog open
+  for (const guard of [consoleGuard, team.people[EDITOR]!.consoleGuard]) guard.allow(/\/spec-projects\/by-key\/[A-Z0-9]+$/)
+  const owner = team.owner.page
+  await owner.goto(settings)
+  await owner.locator('[data-copy-project-button]').click()
+  await expect(nameField(owner)).toHaveValue('Checkout (copy)')
+  await owner.keyboard.press('Escape')
+  await expect(dialog(owner)).toHaveCount(0)
+  // the part "General" is for who looks after the project; whoever may make projects has the menu
+  const editor = team.people[EDITOR]!.page
+  await editor.goto(settings)
+  await editor.locator('[data-page-bar-menu]').click()
+  await editor.getByRole('menuitem', { name: en('specs.project.copy.open'), exact: true }).click()
+  await expect(nameField(editor)).toHaveValue('Checkout (copy)')
+  await submit(editor).click()
+  // nothing was left out and nothing stopped, so there is nothing to say: the copy opens
+  await expect(editor).toHaveURL(new RegExp(`${specsPaths.project(team.orgSlug, 'CHK2')}(?:[/?#]|$)`), { timeout: 30_000 })
+  await expect(dialog(editor)).toHaveCount(0)
+  // somebody who only looks has neither
+  const viewer = team.people[VIEWER]!.page
+  await viewer.goto(settings)
+  await expect(viewer.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(viewer.locator('[data-copy-project-button]')).toHaveCount(0)
+})
+
 test('an organisation editor copies a project from its home: the dialog\'s parts, automations off and one left out, the new project opens with only what was chosen', async ({ page, browser, specsTeam }) => {
   test.setTimeout(120_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
@@ -242,8 +271,10 @@ test('by keyboard: Escape, a taken key, no part, a double click, a dropped reque
   expect(after.items.map(p => p.key)).not.toContain('KBD5')
 })
 
-test('a link in a copied document opens the page of the copy, a link to a spec the old project\'s, and the list counts the features that came along', async ({ page, browser, specsTeam }) => {
+test('a link in a copied document opens the page of the copy, a link to a spec the old project\'s, and the list counts the features that came along', async ({ page, browser, specsTeam, consoleGuard }) => {
   test.setTimeout(150_000)
+  // the dialog asks whether the key is free, where the press comes later than its pause
+  consoleGuard.allow(/\/spec-projects\/by-key\/PARC$/)
   const team = await specsTeam(browser, [])
   const client = clientOf(team)
   const project = await createProject(team, { name: 'Parcels', key: 'PAR' })

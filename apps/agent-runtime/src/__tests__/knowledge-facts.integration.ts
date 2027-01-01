@@ -214,6 +214,61 @@ describe('with the switch on', () => {
     expect(found.map(({ decided }: any) => [decided.byRule, decided.by.name])).toEqual([[true, 'Olga'], [true, 'Olga']])
   })
 
+  test('the whole graph: the picture, its lists, what to look at, the way between two things and the file have the same facts, and each person their own', async () => {
+    const id = await newBase({ parts: PARTS, orders: ORDERS, deliveries: DELIVERIES, secret: { text: '# Secret\n\nPart P-99 is built into unit U-1.', readers: ['role:editors'] } })
+    await good(setKinds(id, { trusted: ['hand'] }))
+    await read(id)
+    const whole = (path = '', who: Who = 'eddie') => good(as(who, 'GET', facts(id, `/whole${path}`)))
+    const picture = await whole()
+    expect(picture).toMatchObject({ version: 1, facts: 7, things: 9, isPart: false, isCrowded: false, at: [], left: { lines: 0, facts: 0 } })
+    expect(picture.circles.map(({ place, things, facts: of, what, isOpen }: any) => [place, things, of, what, isOpen])).toEqual([['order', 2, 2, 'kind', false], ['part', 3, 5, 'kind', false], ['supplier', 2, 2, 'kind', false], ['unit', 2, 5, 'kind', false]])
+    expect(picture.lines).toEqual([{ from: 'part', to: 'unit', link: 'built_into', facts: 3 }, { from: 'supplier', to: 'part', link: 'delivers', facts: 2 }, { from: 'unit', to: 'order', link: 'waited_for', facts: 2 }])
+    // Sven may not read the secret, and nothing says that there is something
+    const his = await whole('?open=part,unit', 'sven')
+    expect([his.facts, his.things, JSON.stringify(his).includes('P-99')]).toEqual([6, 8, false])
+    expect((await whole('?open=part')).circles.filter(({ inside }: any) => inside === 'part').map(({ thing }: any) => thing.name).sort()).toEqual(['P-20', 'P-30', 'P-99'])
+    // every number leads to its list
+    expect(await whole('/facts?link=built_into&from=part&to=unit')).toMatchObject({ count: 3, next: null, facts: [{ words: expect.stringContaining('is built into'), sure: 96, decided: { byRule: true, by: { name: 'Olga' } }, contradicts: false }, {}, {}] })
+    expect(await whole('/things?of=part&sort=name')).toMatchObject({ count: 3, things: [{ name: 'P-20', facts: 2 }, { name: 'P-30', facts: 2 }, { name: 'P-99', facts: 1 }] })
+    const page = await whole('/things?limit=4')
+    expect((await whole(`/things?limit=200&after=${page.next}`)).things).toHaveLength(5)
+    const day = new Date().toISOString().slice(0, 4)
+    for (const [query, count] of [['kind=supplier', 2], ['document=orders', 2], ['sure=97', 0], ['sure=70', 7], ['confirmed=person', 0], ['confirmed=rule', 7], ['confirmed=no', 0], [`since=${day}-01-01`, 7], [`until=${Number(day) - 1}-12-31`, 0], ['kind=supplier,order&link=delivers', 2]] as const) {
+      expect([query, (await whole(`?${query}`)).facts, (await whole(`/facts?${query}`)).count]).toEqual([query, count, count])
+    }
+    // from one thing to another, against the direction of a fact too
+    const [{ id: start }] = (await whole('/things?search=nordwerk gmbh')).things
+    const [{ id: end }] = (await whole('/things?search=4712')).things
+    const way = await whole(`/way?start=${start}&end=${end}`)
+    expect([way.start.name, way.steps.map(({ to, isBack, fact }: any) => [fact.link, isBack, to.name]), way.end.name]).toEqual(['Nordwerk GmbH', [['delivers', false, 'P-30'], ['built_into', false, 'U-2'], ['waited_for', false, '4712']], '4712'])
+    expect(await whole(`/way?start=${start}&end=${end}&link=delivers`)).toMatchObject({ steps: null, end: null })
+    expect((await whole(`?thing=${end}`)).at).toEqual([{ thing: end, place: `order.t${end}` }])
+    const looks = await whole('/looks')
+    expect(looks).toMatchObject({ pairs: 1, contradictions: { count: 0 }, alone: { count: 0 }, single: [], isPart: false })
+    await good(as('eddie', 'POST', facts(id, '/decisions'), { facts: (await whole('/facts?document=orders')).facts.map((fact: any) => fact.id), was: 'approved', is: 'refused' }))
+    expect(await whole('/looks')).toMatchObject({ alone: { count: 2, first: [{ thing: { kind: 'order', name: '4711' }, why: 'refused', fact: { words: expect.stringContaining('4711'), document: { name: 'orders' } } }, { thing: { name: '4712' } }] } })
+    // each leads to the list of its document, where somebody decides about it
+    const [{ fact: refused, document }] = (await whole('/looks')).alone.first
+    expect((await good(as('eddie', 'GET', facts(id, `/documents/${document}?state=refused`)))).facts.map((fact: any) => fact.id)).toContain(refused.id)
+
+    const file = async (who: Who, format: string) => {
+      const { status, headers, body } = await as(who, 'GET', facts(id, `/whole/file?format=${format}`))
+      return { status, type: headers.get('content-type'), name: headers.get('content-disposition'), body }
+    }
+    const json = await file('sven', 'json')
+    expect([json.status, json.type, json.name]).toEqual([200, 'application/json', expect.stringContaining(`filename="facts-${id}-v1.json"`)])
+    expect(json.body).toMatchObject({ format: 'nexgile.facts/v1', count: 4, notAsked: [] })
+    expect([json.body.facts.length, JSON.stringify(json.body).includes('P-99')]).toEqual([4, false])
+    const graphml = await file('eddie', 'graphml')
+    expect([graphml.type, graphml.body.match(/<edge /g)?.length, graphml.body.includes('P-99')]).toEqual(['application/graphml+xml; charset=utf-8', 5, true])
+    const record = (await t.owner`select actor_id as who, details::text as details from area_events where type = 'base.facts_saved' and details->>'base' = ${id} order by number`) as Array<{ details: string }>
+    expect(record.map(({ details }) => JSON.parse(details))).toEqual([{ base: id, version: 1, facts: 4, format: 'json' }, { base: id, version: 1, facts: 5, format: 'graphml' }])
+
+    // what is no question, whoever asks for another area, and a program with the rights of its key
+    for (const path of ['?kind=No', '?open=part..t1', '?open=part.x', '?thing=abc', '?sure=101', '?since=2026-13-01', '?confirmed=maybe', '/things?after=x', '/things?limit=1000', '/facts?from=A', '/way?start=1', '/file?format=exe']) expect([path, (await as('eddie', 'GET', facts(id, `/whole${path}`))).status]).toEqual([path, 400])
+    for (const path of ['', '/things', '/facts', '/looks', '/way?start=1&end=2', '/file']) expect([path, (await as('nora', 'GET', facts(id, `/whole${path}`))).status, (await as('bot', 'GET', facts(id, `/whole${path}`))).status]).toEqual([path, 404, 403])
+  })
+
   test('a workflow answers over two documents, for the person who asks, and its record opens both', async () => {
     const id = await newBase({ parts: PARTS, orders: ORDERS, secret: { text: 'Unit U-1 is waited for by order 9999.', readers: ['role:finance-lead'] } }, 'plant-documents')
     await good(setKinds(id, { trusted: ['hand'] }))
@@ -242,7 +297,7 @@ describe('with the switch off', () => {
     await good(setKinds(id, { trusted: ['hand'] }))
     await read(id)
     await startWith('knowledge')
-    for (const path of ['', '/things', '/pairs', '/waiting']) expect([path, (await as('olga', 'GET', facts(id, path))).status]).toEqual([path, 404])
+    for (const path of ['', '/things', '/pairs', '/waiting', '/whole', '/whole/things', '/whole/facts', '/whole/looks', '/whole/way?start=1&end=2', '/whole/file']) expect([path, (await as('olga', 'GET', facts(id, path))).status]).toEqual([path, 404])
     expect((await as('olga', 'POST', facts(id, '/questions'), { question: 'Which orders wait because of P-20?' })).status).toBe(404)
     expect((await good(as('sven', 'GET', `${BASES}/${id}`))).id).toBe(id)
     await change(id, { orders: `${ORDERS} Unit U-3 is waited for by order 4713.` })

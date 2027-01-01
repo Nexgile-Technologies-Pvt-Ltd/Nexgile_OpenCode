@@ -1,0 +1,21 @@
+id: already-in
+title: How much stands in the sprint already?
+description: What somebody has put into the sprint before counts too. A new sprint has nothing in it.
+input:
+  type: object
+  properties:
+    points: { type: string, format: decimal, title: Points of the sprint that is there }
+output:
+  type: object
+  properties:
+    points: { type: string, format: decimal }
+  required: [points]
+table:
+  fits: first
+  rows:
+    - { id: has-some, when: { points: { expr: "not is_missing(${input.points})" } }, then: { points: "${input.points}" } }
+  otherwise: { points: "0" }
+state: approved
+source: { kind: document, ref: documents/how-we-plan-sprints.md, place: How much, quote: "What stands in the sprint already counts too." }
+owner: role:product-owner
+valid: { from: 2026-01-01, until: null }

@@ -236,6 +236,55 @@ describe('never twice', () => {
     expect((await list(s)).map((d) => [d.number, d.findings.length])).toEqual([[2, 1], [1, 1]])
   })
 
+  describe('two documents that differ, and the code that says a third thing (SWI-1)', () => {
+    /** The requirement says 90 days, the design 14 and the code 60. */
+    async function threeSides(): Promise<{ s: Scene; texts: (o?: Partial<FoundDifference>) => FoundDifference; all: (o?: Partial<FoundDifference>) => FoundDifference }> {
+      const s = await scene()
+      await write(s.design, DESIGN('14 days'))
+      const passages = [requirement(s), design(s, { value: '14 days', says: 'It deletes baskets that nobody opened for 14 days.' })]
+      return { s, texts: (o = {}) => basket(s, { passages, code: [], ...o }), all: (o = {}) => basket(s, { passages, question: 'After how many days is a basket gone?', ...o }) }
+    }
+    const kinds = async (s: Scene, number = 1) => (await one(s, number)).places.map((p) => p.kind)
+
+    test('the question of the two documents gets the code as its third side: nobody answers it twice, and nobody hears of it a second time', async () => {
+      const { s, texts, all } = await threeSides()
+      expect(await record(s, byAutomation(s), texts())).toMatchObject([{ is: 'new', number: 1 }])
+      expect((await told()).length).toBe(1)
+      expect(await record(s, byAutomation(s), all())).toMatchObject([{ is: 'known', number: 1 }])
+      expect((await list(s)).map((d) => [d.number, d.state, d.question, d.findings.length])).toEqual([[1, 'open', 'How long is a basket kept?', 2]])
+      expect(await kinds(s)).toEqual(['requirement', 'design', 'code'])
+      expect((await one(s)).places.map((p) => p.value)).toEqual(['90 days', '14 days', '60 days'])
+      expect([await steps(s), await told()]).toEqual([['found'], []])
+      // and the check that reads only the documents finds nothing new in them
+      expect(await record(s, byAutomation(s), texts())).toMatchObject([{ is: 'known', number: 1 }])
+      expect(await kinds(s)).toEqual(['requirement', 'design', 'code'])
+    })
+
+    test('after somebody said which side is right, the documents alone are no new question', async () => {
+      const { s, texts, all } = await threeSides()
+      expect(await record(s, byAutomation(s), all())).toMatchObject([{ is: 'new', number: 1 }])
+      expect((await decide(s, P.editor, { answer: 'code_wrong', version: (await one(s)).version })).status).toBe(200)
+      expect(await record(s, byAutomation(s), texts())).toMatchObject([{ is: 'known', number: 1 }])
+      expect((await list(s)).map((d) => [d.number, d.state])).toEqual([[1, 'code_wrong']])
+    })
+
+    test('what was answered about the documents says nothing about the code: a question of its own', async () => {
+      const { s, texts, all } = await threeSides()
+      await record(s, byAutomation(s), texts())
+      expect((await decide(s, P.editor, { answer: 'not_a_difference', reason: 'The design is about guests.', version: (await one(s)).version })).status).toBe(200)
+      expect(await record(s, byAutomation(s), all())).toMatchObject([{ is: 'new', number: 2 }])
+    })
+
+    test('in a pull request the code is no side of the question on the default branch; its merge makes it one', async () => {
+      const { s, texts, all } = await threeSides()
+      await record(s, byAutomation(s), texts())
+      expect(await record(s, byPullRequest(s, { merged: false }), all())).toMatchObject([{ is: 'new', number: 2 }])
+      expect([(await one(s)).places.length, (await one(s, 2)).beforeMerge]).toEqual([2, true])
+      expect(await settlePullRequest(env, A, s.projectId, { ...pr(s), mergedAt: new Date(w.clock.now) })).toMatchObject({ same: 1, counted: 0 })
+      expect((await list(s)).filter((d) => d.state !== 'gone').map((d) => [d.number, d.places.length])).toEqual([[1, 3]])
+    })
+  })
+
   test('a check that read an older text: its places and values are those of the text of now', async () => {
     const s = await scene()
     await write(s.requirements, REQUIREMENTS('80 days').replace('2.1 WHEN', '2.1 The shop SHALL show the basket.\n2.2 WHEN').replace('2.3 The', '2.4 The').replace('2.2 The shop', '2.3 The shop'))

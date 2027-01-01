@@ -16,7 +16,7 @@ import { SPECS_BADGE as BADGE } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Library, Settings2 } from 'lucide-react'
-import type { LibraryScanLevel, LibrarySettings, LibrarySkill, LibrarySkillTarget, OrgRole, PlatformClient } from '@nexgile/platform-client'
+import type { LibraryScanLevel, LibrarySettings, LibrarySkill, LibrarySkillTarget, MemberStanding, PlatformClient } from '@nexgile/platform-client'
 import { PrimaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { formatShortDateTime } from '../../settings/format'
@@ -185,7 +185,7 @@ export function SkillsLibraryView({ orgSlug, orgName, search, filter, words, tar
 
 export interface LibrarySettingsFormProps {
   settings: LibrarySettings
-  role: OrgRole
+  who: MemberStanding
   saving: boolean
   problem: SpecsProblem | null
   /** "Saved" after the last change was kept. */
@@ -197,12 +197,12 @@ export interface LibrarySettingsFormProps {
 const valuesOf = ({ reviewRequired, scanLevel }: LibrarySettings) => ({ reviewRequired, scanLevel })
 
 /** The library's settings (step 1), for Admins and Owners; the loosening choices are an Owner's. */
-export function LibrarySettingsForm({ settings, role, saving, problem, saved, locale, onSave }: LibrarySettingsFormProps) {
+export function LibrarySettingsForm({ settings, who, saving, problem, saved, locale, onSave }: LibrarySettingsFormProps) {
   const { t } = useTranslation()
   const id = useId()
   // what somebody else saves comes into the field that this person left as it was
   const { values: { reviewRequired, scanLevel }, set } = useLiveForm(settings, valuesOf)
-  const owner = mayLoosen(role)
+  const owner = mayLoosen(who)
   const from = valuesOf(settings)
   const changed = reviewRequired !== settings.reviewRequired || scanLevel !== settings.scanLevel
   useUnsavedSettings(changed && !saving)
@@ -283,7 +283,7 @@ export function LibrarySettingsForm({ settings, role, saving, problem, saved, lo
 }
 
 /** The settings with their data: read again while the page is open, saved with PATCH (only what changed is sent). */
-function LibrarySettingsSection({ orgId, role, client, locale }: { orgId: string; role: OrgRole; client: LibraryClient; locale: string }) {
+function LibrarySettingsSection({ orgId, who, client, locale }: { orgId: string; who: MemberStanding; client: LibraryClient; locale: string }) {
   const [settings, setSettings] = useState<LibrarySettings | null>(null)
   const [loadProblem, setLoadProblem] = useState<SpecsProblem | null>(null)
   const [saving, setSaving] = useState(false)
@@ -327,7 +327,7 @@ function LibrarySettingsSection({ orgId, role, client, locale }: { orgId: string
       setSaving(false)
     }
   }
-  return <LibrarySettingsForm settings={settings} role={role} saving={saving} problem={problem} saved={saved} locale={locale} onSave={(next) => void save(next)} />
+  return <LibrarySettingsForm settings={settings} who={who} saving={saving} problem={problem} saved={saved} locale={locale} onSave={(next) => void save(next)} />
 }
 
 /** `?q=`, `?state=` and `?for=specs` keep the person's search in the address. */
@@ -400,7 +400,7 @@ export default function SkillsLibraryPage({ client = platform }: { client?: Libr
       onFilter={(filter) => change({ ...search, filter })}
       onWords={(words) => change({ ...search, words })}
       onRetry={() => void load(search.filter, search.words, search.target)}
-      settings={mayReview(org.role) ? <LibrarySettingsSection orgId={org.orgId} role={org.role} client={client} locale={i18n.language || 'en'} /> : undefined}
+      settings={mayReview(org) ? <LibrarySettingsSection orgId={org.orgId} who={org} client={client} locale={i18n.language || 'en'} /> : undefined}
     />
   )
 }

@@ -359,7 +359,7 @@ describe('who may do what', () => {
 
   test('without the part there is nothing at these addresses', async () => {
     await program.stop()
-    const own = await t.start({}, t.settings((text) => text.replaceAll('features: [organization_rules, settings]', 'features: [settings]')))
+    const own = await t.start({}, t.settings((text) => text.replaceAll('features: [organization_rules, settings]', 'features: [settings]'), ['organization_rules']))
     try {
       const [person, key] = [await addPerson(own, 'Ada', { finance: ['administrator'] }), await addKey(own, 'finance', 'guard')]
       for (const who of [person, key]) {

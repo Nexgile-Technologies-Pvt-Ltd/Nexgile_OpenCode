@@ -96,6 +96,23 @@ const GERMAN_ENDINGS = ['', 'e', 'en', 'em', 'er', 'ern', 'es', 's', 'n', 'nen',
 /** German nouns whose plural ends in -er (also at the end of a compound); of others, -er makes another word (Kauf, Käufer). */
 const GERMAN_ER_PLURAL = /(?:amt|bad|band|bild|blatt|brett|buch|dach|dorf|fach|feld|geld|gesicht|glas|glied|grab|gras|gut|haus|holz|horn|kind|kleid|kraut|land|licht|lied|loch|mann|maul|nest|rad|rand|schild|schloss|schwert|tal|tuch|volk|wald|wort|tum)$/;
 
+/** English nouns whose plural has no ending of its own, as far as they come in what people write about a product. */
+const ENGLISH_PLURALS: Readonly<Record<string, string>> = { child: 'children', man: 'men', woman: 'women', criterion: 'criteria', shelf: 'shelves' };
+const ENGLISH_SINGULARS = new Map(Object.entries(ENGLISH_PLURALS).map(([one, many]) => [many, one]));
+
+/** The plural of an English word or phrase: of its last word. One that ends in a single "s" is taken for a plural already ("goods", "customers"). */
+export function englishPlural(words: string): string {
+  // none of the words above is longer than the end that is looked at
+  const last = /\p{L}+$/u.exec(words.slice(-24))?.[0] ?? '';
+  const irregular = Object.hasOwn(ENGLISH_PLURALS, last.toLowerCase()) ? ENGLISH_PLURALS[last.toLowerCase()]! : null;
+  if (irregular !== null) return words.slice(0, -last.length) + (capitalised(last) ? irregular.charAt(0).toUpperCase() + irregular.slice(1) : irregular);
+  // an analysis, two analyses; an address, a status
+  if (/sis$/i.test(words)) return `${words.slice(0, -2)}es`;
+  if (/(?:[xz]|ch|sh|ss|\b(?:bon|b|camp|cens|corp|foc|stat|vir)us)$/i.test(words)) return `${words}es`;
+  if (/s$/i.test(words)) return words;
+  return /[^aeiou]y$/i.test(words) ? `${words.slice(0, -1)}ies` : `${words}s`;
+}
+
 interface Base {
   base: string;
   ending: string;
@@ -115,6 +132,9 @@ function basesOf(word: string, language: TermLanguage): Base[] {
     strip(plain, 's');
     if (/(?:[sxzo]|ch|sh)es$/.test(plain)) strip(plain, 'es');
     if (plain.endsWith('ies') && plain.length > 4) out.push({ base: `${plain.slice(0, -3)}y`, ending: 'ies', umlaut: false });
+    if (plain.endsWith('ses') && plain.length > 5) out.push({ base: `${plain.slice(0, -2)}is`, ending: 'es', umlaut: false });
+    const irregular = ENGLISH_SINGULARS.get(plain);
+    if (irregular) out.push({ base: irregular, ending: 'irregular', umlaut: false });
     return out;
   }
   if (language === 'fr') {
@@ -411,8 +431,7 @@ export function replacementFor(term: string, found: string, language: TermLangua
   if (language === 'en') {
     const possessive = /['’]s?$/i.exec(found)?.[0] ?? '';
     const word = possessive ? found.slice(0, -possessive.length) : found;
-    const plural = !possessive && word.length > listed.length && /s$/i.test(word) && !/s$/i.test(term);
-    if (plural) out = /(?:[xz]|ch|sh)$/i.test(out) ? `${out}es` : /[^aeiou]y$/i.test(out) ? `${out.slice(0, -1)}ies` : `${out}s`;
+    if (!possessive && ((word.length > listed.length && /s$/i.test(word)) || (word.toLowerCase() !== listed.toLowerCase() && word.toLowerCase() === englishPlural(listed).toLowerCase()))) out = englishPlural(out);
     out += possessive;
   }
   // words written in capitals throughout, as in a heading, stay so; a list that writes its word so means an abbreviation

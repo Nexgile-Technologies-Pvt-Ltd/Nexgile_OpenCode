@@ -20,6 +20,7 @@
 import { AI_CONNECTION_ERROR_WARNING, type RunnerEventData } from '@nexgile/platform-client/internal'
 import { AI_CONNECTION_STOPS, ORG_CONNECTION_SLUG_PREFIX, type AiConnectionStopReason } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
+import { peopleWho } from '../../authz/own-roles.ts'
 import type { Notifier } from '../../notifications/notify.ts'
 import type { RunnerEventSink } from '../runners/event-sinks.ts'
 import { connectionScopeWorkspace } from './service.ts'
@@ -43,13 +44,12 @@ async function tellManagers(notifier: Notifier, tx: OrgTx, kept: Kept, stop: AiC
   const what = `${kept.version}:${stop}`
   if (kept.stop_told === what && kept.stop_told_at && at.getTime() - kept.stop_told_at.getTime() < TELL_AGAIN_MS) return
   await tx.named('ai_settings.connection_stop_told')`update org_ai_connections set stop_told = ${what}, stop_told_at = ${at} where org_id = ${tx.orgId} and id = ${kept.id}`
-  const managers = await tx.named('ai_settings.connection_managers')<{ user_id: string }>`
-    select user_id from memberships where org_id = ${tx.orgId} and role in ('owner', 'admin') order by user_id`
+  const managers = await peopleWho(tx, 'secret.org.manage')
   if (managers.length === 0) return
   await notifier.notify(tx, {
     type: 'ai.connection_failing',
     orgId: tx.orgId,
-    recipients: managers.map((m) => m.user_id),
+    recipients: managers,
     payload: { connectionId: kept.id, name: kept.name, stop },
     // two reasons that take turns are told once a day each
     dedupeKey: `ai-connection-failing:${kept.id}:${what}:${at.toISOString().slice(0, 10)}`,

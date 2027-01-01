@@ -80,6 +80,8 @@ test('the card says how far it may go; beside the picture stands the page on whi
     await card(page).focus()
     await page.keyboard.press('Enter')
     await expect(box(page)).toContainText(en('studio.computer.noPage'))
+    // the step beside it has the same title
+    await expect(box(page)).toHaveAccessibleName(new RegExp(`.+: ${en('studio.computer.screen')}$`))
     await expect(pill(page)).toHaveText('Works, 0:00')
     const before = await card(page).boundingBox()
     await runtime.tell(order, { steps: [at()] })

@@ -17,8 +17,8 @@ export function opensslAvailable(): boolean {
   return !r.error && r.status === 0
 }
 
-/** The certificate and key, made when missing; null (with the reason) when openssl is not installed or fails. */
-export function ensureTlsCert(dir: string): TlsFiles | { error: string } {
+/** The certificate and key for `names`, made when missing; the reason when openssl is not installed or fails. */
+export function ensureTlsCert(dir: string, names = TLS_NAMES): TlsFiles | { error: string } {
   const certFile = join(dir, 'cert.pem')
   const keyFile = join(dir, 'key.pem')
   if (existsSync(certFile) && existsSync(keyFile)) return { certFile, keyFile }
@@ -30,7 +30,7 @@ export function ensureTlsCert(dir: string): TlsFiles | { error: string } {
   const configFile = join(dir, 'cert.cnf')
   writeFileSync(configFile, [
     '[req]', 'distinguished_name = dn', '[dn]', '[cert]',
-    `subjectAltName = ${TLS_NAMES}`,
+    `subjectAltName = ${names}`,
     'basicConstraints = critical,CA:TRUE',
     'keyUsage = critical,digitalSignature,keyEncipherment,keyCertSign',
     'extendedKeyUsage = serverAuth',

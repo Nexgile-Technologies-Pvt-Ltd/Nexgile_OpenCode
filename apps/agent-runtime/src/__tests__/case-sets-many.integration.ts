@@ -49,7 +49,10 @@ async function ask(caller: TestCaller, method: string, path: string, body?: unkn
 }
 
 test(`${CASES + DOUBLES} runs become ${CASES} tests, and nobody real stands in any of them`, async () => {
-  const letters: LetterOf[] = Array.from({ length: CASES + DOUBLES }, (_, at) => letterOf(at < CASES ? at : (at - CASES) * 3, at))
+  const letters: LetterOf[] = Array.from({ length: CASES + DOUBLES }, (_, at) => {
+    const about = at < CASES ? at : (at - CASES) * 3
+    return letterOf(about, at, about % 4 === 1)
+  })
   const runs: string[] = []
   // as many at a time as people work, and not 300 at the same moment
   for (let at = 0; at < letters.length; at += 50) runs.push(...(await answered(program, people.olga, letters.slice(at, at + 50).map(({ letter }) => letter))))

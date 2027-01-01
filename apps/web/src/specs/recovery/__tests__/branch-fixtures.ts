@@ -24,6 +24,9 @@ export class BranchService {
   /** What the next change of a branch waits for, or how it is refused. */
   before: () => Promise<void> | void = () => {}
 
+  /** What somebody else made of the run a moment before the next press of Pause or Continue. */
+  faster: Partial<RecoveryRun> | null = null
+
   constructor(private readonly mayPlan = true) {}
 
   get now(): RecoveryRun {
@@ -38,6 +41,20 @@ export class BranchService {
   private async answer(name: string, params: Record<string, string>, body: Record<string, unknown>): Promise<unknown> {
     if (name === 'specs.recovery.get') return this.now
     if (name === 'specs.recovery.areas') return { items: this.areas, next: null }
+    if (name === 'specs.recovery.pause' || name === 'specs.recovery.continue' || name === 'specs.recovery.stop') {
+      await this.before()
+      if (this.faster) {
+        this.over = this.faster
+        this.faster = null
+        throw refusedWith('conflict', 'recovery_state')
+      }
+      this.over = name === 'specs.recovery.pause' ? { state: 'paused', pause: 'person', allowed: ['continue', 'stop'] } : name === 'specs.recovery.stop' ? { state: 'stopped', allowed: [] } : {}
+      return this.now
+    }
+    if (name === 'specs.recovery.setBudget') {
+      this.over = { ...this.over, budgetUsd: body.budgetUsd as number }
+      return this.now
+    }
     // what else the page reads is not of this test
     if (name !== 'specs.recovery.updateArea') return new Promise(() => {})
     await this.before()

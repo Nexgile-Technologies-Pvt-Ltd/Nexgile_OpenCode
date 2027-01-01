@@ -46,7 +46,7 @@ WAIT_SECONDS = 25
 ALIVE_SECONDS = 10
 RESULT_BYTES = 10_000_000
 MOST_MESSAGE = 2_000
-FILE_BYTES = 50 * 1024 * 1024
+FILE_BYTES = 100 * 1024 * 1024
 RESULT_SECONDS = 600
 """So long a result is sent again while the Runtime is away."""
 

@@ -4,7 +4,8 @@ import type { ModelFailure } from '../../contracts/index.ts'
 import { draftCostOf } from '../../store/index.ts'
 import { type Reply, ScriptedModel } from '../../testing/index.ts'
 import { askBase } from '../ask.ts'
-import { type DraftWanted, Drafts, type DraftsParts } from '../drafts.ts'
+import { OF_NO_CASE, whoseTexts } from '../../classes/index.ts'
+import { type DraftWanted, Drafts, type DraftsParts, NoDraft } from '../drafts.ts'
 import { type SearchQuestion, USUAL_SETTINGS } from '../../search/index.ts'
 import { ADA, AREA, type BasesWorld, basesWorld, EDDIE, RULES } from './world.ts'
 
@@ -43,6 +44,15 @@ describe('A draft', () => {
     await w.bases.make(AREA, ADA, { id: `${base}-b`, ...RULES })
     await ask(drafts, { base: `${base}-b` })
     expect(model.requests).toHaveLength(3)
+  })
+
+  test('says what it costs at the most as for a text of no case: rules for classes of information take no model away from a question about money', async () => {
+    const model = new ScriptedModel([])
+    const asked: unknown[] = []
+    const highestCost: ScriptedModel['highestCost'] = async (...of) => (asked.push(whoseTexts()), model.highestCost(...of))
+    const drafts = make(Object.assign(Object.create(model) as ScriptedModel, { highestCost }))
+    expect(await drafts.mostFor({ areaId: AREA }, { instructions: 'Sort these notes.', text: 'x'.repeat(4_000), maxOutputTokens: 400 })).not.toBeInstanceOf(NoDraft)
+    expect(asked).toEqual([OF_NO_CASE])
   })
 
   test('is asked again for the run of another release, because what may go to the model depends on the rules of its package', async () => {
@@ -143,14 +153,14 @@ describe('For a decision', () => {
     const asked: SearchQuestion[] = []
     const search = { ask: async (question: SearchQuestion) => (asked.push(question), null) }
     const settings = { ...USUAL_SETTINGS, alike: 'once' as const, limit: 4 }
-    for (const isForDecision of [false, true]) await askBase({ search }, { areaId: AREA, base, version: 1, settings, reader: ['*'], question: 'How many days?', day, isForDecision })
+    for (const isForDecision of [false, true]) await askBase({ search }, { areaId: AREA, base, version: 1, settings, reader: ['*'], question: 'How many days?', day, timeZone: 'UTC', isForDecision })
     expect(asked.map(({ how, limit }) => [how!.once, limit])).toEqual([[true, 4], [false, 50]])
   })
 })
 
 describe('A search with a draft', () => {
   const asked = (drafts: Drafts | undefined, more: Partial<Parameters<typeof askBase>[1]> = {}) =>
-    askBase({ search: w.search, ...(drafts && { drafts }) }, { areaId: AREA, base, version: 1, settings: { ...USUAL_SETTINGS, draft: true }, reader: ['*'], question: 'Is there something for me?', day, ...more })
+    askBase({ search: w.search, ...(drafts && { drafts }) }, { areaId: AREA, base, version: 1, settings: { ...USUAL_SETTINGS, draft: true }, reader: ['*'], question: 'Is there something for me?', day, timeZone: 'UTC', ...more })
   const bring = async () => {
     await w.bases.change(AREA, EDDIE, base, { put: [{ key: 'refund', text: 'Reimbursement: 14 days.' }, { key: 'towel', text: 'The pool has towels.' }] })
     await w.read()

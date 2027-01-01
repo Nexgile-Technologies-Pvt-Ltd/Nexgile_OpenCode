@@ -134,6 +134,7 @@ export {
   PageActionBroker,
   type PageActionBrokerOptions,
   type PageActionExecutors,
+  type PageActionOptions,
   type PageActionValidationErrorCode,
   type CreateLeaseInput,
 } from './action-bridge.ts';

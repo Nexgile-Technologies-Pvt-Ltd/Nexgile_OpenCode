@@ -24,7 +24,11 @@ export type RunEnd = 'done' | 'failed' | 'stopped'
 export interface TrackerConfig extends CommentConfig {
   /** Ids of own fields that are copied. */
   fields?: string[]
+  /** The keys that the project had before the one of now, with the moment at which that was seen, oldest first: links to its tickets hold them. */
+  formerKeys?: Array<{ key: string; until: string }>
 }
+/** A project that is called otherwise again and again: links with a key this old are found no more. */
+const FORMER_KEYS = 20
 
 /** The fields that a ready mapping needs: nobody has to pick them (JSY-4). */
 export const readyFields = (ready: Pick<ReadyMapping, 'fields'> | undefined): TrackerFieldRef[] => (ready ? [ready.fields.acceptance, ready.fields.estimate].filter((f) => f !== null) : [])
@@ -147,11 +151,25 @@ export async function projectOfTracker(tx: OrgTx, trackerId: string): Promise<st
   return (await findTracker(tx, trackerId))?.projectId ?? null
 }
 
-/** Locks the row until the transaction ends; null when there is none. */
-export async function lockTracker(tx: OrgTx, trackerId: string): Promise<TrackerRow | null> {
+/**
+ * For a person's change: the project stays as it is until the transaction ends; null when there is none. `beside`: so do the others of
+ * the same tracker, whose tickets such a change looks at again.
+ *
+ * **Who changes two of these takes them in this order**, or two changes wait for each other until PostgreSQL ends one of them: the
+ * connection, the project, the work items by their ids, `tracker_sync`, the pairs (`tracker_links`), the runs and the tickets.
+ */
+export async function lockTracker(tx: OrgTx, trackerId: string, opts: { beside?: boolean } = {}): Promise<TrackerRow | null> {
   if (!isUuid(trackerId)) return null
-  await tx.named('trackers.lock')`select 1 from tracker_projects where id = ${trackerId} and org_id = ${tx.orgId} for update`
+  const which = opts.beside ? tx.fragment`p.address = (select address from tracker_projects where org_id = ${tx.orgId} and id = ${trackerId})` : tx.fragment`p.id = ${trackerId}`
+  await tx.named('trackers.lock_connection')`
+    select 1 from knowledge_connections where org_id = ${tx.orgId} and id in (select p.connection_id from tracker_projects p where p.org_id = ${tx.orgId} and ${which}) order by id for no key update`
+  await tx.named('trackers.lock')`select 1 from tracker_projects p where p.org_id = ${tx.orgId} and ${which} order by p.id for no key update`
   return findTracker(tx, trackerId)
+}
+
+/** For a job that stores what it read or sent: a person who changes the project's settings waits until it is stored, and the other way round. */
+export async function holdTracker(tx: OrgTx, trackerId: string): Promise<void> {
+  await tx.named('trackers.hold_project')`select 1 from tracker_projects where id = ${trackerId} and org_id = ${tx.orgId} for no key update`
 }
 
 async function countsOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, { here: number; gone: number }>> {
@@ -209,7 +227,7 @@ export async function insertTracker(tx: OrgTx, row: { id: string; projectId: str
 /** The project's row in this Specs project, whatever connection it was read through. */
 export async function sameTracker(tx: OrgTx, projectId: string, address: string, externalId: string): Promise<{ id: string; state: StoredState } | null> {
   const [row] = await tx.named('trackers.same')<{ id: string; state: StoredState }>`
-    select id, state from tracker_projects where org_id = ${tx.orgId} and project_id = ${projectId} and address = ${address} and external_id = ${externalId} and state <> 'removing' for update`
+    select id, state from tracker_projects where org_id = ${tx.orgId} and project_id = ${projectId} and address = ${address} and external_id = ${externalId} and state <> 'removing' for no key update`
   return row ?? null
 }
 
@@ -375,13 +393,23 @@ export async function goOn(tx: OrgTx, step: Step, now: Date, wait?: { code: stri
   await enqueueRead(tx, { runId: step.runId, step: step.step + 1, runAt: wait?.until })
 }
 
-/** What the tracker says of the project itself: its names, and how many tickets it has. */
+/**
+ * What the tracker says of the project itself: its names, and how many tickets it has. One with another key has tickets with other
+ * keys, and no tracker counts that as a change of each: this run then reads them all.
+ */
 export async function storeShape(tx: OrgTx, step: Step, found: { project: TrackerProjectRef; shape: TrackerShape; expected: number | null }, now: Date): Promise<void> {
   await tx.named('trackers.shape')`
     update tracker_projects set key = ${found.project.key}, name = ${found.project.name}, shape = ${JSON.stringify(found.shape)}::text::jsonb,
       updated_at = case when key = ${found.project.key} and name = ${found.project.name} then updated_at else ${now} end
     where id = ${step.tracker.id} and org_id = ${tx.orgId}`
   await tx.named('trackers.expected')`update tracker_runs set expected = ${found.expected} where id = ${step.runId} and org_id = ${tx.orgId}`
+  const { tracker } = step
+  if (found.project.key === tracker.key) return
+  const formerKeys = [...(tracker.config.formerKeys ?? []).filter((f) => f.key !== tracker.key && f.key !== found.project.key), { key: tracker.key, until: now.toISOString() }].slice(-FORMER_KEYS)
+  await tx.named('trackers.renamed')`update tracker_projects set config = config || ${JSON.stringify({ formerKeys })}::text::jsonb, changed_since = null where id = ${tracker.id} and org_id = ${tx.orgId}`
+  await tx.named('trackers.reads_all')`update tracker_runs set kind = 'full', since = null, checks = true where id = ${step.runId} and org_id = ${tx.orgId}`
+  tracker.config = { ...tracker.config, formerKeys }
+  Object.assign(step, { kind: 'full', since: null, checks: true, after: null })
 }
 
 /** `checked`: the run ended with a look for missing tickets, so what it counted is what the account sees. */

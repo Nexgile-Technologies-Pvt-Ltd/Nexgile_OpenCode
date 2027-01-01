@@ -13,6 +13,7 @@ const WHY_ONLY_WORDS: Record<Exclude<WithoutMeaning, 'only_codes'>, string> = {
   no_model: 'no model is set up for that',
   not_ready: 'the documents are still being read for that',
   away: 'the model that does it did not answer',
+  stopped: 'somebody has stopped the model that does it',
   late: 'the model that does it did not answer in time',
   kept: 'the rules of this area keep this question from the model that does it',
   no_vector: 'the model that does it gave nothing for this question',

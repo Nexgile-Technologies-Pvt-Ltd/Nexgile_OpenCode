@@ -5,7 +5,7 @@
  */
 import { SAMPLE_RATE, type Sound } from './audio.ts'
 import type { SpeechEngine, Turn } from './engine.ts'
-import { people, voiceOf, type Voice } from './voices.ts'
+import { fit, likeness, people, SAME, voiceOf, type Voice } from './voices.ts'
 
 export const STRETCH_SECONDS = 300
 
@@ -23,6 +23,16 @@ const EDGE_SECONDS = 0.15
 const VOICE_MIN_SECONDS = 1
 /** So much of one turn (s) is enough. */
 const VOICE_MAX_SECONDS = 15
+/** A turn longer than this (s) may hold two people: one who answers after a short pause is often taken for the one before. */
+const MAYBE_TWO_SECONDS = 4
+/** So much better must the parts fit: at most 0.04 in six real meetings, 0.15 where two people had become one (docs/adr/0029-recorded-meetings.md). */
+const WORTH_A_CUT = 0.1
+/** A pause in which somebody else may begin (s), and how much quieter than the speech around it it is. */
+const BREATH_SECONDS = 0.2
+const QUIET = 0.1
+/** How long the pieces are of which loudness is measured (s). */
+const FRAME_SECONDS = 0.02
+
 /** So much of a voice of an earlier run is heard again (s). */
 const AGAIN_SECONDS = 60
 
@@ -64,11 +74,9 @@ export async function* writeDown(sound: Sound, engine: SpeechEngine, options: Wr
   for (let from = options.from ?? 0; from < sound.seconds; ) {
     const end = Math.min(from + stretchSeconds, sound.seconds)
     const samples = await sound.read(from, end)
-    const turns = engine.turns(samples).toSorted((a, b) => a.start - b.start || a.end - b.end)
+    const turns = engine.turns(samples).toSorted(byStart)
     const cut = end === sound.seconds ? end - from : cutAt(turns, end - from)
-    const mine = turns.filter((turn) => turn.start < cut)
-    const heard = mine.map((turn) => voiceIn(turn, turns, samples, engine))
-    const who = filled(people(heard, { keepLittle: true }))
+    const { turns: mine, voices: heard, who } = whoSpeaks(turns, cut, samples, engine)
     new Set(who).forEach((person) => {
       const own = heard.filter((_, i) => who[i] === person)
       voices.set(next + person, { ...voiceOf(own), first: from + mine[who.indexOf(person)]!.start })
@@ -101,7 +109,83 @@ function filled(who: readonly (number | null)[]): number[] {
   return all.map((person) => order.indexOf(person))
 }
 
+const byStart = (a: Turn, b: Turn) => a.start - b.start || a.end - b.end
+
 const cutOut = (samples: Float32Array, from: number, to: number) => samples.slice(Math.max(0, Math.floor(from * SAMPLE_RATE)), Math.ceil(to * SAMPLE_RATE))
+
+interface Heard<T extends Turn = Turn> {
+  turns: T[]
+  voices: Voice[]
+  /** For each turn the number of its person. */
+  who: number[]
+}
+
+/** A part of a turn, with what it was cut out of. */
+interface Part extends Turn {
+  of: Turn
+}
+
+/**
+ * Who speaks in the turns that begin before `until`. Somebody who answers within half a second is often taken for the
+ * one before: one turn then holds two voices, is like both, and would make one person of them. So the turns are also
+ * cut where the voice changes after a pause. In a noisy room one person sounds like two after a pause, too: the cuts
+ * count only where the parts fit the people clearly better than when each turn has one person.
+ */
+function whoSpeaks(turns: readonly Turn[], until: number, samples: Float32Array, engine: SpeechEngine): Heard {
+  const whole = heardIn(turns, until, samples, engine)
+  const parts = parted(turns, samples, engine)
+  if (parts.length === turns.length) return whole
+  const inParts = heardIn(parts, until, samples, engine)
+  const taken = inParts.turns.map((part) => whole.who[whole.turns.indexOf(part.of)]!)
+  return fit(inParts.voices, inParts.who) - fit(inParts.voices, taken) >= WORTH_A_CUT ? inParts : whole
+}
+
+function heardIn<T extends Turn>(turns: readonly T[], until: number, samples: Float32Array, engine: SpeechEngine): Heard<T> {
+  const mine = turns.filter((turn) => turn.start < until)
+  const voices = mine.map((turn) => ({ ...voiceIn(turn, turns, samples, engine), part: isPart(turn) }))
+  return { turns: mine, voices, who: filled(people(voices, { keepLittle: true })) }
+}
+
+const isPart = (turn: Turn & { of?: Turn }) => turn.of !== undefined && turn.of.end - turn.of.start > turn.end - turn.start
+
+/** The turns, each cut where the voice changes after a pause. */
+function parted(turns: readonly Turn[], samples: Float32Array, engine: SpeechEngine): Part[] {
+  const parts = turns.flatMap((turn) => {
+    if (turn.end - turn.start < MAYBE_TWO_SECONDS) return [{ ...turn, of: turn }]
+    const own: Part[] = []
+    let before: Float32Array | null = null
+    for (const said of betweenPauses(turn, samples)) {
+      const { vector } = voiceIn({ ...turn, ...said }, turns, samples, engine)
+      const last = own.at(-1)
+      if (last && (!before || !vector || likeness(before, vector) >= SAME)) last.end = said.end
+      else own.push({ ...turn, ...said, of: turn })
+      before = vector ?? before
+    }
+    return own
+  })
+  return parts.toSorted(byStart)
+}
+
+/** What is said between two pauses of a turn, each at least as long as a voice needs. */
+function betweenPauses(turn: Turn, samples: Float32Array): Array<{ start: number; end: number }> {
+  const frame = Math.round(FRAME_SECONDS * SAMPLE_RATE)
+  const own = cutOut(samples, turn.start, turn.end)
+  const loud = Array.from({ length: Math.floor(own.length / frame) }, (_, i) => Math.sqrt(own.subarray(i * frame, (i + 1) * frame).reduce((sum, x) => sum + x * x, 0) / frame))
+  const quiet = QUIET * (loud.toSorted((a, b) => a - b)[Math.floor(loud.length * 0.8)] ?? 0)
+  const parts: Array<{ start: number; end: number }> = []
+  let start = turn.start
+  let pause = 0
+  loud.forEach((x, i) => {
+    if (x <= quiet) return void pause++
+    const [began, ended] = [turn.start + (i - pause) * FRAME_SECONDS, turn.start + i * FRAME_SECONDS]
+    if (pause * FRAME_SECONDS >= BREATH_SECONDS && began - start >= VOICE_MIN_SECONDS && turn.end - ended >= VOICE_MIN_SECONDS) {
+      parts.push({ start, end: began })
+      start = ended
+    }
+    pause = 0
+  })
+  return [...parts, { start, end: turn.end }]
+}
 
 /** The voice of a turn, heard only while nobody else speaks. */
 function voiceIn(turn: Turn, all: readonly Turn[], samples: Float32Array, engine: SpeechEngine): Voice {

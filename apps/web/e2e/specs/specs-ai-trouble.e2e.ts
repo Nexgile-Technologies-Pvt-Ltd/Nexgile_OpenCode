@@ -22,7 +22,7 @@ import { runDocumentAction } from './support/document-actions.ts'
 import { uploadFile } from './support/meeting.ts'
 import { openPanel } from './support/side-panel.ts'
 import { editorContent, seedDocument, storedMarkdown } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, isInDepth, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ADMIN = 'admin@acme.test'
 const EDITOR = 'editor@acme.test'
@@ -242,10 +242,18 @@ test('no credit while the agent works for somebody who waits: a comment, an expe
     await asOwner.call('specs.repositories.connect', { params, body: { gitRepositoryId: repositories[0]!.id } })
     const run = await asOwner.call('specs.recovery.create', { params, body: { filesPerArea: 20, budgetUsd: 50 } })
     const at = { ...params, runId: run.id }
-    await expect.poll(async () => (await asOwner.call('specs.recovery.get', { params: at })).state, { timeout: 60_000 }).toBe('planned')
-    await asOwner.call('specs.recovery.start', { params: at })
-    await expect.poll(async () => (await asOwner.call('specs.recovery.areas', { params: at, query: {} })).items.some((a) => a.lastError === 'turn_failed'), { timeout: 240_000, message: 'an area failed' }).toBe(true)
-    await bothRead(`${home}/recovery?run=${run.id}`, '[data-recovery-area-error="turn_failed"]')
+    const runNow = () => asOwner.call('specs.recovery.get', { params: at })
+    if (await isInDepth(team)) {
+      // the agent reads everything for the tree of the product first: the run has no area yet, and says itself that its tries fail
+      await expect.poll(async () => (await runNow()).restsUntil ?? null, { timeout: 300_000, message: 'the reading for the tree waits' }).not.toBeNull()
+      await bothRead(`${home}/recovery?run=${run.id}`, '[data-recovery-run-state="reading"]')
+      await expect(eddie.page.locator('[data-recovery-now]')).toContainText('The last tries did not work, so nothing starts before')
+    } else {
+      await expect.poll(async () => (await runNow()).state, { timeout: 60_000 }).toBe('planned')
+      await asOwner.call('specs.recovery.start', { params: at })
+      await expect.poll(async () => (await asOwner.call('specs.recovery.areas', { params: at, query: {} })).items.some((a) => a.lastError === 'turn_failed'), { timeout: 240_000, message: 'an area failed' }).toBe(true)
+      await bothRead(`${home}/recovery?run=${run.id}`, '[data-recovery-area-error="turn_failed"]')
+    }
     await asOwner.call('specs.recovery.stop', { params: at })
   })
 })

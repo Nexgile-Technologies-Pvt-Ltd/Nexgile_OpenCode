@@ -11,12 +11,12 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { CODE_REFERENCE_PATTERN, codeReferenceTarget } from '@nexgile/spec-model/code-reference'
-import { designPageProblems, designPageScope } from '@nexgile/spec-model/design-pages'
+import { designPageProblems, designPageScope, type SystemPageKind } from '@nexgile/spec-model/design-pages'
 import { personScopeCheck } from '../../specs/agent-jobs/person-scope.ts'
 import { projectRepositories } from '../../specs/design-docs/coverage.ts'
 import { coverageEnv } from '../../specs/design-docs/routes.ts'
 import { readPlaces } from '../../specs/design-map/from-code/read-parts.ts'
-import { addressesOfRun, headingsOfPage, liveDesign } from '../../specs/recovery/page-docs.ts'
+import { addressesOfRun, headingsOfPage, isOfSystem, liveDesign } from '../../specs/recovery/page-docs.ts'
 import { productPagesThere } from '../../specs/recovery/product-pages.ts'
 import type { AreaPage } from '../../specs/recovery/store.ts'
 import type { AgentTurnRef } from '../agent-turn.ts'
@@ -26,36 +26,48 @@ import { refuseSecrets } from './create-knowledge-note.ts'
 import type { McpToolContext, McpToolDeps } from './define.ts'
 
 export interface PageWork {
+  jobId: string
   runId: string
+  /** The row of the run that this answer works on. */
+  areaId: string
   projectId: string
   title: string
   page: AreaPage
+  /** The product has no code (WHL-7). */
+  isNew: boolean
 }
 
-/** The page that this answer writes; null: any other answer. */
+export interface SystemPageWork extends PageWork {
+  page: AreaPage & { kind: SystemPageKind }
+}
+
+/** The page that this answer writes, or the row whose designs it writes; null: any other answer. */
 export function pageWorkOf(turn: Pick<AgentTurnRef, 'recovery'> | null | undefined): PageWork | null {
   const work = turn?.recovery
-  return work?.kind === 'area' && work.area?.page ? { runId: work.runId, projectId: work.projectId, title: work.area.name, page: work.area.page } : null
+  return work?.kind === 'area' && work.area?.page ? { jobId: work.jobId, runId: work.runId, areaId: work.area.id, projectId: work.projectId, title: work.area.name, page: work.area.page, isNew: work.isNew } : null
 }
 
 type Asked = SpecsMcpToolInput<'propose_document'>
 
+/** The answer writes a page about the system; else the designs of features (feature-design.ts). */
+export const isSystemPage = (work: PageWork): work is SystemPageWork => isOfSystem(work.page)
+
 /** The call as it is about this page. */
-export function asPage(given: Asked, work: PageWork): Asked {
+export function asPage(given: Asked, work: SystemPageWork): Asked {
   if (given.type !== 'system_design' || given.change) throw new McpToolFailure('invalid_input', `type: this answer writes one page of the system's design, "${work.title}", and nothing else: system_design.`)
   if (/^ {0,3}(`{3,}|~{3,}) *component\b/m.test(given.markdown)) throw new McpToolFailure('invalid_input', 'markdown: leave out the `component` blocks. The parts are on the map already; say in words what this one does.')
-  const { parent: _parent, folder: _folder, ...rest } = given
+  const { parent: _parent, folder: _folder, open: _open, ...rest } = given
   return { ...rest, title: work.title, name: work.page.name, scope: designPageScope(work.page.kind) }
 }
 
 /** Refuses a page that the project has: a person may have written it. */
-export async function refuseWhenThere(tx: OrgTx, work: PageWork): Promise<void> {
+export async function refuseWhenThere(tx: OrgTx, work: SystemPageWork): Promise<void> {
   const doc = await liveDesign(tx, work.projectId, work.page.name)
   if (doc) throw new McpToolFailure('invalid_input', `The project has the page "${doc.title}" (${doc.id}) already, so nothing was proposed. Suggest in it what is new or wrong: suggest_spec_change with document "${doc.id}".`)
 }
 
 /** Refuses a suggestion in any other document than the page of this answer. */
-export async function onlyOnPage(deps: McpToolDeps, orgId: string, work: PageWork, documentId: string): Promise<void> {
+export async function onlyOnPage(deps: McpToolDeps, orgId: string, work: SystemPageWork, documentId: string): Promise<void> {
   const doc = await deps.app.db.withOrg(orgId, (tx) => liveDesign(tx, work.projectId, work.page.name), { name: 'mcp.design_page.document' })
   if (doc?.id !== documentId) throw new McpToolFailure('forbidden', `This answer writes the page "${work.title}" and changes no other document. ${doc ? `Suggest in "${doc.id}".` : 'The project does not have it yet: propose it with propose_document.'}`)
 }
@@ -68,10 +80,10 @@ export async function onlyInProduct(deps: McpToolDeps, ctx: McpToolContext, orgI
   throw new McpToolFailure('forbidden', `This answer writes the pages of the product and changes no other document. ${there.length > 0 ? `Suggest in ${there.map((p) => `"${p.title}" (${p.documentId})`).join(', ')} alone, and propose the others.` : 'The project has none of them yet: propose them with propose_document.'}`)
 }
 
-const quoted = (names: readonly string[]) => names.map((n) => `"${n}"`).join(', ')
+export const quoted = (names: readonly string[]) => names.map((n) => `"${n}"`).join(', ')
 
 /** What a page has to have before it is kept; `isPiece`: more of it comes. Answers what is still missing of it. */
-export async function checkPage(tx: OrgTx, work: PageWork, markdown: string, isPiece: boolean): Promise<string> {
+export async function checkPage(tx: OrgTx, work: SystemPageWork, markdown: string, isPiece: boolean): Promise<string> {
   refuseSecrets(markdown)
   const { missing, empty } = designPageProblems(markdown, await headingsOfPage(tx, work.projectId, work.page))
   const what = [...(missing.length > 0 ? [`these sections are missing: ${quoted(missing)}`] : []), ...(empty.length > 0 ? [`these hold nothing: ${quoted(empty)}`] : [])].join(', and ')
@@ -82,7 +94,7 @@ export async function checkPage(tx: OrgTx, work: PageWork, markdown: string, isP
 
 const WORDS_WITHOUT_LINES = 40
 /** Sections that say something at length and name no place in the code. */
-function withoutLines(markdown: string): string {
+export function withoutLines(markdown: string): string {
   const sections = markdown.split(/^## +/m).slice(1).map((s) => ({ heading: s.split('\n', 1)[0]!.trim(), text: s.slice(s.indexOf('\n') + 1) }))
   // the last one says what the code does not
   const bare = sections.slice(0, -1).filter((s) => !s.text.includes('#[[') && s.text.split(/\s+/).length > WORDS_WITHOUT_LINES)

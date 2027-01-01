@@ -17,6 +17,14 @@ Nobody reads a value here, and no route, log, record or backup in plain text has
 
 An area has at most 1,000 of them.
 
+## A key for steps that encrypt and sign
+
+A step of a workflow can [encrypt, decrypt, sign and check](protect.md). Its key is a named secret with a purpose, and **Who uses it** says which one: **Key: steps encrypt and open with it**, or **Key: steps sign and check with it**. It needs the switch `flows` too.
+
+- The Runtime can **make it here**. Then nobody has ever seen the private half, and the page shows the public one, for the other side. Or you **give one that you have**.
+- **It stays a key.** No place can sign in with it, so nobody reads it by a connection to a system of their own. A secret that a place uses cannot become one.
+- **A new key does not end the one before.** What was encrypted with it still has to be opened, so the page keeps the keys of before until you delete them. [Renew it](protect.md#renew-it) says how.
+
 ## Let a place use it
 
 These places can sign in with a named secret, and its page shows each of them with a link:
@@ -41,10 +49,10 @@ Before a place uses a secret, the Runtime looks whether the value fits, and asks
 
 ### When another administrator agrees first
 
-A secret goes to the systems of the places that use it. If one person could let a place of their own choice use it, they could read every secret of the area: a connection to their own server would receive it. So a second administrator agrees when a place takes the value to a system to which it does not go yet. Whoever gave the value themselves knows it already, and needs nobody.
+A secret goes to the systems of the places that use it. If one person could let a place of their own choice use it, they could read every secret of the area: a connection to their own server would receive it. So a second administrator agrees when a place takes the value to a system to which it does not go yet. Whoever gave the value themselves knows it already, and needs nobody. While the value before it still goes on, they have to have given that one too, because a system that refuses the new one is asked with it. To say that a new value holds from now on is not to give it.
 
 - Until the second one agrees, the system is not asked with this value either.
-- A value that lies outside, or that a program gave with an access key, was given by nobody on this page. Then a second administrator always agrees.
+- A value that lies outside, or that a program gave with an access key, was given by nobody on this page. Then a second administrator always agrees, also after somebody has renewed it here: the Runtime cannot say who has put the value there that lies there now.
 
 ## Renew one
 
@@ -134,7 +142,7 @@ secrets:
 
 areas:
   finance:
-    features: [connections]
+    features: [connections, flows]
     secrets:
       shop-key:
         title: Shop key
@@ -142,6 +150,10 @@ areas:
         owner: operator
         renewBy: 2027-06-03
         place: { azure: shop-key }         # "stored" without it: an administrator gives the value on the page
+      north-pgp:
+        title: Key for the files of North
+        owner: operator
+        purposes: [lock]                   # a key for steps: "lock" to encrypt and open, "sign" to sign and check
     connections:
       shop:
         kind: http

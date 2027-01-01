@@ -11,7 +11,7 @@ import { compare, wrong, type ToldCase } from '../agents/compare.ts'
 import { giveCases, waiting } from '../agents/drive.ts'
 import { Door } from '../agents/faults/door.ts'
 import { loadFiles, ownDatabase, secondDatabase, type Installation } from '../agents/installation.ts'
-import { gatewayTimes, usageOf, Watch } from '../agents/measure.ts'
+import { gatewayTimes, ProcessorSeconds, usageOf, Watch } from '../agents/measure.ts'
 import { databaseOf, programsOf, safetyMetrics } from '../agents/scenario.ts'
 import { A1 } from '../scenarios/A1-agents-day.ts'
 import { A2 } from '../scenarios/A2-agents-week.ts'
@@ -152,7 +152,7 @@ describe('the made-up company', () => {
     expect(first.filter((status) => status === 429)).toHaveLength(10)
     await fetch(`${company.url}/_set`, { method: 'POST', body: JSON.stringify({ model429: 0 }) })
     expect(await Promise.all(Array.from({ length: 20 }, ask))).toEqual(Array.from({ length: 20 }, () => 200))
-    expect((await books()).calls).toEqual({ ledger: 0, archive: 0, model: 60, model429: 10 })
+    expect((await books()).calls).toEqual({ ledger: 0, archive: 0, model: 60, model429: 10, embeddings: 0, misled: 0 })
   })
 })
 
@@ -225,6 +225,24 @@ describe('memory and processor', () => {
     expect(processors).toBeGreaterThan(0.5)
     expect(busiestProcessors).toBe(processors)
     expect(memoryBytes).toBeGreaterThan(10_000_000)
+  })
+
+  it('counts a process that ends, and one that comes later with all that it did', () => {
+    const used = (processorSeconds: number) => ({ memoryBytes: 1, processorSeconds })
+    const seconds = new ProcessorSeconds()
+    expect([seconds.sum(), seconds.each()]).toEqual([0, []])
+    seconds.look([[1, used(100)], [2, used(7)], [3, null]])
+    seconds.look([[1, used(104)], [2, null], [4, used(2)]])
+    seconds.look([[1, used(105)], [4, used(5)]])
+    expect(seconds.each()).toEqual([5, 0, 5])
+    expect(seconds.sum()).toBe(10)
+  })
+
+  it.skipIf(process.platform !== 'linux')('counts what a process has started', async () => {
+    const before = usageOf(process.pid)!.processorSeconds
+    // it works for a second of a processor, while this one only waits
+    await Bun.spawn([process.execPath, '-e', 'const end = performance.now() + 1000; while (performance.now() < end) Math.sqrt(Math.random())']).exited
+    expect(usageOf(process.pid)!.processorSeconds - before).toBeGreaterThan(0.6)
   })
 })
 

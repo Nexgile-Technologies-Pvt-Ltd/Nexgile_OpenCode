@@ -63,6 +63,7 @@ export const EXAMPLES: readonly Example[] = [
   ['TextExpr.asNumberIn', (input) => input.writtenAmount.asNumberIn('de').above('500')],
   ['TextExpr.asJson', (input) => input.answer.asJson()],
   ['TextExpr.asRows', (input) => input.table.asRows('part, price = Unit price: decimal', { separator: ';' }).length().above(0)],
+  ['TextExpr.asShortRows', (input) => input.answer.asShortRows()],
   ['TextExpr.base64Encoded', (input) => input.letter.base64Encoded()],
   ['TextExpr.base64Decoded', (input) => input.encoded.base64Decoded().contains('refund')],
   ['TextExpr.urlEncoded', (input) => input.letter.urlEncoded()],
@@ -141,4 +142,5 @@ export const EXAMPLES: readonly Example[] = [
   ['ListExpr.inChunks', (input) => input.lines.inChunks(100).length().atMost(50)],
   ['ListExpr.flattened', (input) => input.lines.groupedBy('plant').flattened('items')],
   ['ListExpr.asCsv', (input) => input.lines.asCsv('part = Part number, price', { separator: ';', language: 'de' })],
+  ['ListExpr.asShortTable', (input) => input.lines.asShortTable()],
 ]

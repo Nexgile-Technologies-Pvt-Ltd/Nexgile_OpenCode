@@ -146,6 +146,7 @@ const NAMES: Partial<Record<KnowledgeRemovalPlaceKind, NamesOf>> = {
   old_spec_decision: (tx, ids) => tx.named('knowledge.removals.old_spec_decisions')<Named>`select id::text as id, left(now_text, 300) as title, 'old-specs' as path from old_spec_decisions where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   rule_sample: (tx, ids) => tx.named('knowledge.removals.rule_samples')<Named>`select id::text as id, null as title, 'old-system?step=experts' as path from rule_samples where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   word_change: (tx, ids) => tx.named('knowledge.removals.word_changes')<Named>`select id::text as id, null as title, 'old-system/words' as path from word_changes where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  outside_action_list: (tx, ids) => tx.named('knowledge.removals.outside_actions')<Named>`select id::text as id, null as title, 'actions/' || id::text as path from outside_action_lists where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   value_change: (tx, ids) => tx.named('knowledge.removals.value_changes')<Named>`select id::text as id, null as title, null as path from value_changes where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   feedback_item: async (tx, ids) =>
     (await tx.named('knowledge.removals.feedback')<{ id: string; title: string; number: number }>`select id::text as id, title, number from feedback_items where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`).map((r) => ({ id: r.id, title: r.title, path: `feedback/${feedbackKey(Number(r.number))}` })),
@@ -175,6 +176,8 @@ const NAMES: Partial<Record<KnowledgeRemovalPlaceKind, NamesOf>> = {
   studio_project: (tx, ids) => tx.named('knowledge.removals.studio')<Named>`
     select id::text as id, title || case when branch_of is null then '' else ' (' || branch_name || ')' end as title, '/studio/projects/' || id as path, deleted_at is not null as gone from studio_projects where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])
     union all select h.id::text, null, null, false from studio_projects_shut() as h(id) where h.id = any(${uuids(ids)}::uuid[])`,
+  // the map is one place: the name of an entry can be one that this person may not see
+  company_map: (tx, ids) => tx.named('knowledge.removals.company_map')<Named>`select org_id::text as id, null as title, '/map' as path from company_maps where org_id = ${tx.orgId} and org_id = any(${uuids(ids)}::uuid[])`,
   // a title that nobody approved is for who put it in
   studio_store: (tx, ids) => tx.named('knowledge.removals.studio_store')<Named>`
     select e.id::text as id, (select v.title from studio_store_versions v where v.org_id = e.org_id and v.entry_id = e.id and v.state = 'approved' order by v.number desc limit 1) as title,

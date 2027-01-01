@@ -2,7 +2,7 @@
  * Does a number with one meaning come out? It is worked out over all rows of its table, and held against the answer that somebody knows to be
  * right. So whoever changes the formula, or the system changes what it books, this shows before an agent says it to anybody.
  */
-import { NumberSchema, ObjectSchema } from '@nexgile/agent-spec/schema'
+import { NumberSchema, ObjectSchema, type PackageNumber } from '@nexgile/agent-spec/schema'
 import { checkNumber, isNever } from '@nexgile/agent-spec/meanings'
 import type { EntryContent } from '../entry/entry.ts'
 import { KNOWN_ANSWER } from '../entry/rows-note.ts'
@@ -38,9 +38,12 @@ export interface NumberAt {
 /** `4,812,330.10` */
 const grouped = (number: string): string => number.replace(/^(-?\d+)/, (whole) => whole.replace(/\B(?=(?:\d{3})+$)/g, ','))
 
+/** It could not be worked out, so nothing could be held against its known answer. */
+export const noNumber = ({ known }: EntryContent, result: Checked): NumberLook => ({ results: [result, ...(known === undefined ? [] : [notRun(KNOWN_ANSWER, 'The number could not be worked out.')])], numbers: { value: null } })
+
 /** `examples` false: no value that comes out of the database is in the results. */
 export async function checkNumberEntry(content: EntryContent, { object, personal, table, rows, zone }: NumberAt, today: string, examples = true): Promise<NumberLook> {
-  const none = (result: Checked): NumberLook => ({ results: [result, ...(content.known === undefined ? [] : [notRun(KNOWN_ANSWER, 'The number could not be worked out.')])], numbers: { value: null } })
+  const none = (result: Checked): NumberLook => noNumber(content, result)
   const number = NumberSchema.safeParse(withoutPapers(content))
   if (!number.success) return none(failed('formula', [], whatIsWrong(number.error.issues)))
   const own = ObjectSchema.safeParse(withoutPapers(object))
@@ -62,10 +65,14 @@ export async function checkNumberEntry(content: EntryContent, { object, personal
   }
   if (!answer.ok) return none(notRun('formula', WHY_NOT[answer.why]))
 
-  const { value } = answer
   // a sum over the rows of a few people says something about them
   const isShown = examples && !checked.columns.some((name) => personal.has(name) || isNever(fields[name]))
-  const said = (one: string): string => `${grouped(one)}${unit === undefined ? '' : ` ${unit}`}`
+  return comparedWith(known, answer.value, { unit, isShown })
+}
+
+/** What a number comes to, held against its known answer. `isShown`: it may stand in a sentence. */
+export function comparedWith(known: PackageNumber['known'], value: Exact | null, { unit, isShown }: { unit: string | null | undefined; isShown: boolean }): NumberLook {
+  const said = (one: string): string => `${grouped(one)}${unit == null ? '' : ` ${unit}`}`
   const comesTo = value === null ? null : written(value, known ? Math.max(SHOWN_DIGITS, digitsOf(known.is)) : SHOWN_DIGITS)
   const numbers: NumberNumbers = { value: comesTo }
   if (!known) {

@@ -481,7 +481,9 @@ describe('the last day', () => {
     expect(await toolProjects(tool)).not.toContain('SHOP')
     expect((await call(ed, 'POST', s.org('/me/api-tokens'), { name: 'Again', scopes: ['specs:read'] })).status).toBe(404)
     expect(GuestOrgs.parse((await call(ed, 'GET', '/api/v1/me/guest-orgs')).body).items).toEqual([])
-    expect([hers.status(), (await call(stays, 'GET', s.of())).status]).toEqual(['read-only', 200])
+    // the day that passed renews her connection too, and it may be under way just now
+    await until(() => hers.status() === 'read-only', 'the page of the one who stays', 5000)
+    expect((await call(stays, 'GET', s.of())).status).toBe(200)
     // SGN-9: the project says that somebody has to take it over
     const left = await call(s.P.lead, 'GET', s.of('/handover'))
     expect(left.body.items.map((p: { userId: string }) => p.userId)).toContain(ed.userId)
@@ -588,9 +590,12 @@ describe('the last day', () => {
 describe('the review', () => {
   /** The rules of the organisation, with this review. */
   const rules = (body: Record<string, unknown>, who = s.P.owner) => call(who, 'PUT', s.org('/guest-settings'), { enabled: true, allowedDomains: [], allowWithSso: false, ...body })
+  /** So many months from now, as the database counts them: three months after the 31st of January is the 30th of April, not the 1st of May. */
   const months = (n: number) => {
     const at = new Date(s.w.clock.now)
+    const day = at.getUTCDate()
     at.setUTCMonth(at.getUTCMonth() + n)
+    if (at.getUTCDate() !== day) at.setUTCDate(0)
     return at.getTime()
   }
 

@@ -52,13 +52,18 @@ describe('Claude between-turn background message routing', () => {
 
   it('marks a completion as launchedHere when its tool call was the agent\'s own', () => {
     const { agent, onBackgroundEvent } = createHarness()
-    ;(agent as unknown as { eventAdapter: { wasLaunchedByMainAgent: (taskId: string, toolUseId?: string) => boolean } }).eventAdapter = {
+    ;(agent as unknown as { eventAdapter: { wasLaunchedByMainAgent: (taskId: string, toolUseId?: string) => boolean; ranInForeground: (taskId: string) => boolean } }).eventAdapter = {
       wasLaunchedByMainAgent: (_taskId, toolUseId) => toolUseId === 'toolu_own',
+      ranInForeground: (taskId) => taskId === 'b2',
     }
 
     agent.routeBackgroundMessage({ type: 'system', subtype: 'task_notification', task_id: 'b1', tool_use_id: 'toolu_own', status: 'completed', output_file: '/tmp/b1' })
 
-    expect(onBackgroundEvent).toHaveBeenCalledWith(expect.objectContaining({ taskId: 'b1', toolUseId: 'toolu_own', launchedHere: true }))
+    expect(onBackgroundEvent).toHaveBeenCalledWith({ type: 'task_completed', taskId: 'b1', toolUseId: 'toolu_own', launchedHere: true, status: 'completed', outputFile: '/tmp/b1' })
+
+    // A Stop ends the command that the turn waited for, and the CLI says so after the turn
+    agent.routeBackgroundMessage({ type: 'system', subtype: 'task_notification', task_id: 'b2', tool_use_id: 'toolu_own', status: 'stopped', output_file: '' })
+    expect(onBackgroundEvent).toHaveBeenLastCalledWith({ type: 'task_completed', taskId: 'b2', toolUseId: 'toolu_own', launchedHere: true, inForeground: true, status: 'stopped' })
   })
 
   it('warns only when a task notification is missing its task id', () => {

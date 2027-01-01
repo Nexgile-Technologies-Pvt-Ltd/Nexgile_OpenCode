@@ -4,7 +4,7 @@
  *
  * Titles, services and the names of pull requests come from outside: shown as text, never as markup.
  */
-import { FEEDBACK_ALARM_LIMITS, type AlarmMerge, type AlarmTool, type FeedbackAlarm, type FeedbackItem, type FeedbackSummary, type FeedbackAlarmSummary } from '@nexgile/platform-client'
+import { FEEDBACK_ALARM_LIMITS, type AlarmMerge, type FeedbackAlarm, type FeedbackItem, type FeedbackSummary, type FeedbackAlarmSummary } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatDateTime, formatNumber } from '../../format'
 
@@ -15,7 +15,7 @@ export interface Words {
 }
 
 /** The tools by their own names; null: something of the customer's. */
-export const ALARM_TOOL_NAMES: Readonly<Record<AlarmTool, string | null>> = { alertmanager: 'Prometheus Alertmanager', grafana: 'Grafana', sentry: 'Sentry', datadog: 'Datadog', pagerduty: 'PagerDuty', own: null }
+export { ALARM_TOOL_NAMES } from '@nexgile/platform-client'
 
 /** Counting is no change that a page is told of, so a page that shows an alarm reads it again this often. */
 export const ALARMS_REFRESH_MS = 60_000

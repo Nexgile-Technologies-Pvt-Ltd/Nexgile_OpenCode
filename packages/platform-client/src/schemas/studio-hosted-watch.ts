@@ -70,7 +70,7 @@ const Count = z.number().int().min(0)
 const Hundredths = z.number().int().min(0).max(10_000)
 const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 export const StudioHostedMonth = z.string().regex(/^\d{4}-(?:0[1-9]|1[0-2])$/, 'is a month such as 2026-12')
-const text = (max: number) => z.string().trim().min(1).max(max).refine(noBidiControls, BIDI_CONTROLS_MESSAGE).refine((all) => !/[\p{Cc}--\n]/v.test(all), 'must not contain control characters')
+const text = (max: number) => z.string().trim().min(1).max(max).refine(noBidiControls, BIDI_CONTROLS_MESSAGE).refine((all) => !/(?!\n)\p{Cc}/u.test(all), 'must not contain control characters')
 const line = (max: number) => z.string().trim().min(1).max(max).refine(noBidiControls, BIDI_CONTROLS_MESSAGE).refine(isOneLine, ONE_LINE_MESSAGE)
 
 /** What it is at this moment. `unknown`: nobody measured it in the last minutes. `off`: nobody measures here, or it does not work yet. */
@@ -265,11 +265,11 @@ export const STUDIO_HOSTED_WATCH_ROUTES = {
   'studio.hosted.measurements': defineRoute({
     id: 'studio.hosted.measurements', method: 'GET', path: `${PATH}/state/months/:month`, params: OrgParams.extend({ month: StudioHostedMonth }), response: { kind: 'stream', contentTypes: ['text/csv'] }, ...studioRead,
   }),
-  'studio.hosted.setTold': defineRoute({ id: 'studio.hosted.setTold', ...on('PUT', '/state/told'), body: StudioHostedSetTold, response: StudioHostedTold, ...people }),
+  'studio.hosted.setTold': defineRoute({ id: 'studio.hosted.setTold', ...on('PUT', '/state/told'), repeatable: true, body: StudioHostedSetTold, response: StudioHostedTold, ...people }),
   'studio.hosted.tryTold': defineRoute({ id: 'studio.hosted.tryTold', ...on('POST', '/state/told/try'), body: z.strictObject({}), response: StudioHostedWatch, ...people }),
   'studio.hosted.doors': defineRoute({ id: 'studio.hosted.doors', ...on('GET', '/help'), query: z.strictObject({ after }), response: StudioHostedDoors, ...studioRead }),
   'studio.hosted.askHelp': defineRoute({ id: 'studio.hosted.askHelp', ...on('POST', '/help'), body: StudioHostedAskHelp, response: StudioHostedWatch, status: 201, idempotency: 'supported', ...people }),
-  'studio.hosted.endHelp': defineRoute({ id: 'studio.hosted.endHelp', ...on('POST', '/help/end'), body: z.strictObject({ doorId: Id }), response: StudioHostedWatch, ...people }),
+  'studio.hosted.endHelp': defineRoute({ id: 'studio.hosted.endHelp', ...on('POST', '/help/end'), repeatable: true, body: z.strictObject({ doorId: Id }), response: StudioHostedWatch, ...people }),
 } as const
 
 const mine = { auth: 'session', scope: 'user' } as const

@@ -17,7 +17,7 @@ import { startInInterFont } from '../support/font.ts'
 import { closeMenu } from '../support/menu.ts'
 import { signedInRequestContext } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, isInDepth, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -62,7 +62,9 @@ async function setUp(team: SpecsTeam) {
   const project = await createProject(team, PROJECT)
   await addProjectMember(team, project.id, EDITOR, 'editor')
   await addProjectMember(team, project.id, VIEWER, 'viewer')
-  return { project, url: specsPaths.settings(team.orgSlug, project.key, 'general') }
+  // EAS-5: the search stands in the header of the window then, and not in the bar of the page
+  const hasSearch = !(await isInDepth(team))
+  return { project, url: specsPaths.settings(team.orgSlug, project.key, 'general'), hasSearch, buttons: hasSearch ? ['search', 'agent'] : ['agent'] }
 }
 const PEOPLE = [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }] as const
 
@@ -70,7 +72,7 @@ test.describe('the page bar on the settings of a project', () => {
   test('one line; the same in a second tab and after a reload', async ({ page, browser, specsTeam }) => {
     test.setTimeout(180_000)
     const team = await specsTeam(browser, [...PEOPLE])
-    const { url } = await setUp(team)
+    const { url, buttons } = await setUp(team)
 
     await openShown(page, team, url, bar(page))
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(en('specs.project.settings.label'))
@@ -78,8 +80,8 @@ test.describe('the page bar on the settings of a project', () => {
     await expect(bar(page).locator('[data-bar-part="fact"]')).toHaveCSS('font-size', '14px')
     await expect(bar(page).locator('[data-bar-part="people"]')).toHaveAttribute('data-people', '3')
     await expect(bar(page)).toContainText(`${PROJECT.name} (${PROJECT.key})`)
-    expect(await line(page)).toEqual({ parts: ['title', 'state', 'fact', 'people', 'search', 'agent', 'menu'], wrong: [] })
-    expect(await bar(page).locator('[data-bar-action]').count()).toBe(2)
+    expect(await line(page)).toEqual({ parts: ['title', 'state', 'fact', 'people', ...buttons, 'menu'], wrong: [] })
+    expect(await bar(page).locator('[data-bar-action]').count()).toBe(buttons.length)
 
     const second = await page.context().newPage()
     await openShown(second, team, url, bar(second))
@@ -93,7 +95,7 @@ test.describe('the page bar on the settings of a project', () => {
   test('from 320 to 1920 pixels, light and dark: one line, nothing lost, nothing serious for axe', async ({ page, browser, specsTeam }) => {
     test.setTimeout(240_000)
     const team = await specsTeam(browser, [...PEOPLE])
-    const { url } = await setUp(team)
+    const { url, buttons } = await setUp(team)
     await openShown(page, team, url, bar(page))
     await expect(bar(page).locator('[data-people="3"]')).toBeAttached()
 
@@ -106,7 +108,7 @@ test.describe('the page bar on the settings of a project', () => {
       await expect(async () => {
         const { parts } = await line(page)
         expect(parts.slice(0, 2), `${width} pixels`).toEqual(['title', 'state'])
-        for (const id of ['search', 'agent']) expect(await entry(page, id).count(), `${id} at ${width} pixels`).toBe(parts.includes(id) ? 0 : 1)
+        for (const id of buttons) expect(await entry(page, id).count(), `${id} at ${width} pixels`).toBe(parts.includes(id) ? 0 : 1)
         const about = menu(page).locator('[data-about]')
         const said = Object.fromEntries(await about.evaluateAll((lines) => lines.map((node) => [(node as HTMLElement).dataset.about, node.textContent])))
         if (!parts.includes('fact')) expect(said.fact).toBe(fact)
@@ -131,12 +133,12 @@ test.describe('the page bar on the settings of a project', () => {
 
   test('the agent beside the page takes room: the fact goes first; closed, all is back and the focus with it', async ({ page, browser, specsTeam }) => {
     const team = await specsTeam(browser, [...PEOPLE])
-    const { url } = await setUp(team)
+    const { url, hasSearch, buttons } = await setUp(team)
     // Which part leaves the line at which width depends on the letters
     await startInInterFont(page)
     await page.setViewportSize({ width: 1440, height: 900 })
     await openShown(page, team, url, bar(page))
-    const all = ['title', 'state', 'fact', 'people', 'search', 'agent', 'menu']
+    const all = ['title', 'state', 'fact', 'people', ...buttons, 'menu']
     await expect.poll(async () => (await line(page)).parts).toEqual(all)
 
     const button = bar(page).locator('[data-bar-action="agent"]')
@@ -153,7 +155,7 @@ test.describe('the page bar on the settings of a project', () => {
       const { parts } = await line(page)
       gone.push(...all.filter((part) => !parts.includes(part) && !gone.includes(part)))
     }
-    expect(gone).toEqual(['fact', 'people'])
+    expect(gone).toEqual(hasSearch ? ['fact', 'people'] : ['fact'])
 
     // With large letters its own button leaves the line too; it is back, and has the focus, when the drawer closes
     const letters = (size: string) => page.evaluate((value) => void (document.documentElement.style.fontSize = value), size)
@@ -177,10 +179,12 @@ test.describe('the page bar on the settings of a project', () => {
 
   test('by keyboard alone; the keys of the search and of the agent work', async ({ page, browser, specsTeam }) => {
     const team = await specsTeam(browser, [...PEOPLE])
-    const { project, url } = await setUp(team)
+    const { project, url, hasSearch } = await setUp(team)
     await openShown(page, team, url, bar(page))
-    await bar(page).locator('[data-bar-action="search"]').focus()
-    await page.keyboard.press('Tab')
+    if (hasSearch) {
+      await bar(page).locator('[data-bar-action="search"]').focus()
+      await page.keyboard.press('Tab')
+    } else await bar(page).locator('[data-bar-action="agent"]').focus()
     await expect(bar(page).locator('[data-bar-action="agent"]')).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(dots(page)).toBeFocused()
@@ -203,9 +207,11 @@ test.describe('the page bar on the settings of a project', () => {
     await expect(dots(page)).toBeFocused()
 
     await page.keyboard.press('Control+Shift+KeyF')
-    await expect(page).toHaveURL(/\/specs\/search\?/)
-    expect(new URL(page.url()).searchParams.get('q')).toContain(`project:${project.key}`)
-    await page.goBack()
+    if (hasSearch) {
+      await expect(page).toHaveURL(/\/specs\/search\?/)
+      expect(new URL(page.url()).searchParams.get('q')).toContain(`project:${project.key}`)
+      await page.goBack()
+    } else await expect(page.locator('header [data-search-input]')).toBeFocused()
 
     await dots(page).focus()
     await page.keyboard.press('Enter')

@@ -35,10 +35,10 @@ import { SpecsProblemNotice } from '../components/parts'
 import { keepSheet, useSheet } from '../components/sheet-address'
 import { SPECS_AREA, SPECS_LINK, SPECS_PAGE, SPECS_SELECT } from '../components/specs-styles'
 import { keptPaper } from '../connections/evidence'
-import { fileNameOf } from '../demands/model'
+import { fileNameOf } from '../file-name'
 import { useOneAction } from '../hooks/useOneAction'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { resultsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { askOf, isHardlyCounted, neighbours, ofKind, pointNames, readResultsView, RESULT_SHEET, resultsSearch, resultsText, shownNumbers, sortProjects, type ResultsView } from './model'
@@ -102,6 +102,9 @@ interface TextOf {
   file(query: Asked & { paper: 'a4' | 'letter' }): Promise<Response>
 }
 
+/** Marks the text once, when it comes: a function of each drawing took the keyboard back here from every other button. */
+const mark = (field: HTMLTextAreaElement | null) => field?.select()
+
 function useTakeAway({ counted, text, file }: Omit<TextOf, 'name'>, period: ResultPeriod) {
   const { t } = useTranslation()
   const { busy, problem, run, setProblem } = useOneAction(specsProblem)
@@ -148,7 +151,7 @@ function useTakeAway({ counted, text, file }: Omit<TextOf, 'name'>, period: Resu
       {byHand !== null && (
         <div className="flex min-w-0 flex-col gap-2" data-results-by-hand="">
           <Notice>{t('specs.results.copyRefused')}</Notice>
-          <textarea readOnly rows={8} value={byHand} aria-label={t('specs.results.copy')} ref={(field) => field?.select()} className={SPECS_AREA} />
+          <textarea readOnly rows={8} value={byHand} aria-label={t('specs.results.copy')} ref={mark} className={SPECS_AREA} />
         </div>
       )}
     </>

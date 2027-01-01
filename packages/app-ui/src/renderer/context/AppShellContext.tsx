@@ -135,7 +135,7 @@ export interface AppShellContextType {
 
   // Workspace
   onSelectWorkspace: (id: string, openInNewWindow?: boolean) => void | Promise<void>
-  onRefreshWorkspaces?: () => void
+  onRefreshWorkspaces?: () => void | Promise<void>
 
   // App actions
   onOpenSettings: () => void
@@ -183,6 +183,8 @@ export interface AppShellContextType {
    * to false (it was on for project threads only, so a chat folded them into "N steps").
    */
   showTurnCommentary?: boolean
+  /** A message of this chat goes without files (a project's thread). */
+  sendsWordsOnly?: boolean
   /** Callback to update session list search query */
   setSessionListSearchQuery?: (query: string) => void
   /** Ref to ChatDisplay for navigation between matches */

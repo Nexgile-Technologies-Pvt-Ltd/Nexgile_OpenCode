@@ -137,8 +137,8 @@ describe('createDb', () => {
     for (let i = 0; i < 3; i++) await one()
     const before = proxy.trips
     await one()
-    // begin, the settings, the statement, commit
-    expect(proxy.trips - before).toBe(4)
+    // begin, the settings and the statement together, commit
+    expect(proxy.trips - before).toBe(3)
   })
 
   test('a transaction that waits for another system may be silent for as long as it says, and the next one not', async () => {

@@ -102,7 +102,7 @@ describe.each(BOTH)('only Jira: $app', ({ app: id, service, fields, isCloud }) =
       await refused(write('make-issue', { project: 'HELP', kind: 'Incident', title: 'x' }), /needs "customfield_10057" \(Urgency\), one of "Today", "This week"/)
       await refused(made({ kind: 'Feature' }), /has no type "Feature"\. It has: "Epic", "Story", "Bug"/)
       await refused(made({ more: { [FIELD.severity]: 'Terrible' } }), new RegExp(`"${FIELD.severity}"`))
-      await refused(made({ more: { severity: 'High' } }), new RegExp(`no field "severity".*Did you mean "${FIELD.severity}"`))
+      await refused(made({ more: { severitty: 'High' } }), /no field "severitty".*It has .*"Severity", /)
       await refused(made({ more: { [FIELD.points]: 3 } }), /no field/)
       await refused(made({ more: { priority: 'High' } }), /stands in "priority"/)
       await refused(made({ priority: 'Terrible' }), /"priority"/)

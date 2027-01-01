@@ -29,6 +29,7 @@ const EVERYWHERE: Required<OfSystem> = {
     most_seconds: words('database.limit.seconds'),
     most_megabytes: words('database.limit.megabytes'),
     most_rows: words('database.limit.rows'),
+    most_calls: words('database.limit.calls'),
   },
   ways: {
     password: words('database.way.password'),
@@ -114,6 +115,43 @@ const OF_SYSTEMS: Readonly<Record<string, OfSystem>> = {
     fields: { host: words('database.field.host', 'database.field.host.private') },
     ways: { machine: words('database.way.role', 'database.way.role.signs'), access_key: words('database.way.access_key', 'database.way.access_key.signs') },
   },
+  salesforce: {
+    fields: {
+      host: words('database.field.host', 'database.field.host.salesforce'),
+      client_id: words('database.field.consumer_key', 'database.field.consumer_key.hint'),
+      time_zone: words('database.field.time_zone', 'database.field.time_zone.days'),
+    },
+    ways: { oauth: words('database.way.app', 'database.way.app.salesforce') },
+  },
+  sap: {
+    fields: {
+      host: words('database.field.host', 'database.field.host.sap'),
+      services: words('database.field.services', 'database.field.services.hint'),
+      client: words('database.field.client', 'database.field.client.hint'),
+      language: words('database.field.language', 'database.field.language.hint'),
+      time_zone: words('database.field.time_zone', 'database.field.time_zone.days'),
+    },
+    ways: { password: words('database.way.password', 'database.way.password.sap') },
+  },
+  servicenow: {
+    fields: {
+      host: words('database.field.host', 'database.field.host.servicenow'),
+      time_zone: words('database.field.time_zone', 'database.field.time_zone.days'),
+    },
+    ways: { oauth: words('database.way.oauth', 'database.way.app.servicenow') },
+  },
+  dynamics: {
+    fields: {
+      host: words('database.field.environment', 'database.field.environment.hint'),
+      client_id: words('connect.field.application', 'database.field.principal.dynamics'),
+      sign_in_url: words('database.field.sign_in_url', 'database.field.sign_in_url.hint'),
+      time_zone: words('database.field.time_zone', 'database.field.time_zone.days'),
+    },
+    ways: {
+      oauth: words('database.way.entra.secret', 'database.way.entra.secret.dynamics'),
+      certificate: words('database.way.entra.certificate', 'database.way.entra.certificate.dynamics'),
+    },
+  },
 }
 
 const inSystem = (system: string, kind: keyof OfSystem, name: string): Words | null => {
@@ -126,12 +164,15 @@ export const databaseWay = (system: string, way: string): Words | null => inSyst
 export const databasePart = (system: string, name: string): Words | null => inSystem(system, 'parts', name)
 
 /** The limits of one question. They stand together in one place of the form, each with its unit behind it. */
-export const LIMITS: Readonly<Record<string, TextKey>> = { most_seconds: 'database.limit.seconds.unit', most_megabytes: 'database.limit.megabytes.unit', most_rows: 'database.limit.rows.unit' }
+export const LIMITS: Readonly<Record<string, TextKey>> = { most_calls: 'database.limit.calls.unit', most_seconds: 'database.limit.seconds.unit', most_megabytes: 'database.limit.megabytes.unit', most_rows: 'database.limit.rows.unit' }
 /** What nobody has tried with a real account yet: all ways of a system, or some of them. The page says so. */
-const TRIED_WITH_MADE_UP: Readonly<Record<string, 'every way' | readonly string[]>> = { sqlserver: ['machine', 'oauth', 'certificate', 'kerberos'], snowflake: 'every way', databricks: 'every way', bigquery: 'every way', redshift: 'every way', dynamodb: 'every way' }
+const TRIED_WITH_MADE_UP: Readonly<Record<string, 'every way' | readonly string[]>> = { sqlserver: ['machine', 'oauth', 'certificate', 'kerberos'], snowflake: 'every way', databricks: 'every way', bigquery: 'every way', redshift: 'every way', dynamodb: 'every way', salesforce: 'every way', sap: 'every way', servicenow: 'every way', dynamics: 'every way' }
+/** These are no databases: the test asks them what the account may do, and never tries to write. */
+const SAYS_ITS_RIGHTS = ['salesforce', 'sap', 'servicenow', 'dynamics']
+export const aboutTest = (system: string, isSaved: boolean): TextKey => (SAYS_ITS_RIGHTS.includes(system) ? (isSaved ? 'database.test.about.rights.saved' : 'database.test.about.rights') : isSaved ? 'database.test.about.saved' : 'database.test.about')
 export function isTriedWithMadeUp(system: string, way: string): 'system' | 'way' | null {
   const ways = Object.hasOwn(TRIED_WITH_MADE_UP, system) ? TRIED_WITH_MADE_UP[system]! : []
   return ways === 'every way' ? 'system' : ways.includes(way) ? 'way' : null
 }
 /** What nobody has to fill in and most people want: it stands beside the needed fields. The others are behind "More". */
-export const USUALLY_ASKED: Readonly<Record<string, readonly string[]>> = { snowflake: ['role'], databricks: ['schema'], bigquery: ['dataset'], redshift: ['schema'], mongodb: ['srv'] }
+export const USUALLY_ASKED: Readonly<Record<string, readonly string[]>> = { snowflake: ['role'], databricks: ['schema'], bigquery: ['dataset'], redshift: ['schema'], mongodb: ['srv'], sap: ['client'] }

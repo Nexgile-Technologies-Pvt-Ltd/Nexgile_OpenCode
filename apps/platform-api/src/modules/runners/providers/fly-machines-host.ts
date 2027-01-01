@@ -577,8 +577,9 @@ function peersOf(r: Pick<HostSandboxRequest, 'ports'>, net: RunnerNetwork): Peer
 function networkFiles(sandbox: string, env: Record<string, string>, peers: Peers, module: Pick<EgressGatewayModule, 'GATEWAY_PORT' | 'BROWSE_PORT'>): FlyFile[] {
   const platformHost = directEndpoints(env).find((d) => d.key === 'NEXGILE_PLATFORM_URL')?.host
   const callers = peers.direct.filter((d) => d.host === platformHost).flatMap((d) => d.addresses)
-  // a Runtime that Nexgile runs calls nobody but its gateway, the platform neither: it is no runner, and has nothing to say to the platform's inside (RDY-6)
-  const direct = env.NEXGILE_EGRESS_ONLY_LISTED === '1' ? [] : peers.direct
+  // a Runtime that Nexgile runs calls nobody but its gateway, the platform neither: it is no runner, and has nothing to say to the platform's inside (RDY-6).
+  // The runner of a search has a list of its own too (SCN-2), and is one.
+  const direct = env.NEXGILE_EGRESS_ONLY_LISTED === '1' && env.NEXGILE_RUNNER_MODE !== 'platform' ? [] : peers.direct
   const firewall = runnerFirewall({
     gateway: { address: peers.gateway, port: module.GATEWAY_PORT, browsePort: gatewayBrowsePort(env, module) },
     direct: direct.flatMap((d) => d.addresses.map((a) => ({ address: a, port: d.port }))),

@@ -12,16 +12,18 @@ import { formAt, type FormField } from '../forms/index.ts'
 import { partOfPath, type PartName, type StepKind, type StepPath } from '../schema/index.ts'
 
 /** The groups of the plan, by the three letters of its epics: `studio.gaps.<group>` is their switch in Studio. */
-export type NewPartsGroup = 'cht' | 'chn' | 'kbs' | 'dat' | 'cnx' | 'fil' | 'mdl' | 'saf' | 'qua' | 'obs' | 'org' | 'opn' | 'flw' | 'sbx' | 'lib' | 'mem' | 'hst'
+export type StudioPartsGroup = 'cht' | 'chn' | 'kbs' | 'dat' | 'cnx' | 'fil' | 'mdl' | 'saf' | 'qua' | 'obs' | 'org' | 'opn' | 'flw' | 'sbx' | 'lib' | 'mem' | 'hst'
+/** `map`: one company map over several sources. It is no group of Studio: the switch of the platform `cloud.company_map` says whether it is offered (#2424). */
+export type NewPartsGroup = StudioPartsGroup | 'map'
 
 /** The kinds of files that came with a new part. A kind that is not here was there before. */
 export const GROUP_OF_PART = {
-  python: 'sbx', javascript: 'sbx', skillFiles: 'lib', templates: 'fil', tables: 'dat', numbers: 'dat', examples: 'dat', judges: 'qua', personas: 'qua', wishes: 'qua', notes: 'flw',
+  python: 'sbx', javascript: 'sbx', skillFiles: 'lib', templates: 'fil', tables: 'dat', numbers: 'dat', examples: 'dat', judges: 'qua', personas: 'qua', wishes: 'qua', notes: 'flw', things: 'map', words: 'map',
 } as const satisfies Partial<Record<PartName, NewPartsGroup>>
 
 /** The same for the kinds of steps. */
 const GROUP_OF_STEP: Partial<Record<StepKind, NewPartsGroup>> = {
-  data: 'flw', classify: 'flw', rank: 'flw', improve: 'flw', plan: 'flw', script: 'sbx', computer: 'sbx', workbench: 'sbx', remember: 'mem', 'keep-in-knowledge': 'kbs', 'write-file': 'fil',
+  data: 'flw', classify: 'flw', rank: 'flw', improve: 'flw', plan: 'flw', protect: 'flw', script: 'sbx', computer: 'sbx', workbench: 'sbx', remember: 'mem', 'keep-in-knowledge': 'kbs', 'write-file': 'fil',
 }
 
 /** The groups of new parts that are on for the person. */
@@ -34,24 +36,28 @@ type Groups = NewPartsGroup | readonly NewPartsGroup[]
  * or in another step, and is `steps.*` in both. `call[search]` is a call that has the form "search".
  */
 const FIELDS: Partial<Record<PartName, Readonly<Record<string, Groups>>>> = {
+  // the sides of a link that goes across sources
+  links: { 'from.thing': 'map', 'from.key_rule': 'map', 'to.thing': 'map', 'to.key_rule': 'map', company_map: 'map' },
+  // the kind is new itself, and this field came later
+  numbers: { rates: 'map', thing: 'map', company_map: 'map' },
   manifest: { content_rules: 'saf', keep_files: 'fil' },
   agents: {
-    always_read: 'lib', calculate: 'sbx', chat: 'cht', 'memory.propose': 'mem', model_labels: 'mdl', open_to: 'flw', prompts: 'cnx', sign_of_life: 'lib', sources: 'saf', temperature: 'mdl', top_p: 'mdl', workbench: 'sbx', write_files: 'fil',
+    always_read: 'lib', calculate: 'sbx', chat: 'cht', lists: 'flw', 'memory.propose': 'mem', model_labels: 'mdl', open_to: 'flw', prompts: 'cnx', sign_of_life: 'lib', sources: 'saf', temperature: 'mdl', top_p: 'mdl', workbench: 'sbx', write_files: 'fil',
     'team.helpers.*.expects': 'flw', 'team.helpers.*.package': 'flw', 'team.helpers.*.release': 'flw',
   },
-  workflows: { kept: 'mem', open_to: 'flw', safe_again: 'flw', 'triggers.*.try_again': 'flw', 'steps.*.expects': 'flw', 'steps.*.mail': 'flw', 'steps.*.outside': 'flw', 'steps.*.package': 'flw', 'steps.*.release': 'flw', 'steps.*.sources': 'saf' },
-  objects: { questions: 'dat', 'fields.*.agents_may': 'dat', 'fields.*.also': 'dat', 'fields.*.examples': 'dat', 'fields.*.value_words': 'dat' },
-  reads: { needs_all: 'dat', 'call[method].answer': ['cnx', 'fil'], 'call[method].as': 'fil', 'call[method].soap': 'cnx', 'call[method].xml': 'cnx', 'call[search].by': 'kbs', 'call[search].where': 'kbs', 'call[table].whole_table': 'dat' },
+  workflows: { 'case.class': 'saf', kept: 'mem', open_to: 'flw', safe_again: 'flw', 'triggers.*.try_again': 'flw', 'steps.*.connections': 'cnx', 'steps.*.expects': 'flw', 'steps.*.mail': 'flw', 'steps.*.outside': 'flw', 'steps.*.package': 'flw', 'steps.*.release': 'flw', 'steps.*.sources': 'saf' },
+  objects: { rates: 'map', company_map: 'map', questions: 'dat', 'fields.*.agents_may': 'dat', 'fields.*.also': 'dat', 'fields.*.examples': 'dat', 'fields.*.value_words': 'dat' },
+  reads: { needs_all: 'dat', 'call[question].across': 'map', 'call[question].things': 'map', 'call[method].answer': ['cnx', 'fil'], 'call[method].as': 'fil', 'call[method].soap': 'cnx', 'call[method].xml': 'cnx', 'call[search].by': 'kbs', 'call[search].where': 'kbs', 'call[search].age': 'kbs', 'call[search].finds': 'cnx', 'call[search].since': 'cnx', 'call[search].until': 'cnx', 'call[search].country': 'cnx', 'call[search].language': 'cnx', 'call[table].whole_table': 'dat' },
   actions: { 'approval.mail': 'flw', 'approval.outside': 'flw', 'approval.own.only': 'cht', 'call[method].answer': ['cnx', 'fil'], 'call[method].as': 'fil', 'call[method].soap': 'cnx', 'call[method].xml': 'cnx' },
-  documents: { fields: 'kbs' },
-  rules: { version: 'flw', 'table.order': 'flw' },
+  documents: { class: 'saf', fields: 'kbs' },
+  rules: { version: 'flw', 'table.order': 'flw', 'table.variants': 'flw' },
   skills: { 'allowed-tools': 'lib', compatibility: 'lib', license: 'lib', metadata: 'lib' },
-  tests: { events: 'qua', kept: 'mem', others: 'flw', 'person.email': 'cht', 'person.name': 'cht', recorded: 'qua', talk: 'cht', 'expect.alike': 'saf', 'expect.judges': 'qua', 'expect.kept': 'mem' },
+  tests: { events: 'qua', kept: 'mem', others: 'flw', 'person.email': 'cht', 'person.name': 'cht', protect: 'flw', recorded: 'qua', talk: 'cht', variants: 'flw', 'expect.alike': 'saf', 'expect.judges': 'qua', 'expect.kept': 'mem' },
 }
 /** What a value can say of itself wherever one is described: in an input, a result, a field of an object. */
-const OF_VALUES: Readonly<Record<string, NewPartsGroup>> = { types: 'fil', max_bytes: 'fil', database: 'saf', from_person: 'cht' }
-/** A file that a step asks a person for had these two before. */
-const isAskedFile = (path: StepPath): boolean => path.at(-3) === 'form' && path[0] !== 'form'
+const OF_VALUES: Readonly<Record<string, NewPartsGroup>> = { types: 'fil', max_bytes: 'fil', reading: 'fil', database: 'saf', from_person: 'cht' }
+/** A file that a step asks a person for had its kinds and its size before. */
+const isAskedFile = (path: StepPath): boolean => path.at(-3) === 'form' && path[0] !== 'form' && path.at(-1) !== 'reading'
 
 /** `steps.2.then.steps.0.package` is `steps.*.package`, and the names between two words of the format are `*`. */
 function matches(place: string, path: StepPath, way: string | undefined): boolean {
@@ -65,14 +71,13 @@ function matches(place: string, path: StepPath, way: string | undefined): boolea
 }
 
 const listOf = (groups: Groups): readonly NewPartsGroup[] => (typeof groups === 'string' ? [groups] : groups)
-/** A kind of file that is new itself has its own switch, and is offered with all that it has. */
+/** A kind of file that is new itself has its own switch, and is offered with all that it has, but for what came later still and stands in `FIELDS`. */
 const isNewPart = (part: PartName): boolean => Object.hasOwn(GROUP_OF_PART, part)
 
 /** The groups with which this field came, or nothing for one of before. `way`: which form the group around it has. */
 export function groupsOfField(part: PartName, path: StepPath, way?: string): readonly NewPartsGroup[] | undefined {
-  if (isNewPart(part)) return undefined
   const name = String(path.at(-1))
-  if (path.length > 1 && Object.hasOwn(OF_VALUES, name) && !isAskedFile(path)) return [OF_VALUES[name]!]
+  if (!isNewPart(part) && path.length > 1 && Object.hasOwn(OF_VALUES, name) && !isAskedFile(path)) return [OF_VALUES[name]!]
   const found = Object.entries(FIELDS[part] ?? {}).find(([place]) => matches(place, path, way))
   return found && listOf(found[1])
 }
@@ -80,7 +85,7 @@ export function groupsOfField(part: PartName, path: StepPath, way?: string): rea
 /** The functions of an expression that came with the steps that give data another shape (FLW-3). */
 export const FUNCTIONS_FOR_DATA = [
   'merge', 'group', 'group_sum', 'chunk', 'flatten', 'keys', 'values', 'date_add', 'working_days_between', 'month_start', 'month_end', 'format_date', 'parse_date', 'hash', 'base64_encode', 'base64_decode', 'url_encode', 'url_decode',
-  'parse_json', 'parse_csv', 'to_csv', 'format_number', 'parse_number',
+  'parse_json', 'parse_csv', 'to_csv', 'to_short_table', 'parse_short_table', 'format_number', 'parse_number',
 ] as const
 /** The same for a function of an expression. */
 export const groupsOfFunction = (name: string): readonly NewPartsGroup[] | undefined => ((FUNCTIONS_FOR_DATA as readonly string[]).includes(name) ? ['flw'] : undefined)
@@ -125,13 +130,13 @@ export function groupsOfWord(part: PartName, path: StepPath, word: unknown): rea
 export const groupsOfStep = (kind: StepKind): readonly NewPartsGroup[] | undefined => (Object.hasOwn(GROUP_OF_STEP, kind) ? [GROUP_OF_STEP[kind]!] : undefined)
 
 /** By the first of the forms that a place can have, and where that is not enough by the name of the field. */
-const WAYS_GROUP: Readonly<Record<string, string>> = { judges: 'score', step: 'note', manual: 'start', stop: 'failure', kind: 'source', method: 'call', row_rules: 'person', none: 'key', sum_of: 'limit', never: 'approval', contains: 'check', yes_no: 'scale', json: 'answer', map: 'columns', origin: 'groups', all: 'cases' }
+const WAYS_GROUP: Readonly<Record<string, string>> = { judges: 'score', step: 'note', manual: 'start', stop: 'failure', kind: 'source', method: 'call', row_rules: 'person', none: 'key', sum_of: 'limit', never: 'approval', contains: 'check', yes_no: 'scale', json: 'answer', map: 'columns', origin: 'groups', all: 'cases', heading: 'block', then: 'otherwise' }
 /** The word that stands for all forms of a place, by which a page has words for them. */
-export const waysGroup = (ids: readonly string[], path: StepPath): string => (path.at(-1) === 'agents_may' ? 'agents_may' : path.at(-1) === 'says' ? 'said' : WAYS_GROUP[ids[0] ?? '']) ?? (ids.includes('one') && ids.includes('table') ? 'place' : ids.includes('one') && ids.includes('test') ? 'case' : ids.includes('says') ? 'talk' : ids.includes('expr') ? 'cell' : ids.includes('one') && ids.includes('list') ? 'values' : ids.includes('each') ? 'result' : path.at(-1) === 'undo' ? 'undo' : 'until')
+export const waysGroup = (ids: readonly string[], path: StepPath): string => (path.at(-1) === 'agents_may' || path.at(-1) === 'agents_may_read' ? String(path.at(-1)) : path.at(-1) === 'says' ? 'said' : WAYS_GROUP[ids[0] ?? '']) ?? (ids.includes('one') && ids.includes('table') ? 'place' : ids.includes('one') && ids.includes('test') ? 'case' : ids.includes('says') ? 'talk' : ids.includes('expr') ? 'cell' : ids.includes('one') && ids.includes('list') ? 'values' : ids.includes('each') ? 'result' : path.at(-1) === 'undo' ? 'undo' : 'until')
 
 /** By the word that stands for all forms of a place (`waysGroup`) and the form. */
 const WAYS: Readonly<Record<string, NewPartsGroup>> = {
-  'call.action': 'cnx', 'call.browse': 'cnx', 'call.page': 'cnx', 'call.prompt': 'cnx', 'call.resource': 'cnx', 'call.question': 'dat', 'call.ask_facts': 'kbs', 'call.skill': 'opn',
+  'call.action': 'cnx', 'call.browse': 'cnx', 'call.page': 'cnx', 'call.prompt': 'cnx', 'call.resource': 'cnx', 'call.question': 'dat', 'call.ask_facts': 'kbs', 'call.ask_web': 'cnx', 'call.skill': 'opn',
   'call.files_in': 'fil', 'call.fetch': 'fil', 'call.put': 'fil', 'call.make_folder': 'fil', 'call.remove_file': 'fil',
   // what an agent does in a repository (TOL-5)
   'call.git': 'cnx',
@@ -156,6 +161,12 @@ export interface NewPart {
 }
 const WHO_ASKS = /\$\{[^{}]*\brun\.person\./
 
+/** The fields right in a file. */
+const fieldsIn = (files: PackageFiles, file: string): readonly FormField[] => {
+  const input = formAt(files, file, [])?.input
+  return input?.kind === 'group' ? input.fields : []
+}
+
 /** Everything in these files that came with a new part. What stands inside of such a thing is not named again. */
 export function newPartsIn(files: PackageFiles): NewPart[] {
   const found: NewPart[] = []
@@ -168,6 +179,7 @@ export function newPartsIn(files: PackageFiles): NewPart[] {
     }
     if (Object.hasOwn(GROUP_OF_PART, part)) {
       say([], part, [GROUP_OF_PART[part as keyof typeof GROUP_OF_PART]])
+      for (const { path, name, value } of FIELDS[part] ? fieldsIn(files, file) : []) if (value !== undefined) say(path, String(name), groupsOfField(part, path))
       continue
     }
     const walk = ({ path, name, value, ways, way, input }: FormField, wayAround?: string): void => {

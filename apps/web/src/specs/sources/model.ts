@@ -333,6 +333,10 @@ export const SOURCE_PROBLEM_KEYS: Record<RequirementSourceProblem, string> = {
   config_value_differs: 'specs.sources.errors.valueDiffers',
   ticket_not_found: 'specs.sources.errors.ticketNotFound',
   ticket_words_not_found: 'specs.sources.errors.ticketWordsNotFound',
+  // DPH-8: an agent names lines of what it took, a person never does
+  line_not_found: 'specs.sources.errors.refused',
+  line_struck: 'specs.sources.errors.refused',
+  line_not_agreed: 'specs.sources.errors.refused',
 }
 
 /** Why "Still right" was refused, by the reason of the conflict. */

@@ -138,9 +138,9 @@ function Given({ given: { name, state, read, problem, canRetry, title, replaces 
     <li className={`flex min-w-0 items-start gap-2 rounded-lg border bg-background px-3 py-2 ${state === 'failed' ? 'border-destructive/40' : 'border-border'}`} data-given-document={state}>
       <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${state === 'failed' ? 'text-destructive' : 'text-secondary'}`} />
       <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <p className="text-label-sm font-medium wrap-anywhere"><bdi>{name}</bdi></p>
+        <p id={`${id}-file`} className="text-label-sm font-medium wrap-anywhere"><bdi>{name}</bdi></p>
         {problem && <p role="alert" className="text-label-sm text-destructive">{t(problem.key, problem.values)}</p>}
-        {canRetry && <button type="button" onClick={onAgain} className={`${LINK} w-fit`} data-read-again="">{t('common.retry')}</button>}
+        {canRetry && <button type="button" aria-describedby={`${id}-file`} onClick={onAgain} className={`${LINK} w-fit`} data-read-again="">{t('common.retry')}</button>}
         {state === 'reading' && <Reading text={t('studio.documents.add.reading')} />}
         {state === 'ready' && read && (
           <>
@@ -153,7 +153,7 @@ function Given({ given: { name, state, read, problem, canRetry, title, replaces 
               </label>
             )}
             <details className="min-w-0">
-              <summary className={SUMMARY}>{t('studio.documents.add.look')}</summary>
+              <summary aria-describedby={`${id}-file`} className={SUMMARY}>{t('studio.documents.add.look')}</summary>
               <pre dir="auto" tabIndex={0} role="group" aria-label={t('studio.documents.add.look')} className={`mt-2 max-h-72 min-w-0 overflow-auto rounded-md border border-border bg-sunken p-2 font-mono text-[0.75rem] leading-5 whitespace-pre-wrap wrap-anywhere ${FOCUS}`} data-document-text="">{read.text.slice(0, SHOWN).toWellFormed()}{read.text.length > SHOWN ? '…' : ''}</pre>
             </details>
           </>

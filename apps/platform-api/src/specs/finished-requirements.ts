@@ -146,12 +146,12 @@ export async function requirementsAdded(tx: OrgTx, specId: string, documentId: s
 }
 
 /** Numbers of requirements that others of the project have or had: another page, a rule that is gone, a change that waits elsewhere. */
-async function numbersTaken(tx: OrgTx, projectId: string, documentId: string, specId: string, ids: readonly string[]): Promise<Set<string>> {
+export async function numbersTaken(tx: OrgTx, projectId: string, documentId: string, specId: string, ids: readonly string[], opts: { /** Numbers that this page had and may have again (one-page/join.ts). */ free?: ReadonlySet<string> } = {}): Promise<Set<string>> {
   if (ids.length === 0) return new Set()
-  const asked = { ids: [...ids] }
+  const asked = { ids: [...ids], free: [...(opts.free ?? [])] }
   const rows = await tx.named('specs.finished_requirements.numbers_taken')<{ ref: string }>`
     select distinct upper(r.ref) as ref from feature_rules r
-    where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and upper(r.ref) in (select jsonb_array_elements_text(${asked}::jsonb->'ids')) and (r.document_id <> ${documentId} or r.gone_at is not null)
+    where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and upper(r.ref) in (select jsonb_array_elements_text(${asked}::jsonb->'ids')) and (r.document_id <> ${documentId} or (r.gone_at is not null and upper(r.ref) not in (select jsonb_array_elements_text(${asked}::jsonb->'free'))))
     union
     select x->>'ref' from spec_suggestions g cross join lateral jsonb_array_elements(g.source_ref->'requirements') x
     where g.org_id = ${tx.orgId} and g.project_id = ${projectId} and g.status in ('pending', 'accepted') and g.source = 'automation' and g.source_ref ? 'finishedSpecId'

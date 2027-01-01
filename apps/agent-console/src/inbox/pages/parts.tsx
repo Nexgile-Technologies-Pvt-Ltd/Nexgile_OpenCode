@@ -4,6 +4,7 @@ import { areaPath } from '../../state/address.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { isHeard } from '../../state/lost.ts'
 import { caseInWords } from '../../runs/name.ts'
+import { isOfCall } from '../../runs/of-call.ts'
 import { PartOf } from '../../runs/pages/PartOf.tsx'
 import type { Times } from '../../runs/times.ts'
 import { API_ROUTES } from '../../api/routes.ts'
@@ -21,7 +22,7 @@ import type { Approval } from '../words.ts'
 
 /** What the pages get from `src/pages/Inbox.tsx`. */
 export interface InboxPlace {
-  area: Pick<AreaOfMe, 'id' | 'roles' | 'features'>
+  area: Pick<AreaOfMe, 'id' | 'roles' | 'features' | 'classes'>
   me: { id: string; name: string }
   /** The search of the list from which the person came, with its "?": "back" and "the next one" keep to it. */
   search: string
@@ -36,10 +37,11 @@ export function TrueValues({ kinds }: { kinds: Approval['trueValues'] }) {
   return <p className="text-label text-secondary">{texts.t('inbox.trueValues', { kinds: kindsInWords(texts, kinds) })}</p>
 }
 
-export function Section({ title, children }: { title: string; children: ReactNode }) {
+/** `also`: the ids of what tells it apart from another one with this title, for whoever listens. */
+export function Section({ title, also = '', children }: { title: string; also?: string; children: ReactNode }) {
   const id = useId()
   return (
-    <section aria-labelledby={id}>
+    <section aria-labelledby={`${id} ${also}`.trim()}>
       <h2 id={id} className="mb-2 text-label-lg font-semibold">
         {title}
       </h2>
@@ -51,7 +53,7 @@ export function Section({ title, children }: { title: string; children: ReactNod
 /** The case, with the way to its run for whoever may open it. */
 export function CaseLine({ area, run }: Pick<InboxPlace, 'area'> & { run: Approval['run'] }) {
   const { t } = useTexts()
-  const key = <bdi className="font-medium break-words">{visible(caseInWords(t, run, run.workflow.startsWith('chat:')))}</bdi>
+  const key = <bdi className="font-medium break-words">{visible(caseInWords(t, run, run.workflow.startsWith('chat:'), true))}</bdi>
   return (
     <p className="break-words">
       {t('inbox.case')}{' '}
@@ -62,7 +64,8 @@ export function CaseLine({ area, run }: Pick<InboxPlace, 'area'> & { run: Approv
       ) : (
         key
       )}
-      <PartOf run={run} /> · {run.package}
+      <PartOf run={run} />
+      {!isOfCall(run) && ` · ${run.package}`}
       {run.isTest && ` · ${t('runs.test')}`}
     </p>
   )

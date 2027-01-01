@@ -1,0 +1,13 @@
+id: hours-to-close
+title: Hours to close a claim
+description: "How long it takes from the first letter until the claim is closed, by the day of the first letter. Open claims are left out."
+thing: claim
+formula: 24 * average(days_between(written_at, closed_at))
+where: not is_missing(closed_at)
+unit: hours
+day: written_at
+known: { from: 2026-01-01, to: 2026-12-31, is: "362.466205" }
+state: approved
+source: { kind: document, ref: sales-handbook.md, quote: "How long a claim took is the time from the first letter until it was closed, in hours." }
+owner: role:support-head
+valid: { from: 2027-01-01, until: null }

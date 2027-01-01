@@ -10,6 +10,7 @@ import { AREA_PARTS, type AreaPartName } from './area-parts.ts'
 
 export { AREA_PARTS, type AreaPartName } from './area-parts.ts'
 export { type Before, GROUP_FROM_START, groupsFromStart, ON_FROM_THE_START, PART_FROM_START, partsFromStart, START_STEPS, type StartStep } from './by-default.ts'
+export { allowedCost, COST_LINES, COST_OF_ALL_PARTS, type Cost, type CostLine, TEST_SUITES, type TestCounts, TESTS_IN_BOTH_MODES, type TestSuite } from './measured.ts'
 export { STUDIO_GROUPS } from './studio-groups.ts'
 
 /** The Console speaks both. The guide and the messages of the Runtime are in English. */
@@ -38,9 +39,9 @@ export interface Tried {
 
 /**
  * What a part can need beside other parts: a model; the service of the sealed boxes, one that also makes boxes with a browser, or one that also
- * makes computers that stay open, or one that makes workbenches with a shell; the connection of the Runtime with Studio, a server that sends its emails, or the service that opens old Office files.
+ * makes computers that stay open, or one that makes workbenches with a shell; the connection of the Runtime with Studio, a server that sends its emails, or the service that opens old Office files. And the closed process that puts parts of several sources together, which comes with the Runtime and cannot start on every machine.
  */
-export const NEED_KINDS = ['model', 'box', 'browser_box', 'computer_box', 'workbench_box', 'studio', 'mail', 'office'] as const
+export const NEED_KINDS = ['model', 'box', 'browser_box', 'computer_box', 'workbench_box', 'studio', 'mail', 'office', 'closed_process'] as const
 export type NeedKind = (typeof NEED_KINDS)[number]
 
 /** What has to be there beside other parts. */
@@ -112,8 +113,5 @@ export function howToTurnOn(names: readonly string[]): string {
   return `An administrator of the area opens the page "New parts" in the Console and presses "Turn on" beside ${listed(titles)}. Whoever runs the Runtime can do the same with "features: [${names.join(', ')}]" in its settings file.`
 }
 
-/** Where a guide is read: in the open repository, in English. `files#files-of-old-office-programs` is one chapter of it. */
-export function partGuide(guide: string): string {
-  const [page, chapter] = guide.split('#')
-  return `https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/${page}.md${chapter ? `#${chapter}` : ''}`
-}
+/** Where the guide of a part is read. */
+export { guideAddress as partGuide } from '../guides/index.ts'

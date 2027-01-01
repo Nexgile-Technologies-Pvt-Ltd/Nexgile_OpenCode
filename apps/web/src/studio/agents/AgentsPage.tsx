@@ -2,11 +2,12 @@
  * Every agent of every project, `/o/:orgSlug/studio/agents` (#1770, docs/agents/agents-list.md): "do we have one for invoices already?" What it
  * is for, what it may do, and where it works. The words and the filters stand in the address. With `studio.gaps.lib` on it is `register/RegistryPage.tsx` (LIB-1).
  */
-import { lazy, Suspense, useId, type ReactNode } from 'react'
+import { Suspense, useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Bot, Eye, FileWarning, Gavel, MessageSquareText, Search, Zap, type LucideIcon } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
-import { roleAllows, STUDIO_AGENT_DOES, STUDIO_AGENT_STAGES, STUDIO_AGENTS_LIMITS as L, type StudioAgentDoes, type StudioAgentItem, type StudioAgentStage } from '@nexgile/platform-client'
+import { memberAllows, STUDIO_AGENT_DOES, STUDIO_AGENT_STAGES, STUDIO_AGENTS_LIMITS as L, type StudioAgentDoes, type StudioAgentItem, type StudioAgentStage } from '@nexgile/platform-client'
+import { lazyCode } from '@nexgile/ui/lazy-part'
 import { formatDate, formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { LoadingRows } from '../../shell/LoadingState'
@@ -20,15 +21,14 @@ import { useShellTitle } from '../../shell/titles'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { MoreButton, Problem } from '../changes/parts'
 import type { StudioClient } from '../home-store'
-import { STUDIO_PAGE } from '../layout'
-import { FIELD } from '../ontology/parts'
+import { FILTER_FIELD, STUDIO_PAGE } from '../layout'
 import { studioPath, studioProjectPath, studioStorePath } from '../paths'
 import { useWhileOn } from '../while-on'
 import type { RegistryClient } from './register/RegistryPage'
 import { useAgents, type Agents } from './use-agents'
 import { isFiltered, keyOf, pathOfAgent, wantedOf, wantedPath, type Wanted } from './wanted'
 
-const RegistryPage = lazy(() => import('./register/RegistryPage'))
+const RegistryPage = lazyCode(() => import('./register/RegistryPage'))
 
 const DOES: Readonly<Record<StudioAgentDoes, { label: string; icon: LucideIcon }>> = {
   acts: { label: 'studio.agents.does.acts', icon: Zap },
@@ -160,7 +160,7 @@ export function AgentsView({ list: { said, items: agents, error, reading, readin
               <label htmlFor={id} className="text-label-sm font-medium">{t('studio.agents.words')}</label>
               <div className="relative flex min-w-0 flex-1 basis-48 items-center">
                 <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 size-4 text-secondary" />
-                <input id={id} type="search" dir="auto" maxLength={L.search} value={words} onChange={(event) => setWords(event.target.value)} className={`${FIELD} h-9 w-full ps-8 text-label-sm`} data-find-agent="" />
+                <input id={id} type="search" dir="auto" maxLength={L.search} value={words} onChange={(event) => setWords(event.target.value)} className={`${FILTER_FIELD} h-9 w-full ps-8 text-label-sm`} data-find-agent="" />
               </div>
               <p role="status" className="text-label-sm text-secondary" data-found={reading ? undefined : said.total}>
                 {said.waiting > 0 ? t('studio.agents.waiting', { count: said.waiting, number: formatNumber(said.waiting) })
@@ -191,7 +191,7 @@ function OpenAgents({ client }: { client: StudioClient }) {
   const list = useAgents(client, org.orgId, wanted)
   const off = useWhileOn(list.error, org.orgId)
   if (off) return off
-  return <AgentsView list={list} wanted={wanted} onWanted={(next) => navigateShell(wantedPath(org.slug, { ...wanted, ...next }), { replace: true })} orgSlug={org.slug} mayEdit={roleAllows(org.role, 'studio.package.edit')} />
+  return <AgentsView list={list} wanted={wanted} onWanted={(next) => navigateShell(wantedPath(org.slug, { ...wanted, ...next }), { replace: true })} orgSlug={org.slug} mayEdit={memberAllows(org, 'studio.package.edit')} />
 }
 
 /** Another organisation starts anew: nothing of the one before shows. */

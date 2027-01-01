@@ -6,11 +6,15 @@ import { asOneSystem, filesToRead, partsOfRepository, type FoundPart } from '../
 import type { RepositoryFiles } from '../from-code/manifests.ts'
 import { asPeopleCallThem } from '../from-code/names.ts'
 import { withoutIdleStandIns } from '../from-code/reached.ts'
+import { withSharedFolders } from '../from-code/shared.ts'
 
 export function readDeep(repositories: ReadonlyArray<{ name: string; files: RepositoryFiles }>): FoundPart[] {
   const some = (files: RepositoryFiles, paths: readonly string[]) => new Map(paths.flatMap((p) => (files.texts.has(p) ? [[p, files.texts.get(p)!] as const] : [])))
   let parts = asOneSystem(repositories.flatMap(({ name, files }) => partsOfRepository(name, { paths: files.paths, texts: some(files, filesToRead(files.paths, true)) }, true)))
-  for (const { name, files } of repositories) parts = withWords(name, parts, some(files, filesThatSpeak(name, files.paths, parts)))
+  for (const { name, files } of repositories) {
+    const texts = some(files, filesThatSpeak(name, files.paths, parts))
+    parts = withSharedFolders(name, files.paths, withWords(name, parts, texts), texts)
+  }
   return asPeopleCallThem(withoutIdleStandIns(parts))
 }
 

@@ -7,22 +7,21 @@
  *   organisation's service-token limit, either PLT-11's 402 `quota_exceeded` for `api_tokens.service.max` (with a link
  *   to Usage) or the older 409 `token_limit`, as `web.settings.apiTokens.error.serviceLimit`.
  */
-import { API_TOKEN_ROLES, type ApiToken, type OrgRole, type PlatformClient } from '@nexgile/platform-client'
+import { API_TOKEN_ROLES, mayGiveRole, type ApiToken, type MemberStanding, type PlatformClient } from '@nexgile/platform-client'
 import { tokenProblem, type TokenProblem } from '../../account/tokens/token-form'
 import { codeOf, detailNumber, detailString, reasonOf, statusOf } from '../../shell/errors'
-import { roleRank } from '../registry'
 
 export type ServiceTokenRole = (typeof API_TOKEN_ROLES)[number]
 export type TokenListKind = 'service' | 'personal'
 
-/** The roles a person may give a service token: none above their own. */
-export function tokenRolesFor(role: OrgRole): ServiceTokenRole[] {
-  return API_TOKEN_ROLES.filter(r => roleRank(r) <= roleRank(role))
+/** The roles a person may give a service token: none that opens more than they may do themselves. */
+export function tokenRolesFor(who: MemberStanding): ServiceTokenRole[] {
+  return API_TOKEN_ROLES.filter(role => mayGiveRole(who, role))
 }
 
 /** The role a new token starts with: the lowest, so a person widens it on purpose. */
-export function defaultTokenRole(role: OrgRole): ServiceTokenRole {
-  const roles = tokenRolesFor(role)
+export function defaultTokenRole(who: MemberStanding): ServiceTokenRole {
+  const roles = tokenRolesFor(who)
   return roles[roles.length - 1] ?? 'viewer'
 }
 

@@ -1,0 +1,9 @@
+{
+  "name": "tool-rental",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test --experimental-strip-types",
+    "coverage": "node --test --experimental-strip-types --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=coverage/lcov.info"
+  }
+}

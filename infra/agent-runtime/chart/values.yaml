@@ -78,6 +78,20 @@ ingress:
   # A Secret of the type kubernetes.io/tls
   tlsSecret: ""
 
+# The gRPC interface for programs (docs/agents/grpc.md). It is there when the settings have the part "grpc", at the port that stands there, with a
+# Service of its own: <release>-grpc
+grpc:
+  service:
+    type: ClusterIP
+    port: 4443
+    # The cluster gives the address of each pod, and a client that spreads its calls does so over all of them (dns:/// and round_robin). Without it,
+    # each line of a client stays at one pod
+    headless: false
+    annotations: {}
+  # Which programs may call it. Those of "network.from" when it is empty
+  from: []
+  #  - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: erp } }
+
 # What the Runtime may talk to. Kubernetes knows addresses and no names, and the network of your cluster has to enforce it
 network:
   enabled: true

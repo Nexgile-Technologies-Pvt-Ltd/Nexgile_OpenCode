@@ -12,13 +12,25 @@
  * POST   /:sampleId/rules/:ruleId/grade specs.ruleSamples.grade    specs.document.suggest, and asked to grade
  * GET    /:sampleId/rules               specs.ruleSamples.rules    specs.document.read: what was graded; of others only for who edits documents
  *
+ * Verdicts in Excel (EAS-6), for experts without an account: the table goes out by hand and comes back by hand.
+ * GET    /:sampleId/workbook            specs.ruleSamples.workbook    specs.document.suggest: the rules as a table to fill in (xlsx), without what anybody answered
+ * GET    /:sampleId/files               specs.ruleSamples.files       specs.document.edit: the tables that came back
+ * POST   /:sampleId/files               specs.ruleSamples.bringFile   specs.document.edit: reads one (the file as the body); nothing counts yet
+ * GET    /:sampleId/files/:fileId       specs.ruleSamples.file        specs.document.edit: what it says, and what becomes of it
+ * PATCH  /:sampleId/files/:fileId       specs.ruleSamples.decideFile  specs.document.edit: who filled it in, and what single rows mean
+ * POST   /:sampleId/files/:fileId/take  specs.ruleSamples.takeFile    specs.document.edit: its verdicts count from now on
+ * POST   /:sampleId/files/:fileId/back  specs.ruleSamples.takeFileBack  specs.document.edit: everything as it was before
+ * DELETE /:sampleId/files/:fileId       specs.ruleSamples.dropFile    specs.document.edit (204): one that was not taken over
+ *
  * No route puts a rule into a sample or takes one out. 409 `conflict` has `details.reason` (`RULE_SAMPLE_REFUSALS`). Every
  * route answers 403 `feature_disabled` while `specs.rule_samples`, `specs.rule_checks` or `specs.rule_certainty` is off.
  */
 import { z } from 'zod'
+import { SPEC_LANGUAGES } from './specs-templates.ts'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { FEATURE_RULE_LIMITS } from './specs-feature-rules.ts'
+import { AcceptRestricted } from './specs-restricted.ts'
 
 export const RULE_SAMPLE_LIMITS = {
   /** Samples that an answer names, the newest first. */
@@ -55,6 +67,42 @@ export type RuleSampleState = (typeof RULE_SAMPLE_STATES)[number]
 export const RULE_SAMPLE_STANDS = ['met', 'possible', 'missed'] as const
 export type RuleSampleStand = (typeof RULE_SAMPLE_STANDS)[number]
 
+/** Tables of verdicts (EAS-6). */
+export const RULE_SAMPLE_FILE_LIMITS = {
+  fileBytes: 10 * 1024 * 1024,
+  /** Of one sheet, unpacked. */
+  partBytes: 60 * 1024 * 1024,
+  rows: 5_000,
+  cells: 200_000,
+  nameChars: 255,
+  expertChars: 100,
+  /** Of the cell with the verdict. */
+  saidChars: 200,
+  rightChars: FEATURE_RULE_LIMITS.ruleChars,
+  remarkChars: 2_000,
+  /** That one sample keeps. */
+  files: 200,
+  filesPerMinute: 20,
+  /** Rows of one answer, and rows that one change decides. */
+  page: 50,
+  decisions: 200,
+} as const
+const F = RULE_SAMPLE_FILE_LIMITS
+
+/** Why a file is not read. `picture`: a photo or a PDF; `not_verdicts`: it is a table, but none of ours; `no_verdict_column`: ours, without its verdicts. */
+export const VERDICT_FILE_FAULTS = ['empty', 'unreadable', 'picture', 'not_verdicts', 'no_verdict_column', 'old_excel', 'open_document', 'locked', 'too_large', 'too_many_rows', 'other_sample'] as const
+export type VerdictFileFault = (typeof VERDICT_FILE_FAULTS)[number]
+
+/**
+ * Why a row is not taken over by itself. The person who brought the file says what the first ones mean: the word is not on the list; something is written,
+ * but no verdict; one person gives the same rule two; the words of the rule were changed in the file; it says right and what is right instead; what is right
+ * is longer than a rule can be. The last two belong to no rule of this sample.
+ */
+export const VERDICT_ROW_PROBLEMS = ['unknown_word', 'no_verdict', 'two_verdicts', 'words_changed', 'contradicts', 'too_long', 'no_rule', 'other_sample'] as const
+export type VerdictRowProblem = (typeof VERDICT_ROW_PROBLEMS)[number]
+export const VERDICT_SURE = ['sure', 'fairly', 'unsure'] as const
+export type VerdictSure = (typeof VERDICT_SURE)[number]
+
 export const RULE_SAMPLE_REFUSALS = [
   /** The old system has no business rule with code yet. */
   'no_rules',
@@ -63,11 +111,18 @@ export const RULE_SAMPLE_REFUSALS = [
   'sample_ended',
   /** The rule is none that the person was given: whoever chose what to grade would no longer grade by chance. */
   'rule_not_given',
+  /** A table of verdicts: it was taken over, or taken back, already (`details.state`); the rules, or what others said of them, changed since it was looked at; it has nothing to take over; nobody said who filled it in; its verdicts are being written right now; the sample keeps no more of them. */
+  'file_state',
+  'file_changed',
+  'file_nothing',
+  'file_expert',
+  'file_busy',
+  'file_many',
 ] as const
 export type RuleSampleRefusal = (typeof RULE_SAMPLE_REFUSALS)[number]
 
 /** What the audit entry `specs.rule_sample.changed` says happened. */
-export const RULE_SAMPLE_CHANGES = ['drawn', 'people', 'graded', 'enough', 'all', 'ended'] as const
+export const RULE_SAMPLE_CHANGES = ['drawn', 'people', 'graded', 'enough', 'all', 'ended', 'file_taken', 'file_taken_back', 'reopened'] as const
 export type RuleSampleChange = (typeof RULE_SAMPLE_CHANGES)[number]
 
 /** `draw`: a new sample, who grades, and its end. */
@@ -140,6 +195,8 @@ export const RuleSample = z.strictObject({
   twice: z.strictObject({ graded: Count, agree: Count }),
   /** Who grades; empty for who may not draw. */
   people: z.array(Person.extend({ graded: Count, mayGrade: z.boolean() })),
+  /** Who gave verdicts in a table (EAS-6), and how many rules they graded; empty for who may not draw. */
+  experts: z.array(z.strictObject({ name: z.string(), graded: Count })).default([]),
   /** The reader is asked to grade, how many rules they graded, and how many they can be given now, as their home says it. */
   mine: z.strictObject({ isAsked: z.boolean(), graded: Count, left: Count.default(0) }),
 })
@@ -170,7 +227,12 @@ export const RULE_SAMPLE_NOW = ['same', 'words', 'code', 'gone'] as const
 export type RuleSampleNow = (typeof RULE_SAMPLE_NOW)[number]
 
 export const RuleGraded = z.strictObject({
+  /** Null for an account that is gone, and for somebody without one: `expert` names them and the table their answer stood in. */
   by: Person.nullable(),
+  expert: z.strictObject({ name: z.string(), file: z.string(), fileId: Id }).nullable().default(null),
+  /** What stood beside the verdict in the table. */
+  sure: z.enum(VERDICT_SURE).nullable().default(null),
+  remark: z.string().max(F.remarkChars).nullable().default(null),
   answer: z.enum(RULE_GRADES),
   /** What is right, with `nearly` and `handbook`. */
   right: RuleText.nullable(),
@@ -236,7 +298,150 @@ export type RuleSampleRules = z.infer<typeof RuleSampleRules>
 export const RULE_SAMPLE_SHOWS = ['mine', 'all', 'not_right', 'differ', 'unknown'] as const
 export type RuleSampleShow = (typeof RULE_SAMPLE_SHOWS)[number]
 
-const PersonIds = z.array(Id).min(1).max(L.people)
+// ── verdicts in Excel ───────────────────────────────────────────────────────
+
+export const VERDICT_FILE_STATES = ['read', 'taken', 'taken_back'] as const
+export type VerdictFileState = (typeof VERDICT_FILE_STATES)[number]
+
+/**
+ * What a row is now. `new`: a verdict that nobody has yet; `changes`: the same person said something else before; `same`: they said this before, so nothing
+ * changes; `empty`: no verdict; `problem`: see its `problem`; `left_out`: whoever brought the file leaves it out. Of a file that was taken over, `taken`.
+ */
+export const VERDICT_ROW_STATES = ['new', 'changes', 'same', 'empty', 'problem', 'left_out', 'taken'] as const
+export type VerdictRowState = (typeof VERDICT_ROW_STATES)[number]
+
+/**
+ * What becomes of a verdict at its rule. `confirm`: the rule is confirmed; `suggest`: what is right waits as a suggestion; `question`: two people say different
+ * things, so an open point asks both; `point`: an open point says that the code does it another way; `mark`: it stands beside the rule; `stays_open`: they do not know;
+ * `counts`: it is about the old words of a rule that changed since, or is gone, so it counts for the sample only.
+ */
+export const VERDICT_ROW_DOES = ['confirm', 'suggest', 'question', 'point', 'mark', 'stays_open', 'counts'] as const
+export type VerdictRowDoes = (typeof VERDICT_ROW_DOES)[number]
+export const VERDICT_ROW_SHOWS = ['all', 'take', 'differ', 'changed', 'problem', 'changes', 'empty', 'same', 'left_out'] as const
+export type VerdictRowShow = (typeof VERDICT_ROW_SHOWS)[number]
+
+const Remark = z.string().max(F.remarkChars)
+export const VerdictFileRow = z.strictObject({
+  id: Id,
+  /** Where it stands in the file. */
+  sheet: z.string().max(100).nullable(),
+  row: z.number().int().min(1),
+  /** Null when it is none of this sample. */
+  rule: z.strictObject({ id: Id, place: z.number().int().min(1), ref: z.string().max(120).nullable(), text: RuleText, title: z.string().max(400), feature: z.string().nullable() }).nullable(),
+  /** Its words in the file, where they are others than those that went out. */
+  words: RuleText.nullable(),
+  expert: z.string().max(F.expertChars).nullable(),
+  /** The cell of the verdict as it was written, and what it means; null: nothing, or not understood. */
+  said: z.string().max(F.saidChars),
+  answer: z.enum(RULE_GRADES).nullable(),
+  right: RuleText.nullable(),
+  sure: z.enum(VERDICT_SURE).nullable(),
+  remark: Remark.nullable(),
+  state: z.enum(VERDICT_ROW_STATES),
+  problem: z.enum(VERDICT_ROW_PROBLEMS).nullable(),
+  /** Whoever brought the file said what the row means. */
+  decided: z.boolean(),
+  /** What the same person said before. */
+  before: z.strictObject({ answer: z.enum(RULE_GRADES), right: RuleText.nullable() }).nullable(),
+  /** Others who say something else of the rule, in this file or before. */
+  others: z.array(z.strictObject({ name: z.string().max(200).nullable(), answer: z.enum(RULE_GRADES), right: RuleText.nullable() })).max(20),
+  /** The rule in its document now, and its words there where they are others. */
+  now: z.enum(RULE_SAMPLE_NOW),
+  nowText: RuleText.nullable(),
+  does: z.enum(VERDICT_ROW_DOES).nullable(),
+  /** What became of it, and the open point (`OP-<n>`); null before the file is taken over, and while it is being written. */
+  effect: z.enum([...RULE_GRADE_EFFECTS, 'taken_back']).nullable(),
+  point: z.number().int().min(1).nullable(),
+})
+export type VerdictFileRow = z.infer<typeof VerdictFileRow>
+
+export const VerdictFileHead = z.strictObject({
+  id: Id,
+  /** Of the sample, from 1. */
+  number: z.number().int().min(1),
+  name: z.string().max(F.nameChars),
+  state: z.enum(VERDICT_FILE_STATES),
+  /** Who filled it in; more than one when its rows name others. */
+  experts: z.array(z.string()).max(20),
+  broughtBy: Person.nullable(),
+  broughtAt: Timestamp,
+  takenBy: Person.nullable(),
+  takenAt: Timestamp.nullable(),
+  takenBackBy: Person.nullable(),
+  takenBackAt: Timestamp.nullable(),
+  /** Verdicts that count because of it. */
+  verdicts: Count,
+})
+export type VerdictFileHead = z.infer<typeof VerdictFileHead>
+export const VerdictFileHeads = z.strictObject({ items: z.array(VerdictFileHead).max(F.files) })
+
+export const VerdictFile = VerdictFileHead.extend({
+  sampleId: Id,
+  sampleNumber: z.number().int().min(1),
+  /** The old system whose rules they are; null: it is there no longer. */
+  system: z.strictObject({ id: Id, name: z.string() }).nullable(),
+  sampleState: z.enum(RULE_SAMPLE_STATES),
+  /** The name for every row that names nobody; null: say it before the file is taken over. */
+  expert: z.string().nullable(),
+  /** Some row would be nobody's. */
+  needsExpert: z.boolean(),
+  counts: z.strictObject({ all: Count, take: Count, differ: Count, changed: Count, problem: Count, changes: Count, empty: Count, same: Count, left_out: Count }),
+  /** Rows that stood in the file twice with the same words, and were read once. */
+  doubled: Count,
+  /** Verdicts that are taken over and not written at their rules yet. */
+  waiting: Count,
+  /** Of a file that was taken back: what stays at the rules, because somebody decided it since. */
+  kept: Count,
+  /** Somebody writes them right now. */
+  isBusy: z.boolean(),
+  /** What of it counts for the figure of a sample that has ended: nothing. The verdicts go to the rules all the same. */
+  isLate: z.boolean(),
+  /** What was seen: taking over asks for it, so that nothing is taken over that looks different by now. */
+  seen: z.string().max(64),
+})
+export type VerdictFile = z.infer<typeof VerdictFile>
+
+export const VerdictFileView = z.strictObject({ file: VerdictFile, rows: z.array(VerdictFileRow).max(F.page), nextCursor: z.number().int().min(1).nullable() })
+export type VerdictFileView = z.infer<typeof VerdictFileView>
+
+const Expert = z
+  .string()
+  .transform((s) => s.replace(/\s+/g, ' ').trim())
+  .refine((s) => s !== '' && Array.from(s).length <= F.expertChars && !/\p{Cc}/u.test(s), { message: `must be a name with at most ${F.expertChars} characters` })
+const FileName = z
+  .string()
+  .max(1_000)
+  .transform((s) => Array.from(s.replace(/[\p{Cc}\s]+/gu, ' ').trim().toWellFormed()).slice(0, F.nameChars).join(''))
+  .refine((s) => s !== '', { message: 'must be the name of the file' })
+
+export const DecideVerdictFileBody = z
+  .strictObject({
+    expert: Expert.optional(),
+    rows: z
+      .array(
+        z
+          .strictObject({
+            id: Id,
+            /** What the row means; null: as it was read. */
+            answer: z.enum(RULE_GRADES).nullable().optional(),
+            leftOut: z.boolean().optional(),
+          })
+          .refine((r) => r.answer !== undefined || r.leftOut !== undefined, { message: 'must say what the row means, or whether it is left out' }),
+      )
+      .min(1)
+      .max(F.decisions)
+      .optional(),
+  })
+  .refine((b) => b.expert !== undefined || b.rows !== undefined, { message: 'must say who filled it in, or decide rows' })
+export type DecideVerdictFileBody = z.input<typeof DecideVerdictFileBody>
+export const TakeVerdictFileBody = z.strictObject({ seen: z.string().min(1).max(64) })
+export type TakeVerdictFileBody = z.input<typeof TakeVerdictFileBody>
+
+/** The types of a table that comes back. A browser often knows none for a `.csv`, or names the one of Excel for it. */
+const EXCEL_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+export const VERDICT_FILE_TYPES = [EXCEL_TYPE, 'text/csv', 'application/octet-stream'] as const
+
+const PersonIds = z.array(Id).max(L.people)
 /** One line, as rules are. */
 const Right = z
   .string()
@@ -249,7 +454,7 @@ export const CreateRuleSampleBody = z.strictObject({
   /** The old system (OLD-1) whose rules it is about. */
   systemId: Id,
   goal: RuleSampleGoal,
-  /** Who grades: people who may suggest in the project's documents. */
+  /** Who grades: people who may suggest in the project's documents. Nobody: the rules go out as a table (EAS-6). */
   personIds: PersonIds,
   /** The sample that is graded now, and ends with this one. */
   instead: Id.optional(),
@@ -272,6 +477,9 @@ const SAMPLES = '/api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples'
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const SampleParams = ProjectParams.extend({ sampleId: Id })
 const session = { auth: 'session', scope: 'org' } as const
+const FILES = `${SAMPLES}/:sampleId/files`
+const FileParams = SampleParams.extend({ fileId: Id })
+const fileRows = { show: z.enum(VERDICT_ROW_SHOWS).default('all'), cursor: z.coerce.number().int().min(1).optional(), limit: z.coerce.number().int().min(1).max(F.page).default(F.page) }
 
 export const SPECS_RULE_SAMPLE_ROUTES = {
   'specs.ruleSamples.get': defineRoute({ id: 'specs.ruleSamples.get', method: 'GET', path: SAMPLES, params: ProjectParams, query: z.strictObject({ system: Id, sample: Id.optional() }), response: RuleSampleView, ...session }),
@@ -289,4 +497,32 @@ export const SPECS_RULE_SAMPLE_ROUTES = {
     response: RuleSampleRules,
     ...session,
   }),
+  'specs.ruleSamples.workbook': defineRoute({
+    id: 'specs.ruleSamples.workbook',
+    method: 'GET',
+    path: `${SAMPLES}/:sampleId/workbook`,
+    params: SampleParams,
+    /** `open`: only the rules that nobody graded yet. `code`: with the lines of the program. `language`: of the headings and the list. */
+    query: z.strictObject({ rules: z.enum(['all', 'open']).default('all'), code: z.enum(['true', 'false']).default('false'), language: z.enum(SPEC_LANGUAGES).optional(), acceptRestricted: AcceptRestricted }),
+    response: { kind: 'stream', contentTypes: [EXCEL_TYPE] },
+    answerSeconds: 60,
+    ...session,
+  }),
+  'specs.ruleSamples.files': defineRoute({ id: 'specs.ruleSamples.files', method: 'GET', path: FILES, params: SampleParams, response: VerdictFileHeads, ...session }),
+  'specs.ruleSamples.bringFile': defineRoute({
+    id: 'specs.ruleSamples.bringFile',
+    method: 'POST',
+    path: FILES,
+    params: SampleParams,
+    query: z.strictObject({ name: FileName, expert: Expert.optional() }),
+    rawBody: { contentTypes: VERDICT_FILE_TYPES, timeoutSeconds: 120 },
+    maxBodyBytes: F.fileBytes,
+    response: VerdictFileView,
+    ...session,
+  }),
+  'specs.ruleSamples.file': defineRoute({ id: 'specs.ruleSamples.file', method: 'GET', path: `${FILES}/:fileId`, params: FileParams, query: z.strictObject(fileRows), response: VerdictFileView, ...session }),
+  'specs.ruleSamples.decideFile': defineRoute({ id: 'specs.ruleSamples.decideFile', method: 'PATCH', path: `${FILES}/:fileId`, params: FileParams, body: DecideVerdictFileBody, response: VerdictFile, ...session }),
+  'specs.ruleSamples.takeFile': defineRoute({ id: 'specs.ruleSamples.takeFile', method: 'POST', path: `${FILES}/:fileId/take`, params: FileParams, body: TakeVerdictFileBody, response: VerdictFile, answerSeconds: 110, ...session }),
+  'specs.ruleSamples.takeFileBack': defineRoute({ id: 'specs.ruleSamples.takeFileBack', method: 'POST', path: `${FILES}/:fileId/back`, params: FileParams, response: VerdictFile, answerSeconds: 110, ...session }),
+  'specs.ruleSamples.dropFile': defineRoute({ id: 'specs.ruleSamples.dropFile', method: 'DELETE', path: `${FILES}/:fileId`, params: FileParams, response: z.undefined(), status: 204, ...session }),
 } as const

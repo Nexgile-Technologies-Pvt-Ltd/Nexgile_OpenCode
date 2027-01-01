@@ -316,7 +316,10 @@ function waysToMove({ days, months: named = [], countsInMonths = false, moments,
   // where the clocks have not changed in between, nine in the morning stays nine in the morning
   const at = offsetsOf(timeZone)
   const same = room.filter((shift) => moments.every((moment) => at(moment.getTime()) === at(moment.getTime() + shift * DAY_MS)))
-  const good = same.length > 0 ? same : room
+  // and "on 15 March at five in the evening" is written with the same `+01:00`, also when nothing has happened on that day yet
+  const noon = (day: number): string => at((day + 0.5) * DAY_MS)
+  const whole = same.filter((shift) => own.every((day) => noon(day) === noon(day + shift)))
+  const good = whole.length >= ENOUGH ? whole : same.length > 0 ? same : room
   const away = (shift: number): number => Math.min(...[1, 2, 3].map((years) => Math.abs(Math.abs(shift) - years * 364)))
   const nearest = good.filter((shift) => away(shift) <= 28)
   return (countsInMonths || months.length > 0 ? inMonths([nearest, good], months, [...own, ...moments.map(dayIn(timeZone))], countsInMonths) : null) ?? (nearest.length > 0 ? nearest : good)

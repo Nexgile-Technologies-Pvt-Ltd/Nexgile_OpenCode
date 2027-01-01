@@ -24,7 +24,7 @@ export const ANSWER_WORK_LIMITS = {
  * month's room of the plan. `budget`: a budget in money of the person or the organisation (CTL-1). `rights`: the person may not write here any more. `signed_out`: they signed out everywhere. `stuck`: nothing more
  * came of it, twice. `failed`: the model or the workspace did not answer, several times.
  */
-export const AGENT_WORK_ENDS = ['done', 'stopped', 'time', 'cost', 'day', 'plan', 'budget', 'rights', 'signed_out', 'stuck', 'failed'] as const
+export const AGENT_WORK_ENDS = ['done', 'stopped', 'time', 'cost', 'day', 'plan', 'budget', 'rights', 'signed_out', 'stuck', 'mistakes', 'failed'] as const
 export type AgentWorkEnd = (typeof AGENT_WORK_ENDS)[number]
 
 export const AgentWrittenPage = z.strictObject({

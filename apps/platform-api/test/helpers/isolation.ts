@@ -14,7 +14,7 @@
  * Each call must answer the expected status, its body must hold none of A's values (ids, names, slugs, emails,
  * display names) and no row of A may change (an md5 of A's rows before and after).
  */
-import { ORG_ROLES, pathParamNames, responseKind, SpecDocumentKindSchema, type AnyRouteDef, type OrgRole, type RouteTable } from '@nexgile/platform-client'
+import { API_TOKEN_SCOPE_NAMES, ORG_ROLES, pathParamNames, responseKind, SpecDocumentKindSchema, type AnyRouteDef, type OrgRole, type RouteTable } from '@nexgile/platform-client'
 import { isAction, type Action } from '../../src/authz/actions.ts'
 import type { Decision } from '../../src/authz/authorize.ts'
 import { roleAllows } from '../../src/authz/policy.ts'
@@ -111,7 +111,11 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'rv2' || row_to_json(t)::text from recovery_areas t where org_id = ${a}
       union all select 'rv3' || row_to_json(t)::text from recovery_readings t where org_id = ${a}
       union all select 'dc1' || row_to_json(t)::text from depth_checks t where org_id = ${a}
+      union all select 'sa1' || row_to_json(t)::text from several_answers t where org_id = ${a}
       union all select 'dc2' || row_to_json(t)::text from depth_check_requirements t where org_id = ${a}
+      union all select 'pt1' || row_to_json(t)::text from page_takes t where org_id = ${a}
+      union all select 'pt2' || row_to_json(t)::text from page_take_pages t where org_id = ${a}
+      union all select 'pt3' || row_to_json(t)::text from page_sends t where org_id = ${a}
       union all select 'pc1' || row_to_json(t)::text from parity_closings t where org_id = ${a}
       union all select 'pc2' || row_to_json(t)::text from parity_closing_points t where org_id = ${a}
       union all select 'pc3' || row_to_json(t)::text from parity_closing_dates t where org_id = ${a}
@@ -144,6 +148,12 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'pw4' || row_to_json(t)::text from past_work_items t where org_id = ${a}
       union all select 'pw5' || row_to_json(t)::text from past_work_phases t where org_id = ${a}
       union all select 'pw6' || row_to_json(t)::text from past_work_jobs t where org_id = ${a}
+      union all select 'rr1' || row_to_json(t)::text from rule_reason_checks t where org_id = ${a}
+      union all select 'rr2' || row_to_json(t)::text from rule_reason_repositories t where org_id = ${a}
+      union all select 'rr3' || row_to_json(t)::text from rule_wishes t where org_id = ${a}
+      union all select 'rr4' || row_to_json(t)::text from rule_reason_rules t where org_id = ${a}
+      union all select 'rr5' || row_to_json(t)::text from rule_reason_pairs t where org_id = ${a}
+      union all select 'rr6' || row_to_json(t)::text from rule_reason_jobs t where org_id = ${a}
       union all select 'cs1' || row_to_json(t)::text from code_sorts t where org_id = ${a}
       union all select 'cs2' || row_to_json(t)::text from code_sort_repositories t where org_id = ${a}
       union all select 'cs3' || row_to_json(t)::text from code_sort_files t where org_id = ${a}
@@ -158,12 +168,18 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'rs3' || row_to_json(t)::text from rule_sample_rules t where org_id = ${a}
       union all select 'rs4' || row_to_json(t)::text from rule_sample_people t where org_id = ${a}
       union all select 'rs5' || row_to_json(t)::text from rule_sample_grades t where org_id = ${a}
+      union all select 'rs6' || row_to_json(t)::text from rule_sample_files t where org_id = ${a}
+      union all select 'rs7' || row_to_json(t)::text from rule_sample_file_rows t where org_id = ${a}
       union all select 'wc1' || row_to_json(t)::text from word_changes t where org_id = ${a}
       union all select 'wc2' || row_to_json(t)::text from word_change_texts t where org_id = ${a}
       union all select 'wc3' || row_to_json(t)::text from word_change_jobs t where org_id = ${a}
       union all select 'vc1' || row_to_json(t)::text from value_changes t where org_id = ${a}
       union all select 'vc2' || row_to_json(t)::text from value_change_places t where org_id = ${a}
       union all select 'vc3' || row_to_json(t)::text from value_change_looks t where org_id = ${a}
+      union all select 'oa1' || row_to_json(t)::text from outside_action_kinds t where org_id = ${a}
+      union all select 'oa2' || row_to_json(t)::text from outside_action_accounts t where org_id = ${a}
+      union all select 'oa3' || row_to_json(t)::text from outside_action_lists t where org_id = ${a}
+      union all select 'oa4' || row_to_json(t)::text from outside_actions t where org_id = ${a}
       union all select 'of1' || row_to_json(t)::text from old_system_publications t where org_id = ${a}
       union all select 'of2' || row_to_json(t)::text from old_system_publication_files t where org_id = ${a}
       union all select 'fc1' || row_to_json(t)::text from feature_vectors t where org_id = ${a}
@@ -233,6 +249,7 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'tl1' || row_to_json(t)::text from feedback_theme_lives t where org_id = ${a}
       union all select 'to1' || row_to_json(t)::text from feedback_told t where org_id = ${a}
       union all select 'to2' || row_to_json(t)::text from feedback_told_items t where org_id = ${a}
+      union all select 'fr1' || row_to_json(t)::text from feedback_replies t where org_id = ${a}
       union all select 'fs1' || row_to_json(t)::text from feedback_senders t where org_id = ${a}
       union all select 'fs2' || row_to_json(t)::text from feedback_tests t where org_id = ${a}
       union all select 'fs3' || row_to_json(t)::text from feedback_mail_addresses t where org_id = ${a}
@@ -377,7 +394,7 @@ export async function crossOrgPass(input: PassInput, roles: readonly OrgRole[] =
 /**
  * PLT-14: B's API tokens (a personal token of B's owner and an admin service token, each with every scope) call every
  * `session_or_token` route with A's ids, as B's people do in the cross-organisation pass: what B's owner would get
- * (404 for A's organisation), nothing of A in the answer, no row of A changed.
+ * (404 for A's organisation), nothing of A in the answer, no row of A changed. Where no API token has the scope, 403 for any id.
  */
 export async function tokenPass(input: PassInput, tokens: Record<string, string>): Promise<PassResult> {
   const problems: string[] = []
@@ -385,11 +402,13 @@ export async function tokenPass(input: PassInput, tokens: Record<string, string>
   for (const [id, route] of Object.entries(input.routes)) {
     if (route.auth !== 'session_or_token' || !setupOfExists(input.fixtures[id])) continue
     const stand = standingFor(input.fixtures[id], input.ctx)
+    // CLI-2: a route that no API token has a scope for (threads.answer) refuses every token before it looks at an id
+    const refusal = (route.scopes ?? []).some((scope) => (API_TOKEN_SCOPE_NAMES as readonly string[]).includes(scope)) ? 404 : 403
     let clean = true
     for (const [label, bearer] of Object.entries(tokens)) {
       const standing = (await stand(clean)) as Standing
       const { s } = standing
-      const found = await check(input, `B ${label} token`, { bearer }, route, s.input, s.expect ?? 404, standing)
+      const found = await check(input, `B ${label} token`, { bearer }, route, s.input, s.expect ?? refusal, standing)
       problems.push(...found)
       clean = found.length === 0 && s.expect === undefined
       calls++
@@ -498,6 +517,12 @@ async function deniedRowsOfA(ctx: TwoOrgContext, actorId: string, action: Action
   return (row as { n: number }).n
 }
 
+/** Nor is a place closed for somebody because the set-up of an earlier route made A go by what each person may read at the Git host (CTL-5). */
+async function everybodyByTheList(ctx: TwoOrgContext): Promise<void> {
+  const changed = await ctx.world.t.admin`update org_git_settings set repositories_by = 'list' where org_id = ${ctx.orgA.id} and repositories_by = 'person' returning org_id`
+  if (changed.length > 0) await ctx.world.deps.rights.settle(ctx.orgA.id)
+}
+
 /** A's own members call each organisation route whose action their role does not have: 403, and nothing changes. */
 export async function roleMatrixPass(input: PassInput): Promise<PassResult & { pairs: string[] }> {
   const problems: string[] = []
@@ -505,12 +530,18 @@ export async function roleMatrixPass(input: PassInput): Promise<PassResult & { p
   let calls = 0
   for (const [id, route] of Object.entries(input.routes)) {
     if (route.scope !== 'org') continue
+    // a role of the organisation's own that the set-up of an earlier route gave to somebody (CTL-3) is not what their role may do
+    await input.ctx.world.t.admin`delete from org_role_grants where org_id = ${input.ctx.orgA.id}`
+    await everybodyByTheList(input.ctx)
     const stand = standingFor(input.fixtures[id], input.ctx)
     let clean = true
     for (const role of ORG_ROLES) {
       const who = input.ctx.members.A[role]
       const standing = await stand(clean)
       if (!standing) continue
+      // where a set-up let the Git host say what each person may read (CTL-5), the places of A's people close at their first call: no role decides that, and no route
+      const byHost = await input.ctx.world.t.admin`delete from org_git_settings where org_id = ${input.ctx.orgA.id} and repositories_by = 'person' returning org_id`
+      if (byHost.length > 0) standing.before = await snapshotA(input.ctx)
       const { s, before } = standing
       clean = true
       const action = routeAction(input.handlers[id], s.input, who)
@@ -534,6 +565,8 @@ export async function roleMatrixPass(input: PassInput): Promise<PassResult & { p
       problems.push(...found)
       clean = found.length === 0
     }
+    // a role of their own (CTL-3) that a fixture gave to one of them ends with its route: it opens more than the role that is measured here
+    await input.ctx.world.t.admin`delete from org_roles where org_id = ${input.ctx.orgA.id}`
   }
   return { problems, calls, pairs }
 }
@@ -570,14 +603,24 @@ const NOT_OUTSIDE = new Set(['spec_project_area_members', 'spec_project_area_fea
 /** Columns that say what a row is about. */
 const TELLING = ['id', 'title', 'name', 'slug', 'body', 'markdown', 'quote', 'question', 'reason', 'instruction']
 
+/** What only the schema says, by the connection of a test's database: it is the same for each of the 2,500 routes, and asking each time took a third of the whole walk. */
+const ofTheSchema = new WeakMap<object, Map<string, Promise<unknown>>>()
+function onceFor<T>(ctx: TwoOrgContext, name: string, read: () => Promise<T>): Promise<T> {
+  const { admin } = ctx.world.t
+  const known = ofTheSchema.get(admin) ?? new Map<string, Promise<unknown>>()
+  ofTheSchema.set(admin, known)
+  if (!known.has(name)) known.set(name, read())
+  return known.get(name) as Promise<T>
+}
+
 /** What the projects of A hold of which `supplierId` sees a part (null: all of them; what is the organisation's is everybody's), beside `own` (that part): ids, and the first words of what each row says. */
 export async function outsideValuesOfA(ctx: TwoOrgContext, supplierId: string | null, own: ReadonlySet<string>): Promise<string[]> {
   const { admin } = ctx.world.t
-  const columns = (await admin`
+  const columns = await onceFor(ctx, 'columns of projects', async () => (await admin`
     select c.table_name as "table", c.column_name as "column" from information_schema.columns c
     where c.table_schema = 'public' and c.column_name in (select jsonb_array_elements_text(${TELLING}::jsonb))
       and exists (select 1 from information_schema.columns p where p.table_schema = 'public' and p.table_name = c.table_name and p.column_name = 'project_id' and p.data_type = 'uuid')
-      and exists (select 1 from information_schema.columns o where o.table_schema = 'public' and o.table_name = c.table_name and o.column_name = 'org_id')`) as Array<{ table: string; column: string }>
+      and exists (select 1 from information_schema.columns o where o.table_schema = 'public' and o.table_name = c.table_name and o.column_name = 'org_id')`) as Array<{ table: string; column: string }>)
   const parts = columns
     .filter((c) => !NOT_OUTSIDE.has(c.table))
     .map((c) => `select left(split_part(t.${c.column}::text, E'\\n', 1), 80) as v from ${c.table} t where t.org_id = '${ctx.orgA.id}' and t.project_id ${supplierId === null ? "in (select p.id from spec_projects p where p.kind <> 'org_knowledge')" : `in (select a.project_id from spec_project_area_members a where a.user_id = '${supplierId}')`}`)
@@ -609,12 +652,12 @@ async function hangingOnProjects(ctx: TwoOrgContext): Promise<ReadonlySet<string
  */
 export async function orgValuesOfA(ctx: TwoOrgContext, guestId: string, ofEveryProject = false): Promise<string[]> {
   const { admin } = ctx.world.t
-  const theirs = ofEveryProject ? await hangingOnProjects(ctx) : new Set<string>()
-  const columns = (await admin`
+  const theirs = ofEveryProject ? await onceFor(ctx, 'hanging on projects', () => hangingOnProjects(ctx)) : new Set<string>()
+  const columns = await onceFor(ctx, 'columns of the organisation', async () => (await admin`
     select c.table_name as "table", c.column_name as "column" from information_schema.columns c
     where c.table_schema = 'public' and c.column_name in (select jsonb_array_elements_text(${[...TELLING, 'email', 'label', 'login', 'domain']}::jsonb))
       and not exists (select 1 from information_schema.columns p where p.table_schema = 'public' and p.table_name = c.table_name and p.column_name = 'project_id')
-      and exists (select 1 from information_schema.columns o where o.table_schema = 'public' and o.table_name = c.table_name and o.column_name = 'org_id')`) as Array<{ table: string; column: string }>
+      and exists (select 1 from information_schema.columns o where o.table_schema = 'public' and o.table_name = c.table_name and o.column_name = 'org_id')`) as Array<{ table: string; column: string }>)
   const parts = columns
     .filter((c) => !NOT_OF_THE_ORG.has(c.table) && !theirs.has(c.table))
     .map((c) => `select left(split_part(t.${c.column}::text, E'\\n', 1), 80) as v from ${c.table} t where t.org_id = '${ctx.orgA.id}'`)

@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { WikiPageEntry, WikiSection } from '@nexgile/platform-client'
 import { anchorOf, placeOf, wikiPath } from '../address'
-import { flowchartOf, isRows, linesWord, markedOf, pathTo, piecesOf, rowOf, treeOf, usdIn, withoutEnd, type TreePage } from '../shape'
+import { flowchartOf, isRows, isShownWithNext, linesWord, markedOf, pathTo, piecesOf, rowOf, treeOf, usdIn, withoutEnd, type TreePage } from '../shape'
 
 const ID = '01890000-0000-7000-8000-000000000001'
 const page = (slug: string, parent: string | null = null): WikiPageEntry => ({ slug, title: slug.toUpperCase(), kind: 'own', parent, toLookAt: 0 })
@@ -81,6 +81,14 @@ describe('a sentence and its lines', () => {
     expect(isRows([claim('A new way to pay', [0]), claim('Another limit', [1])])).toBe(true)
     for (const items of [[], [claim('A', [0]), claim('B')], [claim('A', [0, 1])], [claim('x'.repeat(91), [0])]]) expect(isRows(items)).toBe(false)
   })
+})
+
+test('sentences in a row that the same lines show name them once, behind the last one', () => {
+  const said = (...lines: number[][]) => lines.map((own) => ({ spans: [{ text: 'So.' }], lines: own }))
+  const hidden = (claims: ReturnType<typeof said>) => claims.map((_, n) => isShownWithNext(claims, n))
+  expect(hidden(said([0], [0], [1]))).toEqual([true, false, false])
+  expect(hidden(said([0, 1], [1, 0], [0]))).toEqual([true, false, false])
+  expect(hidden(said([0]))).toEqual([false])
 })
 
 test('a part that waits for a look ends its card, and the last one opens no empty card', () => {

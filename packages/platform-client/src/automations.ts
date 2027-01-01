@@ -112,7 +112,8 @@ export type AutomationSkipReason = (typeof AUTOMATION_SKIP_REASONS)[number]
  * organisation does not have, the action could not be started as it is, the run's work could not be found, the run could not be
  * started after its attempts; and why a run was canceled (Pause all, the kill switch). AUTO-1.2: an `agent_prompt` run
  * whose calls waited 7 days for a person (`approval_expired`), or whose chat was deleted before it could go on
- * (`chat_deleted`).
+ * (`chat_deleted`). `project_archived`, `project_read_only`: its project was archived, or its
+ * system switched off (RPL-9), while the run waited or went on.
  */
 export const AUTOMATION_RUN_ERROR_CODES = [
   'webhook_refused',
@@ -123,6 +124,8 @@ export const AUTOMATION_RUN_ERROR_CODES = [
   'lost',
   'run_error',
   'org_paused',
+  'project_archived',
+  'project_read_only',
   'feature_disabled',
   'approval_expired',
   'chat_deleted',
@@ -350,7 +353,8 @@ export const AutomationTrigger = z.discriminatedUnion('type', [
     type: z.literal('test_case_edited'),
     quietMinutes: QuietMinutes,
   }),
-  z.strictObject({ type: z.literal('test_run_completed') }),
+  // AUT-2: `failedOnly`: only a run in which a case failed or was blocked; absent means false
+  z.strictObject({ type: z.literal('test_run_completed'), failedOnly: z.boolean().optional() }),
   z.strictObject({ type: z.literal('bug_reported') }),
   // approvals and releases: once for each request, approval, reopening or freeze; none named means every phase
   z.strictObject({ type: z.literal('review_requested'), phases: Phases.optional() }),

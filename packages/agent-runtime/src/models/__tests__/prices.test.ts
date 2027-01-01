@@ -3,7 +3,7 @@ import { BEDROCK_REGIONS } from '../bedrock-regions.ts'
 import { compare, fromNumber, highest, isDecimal, less, perMillion, sum } from '../decimal.ts'
 import { endOfModel } from '../end-of-life.ts'
 import { listedModel, PRICE_LIST } from '../price-list.ts'
-import { costOf, highestCostOf, type ModelPrices, savedOf } from '../prices.ts'
+import { costOf, costOfMore, highestCostOf, type ModelPrices, savedOf } from '../prices.ts'
 import { AT_GOOGLE, AT_OPENAI } from '../right-prices.ts'
 import { ownPrices, readModelSettings, type WritingConnection } from '../settings.ts'
 
@@ -14,6 +14,14 @@ test('what a cache saved is the cost without it, less the cost', () => {
     const without = costOf(cacheRead > 200_000 ? { ...prices, ...prices.above[0]!, above: [] } : { ...prices, above: [] }, { ...usage, input: 50 + cacheRead + cacheWrite, cacheRead: 0, cacheWrite: 0 })
     expect([cacheRead, cacheWrite, savedOf(prices, usage)]).toEqual([cacheRead, cacheWrite, less(without, costOf(prices, usage))])
   }
+})
+
+test('what a shorter text saved costs as much as the rest of the input: at the price of the cache when most of it came from there', () => {
+  const prices: ModelPrices = { input: '3.00', output: '15.00', cacheRead: '0.30', cacheWrite: '3.75', from: 'settings', above: [{ inputTokens: 200_000, input: '6.00', output: '22.50', cacheRead: '0.60', cacheWrite: '7.50' }] }
+  const more = (usage: Partial<Parameters<typeof costOfMore>[1]>, tokens = 1_000) => costOfMore(prices, { input: 0, output: 900, cacheRead: 0, cacheWrite: 0, estimated: false, ...usage }, tokens)
+  expect([more({ input: 500 }), more({ cacheRead: 500 }), more({ input: 250, cacheRead: 250 }), more({ input: 200_001 })]).toEqual(['0.003', '0.0003', '0.00165', '0.006'])
+  // nothing was read, so nothing says what a token would have cost
+  expect([more({}), more({ input: 500 }, 0)]).toEqual(['0', '0'])
 })
 
 describe('decimal', () => {

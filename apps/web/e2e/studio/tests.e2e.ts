@@ -13,6 +13,7 @@
 import type { APIRequestContext, Browser, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signedInRequestContext, test, type TestOrg } from '../support/fixtures.ts'
+import { chooseForMember } from '../support/member-row.ts'
 import { closeMessages } from '../support/notices.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
@@ -226,9 +227,9 @@ test('who may only edit sees how many locked cases pass, and nothing of them rea
     const { request } = await signedInRequestContext(email)
     const params = { orgId: org.id, projectId: project.id }
     await expect(platformClient(request).call('studio.tests.files', { params, query: { part: 'locked' } })).rejects.toMatchObject({ status: 403 })
-    await expect(platformClient(request).call('studio.tests.cases', { params: { ...params, setId: set.id }, query: { locked: 'true' } })).resolves.toEqual({ cases: [], more: false, found: null })
+    await expect(platformClient(request).call('studio.tests.cases', { params: { ...params, setId: set.id }, query: { locked: 'true' } })).resolves.toEqual({ cases: [], choices: null, more: false, found: null })
     // A search says the same as for an amount that is nowhere (#1663)
-    for (const search of ['4711.17', '4711.18']) await expect(platformClient(request).call('studio.tests.cases', { params: { ...params, setId: set.id }, query: { search } })).resolves.toEqual({ cases: [], more: false, found: { ready: 0, open: 0, leftOut: 0, locked: null } })
+    for (const search of ['4711.17', '4711.18']) await expect(platformClient(request).call('studio.tests.cases', { params: { ...params, setId: set.id }, query: { search } })).resolves.toEqual({ cases: [], choices: null, more: false, found: { ready: 0, open: 0, leftOut: 0, locked: null } })
     await request.dispose()
   }
 })
@@ -283,7 +284,8 @@ test('whoever answers for a set leaves: it is in the list of what they looked af
   await expect(line).toContainText('Adam Admin answers its questions.')
 
   await page.goto(`/o/${org.slug}/settings/members`)
-  await page.locator(`[data-settings-table="members"] tr[data-row-key="${adminId}"]`).getByRole('button', { name: en('web.settings.members.removeOf', { name: 'Adam Admin' }) }).click()
+  const adam = page.locator(`[data-settings-table="members"] tr[data-row-key="${adminId}"]`)
+  await chooseForMember(adam, 'remove', adam.getByRole('button', { name: en('web.settings.members.removeOf', { name: 'Adam Admin' }) }))
   const remove = page.locator('[data-settings-dialog="remove-member"]')
   const sets = remove.locator('[data-handover-group="studio_test_set"]')
   await expect(sets).toContainText('1 set of settled cases in Studio')
@@ -291,7 +293,7 @@ test('whoever answers for a set leaves: it is in the list of what they looked af
   await expect(sets.locator('[data-handover-thing]')).toHaveText([/Refund a customer Refunds of 2027/])
   await shot(page, 'what-they-looked-after')
   await remove.locator('[data-pass-on-submit]').click()
-  await expect(page.locator(`[data-settings-table="members"] tr[data-row-key="${adminId}"]`)).toHaveCount(0)
+  await expect(adam).toHaveCount(0)
 
   // It was left as it is. The form proposes whoever opens it, and not the one who has gone
   await page.goto(testsPath(org, project))
@@ -321,6 +323,14 @@ test('files that are no table, and what changes while somebody works', async ({ 
   await expect(chosen.getByRole('alert')).toContainText(/Excel|CSV/)
   await expect(page.locator('[data-show-cases]')).toHaveCount(0)
 
+  // Nobody answers, also when the page asks twice more by itself: the file is still there, and one press reads it again
+  await page.route('**/past/look', (route) => route.abort('failed'), { times: 3 })
+  await choose(page, file('cases.csv', refunds(3)))
+  await expect(chosen.locator('[data-studio-problem]')).toContainText(en('cloud.common.offline'))
+  await chosen.locator('[data-studio-problem]').getByRole('button').click()
+  await expect(page.locator('[data-file-rows="3"]')).toBeVisible()
+  await expect(chosen.locator('[data-studio-problem]')).toHaveCount(0)
+
   // Each choice of the separator reads the file again; the wrong one makes one column of it
   await choose(page, file('cases.csv', refunds(3)))
   await expect(page.locator('[data-file-rows="3"]')).toBeVisible()
@@ -329,8 +339,8 @@ test('files that are no table, and what changes while somebody works', async ({ 
   await page.locator('[data-separator]').selectOption({ label: 'Comma' })
   await expect(page.locator('[data-first-rows] th')).toHaveCount(3)
 
-  // A request that fails says so, and the next press works. The names of the columns said what they hold
-  await page.route('**/past/look', (route) => route.abort('failed'), { times: 1 })
+  // A request that fails, also when the page asks twice more by itself, says so, and the next press works. The names of the columns said what they hold
+  await page.route('**/past/look', (route) => route.abort('failed'), { times: 3 })
   await page.locator('[data-show-cases]').click()
   await expect(page.getByText(en('cloud.common.offline')).first()).toBeVisible()
   await page.locator('[data-show-cases]').click()

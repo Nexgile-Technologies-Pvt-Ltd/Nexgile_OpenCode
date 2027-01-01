@@ -83,7 +83,7 @@ test('a letter that it is not sure of waits for a person, who reads what the mod
   await hers.close()
 })
 
-test('a list with a thousand entries is there in less than a second, with its first ones and how many more there are', async ({ bench, context }) => {
+test('a list with a thousand entries is there in less than a second, with its first ones and how many more there are', { tag: '@speed' }, async ({ bench, context }) => {
   test.slow()
   const earlier = Array.from({ length: 1000 }, (_, n) => ({ id: `A-${n}`, text: `Earlier answer number ${n}, worth ${n % 6} of 5. ${'It is a longer text. '.repeat(5)}` }))
   const { address } = await answered(bench, context, 'Please send us 200 pieces. 93 % order. drafts 5', earlier, { area: 'scored-long' })
@@ -91,10 +91,9 @@ test('a list with a thousand entries is there in less than a second, with its fi
   const took: number[] = []
   for (let n = 0; n < 20; n++) {
     await page.goto('about:blank')
-    const from = performance.now()
     await page.goto(address, { waitUntil: 'commit' })
-    await expect(main(page)).toContainText('and 992 more')
-    took.push(performance.now() - from)
+    // asked in the page with each frame: `expect` looks again only after half a second
+    took.push(await (await page.waitForFunction(() => document.querySelector('main')?.textContent.includes('and 992 more') && performance.now(), null, { polling: 'raf' })).jsonValue() as number)
   }
   took.sort((one, other) => one - other)
   console.log(`a run with a list of 1,000 entries: ${took[9]!.toFixed(0)} ms (median), ${took[18]!.toFixed(0)} ms (p95)`)

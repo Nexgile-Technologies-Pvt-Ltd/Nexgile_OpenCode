@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <!-- The Runtime writes its path, the name and what the agent says before the first word into the next ones when it serves this document -->
+  <base href="/">
+  <meta name="talk" content="">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex">
+  <title>Talk</title>
+  <link rel="icon" href="data:,">
+</head>
+<body>
+  <!-- Seen after 15 seconds without a script, because a browser that is too old runs none of ours. The page takes its place -->
+  <div class="not-begun" role="alert">
+    <p lang="en">This page is taking long to start. Load it again. If that does not help, this browser may be too old for it: try a newer one, or another device.</p>
+    <p lang="de">Diese Seite braucht lange zum Starten. Laden Sie sie neu. Hilft das nicht, ist dieser Browser vielleicht zu alt dafür: Versuchen Sie es mit einem neueren oder mit einem anderen Gerät.</p>
+  </div>
+  <noscript>This page needs JavaScript. / Diese Seite braucht JavaScript.</noscript>
+  <script type="module" src="./window/page.ts"></script>
+</body>
+</html>

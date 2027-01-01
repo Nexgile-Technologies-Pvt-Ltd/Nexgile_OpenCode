@@ -2,6 +2,7 @@
  * The open door (ADK-7): the runs that agents of other kits work on. `src/open-door` has the rules; here are only the queries.
  * Such a run has no steps of the engine. It is the place where the calls of one case are checked, counted and recorded.
  */
+import type { RunConnections } from '../connection-choices/choose.ts'
 import { all, one, sqlOf, type AreaTx } from './internal.ts'
 import { addRun, takeCase } from './runs.ts'
 
@@ -37,6 +38,8 @@ export interface NewDoorRun extends DoorGrant {
   releaseId: string
   /** The access key that the agent showed. */
   accessKey: string
+  /** `NewRun.connections`, for a case that is new. */
+  connections?: RunConnections | null
   at: Date
   deadlineAt: Date | null
 }
@@ -61,7 +64,7 @@ export async function openDoorRun(tx: AreaTx, run: NewDoorRun): Promise<{ run: D
     taken = await take()
     if (!taken.isTaken) return 'taken'
   }
-  await addRun(tx, { id: run.runId, caseId: taken.caseId, releaseId: run.releaseId, package: run.package, workflow: run.workflow, state: 'queued', startedBy: { kind: 'api', id: run.accessKey }, input: { inline: {} }, at: run.at, ...(run.deadlineAt && { deadlineAt: run.deadlineAt }) })
+  await addRun(tx, { id: run.runId, caseId: taken.caseId, releaseId: run.releaseId, package: run.package, workflow: run.workflow, state: 'queued', startedBy: { kind: 'api', id: run.accessKey }, input: { inline: {} }, connections: run.connections, at: run.at, ...(run.deadlineAt && { deadlineAt: run.deadlineAt }) })
   await sqlOf(tx)`update runs set door_agent = ${run.agent}, door_case = ${run.key !== null}, door_keys = jsonb_build_array(${run.accessKey}::text) where area_id = ${tx.area} and id = ${run.runId}`
   return { run: (await doorRun(tx, { package: run.package, agent: run.agent }, run.runId))!, isNew: true }
 }

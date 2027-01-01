@@ -2,9 +2,10 @@
 import { useEffect, useState } from 'react'
 import { ApiError } from '../../api/client.ts'
 import { maySee, type AreaOfMe } from '../../pages/index.ts'
+import { Losing } from '../../http-services/pages/Losing.tsx'
 import { Refused } from '../../settings/pages/Refused.tsx'
 import { areaPath } from '../../state/address.ts'
-import { type Shown, useConsole, useTexts } from '../../state/console.tsx'
+import { type Shown, useConsole, useTexts, useWayOn } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Link } from '../../ui/Link.tsx'
@@ -12,6 +13,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
+import { useSaw } from '../../ui/use-saw.ts'
 import { serversPath } from '../address.ts'
 import type { Connection, Servers } from '../words.ts'
 import { BackToList } from './AddServer.tsx'
@@ -20,17 +22,19 @@ import { Marks } from './ServerList.tsx'
 
 export function ServerPage({ area, name, known }: { area: AreaOfMe; name: string; known: Shown<Servers> }) {
   const { t } = useTexts()
-  const { address, voice } = useConsole()
+  const { voice } = useConsole()
+  const leadOn = useWayOn()
   const connection = known.data?.connections.find((one) => one.name === name)
   const isGone = known.data !== undefined && !connection
-  const [isUnsure, setUnsure] = useState(false)
-  // this person has taken it away, and only the answer got lost
-  const wasRemoved = isGone && isUnsure
+  const [isLeaving, setLeaving] = useState(false)
+  // this person has taken it away, and the answer comes later than the news, or never
+  const wasRemoved = isGone && isLeaving
   useEffect(() => {
     if (!wasRemoved) return
     voice.say(t('mcp.removed', { name: visible(name) }))
-    address.go(serversPath(area.id))
+    leadOn(serversPath(area.id))
   }, [wasRemoved])
+  if (wasRemoved) return null
   if (isGone) {
     return (
       <>
@@ -45,15 +49,17 @@ export function ServerPage({ area, name, known }: { area: AreaOfMe; name: string
     <>
       <BackToList area={area.id} />
       <Page title={visible(name)} known={known}>
-        {known.data && connection && <One key={name} area={area} connection={connection} servers={known.data} known={known} onUnsure={() => setUnsure(true)} />}
+        {known.data && connection && <One key={name} area={area} connection={connection} servers={known.data} known={known} onLeave={setLeaving} />}
       </Page>
     </>
   )
 }
 
-function One({ area, connection, servers, known, onUnsure }: { area: AreaOfMe; connection: Connection; servers: Servers; known: Shown<Servers>; onUnsure(): void }) {
+function One({ area, connection, servers, known, onLeave }: { area: AreaOfMe; connection: Connection; servers: Servers; known: Shown<Servers>; onLeave(is: boolean): void }) {
   const { t } = useTexts()
-  const { address, voice, client } = useConsole()
+  const { voice, client } = useConsole()
+  const leadOn = useWayOn()
+  const { open, send } = useSaw(connection.change)
   const mayChange = connection.from === 'page' && servers.canSave && maySee({ needs: 'mcp_servers.save' }, area.roles)
   const mayLook = maySee({ needs: 'mcp_servers.look_again' }, area.roles)
   /** The change that the form began with, or that it has made itself. */
@@ -90,21 +96,24 @@ function One({ area, connection, servers, known, onUnsure }: { area: AreaOfMe; c
               title={t('mcp.remove.title', { name: visible(connection.name) })}
               confirm={t('mcp.remove')}
               reasonLabel={t('changes.reason')}
-              send={(reason) =>
-                client('settings.back', { params: { area: area.id, name: `connections.${connection.name}` }, body: { to: 0, replaces: connection.change, reason } }).catch((error: unknown) => {
-                  if (!(error instanceof ApiError)) onUnsure()
+              onOpen={open}
+              send={(reason) => {
+                onLeave(true)
+                return send((replaces) => client('settings.back', { params: { area: area.id, name: `connections.${connection.name}` }, body: { to: 0, replaces, reason } })).catch((error: unknown) => {
+                  if (error instanceof ApiError) onLeave(false)
                   throw error
                 })
-              }
+              }}
               failed={(failure) => <Refused failure={failure} />}
               refresh={() => void known.refresh()}
               at={known.at}
               said={() => t('mcp.removed', { name: visible(connection.name) })}
               onDone={() => {
-                address.go(list)
+                leadOn(list)
                 void known.refresh()
               }}
             >
+              <Losing area={area.id} name={connection.name} kind="mcp" />
               <p className="text-label">{t('mcp.remove.more')}</p>
             </ReasonDialog>
           )}

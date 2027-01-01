@@ -7,16 +7,19 @@ import type { PackageOffer } from '@nexgile/agent-spec/others'
 import { digestOfSums } from '@nexgile/agent-spec/release'
 import { STUDIO_LINK_LIMITS, type StudioLinkRelease, type StudioLinkSigningKey } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RELEASE_LIMITS as L, type OrgRole, type StudioRelease, type StudioReleaseState, type StudioReportSource, type StudioSigningKey } from '@nexgile/platform-client'
-import { POLICY } from '../../authz/policy.ts'
-import { textList, uuidList } from '../lists.ts'
+import { memberMay } from '../../authz/own-roles.ts'
+import {  uuidList } from '../lists.ts'
 import { filesOf, person, type ProjectRow } from '../projects/store.ts'
 import { approvesIn } from '../rights.ts'
 import { peopleOf } from '../units/people-store.ts'
+import { placesOfRelease } from '../ways/store.ts'
 import type { CameBack, ChangedBy } from './editors.ts'
 
 // ── releases ─────────────────────────────────────────────────────────────────
 
 export interface ReleaseRow {
+  /** The areas that get it, when the step of its branch said so. Null: every Runtime that may have the project. */
+  places: Array<{ area: string; runtime: string | null }> | null
   id: string
   projectVersion: number
   package: string
@@ -73,6 +76,7 @@ export const releaseJson = (r: ReleaseRow, newest: string): StudioRelease => ({
   ...(r.againOf !== null && { againOf: r.againOf }),
   ...(r.state === 'replaced' && r.replacedBy !== null && { replacedBy: r.replacedBy }),
   ...(r.branch !== null && { branch: { id: r.projectId, name: r.branch } }),
+  ...(r.places !== null && { places: r.places }),
 })
 
 /** It waits for somebody: for the second person, or for the signature. */
@@ -85,7 +89,8 @@ const releasesWith = (tx: OrgTx) => tx.fragment`
   r.published_by as "publishedBy", p.display_name as "publishedByName", coalesce(r.signed_again_at, r.published_at) as "publishedAt", r.file_digest as "fileDigest", r.file_bytes as "fileBytes",
   r.taken_back_by as "takenBackBy", t.display_name as "takenBackByName", r.taken_back_at as "takenBackAt", r.taken_back_words as "takenBackWords",
   r.again_of as "againOf", (select n.id from studio_releases n where r.state = 'replaced' and n.org_id = r.org_id and n.again_of = r.id and n.signed_again_at is not null) as "replacedBy",
-  r.project_id as "projectId", (select b.branch_name from studio_projects b where b.org_id = r.org_id and b.id = r.project_id and b.branch_name is not null) as branch
+  r.project_id as "projectId", (select b.branch_name from studio_projects b where b.org_id = r.org_id and b.id = r.project_id and b.branch_name is not null) as branch,
+  (select jsonb_agg(jsonb_build_object('area', e.value->>'area', 'runtime', q.name) order by e.ordinality) from jsonb_array_elements(r.places) with ordinality e left join studio_runtimes q on q.org_id = r.org_id and q.id::text = e.value->>'runtimeId') as places
   from studio_releases r left join studio_signing_keys k on k.org_id = r.org_id and k.id = r.signed_with
     left join users a on a.id = r.asked_by left join users v on v.id = r.reviewed_by left join users p on p.id = r.published_by left join users t on t.id = r.taken_back_by`
 
@@ -202,14 +207,15 @@ export interface NewRelease {
   tokenId: string | null
   at: Date
   words: string
-  /** The published release whose files are signed once more. */
+  /** The published release whose files are signed once more. It goes where that one goes. */
   againOf?: string
 }
 
 export async function insertRelease(tx: OrgTx, projectId: string, r: NewRelease): Promise<void> {
+  const places = await placesOfRelease(tx, projectId, r)
   await tx.named('studio.releases.insert')`
-    insert into studio_releases (id, org_id, project_id, project_version, package, version, digest, for_tests, state, before_id, statement, asked_by, asked_token_id, asked_at, asked_words, again_of)
-    values (${r.id}, ${tx.orgId}, ${projectId}, ${r.projectVersion}, ${r.package}, ${r.version}, ${r.digest}, ${r.forTests}, ${r.statement ? 'approved' : 'asked'}, ${r.beforeId}, ${r.statement}, ${r.userId}, ${r.tokenId}, ${r.at}, ${r.words}, ${r.againOf ?? null})`
+    insert into studio_releases (id, org_id, project_id, project_version, package, version, digest, for_tests, state, before_id, statement, asked_by, asked_token_id, asked_at, asked_words, again_of, places)
+    values (${r.id}, ${tx.orgId}, ${projectId}, ${r.projectVersion}, ${r.package}, ${r.version}, ${r.digest}, ${r.forTests}, ${r.statement ? 'approved' : 'asked'}, ${r.beforeId}, ${r.statement}, ${r.userId}, ${r.tokenId}, ${r.at}, ${r.words}, ${r.againOf ?? null}, nullif((${{ places }}::jsonb)->'places', 'null'))`
 }
 
 export async function setReviewed(tx: OrgTx, id: string, to: { state: 'approved' | 'refused'; userId: string; at: Date; words: string; reportId: string | null; statement: Uint8Array | null }): Promise<void> {
@@ -259,11 +265,11 @@ export const LISTED_TAKEN_BACK = 1_500
 
 /**
  * The releases `r` that a Runtime hears of (ORG-3). One of a unit gets what the projects of its unit, below it and above it have published,
- * those of the whole organisation among them; one of the whole organisation gets everything. What was taken back is told to each of them: a
- * project or a Runtime may have been in another unit when the release was put to work.
+ * those of the whole organisation among them; one of the whole organisation gets everything. One that goes to some areas alone (BLD-9) is heard by
+ * their Runtimes. What was taken back is told to each of them: a project or a Runtime may have been in another unit when the release was put to work.
  */
 const heardBy = (tx: OrgTx, runtimeId: string) => tx.fragment`
-  r.org_id = ${tx.orgId} and (r.state = 'taken_back' or (r.state = 'published' and r.project_id not in (
+  r.org_id = ${tx.orgId} and (r.state = 'taken_back' or (r.state = 'published' and (r.places is null or r.places @> jsonb_build_array(jsonb_build_object('runtimeId', ${runtimeId}::text))) and r.project_id not in (
     select p.id from studio_runtimes t join org_units its on its.org_id = t.org_id and its.id = t.unit_id
       join studio_projects p on p.org_id = t.org_id join org_units u on u.org_id = p.org_id and u.id = p.unit_id
     where t.org_id = ${tx.orgId} and t.id = ${runtimeId} and u.id <> all(its.path) and its.id <> all(u.path))))`
@@ -275,10 +281,13 @@ const heardBy = (tx: OrgTx, runtimeId: string) => tx.fragment`
  * A Runtime refuses a longer list than `STUDIO_LINK_LIMITS` says, and an organisation can have more releases. What was taken back comes
  * first, or a Runtime would go on with it: all of it, or the last `LISTED_TAKEN_BACK`. Then the newest release of each package, so that a
  * package with many releases pushes out no other one. Then what is left: first the releases for the real work, and of those the newest.
+ *
+ * `areas`: those of this Runtime that get it, when the step of its branch says so (../ways/). The same files can come from two steps, and go to the areas of both.
  */
 export async function listForRuntimes(tx: OrgTx, runtimeId: string): Promise<StudioLinkRelease[]> {
-  // the time in the statement of a release is that of its approval
-  const rows = await tx.named('studio.releases.for_runtimes')<Omit<StudioLinkRelease, 'forTests' | 'signedAt'> & { forTests: boolean; signedAt: string | null }>`
+  // the time in the statement of a release is that of its approval. Who gets it is read once and put into one object,
+  // not looked up for each of the 2,000: that took seconds, also as a join when PostgreSQL counts on one row
+  const rows = await tx.named('studio.releases.for_runtimes')<Omit<StudioLinkRelease, 'forTests' | 'signedAt' | 'areas'> & { forTests: boolean; signedAt: string | null; areas: string[] | null }>`
     with one as (
       select distinct on (digest) id, package, version, digest, for_tests, state, published_at, taken_back_at, file_digest, file_bytes, signed_again_at is not null as is_again, reviewed_at from studio_releases r
       where ${heardBy(tx, runtimeId)} order by digest, for_tests, id),
@@ -287,9 +296,14 @@ export async function listForRuntimes(tx: OrgTx, runtimeId: string): Promise<Stu
         row_number() over (partition by state, package, for_tests order by published_at desc, id desc) > 1 as has_newer from one),
     listed as (
       select * from ranked where state = 'published' or nth <= ${LISTED_TAKEN_BACK}
-      order by state = 'taken_back' desc, has_newer, for_tests, published_at desc, id desc limit ${STUDIO_LINK_LIMITS.releases})
-    select package, version, digest, json_build_object('digest', file_digest, 'bytes', file_bytes) as file, state, case when is_again then to_char(reviewed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') end as "signedAt", for_tests as "forTests" from listed order by id`
-  return rows.map(({ forTests, signedAt, ...row }) => ({ ...row, ...(signedAt !== null && { signedAt }), ...(forTests && { forTests }) }))
+      order by state = 'taken_back' desc, has_newer, for_tests, published_at desc, id desc limit ${STUDIO_LINK_LIMITS.releases}),
+    somewhere as (
+      select r.digest, coalesce(jsonb_agg(distinct e.value->>'area') filter (where e.value->>'runtimeId' = ${runtimeId}::text), '[]') as areas from studio_releases r cross join lateral jsonb_array_elements(r.places) e
+      where r.places is not null and ${heardBy(tx, runtimeId)}
+        and r.digest not in (select o.digest from studio_releases o where o.org_id = ${tx.orgId} and o.places is null and o.state in ('published', 'taken_back')) group by r.digest)
+    select package, version, digest, json_build_object('digest', file_digest, 'bytes', file_bytes) as file, state, case when is_again then to_char(reviewed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') end as "signedAt", for_tests as "forTests",
+      (select jsonb_object_agg(s.digest, s.areas) from somewhere s) -> listed.digest as areas from listed order by id`
+  return rows.map(({ forTests, signedAt, areas, ...row }) => ({ ...row, ...(signedAt !== null && { signedAt }), ...(forTests && { forTests }), ...(areas !== null && { areas }) }))
 }
 
 /**
@@ -354,7 +368,7 @@ export async function namesOf(tx: OrgTx, ids: readonly string[]): Promise<Map<st
 }
 
 /** The rule of a unit that somebody of it approves (ORG-3): those with a place in it or below it. */
-const andRules = (tx: OrgTx, writesRules: boolean) => (writesRules ? tx.fragment`and m.role = any(${textList(tx, POLICY['studio.runtime.manage'] as readonly string[])})` : tx.fragment``)
+const andRules = (tx: OrgTx, writesRules: boolean) => (writesRules ? tx.fragment`and ${memberMay(tx, 'studio.runtime.manage')}` : tx.fragment``)
 const andOf = (tx: OrgTx, unitId: string | null) => (unitId === null ? tx.fragment`` : tx.fragment`and m.user_id in ${peopleOf(tx, unitId)}`)
 
 /** Who may approve a release of the project and is none of `without`. `of`: the unit of which it has to be somebody. */

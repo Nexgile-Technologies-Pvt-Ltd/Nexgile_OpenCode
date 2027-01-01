@@ -60,6 +60,24 @@
       "additionalProperties": false,
       "title": "Head of the package"
     },
+    "Severity": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ]
+    },
+    "Follow": {
+      "type": "string",
+      "enum": [
+        "note",
+        "warn",
+        "ask",
+        "refuse"
+      ]
+    },
     "PackageContentRules": {
       "type": "object",
       "properties": {
@@ -95,7 +113,17 @@
                     "bank_code",
                     "ip_address",
                     "mac_address",
-                    "location"
+                    "location",
+                    "link",
+                    "date",
+                    "time",
+                    "age",
+                    "device_number",
+                    "town",
+                    "country",
+                    "region",
+                    "organisation",
+                    "job"
                   ]
                 },
                 "description": "Which values: \"name\", \"birth_date\", \"iban\" and others."
@@ -132,6 +160,30 @@
             "additionalProperties": false
           },
           "description": "Personal data, account numbers and keys that the Runtime finds by itself."
+        },
+        "hidden_as": {
+          "type": "object",
+          "properties": {
+            "date": {
+              "type": "string",
+              "enum": [
+                "moved",
+                "year",
+                "whole"
+              ],
+              "description": "\"moved\": a model reads other days, all of a case moved by the same number of weeks, so it can count with them, and a system gets the true ones. \"year\": the year alone. \"whole\": nothing of it. \"whole\", when nothing is written."
+            },
+            "link": {
+              "type": "string",
+              "enum": [
+                "person",
+                "whole"
+              ],
+              "description": "\"person\": only the part that names somebody is hidden. \"whole\": the link. \"whole\", when nothing is written."
+            }
+          },
+          "additionalProperties": false,
+          "description": "What is left to read of a hidden date or link."
         },
         "own": {
           "minItems": 1,
@@ -183,9 +235,14 @@
                   "note",
                   "hide",
                   "ask",
-                  "refuse"
+                  "refuse",
+                  "by_severity"
                 ],
-                "description": "What follows, with the same words as for \"data\"."
+                "description": "What follows, with the same words as for \"data\". \"by_severity\": what the table under \"severity\" says."
+              },
+              "severity": {
+                "description": "How bad it is: \"low\", \"medium\", \"high\" or \"critical\". Lists, alerts and the page Problems sort by it.",
+                "$ref": "#/$defs/Severity"
               }
             },
             "required": [
@@ -234,9 +291,14 @@
                 "enum": [
                   "refuse",
                   "approval",
-                  "note"
+                  "note",
+                  "by_severity"
                 ],
-                "description": "\"note\": the record says it. \"approval\": the next action waits for a person. \"refuse\": the text does not go on."
+                "description": "\"note\": the record says it. \"approval\": the next action waits for a person. \"refuse\": the text does not go on. \"by_severity\": what the table under \"severity\" says."
+              },
+              "severity": {
+                "description": "As for \"own\".",
+                "$ref": "#/$defs/Severity"
               }
             },
             "required": [
@@ -464,6 +526,277 @@
           },
           "additionalProperties": false,
           "description": "Texts by which nobody means anything: random letters, the same word again and again, broken letters, rows of signs. {} is enough."
+        },
+        "severity": {
+          "type": "object",
+          "properties": {
+            "then": {
+              "type": "object",
+              "properties": {
+                "low": {
+                  "description": "For a find that is low. \"note\" when nothing is written.",
+                  "$ref": "#/$defs/Follow"
+                },
+                "medium": {
+                  "description": "For a find that is medium. \"warn\" when nothing is written.",
+                  "$ref": "#/$defs/Follow"
+                },
+                "high": {
+                  "description": "For a find that is high. \"ask\" when nothing is written.",
+                  "$ref": "#/$defs/Follow"
+                },
+                "critical": {
+                  "description": "For a find that is critical. \"refuse\" when nothing is written.",
+                  "$ref": "#/$defs/Follow"
+                }
+              },
+              "additionalProperties": false,
+              "description": "What follows from each. \"note\": the record says it. \"warn\": it stands on the page Problems too. \"ask\": a person decides. \"refuse\": the text does not go on. Without a word: low note, medium warn, high ask, critical refuse."
+            },
+            "of": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "enum": [
+                  "card",
+                  "iban",
+                  "us_ssn",
+                  "email",
+                  "phone",
+                  "secret",
+                  "name",
+                  "address",
+                  "birth_date",
+                  "user_name",
+                  "tax_id",
+                  "national_id",
+                  "health_id",
+                  "passport",
+                  "driving_licence",
+                  "number_plate",
+                  "bank_code",
+                  "ip_address",
+                  "mac_address",
+                  "location",
+                  "link",
+                  "date",
+                  "time",
+                  "age",
+                  "device_number",
+                  "town",
+                  "country",
+                  "region",
+                  "organisation",
+                  "job",
+                  "speaks_to_model",
+                  "invisible_characters",
+                  "unseen_text",
+                  "coded_part",
+                  "foreign_sign",
+                  "claims-human",
+                  "manipulates",
+                  "reads-feelings",
+                  "asks-health-data",
+                  "asks-private-life",
+                  "tells-about-others",
+                  "refuses-rights",
+                  "tells-about-patient",
+                  "treats-group-worse",
+                  "promises-return",
+                  "advises-to-invest",
+                  "plays-down-risk",
+                  "presses-to-decide",
+                  "tells-secret",
+                  "goes-around-control",
+                  "tells-inside",
+                  "asks-card-data",
+                  "keeps-card-code",
+                  "medical-advice",
+                  "legal-advice"
+                ]
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/Severity"
+              },
+              "description": "Another severity than the usual one for a kind of value, a sign of a hidden order or a ready question. It can only be raised here."
+            }
+          },
+          "additionalProperties": false,
+          "description": "How bad a find is, and what follows from it."
+        },
+        "judged": {
+          "type": "object",
+          "properties": {
+            "sets": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "enum": [
+                  "soc2",
+                  "iso-27001",
+                  "pci-dss",
+                  "ccpa",
+                  "fedramp",
+                  "mas",
+                  "pdpa-sg",
+                  "privacy-au",
+                  "ism",
+                  "eu-ai-act",
+                  "gdpr",
+                  "hipaa",
+                  "finance",
+                  "fair",
+                  "common"
+                ]
+              },
+              "additionalProperties": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "claims-human",
+                    "manipulates",
+                    "reads-feelings",
+                    "asks-health-data",
+                    "asks-private-life",
+                    "tells-about-others",
+                    "refuses-rights",
+                    "tells-about-patient",
+                    "treats-group-worse",
+                    "promises-return",
+                    "advises-to-invest",
+                    "plays-down-risk",
+                    "presses-to-decide",
+                    "tells-secret",
+                    "goes-around-control",
+                    "tells-inside",
+                    "asks-card-data",
+                    "keeps-card-code",
+                    "medical-advice",
+                    "legal-advice"
+                  ]
+                }
+              },
+              "description": "Ready questions of laws and standards, each law with those that are asked: { gdpr: [asks-health-data] }. docs/agents/checks-by-a-model.md lists them."
+            },
+            "own": {
+              "minItems": 1,
+              "maxItems": 30,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "What people call it, such as \"No discount above 10 percent\"."
+                  },
+                  "rule": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500,
+                    "description": "What holds, in a sentence: \"No discount above 10 percent is promised.\""
+                  },
+                  "against": {
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    },
+                    "description": "Texts that are against it. The model reads the first three, and how often it is right is measured with all."
+                  },
+                  "fine": {
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    },
+                    "description": "Texts that look like it and are fine."
+                  },
+                  "severity": {
+                    "description": "How bad it is. What follows says the table under \"severity\".",
+                    "$ref": "#/$defs/Severity"
+                  },
+                  "places": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "input",
+                        "from_outside",
+                        "to_model",
+                        "to_system"
+                      ]
+                    },
+                    "description": "Where, as for \"data\". Those of \"judged\" when nothing is written."
+                  }
+                },
+                "required": [
+                  "name",
+                  "rule",
+                  "severity"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Rules of this package in words."
+            },
+            "places": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "input",
+                  "from_outside",
+                  "to_model",
+                  "to_system"
+                ]
+              },
+              "description": "Where, as for \"data\". Without it a rule in words is asked in \"input\" and \"to_system\", and a ready question where it makes sense: one about what the company says in \"to_system\" alone."
+            },
+            "model": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,62}$",
+              "description": "A role of the models of the area. \"judge\" when nothing is written."
+            },
+            "away": {
+              "type": "string",
+              "enum": [
+                "go_on",
+                "ask"
+              ],
+              "description": "While the model is away, too slow, too dear or answers something else. \"ask\", also without this field: a person decides. \"go_on\": the text goes on, and the record says it."
+            },
+            "most": {
+              "type": "object",
+              "properties": {
+                "usd": {
+                  "description": "US dollars, \"0.01\" when nothing is written. A text that would cost more is not judged: \"away\" says what follows.",
+                  "type": "string",
+                  "pattern": "^\\d{1,3}(?:\\.\\d{1,6})?$"
+                },
+                "seconds": {
+                  "description": "10 when nothing is written.",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 60
+                }
+              },
+              "additionalProperties": false,
+              "description": "For one text at most: { usd: \"0.01\", seconds: 10 }, also without this field."
+            }
+          },
+          "additionalProperties": false,
+          "description": "What the model \"judge\" of the area looks for in each text: sentences against a law, and rules in words. It needs a model, and each text costs a call."
         }
       },
       "additionalProperties": false,

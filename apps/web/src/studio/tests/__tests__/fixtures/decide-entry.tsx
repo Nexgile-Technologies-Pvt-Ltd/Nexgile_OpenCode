@@ -30,7 +30,7 @@ let rule = says(false)
 let there: StudioTestCase = {
   id: '0123456789abcdef', state: 'open', because: 'two_decisions', locked: false, revision: 1, input: { amount: '1200.00' }, start: null, day: null,
   said: [{ decision: { allowed: true }, day: null, times: 1 }, { decision: { allowed: false, reason: 'Too late' }, day: null, times: 1 }],
-  right: null, whoWasRight: null, decidedBy: null, decidedAt: null, note: '', addedAt: '2027-03-01T08:00:00.000Z', now: rule,
+  right: null, whoWasRight: null, decidedBy: null, decidedAt: null, note: '', addedAt: '2027-03-01T08:00:00.000Z', now: rule, run: null,
 }
 const { fetch } = fakeFetch(({ body }) => {
   const asked = body as DecidePage['sent'][number]

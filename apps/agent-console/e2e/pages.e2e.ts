@@ -196,7 +196,8 @@ test('what an owner said about two documents, and the draft of a rule as a file'
   const [file] = await Promise.all([page.waitForEvent('download'), answer.getByRole('button', { name: 'Save the draft' }).click()])
   expect(file.suggestedFilename()).toMatch(/\.yaml$/)
   await answer.getByRole('link', { name: 'To the run' }).click()
-  await expect(page).toHaveURL(new RegExp(`/runs/${run}$`))
+  // whoever works on the pages for employees finds the same run among their cases
+  await expect(page).toHaveURL(new RegExp(`/(runs|cases)/${run}$`))
 
   // a builder reads who has said what, and not the words of documents that they perhaps may not open
   await bench.signInAs(context, 'Bea', { finance: ['builder'] })

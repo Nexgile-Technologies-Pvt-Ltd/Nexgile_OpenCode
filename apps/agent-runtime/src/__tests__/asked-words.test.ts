@@ -152,7 +152,7 @@ function modelOf(files: Record<string, string>): AgentPackage {
 const withText = (id: string, change: (text: string) => string, more: Parameters<typeof workflow>[0] = {}): Record<string, string> => Object.fromEntries(Object.entries(workflow({ id, ...more })).map(([path, text]) => [path, change(text)]))
 
 describe('the card of a workflow', () => {
-  const place = { url: 'https://agents.acme.test/a2a/finance/returns', area: 'finance', signIns: { program: null, person: null }, canCallBack: false }
+  const place = { url: 'https://agents.acme.test/a2a/finance/returns', area: 'finance', signIns: { program: null, person: null }, hasKeysOfPeople: false, canCallBack: false }
   const card = (files: Record<string, string>, id: string, how = { isLong: false }, where: Parameters<typeof cardOf>[0] = place): any => cardOf(where, { kind: 'workflow', pkg: modelOf(files), id }, how)
 
   test('is one of the protocol, and says what has to be sent', () => {
@@ -194,6 +194,8 @@ describe('the card of a workflow', () => {
     expect(waysOf('- { id: a, kind: manual }\n  - { id: b, kind: api }')).toEqual(['key', 'program', 'person'])
     expect(waysOf('- { id: b, kind: api }')).toEqual(['key', 'program'])
     expect(waysOf('- { id: a, kind: manual }')).toEqual(['person'])
+    // with a key that somebody has made for one example, a program speaks for them (TLK-3)
+    expect(Object.keys(card(workflow({ triggers: '- { id: a, kind: manual }' }), 'returns', { isLong: false }, { ...place, signIns, hasKeysOfPeople: true }).securitySchemes)).toEqual(['key', 'person'])
     expect(waysOf('- { id: b, kind: api }', place.signIns)).toEqual(['key'])
   })
 })

@@ -127,7 +127,7 @@ export function ExportsSection({ store, startLabel, name }: ExportsSectionProps)
         <div className="relative overflow-x-auto" role={org ? 'group' : 'region'} aria-labelledby={`${id}-caption`} tabIndex={0}>
           <table className="w-full border-collapse text-left text-label-sm" aria-describedby={`${id}-note`}>
             <caption id={`${id}-caption`} className={org ? 'sr-only' : 'pb-2 text-left text-label-sm font-semibold'}>{t('web.privacy.export.recent')}</caption>
-            <thead className={org ? 'bg-sunken max-lg:sr-only [&_th]:px-3 [&_th]:py-2.5' : ''}>
+            <thead className={org ? 'bg-sunken max-lg:sr-only [&_th]:px-3 [&_th]:py-2.5' : 'max-sm:sr-only'}>
               <tr className="border-b border-border text-foreground/70">
                 <th scope="col" className="py-1.5 pr-3 font-medium">{t('web.privacy.export.columnRequested')}</th>
                 <th scope="col" className="py-1.5 pr-3 font-medium">{t('web.privacy.export.columnStatus')}</th>
@@ -142,7 +142,7 @@ export function ExportsSection({ store, startLabel, name }: ExportsSectionProps)
                 return (
                   <tr
                     key={item.exportId}
-                    className={`border-b border-border/60 ${org ? 'align-middle max-lg:grid max-lg:grid-cols-[minmax(0,1fr)_auto] max-lg:items-center max-lg:py-3 max-lg:[&_td]:py-1 lg:[&_td]:px-3 lg:[&_td]:py-3' : 'align-top'}`}
+                    className={`border-b border-border/60 ${org ? 'align-middle max-lg:grid max-lg:grid-cols-[minmax(0,1fr)_auto] max-lg:items-center max-lg:py-3 max-lg:[&_td]:py-1 lg:[&_td]:px-3 lg:[&_td]:py-3' : 'align-top max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto_auto]'}`}
                     data-export-row={item.exportId}
                     data-export-status={item.status}
                   >
@@ -157,7 +157,7 @@ export function ExportsSection({ store, startLabel, name }: ExportsSectionProps)
                     </td>
                     <td className={org ? 'whitespace-nowrap text-tertiary max-lg:order-1 max-lg:text-right' : 'py-2 pr-3 whitespace-nowrap'}>{item.sizeBytes !== undefined ? formatExportSize(item.sizeBytes, locale) : ''}</td>
                     {org && <td className="text-secondary">{item.requestedByMe ? t('web.privacy.export.byYou') : t('web.privacy.export.bySomeoneElse')}</td>}
-                    <td className={org ? 'text-right max-lg:order-2 max-lg:col-span-full max-lg:empty:hidden' : 'py-2 text-right'}>
+                    <td className={org ? 'text-right max-lg:order-2 max-lg:col-span-full max-lg:empty:hidden' : 'py-2 text-right max-sm:col-span-full max-sm:pt-0 max-sm:empty:hidden max-sm:[&>button]:w-full'}>
                       {downloadable(item) && (
                         <SecondaryButton
                           onClick={() => void store.download(item.exportId)}

@@ -14,7 +14,7 @@ import { Tick } from '../../ui/Tick.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { Said } from '../../ui/Voice.tsx'
 import type { OfCheck } from './CheckPage.tsx'
-import { type CanCheck, type Look, refusedKey } from './words.ts'
+import { type CanCheck, type Look, mayChange, refusedKey } from './words.ts'
 
 type Body = CallInput<'connections.check.begin'>['body']
 type What = Body['what']
@@ -81,10 +81,12 @@ export function BeginCheck({ of: { area, app, connection }, can: { whyNoChanges,
         {t('connections.check.begin.title')}
       </h2>
       {isOfPeople && <p className="text-label">{t('connections.check.ofPeople')}</p>}
-      <Choices field="what" label={t('connections.check.may')} error={null}>
-        <Way value="reads" what={what} name={t('connections.check.may.reads')} hint={t('connections.check.may.reads.what')} onChoose={choose} />
-        <Way value="changes" what={what} name={t('connections.check.may.changes')} hint={t(whyNoChanges === null ? 'connections.check.may.changes.what' : `connections.check.may.changes.${whyNoChanges}`)} isOff={whyNoChanges !== null} onChoose={choose} />
-      </Choices>
+      {mayChange(app) && (
+        <Choices field="what" label={t('connections.check.may')} error={null}>
+          <Way value="reads" what={what} name={t('connections.check.may.reads')} hint={t('connections.check.may.reads.what')} onChoose={choose} />
+          <Way value="changes" what={what} name={t('connections.check.may.changes')} hint={t(whyNoChanges === null ? 'connections.check.may.changes.what' : `connections.check.may.changes.${whyNoChanges}`)} isOff={whyNoChanges !== null} onChoose={choose} />
+        </Choices>
+      )}
       {what === 'changes' && (
         <>
           <div className="space-y-2">

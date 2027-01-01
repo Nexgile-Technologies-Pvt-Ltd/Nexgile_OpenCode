@@ -5,6 +5,7 @@
  * itself, unless words would be lost with it. It does so as well where nothing was released and every file arrives, while the page still
  * cannot be opened: Safari keeps, for as long as the tab is open, that a file did not arrive which another file needs.
  */
+import { Leaving, type LeavingWindow } from '@nexgile/ui/leaving'
 import { asksFirst } from './router'
 
 const ENTRY = /<script\b(?=[^>]*\btype="module")[^>]*\bsrc="([^"]+)"/
@@ -59,6 +60,8 @@ export function keepsWords(keep: () => boolean): () => void {
 
 /** Everything that says so with `keepsWords` puts its words away; false when a part of them cannot be kept. */
 export const keepWords = (): boolean => [...keepers].map((keep) => keep()).every(Boolean)
+// The person loads the page again, or leaves it and comes back: nobody asks them, so their words are there again too
+if (typeof window !== 'undefined') window.addEventListener?.('pagehide', () => void keepWords())
 
 /** Whether somebody wrote in a box since the app was loaded. Before that, a box holds only what the app put there: a stored text, or one that it keeps. */
 let hasWritten = false
@@ -74,6 +77,9 @@ export function hasWordsToLose(): boolean {
   return hasWritten && [...document.querySelectorAll<HTMLElement>('textarea, [contenteditable="true"]')]
     .some((box) => (box instanceof HTMLTextAreaElement ? box.value : box.textContent ?? '').trim() !== '')
 }
+
+/** While a link leads the person to another page, the app is not loaded again: that would cancel the link. */
+export const leaving = new Leaving(typeof window === 'undefined' ? undefined : (window as LeavingWindow))
 
 export function loadAgain(): void {
   keepWords()

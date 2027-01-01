@@ -237,6 +237,7 @@ export async function decideText(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   const [text] = await textsByIds(tx, id, [body.textId])
   if (!text) throw new ApiError('not_found')
   await requireAction(tx, change, 'decide', 'Wait until the new words are made.')
+  if (body.seen && (text.state !== body.seen.state || text.after !== body.seen.after)) throw refused('decided_meanwhile', 'Somebody else decided here meanwhile. Look at what it is now, then answer again.', { text: (await textsJson(tx, [text]))[0]! })
   if (text.state !== 'made' && text.state !== 'person' && text.state !== 'left') throw refused('change_state', 'This text is written already.', { state: text.state })
   if (body.decision === 'leave') {
     const next: TextRow = { ...text, state: 'left', reason: null, step: null }

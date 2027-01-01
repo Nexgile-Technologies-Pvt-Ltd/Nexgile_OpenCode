@@ -1,0 +1,31 @@
+# Names only. Where the shop system is, and with which account it is called, stands in the settings of the area.
+connections:
+  shop:
+    kind: http
+    title: The shop system
+    description: Orders of customers, and where their parcels are.
+    access: itself
+  help-site:
+    kind: knowledge
+    base: help-site
+    title: The help pages of the website
+    access: itself
+    test_documents: [help]
+  answers:
+    kind: knowledge
+    bases: [help-site, handbook, goodwill]
+    title: What our desk looks into
+    description: The help pages, the handbook of the desk, and what it may give away.
+    # Each person finds only what they may read themselves
+    access: person
+    test_documents: [help, handbook, goodwill]
+  microsoft-365:
+    kind: app
+    app: microsoft-365
+    title: Microsoft 365
+    access: itself
+  google-workspace:
+    kind: app
+    app: google-workspace
+    title: Google Workspace
+    access: person

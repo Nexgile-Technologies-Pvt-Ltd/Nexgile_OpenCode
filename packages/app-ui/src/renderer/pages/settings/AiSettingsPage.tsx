@@ -10,6 +10,7 @@
  */
 
 import type { ProviderOptions } from '@config/provider-options'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useState, useEffect, useCallback, useMemo, useRef, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, IconButton } from '@/components/ui/button'
@@ -17,6 +18,7 @@ import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { routes } from '@/lib/navigate'
 import { X, MoreHorizontal, Pencil, Trash2, Star, ChevronDown, ChevronRight, CheckCircle2, AlertTriangle, RefreshCcw, Settings2, MessageSquareMore, Zap, Clock, Check, Plus, Copy, Brain, SlidersHorizontal } from 'lucide-react'
 import type { CredentialHealthStatus, CredentialHealthIssue } from '../../../shared/types'
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { Spinner, Tooltip, TooltipTrigger, TooltipContent, AnimatedCollapsibleContent } from '@nexgile/ui'
 import { DECISION_SETTINGS_CHANGED_EVENT } from '@/atoms/permission-modes'
 import type { LlmConnectionWithStatus, ThinkingLevel, WorkspaceSettings, Workspace } from '../../../shared/types'
@@ -74,6 +76,7 @@ import { connectionEditionBlock } from '@nexgile/shared/config/taa'
 import { Skeleton } from '@/components/ui/skeleton'
 import { loadAiSettings } from './ai-settings-loader'
 import { TerminalCommandTimeoutSection } from './TerminalCommandTimeoutSection'
+import { CodeCompletionSettings, type ModelChoice } from './CodeCompletionSettings'
 import { ProviderUsageLine } from './ProviderUsageLine'
 import { useAllowedModels } from '@/hooks/useManagedSettings'
 import { getDuplicateAnthropicConnectionSlugs } from './anthropic-connection-identity'
@@ -81,6 +84,7 @@ import { hostRoleAllows, peekAppHost, useDevEndpointHosts, useHostCapabilities, 
 import { connectionCloudProblem, connectionNameTooLong, isOrgManagedConnection, TOO_LONG_KEY, useCloudProviderPolicy } from '@/components/apisetup/cloud-setup'
 import { aiSettingsControls, connectionRowActions, hasAnyAction, type ConnectionRowActions } from './ai-settings-roles'
 import { compatibleLabel, connectionKindLabel, shownWorkspaceOverrides } from './compatible-label'
+import { unlessTypedOn, useUnchangedSince } from '@/hooks/useTypedOn'
 
 /** Checks with an outcome after which a feature that changed nothing is pointed out. */
 const DECISION_NO_CHANGE_MIN_CHECKS = 30
@@ -164,7 +168,7 @@ function getHealthIssueMessage(issue: CredentialHealthIssue, t: (key: string) =>
     case 'no_default_credentials':
       return t("settings.ai.credentialNotFound")
     default:
-      return issue.message || 'Credential issue detected.'
+      return issue.message || t('settings.ai.problem.credentialIssueDetected')
   }
 }
 
@@ -585,7 +589,7 @@ function WorkspaceOverrideCard({ workspace, llmConnections, onSettingsChange }: 
       // Roll back only the changed key
       setSettings(prev => prev ? { ...prev, [key]: previousValue } : prev)
 
-      const message = error instanceof Error ? error.message : 'Unknown error'
+      const message = error instanceof Error ? error.message : t('common.unknownError')
       const settingLabel = WORKSPACE_SETTING_LABELS[key] ?? String(key)
       console.error(`Failed to save ${String(key)}:`, error)
       toast.error(t("toast.failedToSaveSetting", { setting: settingLabel }), {
@@ -824,7 +828,7 @@ function ChatStartersSection({ workspaceId, onSettingsChange }: ChatStartersSect
       window.dispatchEvent(new CustomEvent(WORKSPACE_SETTINGS_CHANGED_EVENT, { detail: { workspaceId } }))
       return true
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Unknown error'
+      const msg = error instanceof Error ? error.message : t('common.unknownError')
       toast.error(t("toast.failedToSaveSetting", { setting: t('settings.ai.chatStarters.title') }), { description: msg })
       return false
     } finally {
@@ -858,8 +862,8 @@ function ChatStartersSection({ workspaceId, onSettingsChange }: ChatStartersSect
     const prompt = promptDraft.trim()
     if (!label || !prompt) return
     if (await saveStarters([...starters, { label, prompt }])) {
-      setLabelDraft('')
-      setPromptDraft('')
+      setLabelDraft(unlessTypedOn(labelDraft, ''))
+      setPromptDraft(unlessTypedOn(promptDraft, ''))
     }
   }, [labelDraft, promptDraft, starters, saveStarters])
 
@@ -1214,8 +1218,10 @@ export default function AiSettingsPage() {
     })
   }, [])
 
+  const nameSince = useUnchangedSince(renameValue)
   const handleRenameSubmit = useCallback(async () => {
     if (!renamingConnection || !window.electronAPI) return
+    const isNameOfThen = nameSince()
     const trimmedName = renameValue.trim()
     if (trimmedName === renamingConnection.name) {
       setRenameDialogOpen(false)
@@ -1248,10 +1254,11 @@ export default function AiSettingsPage() {
     } catch (error) {
       console.error('Failed to rename connection:', error)
     }
+    if (!isNameOfThen()) return
     setRenameDialogOpen(false)
     setRenamingConnection(null)
     setRenameValue('')
-  }, [renamingConnection, renameValue, refreshLlmConnections, llmConnections, profileErrorMessage, providerHost, t])
+  }, [nameSince, renamingConnection, renameValue, refreshLlmConnections, llmConnections, profileErrorMessage, providerHost, t])
 
   const handleAddProfileClick = useCallback((connection: LlmConnectionWithStatus) => {
     setAddProfileSource(connection.slug)
@@ -1277,7 +1284,7 @@ export default function AiSettingsPage() {
         return
       }
       refreshLlmConnections?.()
-      setAddProfileSource(null)
+      setAddProfileSource(source => (source === addProfileSource ? null : source))
     } catch (error) {
       console.error('Failed to add profile:', error)
       setAddProfileError(t("settings.ai.profiles.addFailed"))
@@ -1486,6 +1493,9 @@ export default function AiSettingsPage() {
 
   // WEB-06: why a connection does not work from a hosted runner (none on the desktop)
   const cloudProblems = useMemo(() => new Map(llmConnections.map(conn => [conn.slug, connectionCloudProblem(conn, providerHost, devEndpointHosts)])), [llmConnections, providerHost, devEndpointHosts])
+  const suggestionModels = useMemo(() => llmConnections.filter(conn => !cloudProblems.get(conn.slug)).flatMap((conn): ModelChoice[] =>
+    getModelOptionsForConnection(conn, allowedModels.isAllowed).map(({ value, label }) => ({ connection: conn.slug, connectionName: conn.name, model: value, name: label }))),
+  [llmConnections, cloudProblems, allowedModels.isAllowed])
 
   // Get the default connection for display
   const defaultConnection = useMemo(() => {
@@ -1809,7 +1819,7 @@ export default function AiSettingsPage() {
     if (!decisionStatus || !decisionKeyDraft.trim()) return
     try {
       await window.electronAPI.setDecisionApiKey(decisionStatus.settings.provider, decisionKeyDraft.trim())
-      setDecisionKeyDraft('')
+      setDecisionKeyDraft(unlessTypedOn(decisionKeyDraft, ''))
       // what the last test said is about the key before this one
       setDecisionTestResult(null)
       toast.success(t("settings.ai.decisions.keySaved"))
@@ -1956,7 +1966,7 @@ export default function AiSettingsPage() {
               .sort((a, b) => {
                 if (a.isDefault && !b.isDefault) return -1
                 if (!a.isDefault && b.isDefault) return 1
-                return a.name.localeCompare(b.name)
+                return a.name.localeCompare(b.name, shownLocale())
               })
               .map((conn) => (
               <ConnectionRow
@@ -2052,6 +2062,9 @@ export default function AiSettingsPage() {
           </SettingsCard>
         </SettingsSection>
       )}
+
+      {/* Suggestions while somebody types in the code editor (SHW-7) */}
+      <CodeCompletionSettings models={suggestionModels} />
 
       {/* Advanced: what most people never change, folded away so the page shows the essentials
           (the default, the connections and the workspace overrides) first. */}
@@ -2301,7 +2314,7 @@ export default function AiSettingsPage() {
               ) : (
                 <SettingsInput
                   inCard
-                  type="password"
+                  type="password" {...KEY_FIELD}
                   label={t("settings.ai.decisions.apiKey")}
                   description={decisionKeyHelpUrl
                     ? t("settings.ai.decisions.apiKeyDesc", { url: decisionKeyHelpUrl })

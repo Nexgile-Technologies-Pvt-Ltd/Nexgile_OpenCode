@@ -164,6 +164,7 @@ describe('a cloud run while all workspaces are busy', () => {
     const first = await run(ws[0]!)
     await until(runs(first))
     const second = await run(ws[1]!)
+    await until(waits(1)) // each comes to the line when its job runs, and two jobs run in any order
     const third = await run(ws[2]!, { who: dana, project: other })
     await until(waits(2))
     const stopped = await app.call(acme.owner, 'POST', `/api/v1/orgs/${acme.orgId}/cloud-runs/${second}/stop`, {})

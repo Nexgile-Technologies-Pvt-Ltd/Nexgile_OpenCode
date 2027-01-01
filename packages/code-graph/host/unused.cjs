@@ -21,6 +21,9 @@
  *
  * Names, files and lines only, never source. `hidden` are positions in the graph's list of files, as in `uses.cjs`: what a
  * hidden file uses is used, and the file is not named.
+ *
+ * With `forReview` it also lists what is less sure, for a caller that looks at each piece afterwards (SCN-5): the pieces of a file that
+ * nothing reaches and only a name keeps, when their own names stand nowhere; and, in every language, what only tests use.
  */
 'use strict'
 
@@ -46,6 +49,9 @@ const PIECE_BYTES = 1024 * 1024
  */
 const MAX_MS = 5 * 60_000
 const MAX_LINE_CHARS = 4_000
+/** Files of tests whose links are read for `forReview`. */
+const MAX_TESTS = 5_000
+const BLADE = /\.blade\.php$/i
 /** Places of one name; what is named more often is used. */
 const MAX_MENTIONS = 50
 const MAX_ROUNDS = 12
@@ -292,10 +298,33 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
     return ''
   }
   const isUnwritten = node => (node.language === 'kotlin' ? KOTLIN_OPERATOR.test(declarationOf(node)) : (UNWRITTEN[node.language]?.test(node.name) ?? false))
+  const isClaimed = node => seen(node) && !isOurs(node) && !isTest(node.filePath) && node.kind !== 'import' && !isUnwritten(node) && !isValue(node) && !isAccessor(node) && !hasOtherBuild(node)
+  const claimOf = (node, reason, inFile) => ({ file: node.filePath, names: namesOf(node), node, why: reason ? 'never_sent' : node.isExported || isOpenInGo(node) ? 'open_unused' : 'nothing_uses', inFile })
+  /** The functions and classes of the files that are claimed as a whole. One of them counts only when a name keeps its file, and none the piece. */
+  const inFiles = () => {
+    const ids = files.flatMap(file => file.symbols.filter(symbol => symbol.kind === 'function' || symbol.kind === 'class').map(symbol => symbol.id))
+    const used = new Set(graph.getIncomingEdgesTo(ids).filter(link => !NO_USE.has(link.kind) && link.source !== link.target).map(link => link.target))
+    return [...graph.getNodesByIds(ids).values()].filter(node => !used.has(node.id) && isClaimed(node)).map(node => claimOf(node, null, true))
+  }
+  /** Functions and classes that something uses, and all of it is tests. What other code only passes on (`export { x } from`) may have users outside. */
+  const onlyInTests = () => {
+    const tests = graph.getFiles().map(file => file.path).filter(file => isTest(file) && !hiddenFiles.has(file))
+    if (tests.length > MAX_TESTS) cut = true
+    const uses = db.prepare("SELECT DISTINCT t.id FROM nodes s JOIN edges e ON e.source = s.id JOIN nodes t ON t.id = e.target WHERE s.file_path = ? AND e.kind NOT IN ('contains', 'exports', 'imports') AND t.kind IN ('function', 'class') LIMIT ?")
+    const ids = new Set()
+    for (const file of tests.slice(0, MAX_TESTS)) for (const { id } of uses.all(file, MAX_THINGS)) if (ids.size < MAX_THINGS) ids.add(id)
+    if (ids.size === 0) return []
+    const usedBy = new Map()
+    const links = graph.getIncomingEdgesTo([...ids]).filter(link => !NO_USE.has(link.kind))
+    const sources = graph.getNodesByIds([...new Set(links.map(link => link.source))])
+    for (const link of links) if (link.source !== link.target) usedBy.set(link.target, (usedBy.get(link.target) ?? true) && isTest(sources.get(link.source)?.filePath ?? ''))
+    return [...graph.getNodesByIds([...ids]).values()].filter(node => usedBy.get(node.id) === true && !alone.has(node.filePath) && isClaimed(node))
+      .map(node => ({ file: node.filePath, names: namesOf(node), node, why: 'only_tests', inFile: false }))
+  }
   const claimed = [
-    ...files.map(file => ({ file: file.filePath, names: file.symbols.map(symbol => symbol.name), node: null, why: 'file_alone' })),
-    ...report.entries.filter(({ node }) => seen(node) && !isOurs(node) && !isTest(node.filePath) && !alone.has(node.filePath) && node.kind !== 'import' && !isUnwritten(node) && !isValue(node) && !isAccessor(node) && !hasOtherBuild(node))
-      .map(({ node, reason }) => ({ file: node.filePath, names: namesOf(node), node, why: reason ? 'never_sent' : node.isExported || isOpenInGo(node) ? 'open_unused' : 'nothing_uses' })),
+    ...files.map(file => ({ file: file.filePath, names: file.symbols.map(symbol => symbol.name), node: null, why: 'file_alone', inFile: false })),
+    ...report.entries.filter(({ node }) => !alone.has(node.filePath) && isClaimed(node)).map(({ node, reason }) => claimOf(node, reason, false)),
+    ...(args.forReview === true ? [...inFiles(), ...onlyInTests()] : []),
   ]
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -404,7 +433,8 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
   }
   const lookThroughPiece = ({ text, first }, file, extension, known) => {
     const isOpen = OPEN_FILES.has(extension)
-    const isData = DATA.has(extension) || !known
+    // The graph takes a template of Blade for PHP that holds text alone, and has no link for the calls in it
+    const isData = DATA.has(extension) || !known || BLADE.test(file)
     const isC = !isData && C_FILES.has(extension)
     const canAsk = routesOf !== null && !isTest(file)
     if (canAsk) askFor(probesIn(text))
@@ -493,7 +523,10 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
     const by = thing.users.find(user => user !== thing)
     found.push({ ...row(thing.first, { in: thing.in }), lines: lengthOf(bodyOf(thing)), why: by ? 'only_unused' : thing.inTests > 0 ? 'only_tests' : 'nothing_uses', by: by ? short(by.first.name) : null, nodes: thing.nodes })
   }
+  const keptByName = new Set(claimed.filter(one => one.node === null && one.at).map(one => one.file))
   for (const one of claimed) {
+    // Of a file that goes as a whole nothing is listed by itself, and what stands somewhere is said with its file
+    if (one.inFile && (one.at || !keptByName.has(one.file))) continue
     const first = one.node ?? { name: path.posix.basename(one.file), filePath: one.file, startLine: 1 }
     const said = one.node ? row(one.node, { in: holderOf(one.node.id) }) : { name: short(first.name), what: 'file', sort: null, file: one.file, line: 1, in: null }
     if (one.at) named.push({ ...said, at: one.at })

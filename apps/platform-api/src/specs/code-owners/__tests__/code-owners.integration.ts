@@ -113,7 +113,7 @@ beforeAll(async () => {
   })
   const net = createFakeNetwork()
   net.route('gitlab.test', { addresses: ['93.184.215.14'], port: gitlab.port })
-  w = await orgsWorld({ config: { github: githubConfigOf(gh) } })
+  w = await orgsWorld({ config: { github: githubConfigOf(gh) }, closed: ['specs.full_depth'] })
   const c = await twoOrgs(w, 'cow')
   A = c.orgA.id
   P.owner = c.members.A.owner

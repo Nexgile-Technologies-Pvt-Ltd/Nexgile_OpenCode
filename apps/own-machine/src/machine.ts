@@ -8,20 +8,34 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { MACHINE_PLATFORM_URL, type MachineSpec } from '../../platform-api/src/modules/own-machines/wire/messages.ts'
-import { BOOTSTRAP_MOUNT, dockerCall, DockerRunnerProvider, instanceIdOf, VOLUME_PREFIX, type DockerEgress, type DockerExec } from '../../platform-api/src/modules/runners/providers/docker.ts'
+import {
+  BOOTSTRAP_MOUNT,
+  dockerCall,
+  DockerRunnerProvider,
+  instanceIdOf,
+  layerVolumeName,
+  VOLUME_LAYERS,
+  VOLUME_PREFIX,
+  volumeName,
+  type DockerEgress,
+  type DockerExec,
+} from '../../platform-api/src/modules/runners/providers/docker.ts'
+import { kvmArgs } from '../../platform-api/src/modules/runners/providers/docker-kvm.ts'
 import { DockerVolumeSnapshots, type DockerVolumeSnapshotsOptions } from '../../platform-api/src/modules/runners/providers/docker-snapshots.ts'
 import { runnerLabels, volumeSpec, type RunnerProvider, type RunnerSpec, type RunnerStatus } from '../../platform-api/src/modules/runners/provider.ts'
 import { SnapshotError, type SnapshotReason, type SnapshotRef, type VolumeSnapshots } from '../../platform-api/src/modules/runners/volume-snapshots.ts'
 import type { Confinement } from './confinement.ts'
 import type { Doors } from './doors.ts'
+import type { Cards } from './graphics.ts'
 import { machineEgress, OUTSIDE } from './egress.ts'
 import { isLocal, type CompanyProxy, type Settings } from './settings.ts'
 import { RunnerCertificates } from './tls.ts'
-import { Refusal, type Machine } from './work.ts'
+import { Refusal } from './refusal.ts'
+import type { Machine } from './work.ts'
 
 export const MACHINE_LABEL = 'nexgile.machine'
 /** As the platform calls the place of a machine's snapshots (`MACHINE_REGION`). */
-const REGION = 'own-machine'
+export const REGION = 'own-machine'
 
 /** What of a runner's variables is the platform's to say. */
 const FROM_PLATFORM = /^(?:TZ|GITHUB_(?:API|WEB)_URL|NEXGILE_[A-Z0-9_]+)$/
@@ -33,7 +47,7 @@ export function variablesFor(env: Readonly<Record<string, string>>, local: boole
   return Object.fromEntries(Object.entries(env).filter(([name]) => FROM_PLATFORM.test(name) && (!OF_MACHINE.test(name) || OF_NETWORK.has(name) || (local && name.startsWith('NEXGILE_DEV_')))))
 }
 
-const TLS = { cert: 'rpc-tls.crt', key: 'rpc-tls.key' } as const
+export const TLS = { cert: 'rpc-tls.crt', key: 'rpc-tls.key' } as const
 /** Where Debian's programs look for whom they trust. */
 const TRUSTED = '/etc/ssl/certs/ca-certificates.crt'
 
@@ -57,6 +71,7 @@ class OwnRunners implements RunnerProvider {
     private readonly exec: DockerExec,
     private readonly egress: DockerEgress,
     private readonly owned: Owned,
+    private readonly cards: Cards,
   ) {}
 
   reachableFromRunner = (url: string): string => url
@@ -65,8 +80,14 @@ class OwnRunners implements RunnerProvider {
     return instanceIdOf(ref) !== null && (await this.owned('container', ref)) === 'ours'
   }
 
+  /** A disk is one volume and the layers it is made of. Whoever was stopped while it was taken away left the layers: they are of this machine as well. */
+  private async whoseDisk(workspaceId: string): Promise<'ours' | 'other' | 'absent'> {
+    const found = await Promise.all([volumeName(workspaceId), ...VOLUME_LAYERS.map((layer) => layerVolumeName(workspaceId, layer))].map((name) => this.owned('volume', name)))
+    return found.includes('other') ? 'other' : found.includes('ours') ? 'ours' : 'absent'
+  }
+
   private async diskIsFree({ workspaceId }: RunnerSpec): Promise<void> {
-    if ((await this.owned('volume', `${VOLUME_PREFIX}${workspaceId}`)) === 'other') throw new Refusal('refused', 'a disk of that name is here, and it is not of this machine')
+    if ((await this.whoseDisk(workspaceId)) === 'other') throw new Refusal('refused', 'a disk of that name is here, and it is not of this machine')
   }
 
   async ensureVolume(spec: RunnerSpec): Promise<{ volumeRef: string }> {
@@ -76,17 +97,18 @@ class OwnRunners implements RunnerProvider {
 
   async create(spec: RunnerSpec): Promise<{ providerRef: string }> {
     await this.diskIsFree(spec)
-    return this.docker.create(spec)
+    return this.cards.withCard(spec, () => this.docker.create(spec))
   }
 
   async wake(ref: string, spec: RunnerSpec): Promise<{ providerRef: string }> {
     await this.diskIsFree(spec)
-    return this.docker.wake((await this.isOurs(ref)) ? ref : '-', spec)
+    const before = (await this.isOurs(ref)) ? ref : '-'
+    return this.cards.withCard(spec, () => this.docker.wake(before, spec))
   }
 
   async start(ref: string): Promise<void> {
     if (!(await this.isOurs(ref))) throw new Refusal('not_found', 'no such runner')
-    await this.docker.start(ref)
+    await this.cards.startWithCard(ref, () => this.docker.start(ref))
   }
 
   /** Its network goes, too: Docker has room for some thirty of them, and a machine may have more workspaces that sleep. The next start makes it again. */
@@ -102,7 +124,7 @@ class OwnRunners implements RunnerProvider {
   }
 
   async deleteVolume(ref: string): Promise<void> {
-    if (ref.startsWith(VOLUME_PREFIX) && (await this.owned('volume', ref)) === 'ours') await this.docker.deleteVolume(ref)
+    if (ref.startsWith(VOLUME_PREFIX) && (await this.whoseDisk(ref.slice(VOLUME_PREFIX.length))) === 'ours') await this.docker.deleteVolume(ref)
   }
 
   status = async (ref: string): Promise<RunnerStatus> => ((await this.isOurs(ref)) ? this.docker.status(ref) : { phase: 'absent' })
@@ -137,6 +159,7 @@ export interface MachineOptions {
   /** Whom this program and the workspaces trust besides the well-known ones; null: nobody. */
   certificates: readonly string[] | null
   confinement: Confinement
+  cards: Cards
   doors: Doors
   exec: DockerExec
   /** The image that new runners start from, by its id; null: none is ready. */
@@ -167,6 +190,7 @@ export function machineOf(o: MachineOptions): Machine & { runners: RunnerProvide
     bootstrapDir: join(folder, 'runners'),
     devGhCaFile: '/nonexistent',
     exec,
+    ...(settings.phones && { kvm: kvmArgs }),
     onMachine: {
       egress,
       labels,
@@ -175,7 +199,7 @@ export function machineOf(o: MachineOptions): Machine & { runners: RunnerProvide
         return {
           files: { [TLS.cert]: certificate, [TLS.key]: key },
           env: { ...trust.env, NEXGILE_RPC_TLS_CERT: `${BOOTSTRAP_MOUNT}/${TLS.cert}`, NEXGILE_RPC_TLS_KEY: `${BOOTSTRAP_MOUNT}/${TLS.key}` },
-          args: [...o.confinement.runtime, ...trust.args],
+          args: [...o.confinement.runtime, ...trust.args, ...o.cards.beside(spec.runnerInstanceId)],
         }
       },
     },
@@ -183,7 +207,7 @@ export function machineOf(o: MachineOptions): Machine & { runners: RunnerProvide
 
   const whose = owned(exec, o.machineId)
   return {
-    runners: new OwnRunners(docker, exec, egress, whose),
+    runners: new OwnRunners(docker, exec, egress, whose, o.cards),
     get snapshots(): VolumeSnapshots {
       const helperImage = o.image()
       if (!helperImage) throw new SnapshotError('failed', 'this machine has no image yet')

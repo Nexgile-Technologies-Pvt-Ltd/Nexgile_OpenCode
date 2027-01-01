@@ -7,6 +7,8 @@ import { setProjectToolSwitch, setProjectToolsOnlySwitchedOn } from '@nexgile/sh
 import type { LoadedSource } from '@nexgile/shared/sources'
 import { invalidateSkillsCache, setSkillOverride } from '@nexgile/shared/skills'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
+import { setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
+import { onRefusedWork, type RefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import {
   isSkillOnForSession,
   isSourceOnForSession,
@@ -17,6 +19,24 @@ import {
 } from './session-manager/project-tools.ts'
 
 const source = (slug: string) => ({ config: { slug, name: slug } }) as unknown as LoadedSource
+
+it('a skill that the rules leave out is refused with the reason, and administrators hear of the try, not of the list (CTL-6, LST-3)', () => {
+  const told: RefusedWork[] = []
+  onRefusedWork(one => { told.push(one) })
+  setRulesOfSessions(id => (id === 's1' ? { rules: { skills: ['review'] }, saidBy: { skills: ['Strict'] } } : null))
+  try {
+    const session = { id: 's1', workspace: { rootPath: tmpdir() } }
+    expect([skillCheckForSession(session)('deploy'), told]).toEqual([false, []])
+    expect(skillRefusalForSession(session)('deploy')).toContain('do not allow the skill "deploy" (set of rules: Strict)')
+    expect(told).toEqual([{ by: 'rules', what: 'skills', sessionId: 's1' }])
+    skillRefusalForSession(session)('review')
+    skillRefusalForSession({ ...session, id: 's2' })('deploy')
+    expect(told).toHaveLength(1)
+  } finally {
+    setRulesOfSessions(null)
+    onRefusedWork(null)
+  }
+})
 
 describe('project tools on the server (PRJ-08)', () => {
   let root: string

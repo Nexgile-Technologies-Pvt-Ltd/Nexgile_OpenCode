@@ -152,5 +152,5 @@ describe('lines that people write to people', () => {
       found.push(...words.filter((w) => !/["“`]/.test(w.words)).map((w) => `${path}: ${w.words.slice(0, 160)}`))
     }
     expect(found).toEqual([])
-  })
+  }, 60_000)
 })

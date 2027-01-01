@@ -7,6 +7,7 @@
  * A rule's words change with its file only. Its level (must or should), the kinds of project it is for and its owner
  * are chosen here, and stay while its number does.
  */
+import { unlessGone } from '../specs-errors'
 import { SPECS_LIST, SPECS_SECTION as SECTION } from '../components/specs-styles'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -326,7 +327,7 @@ export default function StandardsPage({ client = platform }: { client?: Client }
               busyLabel={t('specs.standards.decide.saving')}
               describe={standardsProblem}
               onConfirm={async () => {
-                await client.call('specs.standards.remove', { params: { orgId, standardId: dialog.file.id } })
+                await unlessGone(client.call('specs.standards.remove', { params: { orgId, standardId: dialog.file.id } }))
                 decided(t('specs.standards.file.removed'))
               }}
               onClose={() => setDialog(null)}

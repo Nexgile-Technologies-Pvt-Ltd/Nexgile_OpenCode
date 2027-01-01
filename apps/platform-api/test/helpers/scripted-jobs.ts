@@ -8,7 +8,7 @@ import { createJobQueue } from '@nexgile/db'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
 import { createAuditSink } from '../../src/audit/sink.ts'
 import type { AppDeps } from '../../src/http/deps.ts'
-import { JobRegistry, type JobContext } from '../../src/jobs/registry.ts'
+import { JobRegistry, RetryJobAt, type JobContext } from '../../src/jobs/registry.ts'
 import { createRunnerServices } from '../../src/modules/runners/index.ts'
 import { FakeRunnerProvider } from '../../src/modules/runners/providers/fake.ts'
 import { createCapturingLogger } from '../../src/observability/logger.ts'
@@ -23,7 +23,8 @@ import type { OrgsWorld } from './two-orgs.ts'
 
 const ENGINE_WS = 'engine-ws-scripted'
 
-export type JobScript = (prompt: string) => string | Partial<SpecAgentJobResult> | Promise<string | Partial<SpecAgentJobResult>>
+/** `request`: the whole question, with the model and the money of it. */
+export type JobScript = (prompt: string, request: SpecAgentJobRequest) => string | Partial<SpecAgentJobResult> | Promise<string | Partial<SpecAgentJobResult>>
 
 export interface ScriptedJobs {
   deps: AppDeps
@@ -63,7 +64,7 @@ export async function scriptedJobs(w: OrgsWorld, start: (deps: AppDeps) => () =>
     const req = args[1] as SpecAgentJobRequest
     jobs.requests.push(req)
     const sessionId = `scripted-session-${jobs.requests.length}`
-    const answer = await jobs.script(req.prompt)
+    const answer = await jobs.script(req.prompt, req)
     const result = { jobId: req.jobId, sessionId, ok: true, usage: { model: 'fake-model', inputTokens: 100, outputTokens: 50, costUsd: 0.25 }, ...(typeof answer === 'string' ? { reply: answer } : answer) }
     setTimeout(() => runner.push('specs:agentJobFinished', [ENGINE_WS, result]), 5)
     return { sessionId }
@@ -103,13 +104,21 @@ export async function scriptedJobs(w: OrgsWorld, start: (deps: AppDeps) => () =>
     script: () => '',
     isOn: true,
     async settle() {
+      // these said that they wait for something: they are asked again the next time
+      const later: string[] = []
       for (let round = 0; round < 20; round++) {
-        await w.t.admin`update jobs set run_at = now() where kind = any(${`{${kinds.join(',')}}`}::text[]) and status in ('queued', 'failed')`
+        await w.t.admin`update jobs set run_at = now() where kind = any(${`{${kinds.join(',')}}`}::text[]) and status in ('queued', 'failed') and id <> all(${`{${later.join(',')}}`}::uuid[])`
         const claimed = await queue.claim('scripted-jobs', kinds, 100, 60)
         for (const job of claimed) {
           const ctx: JobContext = { jobId: job.id, kind: job.kind, orgId: job.orgId, attempt: job.attempt, maxAttempts: job.maxAttempts, log: log.logger, signal: new AbortController().signal, db: w.t.db, queue, now: () => new Date(now()) }
-          await registry.get(job.kind)!.handler(job.payload, ctx)
-          await queue.complete(job.id, 'scripted-jobs')
+          try {
+            await registry.get(job.kind)!.handler(job.payload, ctx)
+            await queue.complete(job.id, 'scripted-jobs')
+          } catch (err) {
+            if (!(err instanceof RetryJobAt)) throw err
+            await queue.fail(job.id, 'scripted-jobs', err, { retryAt: new Date(Date.now() + 3_600_000), isNotCounted: err.isNotCounted })
+            later.push(job.id)
+          }
         }
         await agentJobWaitsIdle()
         if (claimed.length === 0) return

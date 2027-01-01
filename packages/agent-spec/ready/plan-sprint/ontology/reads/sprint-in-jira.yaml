@@ -1,0 +1,36 @@
+id: sprint-in-jira
+title: Read one sprint with its issues
+object: sprint
+connection: jira
+call: { action: read-sprint, version: "1" }
+input:
+  type: object
+  properties:
+    board: { type: string, title: Number of the board, maxLength: 255 }
+    sprint: { type: string, title: Number of the sprint, maxLength: 255 }
+  required: [board, sprint]
+output:
+  type: object
+  properties:
+    sprint: { type: string, title: Its number }
+    name: { type: string, title: Name }
+    goal: { type: string, title: What it is for, maxLength: 5000, nullable: true }
+    counts:
+      type: object
+      title: How much is in it
+      properties:
+        all: { type: integer, title: Issues }
+        done: { type: integer, title: Of them done }
+        open: { type: integer, title: Of them open }
+        points: { type: string, format: decimal, title: Their points, nullable: true }
+        pointsDone: { type: string, format: decimal, title: Points that are done, nullable: true }
+      required: [all, done, open]
+    issues:
+      type: array
+      title: Its issues
+      items: { type: object, properties: { issue: { type: string }, title: { type: string }, kind: { type: string }, isDone: { type: boolean } }, required: [issue, title, kind, isDone] }
+  required: [sprint, name, counts, issues]
+state: approved
+source: { kind: service, ref: jira, place: read-sprint }
+owner: role:product-owner
+valid: { from: 2026-01-01, until: null }

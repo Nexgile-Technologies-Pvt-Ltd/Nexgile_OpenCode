@@ -51,6 +51,9 @@ the workbenches, which fetches the copy. Write its host into `sitesInside` in th
 | GitHub, GitLab, Bitbucket Cloud, Bitbucket Data Center, Azure DevOps | All of them |
 | `other` | Fetching and pushing. There is no pull request, so a push needs `new_branch: true` in its action, and the yes for it. Checks and comments cannot be read |
 
+This was tried with made-up servers that keep to the documents of the makers (`infra/dev/fake-git-host.ts`), and not yet with a real account. The steps for a real one stand in
+[#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
+
 ### What the server runs
 
 Most servers run checks for each new branch, with the code that the agent has written. Give those checks no secrets for the branches of agents, as you would
@@ -162,6 +165,9 @@ and a half minutes. It lies there twice, packed and unpacked, so `disk_mb` of th
 - **Large files (Git LFS)** are there by their names. `git lfs pull --include="photos/*"` fetches the ones that are needed. A push with a changed one is refused.
 - **Repositories inside a repository (submodules)** are not fetched, and the agent hears that they are missing. Name such a one in `repositories` when it is needed.
 - **Hooks** that lie in a repository do not run at the commits of the agent.
+- **Tests that need a database** run when the database starts inside the workbench: every image has SQLite, and a package from npm can bring a real PostgreSQL that
+  listens on `127.0.0.1` (tried with PostgreSQL 19 and `embedded-postgres`). There is no Docker on it, and it reaches no database outside. Tests that need one of these run at
+  the checks of the server, and the agent reads there what they say. Write in its instructions which command runs the tests that work without it.
 
 Beside the shell the agent has six tools. It can use Git in the shell as well, but `git push` there is refused: something leaves only with a tool.
 
@@ -183,8 +189,12 @@ from this run. When the main branch has changed the same lines meanwhile, `read_
 ## Who says yes, and what they see
 
 The question for a pull request shows the changed lines file by file, with what is gone and what is new, pictures as they were and as they are, and what the
-last test of the agent on its workbench said. It stands in the inbox, and beside the work on the page of the run. Exactly these
+last test of the agent on its workbench said. It stands in the inbox, and beside the work on the page of the run. The buttons come when the text and the lines
+are there, so nobody says yes to something that they cannot see yet. Exactly these
 commits go out after a yes, and nothing that was changed later.
+
+When a person takes the workbench over while the question waits, and commits something there, the question says that the folder has newer commits. After the yes
+they stay in the folder, the table of the repositories shows it, and the agent hears that it can send them with `push`, by the rule of that action.
 
 Whoever may decide sees the workbench too, with its commands and their output, because the lines alone do not say how they came about. This holds for the
 runs in which they are asked, also after the decision, and only while they have the role.

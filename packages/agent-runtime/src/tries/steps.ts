@@ -9,14 +9,14 @@ import { CHAT_STEP } from '@nexgile/agent-spec/chats'
 import { linesOf } from '@nexgile/agent-spec/claims'
 import { stateOfJob, ToldPlan, type ToldVersion, workerIn } from '@nexgile/agent-spec/plans'
 import { shownBefore, type ShownBeforeView } from '@nexgile/agent-spec/shown-before'
-import { MOST_ROWS_SAID, placeOfKey, TRY_LIMITS as L, TRY_TOLD, trySheetKey, type TryAnswer, type TryAsk, type TryCode, type TryComputer, type TryFit, type TryPlan, type TryProposed, type TrySentences, type TryStep, type TryTool, type TryValue, type TryWorkbench } from '@nexgile/agent-spec/studio-link'
+import { MOST_ROWS_SAID, placeOfKey, TRY_LIMITS as L, TRY_TOLD, trySheetKey, type TryAnswer, type TryAsk, type TryCode, type TryComputer, type TryFit, type TryLists, type TryPlan, type TryProposed, type TrySentences, type TryStep, type TryTool, type TryValue, type TryWorkbench } from '@nexgile/agent-spec/studio-link'
 import { errorIn } from '../code/index.ts'
 import { fileIdsIn } from '../files/index.ts'
 import type { Approval, ApprovalState, Clock, Decimal, Json, JsonObject, KeptEvent, Question, RunEvent } from '../contracts/index.ts'
 import { fieldOfComputer } from '../computers/index.ts'
 import { personIn, roleOfPlayed, whoOf } from '../people/index.ts'
 import { sum } from '../models/decimal.ts'
-import type { RuntimeKeys, StoredRunRecord } from '../record/index.ts'
+import { allTexts, type RuntimeKeys, sourcesAsked, type StoredRunRecord } from '../record/index.ts'
 import { innerRunId } from '../runs/index.ts'
 import { type AreaTx, costOfOthers, getFile, getQuestionFile, getRun, type Kept, listComputers, listSteps, listWorkbenches, stateOfComputer, stateOfWorkbench, type RunRow, type StepRow, type Store } from '../store/index.ts'
 import { type AnswerLook, AnswerOfTry } from './answer.ts'
@@ -29,6 +29,8 @@ export interface StepsOptions {
   approvals: { get(areaId: string, id: string): Promise<Approval | null> }
   questions: { get(areaId: string, id: string): Promise<Question | null> }
 }
+
+type Asked = Extract<RunEvent, { type: 'database.asked' }>
 
 /** Between two steps of one try, as in `pay>check`. */
 const INSIDE = '>'
@@ -53,15 +55,18 @@ interface Told {
   proposed: TryProposed | null
   sentences: TrySentences | null
   fit: TryFit | null
+  lists: TryLists | null
   models: TryStep['models']
   tools: Map<string, TryTool>
   asks: Map<string, TryAsk>
   code: Map<string, TryCode>
+  /** By the name of the file: another version of it takes its place. */
+  written: Map<string, NonNullable<TryStep['written']>[number]>
   leftOut: number
   /** Whether it has begun here, or only stands in the record as done. */
   hasBegun: boolean
 }
-const nothingTold = (): Told => ({ rules: [], memory: [], answers: [], plan: null, computer: null, workbench: null, proposed: null, sentences: null, fit: null, models: [], tools: new Map(), asks: new Map(), code: new Map(), leftOut: 0, hasBegun: false })
+const nothingTold = (): Told => ({ rules: [], memory: [], answers: [], plan: null, computer: null, workbench: null, proposed: null, sentences: null, fit: null, lists: null, models: [], tools: new Map(), asks: new Map(), code: new Map(), written: new Map(), leftOut: 0, hasBegun: false })
 
 /** What the events say of the computer of a step. How long it has worked and whether it waits stands in its row. */
 type ToldComputer = Pick<TryComputer, 'acts' | 'page' | 'act'> & { files: Map<string, string> }
@@ -87,6 +92,8 @@ export class TrySteps {
   private readonly helpers = new Map<string, Map<string, Helper>>()
   /** The step of each request to the gateway. */
   private readonly stepOf = new Map<string, string>()
+  /** Of each question over several sources, what they were asked. */
+  private readonly askedParts = new Map<string, Asked[]>()
   private readonly open = new Map<string, { kind: 'approval' | 'question'; step: string; /** The one of the package: the request went to the testers. */ role: string }>()
   /** What was given last, and the sign of the rows that it was made of. */
   private readonly given = new Map<string, string>()
@@ -276,8 +283,13 @@ export class TrySteps {
       case 'file.made': {
         const step = event.type === 'file.came' ? stepOfField(event.field) : event.step
         if (step === null) return
-        const { computer, workbench } = about(step)
-        for (const its of [computer, workbench]) its?.files.set(event.file, event.name.slice(0, 300))
+        const { computer, workbench, written } = about(step)
+        const name = event.name.slice(0, 300)
+        for (const its of [computer, workbench]) its?.files.set(event.file, name)
+        if (event.type === 'file.written') {
+          written.delete(name)
+          written.set(name, { run: this.of.runId, file: event.file, name })
+        }
         return
       }
       case 'step.finished': {
@@ -289,7 +301,7 @@ export class TrySteps {
         return
       }
       case 'rule.decided':
-        return add(about(event.step), 'rules', { rule: event.rule, by: event.by, row: event.row?.slice(0, 300) ?? null, ...(event.v === 2 && { rows: { first: event.rows.slice(0, MOST_ROWS_SAID).map((row) => row.slice(0, 300)), count: event.rows.length } }), output: shown(event.output, L.toolValueBytes) })
+        return add(about(event.step), 'rules', { rule: event.rule, by: event.by, row: event.row?.slice(0, 300) ?? null, ...(event.v === 3 && { variant: event.variant }), ...(event.v !== 1 && event.rows && { rows: { first: event.rows.slice(0, MOST_ROWS_SAID).map((row) => row.slice(0, 300)), count: event.rows.length } }), output: shown(event.output, L.toolValueBytes) })
       case 'answer.scored':
         return add(about(event.step), 'answers', { number: event.number, round: event.round, score: event.score, most: event.most, reason: event.reason.slice(0, L.text), output: shown(event.answer, L.toolValueBytes) })
       case 'memory.used':
@@ -306,6 +318,21 @@ export class TrySteps {
           became, sense: sense && { why: sense.why, sure: sense.sure },
           topics: topics && { is: topics.is, names: topics.names.slice(0, 40).map((name) => name.slice(0, 300)), by: topics.by, sure: topics.sure, without: topics.without },
         }
+        return
+      }
+      case 'lists.sent': {
+        const { sent, saved, answers } = listsOf(about(event.step))
+        const isPriced = saved.usd !== null && event.savedUsd !== null
+        about(event.step).lists = {
+          sent: [...sent, ...event.lists.map(({ source, setting, form, rows, tokens, asJson }) => ({ source: source.slice(0, 300), setting, form, rows, tokens, asJson }))].slice(-L.perStep),
+          saved: { calls: saved.calls + Number(event.tokens < event.asJson), tokens: saved.tokens + Math.max(0, event.asJson - event.tokens), usd: isPriced ? sum([saved.usd!, event.savedUsd!]) : null },
+          answers,
+        }
+        return
+      }
+      case 'lists.read': {
+        const lists = listsOf(about(event.step))
+        about(event.step).lists = { ...lists, answers: [...lists.answers, { rows: event.lists.reduce((all, { rows }) => all + rows, 0), isRead: event.isRead }].slice(-L.perStep) }
         return
       }
       case 'sentences.checked': {
@@ -351,15 +378,25 @@ export class TrySteps {
       case 'database.asked': {
         const { system, sql, values, tables, numbers, today, limits, example, partly, brief, way } = event
         const found = toolOf(event.requestKey)
+        const before = event.part === undefined ? [] : (this.askedParts.get(event.requestKey) ?? []).filter(({ part }) => part !== event.part)
+        if (event.part !== undefined) this.askedParts.set(event.requestKey, [...before, event])
+        /** What the parts of a question over several sources name, each of them once. */
+        const all = (own: readonly string[], of: (one: Asked) => readonly string[] | undefined): string[] => [...new Set([...before.flatMap((one) => of(one) ?? []), ...own])].slice(0, L.perStep)
         if (found) found.tool.query = {
-          system: system.slice(0, 40), sql: sql.slice(0, L.toolValueBytes), values: values.slice(0, L.perStep).map((value) => value.slice(0, L.text)), tables: tables.slice(0, L.perStep), numbers: numbers.slice(0, L.perStep),
-          ...(example !== undefined && { example }), ...(partly && { partly: partly.slice(0, L.perStep) }), today, most: limits, ms: null, readBytes: null, statedBytes: null,
+          system: system.slice(0, 40), sql: sql.slice(0, L.toolValueBytes), values: values.slice(0, L.perStep).map((value) => value.slice(0, L.text)), tables: all(tables, (one) => one.tables), numbers: numbers.slice(0, L.perStep),
+          ...(event.part !== undefined && this.ofSources(event.requestKey, null)),
+          ...(example !== undefined && { example }), ...((partly || before.some((one) => one.partly)) && { partly: all(partly ?? [], (one) => one.partly) }), today, most: limits, ms: null, readBytes: null, statedBytes: null,
           ...(brief !== undefined && { brief: brief.slice(0, L.toolValueBytes) }), ...(way && { way: namedWay(way, this.pkg.objects, values.map((value) => value.slice(0, L.text))).slice(0, L.perStep) }),
           meanings: numbers.slice(0, L.perStep).flatMap((id) => {
             const { description, formula, where } = (Object.hasOwn(this.pkg.numbers, id) && this.pkg.numbers[id]) || {}
             return formula === undefined ? [] : [{ id, about: description?.slice(0, L.text) ?? null, formula: formula.slice(0, L.text), where: where?.slice(0, L.text) ?? null }]
           }),
         }
+        return
+      }
+      case 'database.put_together': {
+        const query = toolOf(event.requestKey)?.tool.query
+        if (query) Object.assign(query, this.ofSources(event.requestKey, event))
         return
       }
       case 'action.done': {
@@ -389,6 +426,14 @@ export class TrySteps {
         this.open.set(event.questionId, { kind: 'question', step: this.stepBehind(event.step), role: whoOf(event.role) })
         return
     }
+  }
+
+  /** What a question over several sources shows of each of them. */
+  private ofSources(requestKey: string, together: Extract<RunEvent, { type: 'database.put_together' }> | null): Partial<NonNullable<TryTool['query']>> {
+    const sources = sourcesAsked(this.pkg, this.askedParts.get(requestKey) ?? [], together).slice(0, L.perStep)
+      .map((one) => ({ ...one, sql: one.sql?.slice(0, L.toolValueBytes) ?? null, values: one.values?.slice(0, L.perStep).map((value) => value.slice(0, L.text)) ?? null }))
+    const { sql, values } = allTexts(sources)
+    return { sql: sql.slice(0, L.toolValueBytes), values: values.slice(0, L.perStep), sources, together: together?.together ?? null }
   }
 
   /** Below the script of a package stand a few lines of ours, and an error in those has no line. */
@@ -495,8 +540,10 @@ const NOTHING: ObjectData = { type: 'object', properties: {} }
 
 /** An entry that is no step of the answer. */
 const beside = (key: string, kind: 'told' | 'sheet'): TryStep => ({ key, id: CHAT_STEP, kind, state: 'done', startedAt: null, endedAt: null, input: null, output: null, problem: null, costUsd: '0', waits: null, ...toldOf(undefined) })
-const toldOf = ({ rules, memory, answers, plan, proposed, sentences, fit, models, tools, asks, code, leftOut }: Told = nothingTold()): Pick<TryStep, 'rules' | 'memory' | 'answers' | 'plan' | 'proposed' | 'sentences' | 'fit' | 'models' | 'tools' | 'asks' | 'code' | 'leftOut'> =>
-  ({ rules: [...rules], memory: [...memory], ...(answers.length > 0 && { answers: [...answers] }), ...(plan?.versions[0] && { plan: planOf(plan, plan.versions[0]) }), ...(proposed && { proposed }), ...(sentences && { sentences }), ...(fit && { fit }), models: [...models], tools: [...tools.values()].map((one) => ({ ...one })), asks: [...asks.values()], code: [...code.values()].map((one) => ({ ...one })), leftOut })
+const listsOf = ({ lists }: Told): TryLists => lists ?? { sent: [], saved: { calls: 0, tokens: 0, usd: '0' }, answers: [] }
+
+const toldOf = ({ rules, memory, answers, plan, proposed, sentences, fit, lists, models, tools, asks, code, written, leftOut }: Told = nothingTold()): Pick<TryStep, 'rules' | 'memory' | 'answers' | 'plan' | 'proposed' | 'sentences' | 'fit' | 'lists' | 'models' | 'tools' | 'asks' | 'code' | 'written' | 'leftOut'> =>
+  ({ rules: [...rules], memory: [...memory], ...(answers.length > 0 && { answers: [...answers] }), ...(plan?.versions[0] && { plan: planOf(plan, plan.versions[0]) }), ...(proposed && { proposed }), ...(sentences && { sentences }), ...(fit && { fit }), ...(lists && { lists }), models: [...models], tools: [...tools.values()].map((one) => ({ ...one })), asks: [...asks.values()], code: [...code.values()].map((one) => ({ ...one })), ...(written.size > 0 && { written: [...written.values()].slice(-L.perStep) }), leftOut })
 
 const planOf = ({ plan: { version, jobs }, versions, ended }: ToldPlan, first: ToldVersion): TryPlan => ({
   version, madeAt: first.at, changed: versions.slice(1).filter(({ enough }) => !enough).length, why: (versions.at(-1)?.why ?? '').slice(0, L.text), isOver: ended !== null, more: Math.max(0, jobs.length - L.perStep),
@@ -565,7 +612,8 @@ function askedOf(role: string, ofRole?: string): Pick<TryAsk, 'role' | 'own'> {
 }
 
 /** A letter that is longer than the input of an action may be comes as its beginning too. */
-const beginningOf = (view: ShownBeforeView): ShownBeforeView => ({ ...view, parts: view.parts.map((part) => (part.text !== null && part.text.length > L.toolValueBytes ? { ...part, text: `${part.text.slice(0, L.toolValueBytes)}…` } : part)) })
+const beginning = (text: string): string => (text.length > L.toolValueBytes ? `${text.slice(0, L.toolValueBytes)}…` : text)
+const beginningOf = (view: ShownBeforeView): ShownBeforeView => ({ ...view, parts: view.parts.map((part) => ({ ...part, text: part.text === null ? null : beginning(part.text), ...(part.before !== undefined && { before: beginning(part.before) }) })) })
 
 export function approvalAsk({ approvalId, request, state, decisions }: Approval, role: string): TryAsk {
   return {

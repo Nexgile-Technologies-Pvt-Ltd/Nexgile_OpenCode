@@ -71,6 +71,8 @@ describe('a repository is another one', () => {
     git(['branch', 'next', 'main'], { cwd })
     expect((await change('acme-dev/hello-world', { default_branch: 'next' })).body.told).toEqual(['edited'])
     expect(received.map((r) => [r.body.action, r.body.repository.default_branch])).toEqual([['edited', 'next']])
+    // which is the one that a clone of it begins with
+    expect(git(['symbolic-ref', 'HEAD'], { cwd }).stdout.trim()).toBe('refs/heads/next')
   })
 
   it('is archived: everybody reads it, nobody writes to it; and is taken out of the archive again', async () => {
@@ -112,5 +114,26 @@ describe('what the App was sent', () => {
   it('is for the App alone', async () => {
     expect((await call('GET', '/app/hook/deliveries')).status).toBe(401)
     expect((await call('GET', '/app/hook/deliveries', undefined, await token())).status).toBe(401)
+  })
+})
+
+describe('how a repository is merged (PRQ-10)', () => {
+  const repo = 'acme-dev/hello-world'
+  const open = async (title: string, head: string, base: string, files: Record<string, string>) => (await call('POST', `/_dev/pulls/${repo}`, { title, head, base, files })).body.number as number
+  const put = async (number: number, merge_method: string) => call('PUT', `/repos/${repo}/pulls/${number}/merge`, { merge_method }, await token())
+  const baseOf = async (number: number) => { const { body } = await call('GET', `/repos/${repo}/pulls/${number}`, undefined, await token()); return [body.state, body.base.ref] }
+
+  it('only the allowed ways, and the branch of a merged one goes: what stood on it goes into what that was merged into, or is closed with a branch that nobody merged', async () => {
+    expect((await change(repo, { merge_methods: ['squash'], delete_branch_on_merge: true })).status).toBe(200)
+    expect((await call('GET', `/repos/${repo}`, undefined, await token())).body).toMatchObject({ allow_merge_commit: false, allow_squash_merge: true, allow_rebase_merge: false, delete_branch_on_merge: true })
+    const first = await open('First', 'first', 'main', { 'a.txt': 'a\n' })
+    const second = await open('Second', 'second', 'first', { 'b.txt': 'b\n' })
+    const third = await open('Third', 'third', 'second', { 'c.txt': 'c\n' })
+    expect(await put(first, 'merge')).toMatchObject({ status: 405, body: { message: 'Merge commits are not allowed on this repository.' } })
+    expect((await put(first, 'squash')).body).toMatchObject({ merged: true })
+    expect(gh.state.sha(repo, 'first')).toBeFalsy()
+    expect(await baseOf(second)).toEqual(['open', 'main'])
+    git(['update-ref', '-d', 'refs/heads/second'], { cwd: gh.state.gitDir(repo) })
+    expect(await baseOf(third)).toEqual(['closed', 'second'])
   })
 })

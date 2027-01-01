@@ -8,6 +8,7 @@
  */
 import type { Db } from '@nexgile/db'
 import { WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES, type WorkItemPriority, type WorkItemStatus, type WorkItemType } from '@nexgile/platform-client'
+import { isOwnerRow } from '../../authz/own-roles.ts'
 import { ApiError } from '../../http/errors.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, type SpecsContext } from '../store.ts'
 import { addDependency, createWorkItem, type WorkItemsContext } from './service.ts'
@@ -122,7 +123,7 @@ export const phasesFor = (n: number) => Math.min(12, Math.max(2, Math.ceil(n / 5
 export async function seedLargeProject(db: Db, c: WorkItemsContext & { specs?: SpecsContext }, input: SeedLargeInput): Promise<SeedLargeResult> {
   const started = performance.now()
   const ownerRows = await db.withOrg(input.orgId, (tx) => tx.named('specs.seed.owner')<{ userId: string }>`
-    select user_id as "userId" from memberships where org_id = ${tx.orgId} and role = 'owner' order by created_at, user_id limit 1`)
+    select m.user_id as "userId" from memberships m where m.org_id = ${tx.orgId} and ${isOwnerRow(tx)} order by m.created_at, m.user_id limit 1`)
   const ownerId = ownerRows[0]?.userId
   if (!ownerId) throw new ApiError('not_found', 'The organisation has no owner.')
   const actor = { userId: ownerId, source: 'person' as const }

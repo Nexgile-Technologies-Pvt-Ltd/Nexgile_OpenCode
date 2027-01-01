@@ -43,6 +43,7 @@ import { deleteOrg, expect, signedInRequestContext, test, type FakeGithubHelpers
 import { gotoReady } from './support/load.ts'
 import { devNotify, freshOwner, localStack, NEEDS_LOCAL_STACK } from './support/notifications.ts'
 import { recordOrg } from './support/people.ts'
+import { isDevelopmentVersion } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, cardState, gate, lastToolCallName, personSaid, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
@@ -631,13 +632,13 @@ test('"Load more" from the keyboard goes on at the first item of the page that b
 })
 
 // The budget is the built app's (the production bundle people get): CI runs @perf against `cloud:dev --web=dist` in
-// Chromium, not on the stack jobs' Vite development server, whose unbundled modules are not what the budget measures;
-// on a development server (Vite's client script in the page) it skips
+// Chromium, not on the stack jobs' development version of the app, which is not what the budget measures;
+// on a development version (support/perf.ts) it skips
 test('@perf 500 items: no Chromium long task (over 50 ms) while "Load more" adds each page, at 390 px', async ({ page, org, browserName }, testInfo) => {
   test.skip(browserName !== 'chromium', 'the budget is measured in Chromium')
   test.setTimeout(180_000)
   await openAgents(page, org)
-  test.skip(await page.locator('script[src="/@vite/client"]').count() > 0, 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
+  test.skip(await isDevelopmentVersion(page), 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
   const { gaps, longTasks } = await pageThroughSyntheticInbox(page, org)
   await writeFile(testInfo.outputPath('inbox-paging.json'), JSON.stringify({ pages: gaps.length, gaps, longTasks }))
   console.log(`[web-15] inbox paging (${testInfo.project.name}): longest frame gap per page ${JSON.stringify(gaps)}; long tasks ${JSON.stringify(longTasks)}`)

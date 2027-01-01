@@ -1,0 +1,7 @@
+# One customer in two sources that have no number in common: the support knows a client only by name and address. A match of the company map finds the same ones.
+format: nexgile.agents/v1
+name: client-by-name
+version: "1.0.0"
+title: A client whom only the name tells
+description: How a client of the support becomes a customer of the CRM, although the two systems have no number in common.
+owner: role:sales-head

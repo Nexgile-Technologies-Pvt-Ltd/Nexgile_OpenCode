@@ -1,9 +1,10 @@
 #!/usr/bin/env bun
 /**
- * Made-up memory services of three clouds, and Mem0, as the Runtime reaches them (REM-1, #2165; port 4173, docs/agents/memory.md): Amazon Bedrock
- * AgentCore, Azure AI Foundry, Vertex AI Memory Bank with its Sessions, and Mem0. They are those of the tests (`packages/agent-runtime/src/testing`), as
- * strict as the real ones, under their real names behind a proxy and with a certificate of an authority that this program made itself. The Runtime
- * goes its real way there. Any other host is refused, so nothing leaves this machine.
+ * Made-up memory services of three clouds, Mem0, Supermemory, the own one of a company, and an MCP server with tools for a memory, as the Runtime reaches
+ * them (REM-1, #2165, and REM-2, #2166; port 4173, docs/agents/memory.md): Amazon Bedrock AgentCore, Azure AI Foundry, Vertex AI Memory Bank with its
+ * Sessions, Mem0, Supermemory, a service that does what docs/agents/own-memory-service.md describes, and a server that knows nothing of the Runtime. They are those of the tests (`packages/agent-runtime/src/testing`), as strict as the real ones, under
+ * their real names behind a proxy and with a certificate of an authority that this program made itself. The Runtime goes its real way there. Any other
+ * host is refused, so nothing leaves this machine.
  *
  *   CONNECT <host>:443     the services, through the proxy
  *   GET  /healthz          { "ok": true, "name": "fake-memories" }
@@ -13,7 +14,8 @@
  *   POST /_dev/<command>   changes something there: `does`, `change`, `delete`, `say`
  *   any  /<host>/<path>    the same as through the proxy, for another made-up program that has a name of one of them too
  *
- * Usage: bun infra/dev/fake-memories.ts --keep <folder> [--port 4173]
+ * Usage: bun infra/dev/fake-memories.ts --keep <folder> [--port 4173] [--pages http://127.0.0.1:4176]
+ * With `--pages` it passes on a sign-in at Google that is for the made-up services that read pages (`fake-page-readers.ts`).
  * The folder gets the certificate of the authority (`authority.pem`), the key of the service account at Google, and what is kept in the services: all
  * of it is there again after a new start.
  */
@@ -21,9 +23,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
-import { MADE_UP_FOUNDRY_CLIENT, madeUpAgentCore, madeUpFoundry, madeUpMem0, madeUpMemoryBank } from '../../packages/agent-runtime/src/testing/index.ts'
+import { MADE_UP_FOUNDRY_CLIENT, madeUpAgentCore, madeUpFoundry, madeUpMem0, madeUpMemoryBank, madeUpOwnMemory, type MadeUpOwnOptions, madeUpSupermemory, madeUpToolsMemory, type MadeUpToolsOptions } from '../../packages/agent-runtime/src/testing/index.ts'
 import { authorityIn, certificateFor } from './authority.ts'
 import { MEMORY_HOSTS, MEMORY_SIGN_IN_HOSTS } from './fake-memories/hosts.ts'
+import { PAGE_READER_PROJECT } from './fake-page-readers/hosts.ts'
+import { isForProject } from './google-token.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 import { leadsTo } from './proxy.ts'
 
@@ -34,15 +38,16 @@ const GOOGLE_KEY = 'google.json'
 const STATE = 'kept.json'
 const MEM0_KEY = 'm0-made-up-key'
 
-export const KINDS = ['agentcore', 'azurefoundry', 'vertex', 'mem0'] as const
+export const KINDS = ['agentcore', 'azurefoundry', 'vertex', 'mem0', 'supermemory', 'own', 'mcp'] as const
 type Kind = (typeof KINDS)[number]
 const OF_HOST: Record<(typeof MEMORY_HOSTS)[number] | (typeof MEMORY_SIGN_IN_HOSTS)[number], Kind> = {
   'bedrock-agentcore.eu-central-1.amazonaws.com': 'agentcore', 'acme.services.ai.azure.com': 'azurefoundry', 'europe-west4-aiplatform.googleapis.com': 'vertex', 'api.mem0.ai': 'mem0',
+  'api.supermemory.ai': 'supermemory', 'memory.acme.example': 'own', 'tools.acme.example': 'mcp',
   'login.microsoftonline.com': 'azurefoundry', 'oauth2.googleapis.com': 'vertex',
 }
 
 const COMMANDS = {
-  does: `{ "service": ${KINDS.map((kind) => `"${kind}"`).join(' | ')}, "isAway": true, "answersAfterMs": 5000, "showsLateMs", "listsLateMs", "changesLateMs", "deletesLateMs", "listsDeletedMs": a time, "joins", "findsNothing", "isFull": true, "next": [{ "status": 500 }] }: what the service does from now on. Without anything beside "service" it does again what it should`,
+  does: `{ "service": ${KINDS.map((kind) => `"${kind}"`).join(' | ')}, "isAway": true, "answersAfterMs": 5000, "showsLateMs", "listsLateMs", "changesLateMs", "deletesLateMs", "listsDeletedMs": a time, "joins", "findsNothing", "isFull": true, "next": [{ "status": 500 }] }: what the service does from now on. "own" also "mixesOwners": true and "takesAnyKey": true, and "mcp" also "forgetsEverybody": true and "takesAnyKey": true, which "Try it again" finds. Without anything beside "service" it does again what it should`,
   change: '{ "service", "id", "text" }: somebody writes another text over there',
   delete: '{ "service", "id" }: somebody deletes an entry over there',
   say: '{ "conversation": its name there, "author": "support_bot", "text" }: another agent adds a message to a conversation at Vertex AI Sessions',
@@ -61,17 +66,24 @@ const textOf = (value: unknown, name: string): string => {
   return value
 }
 
-/** With `port` 0 it takes a free one. */
-export async function startMemories({ port = 0, folder }: { port?: number; folder: string }): Promise<Memories> {
+/** With `port` 0 it takes a free one. `pages`: where `fake-page-readers.ts` listens. */
+export async function startMemories({ port = 0, folder, pages = null }: { port?: number; folder: string; pages?: string | null }): Promise<Memories> {
   mkdirSync(folder, { recursive: true })
   const authority = authorityIn(folder, 'Made-up memory services of the local stack')
   const keyFile = join(folder, GOOGLE_KEY)
   const google = madeUpMemoryBank(existsSync(keyFile) ? { privateKey: (JSON.parse(readFileSync(keyFile, 'utf8')) as { private_key: string }).private_key } : {})
   writeFileSync(keyFile, google.key, { mode: 0o600 })
-  const services = { agentcore: madeUpAgentCore(), azurefoundry: madeUpFoundry(), vertex: google, mem0: madeUpMem0({ keys: { [MEM0_KEY]: 'made-up' } }) }
+  const ofOwn: MadeUpOwnOptions = {}
+  const ofTools: MadeUpToolsOptions = {}
+  /** What two of them can do wrong beside what all can. */
+  const wrongs: Partial<Record<Kind, { options: Record<string, unknown>; names: readonly string[] }>> = {
+    own: { options: ofOwn as Record<string, unknown>, names: ['mixesOwners', 'takesAnyKey'] },
+    mcp: { options: ofTools as Record<string, unknown>, names: ['forgetsEverybody', 'takesAnyKey'] },
+  }
+  const services = { agentcore: madeUpAgentCore(), azurefoundry: madeUpFoundry(), vertex: google, mem0: madeUpMem0({ keys: { [MEM0_KEY]: 'made-up' } }), supermemory: madeUpSupermemory(), own: madeUpOwnMemory(ofOwn), mcp: madeUpToolsMemory(ofTools) }
 
   // what stands there is there again after a new start, as at a real service
-  const kept: Record<Kind | 'talks', Map<string, unknown>> = { agentcore: services.agentcore.kept, azurefoundry: services.azurefoundry.kept, vertex: google.kept, mem0: services.mem0.memories, talks: google.talks.all }
+  const kept: Record<Kind | 'talks', Map<string, unknown>> = { agentcore: services.agentcore.kept, azurefoundry: services.azurefoundry.kept, vertex: google.kept, mem0: services.mem0.memories, supermemory: services.supermemory.kept, own: services.own.kept, mcp: services.mcp.kept, talks: google.talks.all }
   const stateFile = join(folder, STATE)
   if (existsSync(stateFile)) for (const [name, all] of Object.entries(JSON.parse(readFileSync(stateFile, 'utf8')) as Record<string, Array<[string, unknown]>>)) for (const [id, one] of all) kept[name as Kind]?.set(id, one)
   const save = (): void => {
@@ -87,6 +99,7 @@ export async function startMemories({ port = 0, folder }: { port?: number; folde
     for (const name of ['host', 'connection', 'accept-encoding', 'content-length', 'transfer-encoding']) headers.delete(name)
     // the name that somebody has asked for, because a signature of AWS holds it
     headers.set('x-made-up-host', host)
+    if (pages !== null && isForProject(PAGE_READER_PROJECT, host, body)) return fetch(`${pages}/${host}${path}`, { method, headers, redirect: 'manual', body }).catch(() => new Response('Nobody answers at this address.', { status: 502 }))
     const { service } = services[OF_HOST[host as keyof typeof OF_HOST]]
     const answer = await fetch(`${service.url}${path}`, { method, headers, redirect: 'manual', ...(body.byteLength > 0 && { body }) })
     if (method !== 'GET') saving ??= setTimeout(save, 500)
@@ -108,6 +121,9 @@ export async function startMemories({ port = 0, folder }: { port?: number; folde
       azurefoundry: { title: 'Azure AI Foundry', address: services.azurefoundry.setting().address, ...services.azurefoundry.setting().place, key: MADE_UP_FOUNDRY_CLIENT.secret },
       vertex: { title: 'Vertex AI Memory Bank', ...google.setting().place, key: `the file ${origin}/_dev/${GOOGLE_KEY}` },
       mem0: { title: 'Mem0', key: MEM0_KEY },
+      supermemory: { title: 'Supermemory', key: services.supermemory.key },
+      own: { title: 'Own service', address: services.own.setting().address, key: services.own.key },
+      mcp: { title: 'MCP server', address: services.mcp.setting().address, key: services.mcp.key },
     },
     commands: COMMANDS,
   })
@@ -118,12 +134,14 @@ export async function startMemories({ port = 0, folder }: { port?: number; folde
     const usual = kind === 'mem0' ? madeUpMem0().does : madeUpAgentCore().does
     if (Object.keys(asked).length === 0) {
       Object.assign(does, usual)
+      for (const name of wrongs[kind as Kind]?.names ?? []) wrongs[kind as Kind]!.options[name] = false
       service.fault = 'none'
       service.answersAfterMs = 0
     }
     for (const [name, value] of Object.entries(asked)) {
       if (name === 'isAway' && typeof value === 'boolean') service.fault = value ? { status: 503, body: { message: 'Made up' } } : 'none'
       else if (name === 'answersAfterMs' && typeof value === 'number') service.answersAfterMs = value
+      else if (wrongs[kind as Kind]?.names.includes(name) && typeof value === 'boolean') wrongs[kind as Kind]!.options[name] = value
       else if (name === 'next' && Array.isArray(value) && value.every((one) => isObject(one) && Number.isInteger(one.status))) does.next.push(...(value as typeof does.next))
       else if (name !== 'next' && Object.hasOwn(usual, name) && typeof value === typeof usual[name as keyof typeof usual] && typeof value !== 'object') Object.assign(does, { [name]: value })
       else throw new NotRight(`"${name.slice(0, 40)}" is not something that this service can do, or it takes another kind of value`)
@@ -146,7 +164,8 @@ export async function startMemories({ port = 0, folder }: { port?: number; folde
     if (!one) throw new NotRight('There is no such entry')
     if (name === 'delete') one.goneAt = Date.now()
     else if (body.service === 'mem0') one.memory = textOf(body.text, 'text')
-    else one.text = textOf(body.text, 'text')
+    // whoever corrects the text there leaves the last line, which the Runtime has written
+    else one.text = `${textOf(body.text, 'text')}${/\n\[nexgile:[^\]]*\]$/.exec(one.text ?? '')?.[0] ?? ''}`
     return { ok: true }
   }
 
@@ -156,7 +175,7 @@ export async function startMemories({ port = 0, folder }: { port?: number; folde
     if (method === 'GET' && pathname === '/_dev') return Response.json(page(url()))
     if (method === 'GET' && pathname === `/_dev/${GOOGLE_KEY}`) return new Response(google.key, { headers: { 'content-type': 'application/json' } })
     if (method === 'GET' && pathname === '/_dev/kept') {
-      const entries = { ...Object.fromEntries((['agentcore', 'azurefoundry', 'vertex'] as const).map((kind) => [kind, services[kind].shown().map(({ id, text, place }) => ({ id, text, place }))])), mem0: services.mem0.shown().map(({ id, memory, user_id, agent_id, app_id }) => ({ id, text: memory, place: user_id ?? agent_id ?? app_id })) }
+      const entries = { ...Object.fromEntries((['agentcore', 'azurefoundry', 'vertex', 'supermemory', 'own', 'mcp'] as const).map((kind) => [kind, services[kind].shown().map(({ id, text, place }) => ({ id, text, place }))])), mem0: services.mem0.shown().map(({ id, memory, user_id, agent_id, app_id }) => ({ id, text: memory, place: user_id ?? agent_id ?? app_id })) }
       return Response.json({ entries, conversations: google.talks.shown().map(({ id, userId, labels }) => ({ id, person: userId, labels, messages: google.talks.read(id) })) })
     }
     if (method === 'GET' && pathname === '/_dev/requests') return Response.json({ asked: Object.fromEntries(KINDS.map((kind) => [kind, services[kind].service.asked.length])), refused: way.refused })
@@ -211,25 +230,28 @@ export async function startMemories({ port = 0, folder }: { port?: number; folde
   }
 }
 
-export function parseArgs(argv: readonly string[], env: Readonly<Record<string, string | undefined>> = process.env): { port: number; keep: string } {
+export function parseArgs(argv: readonly string[], env: Readonly<Record<string, string | undefined>> = process.env): { port: number; keep: string; pages: string | null } {
   let port = Number(env[PORT_VARIABLE] || FAKE_MEMORIES_PORT)
   let keep = ''
+  let pages: string | null = null
   for (let i = 0; i < argv.length; i += 2) {
     const [option, value] = [argv[i]!, argv[i + 1]]
-    if (value === undefined || !['--port', '--keep'].includes(option)) throw new Error(`"${option.slice(0, 40)}" is not an option with a value: --port <number>, --keep <folder>`)
+    if (value === undefined || !['--port', '--keep', '--pages'].includes(option)) throw new Error(`"${option.slice(0, 40)}" is not an option with a value: --port <number>, --keep <folder>, --pages <address>`)
     if (option === '--port') port = Number(value)
+    else if (option === '--pages') pages = value.replace(/\/+$/, '')
     else keep = value
   }
   if (!Number.isInteger(port) || port < 0 || port > 65_535) throw new Error('--port takes a number from 0 to 65535')
   if (keep === '') throw new Error('--keep names the folder for the certificate of the authority and for what is kept in the services')
-  return { port, keep }
+  if (pages !== null && !/^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(pages)) throw new Error('--pages is where the made-up page readers of this machine listen, such as http://127.0.0.1:4176')
+  return { port, keep, pages }
 }
 
 if (import.meta.main) {
   refuseOutsideDevelopment('fake-memories')
-  const { port, keep } = parseArgs(process.argv.slice(2))
-  const memories = await startMemories({ port, folder: keep })
-  console.log(`[fake-memories] listening on ${memories.url}: Bedrock AgentCore, Azure AI Foundry, Vertex AI Memory Bank and Mem0, reached through it as a proxy. ${memories.url}/_dev says what to type.`)
+  const { port, keep, pages } = parseArgs(process.argv.slice(2))
+  const memories = await startMemories({ port, folder: keep, pages })
+  console.log(`[fake-memories] listening on ${memories.url}: Bedrock AgentCore, Azure AI Foundry, Vertex AI Memory Bank, Mem0, Supermemory and the own service of a company, reached through it as a proxy. ${memories.url}/_dev says what to type.`)
   const stop = (): void => void memories.close().finally(() => process.exit(0))
   // (the cast: the type settings that check this file know no signal names)
   const signals = process as unknown as { on(event: 'SIGINT' | 'SIGTERM', listener: () => void): void }

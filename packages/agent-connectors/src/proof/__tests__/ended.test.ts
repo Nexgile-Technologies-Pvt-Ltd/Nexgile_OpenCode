@@ -77,6 +77,27 @@ test('a system that cannot tell yet whether a change was done is asked again for
   expect([never.seconds >= 120, never.seconds < 150]).toEqual([true, true])
 })
 
+test('of something that is only half made, the rest is made too, so that all of it can be taken away', async () => {
+  const app = (await loadApp('todoist'))!
+  const isLooked: typeof app = { ...app, actions: { ...app.actions, 'make-task': { ...app.actions['make-task']!, repeat: 'look' } } }
+  const left = async (memory: Made['memory'], goesOn: boolean, end = done(TASK)) => {
+    const sent: string[] = []
+    let at = Date.parse('2027-01-04T09:00:00Z')
+    const all: Partial<Doors> = {
+      look: async () => ({ kind: 'not_found', ...(goesOn && { goesOn }) }),
+      write: async ({ action, memory: held }) => (sent.push(action === 'make-task' ? `${action} ${JSON.stringify(held?.known)}` : action), action === 'make-task' ? end : done(null)),
+    }
+    const made: Made = { action: 'make-task', name: TASK.title, at: null, input: { title: TASK.title }, output: null, isDone: false, asked: new Date(at).toISOString(), attemptId: 'a1', key: null, memory }
+    const check = new Check({ app: isLooked, round: round(async () => {}), copy: null, doors: () => all as Doors, number: 123_456, may: { changes: true, lasts: false }, journal: { write: async () => {} }, now: () => new Date(at), sleep: async (ms) => void (at += ms) })
+    return { left: (await check.takenAway([made])).left.map(({ action }) => action), sent }
+  }
+  expect(await left({ there: '1' }, true)).toEqual({ left: [], sent: ['make-task {"there":"1"}', 'delete-task'] })
+  expect(await left({ there: '1' }, true, no('not_allowed') as never)).toEqual({ left: ['make-task'], sent: ['make-task {"there":"1"}'] })
+  // nothing was begun, or nothing of it is there
+  expect(await left(null, true)).toEqual({ left: [], sent: [] })
+  expect(await left({ there: '1' }, false)).toEqual({ left: [], sent: [] })
+})
+
 test('the sign-in is over: it waits for nothing that comes late, and where only one request is not let in, it goes on', async () => {
   const app = (await loadApp('todoist'))!
   const waiting = round(async (here) => {

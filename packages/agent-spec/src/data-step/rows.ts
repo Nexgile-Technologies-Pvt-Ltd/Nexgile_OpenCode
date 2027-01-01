@@ -5,8 +5,9 @@
  * Nothing is passed over without a word: a cell that is not of its kind ends the reading, and the message says where it is. It never says
  * what stands there, because a message is kept in the record.
  */
-import { MAX_DAY, MIN_DAY, parseDay } from '../expr/dates.ts'
+import { MAX_DAY, MIN_DAY, parseDay, parseMoment } from '../expr/dates.ts'
 import { fromLanguage } from '../expr/languages.ts'
+import { keyOf } from '../expr/list-functions.ts'
 import { parseExact } from '../expr/number.ts'
 import { sizeOf } from '../expr/size.ts'
 import type { Json } from '../expr/values.ts'
@@ -47,6 +48,34 @@ export const noSheet = (sheet: string | number, there: number): RowsRead => ({
   message: `The file has no sheet ${typeof sheet === 'number' ? `number ${sheet}` : `"${sheet}"`}.${there > 0 ? ` It shows ${there} ${there === 1 ? 'sheet' : 'sheets'}.` : ''}`,
 })
 
+/** Only the rows in which each of these fields has one of these values. */
+export type OnlyRows = Readonly<Record<string, readonly Json[]>>
+
+/** What makes a cell and a value the same, as "==" sees it: 5 and "5.00" are one number, and a moment is one in every time zone. */
+function sameBy(type: ColumnType, value: Json): string {
+  const text = String(value)
+  switch (type) {
+    case 'text': return keyOf({ kind: 'text', text })
+    case 'whole':
+    case 'decimal': {
+      const number = parseExact(text)
+      return number ? keyOf({ kind: 'number', number }) : text
+    }
+    case 'time': return String(parseMoment(text))
+    case 'date':
+    case 'boolean': return text
+  }
+}
+
+/** For whoever has rows already that were read without it. */
+export function rowsOnly(rows: readonly Json[], { columns }: Pick<FileTable, 'columns'>, only: OnlyRows): Json[] {
+  const wanted = Object.entries(only).map(([field, values]) => ({ field, type: columns[field]?.type ?? 'text', values: new Set(values.map((value) => sameBy(columns[field]?.type ?? 'text', value))) }))
+  return rows.filter((row) => wanted.every(({ field, type, values }) => {
+    const value = (row as Record<string, Json>)[field]
+    return value !== undefined && values.has(sameBy(type, value))
+  }))
+}
+
 export type RowsRead = { ok: true; rows: Json[] } | { ok: false; code: 'wrong_value' | 'too_large'; message: string }
 
 class Refused extends Error {
@@ -74,6 +103,8 @@ interface Wanted {
   column: number
   type: ColumnType
   mayBeEmpty: boolean
+  /** Null: every value will do. */
+  only: ReadonlySet<string> | null
 }
 
 /** Takes the rows of a sheet one after the other, from the first one on. */
@@ -87,16 +118,19 @@ export class RowsOfFile {
   private width: number | undefined
   private above = 0
   private left = VALUE_LIMIT
+  private readonly isForAll: boolean
   private readonly timeZone: string
   /** Of the row above that has the most headings: those that are not there, and those that are there twice. */
   private nearest: { missing: string[]; twice: string[] } | null = null
 
   /** `timeZone`: by which clock a day with a time is meant. A file says nothing about it. */
-  constructor({ columns, header, language }: FileTable, timeZone: string) {
+  constructor({ columns, header, language }: FileTable, timeZone: string, only: OnlyRows = {}) {
     this.timeZone = timeZone
     this.wanted = Object.entries(columns).map(([field, { heading, column, type = 'text', optional }]: [string, TableColumn]) => ({
       field, heading: column === undefined ? spaces(heading ?? field) : null, column: column === undefined ? -1 : columnOf(column), type, mayBeEmpty: optional === true,
+      only: Object.hasOwn(only, field) ? new Set(only[field]!.map((value) => sameBy(type, value))) : null,
     }))
+    this.isForAll = this.wanted.every(({ only: some }) => some === null)
     this.header = header
     this.language = language
     if (header === undefined && this.wanted.every(({ heading }) => heading === null)) this.head = null
@@ -114,16 +148,30 @@ export class RowsOfFile {
     })
     // a line below the table, or a remark beside it: nothing stands in the columns that are wanted
     if (cells.every((cell) => cell === undefined)) return
+    if (!this.isForAll && !this.isWanted(cells, row)) return
     const item: Record<string, Json> = {}
     for (const [index, one] of this.wanted.entries()) {
       const cell = cells[index]
       if (cell) item[one.field] = this.valueOf(cell, one, row)
-      else if (!one.mayBeEmpty) throw new Refused(`${this.place(one, row)} is empty. Say "optional: true" for this column when it may be.`)
+      else if (!one.mayBeEmpty) throw this.isEmpty(one, row)
     }
-    if (this.rows.length === MOST_FILE_ROWS) throw new Refused(`This table has more than ${MOST_FILE_ROWS.toLocaleString('en-US')} rows. Split the file, or let the system behind it be read directly.`, 'too_large')
+    if (this.rows.length === MOST_FILE_ROWS) throw new Refused(`This table has more than ${MOST_FILE_ROWS.toLocaleString('en-US')} rows${this.isForAll ? '. Say with "where" which of them are needed, split the file' : ' that fit. Ask for fewer with "where", split the file'}, or let the system behind it be read directly.`, 'too_large')
     this.left -= sizeOf(item, this.left)
     if (this.left < 0) throw new Refused(`The rows would hold more than ${VALUE_LIMIT / 1_000_000} million characters, and no value of a run may be larger. Take only the columns that are needed.`, 'too_large')
     this.rows.push(item)
+  }
+
+  /** A cell that has to be looked at says what is wrong with it. One without a value is like no value. */
+  private isWanted(cells: ReadonlyArray<FileCell | undefined>, row: FileRow): boolean {
+    return this.wanted.every((one, index) => {
+      if (one.only === null) return true
+      const cell = cells[index]
+      if (!cell && !one.mayBeEmpty) throw this.isEmpty(one, row)
+      return cell !== undefined && one.only.has(sameBy(one.type, this.valueOf(cell, one, row)))
+    })
+  }
+  private isEmpty(one: Wanted, row: FileRow): Refused {
+    return new Refused(`${this.place(one, row)} is empty. Say "optional: true" for this column when it may be.`)
   }
 
   /** After the last row. */
@@ -218,8 +266,8 @@ export class RowsOfFile {
 const refused = ({ message, code }: Refused): RowsRead => ({ ok: false, code, message })
 
 /** Reads with this what `each` hands on, and answers with the rows or with what is wrong. An error of the file itself goes on to the caller. */
-export function rowsOfFile(table: FileTable, timeZone: string, each: (take: (row: FileRow) => void) => void): RowsRead {
-  const rows = new RowsOfFile(table, timeZone)
+export function rowsOfFile(table: FileTable, timeZone: string, each: (take: (row: FileRow) => void) => void, only?: OnlyRows): RowsRead {
+  const rows = new RowsOfFile(table, timeZone, only)
   try {
     each((row) => rows.take(row))
     return rows.end()

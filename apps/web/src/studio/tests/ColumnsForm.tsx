@@ -2,7 +2,7 @@
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
-import type { StudioPastField, StudioPastLooked, StudioTested } from '@nexgile/platform-client'
+import type { StudioPastField, StudioPastLooked, StudioSetTests } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { FIELD, LABEL, Section, SUMMARY, ValueField } from './parts'
 import { DAY_ORDERS, PERSONAL_KINDS, START_KINDS, wordsToExplain, type DayOrder, type FieldSource, type PersonalKind, type ReadingForm, type StartKind } from './reading-form'
@@ -11,7 +11,7 @@ interface ColumnsFormProps {
   looked: StudioPastLooked
   form: ReadingForm
   onChange(form: ReadingForm): void
-  kind: StudioTested['kind']
+  kind: StudioSetTests['kind']
   /** Places in the business systems, to choose from. */
   places: readonly string[]
   disabled: boolean
@@ -132,7 +132,7 @@ function SourceOf({ name, field, file, source, onChange, disabled, isWrong, mess
     <li className="flex min-w-0 flex-col gap-2" data-source-of={name}>
       <div className="grid min-w-0 gap-2 sm:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-1">
-          <label htmlFor={id} dir="auto" className={`${LABEL} wrap-anywhere`}>{field.required && name.startsWith('input.') ? t('studio.tests.columns.needed', { name: field.title }) : field.title}</label>
+          <label id={`${id}-of`} htmlFor={id} dir="auto" className={`${LABEL} wrap-anywhere`}>{field.required && name.startsWith('input.') ? t('studio.tests.columns.needed', { name: field.title }) : field.title}</label>
           <select id={id} value={source.from === 'column' ? String(at) : source.from} disabled={disabled} aria-invalid={messages.length > 0 || undefined} aria-describedby={described} onChange={(event) => choose(event.target.value)} className={`${FIELD} h-9 w-full`}>
             <option value="nowhere">{t('studio.tests.columns.nowhere')}</option>
             <option value="always">{t('studio.tests.columns.always')}</option>
@@ -146,8 +146,8 @@ function SourceOf({ name, field, file, source, onChange, disabled, isWrong, mess
       </div>
       {words.length > 0 && (
         <details open={Object.keys(source.words).length > 0 || undefined} className="ps-3">
-          <summary className={SUMMARY}>{t('studio.tests.columns.words', { count: words.length })}</summary>
-          <div className="mt-2 grid min-w-0 gap-2 sm:grid-cols-2">
+          <summary aria-describedby={`${id}-of`} className={SUMMARY}>{t('studio.tests.columns.words', { count: words.length })}</summary>
+          <div role="group" aria-labelledby={`${id}-of`} className="mt-2 grid min-w-0 gap-2 sm:grid-cols-2">
             {words.map((word, index) => (
               <div key={word} className="flex min-w-0 flex-col gap-1" data-word={word}>
                 <label htmlFor={`${id}-word-${index}`} dir="auto" className={`${LABEL} wrap-anywhere`}>{t('studio.tests.columns.word', { word })}</label>

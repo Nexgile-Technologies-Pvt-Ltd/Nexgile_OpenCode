@@ -8,6 +8,7 @@
  * asks for one of its headings, or the whole document. While knowledge files are switched off, adding one says so (403
  * `feature_disabled`).
  */
+import { unlessGone } from '../specs-errors'
 import { SPECS_SELECT as SELECT } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -240,7 +241,7 @@ export function useItemContext({ orgId, projectId, itemKey, canWrite, knowledge 
     onUnlink: (link) => {
       setBusy(true)
       setProblem(null)
-      client.call('specs.workItems.removeContext', { params: { ...params, linkId: link.id } }).then(
+      unlessGone(client.call('specs.workItems.removeContext', { params: { ...params, linkId: link.id } })).then(
         async () => {
           if (!alive.current) return
           setContext((before) => (before ? { links: before.links.filter((l) => l.id !== link.id), notShared: before.notShared.filter((l) => l.id !== link.id), total: Math.max(0, before.total - 1) } : before))

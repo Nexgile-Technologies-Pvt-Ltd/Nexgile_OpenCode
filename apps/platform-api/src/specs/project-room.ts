@@ -34,7 +34,7 @@ export async function projectRoom(tx: OrgTx, projectId: string, now: number): Pr
   const rows = await tx.named('specs.project_room')<{ kind: keyof typeof MAX; weeksAgo: number | null; n: number }>`
     select kind, case when created_at > ${new Date(now - WEEKS * WEEK_MS)} then greatest(0, floor(extract(epoch from (${new Date(now)}::timestamptz - created_at)) / ${WEEK_MS / 1000}))::int end as "weeksAgo", count(*)::int as n
     from spec_documents
-    where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind in ('feature', 'system_design') and deleted_at is null and (kind <> 'feature' or retired_at is null)
+    where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind in ('feature', 'system_design') and deleted_at is null and retired_at is null
     group by 1, 2`
   const of = (kind: keyof typeof MAX): RoomLeft => {
     const mine = rows.filter((r) => r.kind === kind)

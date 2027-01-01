@@ -35,7 +35,7 @@ let olga: TestCaller
 let anna: TestCaller
 
 beforeAll(async () => {
-  t = await createInstallation()
+  t = await createInstallation(undefined, undefined, { off: ['alerts', 'knowledge'] })
   program = await t.start()
   emma = await addPerson(program, 'Emma', { finance: ['employee'] })
   emil = await addPerson(program, 'Emil', { finance: ['employee'] })

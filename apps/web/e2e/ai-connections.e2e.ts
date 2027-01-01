@@ -428,7 +428,7 @@ test.describe('AI connections in the cloud (WEB-06)', () => {
     await pickOpenAiCompatible(page)
     const key = page.locator('#api-key')
     await expect(key).toHaveAttribute('type', 'password')
-    await expect(key).toHaveAttribute('autocomplete', 'off')
+    await expect(key).toHaveAttribute('autocomplete', 'new-password')
     await expect(key).toHaveAttribute('spellcheck', 'false')
     // Pasted with spaces and a newline around it
     await key.fill(`  ${firstKey}\n`)

@@ -10,8 +10,9 @@ import type { DataSchema, ObjectData, TextData } from './data.ts'
 import { compareDecimals } from './data.ts'
 import { openApiProblem } from '../openapi/index.ts'
 import { nameOfSign, nameWritten, strangeIn, written } from '../signs/index.ts'
-import { SQL_DATABASE_NAMES, sqlProblem } from '../sql/index.ts'
-import { characterCount, EMAIL_PATTERN, isBuiltInName, MOST_OF_EMAIL } from './text.ts'
+import { sqlProblem } from '../sql/index.ts'
+import { isBuiltInName } from './patterns.ts'
+import { characterCount, EMAIL_PATTERN, MOST_OF_EMAIL } from './text.ts'
 import { unknownDataField } from './unknown-field.ts'
 import { DECIMAL_PATTERN, dateProblem, decimalProblem, decimalSuggestion, momentProblem, TIME_PATTERN, timeOfDayProblem, type Json } from './values.ts'
 
@@ -33,6 +34,8 @@ interface Work {
 
 const kindOf = (value: unknown): string => (value === null ? 'nothing (null)' : Array.isArray(value) ? 'a list' : typeof value === 'object' ? 'a group of fields' : typeof value === 'string' ? 'a text' : typeof value === 'number' ? 'a number' : typeof value === 'boolean' ? 'true or false' : typeof value)
 const wanted: Record<DataSchema['type'], string> = { string: 'a text', integer: 'a whole number', boolean: 'true or false', array: 'a list', object: 'a group of fields' }
+/** An amount is a text here and nowhere else, so its message says what it is. */
+const wantedBy = (schema: DataSchema): string => (schema.type === 'string' && schema.format === 'decimal' ? 'an exact amount' : wanted[schema.type])
 
 function textProblemOf(schema: TextData, value: string): string | null {
   if (schema.enum && !schema.enum.includes(value)) {
@@ -77,8 +80,8 @@ function look(schema: DataSchema, value: unknown, path: (string | number)[], wor
     return null
   }
   if (path.length > MOST_LEVELS) return report('wrong_value', 'This value is too deep.')
-  if (value === null || value === undefined) return schema.nullable === true && value === null ? null : report('wrong_type', `Here has to be ${wanted[schema.type]}, not ${value === null ? 'nothing (null)' : 'nothing'}.`)
-  const wrong = () => report('wrong_type', `Here has to be ${wanted[schema.type]}, not ${kindOf(value)}.`)
+  if (value === null || value === undefined) return schema.nullable === true && value === null ? null : report('wrong_type', `Here has to be ${wantedBy(schema)}, not ${value === null ? 'nothing (null)' : 'nothing'}.`)
+  const wrong = () => report('wrong_type', `Here has to be ${wantedBy(schema)}, not ${kindOf(value)}.`)
   switch (schema.type) {
     case 'string': {
       if (typeof value === 'number' && schema.format === 'decimal') {
@@ -168,28 +171,4 @@ export function withNulls(schema: ObjectData, value: { readonly [name: string]: 
   })
   const empty = (schema.required ?? []).filter((name) => !Object.hasOwn(value, name) && schema.properties[name]?.nullable === true).map((name): [string, Json] => [name, null])
   return Object.fromEntries([...given, ...empty])
-}
-
-/** Plain JSON Schema (2020-12) of a shape: without the words that only this format has. */
-export function jsonSchemaOf(schema: DataSchema): { [key: string]: Json } {
-  const { nullable, ...rest } = schema
-  const result: { [key: string]: Json } = { ...(rest as unknown as { [key: string]: Json }), type: nullable ? [schema.type, 'null'] : schema.type }
-  if (schema.type === 'string') {
-    for (const ours of ['currency', 'currency_field', 'sent_as', 'minimum', 'maximum', 'format', 'types', 'max_bytes', 'database', 'from_person']) delete result[ours]
-    if (schema.format === 'decimal') result.pattern = DECIMAL_PATTERN.source
-    // the format "time" of JSON Schema wants a time zone, and a time of day in a package has none
-    else if (schema.format === 'time') result.pattern = TIME_PATTERN.source
-    // no maker of models knows these two as formats of JSON Schema
-    else if (schema.format !== undefined && !['file', 'sql', 'openapi'].includes(schema.format)) result.format = schema.format
-    const notes = [schema.description, schema.format === 'decimal' ? `An exact amount as text, such as "120.00"${schema.currency ? `, in ${schema.currency}` : ''}${schema.minimum ? `, at least ${schema.minimum}` : ''}${schema.maximum ? `, at most ${schema.maximum}` : ''}.` : undefined, schema.format === 'time' ? 'A time of day such as "14:30", without a time zone.' : undefined, schema.format === 'sql' ? `SQL that ${SQL_DATABASE_NAMES[schema.database ?? 'postgres']} can read, and nothing around it.` : undefined, schema.format === 'openapi' ? 'An OpenAPI document of version 3.0, 3.1 or 3.2 as YAML or JSON, and nothing around it.' : undefined].filter(Boolean)
-    if (notes.length > 0) result.description = notes.join(' ')
-  }
-  if ((schema.type === 'string' || schema.type === 'integer') && nullable && schema.enum) result.enum = [...schema.enum, null]
-  if (schema.type === 'array') result.items = jsonSchemaOf(schema.items)
-  if (schema.type === 'object') {
-    result.properties = Object.fromEntries(Object.entries(schema.properties).filter(([name]) => !isBuiltInName(name)).map(([name, field]) => [name, jsonSchemaOf(field)]))
-    result.required = schema.required ?? []
-    result.additionalProperties = false
-  }
-  return result
 }

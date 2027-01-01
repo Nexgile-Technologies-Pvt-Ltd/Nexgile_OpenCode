@@ -55,5 +55,5 @@ export async function changedCopies(tx: OrgTx, docs: readonly Copy[]): Promise<M
   return changed
 }
 
-/** The name in the first lines is the copy's own: it is not a change. */
-const isSameBody = (a: string, b: string) => isSameText(skillExportText(a, 'skill'), skillExportText(b, 'skill'))
+/** The name in the first lines is the copy's own: it is not a change. Most copies are as they came, and need not be read to know it. */
+const isSameBody = (a: string, b: string) => a === b || isSameText(skillExportText(a, 'skill'), skillExportText(b, 'skill'))

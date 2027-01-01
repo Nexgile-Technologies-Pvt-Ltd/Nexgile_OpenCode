@@ -32,7 +32,7 @@ import { platform } from '../../shell/platform'
 import type { SpecDocumentContext } from '../editor/registries'
 import { reportEditorProblem } from '../editor/report'
 import { mayChooseModel } from '../model-words/model-words'
-import { ModelWordSelect } from '../model-words/ModelWordSelect'
+import { ModelWordPicker } from '../model-words/ModelWordPicker'
 import { useModelWords } from '../model-words/use-model-words'
 import { writeFrontMatterText } from '../product-docs/front-matter-guard'
 import { ACCESS_KEYS, panelAccess } from '../product-docs/panel-model'
@@ -113,7 +113,7 @@ export function SkillPanel({ ctx }: { ctx: SpecDocumentContext }) {
   const access = panelAccess(ctx.mode, ctx.allowed, ctx.locked ?? false)
   const editable = fm.problem === null
   // the words are of a project: a document that is only shared with the person has none for them
-  const modelWords = useModelWords(platform, ctx.orgId, ctx.shared ? null : ctx.projectId)
+  const modelWords = useModelWords(platform, ctx.orgId, ctx.shared ? null : ctx.projectId, 'agent')
   const canEdit = access === 'edit' && editor !== null && editable
 
   // whether the change was written (a failure is said in the panel, and in the Writing rules dialog while it is open)
@@ -229,10 +229,11 @@ export function SkillPanel({ ctx }: { ctx: SpecDocumentContext }) {
         </div>
         {mayChooseModel(modelWords) && (
           <div className="flex flex-col gap-1" data-skill-field="model">
-            <ModelWordSelect
+            <ModelWordPicker
               id={`${id}-model`}
               value={fm.model ?? 'recommended'}
               words={modelWords}
+              work={fm.category === 'general' || fm.category === 'knowledge' ? 'other' : 'build'}
               labelClass="font-medium"
               selectClass={`${FIELD} border-border`}
               hintClass="text-foreground/65"

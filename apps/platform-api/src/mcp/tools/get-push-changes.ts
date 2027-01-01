@@ -164,6 +164,10 @@ export const NOT_READ_WHY: Record<RepositoryNotRead['reason'], string> = {
   no_access: 'GitHub says your account cannot open it',
   not_github: 'only GitHub repositories are read for a person',
   github_unavailable: 'GitHub did not answer; try again later',
+  account_needed: 'link your account at its Git host under Account, Git accounts',
+  account_no_access: 'its Git host says your account cannot open it',
+  host_unavailable: 'its Git host did not answer; try again later',
+  no_sign_in: 'nobody can sign in at its Git host from here, so nobody can say whether you may open it',
 }
 
 /** What the repository's `.nexgileignore` keeps from the agent; throws what the agent is told when nobody can say. */
@@ -196,7 +200,7 @@ export const getPushChangesTool = defineSpecsTool('get_push_changes', async (dep
   // BRN-4: with the organisation's setting on, only a repository the caller can open on GitHub is read
   const notRead = await repositoryNotRead({ db: deps.app.db, git: deps.app.git }, { orgId: found.org.id, userId: ctx.principal.userId, repositoryId: repo.id })
   if (notRead) {
-    throw new McpToolFailure('forbidden', `${repo.fullName} is not read for you: the organisation lets the agent read only the repositories you can open on GitHub (${NOT_READ_WHY[notRead.reason]}).`, { reason: 'person_access' })
+    throw new McpToolFailure('forbidden', `${repo.fullName} is not read for you: the organisation lets the agent read only the repositories you can open at their Git host (${NOT_READ_WHY[notRead.reason]}).`, { reason: 'person_access' })
   }
   const ref = { orgId: found.org.id, repositoryId: repo.connectionId, owner: repo.connected.owner, name: repo.connected.name }
   let comparison: CommitChanges | null

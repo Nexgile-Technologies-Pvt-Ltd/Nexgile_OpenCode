@@ -4,7 +4,8 @@ import type { TextKey, Texts } from '../i18n/index.ts'
 import type { PillTone } from '../ui/Pill.tsx'
 import { visible } from '../ui/outside.ts'
 import type { AsOne } from './address.ts'
-import { scoreText, wordIn } from './testing.ts'
+import { scoreText } from './score.ts'
+import { wordIn } from './testing.ts'
 
 type T = Pick<Texts, 't' | 'language'>
 export type Groups = Answer<'knowledge_groups.list'>
@@ -22,6 +23,8 @@ export const ALL_ASKED = 4
 
 /** One word for a group, the same in whatever order somebody names its bases. As the Runtime has it. */
 export const wordOf = (group: AsOne): string => ('label' in group ? `#${group.label}` : `+${[...new Set(group.bases)].toSorted().join('+')}`)
+/** The group in the address of a route. */
+export const inQuery = (group: AsOne): { label: string } | { bases: string } => ('label' in group ? { label: group.label } : { bases: group.bases.join(',') })
 /** The group that such a word names. Null: it names one base. */
 export const groupFrom = (word: string): AsOne | null => (word.startsWith('#') ? { label: word.slice(1) } : word.startsWith('+') ? { bases: word.slice(1).split('+') } : null)
 export const groupOf = ({ label, bases }: Pick<Groups['groups'][number], 'label' | 'bases'>): AsOne => (label === null ? { bases } : { label })

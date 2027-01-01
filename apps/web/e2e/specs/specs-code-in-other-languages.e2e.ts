@@ -20,6 +20,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { lastToolCallName } from '../support/scripted.ts'
+import { answerQuestions } from './support/question-card.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@laden.test'
@@ -138,8 +139,8 @@ test.describe('Code in another language, with runner containers', () => {
       await expect(await ask(LIST_THE_NAMES)).toContainText('Proposed 2 terms: surcharge, customer number.')
       const card = chat(page).locator('[data-questions-state]').last()
       await expect(card).toHaveAttribute('data-questions-state', 'open')
-      await card.getByRole('textbox', { name: SPKZ_QUESTION }).fill(SPKZ_ANSWER)
-      await card.locator('[data-questions-submit]').click()
+      await expect(card).toContainText(SPKZ_QUESTION)
+      await answerQuestions(card, {}, { q1: SPKZ_ANSWER })
       await expect(answers(page)).toHaveCount(2)
       await expect(answers(page).last()).toContainText('a customer on hold has no surcharge', { timeout: 120_000 })
     })

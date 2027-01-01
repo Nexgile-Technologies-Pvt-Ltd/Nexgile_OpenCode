@@ -4,15 +4,15 @@
  * the page, by whoever may see it there.
  */
 import type { OrgTx } from '@nexgile/db'
+import { peopleWho } from '../../authz/own-roles.ts'
 import type { NotificationPayload } from '../../notifications/catalogue.ts'
-import { ownersAndAdmins } from './store.ts'
 import type { GivenEnv } from './env.ts'
 
 type Env = Pick<GivenEnv, 'notifier' | 'now'>
 
 /** What somebody at Nexgile did with it: to whoever sent it, and when it was taken down also to the owners and administrators. */
 export async function tellMaker(env: Env, tx: OrgTx, given: { id: string; title: string; number: number; sentBy: string | null }, what: NotificationPayload<'studio.given.decided'>['what']): Promise<void> {
-  const people = new Set([given.sentBy, ...(what === 'taken_down' ? await ownersAndAdmins(tx) : [])].filter((id) => id !== null))
+  const people = new Set([given.sentBy, ...(what === 'taken_down' ? await peopleWho(tx, 'studio.store.approve') : [])].filter((id) => id !== null))
   await env.notifier.notify(tx, {
     type: 'studio.given.decided', orgId: tx.orgId, recipients: [...people], actorId: null, dedupeKey: `studio:given:${what}:${given.id}:${given.number}:${env.now()}`,
     payload: { givenId: given.id, name: given.title, number: given.number, what },

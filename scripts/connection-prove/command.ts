@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { APPS } from '@nexgile/agent-connectors/all'
-import { Check, copyOf, type CheckReport, type LeftBehind, versionOf } from '@nexgile/agent-connectors/proof'
+import { Check, copyOf, type CheckReport, type LeftBehind, NO_ACCOUNT, versionOf } from '@nexgile/agent-connectors/proof'
 import { COPY_RECORDS } from '@nexgile/agent-connectors/proof/copies'
 import { ROUNDS } from '@nexgile/agent-connectors/proof/rounds'
 import type { AppDescription } from '@nexgile/agent-connectors/schema'
@@ -120,10 +120,11 @@ async function prove(args: readonly string[], terminal: Terminal): Promise<numbe
     return 0
   }
 
-  terminal.say(`\nThis account of ${app.name} is "${shownAs(account.name)}".`)
-  if (!values['reads-only'] && !values['clean-up']) terminal.say(`The check makes things in it, changes them, and takes them away again. Each of them is called "Nexgile check" with a number.\nTake an account that is there for tests, and never one with which people work.`)
-  const typed = await terminal.ask('Is it there for tests? Then type its name:')
-  if (typed !== shownAs(account.name)) {
+  // where everybody reads the same and nobody changes anything, there is nobody whose things could suffer
+  const isOpenToAll = signed.words === NO_ACCOUNT && Object.values(app.actions).every(({ changes }) => !changes)
+  terminal.say(isOpenToAll ? `\n${app.name} knows no accounts, and the check only reads there.` : `\nThis account of ${app.name} is "${shownAs(account.name)}".`)
+  if (!values['reads-only'] && !values['clean-up'] && !isOpenToAll) terminal.say(`The check makes things in it, changes them, and takes them away again. Each of them is called "Nexgile check" with a number.\nTake an account that is there for tests, and never one with which people work.`)
+  if (!isOpenToAll && (await terminal.ask('Is it there for tests? Then type its name:')) !== shownAs(account.name)) {
     terminal.say(`That is not its name, so the check does not begin. Nothing was changed.`)
     return 2
   }
@@ -187,8 +188,7 @@ async function takenAway(kept: Kept, { app, round, doors, journals, terminal, st
 
 interface End { /** Where the description of the system lies, and the tests for what differs. */ repository: string; report: CheckReport; app: AppDescription; signed: SignedIn; left: LeftBehind[]; terminal: Terminal; folder: string; isMadeUp: boolean; isStopped: boolean }
 function end({ repository, report, app, signed, left, terminal, folder, isMadeUp, isStopped }: End): number {
-  // what a made-up copy says otherwise than itself belongs into no test of this repository
-  const isOdd = writeDown({ report, name: app.name, way: signed.words, left, terminal, folder, tests: isMadeUp ? folder : join(repository, 'packages/agent-connectors/src/proof/__tests__/found') })
+  const isOdd = writeDown({ report, name: app.name, way: signed.words, isMadeUp, left, terminal, folder, repositoryTests: join(repository, 'packages/agent-connectors/src/proof/__tests__/found') })
   if (isStopped) return 130
   if (!isMadeUp && report.isWhole && report.results.every(({ state }) => state !== 'differs')) {
     const path = join(repository, 'packages/agent-connectors/apps', report.system, 'app.yaml')

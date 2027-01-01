@@ -14,6 +14,8 @@
  * there goes here too, as with every other source (../sync-withdrawal.ts). Afterwards the copy stays. Google itself keeps the lines for
  * 30 days, and that they went is then nobody's decision.
  *
+ * **One that the place does not give** stays as it is and is asked for with the next run; the others go on (SWI-3, #2273).
+ *
  * Names of meetings and people, and what was said, are in no log line, no audit row and no error.
  */
 import type { OrgTx } from '@nexgile/db'
@@ -33,6 +35,8 @@ import { TranscriptsOff } from './teams.ts'
 
 const PER_PAGE = 10
 const AT_ONCE = 3
+/** So many meetings that the place does not give, and none that it does: it is away. */
+const AWAY = 3
 /** A run that came for a new meeting reads the others only when they were not looked at for so long. */
 const WHOLE_EVERY_MS = 55 * 60_000
 
@@ -84,10 +88,20 @@ export class MeetingReader implements SourceReader {
     const run = at.run ?? { whole: at.lookedAt === null || began - at.lookedAt >= WHOLE_EVERY_MS || !(await this.stored('any_due', (tx) => anyMeetingDue(tx, source.sourceId))), began }
     const meetings = await this.stored('to_read', (tx) => meetingsToRead(tx, source.sourceId, { runId, after: at.run?.after ?? null, whole: run.whole, now: new Date(began), limit: PER_PAGE }))
     const folders = await this.stored('folders', (tx) => foldersNow(tx, source.sourceId, meetings.map((m) => m.id)))
-    const items = await eachAtOnce(meetings, AT_ONCE, (meeting) => this.with(meeting, signal, async (found) => itemOf(meeting, found, folders.get(meeting.id))))
+    const failed = new Set<string>()
+    const items = await eachAtOnce(meetings, AT_ONCE, async (meeting) => {
+      try {
+        return await this.with(meeting, signal, async (found) => itemOf(meeting, found, folders.get(meeting.id)))
+      } catch (err) {
+        if (!(err instanceof ConnectorError) || err.code !== 'unavailable') throw err
+        failed.add(meeting.id)
+        if (failed.size >= AWAY && failed.size === meetings.length) throw err
+        return null
+      }
+    })
     const changes = items.filter((item) => item !== null)
     await this.stored('read', async (tx) => {
-      await meetingsRead(tx, source.sourceId, runId, meetings.map((m) => m.id))
+      await meetingsRead(tx, source.sourceId, runId, meetings.flatMap((m) => (failed.has(m.id) ? [] : [m.id])))
       await forgetMeetingsWithoutFile(tx, source.sourceId, changes.flatMap((c) => ('gone' in c ? [c.externalId] : [])))
     })
     const last = meetings.at(-1)

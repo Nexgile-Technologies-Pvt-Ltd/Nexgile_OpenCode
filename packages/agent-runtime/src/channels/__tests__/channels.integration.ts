@@ -1,7 +1,7 @@
 /** Who is who, what is said where, and nothing twice (CHN-1), against a chat program in memory and a real database. */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { listChannels, listWhoIsWho, putPerson, StoreError } from '../../store/index.ts'
-import type { ChannelEvent } from '../channel.ts'
+import type { ChannelEvent } from '../../chat/index.ts'
 import type { ChannelOfArea } from '../desk.ts'
 import { MOST_CODE_TRIES, OFFER_MS } from '../links.ts'
 import { MadeUpChannel, saying } from '../testing/index.ts'
@@ -491,6 +491,15 @@ describe('when something fails', () => {
     for (const turn of w.talks.turns.values()) turn.turn = { kind: 'done', answer: saying('Done', { sources: [{ title: 'Rules, page 3', link: null }], link: 'https://agents.acme.test/areas/finance/x' }) }
     await w.desk.round()
     expect(w.chat.sent.at(-1)!.message).toEqual({ text: 'Done', agent: 'Help desk', sources: [{ title: 'Rules, page 3', link: null }], buttons: [{ label: 'Open in the Console', link: 'https://agents.acme.test/areas/finance/x' }] })
+  })
+
+  test('an answer that repeats signs which nobody sees says so, with each of its marks where it belongs', async () => {
+    await w.link('ada')
+    w.talks.answer = () => ({ kind: 'done', answer: saying('The file is \u202egpj.exe. It is safe.', { unsourced: [21], sources: [{ title: 'Rules\u200b', link: null }], beside: [{ title: 'Plan\u202e', link: 'https://agents.acme.test/areas/finance/x' }] }) })
+    await w.write({ text: 'Is it safe?' })
+    const [answer, beside] = w.chat.sent.slice(-2).map(({ message }) => message)
+    expect(answer).toMatchObject({ text: 'The file is [U+202E]gpj.exe. *(no source says this)* It is safe.', sources: [{ title: 'Rules[U+200B]', link: null }] })
+    expect(beside!.text.replaceAll('\\', '')).toContain('Plan[U+202E]')
   })
 
   test('the agent is stopped: its sentence comes in place of an answer', async () => {

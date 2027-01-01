@@ -6,9 +6,11 @@
  * every `PING_MS`, and the visitor one from the listener. A side that does not read what the other sends is closed when too much waits.
  */
 import type { ServerWebSocket } from 'bun'
+import { asOneRequest } from '@nexgile/db'
 import { PREVIEW_CALL_PREFIX } from '@nexgile/platform-client/internal'
 import type { UpgradeMeta, WebSocketData, WebSocketRoute } from '../../server.ts'
-import type { PreviewsDoor, Visitor } from './door.ts'
+import type { CameFrom } from '../address-lists/came-from.ts'
+import { COME_IN_MS, type PreviewsDoor, type Visitor } from './door.ts'
 import type { PreviewResult } from './metrics.ts'
 
 export const PREVIEW_SOCKET_KIND = 'preview'
@@ -35,7 +37,7 @@ class Link {
   /** Closed by the app before the visitor's side was open. */
   private ended: { code: number; reason: string } | null = null
 
-  constructor(private readonly door: PreviewsDoor, readonly app: WebSocket, private readonly who: { visitor: Visitor; pass: string }, private readonly giveBack: () => void) {
+  constructor(private readonly door: PreviewsDoor, readonly app: WebSocket, private readonly who: { visitor: Visitor; pass: string; from: CameFrom }, private readonly giveBack: () => void) {
     app.binaryType = 'nodebuffer'
     app.addEventListener('message', ({ data }: MessageEvent) => this.toVisitor(data as string | Buffer))
     app.addEventListener('close', ({ code, reason }) => this.end(code, reason))
@@ -53,8 +55,8 @@ class Link {
     const { preview } = this.who.visitor
     this.stops.push(
       () => clearInterval(pings),
-      this.door.watch(preview.id, () => {
-        this.door.visitor(preview.name, this.who.pass).then((still) => { if (!still) this.stop(CLOSE.policy, 'This preview is not open for you any more') }, () => {})
+      this.door.watch(preview, () => {
+        this.door.visitor(preview.name, this.who.pass, this.who.from).then((still) => { if (!still) this.stop(CLOSE.policy, 'This preview is not open for you any more') }, () => {})
       }),
     )
   }
@@ -159,7 +161,7 @@ export function previewSocketRoute(door: PreviewsDoor): WebSocketRoute<PreviewSo
       let came: Awaited<ReturnType<PreviewsDoor['comeIn']>>
       let way: Awaited<ReturnType<PreviewsDoor['wayTo']>>
       try {
-        came = await door.comeIn(request, url, name, { ...meta, allowSilence: () => {} }, 'socket')
+        came = await asOneRequest(COME_IN_MS, () => door.comeIn(request, url, name, { ...meta, allowSilence: () => {} }, 'socket'))
         if (came instanceof Response) return came.status === 303 ? new Response(null, { status: 401 }) : came
         way = await door.wayTo(came.visitor)
       } catch (err) {

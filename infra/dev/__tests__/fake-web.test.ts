@@ -75,6 +75,22 @@ test('each search answers under its name to its key, and fails when somebody ord
   expect((await fetch(`${web.url}/_dev/faults`, { method: 'POST', body: '{"service":"brave","fault":"away"}' })).status).toBe(415)
 })
 
+test('it has news, pictures and videos at Brave, and answers questions at Perplexity, as each of them does it (APP-4)', async () => {
+  const brave = async (kind: string, query: string) => (await fetch(`${web.url}${SEARCH_AT.brave}/${kind}/search?q=${encodeURIComponent(query)}`, { headers: { 'x-subscription-token': KEYS.brave } })).json() as Promise<{ results: Array<Record<string, unknown>> }>
+  for (const kind of ['news', 'images', 'videos']) expect([kind, (await brave(kind, 'customs')).results.length > 0]).toEqual([kind, true])
+  const perplexity = (path: string, body: object, key = KEYS.perplexity) => fetch(`${web.url}${SEARCH_AT.perplexity}${path}`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const found = (await (await perplexity('/search', { query: 'customs hamburg', max_results: 2, search_domain_filter: ['customs.example.test'] })).json()) as { results: Array<{ url: string }> }
+  expect(found.results.map(({ url }) => new URL(url).hostname)).toEqual(['customs.example.test', 'customs.example.test'])
+  const question = { model: 'perplexity/sonar', instructions: 'Answer.', input: 'customs hamburg', store: false, tools: [{ type: 'web_search' }] }
+  const answer = (await (await perplexity('/v1/agent', question)).json()) as { status: string; output: Array<{ type: string }> }
+  expect([answer.status, answer.output.map(({ type }) => type)]).toEqual(['completed', ['search_results', 'message']])
+  // what the real one refuses is refused
+  expect([(await perplexity('/v1/agent', question, 'another')).status, (await perplexity('/v1/agent', { ...question, model: 'nobody' })).status, (await perplexity('/chat/completions', {})).status]).toEqual([401, 400, 404])
+  await own('POST', '/_dev/faults', { service: 'perplexity', fault: 'used_up' })
+  expect((await perplexity('/v1/agent', question)).status).toBe(401)
+  await own('DELETE', '/_dev/faults')
+})
+
 test('the portal of the supplier tells what it has got and changes on request', async () => {
   const at = '/_dev/portal'
   const asItWas = { orders: [], isClosed: false, asksForCode: false, newLookFrom: null }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { afterAnswer, branchesAtOnce, budgetLeft, isBranchSpent, keptBack, leastOf, pagesLeft, pagesOfBranch, shareOf, type AnswerEnd, type MoneyLeft } from '../course.ts'
+import { afterAnswer, branchesAtOnce, budgetLeft, isBranchSpent, keptBack, leastForPages, leastOf, pagesLeft, pagesOfBranch, shareOf, type AnswerEnd, type MoneyLeft } from '../course.ts'
 
 describe('what a branch has to write (WHL-3)', () => {
   test('a page and a design for each feature, in the order of the branch', () => {
@@ -119,5 +119,18 @@ describe('what an answer may cost (WHL-3)', () => {
     expect(leastOf(0.01, 5)).toBe(0.05)
     expect(leastOf(0.4, 5)).toBe(0.4)
     expect(leastOf(9, 5)).toBe(5)
+  })
+
+  test('DGN-3: one that writes pages of the design reads first, so it needs what such answers cost in this run, and more than one that reached its limit had', () => {
+    const least = (done: number[], cut: number[] = [], page: number | null = 0.07) => leastForPages({ done, cut }, page)
+    expect([least([]), least([], [], null)]).toEqual([0.14, 0.2])
+    expect(least([0.1, 0.2])).toBe(0.225)
+    // the run over the shop: two of them began with 0.0876 and 0.078, and brought nothing
+    expect(least([0.1389, 0.1406], [0.0987])).toBeCloseTo(0.2096, 4)
+    expect(least([], [0.0987])).toBeCloseTo(0.148, 3)
+    expect(least([0.1], [0.3])).toBe(0.45)
+    // while others work, it waits for the money that they leave
+    expect(shareOf(money({ spentUsd: 9.4, reservedUsd: 0.1, pageUsd: least([0.1389, 0.1406]) }), 3, 5)).toBeNull()
+    expect(shareOf(money({ spentUsd: 9.4, pageUsd: least([0.1389, 0.1406]) }), 3, 5)).toBe(0.3)
   })
 })

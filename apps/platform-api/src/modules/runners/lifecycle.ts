@@ -12,6 +12,7 @@
  *
  * The machine of a thread (MCH-1) has no disk before it is started for the first time: it goes stopped or failed ──▶ pending
  * ──▶ provisioning, where it waits for the copy of its workspace's disk, and from there to stopped when it is not wanted any more.
+ * One that is killed before it is ready goes from starting to starting (crash_restart).
  *
  * The API sets `desired_state` and queues a never-provisioned Cowork reservation as pending on first start.
  * A workspace that ends `failed` gets `desired_state = stopped`, so it stays failed
@@ -22,7 +23,7 @@ import { isAgentWorkspace, type MachineKind, type WorkspaceDesiredState, type Wo
 export const TRANSITIONS: Readonly<Record<WorkspaceState, readonly WorkspaceState[]>> = Object.freeze({
   pending: ['provisioning', 'stopped', 'failed', 'deleting'],
   provisioning: ['starting', 'stopped', 'failed', 'deleting'],
-  starting: ['running', 'stopping', 'failed', 'deleting'],
+  starting: ['starting', 'running', 'stopping', 'failed', 'deleting'],
   running: ['stopping', 'starting', 'failed', 'deleting'],
   stopping: ['stopped', 'deleting'],
   stopped: ['pending', 'starting', 'deleting'],

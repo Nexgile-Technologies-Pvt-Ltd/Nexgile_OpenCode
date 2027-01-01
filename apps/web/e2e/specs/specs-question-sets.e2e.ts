@@ -662,7 +662,7 @@ test('who may do what, the ways there, and the kill switch', async ({ browser, p
 
   await test.step('a person of another organisation finds nothing', async () => {
     await page.context().clearCookies()
-    await signInAs(page, 'owner@globex.test', '/account')
+    await signInAs(page, 'owner@globex.test', '/unsubscribe')
     for (const path of [setsPath(team, target), answerPath(team, setId), `/shared/${team.orgSlug}/questions/${setId}`]) {
       await page.goto(path)
       await expect(page.locator('body')).not.toContainText(HOW_LONG)

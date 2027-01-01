@@ -1,0 +1,42 @@
+id: strike-in-hamburg
+title: The strike stands in an answer and in the news, and an old story counts no more
+workflow: what-is-new
+at: 2027-02-01T09:00:00Z
+person: { account: mia, roles: [role:employee] }
+# the web of this test. Nothing else is reached
+start:
+  # a question is answered with the first sentence of the pages that fit best
+  answers:
+    - address: https://customs.example.test/offices/hamburg
+      title: Customs office Hamburg
+      changed_at: 2027-01-30T08:00:00Z
+      text: |
+        The customs office Hamburg is closed on Monday because of a strike. It opens again on Tuesday.
+  press:
+    - address: https://customs.example.test/news/strike
+      is: news
+      title: Strike at the customs office Hamburg
+      by: Customs newsroom
+      changed_at: 2027-01-30T06:00:00Z
+      text: The people of the customs office Hamburg are on strike on Monday.
+    - address: https://customs.example.test/news/new-hall
+      is: news
+      title: The customs office Hamburg has a new hall
+      changed_at: 2025-06-01T06:00:00Z
+      text: The customs office Hamburg has moved.
+    - address: https://customs.example.test/offices/hamburg
+      is: pictures
+      title: The customs office Hamburg from the street
+      picture: https://customs.example.test/pictures/hamburg.jpg
+      text: The entrance in the morning.
+    - address: https://customs.example.test/videos/declare
+      is: videos
+      title: How to declare a parcel at the customs office Hamburg
+      by: Customs
+      length: "03:25"
+      changed_at: 2027-01-15T08:00:00Z
+      text: Three steps at the counter.
+input: { question: "What is new at customs in Hamburg?" }
+expect:
+  result: answered
+  output: ["contains(${output.answer}, \"strike\")", "contains(${output.pages}, \"https://customs.example.test/news/strike\")", "len(${output.pages}) == 2"]

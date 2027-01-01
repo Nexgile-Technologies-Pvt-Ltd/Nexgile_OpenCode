@@ -15,17 +15,22 @@ import { useFlagOffByDefault } from '../shell/flags'
 import { LoadingRows } from '../shell/LoadingState'
 import NotFoundPage from '../shell/NotFoundPage'
 import { useCurrentOrg } from '../shell/OrgRoute'
+import { addRouteParts } from '../shell/platform'
 import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
 import { watchForms } from './first-wrong'
 import { useGap } from './gaps'
 import { useKeptPlaces } from './kept-place'
 import { matchStudioRoute, studioNewSkillPath, studioSkillPath, studioSkillsPath, type StudioRoute } from './paths'
+import { STUDIO_ROUTE_PARTS } from './route-parts'
 import StudioHomePage from './StudioHomePage'
 
 /** They stand at addresses of their own and need the strings of this area. */
 export { ImproveLinkPage } from './improve/ImproveLinkPage'
 export { TryLinkPage } from './try/TryLinkPage'
+
+// before the first call of one
+addRouteParts(STUDIO_ROUTE_PARTS)
 
 const ProjectPage = lazy(() => import('./project/ProjectPage'))
 const StudioStartPage = lazy(() => import('./start/StudioStartPage'))
@@ -39,7 +44,11 @@ const OperatorsPage = lazy(() => import('./hosted/watch/OperatorsPage'))
 const AllRuntimesPage = lazy(() => import('./all-runtimes/AllRuntimesPage'))
 const UsePage = lazy(() => import('./all-runtimes/use/UsePage'))
 const BuildersPage = lazy(() => import('./builders/BuildersPage'))
+const AgentsOfFindingsPage = lazy(() => import('./findings/all/AgentsPage'))
 const FindingsPage = lazy(() => import('./findings/FindingsPage'))
+const FindingsReportPage = lazy(() => import('./findings/all/ReportPage'))
+const FindingsMessagesPage = lazy(() => import('./findings/all/MessagesPage'))
+const FindingsAuditPage = lazy(() => import('./findings/all/AuditPage'))
 const FindingPage = lazy(() => import('./findings/FindingPage'))
 const AgentsPage = lazy(() => import('./agents/AgentsPage'))
 const AgentPage = lazy(() => import('./agents/register/AgentPage'))
@@ -52,12 +61,14 @@ const GivenPage = lazy(() => import('./store/others/GivenPage'))
 const GivingPage = lazy(() => import('./store/others/GivingPage'))
 const CheckPage = lazy(() => import('./store/others/CheckPage'))
 const ProgramsPage = lazy(() => import('./programs/ProgramsPage'))
+const UseItPage = lazy(() => import('./programs/UseItPage'))
 const AccessPage = lazy(() => import('./access/AccessPage'))
 const GroupPage = lazy(() => import('./access/GroupPage'))
 const PersonPage = lazy(() => import('./access/PersonPage'))
 const UnitsPage = lazy(() => import('./units/UnitsPage'))
 const ContentRulesPage = lazy(() => import('./content-rules/ContentRulesPage'))
 const TryRulesPage = lazy(() => import('./content-rules/TryRulesPage'))
+const WaysPage = lazy(() => import('./promotions/WaysPage'))
 const TextsPage = lazy(() => import('./texts/TextsPage'))
 const NewTextPage = lazy(() => import('./texts/TextPage').then(({ NewTextPage: page }) => ({ default: page })))
 const SkillsPage = lazy(() => import('./skills/SkillsPage'))
@@ -146,7 +157,15 @@ function StudioPage({ route }: { route: StudioRoute }) {
     case 'builders':
       return <WithGap group="obs" loading={t('studio.use.reading')}><BuildersPage /></WithGap>
     case 'findings':
+      return <WithGap group="qua" loading={t('studio.findings.reading')}><AgentsOfFindingsPage /></WithGap>
+    case 'findingsAll':
       return <WithGap group="qua" loading={t('studio.findings.reading')}><FindingsPage /></WithGap>
+    case 'findingsReport':
+      return <WithGap group="qua" loading={t('studio.findings.reading')}><FindingsReportPage /></WithGap>
+    case 'findingsMessages':
+      return <WithGap group="qua" loading={t('studio.findings.reading')}><FindingsMessagesPage /></WithGap>
+    case 'findingsAudit':
+      return <WithGap group="qua" loading={t('studio.findings.reading')}><FindingsAuditPage /></WithGap>
     case 'finding':
       return <WithGap group="qua" loading={t('studio.findings.readingOne')}><FindingPage projectId={route.projectId} findingId={route.findingId} /></WithGap>
     case 'agents':
@@ -169,6 +188,8 @@ function StudioPage({ route }: { route: StudioRoute }) {
       return <WithGiven><GivingPage /></WithGiven>
     case 'programs':
       return <WithGap group="opn" loading={t('studio.programs.loading')}><ProgramsPage /></WithGap>
+    case 'useIt':
+      return <WithGap group="opn" loading={t('studio.useIt.loading')}><UseItPage projectId={route.projectId} kind={route.kind} name={route.name} /></WithGap>
     case 'access':
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.access.loading')} />}><AccessPage /></Suspense>
     case 'group':
@@ -181,6 +202,8 @@ function StudioPage({ route }: { route: StudioRoute }) {
       return <WithGap group="saf" loading={t('studio.contentRules.reading')}><ContentRulesPage /></WithGap>
     case 'contentRulesTry':
       return <WithGap group="saf" loading={t('studio.contentRules.reading')}><TryRulesPage /></WithGap>
+    case 'ways':
+      return <WithGap group="lib" loading={t('studio.ways.reading')}><WaysPage /></WithGap>
     case 'texts':
       return <BeforeSkills to={studioSkillsPath} loading={t('studio.texts.loading')}><TextsPage /></BeforeSkills>
     case 'newText':

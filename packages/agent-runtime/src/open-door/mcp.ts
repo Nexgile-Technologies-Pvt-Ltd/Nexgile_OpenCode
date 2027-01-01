@@ -7,11 +7,13 @@
  * the tools of that agent alone, so a tool of somebody else is not in the list and cannot be called.
  */
 import { createMcpHandler, fromJsonSchema, McpServer } from '@modelcontextprotocol/server'
+import { CHOICES_HEADER, choicesInHeader, NO_CHOICES_IN_HEADER } from '../connection-choices/index.ts'
 import type { JsonObject } from '../contracts/index.ts'
 import { isCaseId, type DoorAnswer, type OpenDoor, type OutsideAgent } from './door.ts'
 
 /** The header with which the program around an agent says which case its calls belong to. Not the model: it could make one up. */
 export const CASE_HEADER = 'nexgile-case'
+/** With which of several connections of the area a new case works: `supplier=south, ledger=de`. From the program around the agent too. */
 /** The door's own tools. An id of a package has no underscore, so no read or action can have these names. */
 export const APPROVAL_TOOL = 'state_of_approval'
 export const CLOSE_TOOL = 'close_case'
@@ -31,6 +33,8 @@ const NOT_PLAIN: DoorAnswer = {
   code: 'bad_input',
   message: 'The header Nexgile-Case can carry only the letters a to z, digits and signs such as "-", because programs send all others in different ways. This call did nothing. The program around the agent has to name the case with these alone.',
 }
+
+const NO_CHOICES: DoorAnswer = { state: 'refused', code: 'bad_input', message: `${NO_CHOICES_IN_HEADER} This call did nothing. The program around the agent has to send it so.` }
 
 /** For an error inside the door. Nobody looked at where it came from, so the words leave open what this call and an earlier one did. */
 export const NOT_ANSWERED = 'This could not be answered now, and it may have happened. Ask for the same again later to hear how it stands: it is done at most once.'
@@ -114,6 +118,7 @@ export function createDoorHandler(door: OpenDoor, { version, onError, answerWith
       const sent = requestInfo?.headers.get(CASE_HEADER) ?? null
       const caseId = sent === null || sent === '' ? null : sent
       const isRefused = caseId !== null && !isPlain(caseId)
+      const connections = choicesInHeader(requestInfo?.headers.get(CHOICES_HEADER) ?? null)
       // the list is made new for each request, and nobody is told when it changes: a client asks again
       const server = new McpServer({ name: 'nexgile-open-door', version }, { capabilities: { tools: { listChanged: false } }, instructions: INSTRUCTIONS })
       // with a case: the tools as the release of its open run has them, because its calls are checked by that release
@@ -125,7 +130,7 @@ export function createDoorHandler(door: OpenDoor, { version, onError, answerWith
         server.registerTool(
           tool.name,
           { title: tool.title, description: caseId === null && tool.needsCase ? `${tool.description} ${SAYS_NEEDS_CASE}` : tool.description, inputSchema: fromJsonSchema<JsonObject>(tool.input, anything), annotations: { readOnlyHint: tool.ref.kind === 'read' } },
-          (input, ctx) => answered(async (signal) => (isRefused ? NOT_PLAIN : door.call(agent, { tool: tool.name, input: input ?? {}, caseId }, signal)), ctx.mcpReq.signal),
+          (input, ctx) => answered(async (signal) => (isRefused ? NOT_PLAIN : connections === null ? NO_CHOICES : door.call(agent, { tool: tool.name, input: input ?? {}, caseId, ...(connections && { connections }) }, signal)), ctx.mcpReq.signal),
         )
       }
       server.registerTool(

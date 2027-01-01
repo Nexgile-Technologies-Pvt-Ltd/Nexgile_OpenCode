@@ -59,6 +59,8 @@ test('from a passage of a design: the form knows its words and its file, and wha
   await openShown(eddie, team, `${shop.url()}/payment-gateway`, text)
   await expect(text).toContainText(NIGHT)
   await links
+  await expect(eddie.locator('[data-facts-line]')).toBeVisible()
+  await expect(eddie.locator('[data-facts-line] [data-fact="marks"]')).toHaveCount(0)
 
   await test.step('the words are the name, the linked file is the place; Escape is back in the text with the words selected', async () => {
     await selectText(eddie, NIGHT)
@@ -127,8 +129,9 @@ test('from a passage of a design: the form knows its words and its file, and wha
     expect(all[1]!.links).toHaveLength(1)
   })
 
-  await test.step('the line under the name counts it at once, and the way to it is in the message', async () => {
-    await expect(eddie.locator('[data-facts-line] [data-fact="marks"]')).toHaveText(en('specs.doNotTouch.sign_other', { count: 2 }))
+  await test.step('the line under the name has it at once, and the way to it is in the message', async () => {
+    // the first one is in the code of the checkout service, which this page only links
+    await expect(eddie.locator('[data-facts-line] [data-fact="marks"]')).toHaveText(en('specs.doNotTouch.sign_one'))
     await said(eddie, m('done')).getByRole('button', { name: en('specs.openPoints.errors.openIt', { key: 'OP-2' }) }).click()
     await expect(eddie).toHaveURL(/\/open-points\/OP-2$/)
     await eddie.goBack()

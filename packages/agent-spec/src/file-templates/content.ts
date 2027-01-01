@@ -28,6 +28,8 @@ interface InLine {
   isEntry: boolean
   /** A value can have several lines here: not in a table and not in a heading. */
   hasLines: boolean
+  /** The address of a picture: `![Front]({{photo}})`. */
+  isPicture: boolean
   /** Where the next line of an entry of a list begins. */
   indent: string
   /** Whether an empty line has to be put before it and behind it, for blocks of their own. */
@@ -60,7 +62,7 @@ export function readContent(text: string): Content {
       if (kind === 'end') continue
       pieces.push(text.slice(at, spot.from))
       at = spot.to
-      if (kind === 'value' || kind === 'count' || kind === 'free') pieces.push({ is: kind, way, where, at: spot })
+      if (kind === 'value' || kind === 'count' || kind === 'free') pieces.push({ is: kind, way, where, ...(spot.isPicture && { isPicture: true as const }), at: spot })
       else {
         const end = ends.get(one)
         // a mark without its other half is a problem, and nothing is filled then
@@ -105,7 +107,7 @@ function spotOf(text: string, mark: Mark, marks: readonly Mark[]): Spot {
   const [before, behind] = [text.slice(line.from, mark.from), text.slice(mark.to, line.to)]
   const whole = text.slice(line.from, line.to)
   const inLine: InLine = {
-    isAlone: `${before}${behind}`.trim() === '', isBehindRoom: /(?:^|\s)$/.test(before), isEntry: /^\s*(?:[-*+]|\d+[.)])\s+$/.test(before) && behind.trim() === '', hasLines: !/^\s*#/.test(whole) && !whole.includes('|'), indent: /^\s*(?:(?:[-*+]|\d+[.)])\s+)*/.exec(before)![0].replace(/\S/g, ' '),
+    isAlone: `${before}${behind}`.trim() === '', isBehindRoom: /(?:^|\s)$/.test(before), isEntry: /^\s*(?:[-*+]|\d+[.)])\s+$/.test(before) && behind.trim() === '', hasLines: !/^\s*#/.test(whole) && !whole.includes('|'), isPicture: /!\[(?:[^\]\\]|\\.)*\]\(\s*$/.test(before) && /^\s*\)/.test(behind), indent: /^\s*(?:(?:[-*+]|\d+[.)])\s+)*/.exec(before)![0].replace(/\S/g, ' '),
     needs: { before: /\S[^\n]*\n$/.test(text.slice(0, line.from)), behind: /^\n[^\n]*\S/.test(text.slice(line.to)) },
   }
   if (!isPart(mark)) return { ...inLine, from: mark.from, to: mark.to }

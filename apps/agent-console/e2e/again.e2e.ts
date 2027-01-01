@@ -1,7 +1,7 @@
 /** An operator lets the failed step of a run run again, and the run goes on: in the Console with the real Runtime (#1476). */
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
-import { expect, test, type Bench } from './support/bench.ts'
+import { ALL_ON, expect, test, type Bench } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { saidIn } from './support/said.ts'
 
@@ -141,7 +141,7 @@ test('a run inside a run: the page says which one comes first, and offers its ow
   await expectAccessible(around)
   const list = await context.newPage()
   await list.goto(`${bench.address}/areas/glade/runs`)
-  await expect(main(list).getByRole('listitem').filter({ hasText: 'INV-glade' })).toContainText(['Look once · bookings', 'Look at several · bookings'])
+  await expect(main(list).getByRole(ALL_ON ? 'row' : 'listitem').filter({ hasText: 'INV-glade' })).toContainText([/Look once( · )?bookings/, /Look at several( · )?bookings/])
   await list.close()
 
   const inside = await context.newPage()

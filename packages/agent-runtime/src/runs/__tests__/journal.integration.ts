@@ -202,7 +202,7 @@ test('an event goes to every step that waits, also when the engine has forgotten
   const waits = new StoredEventWaits({ store: w.t.store, engine, clock: w.clock, content: w.services.content, keys: KEYS })
   const wait = { scope, event: 'paid', key: 'R-7', isHidden: false, takes: { type: 'object', properties: {} } as const, until: new Date(w.clock.now().getTime() + 1_000) }
   for (const step of ['forgotten', 'over', 'one', 'two', 'one']) await waits.expect({ ...wait, step })
-  const event = { areaId: 'finance', event: 'paid', key: 'R-7', value: null, eventId: 'e-1' }
+  const event = { areaId: 'finance', event: 'paid', key: 'R-7', value: null, eventId: 'e-1', by: { kind: 'person', id: 'person-2' } as const }
   expect(await waits.tell(event)).toBe(2)
   expect(told.sort()).toEqual(['event:one', 'event:two'])
   // the same number with a space more, or with a sign that nobody sees, and other numbers

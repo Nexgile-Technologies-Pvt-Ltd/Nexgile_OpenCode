@@ -33,12 +33,16 @@ The page of a connection names all of it, with the time that a first try takes.
 
 1. **Begin.** Choose the organisation in which you try it. You are an **Owner** or **Admin** there. As long as the try goes on, the connection is on
    for this organisation and for nobody else. Use an organisation of your own, with a made-up project: what arrives is really there.
-2. **Do each step.** It says what to press in the other system and what to enter here, under **Settings, Connections** and in the project. This page
-   asks for no secret and has no field for one.
+2. **Do each step.** It says what to press in the other system and what to enter here, under **Settings, Connections** and in the project, with a
+   link to that page of the organisation, which opens in a new tab. This page asks for no secret and has no field for one.
 3. **Press Check.** The step looks at the connection, at the other system through it, or at what arrived since the try began, and says what it saw
    in numbers: 1 meeting, after 9 minutes, 2 people who spoke. What no program can see is a question to you. More than four of five steps check
    themselves.
-4. **If it did not work,** the step says what is wrong, what the other system calls it, and the three things that are usually the reason.
+4. **If it did not work,** the step says what is wrong, what the other system calls it, and the three things that are usually the reason. A step
+   that waits for a change over there says it as well when the connection is not let in any more, or when somebody paused it.
+
+**Sync now** can be pressed once in five minutes for a source, so the last two steps of threads and folders need a short break between them. Notion
+tells nobody who may open a page there: its steps ask you to choose the readers, and to look whether the copies are closed to everybody else.
 
 The steps can be done in any order, and a step that was seen once stays seen in this try. The try goes on where it was: tomorrow, on another
 computer, and for another person who runs the product. With the last step it ends by itself, and the proof is kept. **End the try** gives it up: the
@@ -58,7 +62,7 @@ again. Where it is on already, it stays on.
 
 ## Switch it on, and off
 
-- **For one organisation.** Enter its short name. It is on within a few seconds. Beside it stands what came since then, of the last 7 days: how many
+- **For one organisation.** Enter its address, the part after `/o/`. It is on within a few seconds. Beside it stands what came since then, of the last 7 days: how many
   arrived, how many failed, how many came late.
 - **For all.** After the numbers of the first organisation look right. The page asks once more before.
 - **Off** works at any time, for one organisation or for all, without a proof. What arrived stays, and people read that the connection is turned off.

@@ -41,8 +41,11 @@ export function progressRows(tx: OrgTx, { project, limit }: { project: string | 
       cross join lateral (
         select count(*) filter (where e.in_package and e.state = 'approved' and exists (
             select 1 from studio_maps m join studio_files f on f.org_id = m.org_id and f.project_id = m.project_id and f.to_version is null and f.from_version <= m.version
-            where m.org_id = e.org_id and m.project_id = e.project_id and f.path = 'ontology/' || e.kind || 's/' || e.entry_id || '.yaml'))::int as approved,
-          count(*) filter (where not e.in_package and e.state <> 'removed')::int as waiting
+            where m.org_id = e.org_id and m.project_id = e.project_id and f.path = 'ontology/' || e.kind || 's/' || e.entry_id || '.yaml')
+            -- a decision table counts when each of its variants is approved too: they stand in one file
+            and not exists (select 1 from studio_map_entries x where e.kind = 'rule' and x.org_id = e.org_id and x.project_id = e.project_id and x.kind = 'variant' and split_part(x.entry_id, '.', 1) = e.entry_id
+              and x.in_package and x.state <> 'approved'))::int as approved,
+          count(*) filter (where not e.in_package and e.state <> 'removed' and e.kind <> 'variant')::int as waiting
         from studio_map_entries e where e.org_id = ${tx.orgId} and e.project_id = p.id) e
       cross join lateral (select count(*)::int as tries from studio_tries t where t.org_id = ${tx.orgId} and t.project_id = p.id and t.ended = 'done') t
     order by p.updated_at desc, p.id`

@@ -66,6 +66,8 @@ tests:
         values: '0+5x60'
       - series: 'runner_register_total{job="nexgile-platform-api",instance="api-1",outcome="ok"}'
         values: '0+10x60'
+      - series: 'unhandled_rejections_total{job="nexgile-platform-api",instance="api-1"}'
+        values: '0x60'
       - series: 'runner_events_total{job="nexgile-platform-api",instance="api-1",type="session.turn_finished"}'
         values: '0+1000x60'
       - series: 'runner_events_rejected_total{job="nexgile-platform-api",instance="api-1",type="session.turn_finished",reason="invalid"}'
@@ -76,6 +78,7 @@ tests:
         values: '0+1x60'
     alert_rule_test:
       - { eval_time: 50m, alertname: PlatformNotReady, exp_alerts: [] }
+      - { eval_time: 50m, alertname: PlatformUnhandledRejections, exp_alerts: [] }
       - { eval_time: 50m, alertname: JobsQueueDeep, exp_alerts: [] }
       - { eval_time: 50m, alertname: GitHubWebhookSignatures, exp_alerts: [] }
       - { eval_time: 50m, alertname: GitHubRateLimitLow, exp_alerts: [] }
@@ -114,6 +117,8 @@ tests:
         values: '0+3x30'
       - series: 'jobs_queue_depth{job="nexgile-platform-api",instance="worker-1",kind="email.send"}'
         values: '1500x30'
+      - series: 'unhandled_rejections_total{job="nexgile-platform-api",instance="api-1"}'
+        values: '0x9 3x20'
       - series: 'github_webhooks_total{job="nexgile-platform-api",instance="api-1",outcome="signature_invalid"}'
         values: '0+20x30'
       - series: 'github_rate_limit_remaining{job="nexgile-platform-api",instance="api-1",installation="101"}'
@@ -128,6 +133,16 @@ tests:
               summary: 'The platform-api instance api-2 has answered /readyz with 503 for 5 minutes.'
               description: 'Its database or object storage check fails; the load balancer sends it no traffic.'
               runbook_url: 'docs/runbooks/platform-tickets.md#readiness'
+      - { eval_time: 9m, alertname: PlatformUnhandledRejections, exp_alerts: [] }
+      - eval_time: 30m
+        alertname: PlatformUnhandledRejections
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: PLT-01, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Unhandled rejections in the platform'
+              summary: 'A promise failed in platform-api while nobody waited for it.'
+              description: '3 in an hour; the log lines `unhandled_rejection` have their stack traces.'
+              runbook_url: 'docs/runbooks/platform-tickets.md#unhandled-rejections-in-the-platform'
       - { eval_time: 10m, alertname: JobsQueueDeep, exp_alerts: [] }
       - eval_time: 20m
         alertname: JobsQueueDeep

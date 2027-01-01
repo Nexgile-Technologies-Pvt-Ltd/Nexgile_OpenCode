@@ -1,7 +1,7 @@
 /** #1319: a version's own address, and how the page follows it. */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { docVersionOf } from '../../paths'
-import { followVersionLink, versionLink } from '../linked-version'
+import { followVersionLink, isAddressOf, versionLink } from '../linked-version'
 import { resetVersionStores, setVersionView, versionViewOf } from '../store'
 import { DOC } from './fixtures'
 
@@ -17,6 +17,12 @@ describe('the address', () => {
     expect(at('/o/acme-dev/specs/NEX/s/demo/requirements')).toBe(`https://app.test/o/acme-dev/specs/NEX/s/demo/requirements?docVersion=${V1}`)
     expect(at('/o/acme-dev/specs/NEX/features/sign-in')).toBe(`https://app.test/o/acme-dev/specs/NEX/features/sign-in?docVersion=${V1}`)
     expect(docVersionOf(new URL(at('/o/acme-dev/specs/NEX/s/demo')).search)).toBe(V1)
+  })
+
+  test('it is that of another document of the same spec for a moment, while the page goes there', () => {
+    const of = (path: string, kind = 'design') => isAddressOf({ origin: 'https://app.test', pathname: `/o/acme-dev/specs/NEX/${path}` }, kind)
+    expect([of('s/demo/design'), of('s/demo/design/'), of('s/demo'), of('s/demo/requirements'), of('s/demo/tasks')]).toEqual([true, true, true, false, false])
+    expect([of('features/sign-in', 'feature'), of('design/api', 'system_design'), of('product/product', 'product')]).toEqual([true, true, true])
   })
 
   test('only an id is one', () => {

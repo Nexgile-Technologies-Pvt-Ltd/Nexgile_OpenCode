@@ -134,7 +134,7 @@ async function accompany(runIds: string[], options: { says?: 'no'; cancel?: true
     }
     for (const { event, key } of (await w.sql`select distinct event, key from event_waits`) as Array<{ event: string; key: string }>) {
       if (options.cancel) for (const runId of runIds) await w.cancel(runId, MARKS['reason of a cancel'])
-      else await w.waits.tell({ areaId: 'finance', event, key, value: { from: MARKS['event from outside'] }, eventId: `event ${events++}` })
+      else await w.waits.tell({ areaId: 'finance', event, key, value: { from: MARKS['event from outside'] }, eventId: `event ${events++}`, by: { kind: 'person', id: 'person-2' } })
     }
     await Bun.sleep(20)
     // Nothing happens any more: what is left waits for the time
@@ -179,10 +179,13 @@ describe('the example packages', () => {
     // `delays` has only steps with a rule, and `refund` has these too
     // what the computer of `supplier-portal` does stands in the record only: spans.ts makes nothing of it, and its step is told as that of `everything` is
     // `figures` asks a database and `targets` tables of the package, which is a read, simulated users talk with `talks` before it is used, and the steps with a score of `incoming-letters` and the plan of `parts-offer` are told as those of `everything` are
-    // `judged-desk` and `severe-desk` are desks with ready judges, which only the tests ask, and what they do is in `helpdesk` and `letters`
+    // `lamp-help` is a desk as `helpdesk` is one, for people without an account
+    // `judged-desk` and `severe-desk` are desks with ready judges, which only the tests ask, and what they do is in `helpdesk` and `letters`. The programs of `bills` are judges too
     // what `closed-tickets` keeps in a base and what `turnover` draws beside a chat stand in the record only: spans.ts makes nothing of `knowledge.kept` and `sheet.made`
     // what the shell of `data-delivery`, `many-repositories` and `small-repair` does stands in the record only too: spans.ts makes nothing of the events of a workbench. `service-answers` searches its knowledge as `knowledge` does
-    const others = ['bulk-order', 'claims', 'closed-tickets', 'contract-changes', 'credit-check', 'data-delivery', 'delays', 'deliveries', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judged-desk', 'judges', 'knowledge', 'lending', 'many-repositories', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'parcels', 'parts-offer', 'price-check', 'region', 'sales', 'servers', 'service-answers', 'severe-desk', 'signed-contract', 'small-repair', 'supplier-claims', 'supplier-portal', 'talks', 'targets', 'tasks', 'turnover', 'waiting-orders']
+    // what `salaries` locks, opens, signs and checks stands in the record only: spans.ts makes nothing of `protect.used`, and its steps are told with their kind
+    // what `product-pages` writes is told as the files of `everything` are: with the kind of the step, and no word of the file
+    const others = ['bills', 'bulk-order', 'claims', 'closed-tickets', 'contract-changes', 'countries', 'credit-check', 'customs-news', 'data-delivery', 'delays', 'deliveries', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judged-desk', 'judges', 'knowledge', 'lamp-help', 'lending', 'many-repositories', 'new-offer', 'notes', 'offer', 'open-invoices', 'opening-hours', 'orders', 'parcels', 'parts-offer', 'price-check', 'product-pages', 'region', 'salaries', 'sales', 'servers', 'service-answers', 'severe-desk', 'signed-contract', 'small-repair', 'supplier-claims', 'supplier-portal', 'talks', 'targets', 'tasks', 'turnover', 'waiting-orders']
     expect(EXAMPLES).toEqual(['complaints', 'credit', 'everything', 'letters', 'refund', 'smallest', ...others].sort())
   })
 
@@ -192,8 +195,8 @@ describe('the example packages', () => {
     expect(known.size).toBe(2)
     logs = new LogSender({ target: { url: collector.url, headers: {}, tls: {} }, service: { version: '1', instance: 'one' }, clock: w.clock })
 
-    // This one is written to be read. Two of its steps cannot run without an amount, and one keeps nothing of what it hears
-    const runnable = [['with: { country: DE }', 'with: { country: DE, amount: "40.00" }'], ['action: close-order\n    with: { orderId: a }', 'action: close-order\n    with: { orderId: a, amount: "40.00" }'], ['output: { type: object, properties: {} }', 'output: { type: object, properties: { from: { type: string } } }']]
+    // This one is written to be read. Two of its steps cannot run without an amount, one keeps nothing of what it hears, and one takes a letter for a picture
+    const runnable = [['with: { country: DE }', 'with: { country: DE, amount: "40.00" }'], ['action: close-order\n    with: { orderId: a }', 'action: close-order\n    with: { orderId: a, amount: "40.00" }'], ['output: { type: object, properties: {} }', 'output: { type: object, properties: { from: { type: string } } }'], ['photo: "${steps.letter.output.file}"', 'photo: null']]
       .reduce((text, [from, to]) => { expect(text).toContain(from!); return text.replace(from!, to!) }, readFileSync(join(FIXTURES, 'everything/workflows/everything.yaml'), 'utf8'))
     const packages = {
       refund: example('refund'),

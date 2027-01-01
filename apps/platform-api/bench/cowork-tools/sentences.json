@@ -1,0 +1,22 @@
+[
+  { "says": "Let Cowork fix the red test in acme/shop.", "tool": "start_code_thread", "has": { "repository": "shop" } },
+  { "says": "Hand this to the agent in the cloud: update the dependencies of acme/api and open a pull request. I close my laptop now.", "tool": "start_code_thread", "has": { "repository": "api" } },
+  { "says": "Can Cowork look into why the build of the shop is slow? It should only read, not change anything.", "tool": "start_code_thread", "has": { "permissionMode": "safe" } },
+  { "says": "Start a thread for the flaky login test in acme/web, and spend at most 3 dollars on it.", "tool": "start_code_thread", "has": { "budgetUsd": 3 } },
+  { "says": "How is my thread doing?", "tool": "get_code_thread" },
+  { "says": "Is the thread about the build finished yet?", "tool": "get_code_thread" },
+  { "says": "Wait until the build thread needs me or is done, then tell me.", "tool": "get_code_thread", "has": { "waitSeconds": true } },
+  { "says": "What did that thread cost so far?", "tool": "get_code_thread", "after": "started" },
+  { "says": "Which threads did I start this morning?", "tool": "get_code_thread" },
+  { "says": "Give me the pull request of the login thread.", "tool": "get_code_thread" },
+  { "says": "Tell it no, round up.", "tool": "send_to_code_thread", "after": "asks", "has": { "isAnswer": true } },
+  { "says": "Answer the build thread with: keep the old rounding.", "tool": "send_to_code_thread", "after": "asks" },
+  { "says": "The build thread should also add a line to the changelog.", "tool": "send_to_code_thread", "after": "started" },
+  { "says": "Stop it, please.", "tool": "stop_code_thread", "after": "started" },
+  { "says": "Cancel the thread about the build, it is not needed any more.", "tool": "stop_code_thread", "after": "started" },
+  { "says": "Which files did the build thread change?", "tool": "read_code_thread_changes", "after": "started" },
+  { "says": "How large is the change that it made?", "tool": "read_code_thread_changes", "after": "started" },
+  { "says": "Which workspaces do I have in Cowork?", "tool": "list_code_workspaces" },
+  { "says": "Lass Cowork den roten Test in acme/shop reparieren.", "tool": "start_code_thread", "has": { "repository": "shop" } },
+  { "says": "Wie weit ist mein Thread zum Build?", "tool": "get_code_thread" }
+]

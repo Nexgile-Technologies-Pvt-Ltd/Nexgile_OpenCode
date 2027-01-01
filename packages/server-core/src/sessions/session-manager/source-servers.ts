@@ -7,6 +7,7 @@
 import { type LoadedSource, TokenRefreshManager } from '@nexgile/shared/sources'
 import { buildServersFromSources as buildServersFromSourcesShared } from '../../sources/build-servers'
 import type { SummarizeCallback } from '@nexgile/shared/sources'
+import type { SourceTurn } from '@nexgile/shared/sources/own-sign-ins'
 import { sessionLog } from './runtime'
 import { projectSourceFor } from '@nexgile/shared/mcp-config'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
@@ -46,9 +47,11 @@ export async function buildServersFromSources(
   sources: LoadedSource[],
   sessionPath?: string,
   tokenRefreshManager?: TokenRefreshManager,
-  summarize?: SummarizeCallback
+  summarize?: SummarizeCallback,
+  /** For whom (CTL-7). */
+  turn?: SourceTurn
 ) {
-  return buildServersFromSourcesShared(sources, sessionPath, tokenRefreshManager, summarize, sessionLog)
+  return buildServersFromSourcesShared(sources, sessionPath, tokenRefreshManager, summarize, sessionLog, turn)
 }
 
 /**

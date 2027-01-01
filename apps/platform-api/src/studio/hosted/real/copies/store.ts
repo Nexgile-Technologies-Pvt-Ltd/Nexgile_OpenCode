@@ -4,6 +4,7 @@
  * Whoever changes one of these rows as a program holds the Runtime itself (`claimHosted` of ../store.ts): there is one at a time. People change only what a program does not: they ask, say yes or no, and choose. So each change
  * names the state that it saw.
  */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import type { Db, OrgTx, Tx } from '@nexgile/db'
 import { textList } from '../../../lists.ts'
 import { Moved } from '../store.ts'
@@ -363,12 +364,11 @@ export interface Found<T> {
   rows: T[]
   total: number
 }
-const like = (find: string): string => `%${find.replace(/[\\%_]/g, '\\$&')}%`
 const DAY_AS = 'YYYY-MM-DD HH24:MI'
 
 export async function findCopies(tx: OrgTx, hostedId: string, { find, after, most }: Page): Promise<Found<CopyRow>> {
-  const what = like(find)
-  const found = tx.fragment`org_id = ${tx.orgId} and hosted_id = ${hostedId} and (${find === ''} or why ilike ${what} or state ilike ${what} or version ilike ${what} or to_char(coalesce(moment, began_at) at time zone 'UTC', ${DAY_AS}) like ${what})`
+  const what = lookedForIn(find)
+  const found = tx.fragment`org_id = ${tx.orgId} and hosted_id = ${hostedId} and (${find === ''} or why ~ ${what} or state ~ ${what} or version ~ ${what} or to_char(coalesce(moment, began_at) at time zone 'UTC', ${DAY_AS}) ~ ${what})`
   const rows = await tx.named('studio.hosted.copies_found')<CopyRow>`
     select ${copyWith(tx)} where ${found} and (${after.id}::uuid is null or (began_at, id) < (${after.at}::timestamptz, ${after.id}::uuid)) order by began_at desc, id desc limit ${most + 1}`
   const [all] = await tx.named('studio.hosted.copies_count')<{ n: number }>`select count(*)::int as n from studio_hosted_copies where ${found}`
@@ -376,28 +376,28 @@ export async function findCopies(tx: OrgTx, hostedId: string, { find, after, mos
 }
 /** Without those with which a new version was checked: they belong to the version. */
 export async function findRestores(tx: OrgTx, hostedId: string, { find, after, most }: Page): Promise<Found<RestoreRow>> {
-  const what = like(find)
-  const found = tx.fragment`r.org_id = ${tx.orgId} and r.hosted_id = ${hostedId} and r.kind <> 'update' and (${find === ''} or r.reason ilike ${what} or r.kind ilike ${what} or r.state ilike ${what}
-    or to_char(r.asked_at at time zone 'UTC', ${DAY_AS}) like ${what} or to_char(r.moment at time zone 'UTC', ${DAY_AS}) like ${what}
-    or exists (select 1 from users u where u.id in (r.asked_by, r.confirmed_by, r.ended_by) and u.display_name ilike ${what}))`
+  const what = lookedForIn(find)
+  const found = tx.fragment`r.org_id = ${tx.orgId} and r.hosted_id = ${hostedId} and r.kind <> 'update' and (${find === ''} or r.reason ~ ${what} or r.kind ~ ${what} or r.state ~ ${what}
+    or to_char(r.asked_at at time zone 'UTC', ${DAY_AS}) ~ ${what} or to_char(r.moment at time zone 'UTC', ${DAY_AS}) ~ ${what}
+    or exists (select 1 from users u where u.id in (r.asked_by, r.confirmed_by, r.ended_by) and u.display_name ~ ${what}))`
   const rows = await tx.named('studio.hosted.restores_found')<RestoreRow>`
     select ${restoreWith(tx)} where ${found} and (${after.id}::uuid is null or (r.asked_at, r.id) < (${after.at}::timestamptz, ${after.id}::uuid)) order by r.asked_at desc, r.id desc limit ${most + 1}`
   const [all] = await tx.named('studio.hosted.restores_count')<{ n: number }>`select count(*)::int as n from studio_hosted_restores r where ${found}`
   return { rows, total: all!.n }
 }
 export async function findUpdates(tx: OrgTx, hostedId: string, { find, after, most }: Page): Promise<Found<UpdateRow>> {
-  const what = like(find)
-  const found = tx.fragment`v.org_id = ${tx.orgId} and v.hosted_id = ${hostedId} and (${find === ''} or v.from_version ilike ${what} or v.to_version ilike ${what} or v.state ilike ${what} or to_char(coalesce(v.ended_at, v.begins_at) at time zone 'UTC', ${DAY_AS}) like ${what}
-    or exists (select 1 from users u where u.id = v.asked_by and u.display_name ilike ${what}))`
+  const what = lookedForIn(find)
+  const found = tx.fragment`v.org_id = ${tx.orgId} and v.hosted_id = ${hostedId} and (${find === ''} or v.from_version ~ ${what} or v.to_version ~ ${what} or v.state ~ ${what} or to_char(coalesce(v.ended_at, v.begins_at) at time zone 'UTC', ${DAY_AS}) ~ ${what}
+    or exists (select 1 from users u where u.id = v.asked_by and u.display_name ~ ${what}))`
   const rows = await tx.named('studio.hosted.updates_found')<UpdateRow>`
     select ${updateWith(tx)} where ${found} and (${after.id}::uuid is null or (v.announced_at, v.id) < (${after.at}::timestamptz, ${after.id}::uuid)) order by v.announced_at desc, v.id desc limit ${most + 1}`
   const [all] = await tx.named('studio.hosted.updates_count')<{ n: number }>`select count(*)::int as n from studio_hosted_updates v where ${found}`
   return { rows, total: all!.n }
 }
 export async function findExports(tx: OrgTx, hostedId: string, { find, after, most }: Page): Promise<Found<ExportRow>> {
-  const what = like(find)
-  const found = tx.fragment`x.org_id = ${tx.orgId} and x.hosted_id = ${hostedId} and (${find === ''} or x.state ilike ${what} or to_char(coalesce(x.made_at, x.asked_at) at time zone 'UTC', ${DAY_AS}) like ${what}
-    or exists (select 1 from users u where u.id = x.asked_by and u.display_name ilike ${what}))`
+  const what = lookedForIn(find)
+  const found = tx.fragment`x.org_id = ${tx.orgId} and x.hosted_id = ${hostedId} and (${find === ''} or x.state ~ ${what} or to_char(coalesce(x.made_at, x.asked_at) at time zone 'UTC', ${DAY_AS}) ~ ${what}
+    or exists (select 1 from users u where u.id = x.asked_by and u.display_name ~ ${what}))`
   const rows = await tx.named('studio.hosted.exports_found')<ExportRow>`
     select ${exportWith(tx)} where ${found} and (${after.id}::uuid is null or (x.asked_at, x.id) < (${after.at}::timestamptz, ${after.id}::uuid)) order by x.asked_at desc, x.id desc limit ${most + 1}`
   const [all] = await tx.named('studio.hosted.exports_count')<{ n: number }>`select count(*)::int as n from studio_hosted_exports x where ${found}`

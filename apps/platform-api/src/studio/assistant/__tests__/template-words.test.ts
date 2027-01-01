@@ -16,6 +16,21 @@ describe('a template in words for the assistant', () => {
     expect(words('templates/a.docx', 'Nothing to fill')).toContain('"with" fills nothing in it.')
   })
 
+  test('of HTML and XML are the same, and nothing says that the file stays as it is', () => {
+    const [page, feed, broken] = templateWords([
+      ['templates/page.html', '<html lang="en"><head><title>{{name}}</title></head><body>{{#sizes}}<p>{{size}}</p>{{/sizes}}<p>{{free story}}</p></body></html>'],
+      ['templates/feed.xml', '<Product id="{{sku}}"><Name>{{name}}</Name></Product>'],
+      ['templates/broken.xml', '<Product><Name>{{name}}</Product>'],
+    ])
+    expect(page).toBe(`templates/page.html: a template of HTML.
+"with" of the step or the agent fills:
+- name
+- sizes: for each entry of the list, or only when the value is there, uses size
+A text in Markdown goes into: story. An agent writes it, or "with" of a step has it.`)
+    expect(feed).toBe('templates/feed.xml: a template of XML.\n"with" of the step or the agent fills:\n- sku\n- name')
+    expect(broken).toContain('No file can be written with it before it is repaired: ')
+  })
+
   test('is not there for a file that is no template', () => {
     expect(templateWords([['skills/a/paper.docx', file('{{a}}')], ['templates/readme.md', '{{a}}'], ['workflows/a.yaml', 'id: a']])).toEqual([null, null, null])
   })

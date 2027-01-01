@@ -12,12 +12,12 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { ShieldAlert, Users } from 'lucide-react'
-import { SECURITY_FINDING_STATES, type SecurityFindingState, type SecurityFindingSummary, type SpecProjectDetail } from '@nexgile/platform-client'
+import { SECURITY_FINDING_STATES, type SecurityFindingState, type SecurityFindingSummary, type SecurityFindingsPage as FindingsAnswer, type SpecProjectDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import type { PagedListSnapshot } from '../../settings/components/paged-list'
-import { usePagedList } from '../../settings/components/use-paged-list'
+import { usePagedList, useSaidBeside } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -27,7 +27,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useInAddress } from '../hooks/useInAddress'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { projectSettingsPath, securityFindingPath, workItemPath } from '../paths'
 import { findingProblem, KIND_KEYS, STATE_KEYS, stateFilterOf, stateFilterSearch } from './model'
 import { SeverityBadge, StateBadge } from './parts'
@@ -117,12 +117,10 @@ export function findingsInBar(t: TFunction, contactsPath: string): OwnInBar {
 function Findings({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
   const [state, setState] = useInAddress(stateFilterOf, stateFilterSearch)
-  const [contact, setContact] = useState(false)
-  const [list, pages] = usePagedList<SecurityFindingSummary>(`security-findings:${org.orgId}:${project.id}:${state ?? ''}`, async cursor => {
-    const page = await client.call('specs.findings.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 50, ...(state ? { state } : {}), ...(cursor ? { cursor } : {}) } })
-    setContact(page.contact)
-    return page
-  })
+  const [list, pages] = usePagedList<SecurityFindingSummary, FindingsAnswer>(`security-findings:${org.orgId}:${project.id}:${state ?? ''}`, cursor =>
+    client.call('specs.findings.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 50, ...(state ? { state } : {}), ...(cursor ? { cursor } : {}) } }),
+  )
+  const contact = useSaidBeside(list)?.contact ?? false
 
   return (
     <ProjectFrame

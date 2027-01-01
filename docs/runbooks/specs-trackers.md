@@ -15,6 +15,10 @@ The same goes for **GitHub Issues** (`github_issues`, messages to `/api/v1/webho
 [status.gitlab.com](https://status.gitlab.com)). Their webhooks are always made by a person there, so none has to be renewed:
 [docs/specs/github-gitlab-issues.md](../specs/github-gitlab-issues.md).
 
+And for **Linear** (`linear`, `/api/v1/webhooks/linear/:hookId`, [linearstatus.com](https://linearstatus.com)). Linear thinks of the secret of a webhook itself: while
+`hook_problem` is `secret_needed`, nobody brought it yet, and every message is refused. A message that is older than a minute is refused too, which the log and the audit log name `old`: one
+that Linear sends again after an hour is such a one, and the next question finds the change. [docs/specs/linear.md](../specs/linear.md).
+
 Status: Proposed with JSY-2 (#1089). Alerts: `SpecsTrackerWebhooksNotRenewed`, `SpecsTrackerChangesNotSent` and
 `SpecsTrackerJobsDead` (all ticket), in `infra/observability/alerts/specs-trackers.yaml`. Kill switches: `specs.tracker_sending`
 (changes that go to Jira), `specs.tracker_sync` (the work items, and the sending with them) and `specs.trackers` (reading Jira

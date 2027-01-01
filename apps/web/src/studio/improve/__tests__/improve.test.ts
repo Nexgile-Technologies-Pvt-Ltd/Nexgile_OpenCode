@@ -3,10 +3,14 @@ import { describe, expect, test } from 'bun:test'
 import type { TFunction } from 'i18next'
 import type { ImproveState, ProposedEdit, TriedRun, Way } from '@nexgile/agent-spec/improve'
 import { JudgeSchema } from '@nexgile/agent-spec/schema'
-import type { StudioImproveChange, StudioImproveChangeLook, StudioImprovePlace, StudioWrongGroup, StudioWrongLook } from '@nexgile/platform-client'
+import { PlatformApiError, type StudioImproveChange, type StudioImproveChangeLook, type StudioImproveDecision, type StudioImprovePlace, type StudioWrongGroup, type StudioWrongLook } from '@nexgile/platform-client'
+import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { placeOf, queryOf } from '../../tests/place'
-import { amountOf, cameOf, changedOf, doingOf, draftsOf, firstPlace, goodOf, isDraftOf, linesOf, mayDo, overSince, ownOf, placeKey, proposalOf, triedOf } from '../improve'
-import { judgeCalled, scoreWords } from '../words'
+import { amountOf, cameOf, changedOf, doingOf, draftsOf, firstPlace, goodOf, isDraftOf, linesOf, mayDo, newBranchName, overSince, ownOf, placeKey, proposalOf, triedOf } from '../improve'
+import { judgeCalled, scoreWords, takeProblem, tookWords } from '../words'
+
+const t = i18n.t.bind(i18n)
+setupI18n()
 
 const id = (n: number) => `01934f5e-7a1b-4c3d-8e9f-${String(n).padStart(12, '0')}`
 const run = (result: TriedRun['result']): TriedRun => ({ result, usd: '0.01', ms: 100 })
@@ -59,6 +63,7 @@ describe('the groups', () => {
     expect(cameOf(change(1, { state: 'waiting', ended: null, verdict: null }))).toBe('working')
     expect(cameOf(change(1))).toBe('proposed')
     expect(cameOf(change(1, { verdict: 'worse' }))).toBe('worse')
+    expect(cameOf(change(1, { verdict: 'same' }))).toBe('same')
     expect(cameOf(change(1, { verdict: 'worse', decision: 'refused' }))).toBe('refused')
     expect(cameOf(change(1, { decision: 'taken' }))).toBe('taken')
     for (const over of [{ ended: 'no_way' }, { ended: 'no_cases' }, { ended: 'no_model' }] as Array<Partial<StudioImproveChange>>) expect(cameOf(change(1, over))).toBe('nothing')
@@ -117,8 +122,29 @@ describe('a change', () => {
     expect(mayDo(shown({ isOutdated: true }), way(), true)).toEqual({ ...all, take: false })
     expect(mayDo(shown(), way({ edits: null, missing: { kind: 'document', what: 'Returns' } }), true)).toEqual({ take: false, change: false, refuse: true, again: true })
     expect(mayDo(shown(), null, true)).toEqual({ ...none, again: true })
-    const said = (decision: 'taken' | 'refused') => mayDo(shown({ decision: { decision } as StudioImproveChangeLook['decision'] }), way(), true)
+    const said = (decision: 'taken' | 'refused', branch: StudioImproveDecision['branch'] = null) => mayDo(shown({ decision: { decision, branch } as StudioImproveDecision }), way(), true)
     expect([said('taken'), said('refused')]).toEqual([none, { ...none, again: true }])
+    // in a branch it is as good as decided, until that branch goes without having come in
+    expect([said('taken', { id: id(9), name: 'repair', arrivedIn: null }), said('taken', { id: null, name: 'repair', arrivedIn: 5 })]).toEqual([none, none])
+    expect(said('taken', { id: null, name: 'repair', arrivedIn: null })).toEqual(all)
+  })
+  test('that went into a branch says where it is and whether it came in', () => {
+    const words = (branch: StudioImproveDecision['branch']) => tookWords(t, { by: { id: id(1), name: 'Eddie Editor' }, at: '2026-12-28T10:05:00.000Z', version: 1234, branch })
+    expect(words(null)).toMatch(/^Eddie Editor took it over as version 1,234 on .+\. It works as soon as a release of it is approved\.$/)
+    expect(words({ id: id(9), name: 'repair/letters', arrivedIn: null })).toMatch(/^Eddie Editor took it over into the branch “repair\/letters” as its version 1,234 on .+\. This is repaired as soon as that branch is brought in\.$/)
+    expect(words({ id: id(9), name: 'repair', arrivedIn: 7 })).toEndWith('. That branch came in: version 7 has the change. It works as soon as a release of it is approved.')
+    expect(words({ id: null, name: 'repair', arrivedIn: 7 })).toContain('version 7 has the change')
+    expect(words({ id: null, name: 'repair', arrivedIn: null })).toEndWith('. That branch is gone, and nothing else has the change. You can decide anew.')
+  })
+  test('gets a name for its new branch that nobody has and that Git can keep', () => {
+    const named = (...names: string[]) => newBranchName(names.map((name) => ({ name })))
+    expect([named('main'), named('main', 'Repair'), named('repair', 'repair-2', 'repair-4'), named('repair/letters')]).toEqual(['repair', 'repair-2', 'repair-3', 'repair-2'])
+  })
+  test('and why it was refused is said of the branch, not of the project', () => {
+    const refused = (reason: string, more: object = {}) => takeProblem(t, new PlatformApiError({ code: 'conflict', status: 409, message: 'No.', details: { reason, ...more } }))
+    expect(refused('name_taken', { branch: { id: id(9), name: 'Repair' } })).toEqual({ key: 'studio.branches.name.taken', values: { name: 'Repair' }, isRefusal: true })
+    expect([refused('changed'), refused('outdated'), refused('refused')].map(({ key }) => key)).toEqual(['studio.improve.into.changed', 'studio.improve.into.outdated', 'studio.improve.refused.refused'])
+    expect(refused('protected', { branch: 'main' })).toMatchObject({ key: 'studio.branches.errors.protected', values: { name: 'main' } })
   })
 })
 

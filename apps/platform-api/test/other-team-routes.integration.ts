@@ -7,6 +7,8 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { ROUTES } from '@nexgile/platform-client'
+import { coworkThreadsEnvOf } from '../src/cowork/threads/env.ts'
+import { configureCoworkThreads } from '../src/cowork/threads/service.ts'
 import { createHandlers } from '../src/handlers.ts'
 import { createProject, DEFAULT_SPECS_LIMITS } from '../src/specs/store.ts'
 import { ISOLATION_FIXTURES } from './isolation-fixtures.ts'
@@ -23,6 +25,8 @@ let ownProject = ''
 beforeAll(async () => {
   w = await orgsWorld({ config: { github: unreachableGitHubConfig(), operatorToken: 'team-operator-token' } })
   ctx = await twoOrgs(w, 'oth')
+  // as main.ts does: a repair of a finding starts a thread
+  configureCoworkThreads(coworkThreadsEnvOf(w.deps))
   handlers = createHandlers(w.deps) as unknown as Record<string, unknown>
   colleague = await w.signIn(uniqueEmail('colleague'))
   await addMember(w, ctx.orgA.id, colleague, 'editor')
@@ -34,6 +38,7 @@ beforeAll(async () => {
   )
 }, 120_000)
 afterAll(async () => {
+  configureCoworkThreads(null)
   await w?.close()
 })
 

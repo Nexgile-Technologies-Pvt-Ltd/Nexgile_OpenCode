@@ -16,6 +16,9 @@ themselves are explained in Getting started, "The ten words".
 Why it is good: people would say "saved basket" to each other, so it is one page. It says what customers get and why, and not
 which table or which screen is behind it. "Basket on the phone" and "Basket on the computer" are not two pages.
 
+The page of a feature says what it does. A change says what will be different: "Keep the basket for 90 days, not for 30" is a
+change of this page.
+
 ## A criterion
 
 **1.2** When there is an older saved basket, the shop adds its items to the new one.

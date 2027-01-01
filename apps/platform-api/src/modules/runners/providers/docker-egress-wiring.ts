@@ -18,7 +18,7 @@
  *   development entries of DEV_ENDPOINT_HOSTS: the runner's default model address in development, and the one an
  *   organisation's AI connection may use there). Without it every agent turn on the stack's fake model is refused
  *   (`port`). When the runner's list names the bare `host.docker.internal`, it also gets WEB-16's fake OAuth MCP
- *   server (`developmentSourceHosts`). The runner's own list, which commands in its sandbox use, gets neither;
+ *   server and MCH-13's made-up clouds (`developmentSourceHosts`). The runner's own list, which commands in its sandbox use, gets neither;
  * - `ports`: the host ports the running gateway publishes (`workspaceEgressPorts`), read on every call, so a gateway
  *   that outlived a restart of platform-api, or that Docker started again on other ports, is still found;
  * - `stop`: `stopWorkspaceEgress` (the gateway and its network; never the volume).
@@ -121,27 +121,27 @@ export function developmentModelHosts(hosts: readonly string[]): string[] {
 }
 
 /**
- * WEB-16's fake OAuth MCP server as a development runner reaches it (`infra/dev/fake-oauth-mcp.ts`; 4130 is on RUN-09's
- * DEV_HOST_PORTS, a constant there too).
+ * WEB-16's fake OAuth MCP server (`infra/dev/fake-oauth-mcp.ts`) and MCH-13's made-up clouds (`infra/dev/fake-clouds.ts`) as a development runner reaches
+ * them; both ports are on RUN-09's DEV_HOST_PORTS, constants there too.
  */
-export const DEV_OAUTH_MCP_HOST = 'host.docker.internal:4130'
+export const DEV_SERVICE_HOSTS: readonly string[] = ['host.docker.internal:4130', 'host.docker.internal:4146']
 
 /**
- * The fake OAuth MCP server's `host:port` when the runner's list names the bare `host.docker.internal`, otherwise
+ * The `host:port` of the two when the runner's list names the bare `host.docker.internal`, otherwise
  * none. An organisation's list holds host names without ports (PLT-04), and a bare name lets only 80 and 443 through
  * the gateway, which passes a development port only when its list names that `host:port`. So an organisation that
  * allowed the stack's host on Settings > Network access (as the Sources e2e and docs/cloud/sources.md do) reaches the
- * fake's sign-in and tools, and one that did not is refused, as the Sources page says.
+ * fakes, and one that did not is refused, as the Sources page says.
  */
 export function developmentSourceHosts(runnerList: string | undefined): string[] {
   const entries = (runnerList ?? '').split(',').map(entry => entry.trim().toLowerCase())
-  return entries.includes('host.docker.internal') ? [DEV_OAUTH_MCP_HOST] : []
+  return entries.includes('host.docker.internal') ? [...DEV_SERVICE_HOSTS] : []
 }
 
 /**
  * The gateway's allow-list for a runner's list (comma-separated), for every host that runs RUN-09's gateway (this
  * wiring, and the Kubernetes binding's gateway pods, `kubernetes-host.ts`): the runner's list, and in development the
- * local stack's model hosts (`developmentModelHosts`) and the fake OAuth MCP server (`developmentSourceHosts`). In
+ * local stack's model hosts (`developmentModelHosts`), the fake OAuth MCP server and the made-up clouds (`developmentSourceHosts`). In
  * every other environment the runner's list alone.
  */
 export function workspaceGatewayAllowList(env: NexgileEnv, runnerList: string | undefined): string {

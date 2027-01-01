@@ -15,6 +15,7 @@
  */
 import { numberFormat } from '../format'
 import { createIdempotencyKey, ORG_EXPORTS_PER_DAY, PERSONAL_EXPORTS_PER_DAY, type DataExport } from '@nexgile/platform-client'
+import { serverNow } from '../server-clock'
 import { exportProblem, type PrivacyProblem } from './privacy-errors'
 
 export interface ExportsApi {
@@ -148,7 +149,7 @@ export class ExportsStore {
     try {
       const { exportId } = await this.api.create(this.newKey())
       // Listed at once as queued; the next read of the list replaces the row with the server's
-      const queued: DataExport = { exportId, kind: this.kind, status: 'queued', createdAt: new Date().toISOString(), finishedAt: null, requestedByMe: true }
+      const queued: DataExport = { exportId, kind: this.kind, status: 'queued', createdAt: new Date(serverNow()).toISOString(), finishedAt: null, requestedByMe: true }
       const known = this.snap.exports.some(item => item.exportId === exportId)
       this.set({ starting: false, watching: exportId, exports: known ? this.snap.exports : [queued, ...this.snap.exports] })
       this.restartPolling()

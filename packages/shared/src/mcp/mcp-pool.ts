@@ -29,6 +29,7 @@ import type { ElicitationAnswer, ElicitationRequest } from './elicitation.ts';
 import { SessionSandbox } from '../sandbox/session-sandbox.ts';
 import { applyForcedSandboxSettings, isSandboxForced, readSandboxSettings, type SandboxSettings } from '../sandbox/settings.ts';
 import { getCommandLauncher } from '../sandbox/command-launcher.ts';
+import { forChat } from '../rule-sets/in-force.ts';
 import { launchStdioServer } from './stdio-launch.ts';
 import type { SandboxBackendInfo } from '../sandbox/backends.ts';
 
@@ -66,6 +67,8 @@ import {
 export interface ApiServerConfig {
   type: 'sdk';
   instance: McpServer;
+  /** With another key it takes the place of the connected one. Without one a server stays as long as it is asked for. */
+  key?: string;
 }
 
 /**
@@ -224,6 +227,7 @@ function sdkConfigToClientConfig(config: SdkMcpServerConfig): McpClientConfig | 
       transport: 'http',
       url: config.url,
       headers: config.headers,
+      ...(config.fetch ? { fetch: config.fetch } : {}),
     };
   }
   if (config.type === 'stdio') {
@@ -261,7 +265,7 @@ function mcpConfigChanged(oldConfig: SdkMcpServerConfig, newConfig: SdkMcpServer
     (oldConfig.type === 'http' || oldConfig.type === 'sse') &&
     (newConfig.type === 'http' || newConfig.type === 'sse')
   ) {
-    return oldConfig.url !== newConfig.url || !sameEntries(oldConfig.headers, newConfig.headers);
+    return oldConfig.url !== newConfig.url || oldConfig.key !== newConfig.key || !sameEntries(oldConfig.headers, newConfig.headers);
   }
 
   if (oldConfig.type === 'stdio' && newConfig.type === 'stdio') {
@@ -336,6 +340,9 @@ export class McpClientPool {
 
   /** Configs used for active MCP connections (for change detection during sync) */
   protected activeConfigs = new Map<string, SdkMcpServerConfig>();
+
+  /** The in-process servers that are connected, with the key each was given */
+  private inProcess = new Map<string, string | undefined>();
 
   /** Cached tool lists keyed by source slug */
   private toolCache = new Map<string, Tool[]>();
@@ -565,12 +572,14 @@ export class McpClientPool {
     this.outputLog(slug, 'info', `Connecting (${describeTransport(clientConfig)})`);
     const startedAt = Date.now();
     try {
-      const registered = await this.registerClient(slug, new CraftMcpClient(clientConfig, {
+      // The environment of its process is that of the chat (CTL-6)
+      const client = forChat(this.sandboxOptions?.sessionId, () => new CraftMcpClient(clientConfig, {
         logSource: slug,
         wrapStdio: this.wrapStdioFor(slug),
         managedCheckDone: true,
         ...(this.onElicitation ? { onElicitation: (request, signal) => this.answerElicitation(slug, request, signal) } : {}),
-      }), stillWanted);
+      }));
+      const registered = await this.registerClient(slug, client, stillWanted);
       if (!registered) {
         this.outputLog(slug, 'info', 'Stopped: it started when it was no longer wanted');
         return;
@@ -602,9 +611,10 @@ export class McpClientPool {
   /**
    * Connect to an in-process MCP server (API source) via in-memory transport.
    */
-  async connectInProcess(slug: string, mcpServer: McpServer): Promise<void> {
+  async connectInProcess(slug: string, mcpServer: McpServer, key?: string): Promise<void> {
     if (this.clients.has(slug)) return;
     await this.registerClient(slug, new ApiSourcePoolClient(mcpServer));
+    this.inProcess.set(slug, key);
   }
 
   /**
@@ -634,38 +644,70 @@ export class McpClientPool {
   }
 
   // ============================================================
-  // Servers started by skills (MCP-11)
+  // Servers started by skills (MCP-11), and those of the person's editor (CLI-3)
   // ============================================================
 
-  /** Servers a skill loaded in this session started: kept by `sync()`, which only knows sources. */
-  private skillServers = new Map<string, SdkMcpServerConfig>();
+  /** Servers of this session alone, which a skill or the editor brought: kept by `sync()`, which only knows sources. */
+  private broughtServers = new Map<string, { config: SdkMcpServerConfig; by: 'skill' | 'editor'; isGoing?: boolean }>();
 
-  /**
-   * Start a server a skill brings, in this pool only (so for this session only). It stays
-   * through every `sync()` until `removeSkillServer` or `disconnectAll`.
-   */
-  async addSkillServer(slug: string, config: SdkMcpServerConfig): Promise<void> {
-    this.skillServers.set(slug, config);
+  private async bring(slug: string, config: SdkMcpServerConfig, by: 'skill' | 'editor'): Promise<void> {
+    const entry: { config: SdkMcpServerConfig; by: 'skill' | 'editor'; isGoing?: boolean } = { config, by };
+    this.broughtServers.set(slug, entry);
+    const isWanted = () => this.broughtServers.get(slug) === entry && !entry.isGoing;
     try {
-      await this.connect(slug, config);
+      await this.connect(slug, config, isWanted);
     } catch (error) {
-      this.skillServers.delete(slug);
+      if (isWanted()) this.broughtServers.delete(slug);
       throw error;
     }
     this.onToolsChanged?.();
   }
 
-  /** Stop a server a skill started. */
-  async removeSkillServer(slug: string): Promise<void> {
-    if (!this.skillServers.has(slug)) return;
+  private async takeBack(slug: string, by: 'skill' | 'editor'): Promise<void> {
+    const entry = this.broughtServers.get(slug);
+    if (entry?.by !== by) return;
+    // One that is still starting is stopped when it is there. Until it is gone it is known for what it is
+    entry.isGoing = true;
     await this.disconnect(slug);
-    this.skillServers.delete(slug);
+    if (this.broughtServers.get(slug) === entry) this.broughtServers.delete(slug);
     this.onToolsChanged?.();
+  }
+
+  /** Whether `slug` is a server that a skill or the editor brought to this session, and no source. */
+  isBroughtServer(slug: string): boolean {
+    return this.broughtServers.has(slug);
+  }
+
+  /**
+   * Start a server a skill brings, in this pool only (so for this session only). It stays
+   * through every `sync()` until `removeSkillServer` or `disconnectAll`.
+   */
+  addSkillServer(slug: string, config: SdkMcpServerConfig): Promise<void> {
+    return this.bring(slug, config, 'skill');
+  }
+
+  /** Stop a server a skill started. */
+  removeSkillServer(slug: string): Promise<void> {
+    return this.takeBack(slug, 'skill');
   }
 
   /** Whether `slug` is a server a skill started (not a source). */
   isSkillServer(slug: string): boolean {
-    return this.skillServers.has(slug);
+    return this.broughtServers.get(slug)?.by === 'skill';
+  }
+
+  /** Connect a server that the editor brought, in this pool only. It stays through every `sync()` until `removeEditorServer` or `disconnectAll`. */
+  addEditorServer(slug: string, config: SdkMcpServerConfig): Promise<void> {
+    return this.bring(slug, config, 'editor');
+  }
+
+  removeEditorServer(slug: string): Promise<void> {
+    return this.takeBack(slug, 'editor');
+  }
+
+  /** The servers of the editor that are connected, or are about to be. */
+  editorServers(): ReadonlyMap<string, SdkMcpServerConfig> {
+    return new Map([...this.broughtServers].filter(([, { by }]) => by === 'editor').map(([slug, { config }]) => [slug, config]));
   }
 
   // ============================================================
@@ -729,6 +771,7 @@ export class McpClientPool {
     this.toolCache.delete(slug);
     this.features.delete(slug);
     this.activeConfigs.delete(slug);
+    this.inProcess.delete(slug);
     this.debug(`Disconnected source: ${slug}`);
   }
 
@@ -747,12 +790,13 @@ export class McpClientPool {
     this.clients.clear();
     this.wantedServers.clear();
     this.silentServers.clear();
-    this.skillServers.clear();
+    this.broughtServers.clear();
     this.ownServers.clear();
     this.toolCache.clear();
     this.features.clear();
     this.proxyTools.clear();
     this.activeConfigs.clear();
+    this.inProcess.clear();
     const sandbox = this.sandbox;
     this.sandbox = null;
     await sandbox?.dispose();
@@ -822,18 +866,18 @@ export class McpClientPool {
     }
 
     // Extract McpServer instances from API configs
-    const apiSlugs = new Map<string, McpServer>();
+    const apiSlugs = new Map<string, ApiServerConfig>();
     for (const [slug, config] of Object.entries(apiServers)) {
       if (config?.type === 'sdk' && config.instance) {
-        apiSlugs.set(slug, config.instance);
+        apiSlugs.set(slug, config);
       }
     }
 
     // A source of that name comes first: it takes the place of the app's own server
     for (const slug of [...Object.keys(filteredMcp), ...apiSlugs.keys()]) await this.removeOwnServer(slug);
 
-    // Servers skills started (MCP-11) and the app's own (CWK-1) are this session's: a sources change never stops them
-    const desiredSlugs = new Set([...Object.keys(filteredMcp), ...apiSlugs.keys(), ...this.skillServers.keys(), ...this.ownServers]);
+    // Servers that skills (MCP-11) or the editor (CLI-3) brought and the app's own (CWK-1) are this session's: a sources change never stops them
+    const desiredSlugs = new Set([...Object.keys(filteredMcp), ...apiSlugs.keys(), ...this.broughtServers.keys(), ...this.ownServers]);
     const currentSlugs = new Set(this.clients.keys());
     const failures: string[] = [];
     this.wantedServers = new Map(Object.entries(filteredMcp));
@@ -860,7 +904,7 @@ export class McpClientPool {
         toConnect.push({ slug, connectFn: () => this.connect(slug, config) });
       } else {
         const oldConfig = this.activeConfigs.get(slug);
-        if (oldConfig && mcpConfigChanged(oldConfig, config)) {
+        if (this.inProcess.has(slug) || (oldConfig && mcpConfigChanged(oldConfig, config))) {
           this.debug(`Config changed for ${slug}, reconnecting with fresh credentials`);
           this.outputLog(slug, 'info', 'Configuration changed, reconnecting');
           await this.disconnect(slug);
@@ -869,10 +913,11 @@ export class McpClientPool {
       }
     }
 
-    for (const [slug, server] of apiSlugs) {
-      if (!currentSlugs.has(slug)) {
-        toConnect.push({ slug, connectFn: () => this.connectInProcess(slug, server) });
-      }
+    for (const [slug, { instance, key }] of apiSlugs) {
+      const isAnother = !this.broughtServers.has(slug) && (this.activeConfigs.has(slug) || this.inProcess.get(slug) !== key);
+      if (currentSlugs.has(slug) && !isAnother) continue;
+      await this.disconnect(slug);
+      toConnect.push({ slug, connectFn: () => this.connectInProcess(slug, instance, key) });
     }
 
     // Connect all new/reconnected sources in parallel and collect failures.
@@ -1038,6 +1083,13 @@ export class McpClientPool {
         isError: true,
         sourceSlug: slug,
       };
+    }
+    const config = this.activeConfigs.get(slug);
+    const tool = config && config.type !== 'stdio' && config.mayCall ? this.getTools(slug).find(t => t.name === originalName) : undefined;
+    const notNow = tool && config && config.type !== 'stdio' ? config.mayCall!(tool) : null;
+    if (notNow) {
+      this.outputLog(slug, 'info', `Did not call ${originalName}`);
+      return { content: notNow, isError: true, sourceSlug: slug };
     }
     // Network Timeout (MCP-05): the server's own setting unless the caller set one
     const timeoutMs = options?.timeoutMs ?? (settings?.timeoutSeconds ? settings.timeoutSeconds * 1000 : undefined);

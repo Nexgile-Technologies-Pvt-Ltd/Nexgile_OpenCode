@@ -79,12 +79,13 @@ describe('the stable percentage', () => {
     }
   })
 
-  test('10,000 random organisations at 10 percent: between 9 and 11 percent are on', () => {
+  // with 10,000 of them, chance alone left these bounds once in about 1,200 runs
+  test('100,000 random organisations at 10 percent: between 9 and 11 percent are on', () => {
     const rules: FlagRules = { enabled: true, percent: 10 }
     let on = 0
-    for (let i = 0; i < 10_000; i++) if (evaluate(ROLLOUT, rules, 'production', { orgId: crypto.randomUUID() })) on++
-    expect(on).toBeGreaterThanOrEqual(900)
-    expect(on).toBeLessThanOrEqual(1100)
+    for (let i = 0; i < 100_000; i++) if (evaluate(ROLLOUT, rules, 'production', { orgId: crypto.randomUUID() })) on++
+    expect(on).toBeGreaterThanOrEqual(9_000)
+    expect(on).toBeLessThanOrEqual(11_000)
   })
 
   test('the bucket is sha256(key:orgId) mod 100, so another key shuffles the organisations', () => {
@@ -192,6 +193,27 @@ describe('FlagService', () => {
     await flags.stop()
   })
 
+  test('whoever wrote a change reads it, also while a read that began before it is still on its way; questions beside it start no second one', async () => {
+    let now = 0
+    const loads: Array<(rows: Map<string, unknown>) => void> = []
+    const { flags } = service({ load: () => new Promise((done) => void loads.push(done)) }, { now: () => now })
+    const rows = (enabled: boolean) => new Map([['cloud.terminal', { enabled }]])
+    flags.isEnabled('cloud.terminal') // nothing is read yet, so this begins a read
+    flags.isEnabled('cloud.terminal')
+    expect(loads).toHaveLength(1)
+    const written = Promise.all([flags.refresh(), flags.refresh()])
+    loads[0]!(rows(true))
+    await tick()
+    expect(loads, 'two who wrote at the same moment share the read that begins after both').toHaveLength(2)
+    loads[1]!(rows(false))
+    expect(await written).toEqual([true, true])
+    expect(flags.isEnabled('cloud.terminal')).toBe(false)
+    now += FLAG_REFRESH_MS
+    flags.isEnabled('cloud.terminal')
+    flags.isEnabled('cloud.terminal')
+    expect(loads).toHaveLength(3)
+  })
+
   test('a change applies within 30 s with one read missed', async () => {
     let now = 0
     const store = controlledSource({ 'cloud.tasks.start': { enabled: true } })
@@ -277,8 +299,8 @@ describe('FlagService', () => {
     expect(flags.flagsFor({ orgId: GLOBEX })['cloud.terminal']).toBe(true)
     // each group of "Studio without gaps" is off too
     const andGaps = (keys: FlagKey[]) => [...keys, ...STUDIO_GAPS_GROUPS.map((group) => `studio.gaps.${group}` as const)].sort()
-    expect(flags.disabledKeys(ACME)).toEqual(andGaps(['cloud.auto_review', 'cloud.beta_allowlist', 'cloud.desktop_screen', 'cloud.environments', 'cloud.findings', 'cloud.git_relay', 'cloud.own_machines', 'cloud.person_budgets', 'cloud.person_commits', 'cloud.repository_wiki', 'cloud.push', 'cloud.private_network', 'cloud.start_outside', 'cloud.task_starts', 'cloud.previews', 'cloud.thread_machines', 'cloud.terminal', 'specs.arriving_meetings', 'specs.full_depth', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'specs.mcp', 'studio.enabled', 'studio.given_projects']))
-    expect(flags.disabledKeys(GLOBEX)).toEqual(andGaps(['cloud.auto_review', 'cloud.beta_allowlist', 'cloud.desktop_screen', 'cloud.environments', 'cloud.findings', 'cloud.git_relay', 'cloud.own_machines', 'cloud.person_budgets', 'cloud.person_commits', 'cloud.repository_wiki', 'cloud.push', 'cloud.private_network', 'cloud.start_outside', 'cloud.task_starts', 'cloud.previews', 'cloud.thread_machines', 'specs.arriving_meetings', 'specs.full_depth', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'specs.mcp', 'studio.enabled', 'studio.given_projects']))
+    expect(flags.disabledKeys(ACME)).toEqual(andGaps(['cloud.attack_tests', 'cloud.adoption_numbers', 'cloud.local_folder', 'cloud.tunnels', 'cloud.auto_approve', 'cloud.auto_review', 'cloud.beta_allowlist', 'cloud.chat_programs', 'cloud.code_completion', 'cloud.comment_commands', 'cloud.company_map', 'cloud.containers', 'cloud.customer_keys', 'cloud.data_agent', 'cloud.desktop_screen', 'cloud.dictation_languages', 'cloud.environments', 'cloud.findings', 'cloud.git_relay', 'cloud.gpu_size', 'cloud.handoff', 'cloud.identity_tokens', 'cloud.incident_agent', 'cloud.ip_list', 'cloud.look_back', 'cloud.memory_tidy', 'cloud.languages', 'cloud.message_rules', 'cloud.org_sign_ins', 'cloud.own_machines', 'cloud.own_roles', 'cloud.page_edits', 'cloud.person_budgets', 'cloud.person_commits', 'cloud.personal_secrets', 'cloud.personal_sign_ins', 'cloud.phone_emulator', 'cloud.platform_code_index', 'cloud.plugin_rules', 'cloud.previews', 'cloud.private_network', 'cloud.prompt_hints', 'cloud.public_code_check', 'cloud.published_creations', 'cloud.pull_request_page', 'cloud.push', 'cloud.repository_rights', 'cloud.repository_wiki', 'cloud.rule_sets', 'cloud.settings_api', 'cloud.shared_chats', 'cloud.side_services', 'cloud.signed_commits', 'cloud.stacked_prs', 'cloud.start_outside', 'cloud.task_starts', 'cloud.terminal', 'cloud.terminal_program', 'cloud.thread_machines', 'cloud.ticket_agents', 'cloud.voice_talk', 'cloud.weakness_search', 'cloud.web_editor', 'cloud.workstream_goal', 'specs.arriving_meetings', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'specs.mcp', 'specs.outside_actions', 'studio.enabled', 'studio.given_projects']))
+    expect(flags.disabledKeys(GLOBEX)).toEqual(andGaps(['cloud.attack_tests', 'cloud.adoption_numbers', 'cloud.local_folder', 'cloud.tunnels', 'cloud.auto_approve', 'cloud.auto_review', 'cloud.beta_allowlist', 'cloud.chat_programs', 'cloud.code_completion', 'cloud.comment_commands', 'cloud.company_map', 'cloud.containers', 'cloud.customer_keys', 'cloud.data_agent', 'cloud.desktop_screen', 'cloud.dictation_languages', 'cloud.environments', 'cloud.findings', 'cloud.git_relay', 'cloud.gpu_size', 'cloud.handoff', 'cloud.identity_tokens', 'cloud.incident_agent', 'cloud.ip_list', 'cloud.look_back', 'cloud.memory_tidy', 'cloud.languages', 'cloud.message_rules', 'cloud.org_sign_ins', 'cloud.own_machines', 'cloud.own_roles', 'cloud.page_edits', 'cloud.person_budgets', 'cloud.person_commits', 'cloud.personal_secrets', 'cloud.personal_sign_ins', 'cloud.phone_emulator', 'cloud.platform_code_index', 'cloud.plugin_rules', 'cloud.previews', 'cloud.private_network', 'cloud.prompt_hints', 'cloud.public_code_check', 'cloud.published_creations', 'cloud.pull_request_page', 'cloud.push', 'cloud.repository_rights', 'cloud.repository_wiki', 'cloud.rule_sets', 'cloud.settings_api', 'cloud.shared_chats', 'cloud.side_services', 'cloud.signed_commits', 'cloud.stacked_prs', 'cloud.start_outside', 'cloud.task_starts', 'cloud.terminal_program', 'cloud.thread_machines', 'cloud.ticket_agents', 'cloud.voice_talk', 'cloud.weakness_search', 'cloud.web_editor', 'cloud.workstream_goal', 'specs.arriving_meetings', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'specs.mcp', 'specs.outside_actions', 'studio.enabled', 'studio.given_projects']))
     expect(flags.firstDisabled(['cloud.signup', 'specs.mcp', 'cloud.terminal'], { orgId: ACME })).toBe('specs.mcp')
     expect(flags.firstDisabled(['cloud.signup'], { orgId: ACME })).toBeNull()
   })
@@ -361,5 +383,29 @@ describe('the places of a connection (SWI-2)', () => {
     for (const places of [{ 'Zoom!': {} }, { zoom_meetings: { orgs: { acme: { since: SINCE } } } }, { zoom_meetings: { everybody: 'yes' } }, { zoom_meetings: { orgs: { [ACME]: { since: SINCE, isTry: false } } } }]) {
       expect(FlagRulesSchema.safeParse({ enabled: true, places }).success).toBe(false)
     }
+  })
+})
+
+describe('isOpenForAnybody: what the service names to everybody before it knows who asks (DOR-3)', () => {
+  const KEY = 'cloud.start_outside' as FlagKey
+  const open = async (rules: FlagRules | null, o: Parameters<typeof service>[1] = {}, more: Partial<FlagRulesSource> = {}) => {
+    const { flags } = service({ ...staticFlagSource(new Map(rules ? [[KEY, rules]] : [])), ...more }, o)
+    await flags.refresh()
+    return flags.isOpenForAnybody(KEY)
+  }
+
+  test('yes as soon as one organisation, one person, a share or everybody has it, whoever that is', async () => {
+    for (const rules of [{ enabled: true, allowOrgs: [ACME] }, { enabled: true, allowUsers: [ANA] }, { enabled: true, percent: 1 }, { enabled: true, percent: 100 }] satisfies FlagRules[]) expect([rules, await open(rules)]).toEqual([rules, true])
+  })
+
+  test('no without rules, switched off, in another environment, and when nobody was let in', async () => {
+    for (const rules of [null, { enabled: true }, { enabled: true, percent: 0, allowOrgs: [] }, { enabled: false, percent: 100, allowOrgs: [ACME] }, { enabled: true, environments: ['staging'], percent: 100 }] satisfies Array<FlagRules | null>) expect([rules, await open(rules)]).toEqual([rules, false])
+  })
+
+  test('a switch that is on by default is there until somebody turns it off, and an unknown one is a mistake', async () => {
+    const definitions: FlagDefinition[] = [{ ...flagDefinition(KEY)!, defaultOn: true }]
+    expect([await open(null, { definitions }), await open({ enabled: false }, { definitions })]).toEqual([true, false])
+    const { flags } = service(staticFlagSource())
+    expect(() => flags.isOpenForAnybody('no.such_switch' as FlagKey)).toThrow('Unknown feature flag')
   })
 })

@@ -30,7 +30,7 @@ const OWN_ROWS = 'knowledge/systems/people.ts writes specs.systems.signed_in and
 export function specsSystemsHandlers(deps: AppDeps): Handlers<typeof SPECS_SYSTEMS_ROUTES> {
   const check = specsCheckOf(deps)
   const isOn = (orgId: string) => systemsOn((key, scope) => deps.flags.isEnabled(key, scope), orgId)
-  const view = (ctx: RequestContext, tx: OrgTx, orgId: string, projectId: string) => connectedSystems(tx, projectId, { userId: actorOf(ctx).userId, mayChoose: mayChooseFromConnections(orgScope(ctx).role) }, isOn(orgId), deps.now())
+  const view = (ctx: RequestContext, tx: OrgTx, orgId: string, projectId: string) => connectedSystems(tx, projectId, { userId: actorOf(ctx).userId, mayChoose: mayChooseFromConnections(orgScope(ctx).standing) }, isOn(orgId), deps.now())
 
   return {
     'specs.systems.get': {
@@ -64,7 +64,7 @@ export function specsSystemsHandlers(deps: AppDeps): Handlers<typeof SPECS_SYSTE
       rateLimit: SIGN_INS,
       audit: { none: OWN_ROWS },
       async handle(ctx, { params, body }) {
-        const { tx, role } = orgScope(ctx)
+        const { tx, standing } = orgScope(ctx)
         const actor = actorOf(ctx)
         const mayHere = async (projectId: string) => {
           await check(tx, actor, 'project.view', { projectId })
@@ -73,7 +73,7 @@ export function specsSystemsHandlers(deps: AppDeps): Handlers<typeof SPECS_SYSTE
           // the agent asks no system for a guest, nor for somebody with a part of the project
           return !areas && !guest && (await systemsOf(tx, projectId)).has(params.connectionId)
         }
-        if (!(body.projectId === null ? mayChooseFromConnections(role) : await mayHere(body.projectId))) throw new ApiError('not_found')
+        if (!(body.projectId === null ? mayChooseFromConnections(standing) : await mayHere(body.projectId))) throw new ApiError('not_found')
         return { url: await startSignIn(tx, deps.knowledgeConnections, { orgId: params.orgId, ...actor }, params.connectionId) }
       },
     },

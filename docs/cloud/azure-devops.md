@@ -95,7 +95,10 @@ in each project.
 3. Choose the event **Code pushed**. Leave the filters at **[Any]**, so that it is for all repositories of the project.
 4. On the next page, enter the **URL**, the **Basic authentication username** and the **Basic authentication password** that
    Nexgile shows, leave **Resource details to send** at **All**, and select **Finish**.
-5. Do the same for the events **Pull request created** and **Pull request updated**.
+5. Do the same for the events **Pull request created** and **Pull request updated**. If Nexgile reviews your pull requests, do it for
+   **Pull request commented on** as well: `/nexgile fix` under a comment is then answered at once.
+   Commands in comments (`/nexgile` and a task) do not work without this event. Tasks that wait for a comment
+   start at once with it, and with the next look after 15 minutes without it.
 6. Repeat steps 2 to 5 in each project whose repositories you use in Nexgile.
 
 Azure DevOps sends a test when you select **Test** in that form. The test is about a repository that does not exist, so Nexgile
@@ -171,6 +174,8 @@ policy that blocks, also when this person could pass by it: a pull request is th
   request with its state, its checks and its reviews. It opens one, and completes it when a person selects **Merge it**. Branch
   policies always count: Nexgile never overrides one, and says which one is not met. Git works over HTTPS there, not over SSH;
   submodules whose address is one for SSH are read as well, when their repository is in this connection too.
+- **Your team's template.** The description of a pull request that Nexgile opens follows your team's template: `pull_request_template.md` in `.azuredevops`, `.vsts`, `docs` or the root of the repository, or the one for the
+  target branch in `pull_request_template/branches`.
 - **Why a job failed.** The card of a pull request names the failed jobs of its newest builds in Azure Pipelines, with a link to
   each, and **Show log** opens the lines around the failure. **Fix CI** gives the agent the same lines, and the agent can ask for more
   of a log. A job that may fail (`continueOnError`) is left out. Passwords, tokens and keys that Nexgile knows by their form are
@@ -183,6 +188,10 @@ policy that blocks, also when this person could pass by it: a pull request is th
 - Drift checks compare a pull request with the specs that it is linked to. The result is a status on the pull request with the
   name **Nexgile drift check** and one comment. To make it a condition for completing a pull request, add a **Status check** in
   the branch policies and choose that status. It needs the service hooks. Pull requests from forks are not checked.
+- **Automatic review.** Where an Owner or Admin switched it on under **Settings**, **Git**, Nexgile reads each pull request and writes what it
+  finds beside the lines, a summary, and the status `nexgile/review`. It never approves and never completes one. To make it a condition,
+  add a **Status check** in the branch policies and choose that status. With the service hooks it begins at once, and without them
+  within 5 minutes. This was tried with a made-up Azure DevOps, not yet with a real one.
 
 Names may have spaces and letters of any language, as in `contoso/Rückgaben & Zahlung/Order service`. Nexgile writes a
 repository as organisation, project and repository, with a slash between them.
@@ -195,6 +204,9 @@ repository as organisation, project and repository, with a slash between them.
 | Exports, and workspaces that push and open pull requests | **Contribute**, **Create branch** and **Contribute to pull requests** (Contributors have them) |
 | Why a job of a build failed | **View builds** (Readers have it); a personal access token also needs the scopes **Build (Read)** and **Test Management (Read)** |
 | Drift checks on pull requests | **Contribute to pull requests**, and the service hooks |
+| The automatic review of pull requests | **Contribute to pull requests** |
+| Commands in comments (`/nexgile` and a task) that change code | **Contribute**, **Contribute to pull requests**, and the service hook **Pull request commented on** |
+| Tasks that wait for what happens in a repository | **Read**; for builds **View builds**, for deployments **View** on the environments, for work items **View work items in this node**; a personal access token also needs **Build (Read)**, **Environment (Read & manage)** and **Work Items (Read)** |
 
 When one is missing, Nexgile names it as Azure DevOps does. An export never pushes to an existing branch of yours: branch
 policies on `main` stay as they are, and a person completes the pull request.

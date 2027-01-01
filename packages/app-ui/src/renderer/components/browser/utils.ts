@@ -1,3 +1,4 @@
+import i18n from 'i18next'
 /**
  * Shared browser component utilities
  */
@@ -18,16 +19,16 @@ export function toolbarTipPadding(pageInset: number | null): { top: number; righ
 
 export function getHostname(url: string): string {
   try {
-    if (url === 'about:blank' || !url) return 'New Tab'
+    if (url === 'about:blank' || !url) return i18n.t('browser.tab.newTab')
     const parsed = new URL(url)
 
     if (parsed.protocol === 'file:') {
       const decodedPath = decodeURIComponent(parsed.pathname || '')
-      if (!decodedPath || decodedPath === '/' || decodedPath.endsWith('/')) return 'Local File'
+      if (!decodedPath || decodedPath === '/' || decodedPath.endsWith('/')) return i18n.t('browser.tab.localFile')
 
       const normalizedPath = decodedPath.replace(/\/+$/, '')
       const fileName = normalizedPath.split('/').filter(Boolean).at(-1)
-      return fileName || 'Local File'
+      return fileName || i18n.t('browser.tab.localFile')
     }
 
     const hostname = parsed.hostname.replace(/^www\./, '')

@@ -1,0 +1,8 @@
+# The right map of Lumina Lamps, a made-up company (PRV-1, #2476): what its five systems mean, and how they belong together. Written by hand, out of the handbook, the
+# glossary and the tables, before any program had drafted a map of it. docs/agents/made-up-company.md says how it is used.
+format: nexgile.agents/v1
+name: lumina-lamps
+version: "1.0.0"
+title: The map of Lumina Lamps
+description: Customers, orders, claims, parcels and opportunities in a CRM, an ERP, Support, a warehouse and Salesforce.
+owner: role:sales-head

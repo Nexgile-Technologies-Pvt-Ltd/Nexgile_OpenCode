@@ -33,6 +33,7 @@ import type { EditorView, NodeView } from '@tiptap/pm/view'
 import { IsolatedFrame, isolatedFrameHost } from '@nexgile/ui/frames'
 import { ATTACHMENT_HTML_TYPE, isAttachmentVideoType, isPlatformApiError, parseAttachmentUrl, type AttachmentHtml, type AttachmentSummary, type PlatformClient } from '@nexgile/platform-client'
 import { blockSuggestionOf } from '@nexgile/spec-editor'
+import { holdUntil } from '../../hooks/useUnsaved'
 import type { Translate } from '../nodes/SpecTaskItemView'
 import { EMBED_ACCEPT } from './embed-files'
 import { uploadFailureKey, uploadAttachment, type AttachmentUploadDeps } from './upload'
@@ -595,6 +596,7 @@ export function createEmbedView(node: ProseMirrorNode, view: EditorView, getPos:
   async function replaceWith(file: File): Promise<void> {
     replacing?.abort()
     const controller = (replacing = new AbortController())
+    const letGo = holdUntil('specs.uploads.leaving')
     status.textContent = t('specs.editor.embeds.uploading', { percent: 0 })
     status.removeAttribute('data-failed')
     try {
@@ -623,6 +625,7 @@ export function createEmbedView(node: ProseMirrorNode, view: EditorView, getPos:
       status.setAttribute('data-failed', '')
       status.textContent = t(uploadFailureKey((reason ?? 'uploadFailed') as never, file))
     } finally {
+      letGo()
       if (replacing === controller) replacing = null
     }
   }

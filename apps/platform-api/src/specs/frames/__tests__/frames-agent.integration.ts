@@ -41,12 +41,12 @@ const textOf = (r: ToolResult) => r.content.map((c) => c.text ?? '').join('\n')
 const refusal = (r: ToolResult) => (r.isError ? r.structuredContent!.code : null)
 
 /** The tools of an answer of the agent for `who`. */
-async function turnOf(who: Person, o: { projectId?: string; orgId?: string; via?: WorldApp } = {}) {
+async function turnOf(who: Person, o: { projectId?: string; orgId?: string; via?: WorldApp; scopes?: Array<'specs:read' | 'specs:write'> } = {}) {
   const { w } = world
   const [orgId, projectId, chatId, messageId] = [o.orgId ?? A, o.projectId ?? world.project, Bun.randomUUIDv7(), Bun.randomUUIDv7()]
   await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${orgId}, ${projectId}, ${who.userId})`
   await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${orgId}, ${chatId}, 'agent', 'streaming', 0.5)`
-  const { accessToken } = await issueInternalAgentToken(w.t.db, { userId: who.userId, orgId, projectId, scopes: ['specs:read'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId, messageId } })
+  const { accessToken } = await issueInternalAgentToken(w.t.db, { userId: who.userId, orgId, projectId, scopes: o.scopes ?? ['specs:read'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId, messageId } })
   const as = async <T>(fn: (c: Client) => Promise<T>): Promise<T> => {
     const client = new Client({ name: 'nexgile-specs-agent', version: '1' })
     await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => (o.via ?? world.app).fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${accessToken}` } } }))
@@ -57,6 +57,7 @@ async function turnOf(who: Person, o: { projectId?: string; orgId?: string; via?
     }
   }
   return {
+    messageId,
     call: (name: string, args: Record<string, unknown> = {}) => as(async (c) => (await c.callTool({ name, arguments: args })) as ToolResult),
     tools: () => as(async (c) => (await c.listTools()).tools.map((t) => t.name)),
   }
@@ -122,6 +123,38 @@ describe('read_frames', () => {
     const off = await turnOf(P.viewer, { via: world.w.app({ deps: { flags } }) })
     expect(await off.tools()).not.toContain('read_frames')
     expect(refusal(await off.call('read_frames', { document: doc.id }))).toBe('feature_disabled')
+  })
+})
+
+describe('DPH-8: a frame by its link, before anything rests on it', () => {
+  test('its texts and parts, for an answer of the chat; a list of what it shows is marked where Figma has each part; other links and the switch', async () => {
+    const file = newFile('Invoices')
+    const pay = payFrame('Pay')
+    file.add(pay)
+    await choose(await connect(), file)
+    const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.full_depth', { enabled: true, percent: 100 }]])), logger: world.capture.logger })
+    await flags.start()
+    const via = world.appWith(flags)
+    const turn = await turnOf(P.editor, { via, scopes: ['specs:read', 'specs:write'] })
+    const one = await read(turn, { link: file.link(pay.id) })
+    expect(one.frames.map((f) => [f.name, f.places, f.state])).toEqual([['Pay', [], 'here']])
+    expect(one.frames[0]!.shows).toContain('"Pay now"')
+    expect(refusal(await turn.call('read_frames', { link: file.link('999:999') }))).not.toBeNull()
+    expect(refusal(await turn.call('read_frames', { link: 'https://example.test/design/abc?node-id=1-2' }))).not.toBeNull()
+    expect(refusal(await turn.call('read_frames', {}))).toBe('invalid_input')
+    expect(refusal(await (await turnOf(P.editor)).call('read_frames', { link: file.link(pay.id) }))).toBe('feature_disabled')
+
+    // the button is marked where it is in Figma, whatever the agent says; a part that nobody finds has no place
+    const asked = await turn.call('ask_questions', { taken: [{ frame: file.link(pay.id), lines: [{ kind: 'button', name: 'Pay now', box: [1, 1, 1, 1] }, { kind: 'field', name: 'Something else', box: [1, 1, 1, 1] }] }] })
+    expect([refusal(asked), textOf(asked)]).toEqual([null, expect.stringContaining('what you took (2 lines)')])
+    const [row] = (await world.w.t.admin`select taken from spec_agent_chat_messages where id = ${turn.messageId}`) as Array<{ taken: Array<Record<string, any>> }>
+    expect(row!.taken[0]).toMatchObject({ from: 'frame', name: 'Invoices / Pay', isPicture: true, same: expect.stringContaining(file.key) })
+    const [button, other] = row!.taken[0]!.lines
+    expect(button.box.width).toBeGreaterThan(5)
+    expect(button.box.y).toBeGreaterThan(10)
+    expect(other.box).toBeNull()
+    const none = await (await turnOf(P.editor, { via, scopes: ['specs:read', 'specs:write'] })).call('ask_questions', { taken: [{ frame: file.link('999:999'), lines: [{ kind: 'button', name: 'Pay now' }] }] })
+    expect([refusal(none), textOf(none)]).toEqual(['invalid_input', expect.stringContaining('taken[0].frame')])
   })
 })
 

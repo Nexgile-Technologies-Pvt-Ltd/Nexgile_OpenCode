@@ -3,14 +3,14 @@ import { describe, expect, test } from 'bun:test'
 import { p, wordFile } from '@nexgile/file-readers/testing/word-file'
 import type { ExprType } from '@nexgile/agent-spec/expr'
 import { wordsOf } from '@nexgile/agent-spec/files'
-import { mediaTypeOf } from '@nexgile/agent-spec/schema'
+import { type DataSchema, mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { createContentChecks, DEFAULT_CONTENT_POLICY, MemoryHiddenValues, parseContentPolicy } from '../../content-checks/index.ts'
 import { type Json, type JsonObject, NotNow, type RunEvent, type Stop } from '../../contracts/index.ts'
 import { readWhole } from '../../documents/whole/read-whole.ts'
 import { MemoryWrittenFiles } from '../../testing/memory-written-files.ts'
 import type { FileToWrite, WrittenBy, WrittenFiles } from '../../written-files/index.ts'
 import { type AgentStepRequest, type AgentStepServices, type LiveEvent, runAgentStep } from '../index.ts'
-import { filledFile, fillTool, ownFile, type StepTemplate, type StepWrites, withWritten, writeTool, type WroteFile } from '../write-step.ts'
+import { filledFile, fillTool, ownFile, type StepData, type StepTemplate, type StepWrites, withWritten, writeTool, type WroteFile } from '../write-step.ts'
 import { calls, GOOD, KeptRecord, nothingKept, PlayedModel, PlayedStops, ProcessStopped, says, services, stepRequest, TestContext } from './support.ts'
 
 const CLAIM: StepTemplate = {
@@ -186,6 +186,87 @@ describe('a template of the package', () => {
   })
 })
 
+describe('a page, a file of XML and one of JSON', () => {
+  const PAGE = `<!DOCTYPE html><html lang="en"><head><title>{{name}}</title></head><body><h1>{{name}}</h1>{{free story}}<img src="{{front}}" alt="Front"><script>track()</script></body></html>`
+  const text: ExprType = { kind: 'text' }
+  const SHOE: StepTemplate = {
+    id: 'page.html', kind: 'html', words: PAGE, as: 'html', free: ['story'],
+    given: { name: 'Shoe', data: { name: 'Shoe <b>', front: 'file-front' }, type: { kind: 'object', fields: { name: { type: text }, front: { type: text }, story: { type: text } } } },
+  }
+  const shape: DataSchema = {
+    type: 'object',
+    properties: { sku: { type: 'string' }, price: { type: 'string', format: 'decimal' }, sizes: { type: 'array', items: { type: 'object', properties: { size: { type: 'integer' }, isLeft: { type: 'boolean' } }, required: ['size'] } } },
+    required: ['sku', 'price'],
+  }
+  const LISTING: StepData = { id: 'listing', description: 'What the shop imports.', as: 'json', shape, given: { name: 'Listing SH-1', data: { sku: 'SH-1' } }, filled: ['sku'] }
+  const writes: StepWrites = { kinds: ['html', 'txt'], templates: [SHOE], data: [LISTING] }
+
+  test('in its own words, a page has headings and tables, and no link, picture or script', async () => {
+    const story = '# Result\n\nSee [here](https://evil.example/?q=secret).\n\n![x](https://evil.example/a.png)\n\n<script>alert(1)</script>\n\n| Size | Left |\n| - | - |\n| 41 | 3 |'
+    const { files, written } = await run([[write({ kind: 'html', text: story })]], { writes })
+    const page = new TextDecoder().decode(files.all[0]!.bytes)
+    expect(page).toStartWith('<!DOCTYPE html>')
+    for (const part of ['<title>Note</title>', '<h1>Result</h1>', '<td>41</td>', '&lt;script&gt;']) expect(page).toContain(part)
+    expect(page).not.toMatch(/<(?:a|img|script)\b|href=|src=/)
+    expect(written).toMatchObject([{ name: 'Note.html', mediaType: 'text/html', template: null }])
+  })
+
+  test('a template of a page has its places filled by a program, its words by the agent, and its pictures inside', async () => {
+    const { files, written } = await run([[['fill-page', { story: 'Light, and **dry**. <img src=x onerror=alert(1)>' }]]], { writes })
+    const page = new TextDecoder().decode(files.all[0]!.bytes)
+    for (const part of ['<h1>Shoe &lt;b&gt;</h1>', '<strong>dry</strong>', '&lt;img src=x onerror=alert(1)&gt;', 'src="data:image/png;base64,']) expect(page).toContain(part)
+    expect(page).not.toContain('<script')
+    expect(written).toMatchObject([{ name: 'Shoe.html', template: 'page.html' }])
+    // what the package lets stand stays
+    const kept = await run([[['fill-page', { story: 'a' }]]], { writes: { ...writes, templates: [{ ...SHOE, html: { scripts: true } }] } })
+    expect(new TextDecoder().decode(kept.files.all[0]!.bytes)).toContain('<script>track()</script>')
+  })
+
+  test('the tool of a file of JSON asks for its shape without what a program fills, and the instructions say what it is for', async () => {
+    const { model } = await run([], { writes })
+    expect(model.requests[0]!.tools.map(({ name }) => name)).toEqual(['write-file', 'fill-page', 'write-listing'])
+    const { description, input } = model.requests[0]!.tools[2]!
+    expect(description).toMatch(/^Writes the file "listing" for a program, as JSON\. What the shop imports\. [^]*A program fills in "sku"\./)
+    expect(input).toMatchObject({ type: 'object', properties: { price: { type: 'string' }, sizes: { type: 'array' } }, required: ['price'], additionalProperties: false })
+    expect(JSON.stringify(input)).not.toContain('sku')
+    expect(model.requests[0]!.instructions).toContain('"write-listing" writes the file "listing" for a program')
+    expect(model.requests[0]!.instructions).toContain('Never invent a value to make it fit.')
+  })
+
+  test('JSON has what a program fills and what the agent says, in the order of the shape', async () => {
+    const { files, written, told } = await run([[['write-listing', { sizes: [{ size: 41, isLeft: true }], price: '119.90' }]]], { writes })
+    expect(JSON.parse(new TextDecoder().decode(files.all[0]!.bytes))).toEqual({ sku: 'SH-1', price: '119.90', sizes: [{ size: 41, isLeft: true }] })
+    expect(new TextDecoder().decode(files.all[0]!.bytes)).toMatch(/^\{\n {2}"sku": "SH-1",\n {2}"price": "119\.90",/)
+    expect(written).toMatchObject([{ name: 'Listing SH-1.json', mediaType: 'application/json', template: null, version: 1 }])
+    expect(told[0]).toMatchObject({ isError: false, text: expect.stringContaining('Listing SH-1.json') })
+  })
+
+  test('what does not fit is no file: the agent hears each place, the record has the draft, and the next call writes it', async () => {
+    const { files, told, events } = await run([[['write-listing', { price: '119,90 €', sizes: [{ size: 41 }, { isLeft: true }] }]], [['write-listing', { price: '119.90', sizes: [{ size: 41 }] }]]], { writes })
+    expect(told.map(({ isError }) => isError)).toEqual([true, false])
+    expect(told[0]!.text).toMatch(/^No file was written\. [^]*price[^]*sizes\[1\]\.size/)
+    expect(files.all.map(({ file }) => file.name)).toEqual(['Listing SH-1.json'])
+    expect(events.filter(({ type }) => type.startsWith('file.'))).toMatchObject([
+      { type: 'file.not_written', v: 1, step: 'check', name: 'Listing SH-1.json', misfits: 2, file: expect.stringMatching(/^file-/) }, { type: 'file.written', name: 'Listing SH-1.json', version: 1 },
+    ])
+  })
+
+  test('a list stands under "entries", each entry on a line, and a value that nobody has asked for is a mistake', async () => {
+    const entries: StepData = { id: 'stock', as: 'jsonl', shape: { type: 'array', items: { type: 'object', properties: { sku: { type: 'string' }, left: { type: 'integer' } }, required: ['sku', 'left'] } }, given: { name: 'Stock', data: {} }, filled: [] }
+    const only: StepWrites = { kinds: [], templates: [], data: [entries] }
+    const { files, told, model } = await run([[['write-stock', { entries: [{ sku: 'a', left: 1, note: 'x' }] }]], [['write-stock', { entries: [{ sku: 'a', left: 1 }, { sku: 'b', left: 2 }] }]], [['write-stock', {}]]], { writes: only })
+    expect(model.requests[0]!.tools.map(({ name }) => name)).toEqual(['write-stock'])
+    expect(told.map(({ isError }) => isError)).toEqual([true, false, true])
+    expect(told[0]!.text).toContain('[0].note')
+    expect(files.all.map(({ file, bytes }) => [file.name, new TextDecoder().decode(bytes)])).toEqual([['Stock.jsonl', '{"sku":"a","left":1}\n{"sku":"b","left":2}\n']])
+  })
+
+  test('what a program cannot fill in this case is said, and nothing is written', async () => {
+    const { files, told } = await run([[['write-listing', { price: '1.00' }]]], { writes: { ...writes, data: [{ ...LISTING, given: '"sku" is missing: ${input.sku}.' }] } })
+    expect([files.all, told]).toEqual([[], [{ isError: true, text: 'No file was written. The file "listing" cannot be written in this case. "sku" is missing: ${input.sku}.' }]])
+  })
+})
+
 describe('the rules of the area hold', () => {
   const IBAN = 'DE89370400440532013000'
   const checks = (policy = DEFAULT_CONTENT_POLICY) => {
@@ -212,6 +293,18 @@ describe('the rules of the area hold', () => {
     expect(await textIn(files.all[0]!.bytes)).toContain(`To ${IBAN}, about 4711`)
     expect(files.all).toHaveLength(1)
     expect(told[1]).toMatchObject({ isError: true, text: expect.stringMatching(/^No file was written\.[^]*\[iban 7 kfzqt\]/) })
+  })
+
+  test('a hidden value in a file of JSON stands there as it is. When it does not fit, the model hears its sign again and not the value', async () => {
+    const { content, hide } = checks()
+    const sign = await hide(IBAN)
+    const shape: DataSchema = { type: 'object', properties: { account: { type: 'string', maxLength: 30 }, at: { type: 'string', format: 'date' } }, required: ['account', 'at'] }
+    const data: StepData = { id: 'payment', as: 'json', shape, given: { name: 'Payment', data: {} }, filled: [] }
+    const { files, told, events } = await run([[['write-payment', { account: sign, at: `on ${sign}` }]], [['write-payment', { account: sign, at: '2027-01-04' }]]], { content, writes: { kinds: [], templates: [], data: [data] } })
+    expect(told.map(({ isError }) => isError)).toEqual([true, false])
+    expect(told[0]!.text).toContain('at')
+    expect(JSON.parse(new TextDecoder().decode(files.all[0]!.bytes))).toEqual({ account: IBAN, at: '2027-01-04' })
+    expect(JSON.stringify([told, events])).not.toContain(IBAN)
   })
 
   test('words that the area does not let out are in no file, the model hears why, and the record says that it was held', async () => {

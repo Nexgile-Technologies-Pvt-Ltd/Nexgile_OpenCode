@@ -4,6 +4,8 @@
  *
  * A tip has 60 words at most, and `help/__tests__/words.test.ts` counts them. `docs/specs/getting-started.md` has the same words
  * with the same meaning ("The ten words").
+ *
+ * DPH-7: where a feature has one page (`specs.full_depth`), the card of a requirement page says the two sentences that every screen and guide says.
  */
 import type { TFunction } from 'i18next'
 import { guidePath } from '../../guides/guides'
@@ -28,11 +30,11 @@ export const WORD_IDS = Object.keys(WORDS) as WordId[]
 
 export const goodExample = (word: WordId): string => `${guidePath('good-examples')}#${WORDS[word].example}`
 
-export function wordWords(word: WordId, t: TFunction): WordTipWords {
+export function wordWords(word: WordId, t: TFunction, isOnePage = false): WordTipWords {
   const keys: { [Part in keyof WordTipWords]?: string } = WORDS[word]
   return {
     question: t(keys.question!),
-    answer: t(keys.answer!),
+    answer: isOnePage && word === 'requirement-page' ? t('specs.onePage.twoSentences') : t(keys.answer!),
     ...(keys.makeNew && { makeNew: t(keys.makeNew) }),
     ...(keys.putUnder && { putUnder: t(keys.putUnder) }),
     ...(keys.useThere && { useThere: t(keys.useThere) }),

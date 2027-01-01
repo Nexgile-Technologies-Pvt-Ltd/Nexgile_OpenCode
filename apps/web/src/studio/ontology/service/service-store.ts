@@ -9,6 +9,7 @@ import { edit } from '@nexgile/agent-spec/edit'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { idProblem } from '@nexgile/agent-spec/schema'
 import { STUDIO_SERVICE_FILE_REFUSALS, StudioServiceFileProblem, type StudioMapCompared, type StudioMapDrafted, type StudioMapDrafts, type StudioMapSourceEntries, type StudioServiceFileRefusal } from '@nexgile/platform-client'
+import { serverNow } from '../../../server-clock'
 import { detailsOf, reasonOf } from '../../../shell/errors'
 import { idOf, idsOf } from '../../edit/new-things'
 import type { StudioClient } from '../../home-store'
@@ -185,7 +186,7 @@ export class ServiceStore {
   }
 
   private async read(turn: number, name: string, bytes: Uint8Array): Promise<void> {
-    const readAt = this.deps.now?.() ?? new Date().toISOString()
+    const readAt = this.deps.now?.() ?? new Date(serverNow()).toISOString()
     this.files = new Map([[name, bytes]])
     const files = this.takesFiles
     let read: ServiceAnswer | null

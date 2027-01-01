@@ -2284,6 +2284,9 @@ function synthesizeMalformedBodyResponse(
 const baseFetch = globalThis.fetch.bind(globalThis);
 const originalFetch = withKeyProxy(baseFetch);
 
+/** Whoever names a socket or a proxy (or `proxy: false`) has chosen the way already, and Bun refuses a proxy beside a socket. */
+const hasOwnWay = (init: RequestInit | undefined): boolean => init !== undefined && ('unix' in init || 'proxy' in init);
+
 async function interceptedFetch(
   input: string | URL | Request,
   init?: RequestInit
@@ -2345,7 +2348,7 @@ async function interceptedFetch(
           parsed = result.body;
         }
 
-        const proxy = getProxyForUrl(url);
+        const proxy = hasOwnWay(init) ? undefined : getProxyForUrl(url);
         const finalBody = JSON.stringify(parsed);
         const finalInit = {
           ...modifiedInit,
@@ -2393,9 +2396,7 @@ async function interceptedFetch(
     }
   }
 
-  // Whoever names a socket or a proxy (or `proxy: false`) has chosen the way already, and Bun refuses a proxy beside a socket.
-  const hasOwnWay = init !== undefined && ('unix' in init || 'proxy' in init);
-  const proxy = hasOwnWay ? undefined : getProxyForUrl(url);
+  const proxy = hasOwnWay(init) ? undefined : getProxyForUrl(url);
   const proxyInit = proxy ? { ...init, proxy } : init;
   const response = await originalFetch(input, proxyInit);
   return logResponse(response, url, startTime);

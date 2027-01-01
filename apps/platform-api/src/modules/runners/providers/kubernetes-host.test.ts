@@ -48,6 +48,7 @@ import {
   runnerHostAliases,
   sandboxOf,
   type KubernetesEgress,
+  type KubernetesGraphics,
   type KubernetesRunnerHostOptions,
   type PodSettings,
 } from './kubernetes-host.ts'
@@ -837,6 +838,25 @@ describe('podManifest', () => {
   })
 })
 
+describe("podManifest: a company's own authorities (CTL-10)", () => {
+  const req = sandboxRequest()
+  const trusted = { secret: req.secrets.names[1]!, file: 'authorities.pem', mountPath: '/etc/ssl/certs/ca-certificates.crt' }
+  const bodyOf = (r: HostSandboxRequest) => (podManifest(r, SETTINGS) as Record<string, any>).spec
+
+  test('one file of the secret stands in place of the list of the image, for every program to read, and the key beside it stays away', () => {
+    const spec = bodyOf({ ...req, trusted })
+    expect(spec.containers[0].volumeMounts).toContainEqual({ name: 'authorities', mountPath: trusted.mountPath, subPath: 'authorities.pem', readOnly: true })
+    expect(spec.volumes).toContainEqual({ name: 'authorities', secret: { secretName: trusted.secret, defaultMode: 0o444, items: [{ key: 'authorities.pem', path: 'authorities.pem' }] } })
+    expect(spec.containers[0].env.filter((one: { name: string }) => one.name === 'NODE_EXTRA_CA_CERTS')).toEqual([{ name: 'NODE_EXTRA_CA_CERTS', value: trusted.mountPath }])
+    expect(JSON.stringify(bodyOf(req))).not.toContain('authorities')
+  })
+
+  test('only a file of its own secrets, and only below /etc/ssl', () => {
+    expect(() => checkSandboxRequest({ ...req, trusted }, SETTINGS)).not.toThrow()
+    for (const change of [{ secret: 'another' }, { file: '../key' }, { mountPath: '/usr/bin/git' }, { mountPath: '/etc/ssl/../passwd' }]) expect(() => checkSandboxRequest({ ...req, trusted: { ...trusted, ...change } }, SETTINGS)).toThrow('/etc/ssl')
+  })
+})
+
 describe('sandboxOf', () => {
   const pod = (status: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
     metadata: { name: 'p', labels: { 'nexgile.managed': '1', 'app.kubernetes.io/name': 'nexgile-runner' }, ...extra },
@@ -898,6 +918,11 @@ describe("docker-egress.ts's gatewayEnv and runnerProxyEnv (shared by the Docker
     expect(dockerEgress.gatewayEnv({ workspaceId: 'w1', env: { NEXGILE_ENV: 'production', NEXGILE_EGRESS_ONLY_LISTED: '1', NEXGILE_EGRESS_LIST_URL: 'https://app.example.test/list', NEXGILE_EGRESS_LIST_KEY: 'k' } }).slice(-2)).toEqual([
       ['NEXGILE_EGRESS_LIST_URL', 'https://app.example.test/list'],
       ['NEXGILE_EGRESS_LIST_KEY', 'k'],
+    ])
+    // CTL-10: where the proxy of the company is the only way out
+    expect(dockerEgress.gatewayEnv({ workspaceId: 'w1', env: { NEXGILE_ENV: 'production', NEXGILE_EGRESS_UPSTREAM: 'http://proxy.acme.test:3128', NEXGILE_EGRESS_UPSTREAM_DIRECT: '.acme.test' } }).slice(-2)).toEqual([
+      ['NEXGILE_EGRESS_UPSTREAM', 'http://proxy.acme.test:3128'],
+      ['NEXGILE_EGRESS_UPSTREAM_DIRECT', '.acme.test'],
     ])
     expect(() => dockerEgress.gatewayEnv({ workspaceId: 'w1', env: {} })).toThrow(/would run as development/)
     expect(() => dockerEgress.gatewayEnv({ workspaceId: 'w1', env: { NEXGILE_ENV: 'prod' } })).toThrow(dockerEgress.DockerEgressError)
@@ -1000,7 +1025,7 @@ describe('KubernetesRunnerHost: the egress gateway (RUN-09)', () => {
     const allowed = (env: 'development' | 'staging' | 'production') => new Map(gatewayEnvOf(req, { module: dockerEgress, allowList: (l) => workspaceGatewayAllowList(env, l) })).get('NEXGILE_EGRESS_ALLOWED_DOMAINS')!
     expect(allowed('production')).toBe(list)
     expect(allowed('staging')).toBe(list)
-    expect(allowed('development').split(',')).toEqual(expect.arrayContaining(['github.com', 'host.docker.internal', 'host.docker.internal:4120', 'host.docker.internal:4130']))
+    expect(allowed('development').split(',')).toEqual(expect.arrayContaining(['github.com', 'host.docker.internal', 'host.docker.internal:4120', 'host.docker.internal:4130', 'host.docker.internal:4146']))
     expect(new Map(gatewayEnvOf(req, EGRESS)).get('NEXGILE_EGRESS_PRIVATE_ALLOW')).toBe('git.test.internal:443')
     expect(new Map(gatewayEnvOf(req, EGRESS)).get('NEXGILE_ENV')).toBe('test')
   })
@@ -1478,6 +1503,83 @@ describe.skipIf(process.platform !== 'linux')('KubernetesRunnerHost: stop order,
 })
 
 // ── A guest kernel's user namespaces (AWS's Nitro Sandbox, #437) ───────────────────────────────────────────
+
+describe('KubernetesRunnerHost: a graphics card (MCH-10)', () => {
+  const GRAPHICS: KubernetesGraphics = { card: { name: 'NVIDIA L4', memoryMiB: 24_576 }, resource: 'nvidia.com/gpu', pool: { key: 'nexgile.com/host-pool', value: 'runners-gpu' }, runtimeClass: null, libraries: null }
+  const pod = (settings: PodSettings, over: Partial<HostSandboxRequest> = {}) => podManifest(sandboxRequest({ hasCard: true, ...over }, fixed), settings) as Record<string, any>
+  const fixed = ids()
+
+  test('the pod has one, on the nodes that have them, and is a runner like every other one besides', () => {
+    const plain = podManifest(sandboxRequest({}, fixed), SETTINGS) as Record<string, any>
+    const made = pod({ ...SETTINGS, graphics: GRAPHICS })
+    expect(made.spec.nodeSelector).toEqual({ 'nexgile.com/host-pool': 'runners-gpu' })
+    expect(made.spec.tolerations).toEqual([{ key: 'nexgile.com/host-pool', operator: 'Equal', value: 'runners-gpu', effect: 'NoSchedule' }, { key: 'nvidia.com/gpu', operator: 'Exists', effect: 'NoSchedule' }])
+    const { resources } = made.spec.containers[0]
+    expect(resources.limits).toEqual({ cpu: '1', memory: '2048Mi', 'ephemeral-storage': '1Gi', 'nvidia.com/gpu': '1' })
+    expect(resources.requests).toEqual(resources.limits)
+    const { nodeSelector, tolerations } = plain.spec
+    expect({ ...made, spec: { ...made.spec, nodeSelector, tolerations, containers: [{ ...made.spec.containers[0], resources: plain.spec.containers[0].resources }] } } as Record<string, any>).toEqual(plain)
+    // a workspace without one stays where it was
+    expect(podManifest(sandboxRequest({}, fixed), { ...SETTINGS, graphics: GRAPHICS }) as Record<string, any>).toEqual(plain)
+    expect(pod({ ...SETTINGS, graphics: { ...GRAPHICS, pool: null } }).spec.nodeSelector).toBeUndefined()
+  })
+
+  test('with a runtime of its own it goes without the guest kernel that belongs to the other', () => {
+    const settings: PodSettings = { ...SETTINGS, userNamespaces: false, nodeProfiles: 'runtime-default', guestUserNamespaces: true, graphics: { ...GRAPHICS, runtimeClass: 'gvisor' } }
+    const made = pod(settings)
+    expect(made.spec.runtimeClassName).toBe('gvisor')
+    expect(made.spec.initContainers).toBeUndefined()
+    expect(made.spec.containers[0].securityContext.seccompProfile).toEqual({ type: 'RuntimeDefault' })
+    expect(JSON.stringify(made)).not.toContain('guest-proc')
+    // in the runners' own runtime it has that container, too
+    expect(pod({ ...settings, graphics: GRAPHICS }).spec).toMatchObject({ runtimeClassName: 'nexgile-runner', initContainers: [{ name: 'guest-kernel' }] })
+    // its gateway needs no card, and stays on the runners' nodes
+    const gateway = gatewayPodManifest(sandboxRequest({ hasCard: true }, fixed), settings, EGRESS) as Record<string, any>
+    expect(gateway).toEqual(gatewayPodManifest(sandboxRequest({}, fixed), { ...settings, graphics: null }, EGRESS))
+  })
+
+  test('more libraries come from an image, read-only', () => {
+    const image = `registry.example/cuda@sha256:${'cd'.repeat(32)}`
+    const made = pod({ ...SETTINGS, graphics: { ...GRAPHICS, libraries: { image, folder: 'usr/local/cuda' } } })
+    expect(made.spec.volumes.at(-1)).toEqual({ name: 'graphics-libraries', image: { reference: image, pullPolicy: 'IfNotPresent' } })
+    expect(made.spec.containers[0].volumeMounts.at(-1)).toEqual({ name: 'graphics-libraries', mountPath: '/opt/graphics', readOnly: true, subPath: 'usr/local/cuda' })
+    expect(pod({ ...SETTINGS, graphics: { ...GRAPHICS, libraries: { image, folder: null } } }).spec.containers[0].volumeMounts.at(-1)).toEqual({ name: 'graphics-libraries', mountPath: '/opt/graphics', readOnly: true })
+  })
+
+  test('a cluster without such nodes makes none', () => {
+    expect(() => checkSandboxRequest(sandboxRequest({ hasCard: true }), SETTINGS)).toThrow('no nodes with graphics cards')
+    expect(() => hostOn(fakeOf(), { graphics: { ...GRAPHICS, resource: 'gpu' } })).toThrow('graphics.resource')
+    expect(() => hostOn(fakeOf(), { graphics: { ...GRAPHICS, pool: { key: 'a b', value: 'x' } } })).toThrow('graphics.pool')
+    expect(hostOn(fakeOf()).card).toBeNull()
+  })
+  const fakeOf = () => {
+    const fake = new FakeKubernetesApi()
+    fakes.push(fake)
+    return fake
+  }
+
+  test.skipIf(process.platform !== 'linux')("its own runtime is read too, and one that is the node's own kernel is refused where that counts", async () => {
+    const strict = (handlers: Record<string, string>) => make({ runtimeClasses: { 'nexgile-runner': 'kata', ...handlers } }, { sandboxedRuntimeOnly: true, graphics: { ...GRAPHICS, runtimeClass: 'with-card' } })
+    const made = strict({ 'with-card': 'gvisor' })
+    const req = sandboxRequest({ hasCard: true })
+    await volumeFor(made.host, req)
+    await made.host.createSandbox(req, call())
+    await until(async () => (await made.host.getSandbox(req.name, call()))?.phase === 'running', 'the sandbox runs')
+    expect((made.fake.get('pods', req.name) as Record<string, any>).spec.runtimeClassName).toBe('with-card')
+    // what a stopped one starts from says that it has a card
+    await made.host.stopSandbox(req.name, 1, call())
+    await made.host.startSandbox(req.name, call())
+    expect((made.fake.get('pods', req.name) as Record<string, any>).spec.containers[0].resources.limits['nvidia.com/gpu']).toBe('1')
+    const bad = strict({ 'with-card': 'runc' })
+    const other = sandboxRequest({ hasCard: true })
+    await volumeFor(bad.host, other)
+    expect(await rejection(bad.host.createSandbox(other, call()))).toMatchObject({ code: 'invalid', message: expect.stringContaining('RUNNER_K8S_GPU_RUNTIME_CLASS') })
+    // the others do not need it
+    const plain = sandboxRequest()
+    await volumeFor(bad.host, plain)
+    await bad.host.createSandbox(plain, call())
+  })
+})
 
 describe('KubernetesRunnerHost: guestUserNamespaces (a microVM whose guest kernel gives bubblewrap no user namespace)', () => {
   const GUEST: Partial<KubernetesRunnerHostOptions> = { userNamespaces: false, nodeProfiles: 'runtime-default', guestUserNamespaces: true }

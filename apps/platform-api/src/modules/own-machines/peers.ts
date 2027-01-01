@@ -192,7 +192,7 @@ export class Peers implements PeerPort {
 }
 
 /** The certificate of the internal listener is the same for all copies: exactly that one is trusted, under the first name it has. */
-function tlsOf(certFile: string): { ca: string; rejectUnauthorized: true; serverName?: string } {
+export function tlsOf(certFile: string): { ca: string; rejectUnauthorized: true; serverName?: string } {
   const ca = readFileSync(certFile, 'utf8')
   const name = /DNS:([^,\s]+)/.exec(new X509Certificate(ca).subjectAltName ?? '')?.[1]
   return { ca, rejectUnauthorized: true, ...(name ? { serverName: name } : {}) }

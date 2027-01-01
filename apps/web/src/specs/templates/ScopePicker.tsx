@@ -3,9 +3,10 @@ import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import type { OpenTemplate, TemplateScope } from './use-template'
+import { memberAllows, type MemberStanding } from '@nexgile/platform-client'
 
 interface ScopePickerProps {
-  org: Pick<CurrentOrg, 'role'>
+  org: MemberStanding
   template: Pick<OpenTemplate, 'scope' | 'busy'>
   onScope(scope: TemplateScope): void
 }
@@ -13,7 +14,7 @@ interface ScopePickerProps {
 export function ScopePicker({ org, template: { scope, busy }, onScope }: ScopePickerProps) {
   const { t } = useTranslation()
   const id = useId()
-  if (org.role !== 'owner' && org.role !== 'admin') return null
+  if (!memberAllows(org, 'specs.manage')) return null
   return (
     <fieldset className="flex min-w-0 flex-col gap-2" data-template-scope-picker="">
       <legend className="mb-1.5 text-label-sm font-semibold">{t('specs.project.templates.scope.label')}</legend>
@@ -34,7 +35,7 @@ export function ScopePicker({ org, template: { scope, busy }, onScope }: ScopePi
 export function CompactScopePicker({ org, template: { scope, busy }, onScope }: ScopePickerProps) {
   const { t } = useTranslation()
   const id = useId()
-  if (org.role !== 'owner' && org.role !== 'admin') return null
+  if (!memberAllows(org, 'specs.manage')) return null
   return (
     <fieldset className="min-w-0" data-template-scope-picker="">
       <legend className="sr-only">{t('specs.project.templates.scope.label')}</legend>

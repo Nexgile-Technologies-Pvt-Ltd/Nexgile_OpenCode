@@ -6,7 +6,7 @@
  * Pure: no host and no database.
  */
 import { WIKI_LIMITS, WIKI_USUAL_PAGES, type WikiPageKind, type WikiUsualPage } from '@nexgile/platform-client'
-import { chooseFiles, rolesOf, weightOf, type Chosen, type FileRole, type RepoFile } from './choose.ts'
+import { chooseFiles, folderOf, rolesOf, weightOf, type Chosen, type FileRole, type RepoFile } from './choose.ts'
 import { matcherOf, type FileSettings } from './settings-file.ts'
 import { plainOf } from './text.ts'
 
@@ -25,6 +25,8 @@ export const PLAN_LIMITS = {
   /** Files that one page is written from. */
   pageFiles: 16,
   ownPageFiles: 24,
+  /** Products whose README the first page is written from. */
+  products: 10,
   flows: 12,
   areas: 40,
   aboutChars: 600,
@@ -203,6 +205,7 @@ export function planPages(input: PlanInput): PlannedPage[] {
     let own = finder.all(named, max)
     // of a page with a file or two the others that belong to it are looked for
     if (isUsual(kind) && own.length < 4) own = [...new Set([...own, ...filesFor(kind, chosen.files, Math.min(max, kind === 'data' ? 12 : 10))])].slice(0, max)
+    if (kind === 'overview') own = [...new Set([...own.filter((path) => !path.includes('/')), ...productsIn(chosen.files), ...own])].slice(0, max)
     return { slug: addressOf(kind, title), parent, kind, title, about, files: own }
   }
   const out: PlannedPage[] = []
@@ -244,6 +247,21 @@ export function planPages(input: PlanInput): PlannedPage[] {
     }
     return treeOf(made, parent)
   }
+}
+
+/** What tells of each product in a repository that holds several: its README, or else what says how it is built. The first page names all of them. */
+export function productsIn(files: ReadonlyArray<Pick<RepoFile, 'path'>>): string[] {
+  const best = new Map<string, { path: string; isReadme: boolean }>()
+  for (const { path } of files) {
+    const folder = folderOf(path)
+    if (folder === '' || folder.split('/').length > 3) continue
+    const roles = rolesOf(path)
+    const isReadme = roles.has('readme')
+    if ((isReadme || roles.has('manifest')) && !roles.has('test') && (isReadme || !best.has(folder))) best.set(folder, { path, isReadme })
+  }
+  // a package inside of a product is a part of it
+  const own = [...best].filter(([folder]) => ![...best.keys()].some((above) => folder.startsWith(`${above}/`))).map(([, { path }]) => path)
+  return own.length > 1 ? own.sort().slice(0, PLAN_LIMITS.products) : []
 }
 
 /** Without a proposal each large folder is an area of its own. */

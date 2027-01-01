@@ -140,10 +140,13 @@ export async function pastWorkOfProject({ org: slug = 'acme-dev', project: key =
     if (!now.reading) throw new Error('the history of this project was never read: --start')
     const { state, pause, error } = now.reading
     if (state !== 'done') throw new Error(`the reading is ${state}${pause ? ` (${[pause, error].filter(Boolean).join(': ')})` : ''}`)
-    const items = await pages(async (cursor) => {
-      const page = await api.call('specs.pastWork.items', { params, query: { cursor } })
-      return { list: page.items, next: page.nextCursor }
-    })
+    const itemsOf = (state?: 'taken_out') =>
+      pages(async (cursor) => {
+        const page = await api.call('specs.pastWork.items', { params, query: { state, cursor } })
+        return { list: page.items, next: page.nextCursor }
+      })
+    // what somebody took out by hand was told by the agent all the same
+    const items = [...(await itemsOf()), ...(await itemsOf('taken_out'))]
     const leftOut = await pages(async (cursor) => {
       const page = await api.call('specs.pastWork.leftOut', { params, query: { cursor } })
       return { list: page.works, next: page.nextCursor }
@@ -159,6 +162,6 @@ export const sayItems = ({ phases, items }: PastWorkResult): string =>
   phases
     .map((p) => {
       const own = items.filter((i) => i.phaseId === p.id)
-      return [`${p.name}, ${p.from.slice(0, 10)} to ${p.to.slice(0, 10)}`, ...own.map((i) => `- ${i.title} [${i.feature?.name ?? 'no feature'}] (${i.sources.map((s) => s.name).join(' ')})`)].join('\n')
+      return [`${p.name}, ${p.from.slice(0, 10)} to ${p.to.slice(0, 10)}`, ...own.map((i) => `- ${i.title} [${i.feature?.name ?? 'no feature'}] (${i.sources.map((s) => s.name).join(' ')})${i.takenOut ? ', taken out by hand' : ''}`)].join('\n')
     })
     .join('\n\n')

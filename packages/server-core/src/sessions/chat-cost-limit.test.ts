@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { isDelegatedTurnCapReached, noteDelegatedModelTurn, setDelegatedTurnCap } from '@nexgile/shared/agent'
 import { SessionManager, createManagedSession } from './SessionManager'
 import { chatCostRefusal, stopTurnAtCostLimit, validCostLimit } from './session-manager/chat-cost-limit'
 import { spawnedSessionOptions } from './spawn-options'
@@ -29,7 +30,7 @@ describe('what a chat may cost', () => {
   function build(id: string, fields: Record<string, unknown> = {}) {
     const managed: Any = createManagedSession({ id, name: 't' }, { id: 'ws', name: 'T', rootPath: root, createdAt: 1 } as never, { messagesLoaded: true })
     const aborts: string[] = []
-    managed.agent = { forceAbort: (reason: string) => aborts.push(reason), stopTurn: () => false }
+    managed.agent = { forceAbort: (reason: string) => aborts.push(reason), stopTurn: () => false, getModel: () => 'claude-sonnet-5-5' }
     Object.assign(managed, fields)
     ;(sm as Any).sessions.set(id, managed)
     return { managed, aborts }
@@ -54,7 +55,7 @@ describe('what a chat may cost', () => {
     expect(said[0]).toContain('$1.10 of the $1.00')
     expect(said).toContain('Response interrupted')
     expect(managed.messages.filter((m: Any) => m.infoLevel === 'warning')).toHaveLength(1)
-    expect(events.find(e => e.type === 'info')).toMatchObject({ sessionId: 'a', level: 'warning' })
+    expect(events.find(e => e.type === 'info')).toMatchObject({ sessionId: 'a', level: 'warning', limit: 'cost' })
     managed.isProcessing = false
     managed.stopRequested = false
   })
@@ -69,6 +70,37 @@ describe('what a chat may cost', () => {
     expect(events.map(e => e.changes)).toEqual([{ costLimitUsd: 5 }, { costLimitUsd: null }])
     for (const wrong of [0, -1, Number.NaN, '5']) expect(() => sm.setSessionCostLimit('a', wrong as never)).toThrow('amount of dollars')
     expect(validCostLimit(undefined)).toBeUndefined()
+  })
+
+  it('stops a turn that asks the model more often than its steps, once, and lets no tool run any more (CLI-1)', async () => {
+    const { managed, aborts } = build('steps', { isProcessing: true })
+    expect(sm.setStepLimit('steps', 2)).toBe(true)
+    noteDelegatedModelTurn('steps')
+    noteDelegatedModelTurn('steps')
+    expect(isDelegatedTurnCapReached('steps')).toBe(false)
+    expect(aborts).toEqual([])
+    noteDelegatedModelTurn('steps')
+    noteDelegatedModelTurn('steps')
+    expect(isDelegatedTurnCapReached('steps')).toBe(true)
+    await Promise.resolve()
+    expect(aborts).toHaveLength(1)
+    expect(events.filter(e => e.type === 'info')).toEqual([expect.objectContaining({ sessionId: 'steps', limit: 'steps', message: 'The agent stopped after 2 steps: it may take no more.' })])
+    sm.setStepLimit('steps', null)
+    expect(isDelegatedTurnCapReached('steps')).toBe(false)
+    expect(sm.setStepLimit('nobody', 2)).toBe(false)
+    managed.isProcessing = false
+    managed.stopRequested = false
+  })
+
+  it('leaves the limit of a part of a larger task alone', () => {
+    build('part')
+    let reached = 0
+    setDelegatedTurnCap('part', { maxTurns: 1, onReached: () => { reached++ } })
+    sm.setStepLimit('part', null)
+    noteDelegatedModelTurn('part')
+    noteDelegatedModelTurn('part')
+    expect(reached).toBe(1)
+    setDelegatedTurnCap('part', undefined)
   })
 
   it('gives a chat it starts what is left, a cent at least', () => {

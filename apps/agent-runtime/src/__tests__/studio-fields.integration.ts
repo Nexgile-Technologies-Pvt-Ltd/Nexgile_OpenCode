@@ -63,10 +63,10 @@ test('Studio hears which systems an area for tests has, and nothing about the on
   expect(areas.map(({ id, systems }) => [id, systems?.toSorted((a, b) => a.connection.localeCompare(b.connection))])).toEqual([
     ['finance', undefined],
     ['sales', [
-      { connection: 'boards', app: 'trello', choices: ['board', 'list', 'label'] }, { connection: 'desk', app: 'intercom', choices: [] },
+      { connection: 'boards', app: 'trello', choices: ['board', 'list', 'label', 'field', 'workspace'] }, { connection: 'desk', app: 'intercom', choices: [] },
       { connection: 'notes', app: 'notion', choices: ['database', 'field', 'value'] }, { connection: 'office', app: 'microsoft-365', choices: [] },
       { connection: 'salesforce', app: 'salesforce', choices: [] },
-      { connection: 'tickets', app: 'jira', choices: ['project', 'kind', 'state', 'priority', 'component', 'label'] }, { connection: 'wrong-key', app: 'intercom', choices: [] },
+      { connection: 'tickets', app: 'jira', choices: ['project', 'kind', 'state', 'priority', 'component', 'label', 'board', 'sprint', 'version', 'relation', 'project-kind'] }, { connection: 'wrong-key', app: 'intercom', choices: [] },
     ]],
   ])
 }, 60_000)
@@ -139,7 +139,7 @@ test('what cannot be asked is refused with a sentence, and the system hears noth
   expect(await refused({ connection: 'shop' })).toContain('is no ready connection')
   for (const connection of ['each-person', 'to-dos']) expect(await refused({ connection })).toContain('each person signs in for themselves, or its records have the same fields in every company')
   expect(await refused({ area: 'finance' })).toStartWith('area_not_for_tests: ')
-  expect(await refused({}, { do: 'fields', kind: 'Nothing__c' })).toBe('could_not_run: The system "salesforce" does not have this (HTTP 404). It says: "The requested resource does not exist"')
+  expect(await refused({}, { do: 'fields', kind: 'Nothing__c' })).toBe('could_not_run: Salesforce has no kind of record "Nothing__c", or the account of the connection may not see it.')
   expect(await refused({}, { do: 'fields', kind: "Case' OR Name LIKE '%" })).toStartWith('could_not_run: ')
   expect(await refused({ connection: 'wrong-key' })).toStartWith('could_not_run: ')
   expect(everything()).not.toContain('no-key-of-anybody')

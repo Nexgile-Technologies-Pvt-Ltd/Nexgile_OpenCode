@@ -25,6 +25,7 @@ interface Row {
   area: string
   decision: string
   version: number | null
+  arrivedIn: number | null
   body: Uint8Array
   by: string | null
   at: Date
@@ -33,7 +34,7 @@ interface Row {
 async function pageOf(decryptForOrg: DecryptForOrg, tx: OrgTx, after: string | null, by: string | null) {
   const rows = await tx.named('studio.improve.export')<Row>`
     select d.id, d.project_id as "projectId", case when ${by}::uuid is not null and studio_project_shut_to(p.org_id, p.id::text, ${by}) then null else p.title end as title,
-      d.area, d.decision, d.version, d.body_encrypted as body, d.decided_by as by, d.decided_at as at
+      d.area, d.decision, d.version, d.arrived_version as "arrivedIn", d.body_encrypted as body, d.decided_by as by, d.decided_at as at
     from studio_improve_decisions d join studio_projects p on p.org_id = d.org_id and p.id = d.project_id
     where d.org_id = ${tx.orgId} and (${by}::uuid is null or d.decided_by = ${by}::uuid) and (${after}::uuid is null or d.id > ${after}::uuid) order by d.id limit ${PAGE}`
   return Promise.all(rows.map(async ({ body, at, ...row }) => ({
@@ -67,7 +68,7 @@ function linesOf(file: string, counted: string, read: (tx: OrgTx, after: string 
 /** What the person decided, and why they said no. The group and the change belong to the organisation, and a project that is shut to them has no title. */
 export function myImproveDecisionsPart(decryptForOrg: DecryptForOrg): ExportPartFn {
   return mineOf(MY_IMPROVE_DECISIONS_FILE, 'studioImproveDecisions', async (tx, after, userId) =>
-    (await pageOf(decryptForOrg, tx, after, userId)).map(({ id, projectId, title, decision, version, at, reason }) => ({ id, orgId: tx.orgId, projectId, project: title, decision, version, at, words: reason })))
+    (await pageOf(decryptForOrg, tx, after, userId)).map(({ id, projectId, title, decision, version, branch = null, at, reason }) => ({ id, orgId: tx.orgId, projectId, project: title, decision, version, branch, at, words: reason })))
 }
 
 /** A file with what one person did in all their organisations. The `id` only leads to the next page. */
@@ -109,6 +110,8 @@ interface EventExport {
   details: object
   body: Uint8Array | null
   at: Date
+  /** Somebody else did it, and gave the finding to this person. */
+  toMe: boolean
 }
 
 /** Each finding with its sentence, what is missing, and what people wrote about it. */
@@ -129,14 +132,14 @@ export function findingsPart(decryptForOrg: DecryptForOrg): ExportPartFn {
   })
 }
 
-/** What the person said about findings. The sentence of a finding belongs to the organisation, and a project that is shut to them has no title. */
+/** What the person said about findings, and which ones were given to them. The sentence of a finding belongs to the organisation, and a project that is shut to them has no title. */
 export function myFindingsPart(decryptForOrg: DecryptForOrg): ExportPartFn {
   return mineOf(MY_FINDINGS_FILE, 'studioFindings', async (tx, after, userId) => {
     const rows = await tx.named('studio.findings.export_mine')<EventExport>`
       select e.id, e.finding_id as "findingId", e.project_id as "projectId", case when studio_project_shut_to(p.org_id, p.id::text, ${userId}) then null else p.title end as title,
-        e.what, e.details, e.body_encrypted as body, e.at
+        e.what, e.details, case when e.by_user = ${userId} then e.body_encrypted end as body, e.at, e.by_user is distinct from ${userId} as "toMe"
       from studio_finding_events e join studio_projects p on p.org_id = e.org_id and p.id = e.project_id
-      where e.org_id = ${tx.orgId} and e.by_user = ${userId} and (${after}::uuid is null or e.id > ${after}::uuid) order by e.id limit ${PAGE}`
+      where e.org_id = ${tx.orgId} and (e.by_user = ${userId} or e.to_user = ${userId}) and (${after}::uuid is null or e.id > ${after}::uuid) order by e.id limit ${PAGE}`
     return Promise.all(rows.map(async ({ title, body, at, ...row }) => ({
       ...row, orgId: tx.orgId, project: title, at: at.toISOString(), words: body ? ((await open<EventBody>({ decryptForOrg }, tx, EVENT_LABEL, row.id, body)).why ?? null) : null,
     })))

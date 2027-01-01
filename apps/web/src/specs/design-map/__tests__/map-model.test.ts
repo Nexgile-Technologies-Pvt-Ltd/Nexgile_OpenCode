@@ -107,6 +107,16 @@ describe('more boxes than a level shows', () => {
     expect(map.items.length).toBeLessThanOrEqual(BOXES_MAX)
     expect(map.items.filter((i) => i.is === 'group').map((i) => i.id).sort()).toEqual(['group:outside', 'group:person', 'group:service', 'group:store'])
   })
+  test('what several parts share is joined before anything that runs', () => {
+    const shared = (pieces: number, all: number) => names(shownMap(many(all, (i) => (i < pieces ? { kind: 'piece' as const } : {})), null, CLOSED))
+    // two of 13: all that runs is there without a press, also when the shared ones have the most arrows
+    expect(shared(2, 13).toSorted()).toEqual(['2 of piece', ...Array.from({ length: 11 }, (_, i) => `Part ${i + 3}`)].toSorted())
+    // four of 14: no more of them than there has to be
+    expect(shared(4, 14).filter((n) => n.includes(' of '))).toEqual(['3 of piece'])
+    // when they are not enough the others follow, and one alone keeps its name
+    expect(shared(2, 16).filter((n) => n.includes(' of ')).toSorted()).toEqual(['2 of piece', '4 of service'])
+    expect(shared(1, 13).filter((n) => n.includes(' of '))).toEqual(['2 of service'])
+  })
   test('one that differs from the code, and the open part, stand alone', () => {
     const last = (i: number) => (i === 59 ? { state: 'differs' as const, differences: 2 } : i === 58 ? { pieces: 1 } : {})
     const map = shownMap(many(60, last), null, { part: 'name:part59', groups: [] })

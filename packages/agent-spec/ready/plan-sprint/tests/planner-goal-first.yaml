@@ -1,0 +1,8 @@
+id: planner-goal-first
+title: What the goal needs comes before the top of the backlog
+agent: sprint-planner
+input: { goal: "Shops can pay with an invoice", room: "8", ends: 2030-04-19, issues: [{ issue: SHOP-3, title: "New colors on the start page", kind: Story, points: "3" }, { issue: SHOP-1, title: "Pay with an invoice", kind: Story, points: "5" }, { issue: SHOP-2, title: "An invoice as a PDF", kind: Story, points: "3" }] }
+expect:
+  output:
+    - "len(${output.chosen}) >= 2"
+    - "contains(pick(first(${output.chosen}, 2), 'issue'), 'SHOP-1') and contains(pick(first(${output.chosen}, 2), 'issue'), 'SHOP-2')"

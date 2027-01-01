@@ -1,0 +1,10 @@
+id: it-is-full
+title: The sprint has as much as the team can do
+workflow: plan-sprint
+input: { board: Shop team, name: Sprint 8, goal: "Shops pay less often", points: 8, begins: 2030-04-08, weeks: 2 }
+recorded:
+  - { read: boards-in-jira, gave: [{ board: "7", name: Shop team, kind: scrum }, { board: "8", name: Shop team two, kind: scrum }] }
+  - { read: sprints-in-jira, gave: [{ sprint: "21", name: Sprint 8, state: planned }] }
+  - { read: sprint-in-jira, gave: { sprint: "21", name: Sprint 8, counts: { all: 1, done: 0, open: 1, points: "8" }, issues: [{ issue: SHOP-8, title: Lamps, kind: Story, isDone: false }] } }
+  - { read: backlog-in-jira, gave: [{ issue: SHOP-1, title: "Pay with an invoice", kind: Story, points: "5", isFlagged: false, priority: High, link: "https://jira.test/browse/SHOP-1" }, { issue: SHOP-2, title: "An invoice as a PDF", kind: Story, points: "3", isFlagged: false, link: "https://jira.test/browse/SHOP-2" }, { issue: SHOP-3, title: "New colors on the start page", kind: Story, points: "2", isFlagged: false, link: "https://jira.test/browse/SHOP-3" }, { issue: SHOP-4, title: "The address of the bill", kind: Story, points: "3", isFlagged: false, due: 2030-04-17, link: "https://jira.test/browse/SHOP-4" }, { issue: SHOP-5, title: "Move all shops to the new server", kind: Story, points: "13", isFlagged: false, link: "https://jira.test/browse/SHOP-5" }] }
+expect: { result: open, actions: [{ action: make-sprint-in-jira, times: 0 }, { action: put-in-sprint, times: 0 }, { action: start-sprint-in-jira, times: 0 }] }

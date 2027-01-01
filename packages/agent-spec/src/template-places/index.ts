@@ -7,15 +7,16 @@
 import { lookAt } from '../files/look.ts'
 import type { PackageFiles } from '../files/read.ts'
 import { checkValue, type ExprType } from '../expr/index.ts'
-import { type Content, freeNames, readContent, readTemplate, starterTemplate, type Starter, type Template, type TemplateProblem, type Written } from '../file-templates/index.ts'
+import { type Content, freeNames, readContent, readTemplate, starterTemplate, type Starter, type Template, type TemplateProblem, textOfBlocks, type Written } from '../file-templates/index.ts'
 import { hereIn } from '../forms/form.ts'
 import { referencesFor, type Reference } from '../forms/references.ts'
 import { placeFor } from '../hints/references.ts'
 import { fieldsAt } from '../hints/here.ts'
 import { filePath, kindOfTemplate, partOfPath, type Json, type StepPath, type TemplateKind } from '../schema/index.ts'
+import { WrittenBlocksSchema } from '../schema/written-files.ts'
 import type { KnownSystems } from '../apps/index.ts'
 
-export { TEMPLATE_KINDS, type TemplateKind } from '../schema/written-files.ts'
+export { isOfficeKind, TEMPLATE_KINDS, type TemplateKind } from '../schema/written-files.ts'
 export { kindOfTemplate }
 
 /** Of a template that nothing fills yet. */
@@ -118,12 +119,14 @@ const isWithout = (type: ExprType, [first, ...rest]: readonly string[]): boolean
   first !== undefined && type.kind === 'object' && (Object.hasOwn(type.fields, first) ? isWithout(type.fields[first]!.type, rest) : true)
 const entryOf = (type: ExprType): ExprType => (type.kind === 'list' ? type.of : type)
 
-/** The template or the text that stands at this place, with what fills its places. Null: there is none, or no file of its name. */
+/** The template, the text or the blocks that stand at this place, with what fills their places. Null: there is none, or no file of its name. */
 export function placesAt(files: PackageFiles, file: string, path: StepPath, systems?: KnownSystems): PlacesOfTemplate | null {
   const here = hereIn(files, file, systems)
   if (!here) return null
-  const { template, content } = fieldsAt(here.file, path)
-  const read = typeof template === 'string' ? templateIn(files, template) : typeof content === 'string' ? readContent(content) : null
+  const { template, content, blocks } = fieldsAt(here.file, path)
+  // blocks that somebody has half written say nothing yet, and the check says why
+  const whole = blocks === undefined ? undefined : WrittenBlocksSchema.safeParse(blocks).data
+  const read = typeof template === 'string' ? templateIn(files, template) : typeof content === 'string' ? readContent(content) : whole ? readContent(textOfBlocks(whole).text) : null
   return read && placesNeeded(read, dataAt(files, file, path, systems), partOfPath(file)?.part === 'agents')
 }
 

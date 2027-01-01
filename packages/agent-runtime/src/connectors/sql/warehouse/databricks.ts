@@ -7,13 +7,14 @@
  */
 import { randomUUID } from 'node:crypto'
 import { changingInDatabricks, databricksVersion, grantFrom, RIGHTS_IN_DATABRICKS } from '@nexgile/agent-ontology/from-sql'
-import { WAKE_WITHIN_MS } from '../../../contracts/index.ts'
+import { type RowsInto, WAKE_WITHIN_MS } from '../../../contracts/index.ts'
 import { type AccountReport, type Around, type Column, MAX_CHANGE_MS, type ReadLabel, type Session } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import { Rows, tooLarge, tooSlow } from '../guard.ts'
 import type { Dialect, Made, Place, TableColumn } from '../plain.ts'
 import type { DatabaseSecret } from '../secret.ts'
 import { MOST_SECONDS, type SettingsOf } from '../settings.ts'
+import { databricksBytes } from '../stated.ts'
 import type { SimpleKind } from '../values.ts'
 import type { Words } from '../words.ts'
 import { afterSending, beforeAsking, endLater, keptFor, labelParts, looked, wokenUp } from './asked.ts'
@@ -172,6 +173,17 @@ export class Databricks implements Warehouse {
     return { ...answer, used: { statedBytes: null, readBytes: sending.isCounted ? await this.readBytes(id, signal) : null, ms } }
   }
 
+  /** The plan is made by the warehouse itself, which has to be awake for it. */
+  async estimate(made: Made, label: ReadLabel, signal: AbortSignal): Promise<number | null> {
+    const sending: Sending = { rows: 10, timeoutMs: OWN_MS, withinMs: OWN_MS + WAKE_WITHIN_MS, label, isCounted: false }
+    const begin = performance.now()
+    await this.wake(sending, signal)
+    this.wokenMs += performance.now() - begin
+    const { rows } = await this.run({ ...made, text: `explain cost ${made.text}` }, sending, signal)
+    this.around.kept.set('awake', this.now)
+    return databricksBytes(rows.map(([line]) => line ?? '').join('\n'))
+  }
+
   back({ kind }: TableColumn): ((text: string) => string) | null {
     return kind === 'moment' ? clockOfMicros : null
   }
@@ -267,7 +279,7 @@ export class Databricks implements Warehouse {
    * Sends one statement and takes its answer. `isLong`: it goes on for longer than a call may wait, so somebody looks again and again, as with
    * the one that wakes the warehouse up.
    */
-  private async run({ text, values }: Made, { rows: limit, timeoutMs, label }: Sending, signal: AbortSignal, isLong = false): Promise<Omit<Answer, 'used'> & { id: string }> {
+  private async run({ text, values }: Made, { rows: limit, timeoutMs, label, into }: Sending, signal: AbortSignal, isLong = false): Promise<Omit<Answer, 'used'> & { id: string }> {
     const { warehouse_id, catalog, schema } = this.settings
     const seconds = Math.min(WAITS.most, Math.max(WAITS.least, Math.ceil(timeoutMs / 1000)))
     const body = {
@@ -312,7 +324,7 @@ export class Databricks implements Warehouse {
       }
       const answer = said.body as Statement
       if (said.status !== 200 || answer.status?.state !== 'SUCCEEDED') throw failureOf(said, this.settings)
-      return { ...(await this.taken(id, answer, limit, signal)), id }
+      return { ...(await this.taken(id, answer, limit, into, signal)), id }
     } catch (error) {
       const isOver = error instanceof SaidNo
       const known = id
@@ -346,17 +358,18 @@ export class Databricks implements Warehouse {
   }
 
   /** Every row of the answer, with none missing. */
-  private async taken(id: string, { manifest, result }: Statement, limit: number, signal: AbortSignal): Promise<Omit<Answer, 'used'>> {
+  private async taken(id: string, { manifest, result }: Statement, limit: number, into: RowsInto | undefined, signal: AbortSignal): Promise<Omit<Answer, 'used'>> {
     const { schema, truncated, total_row_count: count = 0 } = manifest!
     // an answer without a row can be said to have one part, in which nothing stands
     const parts = count === 0 && !result?.data_array?.length ? 0 : (manifest!.total_chunk_count ?? 1)
     // a limit cut it that was not the one of the rows
-    if (truncated && count <= limit) throw tooLarge()
-    const rows = new Rows(limit)
+    if (truncated && count <= limit) throw tooLarge(into && MOST_BYTES)
+    const rows = new Rows(limit, into)
     take: for (let at = 0; at < parts; at++) {
       for (const row of await this.part(id, at, at === 0 ? result : undefined, signal)) if (!rows.add(row)) break take
+      await rows.room
     }
-    if (rows.all.length < Math.min(count, limit + 1)) throw lostPart()
+    if (rows.count < Math.min(count, limit + 1)) throw lostPart()
     return { columns: (schema.columns ?? []).map(columnOf), ...rows.answer }
   }
 

@@ -39,6 +39,8 @@ export class Refused extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    /** Which field was not right. */
+    readonly field: string | null = null,
   ) {
     super(message)
   }
@@ -76,13 +78,13 @@ async function answerOf<T extends z.ZodType>(way: Way, path: string, shape: T, i
   const error = (body as { error?: { code?: unknown; message?: unknown; details?: unknown } } | null)?.error
   if (typeof error?.code === 'string' && typeof error.message === 'string') {
     const [first] = Array.isArray(error.details) ? (error.details as Array<{ path?: unknown; message?: unknown }>) : []
-    throw new Refused(res.status, error.code, typeof first?.message === 'string' ? `${error.message} (${String(first.path)} ${first.message})` : error.message)
+    throw new Refused(res.status, error.code, typeof first?.message === 'string' ? `${error.message} (${String(first.path)} ${first.message})` : error.message, typeof first?.path === 'string' ? first.path : null)
   }
   throw new NoWay(`Something else answered in the place of Nexgile at ${way.server} (${res.status}): a proxy, a sign-in page, or the address is another one.`)
 }
 
-export const pairWith = (way: Way, body: PairMachineBody): Promise<PairMachineResult> =>
-  answerOf(way, '/api/v1/machines/pair', Paired, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+export const pairWith = (way: Way, body: Omit<PairMachineBody, 'platform'>): Promise<PairMachineResult> =>
+  answerOf(way, '/api/v1/machines/pair', Paired, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, platform: way.server } satisfies PairMachineBody) })
 
 /** The newest version and its signature; null: this installation serves none. */
 export async function newestRelease(way: Way): Promise<z.infer<typeof Newest> | null> {

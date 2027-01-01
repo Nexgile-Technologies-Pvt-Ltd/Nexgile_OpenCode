@@ -30,7 +30,7 @@
  * trace. The tests record a video (`test.use({ video: 'on' })`).
  */
 import { randomBytes } from 'node:crypto'
-import type { Page, TestInfo } from '@playwright/test'
+import type { Locator, Page, TestInfo } from '@playwright/test'
 import type { CloudRun, PlatformClient, WorkItemDetail } from '@nexgile/platform-client'
 import { allMessagesText, autoModeVerdict, lastMessageRole, lastUserText, offeredToolName, toolResultTexts, type FakeTurn } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -41,7 +41,8 @@ import { askedBy, gate, lastToolCallName, startThreadsWithoutAsking, threadCard 
 import { en } from '../support/session-checks.ts'
 import { createReadyWorkspace, deleteWorkspaces, runnerCall, shareModels, type ModelEndpoint } from '../support/workspace.ts'
 import { addProjectMember, clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { itemHistory } from './support/item-screen.ts'
+import { itemHistory, itemRow } from './support/item-screen.ts'
+import { chooseWord, expectWord } from './support/model-word.ts'
 import { firstUserText, projectWith, stepOf } from './support/run-thread.ts'
 
 test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
@@ -685,7 +686,6 @@ async function wordedWorkspace(page: Page, team: SpecsTeam, fakeGithub: FakeGith
   return { workspace, repo: installed.repositories[0]!, client, names: { strong, middle, quick } }
 }
 
-const modelField = (page: Page) => page.locator('[data-item-field="model"]')
 const runEnds = async (client: PlatformClient, org: TestOrg, runId: string): Promise<CloudRun> => {
   let run: CloudRun | null = null
   await expect.poll(async () => {
@@ -713,16 +713,16 @@ test('the word chosen at an item is the model that works: Quick at one, Strong a
       at = word
       const key = `${KEY}-${n + 1}`
       await openShown(page, team, specsPaths.item(org.slug, KEY, key), page.locator('[data-item-title]'))
-      await expect(modelField(page)).toHaveValue('recommended')
+      await expectWord(itemRow(page, 'model'), 'recommended')
       if (word !== 'recommended') {
-        await modelField(page).selectOption(word)
+        await chooseWord(page, itemRow(page, 'model'), word)
         await expect.poll(async () => (await itemOf(client, org, key)).model).toBe(word)
         await reloadShown(page, team, page.locator('[data-item-title]'))
-        await expect(modelField(page)).toHaveValue(word)
+        await expectWord(itemRow(page, 'model'), word)
       }
       await page.locator('[data-run-in-cloud="run"]').click()
       // the window begins with what the item says
-      await expect(dialog(page).locator('[data-run-field="model"] select')).toHaveValue(word)
+      await expectWord(dialog(page).locator('[data-run-field="model"]'), word)
       await runFromDialog(page, workspace.id, '50')
       await page.locator('section.run-box [data-run-watch]').click()
       await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/)

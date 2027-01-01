@@ -1,0 +1,14 @@
+# Names only. With which account each system is called stands in the settings of the Runtime. A project is set up in one of the two, so the other one can wait.
+connections:
+  asana:
+    kind: app
+    app: asana
+    title: Asana
+    description: Where the templates are, and where projects are set up from them.
+    access: itself
+  trello:
+    kind: app
+    app: trello
+    title: Trello
+    description: Where a project is a board.
+    access: itself

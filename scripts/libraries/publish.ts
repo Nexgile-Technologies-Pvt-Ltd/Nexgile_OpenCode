@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { buildCommand } from '../../packages/adk/scripts/build.ts'
 import type { ClientsWorld } from '../agent-clients/world.ts'
 import { untar } from './archive.ts'
-import { buildLibrary, DOTNET, run } from './build.ts'
+import { buildLibrary, DOTNET, gpgPath, run } from './build.ts'
 import { checkLibrary, readPacked, unpackedSize } from './check.ts'
 import { goodRun } from './made-up/github.ts'
 import { type MadeUpOptions, type MadeUpRegistries, startRegistries } from './made-up/server.ts'
@@ -101,11 +101,11 @@ export async function startLocal(folder: string, version: Version, options: Made
   if (Bun.which('gpg')) {
     const home = join(folder, 'keys')
     mkdirSync(home, { recursive: true, mode: 0o700 })
-    const gpg = (...args: string[]): Promise<string> => run(['gpg', '--homedir', home, '--batch', '--passphrase', '', ...args], { cwd: folder })
+    const gpg = (...args: string[]): Promise<string> => run(['gpg', '--homedir', gpgPath(home), '--batch', '--passphrase', '', ...args], { cwd: folder })
     await gpg('--quick-gen-key', 'Dry run <libraries@nexgile.test>', 'ed25519', 'sign', '1d')
     keys.gpgKey = await gpg('--armor', '--export-secret-keys')
     // its agent would stay after the run
-    Bun.spawnSync(['gpgconf', '--homedir', home, '--kill', 'all'], { stdout: 'ignore', stderr: 'ignore' })
+    Bun.spawnSync(['gpgconf', '--homedir', gpgPath(home), '--kill', 'all'], { stdout: 'ignore', stderr: 'ignore' })
     registries.central.keyring = home
   }
   return { registries, places: placesAt(registries.address), keys, env: { ...process.env, ...registries.github.environment(registries.address) } }

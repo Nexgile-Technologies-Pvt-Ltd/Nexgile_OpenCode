@@ -19,7 +19,7 @@ import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, wayFromHere } from '../../shell/router'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { ProjectKeyInput } from '../components/ProjectKeyInput'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_PANEL, SpecsScreen } from '../components/SpecsScreen'
@@ -60,7 +60,7 @@ export default function NewProjectPage({ client = platform, kind = 'project' }: 
       client.call(programme ? 'specs.programmes.create' : 'specs.projects.create', { params: { orgId: org.orgId }, body }, { idempotencyKey })),
     [client, org.orgId, programme],
   )
-  const mayCreate = canCreateProject(org.role)
+  const mayCreate = canCreateProject(org)
 
   // The key is checked once it stopped changing; an answer for an older key is dropped
   const key = keyField.value
@@ -94,6 +94,7 @@ export default function NewProjectPage({ client = platform, kind = 'project' }: 
   const formProblem = problem && !problem.field ? problem : null
 
   async function submit(event?: FormEvent) {
+    const leadOn = wayFromHere()
     event?.preventDefault()
     if (submitter.busy) return
     setTouched(true)
@@ -115,7 +116,7 @@ export default function NewProjectPage({ client = platform, kind = 'project' }: 
       // HLP-1: whoever makes a project meets the steps to its first change, open and with the focus
       const path = programme ? programmePath : getStartedPath
       // Back leads to where they came from, and not to an empty form that would make a second one
-      navigateShell(path(org.slug, project.key), { replace: true })
+      leadOn(path(org.slug, project.key), { replace: true })
     } else if (outcome.kind === 'failed') {
       const found = programme ? programmeProblem(outcome.error) : specsProblem(outcome.error)
       setProblem(found)

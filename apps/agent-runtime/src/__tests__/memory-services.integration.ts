@@ -6,7 +6,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
+import { fillMemory, MEMORY_SERVICES } from '@nexgile/agent-runtime/agent-memory'
 import { madeUpMem0 } from '@nexgile/agent-runtime/testing'
 import { main } from '../main.ts'
 import type { Program } from '../program.ts'
@@ -78,7 +78,8 @@ describe('connecting one', () => {
 
   test('an administrator says yes with a reason, the entries go there, and everybody who looks after the memory sees since when, who and why', async () => {
     await keep(['Has a dog.', 'Pays with an invoice.'])
-    expect(await at()).toMatchObject({ entries: 2, service: null, offers: [{ id: 'mem0', title: 'Mem0', address: 'https://api.mem0.ai' }, { id: 'agentcore' }, { id: 'azurefoundry' }, { id: 'vertex' }], others: [], waits: null, canChange: true, timeZone: 'Europe/Berlin' })
+    const others = Object.keys(MEMORY_SERVICES).filter((id) => id !== 'mem0')
+    expect(await at()).toMatchObject({ entries: 2, service: null, offers: [{ id: 'mem0', title: 'Mem0', address: 'https://api.mem0.ai' }, ...others.map((id) => ({ id }))], others: [], waits: null, canChange: true, timeZone: 'Europe/Berlin' })
     expect(await connect()).toMatchObject({ status: 200, body: { state: 'connected', foundAfterMs: expect.any(Number) } })
     const now = await inState('used')
     expect(now).toMatchObject({

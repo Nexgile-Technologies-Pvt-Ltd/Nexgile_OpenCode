@@ -1,0 +1,14 @@
+id: booked
+title: The receipt of the bank is right
+workflow: take-receipt
+input:
+  month: 2027-01
+  receipt: '{"number":"R-17","booked":"2027-01-29","account":"DE89 3704 0044 0532 0130 00","amount":"5254.35"}'
+  signature: "-"
+protect:
+  - { at: receipt, do: encrypt, way: aes-256-gcm, key: bank-box, layout: { as: hex, order: [nonce, tag, text] }, bound_to: receipt 2027-01 }
+  - { at: signature, do: sign, of: receipt, way: hmac-sha256, key: bank-signature, layout: { as: hex } }
+expect:
+  result: booked
+  output:
+    - not is_missing(${output.amount}) and ${output.amount} == 5254.35

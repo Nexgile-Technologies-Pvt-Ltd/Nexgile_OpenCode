@@ -6,6 +6,7 @@ import { addAreaEvent } from '../record/index.ts'
 import {
   type AreaActor, countMemoryProposals, decideMemoryProposal, getMemory, getMemoryProposal, type HeldProposal, listMemoryEntries, listMemoryProposals, listProposingAgents, type MemoryDecision, type MemoryProposalRow, noteSent, type ProposalsOf, readSent,
 } from '../store/index.ts'
+import { noteCalls } from './calls.ts'
 import { shownMemory, type ShownMemory } from './desk.ts'
 import { kindsHiddenFrom, NOBODY, type Viewer } from './kinds.ts'
 import { type AgentMemoryOptions, hasObjected, MOST_ENTRIES, writeEntry } from './memory.ts'
@@ -24,7 +25,8 @@ export type ProposalAnswer = { does: 'keep' } | { does: 'replace'; version: numb
 export type ProposalDeed = { is: 'kept'; memory: string; number: number; version: number } | { is: 'refused' } | { is: 'gone' | 'changed' | 'full' | 'held' } | { is: 'decided'; decision: MemoryDecision; by: string }
 
 export class ProposalDesk {
-  constructor(private readonly options: AgentMemoryOptions) {}
+  /** `rulesOf` is no choice here: without it, everybody would see what waits of every kind. */
+  constructor(private readonly options: AgentMemoryOptions & Required<Pick<AgentMemoryOptions, 'rulesOf'>>) {}
 
   private hiddenFrom(areaId: string, viewer: Viewer): string[] {
     return kindsHiddenFrom(this.options.rulesOf?.(areaId) ?? null, viewer)
@@ -71,6 +73,10 @@ export class ProposalDesk {
         type: done.is === 'refused' ? 'memory.proposal_refused' : 'memory.proposal_kept', v: 1, actor,
         details: { proposal: id, memory: memory.id, package: memory.package, agent: memory.agent, ...(waits.runId !== null ? { run: waits.runId } : { source: waits.program!.source }), ...(done.is === 'kept' && { entry: `${done.number}.${done.version}` }), ...(own && { own }) },
       })
+      await noteCalls(this.options, tx, [{
+        by: 'person', who: actor.id, package: memory.package, agent: memory.agent, memory: memory.id, count: 1,
+        ...(done.is === 'refused' ? { did: 'refused', why: 'said_no' } : { did: done.version > 1 ? 'changed' : 'kept', why: 'said_yes', entries: [{ memory: memory.id, number: done.number, version: done.version }] }),
+      }])
       return done
     }, 'memory.answer_proposal')
     if (deed.is === 'kept') this.options.onWritten?.(areaId)

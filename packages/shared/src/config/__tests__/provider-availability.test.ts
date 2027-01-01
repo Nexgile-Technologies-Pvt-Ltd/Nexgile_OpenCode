@@ -12,15 +12,15 @@ import {
   signInOfSlug,
   type CloudSignInKind,
 } from '../provider-availability.ts'
-import { API_KEY_PRESETS, GOOGLE_PRESETS, OPENAI_PRESETS, PI_PRESETS } from '../provider-presets.ts'
+import { GOOGLE_PRESETS, OPENAI_PRESETS, ORG_PRESETS, PI_PRESETS } from '../provider-presets.ts'
 import { PROVIDER_CATALOG } from '../provider-catalog.ts'
 
 const ALL_SIGN_INS: ReadonlySet<CloudSignInKind> = new Set(['claude', 'chatgpt', 'copilot'])
 
-/** Every provider id the setup screen offers (the standard edition offers them all). */
+/** Every provider id the setup screen and an organisation's AI page offer (the standard edition offers them all). */
 function offeredIds(): string[] {
   return [...new Set([
-    ...API_KEY_PRESETS.map(p => p.key),
+    ...ORG_PRESETS.map(p => p.key),
     ...OPENAI_PRESETS.map(p => p.key),
     ...PI_PRESETS.map(p => p.key),
     ...GOOGLE_PRESETS.map(p => p.key),

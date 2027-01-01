@@ -8,6 +8,8 @@
  * - **What is reached:** the port of that app's own sandbox through the port router (`dev-server-ports.ts`), never an
  *   address: the runner's own ports (RPC, health, the browser proxy) and another chat's app on the same port are out of
  *   reach, also for a token that names their numbers.
+ * - **A person's own editor** (SHW-6, `web-editor/`) goes the same way, to its own sandbox and past the port router, which does not know it. The token names
+ *   its person and the visitor, and the runner lets them through only when they are the same.
  * - **HTTP** is relayed by `relayHttpOverStream`; the app sees `Host: localhost:<port>`, as in the workspace's own
  *   browser. A **WebSocket**'s handshake goes to the app as it came, and then its bytes, both ways, as they are.
  * - **Limits:** a sandbox's bridge takes 64 streams. Short requests use at most `SHORT_STREAMS` of them at once and wait
@@ -23,31 +25,30 @@
  *
  * Logs and metrics carry ids, ports, results, statuses and times; never a path, a header or a body.
  */
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
-import { decodeProtectedHeader, jwtVerify, type JWTPayload } from 'jose'
 import {
   PREVIEW_CALL_BRANCH_HEADER, PREVIEW_CALL_COMMIT_HEADER, PREVIEW_CALL_FROM_APP, PREVIEW_CALL_MAX_LIFETIME_SECONDS, PREVIEW_CALL_PREFIX, PREVIEW_CALL_PROBLEM_STATUS, PREVIEW_CALL_RESULT_HEADER,
   PREVIEW_CALL_TOKEN_HEADER, PREVIEW_CALL_TOKEN_TYP, PREVIEW_CALL_WITHOUT_HEADER, PreviewCallClaims, PreviewCommentArgs, PreviewDescribeArgs,
-  PreviewLinkArgs, PreviewStartArgs, type PreviewAppsResult, type PreviewCallProblem, type PreviewCommentResult, type PreviewDescribeResult, type PreviewLinkResult,
+  PreviewDescribeResult, PreviewLinkArgs, PreviewStartArgs, WEB_EDITOR_PORT, personOfEditor, type PreviewAppsResult, type PreviewCallProblem, type PreviewCommentResult, type PreviewLinkResult,
   type PreviewStartResult,
 } from '@nexgile/platform-client/internal'
-import type { PortRouterResult, PortRouterWithOutcome } from '@nexgile/server-core/dev-servers/port-router'
+import { connectThroughInbound, type PortRouterResult, type PortRouterWithOutcome } from '@nexgile/server-core/dev-servers/port-router'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { relayHttpOverStream } from '@nexgile/shared/sandbox/http-relay'
 import { threadAppOwner } from '@nexgile/shared/threads/apps'
 import type { ThreadPreview } from '@nexgile/shared/threads/previews'
 import { atomicWriteJson } from './atomic-json.ts'
-import { CLOCK_TOLERANCE_SECONDS } from './auth.ts'
+import { callTokenVerifier, type CallTokenOptions } from './call-tokens.ts'
 import { isFeatureDisabled } from './disabled-features.ts'
 import type { RunnerEventEntry } from './events-outbox.ts'
 import type { GitState } from './git-state.ts'
-import type { JwksCache } from './jwks.ts'
 import { logEvent } from './log.ts'
 import type { PreviewApps } from './preview-apps.ts'
+import { EDITOR_KEY_HEADER, WEB_EDITOR_FEATURE, type WayToEditor } from './web-editor/way.ts'
 
 /** OPS-16's switch. */
 export const PREVIEWS_FEATURE = 'cloud.previews'
@@ -70,76 +71,13 @@ export const CONNECT_MS = 10_000
 /** In the runner's configuration folder. */
 export const PREVIEW_CHATS_FILE = 'preview-chats.json'
 const CHATS_KEPT = 1_000
-const TOKENS_KEPT = 1_000
-const MAX_TOKEN_CHARS = 4_096
 
 export type PreviewTokenVerifier = (token: string) => Promise<PreviewCallClaims | null>
 
-export interface PreviewTokenOptions {
-  jwks: JwksCache
-  issuer: string
-  workspaceId: string
-  runnerId: string
-  now?: () => number
-}
+export type PreviewTokenOptions = Omit<CallTokenOptions<PreviewCallClaims>, 'typ' | 'claims' | 'maxLifetimeSeconds'>
 
-/**
- * Checks the door's token. A token is good for many requests until it ends, so what was checked is remembered for that
- * long, by its digest.
- */
-export function previewTokenVerifier(options: PreviewTokenOptions): PreviewTokenVerifier {
-  const now = options.now ?? Date.now
-  const known = new Map<string, PreviewCallClaims>()
-  return async (token) => {
-    if (!token || token.length > MAX_TOKEN_CHARS) return null
-    const digest = createHash('sha256').update(token).digest('base64')
-    const before = known.get(digest)
-    const seconds = Math.floor(now() / 1000)
-    if (before) {
-      if (before.exp + CLOCK_TOLERANCE_SECONDS > seconds) return before
-      known.delete(digest)
-      return null
-    }
-    let kind: string | undefined
-    try {
-      const header = decodeProtectedHeader(token)
-      if (header.alg !== 'EdDSA') return null
-      kind = header.typ
-    } catch {
-      return null
-    }
-    if (kind !== PREVIEW_CALL_TOKEN_TYP) return null
-    const check = async (keys: Awaited<ReturnType<JwksCache['keySet']>>): Promise<JWTPayload | 'no_key' | null> => {
-      if (!keys) return null
-      try {
-        const { payload } = await jwtVerify(token, keys, {
-          algorithms: ['EdDSA'],
-          issuer: options.issuer,
-          audience: `nexgile-runner:${options.workspaceId}`,
-          typ: PREVIEW_CALL_TOKEN_TYP,
-          clockTolerance: CLOCK_TOLERANCE_SECONDS,
-          requiredClaims: ['exp', 'iat', 'jti'],
-          currentDate: new Date(now()),
-        })
-        return payload
-      } catch (error) {
-        return (error as { code?: unknown }).code === 'ERR_JWKS_NO_MATCHING_KEY' ? 'no_key' : null
-      }
-    }
-    let payload = await check(await options.jwks.keySet())
-    // A key we do not know: the platform may have changed its key
-    if (payload === 'no_key') payload = await check(await options.jwks.refetchForUnknownKid())
-    if (!payload || payload === 'no_key') return null
-    const parsed = PreviewCallClaims.safeParse(payload)
-    if (!parsed.success) return null
-    const claims = parsed.data
-    if (claims.ws.toLowerCase() !== options.workspaceId || claims.rid.toLowerCase() !== options.runnerId) return null
-    if (claims.exp - claims.iat > PREVIEW_CALL_MAX_LIFETIME_SECONDS || claims.iat > seconds + CLOCK_TOLERANCE_SECONDS) return null
-    known.set(digest, claims)
-    if (known.size > TOKENS_KEPT) known.delete(known.keys().next().value!)
-    return claims
-  }
-}
+/** Checks the door's token. */
+export const previewTokenVerifier = (options: PreviewTokenOptions): PreviewTokenVerifier => callTokenVerifier({ ...options, typ: PREVIEW_CALL_TOKEN_TYP, claims: PreviewCallClaims, maxLifetimeSeconds: PREVIEW_CALL_MAX_LIFETIME_SECONDS })
 
 /** The turns of one app's streams. */
 class Turns {
@@ -202,15 +140,22 @@ export interface RunnerPreviewsOptions {
   gitOf?: (folder: string) => GitState | null
   comment?: (threadId: string | null, comment: PreviewCommentArgs) => Promise<PreviewCommentResult>
   /** Keeps the address for a thread's report and its pull request. False: there is no such thread. */
-  link?: (threadId: string, preview: ThreadPreview | null) => Promise<boolean>
+  link?: (threadId: string, preview: ThreadPreview | null, sharedUntil?: string | null) => Promise<boolean>
+  /** MCH-2: what the machine of a thread says of its app on a port; undefined: the thread works here. Null: that machine does not run. */
+  appElsewhere?: (threadId: string, port: number) => Promise<unknown>
+  appsElsewhere?: () => Array<{ threadId: string; port: number; command: string }>
   /** False while the engine starts or the runner stops: calls wait outside. */
   ready?: () => boolean
   /** Whether a chat of the workspace is still there. */
   chatExists: (sessionId: string) => boolean
   chatTitle?: (sessionId: string) => string | undefined
+  /** The folder that a chat works in. */
+  chatFolder?: (sessionId: string) => string | undefined
   /** The thread of a project whose chat this is: its app runs under a name of its own. */
   threadOfChat?: (sessionId: string) => { threadId: string } | undefined
   chatOfThread?: (threadId: string) => string | undefined
+  /** SHW-6: where a person's own editor is; null: it does not run. */
+  editorOf?: (person: string) => WayToEditor | null
   /** The command of the newest dev server that an owner runs. */
   commandOf?: (owner: string) => string | null
   /** A visitor's request came: the workspace is in use. */
@@ -256,7 +201,10 @@ function isPng(base64: string): boolean {
 }
 
 /** Headers of the way between, which are not the visitor's and which the app does not get. */
-const NOT_THE_VISITORS = new Set(['host', PREVIEW_CALL_TOKEN_HEADER, PREVIEW_CALL_WITHOUT_HEADER, PREVIEW_CALL_RESULT_HEADER, 'traceparent', 'tracestate'])
+const NOT_THE_VISITORS = new Set(['host', EDITOR_KEY_HEADER, PREVIEW_CALL_TOKEN_HEADER, PREVIEW_CALL_WITHOUT_HEADER, PREVIEW_CALL_RESULT_HEADER, 'traceparent', 'tracestate'])
+
+/** The person whose own editor the token is for; null: it is for an app. */
+const editorIn = ({ owner, port }: PreviewCallClaims): string | null => (port === WEB_EDITOR_PORT ? personOfEditor(owner) : null)
 
 /** The visitor's path and query: what follows the prefix; null when the request is not for an app. */
 export function previewPath(url: string | undefined): string | null {
@@ -329,12 +277,32 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
     logEvent('preview.call', { kind, result, ms: Math.round(performance.now() - started), ...more }, 'debug')
   }
 
+  /** A stream to the app, and what our side adds to the request. */
+  const wayTo = async (claims: PreviewCallClaims): Promise<{ stream?: Duplex; result: PortRouterResult; port: number; own: Array<[string, string]> }> => {
+    const person = editorIn(claims)
+    if (person === null) {
+      const port = options.apps?.portOf(claims.owner, claims.port) ?? claims.port
+      return { ...await options.ports.attempt(port, { onlyOwner: claims.owner, attemptMs: CONNECT_MS }), port, own: [] }
+    }
+    const way = options.editorOf?.(person)
+    if (!way) return { result: 'no_listener', port: claims.port, own: [] }
+    try {
+      const stream = await connectThroughInbound(way.socket, way.port, CONNECT_MS)
+      stream.on('error', () => undefined)
+      return { stream, result: 'ok', port: way.port, own: [[EDITOR_KEY_HEADER, way.key]] }
+    } catch {
+      return { result: 'no_listener', port: way.port, own: [] }
+    }
+  }
+
   /** The claims of the call, or why it goes no further. */
   const check = async (req: IncomingMessage): Promise<PreviewCallClaims | PreviewCallProblem> => {
     const token = req.headers[PREVIEW_CALL_TOKEN_HEADER]
     const claims = typeof token === 'string' && options.verify ? await options.verify(token) : null
     if (!claims) return 'refused'
-    if (isFeatureDisabled(PREVIEWS_FEATURE)) return 'off'
+    const editor = editorIn(claims)
+    if (editor !== null && editor !== claims.person) return 'refused'
+    if (isFeatureDisabled(editor === null ? PREVIEWS_FEATURE : WEB_EDITOR_FEATURE)) return 'off'
     if (options.ready && !options.ready()) return 'busy'
     if (claims.chat && !options.chatExists(claims.chat)) return 'thread_ended'
     options.used?.()
@@ -368,8 +336,7 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
     let held = 'short' as 'short' | 'long'
     try {
       if (gone) return
-      const port = options.apps?.portOf(claims.owner, claims.port) ?? claims.port
-      const [{ stream, result }, code] = await Promise.all([options.ports.attempt(port, { onlyOwner: claims.owner, attemptMs: CONNECT_MS }), codeOf(claims.owner, claims.port)])
+      const [{ stream, result, port, own }, code] = await Promise.all([wayTo(claims), codeOf(claims.owner, claims.port)])
       if (!stream) {
         const why = PROBLEM_OF[result as Exclude<PortRouterResult, 'ok'>] ?? 'no_answer'
         told('http', why, started, about)
@@ -382,7 +349,7 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
       }
       const relayed = await relayHttpOverStream(req, res, stream, {
         path,
-        headers: appHeaders(req, port),
+        headers: [...appHeaders(req, port), ...own],
         failed: failed => problem(failed, 'no_answer'),
         mapHead: (_status, headers) => {
           // An event stream stays open: it waits in the other queue, so it holds no turn of the plain requests
@@ -428,8 +395,7 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
       refuseUpgrade(socket, 'busy')
       return
     }
-    const port = options.apps?.portOf(claims.owner, claims.port) ?? claims.port
-    const { stream, result } = await options.ports.attempt(port, { onlyOwner: claims.owner, attemptMs: CONNECT_MS })
+    const { stream, result, port, own } = await wayTo(claims)
     if (!stream || gone) {
       turns.giveLong()
       done()
@@ -454,7 +420,7 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
     stream.on('close', close)
     socket.on('error', close)
     socket.on('close', close)
-    const lines = appHeaders(req, port).filter(([name]) => !/^(?:connection|upgrade)$/i.test(name)).map(([name, value]) => `${name}: ${value.replace(/[\r\n]/g, ' ')}`)
+    const lines = [...appHeaders(req, port), ...own].filter(([name]) => !/^(?:connection|upgrade)$/i.test(name)).map(([name, value]) => `${name}: ${value.replace(/[\r\n]/g, ' ')}`)
     stream.write(`GET ${path} HTTP/1.1\r\n${lines.join('\r\n')}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`)
     if (head.length > 0) stream.write(head)
     stream.pipe(socket)
@@ -469,10 +435,15 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
     return thread === null ? null : options.chatOfThread?.(thread) ?? null
   }
 
-  /** What an app shows; null when its folder is no repository, or is not known. */
+  /**
+   * What an app shows; null when its folder is no repository, or is not known. An app that somebody typed into a terminal has no folder that is known: its
+   * chat's folder is taken, where that terminal opened.
+   */
   const codeOf = async (owner: string, port: number): Promise<GitState | null> => {
-    const folder = options.gitOf ? await options.apps?.folderOf(owner, port).catch(() => null) : null
-    return folder ? options.gitOf!(folder) : null
+    if (!options.gitOf) return null
+    const chat = chatOf(owner)
+    const folder = await options.apps?.folderOf(owner, port).catch(() => null) ?? (chat && options.chatFolder?.(chat))
+    return folder ? options.gitOf(folder) : null
   }
 
   const isOn = (): void => {
@@ -504,6 +475,14 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
     async describe({ port, sessionId }) {
       if (sessionId && !options.chatExists(sessionId)) return { state: 'unknown_chat' }
       const thread = sessionId ? options.threadOfChat?.(sessionId) : undefined
+      const there = thread && await options.appElsewhere?.(thread.threadId, port)
+      if (there === null) return { state: 'no_listener' }
+      if (there !== undefined) {
+        // It is shared for this workspace: the chat's end is told from here
+        const said = PreviewDescribeResult.parse(there)
+        if (said.state === 'app' && said.chat) shared.add(said.chat)
+        return said
+      }
       // The chat's own app first, then the one of its thread, then whichever answers on the port
       const orders = [...(sessionId ? [{ onlyOwner: sessionId }] : []), ...(thread ? [{ onlyOwner: threadAppOwner(thread.threadId) }] : []), {}]
       for (const order of orders) {
@@ -526,7 +505,12 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
         const chat = chatOf(owner)
         return { port, owner, chat, title: ((chat && options.chatTitle?.(chat)) || null)?.slice(0, 200) ?? null, command: options.commandOf?.(owner)?.slice(0, 500) ?? null }
       })
-      return { apps: apps.sort((a, b) => a.port - b.port) }
+      // Those of threads on machines of their own, as they said last
+      for (const { threadId, port, command } of options.appsElsewhere?.() ?? []) {
+        const chat = options.chatOfThread?.(threadId) ?? null
+        apps.push({ port, owner: threadAppOwner(threadId), chat, title: ((chat && options.chatTitle?.(chat)) || null)?.slice(0, 200) ?? null, command: command.slice(0, 500) || null })
+      }
+      return { apps: apps.sort((a, b) => a.port - b.port).slice(0, MOST_LISTED) }
     },
     async start({ owner, port, chat, again }) {
       isOn()
@@ -542,11 +526,13 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
       options.used?.()
       return options.comment(threadBehind(args.owner, args.chat), args)
     },
-    async link({ owner, chat, url, until }) {
+    async link({ owner, chat, url, until, sharedUntil }) {
       if (!options.chatExists(chat)) return { state: 'gone' }
       const thread = threadBehind(owner, chat)
       if (!thread || !options.link) return { state: 'no_thread' }
-      return { state: await options.link(thread, url && until !== null ? { url, until: new Date(until).toISOString() } : null) ? 'kept' : 'no_thread' }
+      if (sharedUntil) shared.add(chat)
+      const kept = await options.link(thread, url && until !== null ? { url, until: new Date(until).toISOString() } : null, ...(sharedUntil === undefined ? [] : [sharedUntil === null ? null : new Date(sharedUntil).toISOString()]))
+      return { state: kept ? 'kept' : 'no_thread' }
     },
     chatDeleted(sessionId) {
       options.apps?.forget(sessionId)

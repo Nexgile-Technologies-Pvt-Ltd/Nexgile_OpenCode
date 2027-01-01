@@ -64,6 +64,7 @@ import {
   type SlackService,
   type MicrosoftService,
 } from '../sources/types.ts';
+import { askForOwnSignIn, ownSignInRuleOf } from '../sources/own-sign-ins.ts';
 import { isGoogleOAuthConfigured as isGoogleOAuthConfiguredImpl } from '../auth/google-oauth.ts';
 import { isMicrosoftOAuthConfigured as isMicrosoftOAuthConfiguredImpl } from '../auth/microsoft-oauth.ts';
 import { launchAgentScript } from '../sandbox/script-launch.ts';
@@ -71,6 +72,7 @@ import { debug } from '../utils/debug.ts';
 import { workspaceFolderName } from '../utils/workspace-slug.ts';
 import { getSessionPlansPath, getSessionPath, getSessionDataPath } from '../sessions/storage.ts';
 import { updatePreferences as updatePreferencesImpl } from '../config/preferences.ts';
+import { forChat } from '../rule-sets/in-force.ts';
 
 // Re-export types that may be needed by consumers
 export type { SessionToolContext, SessionToolCallbacks } from '@nexgile/session-tools-core';
@@ -268,8 +270,12 @@ export function createClaudeContext(options: ClaudeContextOptions): SessionToolC
     validateMcpConnection,
     isProjectMcpApproved: (projectRoot: string) => isProjectMcpApproved(projectRoot),
     addMcpSecrets: (source, mcp) => withMarketplaceSecrets(getCredentialManager(), source, mcp),
+    ownSignIns: {
+      has: (source) => ownSignInRuleOf({ config: source as unknown as FolderSourceConfig }) !== null,
+      ask: (source) => askForOwnSignIn(sessionId, { config: source as unknown as FolderSourceConfig }),
+    },
     expandMcpEnv: (sourceSlug, mcp) => {
-      const expansion = expandSourceMcpEnv(sourceSlug, mcp);
+      const expansion = forChat(sessionId, () => expandSourceMcpEnv(sourceSlug, mcp));
       return { mcp: expansion.config, message: expansion.message };
     },
 

@@ -42,7 +42,8 @@ export interface ReviewStore {
 export interface ReviewStoreOptions {
   client: ReviewClient
   orgId: string
-  repository: string
+  /** The page of the pull request on its host. */
+  url: string
   number: number
   setTimer?: (fn: () => void, ms: number) => unknown
   clearTimer?: (handle: unknown) => void
@@ -115,7 +116,7 @@ export function createReviewStore(o: ReviewStoreOptions): ReviewStore {
     set({ isReading: true })
     const before = changes
     try {
-      const answer = await o.client.call('reviews.get', { params: { orgId: o.orgId }, query: { repository: o.repository, number: o.number } })
+      const answer = await o.client.call('reviews.get', { params: { orgId: o.orgId }, query: { url: o.url, number: o.number } })
       failures = 0
       noneSince = answer.review ? null : (noneSince ?? now())
       set({ isReading: false, isOff: false, problem: null, ...(before === changes ? { answer } : {}) })
@@ -194,20 +195,20 @@ export function createReviewStore(o: ReviewStoreOptions): ReviewStore {
 
 const stores = new WeakMap<ReviewClient, Map<string, ReviewStore>>()
 
-export function reviewStoreFor(client: ReviewClient, orgId: string, repository: string, number: number): ReviewStore {
+export function reviewStoreFor(client: ReviewClient, orgId: string, { url, number }: { url: string; number: number }): ReviewStore {
   let all = stores.get(client)
   if (!all) stores.set(client, (all = new Map()))
-  const key = `${orgId} ${repository.toLowerCase()} ${number}`
+  const key = `${orgId} ${url.toLowerCase()}`
   let store = all.get(key)
-  if (!store) all.set(key, (store = createReviewStore({ client, orgId, repository, number })))
+  if (!store) all.set(key, (store = createReviewStore({ client, orgId, url, number })))
   return store
 }
 
 const NO_STORE: ReviewStore = { snapshot: () => NOTHING, subscribe: () => () => {}, watch: () => () => {}, load: async () => {}, again: async () => null, setStatus: async () => null, fix: async () => null }
 
 /** Of one pull request, read while `isInSight`. `at` null: nothing is read. */
-export function usePullRequestReview(client: ReviewClient, orgId: string, at: { repository: string; number: number } | null, { isOpen, isInSight }: { isOpen: boolean; isInSight: boolean }): { state: ReviewState; store: ReviewStore } {
-  const store = at ? reviewStoreFor(client, orgId, at.repository, at.number) : NO_STORE
+export function usePullRequestReview(client: ReviewClient, orgId: string, at: { url: string; number: number } | null, { isOpen, isInSight }: { isOpen: boolean; isInSight: boolean }): { state: ReviewState; store: ReviewStore } {
+  const store = at ? reviewStoreFor(client, orgId, at) : NO_STORE
   const state = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
   useEffect(() => (isInSight ? store.watch(isOpen) : undefined), [store, isOpen, isInSight])
   return { state, store }

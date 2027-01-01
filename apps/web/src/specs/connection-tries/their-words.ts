@@ -16,6 +16,10 @@ const MICROSOFT: Words = {
   rights_missing: 'AADSTS65001: The user or administrator has not consented to use the application',
   sign_in_ended: 'AADSTS50173: The provided grant has expired due to it being revoked',
   places_closed: 'accessDenied',
+  transcripts_not_allowed: 'GraphAccessToTranscriptsDisabled',
+  nobody_named: 'SpeakerAttributionNotAllowed',
+  policy_blocked: 'AADSTS53003: Access has been blocked by Conditional Access policies',
+  account_lacks: 'MailboxNotEnabledForRESTAPI',
   unreachable: 'serviceNotAvailable',
   too_many_requests: 'activityLimitReached, tooManyRequests',
 }
@@ -26,6 +30,7 @@ const GOOGLE: Words = {
   policy_blocked: 'admin_policy_enforced, org_internal',
   rights_missing: 'insufficientPermissions: Request had insufficient authentication scopes',
   sign_in_ended: 'invalid_grant: Token has been expired or revoked',
+  account_lacks: 'notACalendarUser: The user must be signed up for Google Calendar',
   places_closed: 'notFound: Shared drive not found',
   too_many_requests: 'rateLimitExceeded, userRateLimitExceeded',
 }
@@ -34,6 +39,7 @@ const ZOOM: Words = {
   rights_missing: '4711: Invalid access token, does not contain scopes',
   sign_in_ended: 'invalid_grant: Invalid Token!',
   no_transcript: '3301: There is no recording for this meeting',
+  account_lacks: '200: Only available for paid account',
   too_many_requests: '429: You have reached the maximum per-second rate limit for this API',
 }
 const SLACK: Words = {

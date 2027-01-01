@@ -140,6 +140,34 @@ test('the title of the tab names what is open, the view and the project', async 
   })
 })
 
+test('on the pages outside of a project the title names the entry first: an agent, its code, a ready skill, a group, a unit, a text and a person', async ({ page, org }) => {
+  await openStudio(page.request, org, { every: true })
+  const project = await makeProject(page.request, org, NAME, example('helpdesk'))
+  const client = platformClient(page.request)
+  const params = { orgId: org.id }
+  const { skills } = await client.call('studio.readySkills.list', { params })
+  const { group } = await client.call('studio.groups.create', { params, body: { name: 'Payables' } })
+  const { unit } = await client.call('studio.units.create', { params, body: { name: 'Nordic', parentId: null } })
+  const { text } = await client.call('studio.texts.create', { params, body: { title: 'How we write', description: 'For letters.', body: 'Write politely.' } })
+  const { person } = await client.call('studio.access.person', { params: { ...params, userId: org.owner.userId } })
+  const studio = studioPaths.home(org.slug)
+  for (const [path, name, what] of [
+    [`agents/${project.id}/refunds`, 'Refunds', 'studio.registry.page.title'],
+    [`projects/${project.id}/program/agent/refunds`, 'Refunds', 'studio.useIt.title'],
+    [`skills/ready/${skills[0]!.id}`, skills[0]!.words.en.title, 'studio.skills.ready.title'],
+    [`access/groups/${group.id}`, 'Payables', 'studio.access.groups.title'],
+    [`units/${unit.id}`, 'Nordic', 'studio.unit.title'],
+    [`texts/${text.id}`, 'How we write', 'studio.skills.title'],
+    [`access/people/${person.id}`, person.name, 'studio.access.org.title'],
+  ] as const) {
+    await page.goto(`${studio}/${path}`)
+    await titled(page, org, name, en(what))
+  }
+  // the list itself is no entry
+  await page.goto(`${studio}/skills/ready`)
+  await titled(page, org, en('studio.skills.ready.title'))
+})
+
 test('a link to a workflow or a step that is gone says so, and opens no step of another workflow', async ({ page, org, addMember }) => {
   test.slow()
   const project = await makeProject(page.request, org, NAME, [...example('refund'), SECOND])

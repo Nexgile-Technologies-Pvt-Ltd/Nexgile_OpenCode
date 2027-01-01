@@ -17,7 +17,7 @@
 import type { Db } from '@nexgile/db'
 import { dueTriggers, nextRunTimeOf } from '../rules.ts'
 import { startRun, type AutomationsEnv } from '../service.ts'
-import { readAutomation, saveAutomation } from '../store.ts'
+import { readAutomation, restReason, saveAutomation } from '../store.ts'
 import { firedIndex } from './activity.ts'
 import { enqueueSchedule, waitsForTime } from './queue.ts'
 
@@ -33,7 +33,7 @@ function observeLag(env: AutomationsEnv, due: Date, now: Date): void {
   }
 }
 
-export async function runScheduleJob(env: AutomationsEnv, db: Db, orgId: string, payload: { automationId: string; dueAt: string }): Promise<'started' | 'stale'> {
+export async function runScheduleJob(env: AutomationsEnv, db: Db, orgId: string, payload: { automationId: string; dueAt: string }): Promise<'started' | 'rests' | 'stale'> {
   const due = new Date(payload.dueAt)
   if (Number.isNaN(due.getTime())) return 'stale'
   return db.withOrg(
@@ -45,12 +45,15 @@ export async function runScheduleJob(env: AutomationsEnv, db: Db, orgId: string,
       observeLag(env, due, now)
       const index = dueTriggers(row.triggers, due)[0] ?? row.triggers.findIndex((t) => t.type === 'schedule' || t.type === 'once')
       const fired = row.triggers[index] ?? row.trigger
-      const { automation } = await startRun(tx, env, row, { summary: { type: fired.type, ...firedIndex(row.triggers, Math.max(0, index)), dueAt: due.toISOString() }, chainDepth: 0 })
+      // in a project that rests nothing starts, and the times go on: after a restore the automation runs at its next one
+      const live = (await restReason(tx, row.projectId)) === null
+      const summary = { type: fired.type, ...firedIndex(row.triggers, Math.max(0, index)), dueAt: due.toISOString() }
+      const automation = live ? (await startRun(tx, env, row, { summary, chainDepth: 0 })).automation : row
       // the run may have paused it (its run-as person has no access any more): then it waits for no time
       const next = automation.enabled && automation.pausedReason === null ? nextRunTimeOf(row.triggers, now.getTime() > due.getTime() ? now : due) : null
       const saved = await saveAutomation(tx, automation, { nextRunAt: next })
       await enqueueSchedule(tx, saved)
-      return 'started'
+      return live ? 'started' : 'rests'
     },
     { name: 'automations.schedule' },
   )

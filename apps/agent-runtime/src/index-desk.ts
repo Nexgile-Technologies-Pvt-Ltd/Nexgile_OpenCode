@@ -26,6 +26,8 @@ export interface IndexToTry {
 }
 export interface IndexToSave extends IndexToTry {
   secretEndsAt: Date | null
+  /** The store is there for tests: "Check everything" may make an index of its own in it. */
+  test: boolean
   reason: string
 }
 
@@ -124,7 +126,7 @@ export class IndexDesk {
     }
   }
 
-  async save(areaId: string, base: string, { reason, secretEndsAt, ...asked }: IndexToSave): Promise<IndexSaved> {
+  async save(areaId: string, base: string, { reason, secretEndsAt, test: isForTests, ...asked }: IndexToSave): Promise<IndexSaved> {
     // as somebody typed them: what only a test may leave out is refused here with its field, before anybody asks the store
     const ready = await this.ready(areaId, base, asked, asked.settings)
     // a secret of the area goes to a new place when a second administrator has agreed: until then there is nothing to test, and the change waits
@@ -137,7 +139,7 @@ export class IndexDesk {
         if (!test.ok) return { kind: 'not_usable', test }
       }
     }
-    const answer = await this.parts.saved.save(areaId, { kind: 'index', name: this.nameOf(areaId, base), settings: { ...asked.settings, base }, secret: asked.secret, named: asked.named, secretEndsAt, test: false, replaces: asked.replaces, reason, by: asked.by })
+    const answer = await this.parts.saved.save(areaId, { kind: 'index', name: this.nameOf(areaId, base), settings: { ...asked.settings, base }, secret: asked.secret, named: asked.named, secretEndsAt, test: isForTests, replaces: asked.replaces, reason, by: asked.by })
     if (answer.kind === 'not_right') throw new TypeError('only a database is asked when it is saved')
     if (answer.kind === 'saved' && answer.saved.proposal === null) await this.parts.writer.hurry(areaId, base)
     return answer

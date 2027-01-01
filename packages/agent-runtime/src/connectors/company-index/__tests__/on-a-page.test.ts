@@ -3,8 +3,10 @@ import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import type { ConnectionTest } from '../../../contracts/index.ts'
 import { IndexAway, type IndexLook, StoreProblem } from '../../../search/stores/index.ts'
+import { TRIED } from '../../../proof/tried.ts'
 import type { FormField } from '../../form-fields.ts'
 import { CompanyIndexSchema, connectionOfBase, indexForms, STORE_NAMES, testOfIndex, type WhatItDoes } from '../index.ts'
+import { PROGRAMS } from './programs.ts'
 
 /** Something that this field takes. */
 const TYPED: Record<string, string> = { url: 'https://store.example.com', token_url: 'https://store.example.com/token', host: 'db.example.com', region: 'eu-central-1', project: 'example-knowledge' }
@@ -31,9 +33,9 @@ describe('what a page asks', () => {
     expect(Object.fromEntries(indexForms().flatMap(({ store, signsAs }) => (signsAs === null ? [] : [[store, signsAs]])))).toEqual({ opensearch: 'es', neptune: 'neptune-db', 'neptune-analytics': 'neptune-graph' })
     for (const { store, signsAs, signIn } of indexForms()) expect([store, signsAs !== null]).toEqual([store, signIn.some(({ way }) => way === 'aws')])
   })
-  test('a store that was never tried with the program itself says so', async () => {
-    const tried = await Bun.file(join(import.meta.dir, 'programs.integration.ts')).text()
-    for (const { store, isOnlyMadeUp } of indexForms()) expect([store, isOnlyMadeUp]).toEqual([store, !tried.includes(`store: '${store}'`)])
+  test('a store that was never tried with the program itself says so', () => {
+    const isReal = (store: string): boolean => PROGRAMS.some((one) => one.store === store) || TRIED.some((one) => one.kind === 'index' && one.system === store && one.with === 'real_account')
+    for (const { store, isOnlyMadeUp } of indexForms()) expect([store, isOnlyMadeUp]).toEqual([store, !isReal(store)])
   })
   test('what each store does itself is said for an index that is there, and for one that the Runtime makes', () => {
     const [here, there] = [indexForms().find(({ store }) => store === 'neo4j')!, indexForms().find(({ store }) => store === 'rag-engine')!]

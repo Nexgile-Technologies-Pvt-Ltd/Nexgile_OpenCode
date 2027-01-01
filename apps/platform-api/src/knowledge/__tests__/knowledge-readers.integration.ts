@@ -324,6 +324,11 @@ describe('in the database', () => {
     old_spec_files: 'how far the comparison of a file is, by id; specs/old-specs reads it with the file, which has the check',
     program_given_files: 'which files a program got words of, by id: read by the server alone, to ask before its next text (specs/restricted)',
     meeting_arrivals: 'the meetings of one person, which the database shows to that person alone (own_rows), with the names that they have in their own calendar',
+    outside_action_lists: 'what to do in other systems after a meeting; specs/outside-actions (service.ts, kind.ts, do.ts) gives a list to nobody who may not open its meeting',
+    recovery_reads: 'how much of a file the answers of a long run read, by id; specs/recovery/source-view.ts names the files that somebody may open and counts the others',
+    recovery_orders: 'a text in it that tells an agent what to do; specs/recovery/orders.ts leaves out what stands in a file that is closed to somebody',
+    recovery_promises: 'what a long run found only on paper; specs/recovery (source-view.ts, source-state.ts, report-lines.ts) leaves out what stands in a file that is closed to somebody',
+    rule_wishes: 'the requests of a file; specs/rule-reasons/read.ts leaves out those of a file that is closed to somebody (hiddenFrom)',
     vendor_upgrade_findings: 'the finding is for everyone; specs/platform-upgrades/service.ts counts the names out of a file that somebody may not open',
   }
 

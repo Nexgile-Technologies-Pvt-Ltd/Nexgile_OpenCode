@@ -40,6 +40,7 @@ import { builtinSkillsDir } from '../../skills/builtin-skills.ts';
 import { READ_ONLY_COMMANDS } from './always-ask.ts';
 import { getDangerousSedReason, onlyReadsByItsArguments, sedScriptArguments } from '../bash-validator.ts';
 import { READ_ONLY_ARGUMENT_INSPECTORS } from '../read-only-arguments.ts';
+import { containerLine } from './container-commands.ts';
 import { collectShellCommands, commandBaseName, isDeviceTarget, shellPathToNative, unwrapCommand } from './shell-commands.ts';
 import { foldersReadBelow, literalVariables, searchPatternIndex, withVariables } from './shell-reach.ts';
 
@@ -298,6 +299,11 @@ export function shellPaths(command: string, base: string, platform: NodeJS.Platf
       }
       continue;
     }
+    const container = containerLine(argv);
+    for (const { word, access, all } of container?.hostFiles ?? []) {
+      const abs = shellWordToPath(word, base, platform);
+      if (abs) found.push(all ? { path: abs, access, below: Infinity } : { path: abs, access });
+    }
     const copyTarget = name === 'cp' ? copyDestination(argv.slice(1)) : undefined;
     const readByOption = name === 'curl' || name === 'wget' ? filesDownloaderReads(name, argv.slice(1)) : undefined;
     const symlink = name === 'ln' ? symlinkTargets(argv.slice(1), base, platform) : undefined;
@@ -308,7 +314,7 @@ export function shellPaths(command: string, base: string, platform: NodeJS.Platf
     const aboveHome = (foldersAboveHome(base, normalizeFolderPath(homedir())) ?? 0) > 0;
     let namesFolder = false;
     for (const [index, word] of argv.slice(1).entries()) {
-      if (scripts?.has(index)) continue;
+      if (scripts?.has(index) || container?.settled.has(index)) continue;
       const libraries = classPaths?.get(index);
       if (libraries) {
         for (const library of libraries) {

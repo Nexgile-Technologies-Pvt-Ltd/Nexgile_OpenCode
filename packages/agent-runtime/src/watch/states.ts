@@ -14,7 +14,7 @@ export async function settleEntry(tx: AreaTx, { package: name, entry, digest }: 
   const isOutdated = state?.state === 'outdated'
   // what a person has decided is not a matter of a watch
   if (isOutdated && !state.changedBy?.startsWith(BY)) return 'same'
-  const [tool] = await listOpenToolChanges(tx, { package: name, entry, limit: 1 })
+  const [tool] = await listOpenToolChanges(tx, { package: name, entry, account: null, limit: 1 })
   const findings = tool ? [] : await listFindings(tx, { only: [{ package: name, entry }], states: ['stopped'] })
   // the days hold up only those versions whose days are over: another reason holds up all of them, so it goes first
   const finding = findings.find(({ kind }) => kind !== 'dates') ?? findings[0]

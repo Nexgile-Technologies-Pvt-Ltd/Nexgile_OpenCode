@@ -1,6 +1,7 @@
 /** Which rules may decide now (`RulesInUse`): by the same facts and on the same day as the gateway, which asks this for whatever an action rests on. */
-import { type AgentPackage, type EntryState, whyNotInUse } from '@nexgile/agent-spec/schema'
-import type { RulesInUse, RuleStanding } from '../agent-step/index.ts'
+import { type AgentPackage, type EntryState, whyNotApproved, whyNotInUse } from '@nexgile/agent-spec/schema'
+import { partId } from '@nexgile/agent-spec/tables'
+import type { RulesInUse, RuleStanding, VariantStanding } from '../agent-step/index.ts'
 import type { Clock, RunScope } from '../contracts/index.ts'
 import { dayOf } from '../ledger/window.ts'
 import { type ActivePackages, whyNotToday } from './later-days.ts'
@@ -28,5 +29,13 @@ export class StoredRulesInUse implements RulesInUse {
     if (why !== null) return why
     const [now] = await facts.notUsable(areaId, own.manifest.name, [{ entry, digest: rule.approved?.digest ?? null }])
     return now ? whyNotInUse({ state: now.state as EntryState, valid: rule.valid }, day) : null
+  }
+
+  /** Its rule was asked just before. So the days of the rule are not looked at again, and only what somebody says about this variant is. */
+  async whyNotVariant({ areaId, releaseDigest }: RunScope, rule: string, { id, state, approved }: VariantStanding): Promise<string | null> {
+    if (state !== 'approved') return whyNotApproved(state)
+    const own = await this.parts.releases.open(areaId, releaseDigest)
+    const [now] = await this.parts.facts.notUsable(areaId, own.manifest.name, [{ entry: `rule/${partId(rule, id)}`, digest: approved?.digest ?? null }])
+    return now ? whyNotApproved(now.state as EntryState) : null
   }
 }

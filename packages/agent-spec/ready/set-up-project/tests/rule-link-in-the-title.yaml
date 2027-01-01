@@ -1,0 +1,5 @@
+id: rule-link-in-the-title
+title: A link in the title
+rule: goes-in
+input: { isThere: false, hasPart: true, title: Sign in at www.fabrikam-login.shop }
+expect: { output: ["not ${output.goes}"] }

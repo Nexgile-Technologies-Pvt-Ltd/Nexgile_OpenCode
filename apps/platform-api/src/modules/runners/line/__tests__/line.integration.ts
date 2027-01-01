@@ -4,7 +4,8 @@ import type { Person } from '../../../../../test/helpers/two-orgs.ts'
 import { WorkspaceUnavailableError } from '../../errors.ts'
 import type { LineRank } from '../order.ts'
 import { MOVES_UP_AFTER_MS } from '../order.ts'
-import { FORGOTTEN_MS, NOT_BEGUN_MS } from '../store.ts'
+import { FORGOTTEN_MS, leaveLine, NOT_BEGUN_MS } from '../store.ts'
+import { getWorkspace } from '../../store.ts'
 import { lineWorld, WORK_JOB, type LineWorld } from './line-world.ts'
 
 let l: LineWorld
@@ -70,6 +71,37 @@ describe('a workspace that is started and stopped within a moment', () => {
   })
 })
 
+describe('a workspace that is asked for with every message', () => {
+  test('is looked after when it has to start, and not any more once it runs', async () => {
+    const server = { runners: l.services() }
+    const looks = async () => (await l.w.t.admin`delete from jobs where kind = 'runner.reconcile' returning id`).length
+    expect(await ask(server, 0, 'first')).toMatchObject({ state: 'started', isNew: true })
+    expect(await looks()).toBeGreaterThan(0)
+    // it does not run yet: whoever comes now gets it its step
+    expect(await ask(server, 0, 'while it starts')).toMatchObject({ state: 'started', isNew: false })
+    expect(await looks()).toBeGreaterThan(0)
+    await l.w.t.admin`update workspaces set state = 'running' where id = ${agents[0]!}`
+    for (const subject of ['first', 'while it starts', 'another']) expect(await ask(server, 0, subject)).toEqual({ state: 'started', isNew: false })
+    expect(await looks()).toBe(0)
+  })
+})
+
+describe('a workspace that somebody stops and something wakes before it has stopped', () => {
+  test('the audit log names who woke it, and not who had started it before', async () => {
+    const { runners } = { runners: l.services() }
+    const [id, orgId] = [agents[0]!, acme.orgId]
+    expect(await runners.wake(orgId, id, 'scheduled', { actor: { type: 'system', id: 'first' } })).toBe('woken')
+    await l.w.t.admin`update workspaces set state = 'running' where id = ${id}`
+    await l.w.t.db.withOrg(orgId, async (tx) => runners.requestStop(tx, (await getWorkspace(tx, id))!, 'api_stop'), { name: 'test' })
+    await runners.wake(orgId, id, 'github_event', { actor: { type: 'webhook', id: 'second' } })
+    const started = (await l.w.t.admin`select actor_type, actor_id, details from audit_events where action = 'workspace.started' and target_id = ${id} order by occurred_at, id`) as Array<{ actor_type: string; actor_id: string; details: unknown }>
+    expect(started.slice(-2)).toEqual([
+      { actor_type: 'system', actor_id: 'first', details: { reason: 'scheduled', from_state: 'stopped' } },
+      { actor_type: 'webhook', actor_id: 'second', details: { reason: 'github_event', from_state: 'running' } },
+    ])
+  })
+})
+
 describe('one workspace for the whole organisation', () => {
   test('five requests of three projects all end, in order, and nobody asks twice', async () => {
     const server = l.server({ workMs: () => 5 })
@@ -112,7 +144,7 @@ describe('one workspace for the whole organisation', () => {
     const seen = await look(server)
     expect(seen.waiting.map((r) => [r.row.subject, r.place])).toEqual([['q2', 1], ['run', 2]])
     expect(seen.waiting[0]!.aboutSeconds).toBeGreaterThan(60)
-    expect(seen.waiting[1]!.aboutSeconds).toBeGreaterThan(seen.waiting[0]!.aboutSeconds)
+    expect(seen.waiting[1]!.aboutSeconds).toBeGreaterThan(seen.waiting[0]!.aboutSeconds!)
     expect([seen.machines.length, seen.max]).toEqual([1, 1])
     expect(seen.work.map((r) => r.subject)).toEqual(['q1'])
   })
@@ -166,6 +198,7 @@ describe('one workspace for the whole organisation', () => {
     const server = { runners: l.services() }
     const id = Bun.randomUUIDv7()
     await l.w.t.admin`insert into workspaces (id, org_id, name, owner_user_id, desired_state, state, provider) values (${id}, ${acme.orgId}, 'Mine', ${acme.owner.userId}, 'stopped', 'stopped', 'fake')`
+    await l.w.t.admin`insert into workspace_access (workspace_id, org_id, user_id, role, added_by, created_at) values (${id}, ${acme.orgId}, ${acme.owner.userId}, 'owner', ${acme.owner.userId}, now())`
     expect(await server.runners.wake(acme.orgId, id, 'connect', { actor: { type: 'user', id: acme.owner.userId } })).toBe('woken')
     await settle(server)
     expect((await ask(server, 1, 'q')).state).toBe('waiting')
@@ -236,6 +269,56 @@ describe('who leaves the line', () => {
     expect(await states()).toMatchObject({ q3: 'started' })
     expect(await resumed()).toContain('q3')
     await l.w.t.admin`update workspaces set desired_state = 'stopped', state = 'stopped', deleted_at = null where id = ${agents[1]!}`
+  })
+})
+
+describe('two changes at the same moment (#2487)', () => {
+  /** What somebody does to requests, one after the other, in a transaction of its own; `between` comes after the first one. */
+  const endsThem = (subjects: readonly string[], between: () => Promise<unknown>) =>
+    l.w.t.db.withOrg(
+      acme.orgId,
+      async (tx) => {
+        for (const [i, subject] of subjects.entries()) {
+          if (i === 1) await between()
+          await leaveLine(tx, subject, new Date(l.w.clock.now), 'taken_out')
+        }
+      },
+      { name: 'test' },
+    )
+
+  test('three pieces of work are ended together while the line begins them: nobody waits in a circle, and no workspace starts for the one that is over', async () => {
+    const server = { runners: l.services() }
+    await ask(server, 0, 'q1')
+    await settle(server)
+    for (const [i, subject] of ['w1', 'w2', 'w3'].entries()) await ask(server, i + 1, subject)
+    l.limits.maxRunning = 4
+    let round: Promise<void> | undefined
+    // the last one first: the line goes from the first one on
+    await endsThem(['w3', 'w2', 'w1'], async () => {
+      round = server.runners.line.advance(acme.orgId)
+      await Promise.race([round, Bun.sleep(700)])
+    })
+    await round
+    expect(await states()).toMatchObject({ w1: 'ended', w2: 'ended', w3: 'ended' })
+    const [ws] = (await l.w.t.admin`select desired_state from workspaces where id = ${agents[3]!}`) as [{ desired_state: string }]
+    expect(ws.desired_state).toBe('stopped')
+  })
+
+  test('whoever only looks at a request, or does not end it after all, takes it no place: it begins with the next look', async () => {
+    const server = { runners: l.services() }
+    await ask(server, 0, 'q1')
+    await settle(server)
+    await ask(server, 1, 'w1')
+    await ask(server, 2, 'w2')
+    l.limits.maxRunning = 2
+    await l.w.t.admin.begin(async (tx) => {
+      await tx`select 1 from workspace_line where org_id = ${acme.orgId} and subject = 'w1' for update`
+      await server.runners.line.advance(acme.orgId)
+      // the second one does not go in front of it
+      expect(await states()).toMatchObject({ w1: 'waiting', w2: 'waiting' })
+    })
+    await server.runners.line.advance(acme.orgId)
+    expect(await states()).toMatchObject({ w1: 'started', w2: 'waiting' })
   })
 })
 

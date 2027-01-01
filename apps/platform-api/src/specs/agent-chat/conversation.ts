@@ -14,13 +14,14 @@ import {
   AGENT_CHAT_STEER_NOTE,
   agentChatReferenceSummary,
   agentChatSkillSummary,
-  renderAgentChatQuestions,
   type AgentChatTurnMessage,
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import { keptAmong, keptNotes } from '../../knowledge/labels/kept.ts'
+import { askedText } from './asked.ts'
 import type { MessageContext } from './context.ts'
 import { referenceLabelsOf, type StoredReference } from './references.ts'
 import type { AgentChatEnv } from './service.ts'
+import { severalInWords } from '../several-answers/links.ts'
 import { steersBeforeTheirAnswers, type AgentChatMessageRow } from './store.ts'
 
 /** What people pointed at in a chat, and what its answers read, that a label keeps from the model of `tx` (SRC-15), or that the person left out (TRC-9). */
@@ -80,10 +81,24 @@ export function conversationOf(all: readonly AgentChatMessageRow[], labels: Kept
       id: m.id,
       role: m.role,
       // GRN-2: an answer that asked shows its Questions card after its text, so a new session knows what it asked
-      text: labels.isKeptAnswer(m) ? AGENT_CHAT_KEPT_ANSWER_NOTE : m.questions ? [m.text.trim(), renderAgentChatQuestions(m.questions)].filter(Boolean).join('\n\n') : m.text,
+      text: labels.isKeptAnswer(m) ? AGENT_CHAT_KEPT_ANSWER_NOTE : m.severalResult ? [m.text.trim(), severalInWords(m.severalResult)].join('\n\n') : askedText(m, all),
       ...(notes.length > 0 ? { references: notes.join('\n') } : {}),
     }
   })
+}
+
+/** At most this many messages that no answer began to answer are said again. */
+const NOT_READ_MAX = 5
+
+/**
+ * What the person wrote since the last answer of which anything came (EAS-2, #2276), as the agent reads it. A session that holds the chat
+ * may not have it: the server was stopped after the message was stored and before the runner had it, or the runner did not take it.
+ * `messages` is what `conversationOf` made of `all`; a message that is sent again with the same words is not said twice.
+ */
+export function notRead(all: readonly AgentChatMessageRow[], messages: readonly ConversationMessage[], question: string): ConversationMessage[] {
+  const from = all.findLastIndex((m) => m.role === 'agent' && (m.status === 'done' || m.text.trim() !== '' || m.stepCount > 0))
+  const since = new Set(all.slice(from + 1).map((m) => m.id))
+  return messages.filter((m) => m.role === 'person' && since.has(m.id) && m.text.trim() !== '' && m.text.trim() !== question.trim()).slice(-NOT_READ_MAX)
 }
 
 /** The answer that wrote the summary with which the chat began (the last one that was asked for), whatever became of it; null for a chat that goes on from no other. */

@@ -19,6 +19,7 @@ import { isMcpServersEnabled } from '@nexgile/shared/mcp-config/servers-enabled'
 import { invalidateSkillsCache, setSpecsOffered } from '@nexgile/shared/skills'
 import type { SessionManager } from '../SessionManager'
 import type { ManagedSession } from './managed-session'
+import { headersForPlatform } from './outside-caller'
 import { isSourceOnForSession } from './project-tools'
 import { sessionLog } from './runtime'
 import { turnPersonOf, type TurnPerson } from './turn-persons'
@@ -38,9 +39,9 @@ type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Resp
 
 /**
  * The `fetch` of the chat's Specs server: signs each request for the person of the moment, sends it nowhere but to the
- * address the access is for, and asks for a new access once when the server refused the one it had.
+ * address the access is for, and asks for a new access once when the server refused the one it had. `of`: from where the chat calls (`outside-caller.ts`).
  */
-export function signedSpecsFetch(host: Pick<CoworkSpecsHost, 'accessOf' | 'refused'>, person: () => TurnPerson, send: Fetch = fetch): Fetch {
+export function signedSpecsFetch(host: Pick<CoworkSpecsHost, 'accessOf' | 'refused'>, person: () => TurnPerson, send: Fetch = fetch, of: (url: string) => Promise<Record<string, string>> = async () => ({})): Fetch {
   return async (input, init) => {
     const target = typeof input === 'string' || input instanceof URL ? String(input) : input.url
     const attempt = async (): Promise<{ response: Response; personId: string; token: string }> => {
@@ -49,6 +50,7 @@ export function signedSpecsFetch(host: Pick<CoworkSpecsHost, 'accessOf' | 'refus
       const access = await host.accessOf(now.id)
       if (new URL(access.url).href !== new URL(target).href) throw new Error('The address of Nexgile Specs changed. Ask again.')
       const headers = new Headers(init?.headers)
+      for (const [name, value] of Object.entries(await of(target))) headers.set(name, value)
       headers.set('authorization', `Bearer ${access.token}`)
       return { response: await send(target, { ...init, headers, redirect: 'error' }), personId: now.id, token: access.token }
     }
@@ -104,7 +106,7 @@ export async function connectCoworkSpecs(this: SessionManager, managed: ManagedS
     const person = personOf(host, managed)
     if (person.kind !== 'person') return
     const { url } = await host.accessOf(person.id)
-    const connected = await within(pool.addOwnServer(COWORK_SPECS_SERVER, { transport: 'http', url, fetch: signedSpecsFetch(host, () => personOf(host, managed)) as typeof fetch }), COWORK_SPECS_CONNECT_MS)
+    const connected = await within(pool.addOwnServer(COWORK_SPECS_SERVER, { transport: 'http', url, fetch: signedSpecsFetch(host, () => personOf(host, managed), fetch, url => headersForPlatform(managed, url, id => this.sessions.get(id))) as typeof fetch }), COWORK_SPECS_CONNECT_MS)
     if (connected === 'late') managed.turnSpecs = UNREACHABLE
     sessionLog.info(`[cowork-specs] session ${managed.id}: ${connected === true ? 'connected' : connected === 'late' ? 'did not answer in time' : 'a source of that name is there'}`)
   } catch (error) {

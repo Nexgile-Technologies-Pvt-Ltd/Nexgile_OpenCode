@@ -35,7 +35,7 @@ let who: Record<'all' | 'auditor' | 'approver' | 'stranger' | 'employee', TestCa
 let key: TestCaller
 
 beforeAll(async () => {
-  t = await createInstallation(settings('\n  orders: [try]'))
+  t = await createInstallation(settings('\n  orders: [try]'), undefined, { off: { 'by-file': ['models', 'settings'], 'without-chat': ['chat'] } })
   Object.assign(t.env, { CLOUD_KEY: 'MARKER-77aa' })
   program = await t.start({ parts: () => [], env: { CLOUD_KEY: 'MARKER-77aa' } })
   const everywhere = (...roles: string[]) => Object.fromEntries(['finance', 'try-out', 'kept', 'by-file', 'without-chat', 'real-chat'].map((id) => [id, roles]))

@@ -5,7 +5,9 @@
  */
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Decimal } from '../contracts/json.ts'
+import { spelled } from '../ledger/key.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { byLetters } from './order.ts'
 import { ANY_MODEL, askedOf, isTimed, ownRuns, RUN_HAS, type RunAsk, type RunHas, type RunOwner, RUNS_WITH, workedOf } from './run-asks.ts'
 import type { RunFilter, RunState, StarterKind } from './runs.ts'
 
@@ -14,7 +16,7 @@ export const BAD_RUN_STATES = ['failed', 'overdue'] as const satisfies readonly 
 
 export { ANY_MODEL, RUN_HAS, type RunAsk, type RunHas, RUNS_WITH, workedOf }
 
-export interface RunFinder extends Pick<RunFilter, 'package' | 'workflow' | 'states' | 'endedAfter' | 'forPerson' | 'onlyCases'> {
+export interface RunFinder extends Pick<RunFilter, 'package' | 'workflow' | 'states' | 'endedAfter' | 'forPerson' | 'onlyCases' | 'choice'> {
   /** Made at this time or later. */
   from?: Date
   /** Made before this time. */
@@ -64,8 +66,8 @@ export function mayBeSeen(tx: AreaTx, { from, to, forPerson }: RunFinder): SqlFr
  * facts once more, because PostgreSQL cannot join what stands behind an "or", and would look into four tables for each run.
  */
 const isCalled = (tx: AreaTx, text: string): SqlFragment => partOf(tx)`exists (
-      select 1 from run_facts g left join cases c on c.area_id = g.area_id and c.id = g.case_id and c.search_key ^@ lower(${text})
-        left join runs r on r.area_id = g.area_id and r.id = g.run_id and r.search_subject ^@ lower(${text})
+      select 1 from run_facts g left join cases c on c.area_id = g.area_id and c.id = g.case_id and c.search_key ^@ lower(${spelled(text)})
+        left join runs r on r.area_id = g.area_id and r.id = g.run_id and r.search_subject ^@ lower(${spelled(text)})
         left join action_attempts a on a.area_id = g.area_id and a.run_id = g.run_id and a.receipt = ${text}
       where g.area_id = ${tx.area} and g.run_id = f.run_id and (c.id is not null or r.id is not null or a.id is not null or g.run_id = ${text}))`
 
@@ -82,7 +84,7 @@ export function thatFit(tx: AreaTx, finder: RunFinder): SqlFragment {
 }
 
 /** What the single fields ask, and behind them what stands in `asks`. The quick ones come first. */
-function asksOf({ package: name, workflow, releaseId, states, startedBy, error, agent, model, tool, costCentre, longerThanMs, dearerThanUsd, who, has, tag, events, from, asks = [] }: RunFinder): RunAsk[] {
+function asksOf({ package: name, workflow, releaseId, states, startedBy, error, agent, model, tool, choice, costCentre, longerThanMs, dearerThanUsd, who, has, tag, events, from, asks = [] }: RunFinder): RunAsk[] {
   // no event of a run is older than the run
   return ([
     ...(name === undefined ? [] : [{ by: 'package', any: [name] } as const]),
@@ -94,6 +96,7 @@ function asksOf({ package: name, workflow, releaseId, states, startedBy, error, 
     ...(agent === undefined ? [] : [{ by: 'agent', any: [{ id: agent }] } as const]),
     ...(model === undefined ? [] : [{ by: 'model', any: [model] } as const]),
     ...(tool === undefined ? [] : [{ by: 'tool', any: [{ id: tool }] } as const]),
+    ...(choice === undefined ? [] : [{ by: 'choice', any: [choice] } as const]),
     ...(costCentre === undefined ? [] : [{ by: 'costCentre', any: [costCentre] } as const]),
     ...(longerThanMs === undefined ? [] : [{ by: 'workedMs', more: longerThanMs } as const]),
     ...(dearerThanUsd === undefined ? [] : [{ by: 'costUsd', more: dearerThanUsd } as const]),
@@ -371,11 +374,15 @@ export interface RunChoices {
   agents: Array<{ package: string; name: string }>
   tools: Array<{ package: string; name: string }>
   models: string[]
+  /** The connections that their starts have chosen (TOL-2). */
+  choices: Array<{ package: string; connection: string; key: string }>
   /** Null: there are runs without one. */
   costCentres: Array<string | null>
   /** Of the messages that these runs answer. */
   channels: string[]
   languages: string[]
+  /** The rules for texts that found something in them, as `<what>/<rule>`. */
+  rules: string[]
   /** Of the whole area, whatever the time is. */
   tags: string[]
 }
@@ -384,7 +391,7 @@ export async function listRunChoices(tx: AreaTx, seen: Pick<RunFinder, 'from' | 
   const sql = sqlOf(tx)
   const where = mayBeSeen(tx, seen)
   // ids of runs that runs have started say nothing, and there are as many of them as runs
-  const [names, uses, people, tags, versions, turns] = await Promise.all([
+  const [names, uses, people, tags, versions, turns, rules, chosen] = await Promise.all([
     sql<{ package: string; workflow: string; releaseId: string; kind: StarterKind; id: string | null; error: string | null; centre: string | null }>`
       select distinct f.package, f.workflow, f.release_id as "releaseId", f.started_by_kind as kind, case when f.started_by_kind <> 'workflow' then f.started_by end as id, f.error, f.cost_centre as centre from run_facts f where ${where}`,
     sql<{ package: string; use: string }>`select distinct f.package, use from run_facts f cross join unnest(f.uses) use where ${where}`,
@@ -392,19 +399,25 @@ export async function listRunChoices(tx: AreaTx, seen: Pick<RunFinder, 'from' | 
     sql<{ tag: string }>`select distinct tag from run_tags where area_id = ${tx.area}`,
     sql<{ id: string; version: string }>`select id, version from releases where area_id = ${tx.area}`,
     sql<{ channel: string | null; language: string | null }>`select distinct t.channel, t.language from conversation_turns t join run_facts f on f.area_id = t.area_id and f.run_id = t.run_id where t.area_id = ${tx.area} and (t.channel is not null or t.language is not null) and ${where}`,
+    sql<{ rule: string }>`select distinct r.what || '/' || r.rule as rule from rule_finds r join run_facts f on f.area_id = r.area_id and f.run_id = r.run_id where r.area_id = ${tx.area} and ${where}`,
+    sql<{ package: string; connection: string; key: string }>`
+      select distinct r.package, c.key as connection, c.value ->> 'key' as key from runs r join run_facts f on f.area_id = r.area_id and f.run_id = r.id cross join jsonb_each(r.connections) c
+      where r.area_id = ${tx.area} and r.connections is not null and ${where} order by 1, 2, 3`,
   ])
-  const each = <T>(values: T[]): T[] => [...new Map(values.map((value) => [JSON.stringify(value), value])).values()]
+  // the database gives distinct rows in any order, and a model reads these words again with each question
+  const each = <T>(values: T[]): T[] => [...new Map(values.map((value) => [JSON.stringify(value), value])).entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, value]) => value)
   const ofUse = (kind: string) => uses.flatMap(({ package: name, use }) => (use.startsWith(kind) ? [{ package: name, name: use.slice(kind.length) }] : []))
   return {
     workflows: each(names.map(({ package: name, workflow }) => ({ package: name, workflow }))),
     releases: each(names.map(({ package: name, releaseId: id }) => ({ package: name, id, version: versions.find((one) => one.id === id)?.version ?? '' }))),
     startedBy: each(names.flatMap(({ kind, id }) => (id === null ? [] : [{ kind, id }]))),
     hasInner: names.some(({ kind }) => kind === 'workflow'),
-    forPeople: people.map(({ id }) => id),
+    forPeople: people.map(({ id }) => id).sort(),
     errors: each(names.flatMap(({ error }) => (error === null ? [] : [error]))),
-    agents: ofUse('agent:'), tools: ofUse('tool:'), models: each(ofUse('model:').map(({ name }) => name)), costCentres: each(names.map(({ centre }) => centre)),
+    agents: each(ofUse('agent:')), tools: each(ofUse('tool:')), models: each(ofUse('model:').map(({ name }) => name)), costCentres: each(names.map(({ centre }) => centre)),
     channels: each(turns.flatMap(({ channel }) => channel ?? [])).sort(), languages: each(turns.flatMap(({ language }) => language ?? [])).sort(),
-    tags: tags.map(({ tag }) => tag).sort(),
+    choices: chosen.map((one) => ({ ...one })),
+    rules: rules.map(({ rule }) => rule).sort(), tags: tags.map(({ tag }) => tag).sort(),
   }
 }
 
@@ -567,7 +580,7 @@ export const MOST_VIEWS = 100
 export async function listRunViews(tx: AreaTx, personId: string): Promise<RunView[]> {
   const rows = await sqlOf(tx)<RawView>`
     select v.id, v.person_id as "personId", p.name as "personName", v.name, v.is_shared as "isShared", v.query::text as query, v.look::text as look, v.version, v.changed_at as "changedAt"
-    from run_views v join people p on p.id = v.person_id where v.area_id = ${tx.area} and (v.person_id = ${personId} or v.is_shared) order by lower(v.name) collate "C", v.id`
+    from run_views v join people p on p.id = v.person_id where v.area_id = ${tx.area} and (v.person_id = ${personId} or v.is_shared) order by ${byLetters(tx, partOf(tx)`v.name`)}, v.id`
   return rows.map(toView)
 }
 

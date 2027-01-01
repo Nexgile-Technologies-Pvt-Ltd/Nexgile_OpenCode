@@ -4,14 +4,15 @@
  *
  * - `ngat_`: an access token (OAUTH_ACCESS_TOKEN_TTL_SECONDS, one resource);
  * - `ngrt_`: a refresh token (rotated on each use; OAUTH_REFRESH_IDLE_DAYS idle, OAUTH_REFRESH_ABSOLUTE_DAYS in all);
- * - `ngac_`: an authorization code (60 seconds, single use).
+ * - `ngac_`: an authorization code (60 seconds, single use);
+ * - `ngdc_`: a device code, with which a program waits for a sign-in with a code (10 minutes, single use; device.ts).
  *
- * Only the SHA-256 of the whole string is stored (`token_hash`, `code_hash`), so the database never holds one that
+ * Only the SHA-256 of the whole string is stored (`token_hash`, `code_hash`, `device_hash`), so the database never holds one that
  * works. Pure.
  */
 import { createHash, randomBytes } from 'node:crypto'
 
-export const TOKEN_PREFIXES = { access: 'ngat_', refresh: 'ngrt_', code: 'ngac_' } as const
+export const TOKEN_PREFIXES = { access: 'ngat_', refresh: 'ngrt_', code: 'ngac_', device: 'ngdc_' } as const
 export type OAuthCredentialKind = keyof typeof TOKEN_PREFIXES
 
 /** An authorization code works this long. */

@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { CONNECTION_KINDS } from '../../packages/agent-spec/src/schema/files.ts'
 import { STEP_KINDS } from '../../packages/agent-spec/src/schema/step-kinds.ts'
-import { CONNECTION_PLACES, FIELD_PLACES, fieldNames, forgotten, NEW_PARTS_PAGE, type Place, recipeText, STEP_PLACES, textOf, withRecipes } from '../agent-new-parts.ts'
+import { CONNECTION_PLACES, FIELD_PLACES, fieldNames, forgotten, IN_KITS, NEW_PARTS_PAGE, type Place, recipeText, STEP_PLACES, textOf, withRecipes } from '../agent-new-parts.ts'
 
 const ROOT = resolve(import.meta.dir, '../..')
 const texts = new Map<string, string>()
@@ -37,8 +37,8 @@ describe.each([
   test('is named again when a kind that it knows is taken out of it', () => {
     for (const place of places) {
       for (const kind of kinds.filter((one) => place.knows(read(place.file), one))) {
-        // `write-file` is `writeFile` in TypeScript and `write_file` in Python. The last three are functions and a list of the format
-        const spellings = [place.by?.[kind] ?? kind, kind.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase()), kind.replaceAll('-', '_'), 'agentOfStep', 'ownWorkflowOf', 'BY_MODEL'].join('|')
+        // `write-file` is `writeFile` in TypeScript and `write_file` in Python, and `protect` is `encrypt` in both. The last three are functions and a list of the format
+        const spellings = [place.by?.[kind] ?? kind, IN_KITS[kind] ?? kind, kind.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase()), kind.replaceAll('-', '_'), 'agentOfStep', 'ownWorkflowOf', 'BY_MODEL'].join('|')
         const without = read(place.file).replaceAll(new RegExp(`(?<![A-Za-z])(?:${spellings})(?![a-z])`, 'g'), 'gone')
         expect([place.file, kind, forgotten([place], kind, () => without).length]).toEqual([place.file, kind, 1])
       }
@@ -61,7 +61,8 @@ describe('every place that has to know a field', () => {
   test('knows each field of the format', () => {
     expect(names.length).toBeGreaterThan(200)
     expect(names.flatMap((name) => forgotten(FIELD_PLACES, name, read).map(({ file, what }) => `the field "${name}" is missing in ${file}: ${what}`))).toEqual([])
-  })
+    // it looks for each field in each place: 2.6 of the usual 5 seconds on a machine that does nothing else
+  }, 20_000)
 
   test('is named when a field is added and nothing else is written', () => {
     for (const name of ['ring_twice', 'keep_for_days']) expect(forgotten(FIELD_PLACES, name, read)).toEqual([...FIELD_PLACES])

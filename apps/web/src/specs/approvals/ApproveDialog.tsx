@@ -21,12 +21,13 @@
  * SGN-11: where the policy asks for a signature, the person chooses what it means, and the button leads to a new sign-in; back on the
  * page `SignReturn` asks for the signature itself.
  */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { APPROVAL_LIMITS, type ApprovalPolicy, type RehearsalState, type SpecApprovals, type SpecPhaseApprovalResult } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
+import { unlessGone } from '../specs-errors'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ContractsToApprove, useContractComparisons } from './ContractsToApprove'
 import { approveContracts, missingReasons, reasonAsks, type Reasons } from './contracts-model'
@@ -51,6 +52,7 @@ import { leaveToSignIn, signingBody } from '../signatures/model'
 import { MeaningField, meaningFor } from '../signatures/SignatureFields'
 import { NothingLeft } from './NothingLeft'
 import { approvalProblem, approveRevision, completesPhase, nameOf, REHEARSAL_MISSING_KEYS, restsOnLines, standingRefusal, stepsToApprove, unwritten, waitingOf, type ApprovalProblem, type StepView } from './model'
+import { useStillOpen } from './still-open'
 
 export interface ApprovalCallTarget {
   client: SpecsClient
@@ -123,17 +125,6 @@ export function ApproveSummary({ step, policy, revision, stepId, rehearsal = nul
   )
 }
 
-function useOpen() {
-  const open = useRef(true)
-  useEffect(() => {
-    open.current = true
-    return () => {
-      open.current = false
-    }
-  }, [])
-  return open
-}
-
 /** The refusals after which the page reads the approvals again: the step is over, or stands otherwise than the dialog says. */
 export const STEP_CHANGED: ReadonlySet<string | undefined> = new Set(['open_points', 'already_approved', 'phase_approved', 'phase_not_approved', 'not_current_phase', 'step_not_open', 'not_found', 'forbidden'])
 
@@ -176,7 +167,7 @@ export function ApproveDialog({ target, at, step, isOver = false, policy, rehear
   const [refusedAt, setRefusedAt] = useState(waiting)
   const problem = standingRefusal(refusal, refusedAt, waiting)
   const running = useRef(false)
-  const open = useOpen()
+  const { open, tellLeft } = useStillOpen(target.orgId, step.file, t('specs.approvals.approve.title', { file: step.file }), { label: t('specs.approvals.approve.note'), text: note })
   const tooLong = note.length > APPROVAL_LIMITS.noteChars
   const revision = approveRevision(step.revision, problem?.revision)
   const [round, setRound] = useState(0)
@@ -219,7 +210,7 @@ export function ApproveDialog({ target, at, step, isOver = false, policy, rehear
       const result = await target.client.call('specs.phases.approve', { params, body })
       if (open.current) onDone(result)
     } catch (error) {
-      if (!open.current) return
+      if (!open.current) return tellLeft(error)
       // the newer text is on the page: approving again approves the revision a stale refusal names
       const next = approvalProblem(error)
       setProblem(next)
@@ -309,7 +300,14 @@ export function PhaseConfirmDialog({ target, step, isOver = false, kind, onClose
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<ApprovalProblem | null>(null)
   const running = useRef(false)
-  const open = useOpen()
+  const words = kind === 'finish'
+    ? { title: 'specs.approvals.finish.title', description: 'specs.approvals.finish.description', action: 'specs.approvals.actions.finish', busy: 'specs.approvals.finish.busy' }
+    : step.approvedForMe !== null
+      ? { title: 'specs.deputies.approve.withdrawTitle', description: 'specs.deputies.approve.withdrawDescription', action: 'specs.deputies.approve.withdraw', busy: 'specs.approvals.withdraw.busy' }
+      : { title: 'specs.approvals.withdraw.title', description: 'specs.approvals.withdraw.description', action: 'specs.approvals.actions.withdraw', busy: 'specs.approvals.withdraw.busy' }
+  const name = step.approvedForMe ?? ''
+  const title = t(words.title, { file: step.file, name })
+  const { open, tellLeft } = useStillOpen(target.orgId, step.file, title)
 
   async function confirm() {
     if (running.current) return
@@ -318,10 +316,14 @@ export function PhaseConfirmDialog({ target, step, isOver = false, kind, onClose
     setProblem(null)
     try {
       const params = { orgId: target.orgId, specId: target.specId, phase: step.phase }
-      const result = kind === 'finish' ? await target.client.call('specs.phases.finish', { params }) : await target.client.call('specs.phases.withdrawApproval', { params })
-      if (open.current) onDone(result)
-    } catch (error) {
+      const result = kind === 'finish' ? await target.client.call('specs.phases.finish', { params }) : await unlessGone(target.client.call('specs.phases.withdrawApproval', { params }))
       if (!open.current) return
+      if (result) return onDone(result)
+      // taken back already, in another window or by the deputy who gave it
+      onStale?.()
+      onClose()
+    } catch (error) {
+      if (!open.current) return tellLeft(error)
       setProblem(approvalProblem(error))
       if (STEP_CHANGED.has(codeOf(error))) onStale?.()
     } finally {
@@ -331,17 +333,11 @@ export function PhaseConfirmDialog({ target, step, isOver = false, kind, onClose
   }
 
   const Button = kind === 'withdraw' ? DangerButton : PrimaryButton
-  const words = kind === 'finish'
-    ? { title: 'specs.approvals.finish.title', description: 'specs.approvals.finish.description', action: 'specs.approvals.actions.finish', busy: 'specs.approvals.finish.busy' }
-    : step.approvedForMe !== null
-      ? { title: 'specs.deputies.approve.withdrawTitle', description: 'specs.deputies.approve.withdrawDescription', action: 'specs.deputies.approve.withdraw', busy: 'specs.approvals.withdraw.busy' }
-      : { title: 'specs.approvals.withdraw.title', description: 'specs.approvals.withdraw.description', action: 'specs.approvals.actions.withdraw', busy: 'specs.approvals.withdraw.busy' }
-  const name = step.approvedForMe ?? ''
   if (isOver && !busy) return <NothingLeft step={step} action={kind} onClose={onClose} />
   return (
     <SettingsDialog
       name={kind === 'finish' ? 'finish-phase' : 'withdraw-approval'}
-      title={t(words.title, { file: step.file, name })}
+      title={title}
       description={<p>{t(words.description, { file: step.file, name, done: step.count, left: Math.max(0, step.count - 1), required: step.required })}</p>}
       busy={busy}
       onClose={onClose}

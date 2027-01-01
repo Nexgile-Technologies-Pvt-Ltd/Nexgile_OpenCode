@@ -2,6 +2,7 @@
  * "Ask about runs" beside the list (OBS-6): a person asks in their own words, and each number in the answer opens the runs behind it. The Runtime does the work
  * (docs/agents/run-questions.md); the conversation is for one person and one day.
  */
+import { InBrackets } from '@nexgile/ui/in-brackets'
 import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { type Answer, ApiError, Unreachable } from '../../api/client.ts'
 import { AgentTile } from '../../chat/pages/AgentTile.tsx'
@@ -36,7 +37,7 @@ const TOO_SOON_MS = 700
 const EXAMPLES = ['slower', 'errors', 'dearest', 'these'] as const
 /** A rule holds the words themselves back. After everything else the same question can have an answer: in a moment, or when somebody has lifted the stop or raised the money. */
 const NEVER_AGAIN = 'held_back'
-const SETTINGS = { path: 'runs/ask/settings', load: async () => (await withLateTexts(import('./AskSettings.tsx'), 'agents.stop', 'alerts', 'budgets', 'changes', 'inbox.problem', 'runs.ask', 'severity', 'tries.why')).AskSettings }
+const SETTINGS = { path: 'runs/ask/settings', load: async () => (await withLateTexts(import('./AskSettings.tsx'), 'agents.stop', 'alerts', 'budgets', 'changes', 'inbox.problem', 'runs.ask')).AskSettings }
 
 /** What somebody has written and not sent, until they leave the Console: they open a run, come back, and it is there. */
 const drafts = new Map<string, string>()
@@ -252,7 +253,7 @@ function Talk({ area, filter, choices, isBeside, known, pathOf }: AskRunsProps &
             </p>
             <div className="flex flex-wrap items-center justify-end gap-2 px-2 pb-2">
               {questions.length > 0 && (
-                <Button title={t('runs.ask.clear.more')} disabled={doing !== null} onClick={() => void act('clear', () => client('run_questions.forget', { params: { area: area.id } }))} className="me-auto border-transparent bg-transparent">
+                <Button disabled={doing !== null} onClick={() => void act('clear', () => client('run_questions.forget', { params: { area: area.id } }))} className="me-auto border-transparent bg-transparent">
                   {t('runs.ask.clear')}
                 </Button>
               )}
@@ -348,7 +349,7 @@ function Answered({ question, answer, area, choices, timeZone, pathOf }: Pick<As
     const words = fact.kind === 'run' ? nameOf(String(fact.value)) ?? t('runs.ask.goneRun') : visible(factWords(fact, of)!)
     const to = linkOf(fact)
     return to === null ? words : (
-      <Link to={to} title={fact.kind === 'run' ? undefined : t('runs.ask.open')} className="font-medium underline decoration-dotted underline-offset-2 hover:decoration-solid">
+      <Link to={to} title={fact.kind === 'run' ? undefined : t('runs.ask.open')} data-more-inside className="font-medium underline decoration-dotted underline-offset-2 hover:decoration-solid">
         <bdi>{words}</bdi>
       </Link>
     )
@@ -380,8 +381,8 @@ function Answered({ question, answer, area, choices, timeZone, pathOf }: Pick<As
               {!isProven(sentence) && (
                 <>
                   {' '}
-                  <span lang={texts.language} title={t('runs.ask.notProven.why')} className="rounded bg-kind-unclear-tint px-1.5 py-0.5 text-label-sm whitespace-nowrap">
-                    {t('runs.ask.notProven')}
+                  <span lang={texts.language} className="rounded bg-kind-unclear-tint px-1.5 py-0.5 text-label-sm whitespace-nowrap">
+                    <InBrackets>{t('runs.ask.notProven')}</InBrackets>
                   </span>
                 </>
               )}{' '}
@@ -389,6 +390,7 @@ function Answered({ question, answer, area, choices, timeZone, pathOf }: Pick<As
           ))}
         </p>
       )}
+      {answer.sentences.some((sentence) => !isProven(sentence)) && <p className="text-label text-secondary">{t('runs.ask.notProven')}: {t('runs.ask.notProven.why')}</p>}
       {answer.leftOut > 0 && <p className="text-label text-secondary">{t('runs.ask.leftOut', { count: answer.leftOut })}</p>}
       {shown.length > 0 && (
         <ul aria-label={t('runs.ask.next')} className="flex flex-wrap gap-2">

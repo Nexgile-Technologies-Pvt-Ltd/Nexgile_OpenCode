@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { FramedMessageReader, StreamMessageTransport, encodeFramedMessage } from '../../debug/dap-protocol'
 import { JsonRpcConnection, type JsonRpcMessage } from '../jsonrpc'
-import { featuresOf, joinAnswers, toAnswer, toFileEdits, toWireRequest } from '../features'
+import { featuresOf, joinAnswers, toAnswer, toNames, toFileEdits, toWireRequest } from '../features'
 import { lastWords, settingsSection, toDiagnostic } from '../language-server'
 import { fileUri, uriToPath } from '../uri'
 import { DOCUMENT_TOO_LARGE, exceedsBytes, LspManager } from '../lsp-manager'
@@ -297,6 +297,19 @@ describe('what the editor asks a server', () => {
   it('refuses a rename that wants to move a file, or to change what is no file', () => {
     expect(() => toFileEdits({ documentChanges: [{ kind: 'rename' }] })).toThrow('wants to rename files')
     expect(() => toFileEdits({ changes: { 'jdt://contents/rt.jar/String.class': [{ range: wire(0, 0, 4), newText: 'x' }] } })).toThrow('which is not a file')
+  })
+
+  it('names in sight come nearest first, with a short type, without keywords and snippets', () => {
+    const items = [
+      { label: 'window', kind: 6, sortText: '15' },
+      { label: 'sum', kind: 6, sortText: '11', detail: 'const sum: number' },
+      { label: 'return', kind: 14, sortText: '15' },
+      { label: 'round', kind: 3, sortText: '11', labelDetails: { detail: '(value: number): number' } },
+      { label: 'for', kind: 15 },
+    ]
+    expect(toNames({ isIncomplete: false, items }, 60)).toEqual(['sum: const sum: number', 'round(value: number): number', 'window'])
+    expect(toNames(items, 1)).toEqual(['sum: const sum: number'])
+    expect(toNames(null, 60)).toEqual([])
   })
 
   it('writes a hover as Markdown, plain text and code as they are', () => {

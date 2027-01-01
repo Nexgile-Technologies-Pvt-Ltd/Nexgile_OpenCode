@@ -182,6 +182,7 @@ test('somebody who was slower hears it and keeps what they wrote, and a hidden n
 })
 
 test('an auditor looks and has no buttons, a builder finds there only what is about themselves, and an area without the part has no second part', async ({ context, bench, browser }) => {
+  await bench.asWritten('finance')
   const who = `<img src=x onerror=alert(1)>${'W'.repeat(200)}`
   const { id } = await bench.tell('kept', { name: 'letters-of-customer', value: 3, key: who })
   const page = await open(bench, context, { path: `memory/values/${id}`, roles: ['auditor'] })
@@ -198,7 +199,7 @@ test('an auditor looks and has no buttons, a builder finds there only what is ab
   const builders = await browser.newContext()
   const builder = await open(bench, builders, { path: 'overview', roles: ['builder'] })
   await expect(builder.getByRole('heading', { name: 'New parts' })).toBeVisible()
-  await expect(main(builder)).toContainText('Values of workflows')
+  await expect(main(builder)).toContainText('Workflows keep a number, a text or a list from one run for the next one.')
   await builder.getByRole('link', { name: 'Memory' }).click()
   await expect(builder.getByRole('heading', { level: 1, name: 'What is kept about me' })).toBeVisible()
   await expect(main(builder).getByRole('link', { name: /All entries|Values of workflows/ })).toHaveCount(0)
@@ -213,7 +214,7 @@ test('an auditor looks and has no buttons, a builder finds there only what is ab
   await others.close()
 })
 
-test('with a thousand values the page is there within a second, in parts, in German and in the dark', async ({ context, bench }) => {
+test('with a thousand values the page is there within a second, in parts, in German and in the dark', { tag: '@speed' }, async ({ context, bench }) => {
   test.setTimeout(90_000)
   await bench.tell('thousandKept', {})
   const page = await open(bench, context, { area: 'archive' })

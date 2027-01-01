@@ -4,6 +4,8 @@
  * the routes of Specs for its rows in any case (`shell/api-routes.ts`).
  */
 import type { PlatformClient, WorkItemGroups, WorkItemPhases } from '@nexgile/platform-client'
+// where their routes are
+import '../page-code'
 
 export interface ListQuestions {
   phases(): Promise<WorkItemPhases>

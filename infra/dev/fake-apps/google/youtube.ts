@@ -320,7 +320,7 @@ export function createYouTube(base: Base): Api {
         const filter = one(c, ['mine', 'id', 'forHandle', 'forUsername'])
         if (filter === 'mine' && c.query.get('mine') !== 'true') throw no(400, 'invalidMine', "The request's use of the <code>mine</code> parameter is not supported.", { domain: 'youtube.common' })
         const handle = `@${(c.query.get('forHandle') ?? '').replace(/^@/, '')}`.toLowerCase()
-        const found = (filter === 'mine' ? [notSuspended(ownOf(c))] : CHANNELS.filter((each) => !each.isClosed && !closed.has(each.key) && (filter === 'id' ? listIn(c, 'id').includes(each.id) : filter === 'forHandle' && each.handle.toLowerCase() === handle))).filter((each) => each !== null)
+        const found = (filter === 'mine' ? [notSuspended(ownOf(c))] : CHANNELS.filter((each) => !each.isClosed && !closed.has(each.key) && (filter === 'id' ? listIn(c, 'id').includes(each.id) : filter === 'forHandle' ? each.handle.toLowerCase() === handle : each.key === c.query.get('forUsername')?.toLowerCase()))).filter((each) => each !== null)
         const shown = (each: Channel) => only({
           kind: 'youtube#channel', etag: signs(each.id, 20), id: each.id,
           snippet: { title: each.name, description: each.about, customUrl: each.handle, publishedAt: each.since, thumbnails: { default: { url: `https://yt3.ggpht.com/${signs(each.key, 20)}` } }, localized: { title: each.name, description: each.about }, ...(each.country && { country: each.country }) },
@@ -682,16 +682,25 @@ export function createYouTube(base: Base): Api {
         },
       },
       captions: {
-        takes: '{ "video": …, "lines": 2400, "language"?: "fr" }: captions with so many lines of three seconds each. The video gets as long as they are',
+        takes: '{ "video": …, "lines": 2400, "language"?: "fr", "draft"?: true }: captions with so many lines of three seconds each. The video gets as long as they are. `draft`: nobody has published them yet',
         run(input) {
-          onlyFields(input, 'video', 'lines', 'language')
+          onlyFields(input, 'video', 'lines', 'language', 'draft')
           const video = videoFor(input.video)
           const lines = Array.from({ length: Number(input.lines) }, (_, index) => ({ from: index * 3, to: index * 3 + 3, text: `Line ${index + 1} of a long talk about lamps.` }))
           video.seconds = Math.max(video.seconds, lines.length * 3)
-          return { caption: captionsFor(video, lines, { language: textIn(input, 'language', 'fr'), made: now() }).id }
+          return { caption: captionsFor(video, lines, { language: textIn(input, 'language', 'fr'), made: now(), ...(input.draft === true && { isDraft: true }) }).id }
         },
       },
       works_on_videos_for: { takes: '{ "seconds": 30 }: so long YouTube works on a video that comes from now on', run: (input) => void (worksFor = secondsFor(input)) },
+      forgets_uploads: { takes: '{}: YouTube forgets each video that is on its way, as it does after some days', run(input) { onlyFields(input); base.uploads.forget() } },
+      upload_takes: {
+        takes: '{ "bytes": 262144 }: of each part of a video from now on so many bytes arrive. Without `bytes`, all of them',
+        run(input) {
+          onlyFields(input, 'bytes')
+          if (input.bytes !== undefined && (typeof input.bytes !== 'number' || input.bytes < 0)) throw new BadCommand('"bytes" is a number of bytes')
+          base.uploads.take(input.bytes ?? null)
+        },
+      },
       comments_are_behind: { takes: '{ "seconds": 20 }: so long a new comment is not in any list', run: (input) => void (behind = secondsFor(input)) },
       quota: {
         takes: '{ "left": 0, "of"?: "searches" }: so much of the day is left, of units (the usual one), searches or uploads. Without `left`, it is counted again as usual. Says what was used on each day',

@@ -93,7 +93,7 @@ export function FeatureFacts({ client, org, project, document, retirement }: Fea
   const rules = useRules(documentId)
   const inside = useWorksInside({ client, orgId, orgSlug, project, featureId: documentId, on: 'feature' })
   // DPH-7: from here to work items and to Cowork
-  const work = useFeatureNext({ on: isInDepth && document.retiredAt === undefined, client, org, project, feature: { id: documentId, title: document.title }, design: inside.design, writeDesign: inside.write })
+  const work = useFeatureNext({ on: isInDepth && document.retiredAt === undefined, client, org, project, feature: { id: documentId, title: document.title }, inside })
 
   const retiring = retirementWords(document.retiredAt, retirement, day, t)
   const [specs, codeLinks, codeCount] = connected.status === 'ready' ? [connected.value.specs.filter(({ state }) => state === 'open'), connected.value.codeLinks, connected.value.counts.codeLinks] : [[], [], 0]
@@ -156,7 +156,7 @@ export function FeatureFacts({ client, org, project, document, retirement }: Fea
       label: t('specs.frame.facts.label.rules'),
       details: (
         <div className="flex min-w-0 flex-col items-start gap-1" data-rule-counts="">
-          <p data-rule-counts-text="">{t(countsWords(counts).key, countsWords(counts).values)}</p>
+          <p data-rule-counts-text="">{t(countsWords(counts, rules?.withoutCode).key, countsWords(counts, rules?.withoutCode).values)}</p>
           <ShowAll panel="feature-rules">{t('specs.rules.certainty.open')}</ShowAll>
         </div>
       ),

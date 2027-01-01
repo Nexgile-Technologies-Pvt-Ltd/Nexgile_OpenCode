@@ -43,8 +43,9 @@ export const VIEW_LIMITS = {
   /** Shared views of one project. */
   sharedPerProject: 50,
   nameChars: 100,
-  /** Phases of one project. */
+  /** Phases of one project that people plan, and as many again that were taken over from the history of its code (PAS-3). */
   phasesPerProject: 200,
+  phasesListed: 400,
   phaseNameChars: 100,
   phaseNoteChars: 2000,
   /** Columns a table view remembers. */
@@ -158,7 +159,7 @@ export const WorkItemPhase = z.strictObject({
 export type WorkItemPhase = z.infer<typeof WorkItemPhase>
 
 export const WorkItemPhases = z.strictObject({
-  items: z.array(WorkItemPhase).max(VIEW_LIMITS.phasesPerProject),
+  items: z.array(WorkItemPhase).max(VIEW_LIMITS.phasesListed),
   /** PAS-2: how many items of the project were taken over from the history of the code, in a phase or in none. Absent: none. */
   itemsFromPast: z.number().int().min(1).optional(),
 })
@@ -188,7 +189,7 @@ const DATES_MESSAGE = { message: 'targetDate must not be before startDate', path
 export const CreateWorkItemPhaseBody = z
   .strictObject({
     name: PhaseName,
-    position: z.number().int().min(0).max(VIEW_LIMITS.phasesPerProject).optional(),
+    position: z.number().int().min(0).max(VIEW_LIMITS.phasesListed).optional(),
     startDate: WorkItemDate.nullable().optional(),
     targetDate: WorkItemDate.nullable().optional(),
     note: PhaseNote.nullable().optional(),
@@ -200,7 +201,7 @@ export type CreateWorkItemPhaseBody = z.input<typeof CreateWorkItemPhaseBody>
 export const UpdateWorkItemPhaseBody = z
   .strictObject({
     name: PhaseName.optional(),
-    position: z.number().int().min(0).max(VIEW_LIMITS.phasesPerProject).optional(),
+    position: z.number().int().min(0).max(VIEW_LIMITS.phasesListed).optional(),
     startDate: WorkItemDate.nullable().optional(),
     targetDate: WorkItemDate.nullable().optional(),
     note: PhaseNote.nullable().optional(),

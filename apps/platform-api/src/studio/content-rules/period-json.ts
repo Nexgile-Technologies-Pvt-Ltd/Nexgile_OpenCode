@@ -1,10 +1,10 @@
 /** The report for a time as JSON: what the page shows, and what stands in the files beside it (GRD-1). It names areas and people who approved, and no text of a case. */
 import {
-  type AreaFactId, asksPerson, answerOfPoint, answerTo, type FactWords, hasExceptions, isAreaFactId, type LawRule, PERIOD_VERDICTS, POINT_LISTS, pointsInPeriod, type ProofId, type ProofSum, type RuleInArea, type RuleInPeriod, setsInUse, wantedOf, wordsAsked,
+  type AreaFactId, asksPerson, answerOfPoint, answerTo, type FactWords, hasExceptions, isAreaFactId, type LawRule, type LawSetId, PERIOD_VERDICTS, POINT_LISTS, pointsInPeriod, type ProofId, type ProofSum, type RuleInArea, type RuleInPeriod, setsInUse, wantedOf, wordsAsked,
   wordsOfBound, wordsOfPoint, wordsOfRule, wordsOfValue,
 } from '@nexgile/agent-spec/content-rules'
 import {
-  STUDIO_RULES_PERIOD, type StudioPeriodArea, type StudioPeriodPoint, type StudioPeriodProof, type StudioPeriodRule, type StudioPeriodRuleArea, type StudioPeriodSet, type StudioRulesPeriod,
+  STUDIO_RULES_PERIOD, STUDIO_RULES_PERIOD_LIMITS, type StudioPeriodArea, type StudioPeriodPoint, type StudioPeriodProof, type StudioPeriodRequests, type StudioPeriodRule, type StudioPeriodRuleArea, type StudioPeriodSet, type StudioRulesPeriod,
 } from '@nexgile/platform-client'
 import type { Translate } from '../../specs/doc-files/words.ts'
 import type { AreaOfPeriod, Period, SetOfPeriod } from './period.ts'
@@ -36,7 +36,8 @@ export function periodJson(period: Period, t: Translate, areasShown: number): St
   const { version, versions, nameOf, from, to } = period
   return {
     format: STUDIO_RULES_PERIOD, made_at: new Date(period.now).toISOString(), made_by: nameOf(period.madeBy), organization: { id: period.organization.id, name: period.organization.name }, runtime: period.runtime, from, to, last_whole_day: period.lastWhole,
-    notes: [t(`${SETS}.period.note.advice`), t(`${SETS}.period.note.judged`, { number: version.row.number }), t(`${SETS}.period.note.record`), t(`${SETS}.report.note.seen`, { name: nameOf(period.madeBy) ?? t(`${SETS}.report.gone`) })],
+    notes: [t(`${SETS}.period.note.advice`), t(`${SETS}.period.note.judged`, { number: version.row.number }), t(`${SETS}.period.note.record`), t(`${SETS}.report.note.seen`, { name: nameOf(period.madeBy) ?? t(`${SETS}.report.gone`) }),
+      ...period.sets.filter(({ set }) => set.hasNote).map(({ id }) => t(`${SETS}.report.note.ofSet`, { set: t(`${SETS}.of.${id}.title`), note: t(`${SETS}.of.${id}.note`) }))],
     version: { number: version.row.number, digest: version.row.digest!, key: version.row.keyName ?? '', signed_at: version.row.signedAt!.toISOString() },
     versions: versions.map(({ row, rules }) => ({
       number: row.number, signed_at: row.signedAt!.toISOString(), digest: row.digest!, written_by: row.writtenBy.map(nameOf), reason: row.askedWords ?? '',
@@ -45,6 +46,7 @@ export function periodJson(period: Period, t: Translate, areasShown: number): St
     sets: period.sets.map((set) => setJson(period, t, set, areasShown)),
     areas: period.areas.map((area) => areaJson(period, area)),
     projects: period.projects.map(({ id: _, ...project }) => project),
+    requests: period.requests && requestsJson(period, period.requests, t),
   }
 }
 
@@ -68,12 +70,20 @@ function setJson(period: Period, t: Translate, { id, set, inUse, since, isOlder,
 
 const proofJson = (t: Translate, sums: readonly ProofSum[]): StudioPeriodProof[] => sums.map(({ kind, count, exceptions }) => ({ kind, title: t(`${SETS}.proof.${kind}`), count, exceptions: hasExceptions(kind) ? exceptions : null }))
 
+/** One kind of proof as a line. What an exception of this kind is stands beside their number: "0 exceptions" says nothing to whoever reads it beside a rule that did not hold. */
+export function proofLine(t: Translate, kind: string, count: number, exceptions: number | null, format: (number: number) => string = String): string {
+  const what = t(`${SETS}.proof.${kind}`)
+  if (count === 0 && !exceptions) return t(`${SETS}.period.proofNone`, { what })
+  return exceptions === null ? t(`${SETS}.period.proofLine`, { what, number: format(count) }) : t(`${SETS}.period.proofWith`, { what, number: format(count), which: t(`${SETS}.exceptionOf.${kind}`), exceptions: format(exceptions) })
+}
+
 /** Why a rule stands as it does, with the names of the first areas. */
-export function whyInPeriod(t: Translate, { why, where }: Pick<RuleInPeriod, 'why' | 'where'>, areas: ReadonlyMap<string, AreaOfPeriod>): string | null {
+export function whyInPeriod(t: Translate, { why, where, areas: inAreas }: Pick<RuleInPeriod, 'why' | 'where' | 'areas'>, areas: ReadonlyMap<string, AreaOfPeriod>): string | null {
   if (why === null) return null
   const names = where.map((key) => (areas.has(key) ? nameOfPeriodArea(areas.get(key)!) : key))
   const more = names.length - NAMED
   const list = [...names.slice(0, NAMED), ...(more > 0 ? [t(`${SETS}.period.more`, { count: more, number: numbers.format(more) })] : [])].join('; ')
+  if (why === 'days_missing' && inAreas.some(({ right }) => right > 0)) return t(`${SETS}.period.why.held_when_told`, { where: list })
   return t(['wrong_days', 'days_missing', 'nothing_told', 'no_area'].includes(why) ? `${SETS}.period.why.${why}` : `${SETS}.why.${why}`, { where: list })
 }
 
@@ -107,6 +117,12 @@ function ruleAreaJson(period: Period, t: Translate, rule: LawRule, { right, wron
     runtime: area.runtime.name, area: area.area, right, wrong, missing, wrong_days: wrongDays, value: value ? { least: value[0], most: value[1] } : null, words: value && fact ? valueWords(t, fact, value) : null,
     changed: changeOf(rule, area, period), proof: proofJson(t, proof), evidence: evidenceOf(area, period, rule.proof[0]),
   }
+}
+
+export const lawsOf = (t: Translate, laws: readonly LawSetId[]): string => laws.map((law) => t(`${SETS}.of.${law}.title`)).join(', ')
+function requestsJson({ runtimeNames }: Period, { rows, count, late, open, untold }: NonNullable<Period['requests']>, t: Translate): StudioPeriodRequests {
+  const list = rows.slice(0, STUDIO_RULES_PERIOD_LIMITS.requestsShown).map(({ runtimeId, isLate, what, ...one }) => ({ ...one, what, runtime: runtimeNames.get(runtimeId) ?? '', title: t(`${SETS}.request.what.${what}`), late: isLate }))
+  return { count, late, open, list, more: count - list.length, untold }
 }
 
 const areaJson = (period: Period, area: AreaOfPeriod): StudioPeriodArea => ({

@@ -9,6 +9,7 @@ import { Lingers } from '../../ui/Lingers.tsx'
 import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Failed } from '../../ui/Page.tsx'
 import { Question } from '../../ui/Question.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { Said } from '../../ui/Voice.tsx'
@@ -44,7 +45,8 @@ export function AccountState({ area, app, connection, isAdministrator, known, ti
       </p>
       {isMadeUp && <p className="text-label">{t('connections.account.madeUp', { system: app.name })}</p>}
       {actsFor && <ActsFor addresses={actsFor} words={way === 'service_account' ? 'connections.account.actsFor' : hasOwn ? 'connections.account.mailboxes.beside' : 'connections.account.mailboxes'} />}
-      {look?.account && (!actsFor || hasOwn) && <p className="text-label break-words">{t('connections.account.name', { name: visible(look.account.name) })}</p>}
+      {way === 'none' && <p className="text-label break-words">{t('connections.account.none', { system: app.name })}</p>}
+      {look?.account && way !== 'none' && (!actsFor || hasOwn) && <p className="text-label break-words">{t('connections.account.name', { name: visible(look.account.name) })}</p>}
       {account?.state === 'ready' && at !== null && (
         <p className="text-label break-words">{account.agreedBy?.name ? t('connections.account.agreed', { name: visible(account.agreedBy.name), at }) : t('connections.account.agreed.unknown', { at })}</p>
       )}
@@ -109,7 +111,7 @@ export function Own({ area, system, connection, refreshList, timeZone }: { area:
   const { client } = useConsole()
   const known = useAnswer('my_connections.list', { params: { area } })
   const own = known.data?.connections.find((one) => one.connection === connection)
-  if (!own) return known.error ? <ErrorNotice error={known.error} /> : null
+  if (!own) return <Failed error={known.error} />
   const refresh = async (): Promise<void> => void (await Promise.all([known.refresh(), refreshList()]))
   return (
     <div className="space-y-2 border-t border-subtle pt-3">

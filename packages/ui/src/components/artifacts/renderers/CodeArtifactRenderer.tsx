@@ -12,9 +12,11 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ThemedToken } from 'shiki'
+import { readableTokenColor } from '../../../lib/code-colors'
+import { codeSurfaces } from '../../../lib/code-surface'
 import { cn } from '../../../lib/utils'
 import { ensureArtifactFonts, useArtifactTheme } from '../artifact-theme'
-import { CODE_CHUNK_LINES, codeHighlighter, codeThemeFor, readableTokenColor, shikiLanguageOf, splitCodeLines, tokenizeChunks } from './code-tokens'
+import { CODE_CHUNK_LINES, codeHighlighter, codeThemeFor, shikiLanguageOf, splitCodeLines, tokenizeChunks } from './code-tokens'
 import { scrollParent } from './scroll-parent'
 import type { ArtifactRendererProps } from './types'
 import './artifact-renderers.css'
@@ -38,22 +40,6 @@ function tokenColor(color: string | undefined, background: string): string | und
     readable.set(key, fixed)
   }
   return fixed
-}
-
-/**
- * A computed colour as `#rrggbb`. A colour the contrast maths cannot read (`oklch()`, `color()`)
- * is converted by the browser, which paints it as one pixel.
- */
-let pixel: CanvasRenderingContext2D | null | undefined
-function asRgb(color: string): string {
-  if (!color || /^rgba?\(/i.test(color)) return color
-  if (pixel === undefined) pixel = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d', { willReadFrequently: true })
-  if (!pixel) return color
-  pixel.clearRect(0, 0, 1, 1)
-  pixel.fillStyle = color
-  pixel.fillRect(0, 0, 1, 1)
-  const [r, g, b] = pixel.getImageData(0, 0, 1, 1).data
-  return `#${[r, g, b].map(v => (v ?? 0).toString(16).padStart(2, '0')).join('')}`
 }
 
 const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -242,7 +228,7 @@ export function CodeArtifactRenderer({ artifact, content, theme, surface }: Arti
   // The page's background, for readable token colours.
   const [background, setBackground] = React.useState('')
   React.useLayoutEffect(() => {
-    if (rootRef.current) setBackground(asRgb(getComputedStyle(rootRef.current).backgroundColor))
+    setBackground(codeSurfaces([rootRef.current])[0] ?? '')
   }, [theme])
 
   const label = artifact.language?.trim() || t('artifacts.code.plainText')

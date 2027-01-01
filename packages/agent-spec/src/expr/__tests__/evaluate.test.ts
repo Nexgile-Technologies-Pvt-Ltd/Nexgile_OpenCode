@@ -201,6 +201,13 @@ describe('large values', () => {
     expect(first).toMatchObject({ ok: false, problem: { code: 'too_much_work' } })
     expect(second).toEqual(first)
   })
+  test('the short form of a list has its limit, and counts as the work that it is', () => {
+    const rows = (count: number) => Array.from({ length: count }, () => ({ a: 'x'.repeat(1_000) }))
+    const written = (times: number, count: number) => run(Array.from({ length: times }, () => 'len(to_short_table(${input.a}))').join(' + '), { input: object({ a: { kind: 'list', of: object({ a: { kind: 'text' } }) } }) }, { input: { a: rows(count) } })
+    expect(written(1, 5_000)).toMatchObject({ ok: false, problem: { code: 'too_large' } })
+    expect(written(2, 4_900)).toMatchObject({ ok: true })
+    expect(written(5, 4_900)).toMatchObject({ ok: false, problem: { code: 'too_much_work' } })
+  })
   test('a result with more digits than can be written is refused, and is never cut', () => {
     const long = '9'.repeat(40)
     expect(run(`${long} * 1.0`, {}, {})).toMatchObject({ ok: true, value: `${long}.0` })

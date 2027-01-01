@@ -48,6 +48,8 @@ export type CredentialType =
   | 'nexgile_account'
   // The desktop app's Nexgile Cloud account (HND-03): one refresh token and the /api access token, nexgile_cloud::global
   | 'nexgile_cloud'
+  // What opens the line of this computer to the cloud, while its person lets it use a folder (CLI-7), computer_line::global
+  | 'computer_line'
   // Browser test accounts: the value of a `secret:<key>` ref of .nexgile/browser.json, keyed by the key via `name` (BRW-01)
   | 'browser_secret'
   // Browser saved sign-ins: one environment's cookies and site storage, keyed via `name` (BRW-01)
@@ -79,6 +81,7 @@ const VALID_CREDENTIAL_TYPES: readonly CredentialType[] = [
   'decision_api_key',
   'nexgile_account',
   'nexgile_cloud',
+  'computer_line',
   'browser_secret',
   'browser_signin',
   'project_secrets',

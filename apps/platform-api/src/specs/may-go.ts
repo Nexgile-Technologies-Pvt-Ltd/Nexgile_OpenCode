@@ -8,9 +8,8 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { MAY_GO_REASONS, ROOM_LIMITS, type MayGoList, type MayGoReason, type RoomKind } from '@nexgile/platform-client'
-import { newDesignDocMarkdown, type DesignScope } from '@nexgile/spec-model/project-docs'
-import { newFeatureMarkdown } from '@nexgile/spec-model/features'
-import { hasOwnText } from '@nexgile/spec-model/starter-text'
+import type { DesignScope } from '@nexgile/spec-model/project-docs'
+import { isUntouched, starterSettingsOf, type StarterSettings } from './document-facts.ts'
 
 const DAY_MS = 86_400_000
 /** Somebody who made it last week may still write in it. */
@@ -24,8 +23,11 @@ interface Row {
   name: string
   title: string
   scope: DesignScope | null
+  createdAt: Date
+  categoryName: string | null
+  startingText: string | null
   updatedAt: Date
-  /** Only of a short text that nobody changed for a while. */
+  /** Only of a short text that nobody changed for a while, and that its facts do not call written. */
   text: string | null
   isParent: boolean
   isFeatureGone: boolean
@@ -34,10 +36,12 @@ interface Row {
   otherId: string | null
 }
 
-const starterOf = (kind: RoomKind, row: Row) => (kind === 'feature' ? newFeatureMarkdown(row.title) : newDesignDocMarkdown(row.scope ?? 'overview', row.title))
+/** Every text that a page starts with is one that nobody wrote in: in each language, of before and of today, and the team's own. */
+const isEmpty = (kind: RoomKind, { text, categoryName, startingText, ...row }: Row, settings: StarterSettings): boolean =>
+  text !== null && isUntouched({ ...row, kind, markdown: text, specType: null, designLevel: null, category: categoryName === null ? null : { name: categoryName, startingText: startingText ?? '' } }, settings)
 
-function reasonOf(kind: RoomKind, row: Row): MayGoReason | null {
-  if (!row.isParent && row.text !== null && !hasOwnText(row.text, [starterOf(kind, row)])) return 'empty'
+function reasonOf(kind: RoomKind, row: Row, settings: StarterSettings): MayGoReason | null {
+  if (!row.isParent && isEmpty(kind, row, settings)) return 'empty'
   if (row.isFeatureGone) return 'feature_gone'
   if (!row.isParent && row.isCodeGone) return 'code_gone'
   if (row.otherId !== null) return 'same_title'
@@ -63,8 +67,8 @@ export async function mayGo(tx: OrgTx, projectId: string, kind: RoomKind, now: n
       select k.document_id, bool_and(k.status = 'missing') as is_gone
       from spec_document_links k where k.org_id = ${tx.orgId} and k.project_id = ${projectId} and k.kind = 'code' group by k.document_id
     )
-    select d.id, d.name, d.title, d.design_scope as scope, d.updated_at as "updatedAt",
-      case when d.size_bytes < ${SHORT_BYTES} and d.updated_at < ${emptyBefore} and w.at is null then d.markdown end as text,
+    select d.id, d.name, d.title, d.design_scope as scope, d.created_at as "createdAt", c.name as "categoryName", c.starting_text as "startingText", d.updated_at as "updatedAt",
+      case when d.size_bytes < ${SHORT_BYTES} and d.updated_at < ${emptyBefore} and w.at is null and (not coalesce(d.is_written, false) or d.facts_revision is distinct from d.revision) then d.markdown end as text,
       d.id = any(array(select id from parents)) as "isParent",
       d.kind = 'system_design' and d.design_scope = 'feature' and f.id is null as "isFeatureGone",
       coalesce(code.is_gone, false) as "isCodeGone",
@@ -74,10 +78,12 @@ export async function mayGo(tx: OrgTx, projectId: string, kind: RoomKind, now: n
       left join worked w on w.document_id = d.id
       left join code on code.document_id = d.id
       left join features f on f.id = d.design_feature_id
+      left join spec_design_categories c on c.org_id = ${tx.orgId} and c.id = d.design_category_id
     order by d.updated_at, d.id`
+  const settings = await starterSettingsOf(tx, projectId)
   const byId = new Map(rows.map((r) => [r.id, r]))
   const found = rows.flatMap((row) => {
-    const reason = reasonOf(kind, row)
+    const reason = reasonOf(kind, row, settings)
     return reason === null ? [] : [{ row, reason }]
   })
   const items = found.toSorted((a, b) => MAY_GO_REASONS.indexOf(a.reason) - MAY_GO_REASONS.indexOf(b.reason)).slice(0, ROOM_LIMITS.mayGo)

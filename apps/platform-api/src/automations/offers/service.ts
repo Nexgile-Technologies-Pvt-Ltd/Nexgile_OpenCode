@@ -265,7 +265,7 @@ export async function tryOffer(tx: OrgTx, env: OffersEnv, actor: SpecsChangeActo
   if (nothing) throw new ApiError('conflict', 'There is nothing to try it with now.', { details: { reason: 'nothing_to_try' } })
   const mine = automationsOf(offer, await listAutomations(tx, projectId, Math.max(env.limits.projectMax, 1000)))
   const isThere = work.merge ? mine.some((a) => repositoriesOf(a).includes(work.merge!.repositoryId)) : mine.length > 0
-  if (!isThere) await addRecommended(tx, env, env.catalogue, actor.userId, projectId, LINES[offer].entryId, { maxCostUsdPerMonth: LINES[offer].monthUsd, ...(work.merge ? { repositoryId: work.merge.repositoryId } : {}) })
+  if (!isThere) await addRecommended(tx, env, env.catalogue, actor.userId, projectId, LINES[offer].entryId, { name: LINES[offer].name, maxCostUsdPerMonth: LINES[offer].monthUsd, ...(work.merge ? { repositoryId: work.merge.repositoryId } : {}) })
   const runs = await beginWork(tx, env, actor.userId, projectId, offer, offer === 'sort' ? { ...work, messages: work.messages.slice(0, 3) } : work, true)
   await writeTry(tx, projectId, offer, { by: actor.userId, at: new Date(env.now()), runIds: runs.map((r) => r.id) })
 }

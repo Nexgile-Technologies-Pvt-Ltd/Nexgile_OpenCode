@@ -5,7 +5,7 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { MOST_DMN_BYTES, readDmn, type DmnLeft, type DmnNote, type DmnRead, type DmnTable } from '@nexgile/agent-spec/dmn'
+import { MOST_DMN_BYTES, readDmn, type DmnLeft, type DmnNote, type DmnNoteOfTable, type DmnRead, type DmnTable } from '@nexgile/agent-spec/dmn'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { formatBytes, formatList, formatNumber } from '../../format'
@@ -20,8 +20,13 @@ import type { KeptTable } from './table-store'
 /** Cells that are named one by one. The rest stands in the notes of their rows. */
 const MOST_CELLS = 20
 
-export function noteWords(t: TFunction, note: Exclude<DmnNote, { about: 'cell' }>): string {
+export function noteWords(t: TFunction, note: Exclude<DmnNoteOfTable, { about: 'cell' }>): string {
+  const words = wordsOfNote(t, note)
+  return note.variant === undefined ? words : t('studio.tables.dmn.inVariant', { variant: note.variant, words })
+}
+function wordsOfNote(t: TFunction, note: Exclude<DmnNote, { about: 'cell' }>): string {
   switch (note.about) {
+    case 'alone': return note.of === '' ? t('studio.tables.dmn.note.aloneGone') : t('studio.tables.dmn.note.alone', { of: note.of })
     case 'any': return t('studio.tables.dmn.note.any')
     case 'asks': return t('studio.tables.dmn.note.asks', { count: note.decisions.length, decisions: formatList(note.decisions) })
     case 'counted': return t('studio.tables.dmn.note.counted', { column: note.column })
@@ -29,6 +34,13 @@ export function noteWords(t: TFunction, note: Exclude<DmnNote, { about: 'cell' }
     case 'type': return t(note.text === '' ? 'studio.tables.dmn.note.noType' : 'studio.tables.dmn.note.type', { column: note.column, text: note.text })
     default: return t(`studio.tables.dmn.note.${note.about}`, { column: note.column, text: note.text })
   }
+}
+
+/** "Row 3, Amount:". A row that only a variant has stands in no line of the basis, so it has its name. */
+function cellWords(t: TFunction, { draft }: Pick<DmnTable, 'draft'>, { row, column, variant }: Extract<DmnNoteOfTable, { about: 'cell' }>): string {
+  const place = draft.rows.findIndex(({ id }) => id === row)
+  const words = t('studio.tables.dmn.cell', { row: place < 0 ? row : formatNumber(place + 1), column })
+  return variant === undefined ? words : t('studio.tables.dmn.inVariant', { variant, words })
 }
 
 export const leftWords = (t: TFunction, { why, text }: DmnLeft): string =>
@@ -82,12 +94,13 @@ export function DmnFound({ found, onOpen }: { found: DmnRead; onOpen?(table: Dmn
             const cells = table.notes.filter((note) => note.about === 'cell')
             const others = table.notes.filter((note) => note.about !== 'cell')
             const columns = table.draft.columns.length
+            const variants = table.draft.variants?.of.length ?? 0
             return (
               <li key={table.id} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-raised p-3 sm:p-4" data-dmn-table={table.id}>
                 <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
                   <div className="min-w-0 flex-1 basis-56">
                     <h3 dir="auto" className="font-semibold wrap-anywhere">{table.title}</h3>
-                    <p className="text-label-sm text-secondary">{t('studio.tables.dmn.size', { rows: t('studio.tables.rows', { count: table.draft.rows.length }), columns: t('studio.tables.dmn.columns', { count: columns }) })}</p>
+                    <p className="text-label-sm text-secondary">{t('studio.tables.dmn.size', { rows: t('studio.tables.rows', { count: table.draft.rows.length }), columns: t('studio.tables.dmn.columns', { count: columns }) })}{variants > 0 && ` ${t('studio.tables.dmn.variants', { count: variants, number: formatNumber(variants) })}`}</p>
                   </div>
                   {onOpen && <PrimaryButton onClick={() => onOpen(table)} aria-label={t('studio.tables.dmn.openOne', { title: table.title })}>{t('studio.tables.dmn.open')}</PrimaryButton>}
                 </div>
@@ -97,7 +110,7 @@ export function DmnFound({ found, onOpen }: { found: DmnRead; onOpen?(table: Dmn
                   <div className="flex min-w-0 flex-col gap-1 text-label-sm">
                     <p className="font-medium" data-dmn-cells={cells.length}>{t('studio.tables.dmn.cells', { count: cells.length })}</p>
                     <ul className="flex list-disc flex-col gap-1 ps-5">
-                      {cells.slice(0, MOST_CELLS).map((note) => <li key={`${note.row} ${note.column}`} dir="auto" className="wrap-anywhere">{t('studio.tables.dmn.cell', { row: formatNumber(table.draft.rows.findIndex(({ id: row }) => row === note.row) + 1), column: note.column })} <code dir="ltr">{note.text}</code></li>)}
+                      {cells.slice(0, MOST_CELLS).map((note) => <li key={`${note.variant ?? ''} ${note.row} ${note.column}`} dir="auto" className="wrap-anywhere">{cellWords(t, table, note)} <code dir="ltr">{note.text}</code></li>)}
                     </ul>
                     {cells.length > MOST_CELLS && <p>{t('studio.tables.dmn.moreCells', { count: cells.length - MOST_CELLS })}</p>}
                   </div>

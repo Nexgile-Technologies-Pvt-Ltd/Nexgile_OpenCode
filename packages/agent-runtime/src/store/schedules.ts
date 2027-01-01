@@ -4,13 +4,16 @@ import { FINAL_RUN_STATES, type RunError, type RunState } from './runs.ts'
 import { seriesBetweenTries } from './series.ts'
 import { type RawTrigger, toTrigger, triggerColumns, type TriggerRow } from './triggers.ts'
 
-/** Every start of a workflow that the clock makes, also those that no active release has any more, as long as the area says something about them. Held until the transaction ends. */
+/**
+ * Every start of a workflow that the clock makes, also those that no active release has any more, as long as the area says something about them. Held until the
+ * transaction ends. A run that begins meanwhile may name one: it does so before it writes for the area, and whoever changes schedules holds the area first.
+ */
 export async function holdSchedules(tx: AreaTx, by: { id: string } | { package: string } | 'all'): Promise<TriggerRow[]> {
   const { id = null, package: name = null } = by === 'all' ? {} : (by as { id?: string; package?: string })
   const rows = await sqlOf(tx)<RawTrigger>`
     select ${triggerColumns(tx)} from triggers t
     where t.area_id = ${tx.area} and t.kind = 'schedule' and (${id}::text is null or t.id = ${id}) and (${name}::text is null or t.package = ${name}) and (t.gone_at is null or t.by_area is not null or t.id = ${id})
-    order by t.id for update`
+    order by t.id for no key update`
   return rows.map(toTrigger)
 }
 
@@ -22,6 +25,12 @@ export async function listSchedules(tx: AreaTx, id?: string): Promise<TriggerRow
   return rows.map(toTrigger)
 }
 
+/** The ids of those that the area says something about. */
+export async function listAreaScheduleIds(tx: AreaTx): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ id: string }>`select id from triggers where area_id = ${tx.area} and kind = 'schedule' and by_area is not null`
+  return rows.map(({ id }) => id)
+}
+
 /** Whether an active release has this workflow: each one has a start. */
 export async function isWorkflowThere(tx: AreaTx, by: { package: string; workflow: string }): Promise<boolean> {
   const [row] = await sqlOf(tx)<{ is: boolean }>`
@@ -30,11 +39,11 @@ export async function isWorkflowThere(tx: AreaTx, by: { package: string; workflo
 }
 
 /** What the area says about a schedule, with the time that follows from it. Makes the row when there is none, for one of the area and for a release that comes later. */
-export async function putAreaSchedule(tx: AreaTx, schedule: Pick<TriggerRow, 'id' | 'package' | 'workflow' | 'byArea' | 'nextAt' | 'goneAt'> & { at: Date }): Promise<void> {
+export async function putAreaSchedule(tx: AreaTx, schedule: Pick<TriggerRow, 'id' | 'package' | 'workflow' | 'byArea' | 'nextAt' | 'goneAt' | 'callRelease'> & { at: Date }): Promise<void> {
   await sqlOf(tx)`
-    insert into triggers (area_id, id, package, workflow, kind, settings, by_area, next_at, gone_at, created_at)
-    values (${tx.area}, ${schedule.id}, ${schedule.package}, ${schedule.workflow}, 'schedule', '{}', ${schedule.byArea && JSON.stringify(schedule.byArea)}::text::jsonb, ${schedule.nextAt}, ${schedule.goneAt}, ${schedule.at})
-    on conflict (area_id, id) do update set by_area = excluded.by_area, next_at = excluded.next_at, gone_at = excluded.gone_at`
+    insert into triggers (area_id, id, package, workflow, kind, settings, by_area, next_at, gone_at, release_id, created_at)
+    values (${tx.area}, ${schedule.id}, ${schedule.package}, ${schedule.workflow}, 'schedule', '{}', ${schedule.byArea && JSON.stringify(schedule.byArea)}::text::jsonb, ${schedule.nextAt}, ${schedule.goneAt}, ${schedule.callRelease}, ${schedule.at})
+    on conflict (area_id, id) do update set by_area = excluded.by_area, next_at = excluded.next_at, gone_at = excluded.gone_at, release_id = excluded.release_id`
 }
 
 /** `by`: a person or `key:<id>`. False: it is paused already, or there is none. */

@@ -8,6 +8,8 @@
  * In a short column (a thread's chat in the project page) the panel gives up height, down to its
  * least, before the chat box would be pushed out of the column; and a panel the agent opened does
  * not take the keyboard.
+ *
+ * On a phone (`phone`) it lies over the whole chat, from the chat's menu, and its output is read only.
  */
 
 import * as React from 'react'
@@ -37,10 +39,11 @@ const MIN_CHAT_HEIGHT = 200
 interface TerminalDockProps {
   sessionId: string
   onClose: () => void
+  phone?: boolean
   className?: string
 }
 
-export function TerminalDock({ sessionId, onClose, className }: TerminalDockProps) {
+export function TerminalDock({ sessionId, onClose, phone = false, className }: TerminalDockProps) {
   const { t } = useTranslation()
   const [height, setHeight] = useAtom(terminalDockHeightAtom)
   const [dragging, setDragging] = React.useState(false)
@@ -54,7 +57,8 @@ export function TerminalDock({ sessionId, onClose, className }: TerminalDockProp
   const quiet = useAtomValue(quietTerminalDockAtom).has(sessionId)
   const toggleDock = useSetAtom(toggleTerminalDockAtom)
   const pick = (terminalId: string) => {
-    toggleDock({ sessionId, open: true })
+    // On a phone it is open for this visit only: a wider window keeps its own choice
+    if (!phone) toggleDock({ sessionId, open: true })
     select({ sessionId, terminalId })
   }
   const tasks = React.useMemo(() => terminals.filter(term => term.kind === 'task'), [terminals])
@@ -134,11 +138,11 @@ export function TerminalDock({ sessionId, onClose, className }: TerminalDockProp
     <div
       ref={dockRef}
       // It shrinks only once the chat above is at its least (the chat is flex-1 from no height)
-      className={cn('relative flex shrink flex-col border-t border-subtle', className)}
-      style={{ height: shownHeight, minHeight: TERMINAL_DOCK_MIN_HEIGHT }}
+      className={cn('relative flex shrink flex-col border-subtle', !phone && 'border-t', className)}
+      style={phone ? undefined : { height: shownHeight, minHeight: TERMINAL_DOCK_MIN_HEIGHT }}
     >
       {/* A focusable separator is a slider to assistive technology: it says the height and its range, in pixels */}
-      <div
+      {!phone && <div
         role="separator"
         aria-orientation="horizontal"
         aria-label={t('terminal.resize')}
@@ -153,12 +157,12 @@ export function TerminalDock({ sessionId, onClose, className }: TerminalDockProp
           'after:absolute after:inset-x-0 after:top-[3px] after:h-0.5 after:transition-colors after:duration-micro',
           dragging ? 'after:bg-accent' : 'hover:after:bg-accent/60 focus-visible:after:bg-accent/60',
         )}
-      />
+      />}
       {tasks.length > 0 && (
         <div
           role="tablist"
           aria-label={t('terminal.tabs')}
-          className="flex h-8 shrink-0 items-end gap-0.5 overflow-x-auto border-b border-subtle px-1.5"
+          className="flex min-h-8 shrink-0 items-end gap-0.5 overflow-x-auto border-b border-subtle px-1.5"
         >
           {tabs.map((tab, index) => {
             const active = tab.terminalId === selectedId
@@ -211,7 +215,8 @@ export function TerminalDock({ sessionId, onClose, className }: TerminalDockProp
           name={selectedTask?.name}
           onClose={onClose}
           onEnded={() => select({ sessionId, terminalId: sessionId })}
-          autoFocus={!quiet}
+          phone={phone}
+          autoFocus={!quiet && !phone}
           className="flex-1"
         />
       </div>

@@ -1,0 +1,38 @@
+table Products
+
+	column 'Product no'
+		dataType: string
+		isKey
+		summarizeBy: none
+		sourceColumn: MATNR
+
+	column Group
+		dataType: string
+		summarizeBy: none
+		sourceColumn: MATKL
+
+	/// In euros.
+	column Price
+		dataType: decimal
+		summarizeBy: none
+		sourceColumn: NETPR
+
+	/// In euros.
+	column 'Standard cost'
+		dataType: decimal
+		summarizeBy: none
+		sourceColumn: STPRS
+
+	column 'Last day of sale'
+		dataType: dateTime
+		summarizeBy: none
+		sourceColumn: AUSLAUF
+
+	partition Products = m
+		mode: import
+		source =
+				let
+					Source = Sql.Database(Server, Database),
+					Rows = Source{[Schema="dbo",Item="MARA"]}[Data]
+				in
+					Rows

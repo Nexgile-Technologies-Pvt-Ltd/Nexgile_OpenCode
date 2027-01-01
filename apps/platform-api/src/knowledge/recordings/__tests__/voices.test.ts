@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { likeness, people, voiceOf, type Voice } from '../voices.ts'
+import { fit, likeness, people, voiceOf, type Voice } from '../voices.ts'
 
 /** A voice near the axis `axis`; `off` moves it towards the next one. */
 const voice = (axis: number, seconds: number, off = 0): Voice => {
@@ -31,6 +31,23 @@ describe('who speaks', () => {
 
   test('nobody speaks long: everybody counts', () => {
     expect(people([voice(0, 2), voice(2, 2)])).toEqual([0, 1])
+  })
+
+  test('the parts of a turn with several voices are given to the people who are there', () => {
+    const part = (axis: number, seconds: number, off = 0): Voice => ({ ...voice(axis, seconds, off), part: true })
+    // a little like Ben: a wrong cut makes no new person. Like both: Anna and Ben do not become one
+    const little: Voice = { vector: Float32Array.from([0, 0, 0.3, 0, 1, 0]), seconds: 30, part: true }
+    const both: Voice = { vector: Float32Array.from([0.8, 0, 0.7, 0, 0, 0]), seconds: 30, part: true }
+    expect(people([voice(0, 20), voice(2, 20), little, both, part(2, 5)])).toEqual([0, 1, 1, 0, 1])
+    // nobody has a turn of their own: the parts say who is there
+    expect(people([part(0, 20), part(2, 20), part(0, 15, 0.3)])).toEqual([0, 1, 0])
+  })
+
+  test('people fit their voices when each has one, and less when two are taken for one', () => {
+    const voices = [voice(0, 20), voice(2, 20), voice(0, 10), { vector: null, seconds: 5 }]
+    expect(fit(voices, [0, 1, 0, 1])).toBeCloseTo(1, 5)
+    expect(fit(voices, [0, 0, 0, 0])).toBeLessThan(0.85)
+    expect(fit([], [])).toBe(0)
   })
 
   test('a voice nobody could hear has no person', () => {

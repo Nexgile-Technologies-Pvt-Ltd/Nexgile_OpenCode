@@ -46,3 +46,6 @@ export function resolveConfigDir(env: NodeJS.ProcessEnv = process.env, home: str
 }
 
 export const CONFIG_DIR = resolveConfigDir();
+
+/** Folder in the config folder where the running engine says where it answers, with its token (server-core `bootstrap/engine-endpoint.ts`). */
+export const ENGINE_DIR_NAME = '.nexgile-engine';

@@ -101,6 +101,8 @@ for (const system of Object.keys(FIELDS) as System[]) {
 }
 
 test('SQL Server without a password, and MongoDB: each way asks for what it needs, and that is what the Runtime gets', async ({ context, bench }) => {
+  // systems that are no database stand there only with their part (app-sources.e2e.ts)
+  await bench.asWritten('saltworks')
   const { page } = await open(bench, context, 'saltworks', 'connections/new-database?system=sqlserver')
   /** Chooses a way, fills in what it has, and hears what the Runtime was sent. Nothing answers at that address, so nothing can be kept. */
   const sent = async (system: string, way: string, typed: Record<string, string>, secrets: Record<string, string> = {}) => {
@@ -364,6 +366,7 @@ test('who sees what: operators and auditors read, others and other areas find no
 })
 
 test('where pages change no settings, the page says who can, and shows what the settings file has', async ({ context, bench }) => {
+  await bench.asWritten('papermill')
   const { page } = await open(bench, context, 'papermill', 'connections')
   await listed(page, 'orders').click()
   await expect(main(page).getByRole('link', { name: 'Add a connection' })).toHaveCount(0)
@@ -377,7 +380,7 @@ test('where pages change no settings, the page says who can, and shows what the 
   await expect(main(page).getByRole('alert')).toBeVisible()
 })
 
-test('beside 1,000 connections the page is there within a second', async ({ context, bench }) => {
+test('beside 1,000 connections the page is there within a second', { tag: '@speed' }, async ({ context, bench }) => {
   const { page } = await open(bench, context, 'brickworks', 'connections')
   await expect(listed(page, 'sales-999')).toBeAttached()
   const took: number[] = []

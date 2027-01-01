@@ -1,14 +1,12 @@
 /** What somebody chooses for a report for any days: the time, what stands beside it, one or two groupings, and the columns. All of it stands in the address. */
-import { useId, useState, type FormEvent, type ReactNode } from 'react'
+import { useId, type FormEvent, type ReactNode } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
-import { Columns3 } from 'lucide-react'
 import { STUDIO_USE_BESIDE, STUDIO_USE_TIMES, type StudioUseBeside, type StudioUseTime } from '@nexgile/platform-client'
-import { formatNumber } from '../../format'
-import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { SecondaryButton } from '../../pages/page-parts'
 import { FIELD } from '../release/parts'
 import { DAYS, inOrder, isDay, type Asked } from './asked'
+import { ColumnsButton, type ColumnWords } from './ColumnsButton'
 
 const SELECT = `${FIELD} h-10 max-w-full max-[30rem]:h-11`
 const TIME = {
@@ -19,12 +17,6 @@ const TIME = {
 const BESIDE = { before: 'studio.use.beside.before', year_ago: 'studio.use.beside.year_ago', nothing: 'studio.use.beside.nothing' } as const satisfies Record<StudioUseBeside, string>
 const NONE = 'none'
 
-/** The names of the columns, each with what it means, and the headings under which somebody chooses them. All are names of texts. */
-export interface ColumnWords<Column extends string> {
-  groups: ReadonlyArray<{ title: string; columns: readonly Column[] }>
-  words: Readonly<Record<Column, readonly [name: string, more: string]>>
-  usual: readonly Column[]
-}
 export interface ReportBarProps<By extends string, Column extends string> {
   /** The name of the report. */
   title: string
@@ -103,52 +95,5 @@ function TwoDays({ time, onShow }: { time: { from: string; to: string }; onShow(
       ))}
       <SecondaryButton type="submit">{t('studio.use.days.show')}</SecondaryButton>
     </form>
-  )
-}
-
-function ColumnsButton<Column extends string>({ named: { groups, words, usual }, columns, onColumns }: Pick<ReportBarProps<string, Column>, 'named' | 'columns' | 'onColumns'>) {
-  const { t } = useTranslation()
-  const [chosen, setChosen] = useState<readonly Column[] | null>(null)
-  const all = groups.flatMap((group) => group.columns)
-  const close = (): void => setChosen(null)
-  return (
-    <>
-      <SecondaryButton onClick={() => setChosen(columns)} className="gap-1.5" data-use-columns={columns.length}>
-        <Columns3 aria-hidden="true" className="size-4 shrink-0" />{t('studio.use.columns', { number: formatNumber(columns.length), of: formatNumber(all.length) })}
-      </SecondaryButton>
-      {chosen && (
-        <SettingsDialog
-          name="studio-use-columns" title={t('studio.use.columns.title')} description={<p>{t('studio.use.columns.remembered')}</p>} wide="lg" scrollBody onClose={close}
-          onSubmit={() => {
-            if (chosen.length === 0) return
-            onColumns(chosen.join() === usual.join() ? null : chosen)
-            close()
-          }}
-          actions={<>
-            <SecondaryButton onClick={() => setChosen(usual)}>{t('studio.use.columns.usual')}</SecondaryButton>
-            <SecondaryButton onClick={close}>{t('common.cancel')}</SecondaryButton>
-            <PrimaryButton type="submit" disabled={chosen.length === 0}>{t('studio.use.columns.show')}</PrimaryButton>
-          </>}
-        >
-          <div className="grid min-w-0 gap-x-6 gap-y-4 sm:grid-cols-2">
-            {groups.map((group) => (
-              <fieldset key={group.title} className="min-w-0">
-                <legend className="mb-1 text-label font-semibold">{t(group.title)}</legend>
-                {group.columns.map((column) => (
-                  <label key={column} className="flex min-h-8 min-w-0 items-start gap-2 py-1 text-label pointer-coarse:min-h-11 pointer-coarse:py-2.5">
-                    <input
-                      type="checkbox" className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]" checked={chosen.includes(column)} data-use-column={column}
-                      onChange={({ target }) => setChosen(all.filter((one) => (one === column ? target.checked : chosen.includes(one))))}
-                    />
-                    <span className="min-w-0">{t(words[column][0])}<span className="block text-label-sm text-secondary">{t(words[column][1])}</span></span>
-                  </label>
-                ))}
-              </fieldset>
-            ))}
-          </div>
-          {chosen.length === 0 && <Notice>{t('studio.use.columns.none')}</Notice>}
-        </SettingsDialog>
-      )}
-    </>
   )
 }

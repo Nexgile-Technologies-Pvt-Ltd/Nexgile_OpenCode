@@ -12,7 +12,7 @@ import { finishedCases, gatewayCalls, gatewayTimes, toldCases } from './measure.
 export const MIB = 2 ** 20
 export const APPROVER_WAITS_MS = 2_000
 /** Fixed times, so no speed of a vendor is in the numbers. */
-export const COMPANY: Behaviour = { ledgerMs: 20, archiveMs: 20, modelMs: 1_000, model429: 0 }
+export const COMPANY: Behaviour = { ledgerMs: 20, archiveMs: 20, modelMs: 1_000, model429: 0, modelPieces: 1, modelAway: 'no' }
 const FIRST = 'first-'
 
 /** How many programs and on which processors, from the environment. */

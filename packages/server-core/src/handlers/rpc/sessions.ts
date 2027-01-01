@@ -1,7 +1,7 @@
 import { existsSync, watch } from 'fs'
 import { readFile, writeFile, stat } from 'fs/promises'
 import { join } from 'path'
-import { RPC_CHANNELS, type FileAttachment, type SendMessageOptions, type SessionEvent } from '@nexgile/shared/protocol'
+import { CodedError, RPC_CHANNELS, type FileAttachment, type SendMessageOptions, type SessionEvent } from '@nexgile/shared/protocol'
 import type { StoredAttachment } from '@nexgile/core/types'
 import { anyoneDrafts, getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { perf } from '@nexgile/shared/utils'
@@ -15,6 +15,7 @@ import type { HandlerDeps } from '../handler-deps'
 import { authorOf, personBehind, withAuthor } from '../message-author'
 import { setTransferableHandler } from './transfer'
 import { rememberSessionChoice } from './session-choice'
+import { mayRaiseTaskLimits, ONLY_OWNERS_RAISE } from '../task-limit-rights'
 import { getThreadsService, threadsServiceStarted } from '../../threads/service'
 import { SENT_MEANWHILE } from '../../sessions/session-manager/checkpoints'
 import { projectMoveDestination, projectMoveSelection, projectRestoreStates } from '../../sessions/project-move'
@@ -185,9 +186,10 @@ function isGone(error: unknown): boolean {
 
 /**
  * Folders of a chat that the app keeps for itself: file snapshots for Restore and Revert (KR-107/108), how files were
- * before the chat changed them (Review changes), what hooks set for later commands, and the transcript's anchors.
+ * before the chat changed them (Review changes), texts of the person's editor that are not saved (CLI-3), what hooks set
+ * for later commands, and the transcript's anchors.
  */
-const APP_FOLDERS: ReadonlySet<string> = new Set(['checkpoints', 'file-baselines', 'hook-env', 'meta'])
+const APP_FOLDERS: ReadonlySet<string> = new Set(['checkpoints', 'editor-texts', 'file-baselines', 'hook-env', 'meta'])
 
 // Recursive directory scanner for session files
 // Filters out internal files (session.jsonl and the copies a save writes before moving them over it) and hidden
@@ -505,8 +507,8 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
   })
 
   // Answer the agent's question (ask_followup_question / ask_questions). False when it is no longer waiting
-  server.handle(RPC_CHANNELS.sessions.RESPOND_TO_USER_QUESTION, async (_ctx, sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer) => {
-    return sessionManager.respondToUserQuestion(sessionId, requestId, answer)
+  server.handle(RPC_CHANNELS.sessions.RESPOND_TO_USER_QUESTION, async (ctx, sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer) => {
+    return sessionManager.respondToUserQuestion(sessionId, requestId, answer, undefined, authorOf(ctx.principal)?.id)
   })
 
   // ==========================================================================
@@ -554,7 +556,7 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
           throw new Error(`Invalid permission mode: ${String(command.mode)}. Valid values: ${PERMISSION_MODE_ORDER.join(', ')}`)
         }
         // The app does not offer a level the organization forbids; asked for anyway, it is refused in words
-        const forbidden = permissionModeNotAllowedMessage(getManagedSettings(), command.mode)
+        const forbidden = permissionModeNotAllowedMessage(getManagedSettings(sessionId), command.mode)
         if (forbidden) throw new Error(forbidden)
         return sessionManager.setSessionPermissionMode(sessionId, command.mode)
       }
@@ -576,7 +578,7 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
           if (!chat) throw new Error('Session not found')
           await sessionManager.updateSessionModel(sessionId, chat.workspaceId, command.model, command.connection, { remember: false })
         }
-        return sessionManager.goOnWith?.(sessionId)
+        return sessionManager.goOnWith?.(sessionId, true)
       }
       case 'setCodingMode':
         if (typeof command.enabled !== 'boolean') {
@@ -612,6 +614,8 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         }
         return sessionManager.setSessionSupervised(sessionId, command.enabled)
       case 'setCostLimit':
+        // AUT-5: of a chat that a task started, it is the limit of the task
+        if (!mayRaiseTaskLimits(ctx) && sessionManager.isAboveTaskLimit?.(sessionId, command.usd)) throw new CodedError('FORBIDDEN_ROLE', ONLY_OWNERS_RAISE)
         return sessionManager.setSessionCostLimit(sessionId, command.usd)
       case 'respondHookConfirm':
         if (typeof command.messageId !== 'string' || !command.messageId) {
@@ -724,6 +728,8 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         return sessionManager.updateMessageAnnotation(sessionId, command.messageId, command.annotationId, command.patch)
       case 'toggleReaction':
         return sessionManager.toggleMessageReaction(sessionId, command.messageId, command.emoji, authorOf(ctx.principal))
+      case 'answerSourceSignIn':
+        return sessionManager.answerSourceSignIn?.(sessionId, command.messageId, command.answer, authorOf(ctx.principal)?.id)
       case 'listCheckpoints':
         return sessionManager.listSessionCheckpoints(sessionId)
       case 'previewCheckpointRestore': {
@@ -748,7 +754,7 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         if (!command.request || typeof command.request.kind !== 'string') {
           throw new Error('editorCommand needs a request')
         }
-        return sessionManager.runEditorCommand(sessionId, command.request)
+        return sessionManager.runEditorCommand(sessionId, command.request, authorOf(ctx.principal)?.id)
       default: {
         const _exhaustive: never = command
         throw new Error(`Unknown session command: ${JSON.stringify(command)}`)

@@ -75,7 +75,7 @@ describe('the tests of a draft', () => {
     expect(run).toMatchObject({ version, runtime: { id: runtime.id, name: 'Test machine' }, area: 'try-out', startedBy: { id: A.editor.userId }, state: 'waiting', takenAt: null, endedAt: null, message: null })
 
     const order = await taken()
-    expect(order).toEqual({ do: 'tests', id: run.id, link: 1, area: 'try-out', tests: null, times: 3, locked: [] })
+    expect(order).toEqual({ do: 'tests', id: run.id, link: 1, area: 'try-out', tests: null, times: 3, locked: [], judged: true })
     expect((await runtime.package(order.id)).status).toBe(200)
     expect(await last(id)).toMatchObject({ id: run.id, state: 'running', takenAt: new Date(r.m.w.clock.now).toISOString() })
     await answer(order, files)

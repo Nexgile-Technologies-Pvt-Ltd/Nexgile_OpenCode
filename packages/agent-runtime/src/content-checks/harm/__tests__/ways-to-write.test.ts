@@ -15,7 +15,7 @@ let checks: ReturnType<typeof createContentChecks>
 beforeAll(async () => {
   const models = await readHarmModels()
   const policy = parseContentPolicy({ harm: { places: { input: Object.fromEntries(CONTENT_HARMS.map((harm) => [harm, 'note'])) } } })
-  const meanings = { find: async (texts: readonly string[]) => texts.map(() => []), harms: async (texts: readonly string[]) => texts.map((text) => atOnce(findHarms(text, models))), whyNot: async () => null, close: async () => {} }
+  const meanings = { find: async (texts: readonly string[]) => texts.map(() => []), places: async (texts: readonly string[]) => texts.map(() => []), harms: async (texts: readonly string[]) => texts.map((text) => atOnce(findHarms(text, models))), whyNot: async () => null, close: async () => {} }
   checks = createContentChecks({ values: new MemoryHiddenValues(), policyOf: () => policy, meanings })
 })
 

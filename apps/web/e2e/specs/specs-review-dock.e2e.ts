@@ -10,6 +10,8 @@
  * - Thirty decisions of two people at once: the numbers in the box, the bar and the text are the same in every frame.
  * - Who may not decide sees the changes and who can. The server refuses, takes three seconds, or the document is approved meanwhile:
  *   the bar stays at the change, and a second press does nothing.
+ * - Two people decide the same change at the same moment, one with Accept and one with Reject: whoever is second hears what was decided, never
+ *   "Rejected", and a flag that the change answers is not counted any more.
  * - A change that somebody wrote into waits for a person of its own, also after Accept all.
  * - In a document that is approved already the bar stays after the last change, with Undo; a button that goes with its press leaves the
  *   focus to the bar, and to the text once the bar is closed.
@@ -205,7 +207,7 @@ test('LIV-5: nine changes in three documents with eleven presses and no mouse; t
     }
     await expect.poll(() => numbers(ana, shop.documents.merge)).toEqual(same(3 - i))
   }
-  await expect(dock(ana).locator('[data-dock-all-decided]')).toContainText('All decided here.')
+  await expect(dock(ana).locator('[data-dock-all-decided]')).toContainText('All changes here are decided.')
   await expect(nextDocument(ana)).toBeFocused()
   await expect(line(ana, shop.documents.merge)).toHaveAttribute('data-changed-state', 'decided')
 
@@ -296,11 +298,16 @@ const hidden = (page: Page): Promise<string | null> =>
       if (r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth + 1) return `${name} is out of the window: ${JSON.stringify(r)}`
       if (r.bottom > bar.top + 1 && r.top < bar.bottom - 1) return `the bar covers ${name}`
       const top = document.elementFromPoint(r.left + Math.min(4, r.width / 2), r.top + r.height / 2)
+      if (top?.closest('[data-sonner-toast]')) return `${name} lies under a message: ${top.textContent}`
       if (!top || !(card.contains(top) || change.contains(top) || top.contains(change))) return `${name} lies under ${top?.outerHTML.slice(0, 120)}`
     }
     return null
   })
-const isSeen = (page: Page, what: string) => expect.poll(() => hidden(page), { message: what, timeout: 5_000 }).toBeNull()
+/** A message about something else lies over a small page until it goes by itself: other tests share these people. */
+const isSeen = async (page: Page, what: string) => {
+  await expect.poll(async () => String(await hidden(page)), { message: what, timeout: 30_000 }).not.toContain('lies under a message')
+  await expect.poll(() => hidden(page), { message: what, timeout: 5_000 }).toBeNull()
+}
 
 test('LIV-5: the box fills while the agent works, within a second of each write; the person decides meanwhile, and a change that the agent takes back goes with a note', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
   test.setTimeout(240_000)
@@ -765,6 +772,97 @@ test('LIV-5: one change, two on the same word, one over two criteria, a text tha
   await agent.close()
 })
 
+test('#2288: a change that stands in the text before the list of changes has it: the bar reads, and does not say that all is decided', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+  test.setTimeout(180_000)
+  const { team, shop, ana } = await setUp(browser, specsTeam, scriptedModel, consoleGuard, 'LATE')
+  const { saved } = shop.documents
+  const agent = await agentAtWork(team, ANA, shop.project.id)
+  await open(ana, team, shop, 'saved')
+  await expect(dock(ana)).toHaveCount(0)
+  // the server is slow: the text has the change over its own connection, the list of changes comes late
+  const held: Route[] = []
+  let isHeld = true
+  await ana.route(new RegExp(`/documents/${saved}/suggestions\\?`), (route) => (isHeld ? void held.push(route) : route.continue()))
+  await agent.change([{ document: saved, kind: 'insert', exact: 'the basket of the last visit', text: ' within one second' }])
+  await expect(words(ana).locator('[data-suggestion-id]').first()).toBeVisible({ timeout: 30_000 })
+  await expect(dock(ana).locator('[data-dock-reading]')).toHaveText(en('specs.suggestions.dock.reading'))
+  await expect(dock(ana).locator('[data-dock-all-decided]')).toHaveCount(0)
+  await expect.poll(() => held.length, { timeout: 20_000 }).toBeGreaterThan(0)
+  await expect(dock(ana).locator('[data-dock-reading]')).toBeVisible()
+  isHeld = false
+  for (const route of held) await route.continue()
+  await expect(counter(ana)).toHaveText('1 of 1 change', { timeout: 15_000 })
+  await accept(ana).click()
+  await expect(dock(ana).locator('[data-dock-all-decided]')).toContainText('All changes are decided. 1 accepted', { timeout: 10_000 })
+})
+
+test('the list of changes cannot be read: the bar and the panel say so, not that nothing waits or that it is still being read, and Retry brings it', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+  test.setTimeout(180_000)
+  const { team, shop, ana } = await setUp(browser, specsTeam, scriptedModel, consoleGuard, 'LOST')
+  const { saved } = shop.documents
+  team.people[ANA]!.consoleGuard.allow(/status of 503/)
+  const agent = await agentAtWork(team, ANA, shop.project.id)
+  let isAway = true
+  await ana.route(new RegExp(`/documents/${saved}/suggestions\\?`), (route) => (isAway ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'Away.' } }) }) : route.continue()))
+  await open(ana, team, shop, 'saved')
+  await agent.change([{ document: saved, kind: 'insert', exact: 'the basket of the last visit', text: ' within one second' }])
+  await expect(words(ana).locator('[data-suggestion-id]').first()).toBeVisible({ timeout: 30_000 })
+  const lost = dock(ana).locator('[data-dock-not-read]')
+  await expect(lost).toContainText(en('specs.suggestions.dock.notRead'), { timeout: 20_000 })
+  await expect(dock(ana).locator('[data-dock-reading], [data-dock-all-decided]')).toHaveCount(0)
+  await showPanel(ana)
+  const panel = ana.locator('[data-suggestions-panel]')
+  await expect(panel.locator('[data-suggestions-not-read]')).toContainText(en('specs.suggestions.panel.notRead'), { timeout: 20_000 })
+  await expect(panel).not.toContainText(en('specs.suggestions.panel.empty'))
+  // pressed while the server is still away: it stays, with the keyboard on it
+  const again = lost.locator('[data-dock-read-again]')
+  await again.focus()
+  await ana.keyboard.press('Enter')
+  await expect(again).not.toHaveAttribute('aria-busy', 'true')
+  await expect(again).toBeFocused()
+  isAway = false
+  await ana.keyboard.press('Enter')
+  await expect(counter(ana)).toHaveText('1 of 1 change', { timeout: 15_000 })
+  await expect.poll(() => dock(ana).evaluate((bar) => bar.contains(document.activeElement))).toBe(true)
+  await expect(panel.locator('[data-suggestions-not-read]')).toHaveCount(0)
+  await expect(panel.locator('[data-suggestions-pending] [data-suggestion-id]')).toHaveCount(1)
+})
+
+test('two people decide the same change at once: whoever is second hears that it was decided, not that it was rejected', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+  test.setTimeout(180_000)
+  const { team, shop, ana, ben } = await setUp(browser, specsTeam, scriptedModel, consoleGuard, 'SEC')
+  const { saved } = shop.documents
+  const agent = await agentAtWork(team, ANA, shop.project.id)
+  await comment(team, saved, { exact: 'on every device', kind: 'unclear', body: 'Which devices?\n\nA till is one too.' })
+  await agent.change([{ document: saved, kind: 'insert', exact: 'the basket of the last visit', text: ' within one second' }])
+  for (const person of [ana, ben]) {
+    await open(person, team, shop, 'saved')
+    await expect(counter(person)).toHaveText('1 of 1 change', { timeout: 30_000 })
+  }
+  team.people[ANA]!.consoleGuard.allow(/409/)
+  // Ana's No is on its way while Ben's Yes is in the text already
+  const held: Route[] = []
+  await ana.route(/\/suggestions\/[^/]+\/reject$/, (route) => void held.push(route))
+  await ana.evaluate(() => {
+    const heard: string[] = []
+    Object.assign(window, { heard })
+    new MutationObserver(() => {
+      const words = document.querySelector('[data-dock-announcement]')?.textContent ?? ''
+      if (words !== '' && heard.at(-1) !== words) heard.push(words)
+    }).observe(document.body, { subtree: true, childList: true, characterData: true })
+  })
+  await reject(ana).click()
+  await expect.poll(() => held.length).toBe(1)
+  await accept(ben).click()
+  await expect(said(ben)).toHaveText('Accepted. All changes are decided. 1 flag still open.', { timeout: 15_000 })
+  await expect(words(ana).locator('[data-suggestion-id]')).toHaveCount(0, { timeout: 15_000 })
+  await held[0]!.continue()
+  await expect(dock(ana)).toContainText(en('specs.suggestions.errors.alreadyDecided'))
+  await expect(said(ana)).toHaveText('All changes are decided. 1 flag still open.', { timeout: 15_000 })
+  expect(await ana.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual(['All changes are decided. 1 flag still open.'])
+  await expect(dock(ana).locator('[data-dock-all-decided]')).toHaveText('All changes are decided. 1 flag still open')
+})
+
 test('QAL-1: with open flags the bar leads through them in place of the approval, and offers the approval once they are answered', async ({ page, browser, specsTeam, scriptedModel, consoleGuard }) => {
   test.setTimeout(180_000)
   const { team, shop, ana } = await setUp(browser, specsTeam, scriptedModel, consoleGuard, 'FL')
@@ -847,7 +945,7 @@ test('QAL-1: with open flags the bar leads through them in place of the approval
   ])
   await open(ana, team, shop, 'saved', `?chat=${agent.chatId}`)
   await accept(ana).click()
-  await expect(dock(ana).locator('[data-dock-all-decided]')).toContainText('All decided here.', { timeout: 10_000 })
+  await expect(dock(ana).locator('[data-dock-all-decided]')).toContainText('All changes here are decided.', { timeout: 10_000 })
   await expect(nextDocument(ana)).toBeFocused()
   await expect(dock(ana).locator('[data-dock-flags]')).toHaveCount(0)
 })

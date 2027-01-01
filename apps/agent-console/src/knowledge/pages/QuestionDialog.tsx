@@ -29,7 +29,7 @@ const isWritten = ({ question, marks }: KnownQuestion, words: string, right: Rea
 }
 
 /** `question`: null for a new one. `refresh` ends once the page shows what is there now. */
-export function QuestionDialog({ area, base, question, at, refresh }: { area: string; base: OneBase; question: KnownQuestion | null; at: number | null; refresh(): Promise<void> }) {
+export function QuestionDialog({ area, base, question, of, at, refresh }: { area: string; base: OneBase; question: KnownQuestion | null; of?: string; at: number | null; refresh(): Promise<void> }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const id = useId()
@@ -53,6 +53,7 @@ export function QuestionDialog({ area, base, question, at, refresh }: { area: st
   return (
     <ReasonDialog
       label={t(question ? 'bases.known.change' : 'bases.known.add')}
+      of={of}
       look={question ? 'usual' : 'main'}
       confirmLook="main"
       title={t(question ? 'bases.known.change.title' : 'bases.known.add')}
@@ -177,7 +178,7 @@ function PlaceFields({ area, base, place: { document, text }, number, wrongId, o
       </label>
       {onRemove && (
         <Button aria-label={t('bases.known.places.remove', { number })} onClick={onRemove}>
-          {t('starts.form.takeOut')}
+          {t('sending.takeOut')}
         </Button>
       )}
     </div>

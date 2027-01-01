@@ -24,7 +24,7 @@ describe('a few values without a name', () => {
     const codes = ['WH-01', 'WH-02', 'WH-03']
     const { map } = await draft([stores([...codes, 'WH-04']), places(codes)])
     expect(linksOf(map)).toEqual(['xq.lgort → store.id (from)'])
-    expect(linkAt(map, 'lgort')!.open).toEqual([{ kind: 'guess', code: 'guessed_link', risk: 'high', text: 'The database does not declare this link. Does "lgort" hold the number of "Store"?', reason: 'No name speaks for it, only the values. All 3 different values that were looked at are there.' }])
+    expect(linkAt(map, 'lgort')!.open).toEqual([{ kind: 'guess', code: 'guessed_link', risk: 'high', text: 'The database does not declare this link. Does "lgort" hold the number of "Store"?', reason: 'No name speaks for it, only the values. All 3 different values that were looked at are there.', evidence: { sure: 0.5, keys: { found: 3, of: 3 } } }])
   })
   test.each([
     ['two codes', ['WH-01', 'WH-02'], ['WH-01', 'WH-02', 'WH-03']],

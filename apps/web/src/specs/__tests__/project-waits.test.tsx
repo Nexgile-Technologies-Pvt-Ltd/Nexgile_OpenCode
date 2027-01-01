@@ -30,8 +30,9 @@ const WAITS: { [K in ProjectWaitKind]: Extract<ProjectWait, { kind: K }> } = {
   approval: { ...every('approval'), kind: 'approval', action: 'review', title: 'Gift cards', phase: 'design', document: inSpec('design', 'Design'), standsInFor: null, comments: { open: 0, settled: 2 } },
   comment: { ...every('comment'), kind: 'comment', action: 'answer', title: 'How long is it kept?', threadId: ID(9), finding: null, document: inSpec('requirements', 'Requirements'), quote: 'the basket' },
   blocked_item: { ...every('blocked_item'), kind: 'blocked_item', action: 'unblock', title: 'Send the receipt', key: 'NEX-12', reason: 'The bank has not answered.' },
-  automation_call: { ...every('automation_call'), kind: 'automation_call', action: 'decide', title: 'Read what people say', byAgent: true, runId: ID(9), tool: 'triage_feedback', test: false, expiresAt: '2026-12-26T12:00:00.000Z' },
+  automation_call: { ...every('automation_call'), kind: 'automation_call', action: 'decide', title: 'Read what people say', byAgent: true, runId: ID(9), tool: 'triage_feedback', about: { key: 'FB-2', title: 'The list on the tablet is empty' }, test: false, expiresAt: '2026-12-26T12:00:00.000Z' },
   question_set: { ...every('question_set'), kind: 'question_set', action: 'answer', title: 'Before we build the basket', dueOn: '2026-12-24', setId: ID(9), waiting: 4 },
+  sent_page: { ...every('sent_page'), kind: 'sent_page', action: 'read', waiting: 4 },
   rule_check: { ...every('rule_check'), kind: 'rule_check', action: 'answer', waiting: 3 },
   rule_sample: { ...every('rule_sample'), kind: 'rule_sample', action: 'answer', title: 'The old till', systemId: ID(9), waiting: 38, size: 61 },
   expert_question: { ...every('expert_question'), kind: 'expert_question', action: 'answer', waiting: 2, toRead: 0 },
@@ -45,7 +46,10 @@ const WAITS: { [K in ProjectWaitKind]: Extract<ProjectWait, { kind: K }> } = {
   chat_question: { ...every('chat_question'), kind: 'chat_question', weight: 'unfinished', action: 'answer', title: 'A basket on every device', person: null, byAgent: true, chatId: ID(9), waiting: 3 },
   meeting: { ...every('meeting'), kind: 'meeting', weight: 'proposed', action: 'review', title: 'Weekly, 12 December', person: null, byAgent: true, fileId: ID(9), waiting: 4 },
   page_alert: { ...every('page_alert'), kind: 'page_alert', weight: 'unfinished', action: 'draft_tests', person: null, alert: 'untested', document: inSpec('requirements', 'Requirements'), count: 4 },
+  long_run: { ...every('long_run'), kind: 'long_run', weight: 'unfinished', action: 'read', title: null, person: null, byAgent: true, runId: ID(9), needs: 'pages', waiting: 15 },
+  past_work: { ...every('past_work'), kind: 'past_work', weight: 'proposed', action: 'read', title: null, person: null, byAgent: true, needs: 'items' },
   old_system: { ...every('old_system'), kind: 'old_system', weight: 'unfinished', action: 'go_on', title: 'The old till', person: null, systemId: ID(9), step: 'compare' },
+  written_page: { ...every('written_page'), kind: 'written_page', weight: 'proposed', action: 'read', title: 'The shelves of the shop', person: null, byAgent: true, chatId: ID(9), waiting: 14 },
   suggestion: { ...every('suggestion'), kind: 'suggestion', weight: 'proposed', action: 'review', title: 'Saved baskets', byAgent: true, document: inSpec('design', 'Design'), suggestionId: ID(9), pending: 1 },
   proposed_point: { ...every('proposed_point'), kind: 'proposed_point', weight: 'proposed', action: 'review', person: null, byAgent: true, waiting: 3, number: null },
   status_proposal: { ...every('status_proposal'), kind: 'status_proposal', weight: 'proposed', action: 'review', title: 'Keep the basket', byAgent: true, proposalId: ID(9), jobId: ID(7), key: 'NEX-3', verdict: 'done' },
@@ -60,8 +64,10 @@ describe('the words of a line', () => {
     comment: ['Comment', 'How long is it kept?', 'Eddie Editor wrote in Saved baskets › Requirements 3 hours ago · about “the basket”', 'Answer'],
     late_items: ['Late', 'NEX-8 Print the receipt', 'Overdue, was due Dec 17, 2026', 'Finish'],
     blocked_item: ['Blocked', 'NEX-12 Send the receipt', 'The bank has not answered. · Eddie Editor blocked it 3 hours ago', 'Unblock'],
-    automation_call: ['Automation', 'Read what people say', 'Triage feedback items', 'Decide'],
+    automation_call: ['Automation', 'Read what people say', 'About FB-2 The list on the tablet is empty · Waits to: Triage feedback items · 3 hours ago', 'Decide'],
     question_set: ['Questions', 'Before we build the basket', 'Eddie Editor asked 3 hours ago · 4 questions · Due Dec 24, 2026', 'Answer'],
+    sent_page: ['Pages', '4 pages of the agent wait for you', 'Eddie Editor sent them 3 hours ago', 'Read'],
+    written_page: ['Pages', '14 pages that the agent wrote are not in the project yet', 'In the chat “The shelves of the shop” · 3 hours ago', 'Read'],
     rule_check: ['Rules', '3 rules', 'Eddie Editor asked 3 hours ago · Are they right?', 'Answer'],
     rule_sample: ['Rules', '38 of the 61 rules of a sample', 'Eddie Editor asked 3 hours ago · From the old system “The old till”', 'Answer'],
     expert_question: ['Question', '2 questions', 'Eddie Editor asked 3 hours ago', 'Answer'],
@@ -75,6 +81,8 @@ describe('the words of a line', () => {
     chat_question: ['The agent asks', 'A basket on every device', 'The agent goes on when you have answered 3 questions · 3 hours ago', 'Answer'],
     meeting: ['Meeting', 'Weekly, 12 December', '4 decisions are on no page yet · The agent read it 3 hours ago', 'Review'],
     page_alert: ['No test', 'Saved baskets › Requirements', '4 criteria have no test · 3 hours ago', 'Draft the tests'],
+    long_run: ['Whole product', 'The whole product is written', '15 pages that the agent wrote are not in the project yet · 3 hours ago', 'Read'],
+    past_work: ['Finished work', 'The work already done is listed', 'Look at the finished items and take them over · 3 hours ago', 'Read'],
     old_system: ['Old system', 'The old till', 'The next step is Compare', 'Go on'],
     suggestion: ['Suggestion', 'Saved baskets › Design', 'The agent proposed 1 change 3 hours ago', 'Review'],
     proposed_point: ['Open point', '3 open points', 'The agent added them, the first 3 hours ago. Open each to answer or dismiss it.', 'Review'],
@@ -95,6 +103,23 @@ describe('the words of a line', () => {
       if (kind !== 'page_alert') expect(en(CHIP_KEYS[kind])).not.toStartWith('specs.')
     })
   }
+
+  test('PAS-2: the reading of the work already done that is paused says who lets it go on', () => {
+    const paused: ProjectWait = { ...WAITS.past_work, needs: 'go_on', weight: 'unfinished', action: 'go_on' }
+    expect([waitTitle(paused, en), said(paused)]).toEqual(['Reading the work already done is paused', 'It goes on when you say so · 3 hours ago'])
+  })
+
+  test('WLK-1: a long run says what it needs: its tree, that it goes on, its pages, and then what stands open in them, which leads to its report', () => {
+    const of = (over: Partial<Extract<ProjectWait, { kind: 'long_run' }>>) => {
+      const wait = { ...WAITS.long_run, ...over } as ProjectWait
+      return [waitTitle(wait, en), said(wait), waitHref(wait, PLACE)]
+    }
+    expect(of({ needs: 'tree', action: 'decide' })).toEqual(['The tree of the whole product is ready', 'Nothing is written before you approve it · 3 hours ago', '/o/acme/specs/NEX/recovery'])
+    expect(of({ needs: 'go_on', action: 'go_on' })).toEqual(['The run that writes the whole product is paused', 'It goes on when you say so · 3 hours ago', '/o/acme/specs/NEX/recovery'])
+    const report = `/o/acme/specs/NEX/recovery/report?run=${ID(9)}`
+    expect(of({ needs: 'decisions', action: 'decide', waiting: 1_036 })).toEqual(['Decide what the whole product leaves open', 'Its report names what is still open, the most important first · 3 hours ago', report])
+    expect(matchSpecsRoute(report.split('?')[0]!.slice('/o/acme/specs/'.length)).page).not.toBe('notFound')
+  })
 
   test('a sample of which nothing is graded, and one of a server that does not say how large it is: only what waits', () => {
     const title = (over: object) => waitTitle({ ...WAITS.rule_sample, ...over } as ProjectWait, en)
@@ -187,6 +212,7 @@ describe('where a button leads', () => {
     blocked_item: '/o/acme/specs/NEX/items/NEX-12',
     automation_call: `/o/acme/specs/NEX/automations/runs/${ID(9)}`,
     question_set: `/answer/acme/${ID(9)}`,
+    sent_page: '/o/acme/specs/NEX/take-over?sent=1',
     rule_check: '/o/acme/specs/NEX/checks?first=rules',
     rule_sample: `/o/acme/specs/NEX/old-system?system=${ID(9)}&step=experts`,
     expert_question: '/o/acme/specs/NEX/checks',
@@ -198,8 +224,11 @@ describe('where a button leads', () => {
     difference: '/o/acme/specs/NEX/differences/41',
     reworded_item: '/o/acme/specs/NEX/items/NEX-32',
     chat_question: `/o/acme/specs/NEX/ask?chat=${ID(9)}`,
+    written_page: `/o/acme/specs/NEX/take-over?chat=${ID(9)}`,
     meeting: `/o/acme/specs/NEX/knowledge/${ID(9)}?panel=meeting`,
     page_alert: '/o/acme/specs/NEX/s/saved-baskets/requirements?alert=untested',
+    long_run: `/o/acme/specs/NEX/take-over?run=${ID(9)}`,
+    past_work: '/o/acme/specs/NEX/items/past',
     old_system: `/o/acme/specs/NEX/old-system?system=${ID(9)}&step=compare`,
     suggestion: `/o/acme/specs/NEX/s/saved-baskets/design?suggestion=${ID(9)}`,
     proposed_point: '/o/acme/specs/NEX/open-points?state=proposed',

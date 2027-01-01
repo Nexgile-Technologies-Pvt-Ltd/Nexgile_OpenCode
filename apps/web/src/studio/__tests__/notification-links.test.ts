@@ -37,12 +37,34 @@ test('an answer that was not right: the number or the table in the business map 
   expect(to({ projectId: '../../../account', kind: 'number', entryId: 'turnover' })).toBe('/o/acme-dev/studio')
 })
 
+test('a finding (EVA-8): its page, the page over all agents, and an id that is none to the project', () => {
+  const to = (type: string, payload: unknown) => linkFor({ type, payload } as unknown as InboxItem, ORG)
+  for (const type of ['studio.finding.critical', 'studio.finding.back', 'studio.finding.given']) {
+    expect(to(type, { projectId: PROJECT.toUpperCase(), findingId: RELEASE })).toBe(`/o/acme-dev/studio/findings/${PROJECT}/${RELEASE}`)
+    for (const none of ['../../settings', '', 'all', 5, null]) {
+      expect(to(type, { projectId: PROJECT, findingId: none })).toBe(`/o/acme-dev/studio/projects/${PROJECT}`)
+      expect(to(type, { projectId: none, findingId: RELEASE })).toBe('/o/acme-dev/studio')
+    }
+  }
+  expect(to('studio.findings.digest', { ofAll: true })).toBe('/o/acme-dev/studio/findings')
+  for (const payload of [{ ofAll: false }, {}, null]) expect(to('studio.findings.digest', payload)).toBe('/o/acme-dev/studio/findings?only=mine')
+})
+
 test('projects for other organisations (LIB-4): what the own one gives, what the person reported, and the project that was made from one', () => {
   const to = (type: string, payload: object) => linkFor({ type, payload } as unknown as InboxItem, ORG)
   expect(to('studio.given.decided', { givenId: RELEASE, name: 'Late', number: 1, what: 'approved' })).toBe('/o/acme-dev/studio/store/giving')
   expect(to('studio.given.answered', { givenId: RELEASE, name: 'Late' })).toBe('/o/acme-dev/studio/store/giving?part=reported')
   expect(to('studio.given.ended', { projectId: PROJECT, name: 'Mine', from: 'Late' })).toBe(`/o/acme-dev/studio/projects/${PROJECT}`)
   for (const none of ['../../settings', '', 5, null]) expect(to('studio.given.ended', { projectId: none })).toBe('/o/acme-dev/studio')
+})
+
+test('a branch that somebody brings into another one (BLD-9): that one, on the page of the branches', () => {
+  const to = (payload: unknown) => ['studio.promotion.waits', 'studio.promotion.decided'].map((type) => linkFor({ type, payload } as unknown as InboxItem, ORG))
+  expect(to({ projectId: PROJECT, promotionId: RELEASE })).toEqual(Array(2).fill(`/o/acme-dev/studio/projects/${PROJECT}/git?bring=${RELEASE}`))
+  for (const none of ['../../settings', '', 5, null]) {
+    expect(to({ projectId: PROJECT, promotionId: none })).toEqual(Array(2).fill(`/o/acme-dev/studio/projects/${PROJECT}/git`))
+    expect(to({ projectId: none, promotionId: RELEASE })).toEqual(Array(2).fill('/o/acme-dev/studio'))
+  }
 })
 
 describe('a release', () => {

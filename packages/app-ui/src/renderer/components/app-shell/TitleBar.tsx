@@ -49,6 +49,11 @@ const TITLE_BAR_CONTROLS_Z = 'calc(var(--z-panel) + 1)'
  * View only banner and time zone notice), which the host sets as --host-top-inset on that box. TopBar's top.
  */
 export const HOST_TOP = 'var(--host-top-inset, 0px)'
+/**
+ * The right edge of the app's box: the window's, or left of what a host shows beside the app (the panel of the editor in the web app, SHW-6), whose width
+ * the host sets as --host-right-inset on the page.
+ */
+export const hostRight = (offset: number): string => `calc(${offset}px + var(--host-right-inset, 0px))`
 /** The height of a screen that fills the app's box: the window's, less the host's band above it. */
 export const HOST_HEIGHT = `calc(100dvh - ${HOST_TOP})`
 /**
@@ -209,7 +214,7 @@ export function TitleBarFloatingToggle({ onToggleSidebar, side = "left", rightOf
         style={{
           top: TITLE_BAR_TOP,
           height: TITLE_BAR_HEIGHT,
-          right: hasActions ? rightOffset : TITLE_BAR_CAPTION_INSET,
+          right: hostRight(hasActions ? rightOffset : TITLE_BAR_CAPTION_INSET),
           paddingLeft: 8,
           paddingRight: hasActions ? 0 : TITLE_BAR_CAPTION_INSET ? 4 : ROW_EDGE_PADDING,
           zIndex: TITLE_BAR_CONTROLS_Z,
@@ -336,7 +341,7 @@ export function TitleBarActions({ browserOpen, onToggleBrowser, browserAvailable
       ref={ref}
       data-titlebar-actions=""
       className="fixed flex items-center gap-1 pl-2"
-      style={{ top: TITLE_BAR_TOP, height: TITLE_BAR_HEIGHT, right: TITLE_BAR_CAPTION_INSET, paddingRight: TITLE_BAR_CAPTION_INSET ? 4 : ROW_EDGE_PADDING, zIndex: TITLE_BAR_CONTROLS_Z }}
+      style={{ top: TITLE_BAR_TOP, height: TITLE_BAR_HEIGHT, right: hostRight(TITLE_BAR_CAPTION_INSET), paddingRight: TITLE_BAR_CAPTION_INSET ? 4 : ROW_EDGE_PADDING, zIndex: TITLE_BAR_CONTROLS_Z }}
     >
       {/* The shell runs in the app's main process (in the web app, in the workspace's runner) */}
       {sessionControls && terminalAvailable && (

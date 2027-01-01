@@ -9,6 +9,8 @@ import type { LLMQueryOptions, LLMQueryRequest, LLMQueryResult } from '@nexgile/
 import { BTW_ANSWER_MAX, BTW_HISTORY_MAX, BTW_IMAGE_PLACEHOLDER, BTW_SYSTEM_PROMPT, BTW_SYSTEM_PROMPT_MARKER, type BtwExchange } from '@nexgile/shared/slash-commands/btw'
 import * as btw from './session-manager/btw'
 import { runEditorCommand } from './session-manager/editor-commands'
+import { setMessageRules } from '@nexgile/shared/message-rules'
+import { madeUpRules } from '../message-rules/made-up-rules.test-support'
 
 /** Poll until `check` holds (the side answer runs on after btwAsk replies) */
 async function waitUntil(check: () => boolean, timeoutMs = 2000): Promise<void> {
@@ -242,6 +244,21 @@ describe('/btw side questions', () => {
     expect(reply.status).toBe('pending')
     await waitUntil(() => events.at(-1)?.exchange.status === 'error')
     expect(events.at(-1).exchange.error).toBe('The side question timed out after 0 s.')
+  })
+
+  it('keeps nothing that a rule for messages holds back, and asks no model with it (CTL-13)', async () => {
+    const { rules } = madeUpRules()
+    setMessageRules(() => rules)
+    try {
+      const { manager, managed, calls, events } = setup(async () => ({ text: 'Yes.' }))
+      expect(await btw.askBtw.call(manager, managed, 'who is BIRD, and FISH?', 'r1')).toMatchObject({ status: 'done', question: 'who is [bird 1], and [fish 1]?' })
+      expect(calls).toHaveLength(1)
+      expect(await btw.askBtw.call(manager, managed, 'and STONE?', 'r2')).toMatchObject({ status: 'error', error: expect.stringMatching(/Stones.*Kim/) })
+      expect(calls).toHaveLength(1)
+      expect(JSON.stringify([calls, events]) + readFileSync(btw.btwHistoryPath(managed.id), 'utf-8')).not.toMatch(/BIRD|FISH|STONE/)
+    } finally {
+      setMessageRules(null)
+    }
   })
 
   it('btwAsk refuses an empty question without starting a call', async () => {

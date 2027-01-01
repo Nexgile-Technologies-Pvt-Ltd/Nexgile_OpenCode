@@ -5,7 +5,7 @@
  */
 import { spawnSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
-import { commits, git, gitEnv, isAncestor, listBranches, revParse, type CommitInfo } from '../../../../infra/dev/fake-github/repos.ts'
+import { branchSha, commits, git, gitEnv, isAncestor, listBranches, revParse, type CommitInfo } from '../../../../infra/dev/fake-github/repos.ts'
 
 export interface TreeEntry {
   path: string
@@ -65,7 +65,7 @@ export class FakeGitRepository {
   }
 
   head(branch: string): string | null {
-    return revParse(this.dir, `refs/heads/${branch}`)
+    return branchSha(this.dir, branch)
   }
 
   /** The commit of a commit id, a branch or a full ref; null when it is none. */
@@ -197,9 +197,9 @@ export class FakeGitRepository {
   /**
    * One commit with these files on `branch`, on `parent` (the branch's head without it; null for a first commit); `merges`
    * makes it a merge of these commits too, whose files are to be given. Answers the commit, or null when the branch is not at
-   * `parent` any more.
+   * `parent` any more; `force` (PRQ-3) puts it there wherever it is, as a forced push does.
    */
-  write(branch: string, files: Record<string, FileContent>, o: { message?: string; parent?: string | null; merges?: readonly string[]; at?: Date; author?: { name: string; email: string } } = {}): string | null {
+  write(branch: string, files: Record<string, FileContent>, o: { message?: string; parent?: string | null; merges?: readonly string[]; at?: Date; author?: { name: string; email: string }; force?: boolean } = {}): string | null {
     const current = this.head(branch)
     const parent = o.parent === undefined ? current : o.parent
     const who = o.author ?? PERSON
@@ -232,7 +232,7 @@ export class FakeGitRepository {
     const r = spawnSync('git', ['fast-import', '--quiet', '--date-format=raw'], { cwd: this.dir, env: gitEnv(), input: Buffer.concat(parts), maxBuffer: 16 * 1024 * 1024 })
     if (r.status !== 0) throw new Error(`git fast-import failed: ${r.stderr.toString().slice(0, 500)}`)
     const sha = this.git(['rev-parse', made]).trim()
-    const moved = this.setRef(`refs/heads/${branch}`, sha, current === null ? null : parent)
+    const moved = this.setRef(`refs/heads/${branch}`, sha, current === null || o.force ? current : parent)
     this.git(['update-ref', '-d', made])
     return moved ? sha : null
   }
@@ -240,11 +240,16 @@ export class FakeGitRepository {
   /** The merge of `head` into the branch (a merge commit, or one commit with all of it); null when it conflicts. */
   merge(branch: string, head: string, o: { message: string; squash?: boolean }): string | null {
     const base = this.head(branch)!
+    const sha = this.merged(base, head, o)
+    return sha && this.setRef(`refs/heads/${branch}`, sha, base) ? sha : null
+  }
+
+  /** The merge of two commits, on no branch; null when they conflict. */
+  merged(base: string, head: string, o: { message: string; squash?: boolean }): string | null {
     const tree = git(['merge-tree', '--write-tree', base, head], { cwd: this.dir })
     if (tree.code !== 0) return null
     const env = gitEnv({ GIT_AUTHOR_NAME: PERSON.name, GIT_AUTHOR_EMAIL: PERSON.email, GIT_COMMITTER_NAME: PERSON.name, GIT_COMMITTER_EMAIL: PERSON.email })
-    const sha = git(['commit-tree', tree.stdout.split('\n')[0]!.trim(), '-p', base, ...(o.squash ? [] : ['-p', head]), '-F', '-'], { cwd: this.dir, env, input: o.message }).stdout.trim()
-    return this.setRef(`refs/heads/${branch}`, sha, base) ? sha : null
+    return git(['commit-tree', tree.stdout.split('\n')[0]!.trim(), '-p', base, ...(o.squash ? [] : ['-p', head]), '-F', '-'], { cwd: this.dir, env, input: o.message }).stdout.trim()
   }
 
   conflicts(a: string, b: string): boolean {

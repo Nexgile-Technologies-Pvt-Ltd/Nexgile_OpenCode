@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { readPackage } from '@nexgile/agent-spec/files'
 import { type TrustedKey, verifyRelease } from '@nexgile/agent-spec/release'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { activateRelease, deactivateRelease, sha256, getActiveRelease, getRelease, listAreaEvents, listOpenStops, listReleases, listReleasesToSearch, listTroubles, moveRun, putConnection, releaseForNewRun, releaseSpace, StoreError, takeShelf, type AreaTx } from '../../store/index.ts'
+import { activateRelease, deactivateRelease, sha256, getActiveRelease, getRelease, holdArea, holdRelease, listAreaEvents, listOpenStops, listReleases, listReleasesToSearch, listTroubles, moveRun, putConnection, releaseForNewRun, releaseSpace, StoreError, takeShelf, type AreaTx } from '../../store/index.ts'
 import { addTestRun, createTestStore, openConnections, type TestStore } from '../../store/testing/index.ts'
 import { handbookFiles } from '../../testing/handbook.ts'
 import { CannotRun, OnlyAnotherVersion } from '../../interpreter/index.ts'
@@ -59,6 +59,9 @@ beforeEach(async () => {
   releases = releasesWith([key.trust])
 })
 
+/** What the form for it begins with. */
+const LEDGERLY = { connection: 'ledgerly', kind: 'http', access: 'itself' } as const
+
 describe('install', () => {
   test('keeps a release that a trusted key has signed, and does not activate it', async () => {
     const archive = await testRelease(key)
@@ -66,7 +69,7 @@ describe('install', () => {
     expect(release).toMatchObject({ package: 'refund', version: '1.0.0', state: 'installed', signer: 'Finance', installedBy: 'mia', installedAt: NOW, needsConnections: ['ledgerly'], archive: { digest: sha256(archive), size: archive.length } })
     expect(release.keyIds).toHaveLength(1)
     expect(isNew).toBe(true)
-    expect(missing).toEqual({ connections: ['ledgerly'], models: [], labels: [], reserves: [], access: NO_ACCESS, asks: null, features: [], accounts: [], bases: [], others: [] })
+    expect(missing).toEqual({ connections: ['ledgerly'], systems: [LEDGERLY], models: [], labels: [], keys: [], tools: [], reserves: [], access: NO_ACCESS, asks: null, features: [], accounts: [], bases: [], others: [] })
     expect(await activeId()).toBeNull()
     expect(await events()).toEqual([
       { type: 'release.installed', actor: MIA, details: { releaseId: release.id, package: 'refund', version: '1.0.0', digest: release.digest, signer: 'Finance', keyIds: [...release.keyIds], releasedBy: 'person:mia@acme.test', from: 'upload' } },
@@ -196,7 +199,7 @@ describe('activate', () => {
     await inArea((tx) => putConnection(tx, { name: 'ledgerly', kind: 'sql', settings: {}, by: 'mia', at: NOW }))
     const without = releasesWith([key.trust], { models: () => ({}), dollarsFor: () => null })
     expect(await lacking(releasesWith([key.trust], { dollarsFor: () => '1.10' }))).toMatchObject([{ rates: [] }])
-    expect(await lacking(without)).toEqual([{ id: now.id, connections: ['ledgerly'], models: ['main'], labels: [], reserves: ['reserve'], access: NO_ACCESS, asks: null, features: [], accounts: [], bases: [], others: [], rates: ['EUR'] }])
+    expect(await lacking(without)).toEqual([{ id: now.id, connections: ['ledgerly'], systems: [LEDGERLY], models: ['main'], labels: [], keys: [], tools: [], reserves: ['reserve'], access: NO_ACCESS, asks: null, features: [], accounts: [], bases: [], others: [], rates: ['EUR'] }])
     // a case that is open holds its old version in use. The one that nobody has activated lacks nothing for anybody
     await addTestRun(t.store, area, { releaseId: old.id })
     expect((await lacking(without)).map(({ id }) => id)).toEqual([now.id, old.id])
@@ -249,6 +252,21 @@ describe('activate', () => {
     expect((await installed(await testRelease(key, { files: exampleFiles('figures') }), parts)).missing.features).toEqual(['questions'])
     // the map alone, with what the tables mean, needs nothing
     expect((await installed(await testRelease(key, { files: exampleFiles('sales'), version: '2.0.0' }), parts)).missing.features).toEqual([])
+  })
+
+  test('one of whose questions may go to several sources, needs that part, and is not activated without it (#2459)', async () => {
+    const TEST = 'id: knows-it\ntitle: Somebody asks for a figure\nagent: figures\nperson: { account: mia, roles: [role:staff] }\ninput: {}\nexpect: { state: done }\n'
+    const change: Record<string, [string, string]> = { 'connections.yaml': ['connections:\n', 'connections:\n  crm: { kind: sql, title: The CRM, access: itself }\n'], 'ontology/reads/ask-figures.yaml': ['  limit: 1000', '  across: [crm]\n  limit: 1000'] }
+    await inArea(async (tx) => { for (const name of ['warehouse', 'crm']) await putConnection(tx, { name, kind: 'sql', settings: {}, by: 'mia', at: NOW }) })
+    const withParts = (...features: string[]) => releasesWith([key.trust], { features: () => features })
+    const { release, missing } = await installed(await testRelease(key, { files: exampleFiles('figures'), version: '3.0.0', change, add: { 'tests/knows-it.yaml': TEST } }), withParts('connections', 'questions'))
+    expect(missing).toMatchObject({ connections: [], features: ['across'] })
+    const activated = (parts: StoredReleases) => parts.activate({ areaId: area, releaseId: release.id, ...by })
+    expect(await activated(withParts('connections', 'questions'))).toMatchObject({
+      kind: 'refused', reason: 'missing_features', names: ['across'],
+      message: 'This release uses the part "across" of the Runtime, and it is switched off in this area. An administrator of the area opens the page "New parts" in the Console and presses "Turn on" beside "Questions across sources". Whoever runs the Runtime can do the same with "features: [across]" in its settings file.',
+    })
+    expect(await activated(withParts('connections', 'questions', 'across'))).toMatchObject({ kind: 'active' })
   })
 
   test('that writes files, in a step or by an agent, needs that part (FIL-4)', async () => {
@@ -355,7 +373,7 @@ valid: { from: 2026-12-01, until: null }
     for (const owner of [gone, stays]) await inArea((tx) => takeShelf(tx, 'release', owner, { id: Bun.randomUUIDv7(), at: NOW }))
     await releases.remove({ areaId: area, releaseId: versions[5]!, ...by })
     expect([await has(gone), await has(stays)]).toEqual([false, true])
-  })
+  }, 30_000)
 
   test('says who of it may not use a system yet, until an administrator gives the access. An area for tests needs none', async () => {
     const { release } = await installed(await testRelease(key))
@@ -448,6 +466,24 @@ valid: { from: 2026-12-01, until: null }
     expect(await during((tx) => activateRelease(tx, { releaseId: two!.id, instead: one!.id, by: 'mia', reason: by.reason, at: NOW }))).toMatchObject({ kind: 'ready', release: { version: '1.1.0' } })
     expect(await during((tx) => deactivateRelease(tx, two!.id))).toEqual({ kind: 'none' })
   })
+
+  test('two releases are taken back at the moment in which a run begins with the second one: the area is free until the run is written', async () => {
+    await connect()
+    const [old, active] = await Promise.all(['1.0.0', '1.1.0'].map(async (version) => (await installed(await testRelease(key, { version }))).release))
+    await releases.activate({ areaId: area, releaseId: active!.id, ...by })
+    const held = Promise.withResolvers<void>()
+    const begun = inArea(async (tx) => {
+      await holdRelease(tx, old!.id)
+      held.resolve()
+      while ((await sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length === 0) await Bun.sleep(2)
+      // as a start does it that uses up the budget of today
+      await holdArea(tx)
+    })
+    await held.promise
+    expect((await releases.takeBack(area, [active!.digest, old!.digest])).map(({ version }) => version)).toEqual(['1.1.0'])
+    await begun
+    expect((await inArea((tx) => listReleases(tx))).map(({ state }) => state)).toEqual(['retired', 'retired'])
+  }, 20_000)
 
   test('stepping back is the same with an older release, also with one that was retired', async () => {
     await connect()

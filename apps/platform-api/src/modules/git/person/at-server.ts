@@ -4,6 +4,7 @@
  */
 import type { AppDeps } from '../../../http/deps.ts'
 import { checkTarget, SafeFetchError } from '../../../http/safe-fetch.ts'
+import { leave } from '../../installation/gate.ts'
 import { azureRunnerTokens } from '../azure-devops/runner-token.ts'
 import { rulesOf } from '../connections.ts'
 import { GitTokenUnavailableError } from '../token-credentials.ts'
@@ -22,17 +23,21 @@ export interface Job<P extends Place = Place> {
   signal: AbortSignal
 }
 
+/** What a question to the server needs of a job. */
+export type Asking = Pick<Job, 'deps' | 'repository' | 'userAgent' | 'signal'>
+
 /**
  * Asks the server. The addresses of GitHub are the deployment's; every other is a customer's, and is checked before each request as
  * `safeFetch` does it. No redirect is followed here. Throws `HostAway` when nothing answers.
  */
-export async function askServer({ deps, repository, userAgent, signal }: Job, url: string, authorization: string, init: Omit<RequestInit, 'headers'> & { headers?: Record<string, string>; duplex?: 'half' } = {}): Promise<Response> {
+export async function askServer({ deps, repository, userAgent, signal }: Asking, url: string, authorization: string, init: Omit<RequestInit, 'headers'> & { headers?: Record<string, string>; duplex?: 'half' } = {}): Promise<Response> {
   const asked: RequestInit = {
     signal, ...init, redirect: 'manual',
     // Azure DevOps answers with a page to sign in otherwise
     headers: { ...init.headers, authorization, 'user-agent': userAgent, ...(repository.provider === 'azure_devops' ? { 'x-tfs-fedauthredirect': 'Suppress' } : {}) },
   }
   try {
+    leave('git_host')
     if (repository.provider === 'github') return await fetch(url, asked)
     const rules = rulesOf(deps.gitTokens)
     await checkTarget(url, rules)
@@ -52,7 +57,7 @@ export interface OwnAccess {
 const asBasic = (user: string, token: string): OwnAccess => ({ authorization: basic(user, token), secrets: [token, basic(user, token).slice('Basic '.length)] })
 
 /** Throws `PersonRefusal` while the connection has none that works, which an Owner or Admin sees to. */
-export async function ownAccess({ deps, who, repository }: Pick<Job, 'deps' | 'who' | 'repository'>): Promise<OwnAccess> {
+export async function ownAccess({ deps, who, repository }: Pick<Job, 'deps' | 'repository'> & { who: Pick<Place, 'orgId'> }): Promise<OwnAccess> {
   const { orgId } = who
   const { provider, installationId } = repository
   if (provider === 'github') {

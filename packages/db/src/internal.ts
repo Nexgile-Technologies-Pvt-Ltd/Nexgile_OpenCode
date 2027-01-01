@@ -10,6 +10,8 @@ export const INTERNAL: unique symbol = Symbol('nexgile.db.internal')
 export interface DbInternals {
   /** A transaction as the app role with neither `app.org_id` nor `app.user_id` set. */
   appTx<T>(name: string, fn: (tx: Tx) => Promise<T>): Promise<T>
+  /** One question as the app role, alone (`SystemTxOptions.isOneQuestion`). */
+  appOne<T>(name: string, fn: (tx: Tx) => Promise<T>): Promise<T>
   readonly env: string
 }
 

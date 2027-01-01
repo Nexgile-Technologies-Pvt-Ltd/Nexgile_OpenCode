@@ -90,11 +90,12 @@ const MAX_HEAD = 16 * 1024;
 export class SandboxSystems {
   private read: { key: string; systems: Map<string, Set<number>> } | null = null;
 
-  constructor(private readonly folder: string, private readonly session: string) {}
+  /** `hasFiles` false: the way alone, and nothing of the folder in the sandbox (`forSandbox`). */
+  constructor(private readonly folder: string, private readonly session: string, private readonly hasFiles = true) {}
 
-  static fromEnv(session: string, env: NodeJS.ProcessEnv = process.env): SandboxSystems | null {
+  static fromEnv(session: string, env: NodeJS.ProcessEnv = process.env, hasFiles = true): SandboxSystems | null {
     const folder = env[SANDBOX_SYSTEMS_ENV]?.trim();
-    return folder ? new SandboxSystems(folder, session) : null;
+    return folder ? new SandboxSystems(folder, session, hasFiles) : null;
   }
 
   /** The names and their ports; empty when there are none. Another list is another file, so a look at it is enough. */
@@ -118,7 +119,7 @@ export class SandboxSystems {
 
   /** What a sandbox gets while there are systems; null while there are none. */
   forSandbox(): { shared: string; bridge: string; overlays: { source: string; target: string }[] } | null {
-    if (this.systems().size === 0) return null;
+    if (!this.hasFiles || this.systems().size === 0) return null;
     const files = systemsFiles(this.folder);
     if (!existsSync(files.bridge)) return null;
     return {

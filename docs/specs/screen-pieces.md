@@ -21,6 +21,8 @@ width. `ProjectFrame` takes it as `bar`. A page has one, and nothing of its own 
 | `people` | who is here, or whose it is; `peopleLabel` says which. Three faces, then a number, which is a button: it opens the list of them all, by name | the people who may see it: that is the project's Members |
 | `actions` | the one or two things that most people come for. The one that is next is `primary`. TypeScript refuses a third | what is needed once a month, and what cannot be undone |
 | `menu` | everything else, in groups with a name, each entry with a verb. What is not for this person is left out (`false`); what cannot be done just now stays, with `notNow` that says why | what is already a button: the bar puts it there itself when there is no room |
+| `back` | on a page that was opened from a list: the way back to it, by its name | the way to the page above: the menu of the project has that |
+| `walk` | the steps [through that list](#one-after-the-other) | |
 
 **`menuOpen`** is a ref for a page whose bar is replaced while it loads, such as a document whose editor brings its own: a menu
 that somebody opened before stays open.
@@ -40,6 +42,32 @@ agent's drawer takes room from the page. No page has to do anything for that, an
 
 **For tests:** `[data-page-bar]`, `[data-bar-action="<id>"]` for a button, `[data-page-bar-menu]` for the three dots,
 `[data-bar-entry="<id>"]` for an entry. `data` gives a button or an entry a name of your own, such as one that older tests know.
+
+## One after the other
+
+A page of one thing that people come to from a list has `WalkSteps` in its bar (`walk` of `PageBar`; `apps/web/src/specs/components/walk/`): two arrows with **4 of
+23**, in the order and with the filters of the list, and the keys J and K. Feedback, open points and work items have it; the comments of a document
+([`comments/walk/`](comments.md)) and the differences have their own.
+
+```tsx
+const source = useMemo((): WalkSource<OpenPointDetail> => ({ around, read, open }), […])
+const [walk, state] = useWalk(source, pointKey)
+
+<PageBar back={{ to, label }} walk={<WalkSteps state={state} label={…} title={…} onPress={press} />} … />
+<WalkNote state={state} onPress={press} onLook={walk.look} list={<a href={…}>…</a>} />
+```
+
+- **`around(key)`** answers where it stands, how many there are and the next ones on both sides. A server that can say so is asked for it
+  (`specs.feedback.around`). A list that is read page by page is made into one with `pagedAround`; a list that exists only on the screen, such as a board, is
+  handed on with the link: `<ShellLink state={handOn(refs, at)}>` or `openFullState` of a `SideSheet`, and `useHandedOn(at)` on the page.
+- **`read(ref)`** reads one of them. The next is read beforehand. What is gone (404) is passed over; what cannot be read leaves the person where they are, and
+  `WalkNote` says so with **Try again**.
+- **After a decision** call `walk.decided()`: it asks for the place anew and, when the thing has left the list, opens what comes after it; `decided(true)` goes on
+  in every case. `walk.look()` only counts again, such as after a colleague's change.
+- **The page is drawn anew for each thing** (`key`), so that nothing of one stands in the next. The bar with the steps stands above that `key`: the focus stays on a pressed arrow, and
+  otherwise goes to the new title. Words that were begun need a place of their own, such as `useUnsentText`.
+- **The list** gives its links the filters in the address and calls `useStandAtLastRead` (`last-read.ts`): whoever comes back stands at the row that was read last.
+- The arrows replace the step in the browser's history, so Back leaves the page.
 
 ## The line above a list
 

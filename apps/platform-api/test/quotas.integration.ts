@@ -161,7 +161,11 @@ describe('enforcement points', () => {
     const larger = await resize('large')
     expect([larger.status, larger.body.error?.details?.limitKey]).toEqual([402, 'runner.resource_classes'])
     expect((await resize('small')).body.workspace.resourceClass).toBe('small')
-    await override(s, { 'runners.running.max': 100, 'runner.resource_classes': ['small', 'large'] })
+    // what a list of sizes offers (Threads work on), the smallest first
+    const offered = () => inOrg(s, (tx) => s.app.deps.usage.runnerQuota.classes(tx))
+    expect(await offered()).toEqual(['small'])
+    await override(s, { 'runners.running.max': 100, 'runner.resource_classes': ['large', 'small'] })
+    expect(await offered()).toEqual(['small', 'large'])
     expect((await resize('large')).body.workspace.resourceClass).toBe('large')
     // the race: running.max = 2 with one running and two stopped
     const t = await setup()
@@ -273,6 +277,17 @@ describe('enforcement points', () => {
 describe('warnings and stops', () => {
   const quotaRows = async (s: Setup) =>
     ((await w.t.admin`select user_id, payload->>'threshold' as threshold from notifications where org_id = ${s.org.id} and type = 'quota.warning' order by created_at, user_id`) as Array<{ user_id: string; threshold: string }>)
+
+  test('whoever manages two organisations is warned by each of them', async () => {
+    const [one, two] = [await setup(), await setup()]
+    await addMember(w, two.org.id, one.admin, 'admin')
+    for (const s of [one, two]) {
+      await override(s, { 'runner.seconds.monthly': 1000 })
+      await recordSeconds(s, 800)
+      expect((await inOrg(s, (tx) => evaluateLimits(s.usage.warningDeps, tx))).notices).toBe(1)
+      expect((await quotaRows(s)).map((r) => r.user_id)).toContain(one.admin.userId)
+    }
+  })
 
   test('80% and 100% warn the owners and admins once each; past 110% a final notice, and 10 minutes later running workspaces stop with reason quota', async () => {
     const s = await setup()

@@ -91,14 +91,16 @@ export interface WrittenPlace {
   rights: Rights
   title: string
   repeats: string | null
+  /** Ask between two readings too. */
+  atOnce: boolean
 }
 export type WrongPlace = Partial<Record<keyof WrittenPlace, TextKey>>
 
 export const newPlace = ({ connection, system }: Pick<SystemConnection, 'connection' | 'system'>): WrittenPlace => {
   const { hasRights, repeats } = systemCalled(system)
-  return { connection, place: null, rights: hasRights ? 'there' : 'base', title: '', repeats }
+  return { connection, place: null, rights: hasRights ? 'there' : 'base', title: '', repeats, atOnce: true }
 }
-export const writtenPlace = ({ title, repeats, system: { connection, place, names, rights } }: SystemSource): WrittenPlace => ({ connection, place: { id: place, names }, rights, title, repeats })
+export const writtenPlace = ({ title, repeats, atOnce, system: { connection, place, names, rights } }: SystemSource): WrittenPlace => ({ connection, place: { id: place, names }, rights, title, repeats, atOnce: atOnce !== false })
 
 /** What the Runtime calls a source that nobody gave a name. */
 export function nameOfPlace(names: readonly string[]): string {
@@ -121,12 +123,13 @@ export function wrongPlace({ place, title, repeats }: WrittenPlace, { isNew }: {
 interface ChangedPlace {
   title?: string
   repeats?: string | null
+  atOnce?: boolean
   system?: { connection?: string; place?: string; rights?: Rights }
 }
 /** Only what is another one than before. Null: nothing. */
-export function changedPlace(before: SystemSource, { connection, place, rights, title, repeats }: WrittenPlace): ChangedPlace | null {
+export function changedPlace(before: SystemSource, { connection, place, rights, title, repeats, atOnce }: WrittenPlace): ChangedPlace | null {
   const old = before.system
   const system = { ...(connection !== old.connection && { connection }), ...(place !== null && place.id !== old.place && { place: place.id }), ...(rights !== old.rights && { rights }) }
-  const all = { ...(title.trim() !== before.title && { title: title.trim() }), ...(repeats !== before.repeats && { repeats }), ...(Object.keys(system).length > 0 && { system }) }
+  const all = { ...(title.trim() !== before.title && { title: title.trim() }), ...(repeats !== before.repeats && { repeats }), ...(atOnce !== (before.atOnce !== false) && { atOnce }), ...(Object.keys(system).length > 0 && { system }) }
   return Object.keys(all).length > 0 ? all : null
 }

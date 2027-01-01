@@ -5,11 +5,12 @@
  *
  * It is no part of the document: it is not copied, not printed, and the editor hears nothing of what happens in it.
  */
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useState } from 'react'
 import type { Editor } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { useBeforePaint } from '../components/before-paint'
 import { keepFocus } from '../suggestions/change-card'
 import { firstHeadingOf, textStartOf } from './presence'
 
@@ -29,9 +30,6 @@ export function placeUnderTitle(doc: ProseMirrorNode, isInText: boolean): number
 
 const decorationsOf = (doc: ProseMirrorNode, isInText: boolean, host: HTMLElement): DecorationSet =>
   DecorationSet.create(doc, [Decoration.widget(placeUnderTitle(doc, isInText), host, { key: 'spec-under-title', side: -1, marks: [], ignoreSelection: true, stopEvent: () => true })])
-
-/** Before the browser draws; on a server, where nothing is drawn, React asks for the other one. */
-export const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
 function newHost() {
   const element = document.createElement('div')

@@ -39,10 +39,10 @@ const isOfRepository = (ticket: string) => /^[#!]/.test(ticket)
 export const isCollected = (repositories: readonly RepositoryRow[]): boolean => repositories.every((r) => r.state === 'read' || r.state === 'failed')
 
 /** Everybody whose name may stand in a text: those who wrote the commits, and the members of the organisation. */
-async function everybody(tx: OrgTx, repositories: readonly RepositoryRow[]): Promise<People> {
+export async function everybody(tx: OrgTx, repositories: ReadonlyArray<Pick<RepositoryRow, 'people'>>, others: readonly string[] = []): Promise<People> {
   const members = await tx.named('specs.past_work.members')<{ name: string }>`
     select u.display_name as name from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and u.display_name is not null limit 20000`
-  return new People([...new Set([...repositories.flatMap((r) => r.people), ...members.map((m) => m.name)])])
+  return new People([...new Set([...repositories.flatMap((r) => r.people), ...members.map((m) => m.name), ...others])])
 }
 
 /** The finished tickets that are in no source yet become sources of their own; the joining puts them to the merges that name them. */

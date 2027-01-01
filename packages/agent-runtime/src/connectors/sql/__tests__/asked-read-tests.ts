@@ -12,6 +12,7 @@ import { columnIn, FIGURE_TABLES, FIGURES_TODAY, FIGURES_ZONE, figureMap, figure
 import type { SqlEngine } from '@nexgile/agent-ontology/from-sql'
 import type { SqlConnection, SqlConnector } from '../index.ts'
 import type { AskedOperation } from '../operation.ts'
+import { acrossReadTests, ordersIn } from './across-read-tests.ts'
 import type { SystemShop } from './systems-world.ts'
 import { callOf } from './world.ts'
 
@@ -148,6 +149,8 @@ export function askedReadTests(system: SqlEngine, openShop: () => Promise<AskedS
       expect(used!.statedBytes).toBeGreaterThan(1_000_000)
       if (system === 'postgresql') expect(used!.readBytes).toBe(used!.statedBytes!)
     }, 60_000)
+
+    acrossReadTests(system, (own) => ordersIn(shop, own))
   })
 }
 

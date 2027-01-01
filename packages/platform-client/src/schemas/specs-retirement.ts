@@ -19,8 +19,8 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, OpenedAt, Timestamp } from './common.ts'
+import { TEST_CASE_STATUSES } from './limits-and-names.ts'
 import { WorkItemRefView } from './specs-work-items.ts'
-import { TEST_CASE_STATUSES } from './specs-tests.ts'
 
 export const RETIREMENT_LIMITS = {
   /** Every rule of a retired feature says it too. */

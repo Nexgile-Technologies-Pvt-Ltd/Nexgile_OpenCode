@@ -10,7 +10,7 @@ const de = textsOf('de')
 describe('why nothing came of it', () => {
   /** `gone` is a page of its own, `not_usable` stands at the fields, and the Runtime answers `still_there` with what it found. */
   const REASONS = Object.keys({
-    changed: 0, own: 0, asked: 0, off: 0, is_test: 0, nothing_there: 0, not_looked_at: 0, not_over: 0, canceled: 0, conversation: 0, no_workflow: 0, too_much: 0, refused: 0, no_test: 0,
+    changed: 0, classed: 0, own: 0, asked: 0, off: 0, is_test: 0, nothing_there: 0, not_looked_at: 0, not_over: 0, canceled: 0, conversation: 0, no_workflow: 0, too_much: 0, refused: 0, no_test: 0,
   } satisfies Record<Exclude<CaseTestProblem['problem'], 'gone' | 'not_usable' | 'still_there'>, 0>)
   test('has a sentence for each reason, and no two are the same', () => {
     for (const texts of [en, de]) {

@@ -3,6 +3,7 @@
  * (`flow.ts`), and its pictures (`pictures.ts`). The cells know nothing of them. Charts are not read.
  */
 import { cellKey } from '@nexgile/sheet-cells'
+import { type FileBytes } from './bytes.ts'
 import { DrawingReader, propertiesOf } from './drawing-shapes.ts'
 import { drawnList } from './drawing-text.ts'
 import { flowMarkdown, labelLine } from './flow.ts'
@@ -17,7 +18,7 @@ const isHidden = (shape: XmlElement) => ['1', 'true'].includes(attribute(propert
 const wordsOf = (shape: XmlElement) => labelLine(bodyLine(child(shape, 'txBody')).split(' / '))
 
 /** The Markdown of what is drawn on each sheet, by the sheet's part. */
-export function readDrawings(bytes: Uint8Array, sheets: ReadonlyArray<{ name: string; path: string }>, pictures: Pictures): Map<string, string> {
+export function readDrawings(bytes: FileBytes, sheets: ReadonlyArray<{ name: string; path: string }>, pictures: Pictures): Map<string, string> {
   const parts = openPackage(bytes, (path) => /(^|\/)(drawings\/[^/]+\.xml|_rels\/[^/]+\.rels)$/i.test(path))
   const drawn = new Map<string, string>()
   for (const { name, path } of sheets) {

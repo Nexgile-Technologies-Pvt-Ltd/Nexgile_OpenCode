@@ -182,6 +182,7 @@ const Work = z.object({
   kind: z.enum(['chat', 'thread', 'automation', 'cloud_run', 'review', 'scan', 'specs', 'studio']),
   askedBy: z.string().max(200).optional(),
   goesOnBy: z.enum(['thread', 'sender']).optional(),
+  from: z.array(z.string().max(200)).max(200).optional(),
 })
 const Kept = z.record(z.string(), z.object({ turn: z.array(z.string().nullable()), worksFor: z.string().nullable(), work: Work.optional().catch(undefined) }))
 type Kept = z.infer<typeof Kept>

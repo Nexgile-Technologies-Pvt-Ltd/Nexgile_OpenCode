@@ -79,6 +79,12 @@ async function documentsAtPaths(tx: OrgTx, projectId: string, roots: DesignRoots
         end, true
       from spec_documents d cross join unnest(d.former_names) former
       where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and d.kind in ('product', 'steering', 'feature', 'skill')
+      union all
+      -- DPH-7: a spec that was joined with its feature: its text and its design are there now
+      select d.id, ${documentRepositorySql(tx)}, ${roots.specsRoot} || '/' || j.spec_slug || '/' || f.name || '.md', true
+      from feature_joins j cross join lateral (values ('requirements', j.feature_id), ('tasks', j.feature_id), ('design', j.design_id)) as f(name, id)
+        join spec_documents d on d.org_id = j.org_id and d.id = f.id and d.deleted_at is null left join specs s on false
+      where j.org_id = ${tx.orgId} and j.project_id = ${projectId} and j.state = 'joined'
     ) docs
     where path in (select jsonb_array_elements_text((${{ v: [...paths] }}::jsonb) -> 'v'))
     order by "isFormer" desc`
@@ -550,7 +556,8 @@ export async function listDesignDocs(tx: OrgTx, projectId: string, scope?: Desig
     from spec_documents d
     left join spec_project_repositories r on r.org_id = d.org_id and r.id = d.repository_id
     left join spec_design_categories g on g.org_id = d.org_id and g.id = d.design_category_id
-    left join spec_documents f on f.org_id = d.org_id and f.id = d.design_feature_id and f.deleted_at is null
+    -- each by its id: right after an import, before PostgreSQL counted the rows, it read every document for each design
+    left join lateral (select i.id, i.title from spec_documents i where i.org_id = d.org_id and i.id = d.design_feature_id and i.deleted_at is null offset 0) f on true
     left join spec_document_link_checks c on c.org_id = d.org_id and c.document_id = d.id
     left join spec_releases rel on rel.org_id = d.org_id and rel.id = d.code_release_id
     left join lateral (
@@ -559,7 +566,7 @@ export async function listDesignDocs(tx: OrgTx, projectId: string, scope?: Desig
              count(*) filter (where kind <> 'external' and status = 'outside_repo') as outside, count(*) filter (where kind <> 'external' and status = 'unchecked') as unchecked
       from spec_document_links where org_id = d.org_id and document_id = d.id
     ) l on true
-    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.spec_id is null and d.kind = 'system_design' and d.deleted_at is null
+    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.spec_id is null and d.kind = 'system_design' and d.deleted_at is null and d.retired_at is null
       and (${scope ?? null}::text is null or coalesce(d.design_scope, 'overview') = ${scope ?? null}::text)
     order by case coalesce(d.design_scope, 'overview') when 'overview' then 0 when 'service' then 1 when 'module' then 2 when 'category' then 3 when 'feature' then 4 else 5 end,
              lower(g.name), d.name, d.id

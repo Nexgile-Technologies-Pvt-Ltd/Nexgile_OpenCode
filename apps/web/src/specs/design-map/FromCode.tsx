@@ -87,7 +87,7 @@ export function WaitingLinks({ waiting, at }: { waiting: DesignMap['waiting']; a
     <ul>
       {waiting.map(({ document, suggestionId, count }) => {
         const href = documentHref(at, document)
-        return href && <li key={document.id}><ShellLink href={suggestionHref(href, suggestionId)} data-map-waiting-in={document.id}>{t('specs.designMap.fromCode.read', { title: document.title, count })}</ShellLink></li>
+        return href && <li key={document.id}><ShellLink href={suggestionHref(href, suggestionId)} className="pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center" data-map-waiting-in={document.id}>{t('specs.designMap.fromCode.read', { title: document.title, count })}</ShellLink></li>
       })}
     </ul>
   )

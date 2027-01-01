@@ -8,6 +8,8 @@ between two of them](versions-page.md), and [its folder in Git](git.md#the-page)
 
 The start page of Studio lists the projects, the one that was changed last first. From six projects on there is **Find a project**: it shows those
 with all of the words in the name or the description, and the words stand in the address (`/o/<organisation>/studio?search=refund`).
+So do the words and the filters of the other lists on the pages of Studio: they are still there after a reload and when somebody comes back to the
+list, and a link to it shows somebody else the same lines.
 
 **Project**, beside the name, holds what a person does with the project as a whole: its name and description, [a new project from this
 one](#a-new-project-from-this-one), and [deleting it](#deleting). A Viewer does not have this menu. **Deleted projects**, below the list on the
@@ -192,6 +194,11 @@ the newest version as `base`.
 The joined text is checked by reading it again. A file that is no valid YAML in one of the three states is not joined; the whole file is then
 one place. `packages/agent-spec/src/merge` does all of this without a server, so a command line or a page can use it too.
 
+What stands beside the files has no version: the title and the description of a project, a [group](project-members.md), a [set of tests](test-sets.md), the
+name of a [Runtime](connect-studio.md), and who answers for a table of the [library](decision-tables.md). A change of these says with `was` what the person
+saw. When somebody else has changed the same field since, nothing is saved: 409 `conflict` with `reason: changed_meanwhile`, and `now` has what stands
+there. The page shows it and keeps what the person typed; the next press replaces it. Without `was` the change is written as it comes.
+
 ## The routes
 
 All of them are under `/api/v1/orgs/:orgId/studio/projects` and need a session. Every member reads; Owners, Admins and Editors change, as far as the
@@ -285,7 +292,7 @@ file for each table with one row a line (`tables/studio_….jsonl`), and nothing
 | A release, as the file that was signed | the files of its `project_version`, packed with its `statement` (`studio_releases`) and its `report` (`studio_test_reports`, by `report_id`). `packPackage` of `@nexgile/agent-spec/release` makes the same bytes as Studio, so `file_digest` and the signature hold |
 | The key that proves it | `public_key` in `studio_signing_keys`, by `signed_with`. A private key is in no export |
 | The business map with every decision | `studio_map_entries` and `studio_map_decisions` |
-| The settled cases | `studio_test_sets` and `studio_test_cases`, also the locked ones |
+| The settled cases and the sets of real runs | `studio_test_sets` and `studio_test_cases`, also the locked ones. `run` has the whole test of a real run |
 
 These texts stand in the export exactly as they are in Studio, because a checksum, an approval or a signature is about them. In all other
 texts, such as descriptions and notes, whatever looks like a secret is replaced by `[REDACTED]`: also a harmless word after `password:`.

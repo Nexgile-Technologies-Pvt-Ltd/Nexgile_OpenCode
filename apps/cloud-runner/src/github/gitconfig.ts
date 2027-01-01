@@ -52,9 +52,12 @@ export interface GitConfigOptions {
  * a shell command (`!'…'`, Git adds `get`, `store` or `erase`). A plain path, as in the image (`/opt/nexgile/bin`), is
  * written as it is.
  */
-export function credentialHelperValue(helpersDir: string): string {
+export function credentialHelperValue(helpersDir: string, platform: NodeJS.Platform = process.platform, bun: string = process.execPath): string {
   const helper = join(helpersDir, 'git-credential-nexgile')
-  return /^[\w@%+=:,./-]+$/.test(helper) ? helper : `!'${helper.replace(/'/g, `'\\''`)}'`
+  const quoted = (word: string) => `'${word.replace(/'/g, `'\\''`)}'`
+  // Git for Windows brings a shell in which the helper's first line finds no `bun` (MCH-11)
+  if (platform === 'win32') return `!${[bun, '--no-env-file', '--config=NUL', helper].map((word) => quoted(word.replaceAll('\\', '/'))).join(' ')}`
+  return /^[\w@%+=:,./-]+$/.test(helper) ? helper : `!${quoted(helper)}`
 }
 
 /** The file's text. Values are quoted for Git's config syntax. */
@@ -67,6 +70,8 @@ export function renderGitConfig(opts: GitConfigOptions): string {
     // Names that are not ASCII as they are, not as "\346\226\207.md", in the terminal and for the agent's commands
     '[core]',
     '\tquotePath = false',
+    // Git for Windows changes line endings unless it is told not to, and fails with paths over 260 characters (MCH-11)
+    ...(process.platform === 'win32' ? ['\tautocrlf = false', '\tlongpaths = true'] : []),
     '[credential]',
     '\thelper =',
     `\thelper = ${q(helper)}`,

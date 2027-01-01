@@ -9,10 +9,10 @@ import { draftOfAnswer, placesFor } from '../answer-handoffs'
 describe('an answer goes on in another product', () => {
   test('where it is on and the person may begin something; a viewer only reads', () => {
     const on = { specsOn: true, studioOn: true }
-    for (const role of ['owner', 'admin', 'editor'] as const) expect(placesFor(role, on)).toEqual(['specs', 'studio'])
-    expect(placesFor('viewer', on)).toEqual([])
-    expect(placesFor('editor', { specsOn: true, studioOn: false })).toEqual(['specs'])
-    expect(placesFor('editor', { specsOn: false, studioOn: false })).toEqual([])
+    for (const role of ['owner', 'admin', 'editor'] as const) expect(placesFor({ role }, on)).toEqual(['specs', 'studio'])
+    expect(placesFor({ role: 'viewer' }, on)).toEqual([])
+    expect(placesFor({ role: 'editor' }, { specsOn: true, studioOn: false })).toEqual(['specs'])
+    expect(placesFor({ role: 'editor' }, { specsOn: false, studioOn: false })).toEqual([])
   })
   test('the words are in the box, and an answer that is longer than the box comes as a document that the page takes', async () => {
     expect(draftOfAnswer('specs', '\n# Refunds\n\nUp to 100 euros.\n', 'Answer')).toEqual({ text: '# Refunds\n\nUp to 100 euros.' })

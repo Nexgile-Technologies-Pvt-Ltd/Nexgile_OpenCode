@@ -21,7 +21,8 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
-import { KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_STATES } from './knowledge-connections.ts'
+import { KNOWLEDGE_CONNECTION_LIMITS } from './knowledge-connections.ts'
+import { KNOWLEDGE_CONNECTION_STATES } from './limits-and-names.ts'
 
 export const FIGMA_LIMITS = {
   /** Files that one project reads frames of. */

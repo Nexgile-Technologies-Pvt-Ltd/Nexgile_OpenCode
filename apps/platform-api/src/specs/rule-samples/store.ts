@@ -1,11 +1,13 @@
 /**
  * OLD-5: the rows of the samples (migration `rule_samples`, docs/specs/rule-checks.md). A drawn rule keeps the words it had and is
- * never written again; an answer is never written over: another one of the same person takes its place, and both stay.
+ * never written again; an answer is never written over: another one of the same person takes its place, and both stay. One that an expert
+ * without an account gave in a table (verdict-files/, EAS-6) has their name and the table; `late`: it came after the end of the sample, and
+ * does not count.
  *
  * Whoever changes a sample, or what is graded of it, holds its row.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { RuleGrade } from '@nexgile/platform-client'
+import type { RuleGrade, VerdictSure } from '@nexgile/platform-client'
 import type { LayerGrades } from '@nexgile/spec-model/rule-samples'
 import { uuidArray } from '../work-items/rules.ts'
 import type { Grader, Place } from './turn.ts'
@@ -174,6 +176,8 @@ export interface GradeRow {
   id: string
   sampleRuleId: string
   userId: string | null
+  /** Who gave it in a table, without an account. */
+  expert: string | null
   nth: number
   answer: RuleGrade
   right: string | null
@@ -183,18 +187,19 @@ export interface GradeRow {
 }
 
 const GRADE = (tx: OrgTx) => tx.fragment`
-  id, sample_rule_id as "sampleRuleId", user_id as "userId", nth, answer, right_text as "right", check_id as "checkId", graded_at as at, replaced_at as "replacedAt"`
+  id, sample_rule_id as "sampleRuleId", user_id as "userId", expert_name as expert, nth, answer, right_text as "right", check_id as "checkId", graded_at as at, replaced_at as "replacedAt"`
 
 /** Every drawn rule with what people say of it now, in the order of the draw. */
 export async function placesOf(tx: OrgTx, sampleId: string): Promise<Place[]> {
-  const rules = await tx.named('specs.rule_samples.places')<Omit<Place, 'grades'>>`
+  const rules = await tx.named('specs.rule_samples.places')<Omit<Place, 'grades' | 'late'>>`
     select r.id, r.place, l.nth - 1 as layer, r.is_double as "isDouble" from rule_sample_rules r join rule_sample_layers l on l.org_id = r.org_id and l.id = r.layer_id
     where r.org_id = ${tx.orgId} and r.sample_id = ${sampleId} order by r.place`
   const grades = Map.groupBy(
-    await tx.named('specs.rule_samples.grades')<GradeRow>`select ${GRADE(tx)} from rule_sample_grades where org_id = ${tx.orgId} and sample_id = ${sampleId} and replaced_at is null order by nth, id`,
+    await tx.named('specs.rule_samples.grades')<GradeRow & { late: boolean }>`select ${GRADE(tx)}, late from rule_sample_grades where org_id = ${tx.orgId} and sample_id = ${sampleId} and replaced_at is null order by nth, id`,
     (g) => g.sampleRuleId,
   )
-  return rules.map((r) => ({ ...r, grades: (grades.get(r.id) ?? []).map(({ id, userId, nth, answer, right, checkId }) => ({ id, userId, nth, answer, right, checkId })) }))
+  const said = (id: string, isLate: boolean) => (grades.get(id) ?? []).filter((g) => g.late === isLate).map(({ id: grade, userId, expert, nth, answer, right, checkId }) => ({ id: grade, userId, expert, nth, answer, right, checkId }))
+  return rules.map((r) => ({ ...r, grades: said(r.id, false), late: said(r.id, true) }))
 }
 
 /** What was graded in each layer of these samples, by the answers that count. */
@@ -207,7 +212,7 @@ export async function countGrades(tx: OrgTx, sampleIds: readonly string[]): Prom
     (await tx.named('specs.rule_samples.count_grades')<{ id: string; graded: number; right: number }>`
       select r.layer_id as id, count(*)::int as graded, (count(*) filter (where g.answer = 'right'))::int as "right"
       from (select distinct on (sample_rule_id) sample_rule_id, answer from rule_sample_grades
-            where org_id = ${tx.orgId} and sample_id = any(${ids}::uuid[]) and replaced_at is null and answer <> 'unknown' order by sample_rule_id, nth) g
+            where org_id = ${tx.orgId} and sample_id = any(${ids}::uuid[]) and replaced_at is null and not late and answer <> 'unknown' order by sample_rule_id, nth) g
       join rule_sample_rules r on r.org_id = ${tx.orgId} and r.id = g.sample_rule_id group by 1`).map((c) => [c.id, c]),
   )
   const out = new Map<string, LayerGrades[]>()
@@ -245,15 +250,26 @@ export async function sampleRules(tx: OrgTx, sampleId: string, ids: readonly str
   return new Map(rows.map((r) => [r.id, r]))
 }
 
-/** Every answer about these rules, also those that another one took the place of: the newest first. */
-export async function gradesOfRules(tx: OrgTx, ids: readonly string[]): Promise<GradeRow[]> {
+/** An answer with the table that it stood in, and what was written beside it there. */
+export interface GradeInFull extends GradeRow {
+  file: { id: string; name: string } | null
+  sure: VerdictSure | null
+  remark: string | null
+}
+
+/** Every answer about these rules, also those that another one took the place of: the newest first. Not those of a table that was taken back. */
+export async function gradesOfRules(tx: OrgTx, ids: readonly string[]): Promise<GradeInFull[]> {
   if (ids.length === 0) return []
-  return tx.named('specs.rule_samples.grades_of_rules')<GradeRow>`
-    select ${GRADE(tx)} from rule_sample_grades where org_id = ${tx.orgId} and sample_rule_id = any(${uuidArray(ids)}::uuid[]) order by graded_at desc, id desc`
+  return tx.named('specs.rule_samples.grades_of_rules')<GradeInFull>`
+    select g.*, x.sure, x.remark, case when f.id is not null then jsonb_build_object('id', f.id, 'name', f.name) end as file
+    from (select ${GRADE(tx)} from rule_sample_grades where org_id = ${tx.orgId} and sample_rule_id = any(${uuidArray(ids)}::uuid[])) g
+    join rule_sample_grades x on x.org_id = ${tx.orgId} and x.id = g.id
+    left join rule_sample_files f on f.org_id = x.org_id and f.id = x.file_id
+    where f.state is distinct from 'taken_back' order by g.at desc, g.id desc`
 }
 
 /** Keeps an answer. The one that the person gave before stays, and does not count any more. */
-export async function writeGrade(tx: OrgTx, sample: Pick<SampleRow, 'id' | 'projectId'>, g: Omit<GradeRow, 'replacedAt'>, before: string | null): Promise<void> {
+export async function writeGrade(tx: OrgTx, sample: Pick<SampleRow, 'id' | 'projectId'>, g: Omit<GradeRow, 'replacedAt' | 'expert'>, before: string | null): Promise<void> {
   if (before) await tx.named('specs.rule_samples.grade_replace')`update rule_sample_grades set replaced_at = ${g.at} where org_id = ${tx.orgId} and id = ${before}`
   await tx.named('specs.rule_samples.grade')`
     insert into rule_sample_grades (id, org_id, project_id, sample_id, sample_rule_id, user_id, nth, answer, right_text, check_id, graded_at)

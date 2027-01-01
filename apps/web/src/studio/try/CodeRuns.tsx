@@ -1,5 +1,6 @@
 /** The programs of a step that ran in a sealed box (SBX-2): how long, what they printed, and their errors with the line of the script. */
 import { useTranslation } from 'react-i18next'
+import { written } from '@nexgile/agent-spec/signs'
 import type { TryCode } from '@nexgile/agent-spec/studio-link'
 import { activeLanguage, formatBytes, formatNumber, numberFormat } from '../../format'
 import { LINK } from '../changes/parts'
@@ -31,7 +32,7 @@ function CodeRun({ run: { state, times, limits, output, errors, line, limit, pro
         <div className="flex min-w-0 flex-col gap-1">
           <p className="text-label-sm font-medium text-secondary">{t('studio.try.code.files')}</p>
           <ul role="list" aria-label={t('studio.try.code.files')} className="flex min-w-0 flex-col gap-0.5" data-code-files={files.length}>
-            {files.map(({ name, bytes }) => <li key={name} className="wrap-anywhere"><bdi>{name}</bdi> <span className="text-secondary">{formatBytes(bytes)}</span></li>)}
+            {files.map(({ name, bytes }) => <li key={name} className="wrap-anywhere"><bdi>{written(name)}</bdi> <span className="text-secondary">{formatBytes(bytes)}</span></li>)}
           </ul>
         </div>
       )}
@@ -46,7 +47,7 @@ function Printed({ label, part, said: { text, bytes }, name }: { label: string; 
     <div className="flex min-w-0 flex-col gap-1" data-code-printed={name}>
       <p className="text-label-sm font-medium text-secondary">{label}</p>
       {new TextEncoder().encode(text).length < bytes && <p className="text-label-sm text-secondary" data-cut={bytes}>{part}</p>}
-      <pre dir="ltr" tabIndex={0} role="group" aria-label={label} className="max-h-60 min-w-0 overflow-auto rounded-md border border-border bg-sunken p-2 font-mono text-[0.75rem] leading-5 whitespace-pre-wrap wrap-anywhere focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{text}</pre>
+      <pre dir="ltr" tabIndex={0} role="group" aria-label={label} className="max-h-60 min-w-0 overflow-auto rounded-md border border-border bg-sunken p-2 font-mono text-[0.75rem] leading-5 whitespace-pre-wrap wrap-anywhere focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{written(text)}</pre>
     </div>
   )
 }

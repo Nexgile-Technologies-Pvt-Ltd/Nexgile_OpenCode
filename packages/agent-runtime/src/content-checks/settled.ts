@@ -16,7 +16,7 @@ import { findOwn, openOwn, type OwnRule, OwnWork } from './own-rules.ts'
 import type { ContentHit } from './kinds.ts'
 import { apartFrom, closer, type Reading, readingOf } from '@nexgile/agent-spec/orders'
 import { SIGN } from './signs.ts'
-import { openAt, unfinished } from './unfinished.ts'
+import { openAt, type Unfinished, unfinished } from './unfinished.ts'
 
 /** What the area hides from the person who reads: a kind that it shows to people is not among them. */
 export interface HiddenWhileWritten {
@@ -30,19 +30,20 @@ const WINDOW = 1_000
 const LONGEST_WORD = 2_000
 const PRIVATE_KEY_BEGIN = /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----/
 
-const firstOpen: Readonly<Record<FirstShape, readonly RegExp[]>> = {
+const firstOpen: Readonly<Record<FirstShape, readonly Unfinished[]>> = {
   secret: [PRIVATE_KEY_BEGIN, ...SECRET_PATTERNS].map(unfinished),
-  ...(Object.fromEntries(Object.entries(WIDE_SHAPES).map(([kind, patterns]) => [kind, patterns.map(unfinished)])) as Record<Exclude<FirstShape, 'secret'>, RegExp[]>),
+  ...(Object.fromEntries(Object.entries(WIDE_SHAPES).map(([kind, patterns]) => [kind, patterns.map(unfinished)])) as Record<Exclude<FirstShape, 'secret'>, Unfinished[]>),
 }
 const openSign = unfinished(SIGN)
 const moreOpen = MORE_PATTERNS.map(({ kind, pattern }) => ({ kind, pattern: unfinished(pattern) }))
 
 /**
  * Up to where `text` is settled. Whatever comes behind it, the checks find the same in this part. Null: nothing can be said before the whole
- * text is there, because the area hides names, and a name that is known once is found everywhere.
+ * text is there, because the area hides names, and a name that is known once is found everywhere, or days: one without a year is of the year that
+ * the text names somewhere.
  */
 export function settledTo(text: string, { kinds, own }: HiddenWhileWritten): number | null {
-  if (CONTENT_MEANINGS.some((kind) => kinds.has(kind))) return null
+  if (kinds.has('date') || CONTENT_MEANINGS.some((kind) => kinds.has(kind))) return null
   const { read, startOf } = readingOf(text)
   const lastWord = wordAt(read, wholeWords(read))
   if (read.length - lastWord >= LONGEST_WORD) return 0
@@ -52,7 +53,7 @@ export function settledTo(text: string, { kinds, own }: HiddenWhileWritten): num
   // the checks look at both ways to read wide spaces
   const near = atOnce(closer(read))
   const nearFrom = near && wordAt(near.read, Math.max(0, near.read.length - (read.length - lastWord) - WINDOW))
-  const look = (pattern: RegExp): void => {
+  const look = (pattern: Unfinished): void => {
     open = Math.min(open, openAt(pattern, read, from))
     if (near) open = Math.min(open, near.startOf(openAt(pattern, near.read, nearFrom!)))
   }
@@ -70,6 +71,7 @@ export function settledTo(text: string, { kinds, own }: HiddenWhileWritten): num
     const line = read.lastIndexOf('\n') + 1
     if (line > 0 && line < open && openHeads(read.slice(0, line)).some(besideWords)) open = line
   }
+  if (kinds.has('time') || kinds.has('age')) open = Math.min(open, wordsBefore(read, lastWord, LONGEST_SAID))
   open = Math.min(open, openOwn(own, read, from, new OwnWork()))
   if (near) open = Math.min(open, near.startOf(openOwn(own, near.read, nearFrom!, new OwnWork())))
 
@@ -100,6 +102,14 @@ function firstDifference(one: string, other: string): number | null {
 type Place = Pick<ContentHit, 'start' | 'end'>
 const sameAs = (one: Place) => (other: Place): boolean => one.start === other.start && one.end === other.end
 const asRead = (read: string): Reading => ({ read, startOf: (index) => index, endOf: (index) => index })
+
+/** `between a quarter past nine and half past ten`: a time or an age in words is no longer. */
+const LONGEST_SAID = 10
+function wordsBefore(text: string, at: number, words: number): number {
+  let from = at
+  for (let left = words; left > 0 && from > 0; left--) from = wordAt(text, text.slice(0, from).trimEnd().length)
+  return from
+}
 
 /** Without a last character that is a word by itself, such as a Chinese one: an accent may follow it. */
 const wholeWords = (text: string): number => /(?:\p{Lo}\p{M}{0,20})?$/u.exec(text.slice(-LAST_CHARACTER))!.index + Math.max(0, text.length - LAST_CHARACTER)

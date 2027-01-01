@@ -121,6 +121,20 @@ describe('opening', () => {
     expect(pullRequest(number)).toMatchObject({ title: 'Long', reviewers: [{ user: mia, status: 'APPROVED' }] })
   })
 
+  test('PRQ-10: an open one goes into another branch, with its text and its reviewers; a declined one is opened again', async () => {
+    const t = host()
+    const [below, above] = [branch().name, branch().name]
+    const opened = await t.prCreate(cwd, { head: above, base: below, title: 'Part 2', body: 'Stays.' })
+    expect(opened.into).toBe(below)
+    await t.prSetBase(cwd, prAt(opened.number), 'main')
+    expect(await t.prForBranch(cwd, above)).toMatchObject({ into: 'main', state: 'open', title: 'Part 2' })
+    expect(await t.prBody(cwd, prAt(opened.number))).toBe('Stays.')
+    await expect(t.prSetBase(cwd, prAt(opened.number), 'never-pushed')).rejects.toThrow(`#${opened.number} could not be changed to go into never-pushed: `)
+    Object.assign(pullRequest(opened.number), { state: 'DECLINED' })
+    await t.prReopen(cwd, prAt(opened.number))
+    expect((await t.prForBranch(cwd, above))!.state).toBe('open')
+  })
+
   test('a branch that is not there, and a repository without a default branch, say why', async () => {
     const t = host()
     await expect(t.prCreate(cwd, { head: 'nexgile/never-pushed', title: 't', body: '' })).rejects.toThrow('Could not open a pull request from nexgile/never-pushed: Repository "web" of project with key "SHOP" has no branch "nexgile/never-pushed"')
@@ -131,6 +145,16 @@ describe('opening', () => {
 })
 
 describe('reading', () => {
+  test('AUT-7: a build by its name or key, with its words and without a time, which this address does not give', async () => {
+    const { head } = branch()
+    const build = (key: string, state: string, name: string, description: string) => ({ key, state, name, url: 'https://ci.example.test/7', description, ref: null, updates: 1 })
+    ;(repository.builds(head) as unknown[]).push(build('SHOP-MAIN', 'SUCCESSFUL', 'Size of the page', '412 kB'), build('ci', 'INPROGRESS', 'Build #7', ''), build('old', 'CANCELLED', 'old', ''), build('odd', 'UNKNOWN', 'odd', ''))
+    const check = (name: string) => host().checkAt!(cwd, head, name, 'main')
+    expect(await check('Size of the page')).toEqual({ state: 'done', texts: ['412 kB'] })
+    expect(await check('SHOP-MAIN')).toEqual({ state: 'done', texts: ['412 kB'] })
+    expect([await check('Build #7'), await check('old'), await check('odd'), await check('nothing')]).toEqual([{ state: 'running' }, { state: 'failed' }, { state: 'failed' }, { state: 'none' }])
+  })
+
   test('the card: builds, merge checks and comments with their answers; a resolved thread, a draft and what Nexgile wrote are left out', async () => {
     const t = host()
     const { name, head } = branch()

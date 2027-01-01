@@ -1,0 +1,36 @@
+id: where-it-is
+title: Where is it?
+description: The project in Asana or the board in Trello, so that everything after it is the same for both.
+input:
+  type: object
+  properties:
+    project: { type: string, title: Number of the project in Asana }
+    project_link: { type: string }
+    project_parts: { type: array, maxItems: 100, items: { type: object, properties: { number: { type: string }, name: { type: string } }, required: [number, name] } }
+    project_work: { type: array, maxItems: 1000, items: { type: string } }
+    board: { type: string, title: Number of the board in Trello }
+    board_link: { type: string }
+    board_parts: { type: array, maxItems: 100, items: { type: object, properties: { number: { type: string }, name: { type: string } }, required: [number, name] } }
+output:
+  type: object
+  properties:
+    system: { type: string, enum: [Asana, Trello, none] }
+    number: { type: string }
+    link: { type: string }
+    parts: { type: array, maxItems: 100, items: { type: object, properties: { number: { type: string }, name: { type: string } }, required: [number, name] } }
+    work: { type: array, maxItems: 1000, items: { type: string } }
+  required: [system, number, link, parts, work]
+table:
+  fits: first
+  rows:
+    - id: project
+      when: { project: { expr: "not is_missing(${input.project})" }, project_link: { expr: "not is_missing(${input.project_link})" }, project_parts: { expr: "not is_missing(${input.project_parts})" }, project_work: { expr: "not is_missing(${input.project_work})" } }
+      then: { system: Asana, number: "${input.project}", link: "${input.project_link}", parts: "${input.project_parts}", work: "${input.project_work}" }
+    - id: board
+      when: { board: { expr: "not is_missing(${input.board})" }, board_link: { expr: "not is_missing(${input.board_link})" }, board_parts: { expr: "not is_missing(${input.board_parts})" } }
+      then: { system: Trello, number: "${input.board}", link: "${input.board_link}", parts: "${input.board_parts}", work: [] }
+  otherwise: { system: none, number: "none", link: "none", parts: [], work: [] }
+state: approved
+source: { kind: document, ref: documents/how-we-set-up-projects.md, place: "One order, one project", quote: "Each order gets one project, in Asana or in Trello." }
+owner: role:project-lead
+valid: { from: 2026-01-01, until: null }

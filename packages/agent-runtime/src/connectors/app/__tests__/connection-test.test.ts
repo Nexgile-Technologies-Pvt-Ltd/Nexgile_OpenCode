@@ -1,7 +1,7 @@
 /** The test of a ready connection (CNX-1, #2009), at the odd system that no real one is like. */
-import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { ConnectionTest } from '../../../contracts/index.ts'
-import { createAppConnector } from '../index.ts'
+import { type AppConnectorOptions, createAppConnector } from '../index.ts'
 import { ODD, ODD_FUNCTIONS } from './odd-app.ts'
 import { connectorTo, OddSystem, settingsAt } from './system.ts'
 
@@ -55,4 +55,48 @@ test('the name of the account can stand at one of two places, for a system that 
   const other = { name: ['data', 0, 'name'], id: ['data', 0, 'id'] }
   expect([await about({ ...other, or: right }), await about({ ...right, or: other })]).toEqual([usual, usual])
   expect(await about(other)).not.toMatchObject({ id: 'mia' })
+})
+
+describe('a system that tells what its keys may do', () => {
+  const RIGHTS = { 'key-read': ['records.read'], 'key-all': ['records.write', 'mail.send', 'records.delete', 'pages.read', 'pages.write', 'logs.read', 'logs.write'], 'key-other': ['logs.read'] }
+  const app = (more: object = {}) => ({ odd: { ...ODD, sign_in: { key: { ...ODD.sign_in.key!, as: { header: 'X-Odd-Key', asks_itself: '/keys' }, rights: { told_at: 'may' }, ...more } }, account: { request: { method: 'GET' as const, path: '/keys' }, name: 'title', id: 'made' } } }) as unknown as AppConnectorOptions['apps']
+  const asks: Array<{ url: string; key: string | null }> = []
+  const answers = (async (url: string, init: RequestInit) => {
+    asks.push({ url, key: new Headers(init.headers).get('x-odd-key') })
+    const key = decodeURIComponent(url.slice(url.lastIndexOf('/') + 1))
+    return Object.hasOwn(RIGHTS, key) ? Response.json({ title: 'The key of the shop', made: 17, may: RIGHTS[key as keyof typeof RIGHTS] }) : url.endsWith(':1') || url.endsWith('/') ? new Response('here') : Response.json({ message: `Who is ${key}?` }, { status: 403 })
+  }) as unknown as typeof globalThis.fetch
+  const tested = (secret: string, actions?: string[], more?: object) =>
+    createAppConnector({ apps: app(more), functions: ODD_FUNCTIONS, fetch: answers, connectionOf: async () => ({ settings: settingsAt('http://127.0.0.1:1', { sign_in: 'key', ...(actions && { actions }) }), secret, scope: null }) }).tested(asked('good'))
+
+  test('the key is asked about itself, and what it lacks is named', async () => {
+    asks.length = 0
+    const { test: found, account } = await tested('key-other', ['read-record'])
+    expect(account).toEqual({ ok: true, id: '17', name: 'The key of the shop', granted: 'logs.read' })
+    expect(asks.at(-1)).toEqual({ url: 'http://127.0.0.1:1/acme.odd.example.test/api/v2/keys/key-other', key: 'key-other' })
+    expect(states(found)).toEqual([false, 'yes', 'not_tested', 'yes', 'no rights_missing', 'not_tested'])
+    expect(found.steps[3]!.message).toContain('it lacks rights that the connection allows: records.read.')
+  })
+  test('one that may do just what is allowed is right, and of a larger one the connection says so', async () => {
+    const small = await tested('key-read', ['read-record'])
+    expect([states(small.test), small.test.warnings]).toEqual([[true, 'yes', 'not_tested', 'yes', 'yes', 'not_tested'], []])
+    const large = await tested('key-all', ['read-record'])
+    expect([states(large.test), large.test.warnings]).toEqual([
+      [true, 'yes', 'not_tested', 'yes', 'yes', 'not_tested'],
+      ['The key may do more in Odd Records than this connection allows: records.write, mail.send, records.delete, pages.read, pages.write and 2 more. Take one that has only this: records.read.'],
+    ])
+  })
+  test('nobody hears the key in what went wrong, and one that cannot stand in an address goes nowhere', async () => {
+    const wrong = await tested('key-MARKER')
+    expect(wrong.account).toMatchObject({ ok: false })
+    expect(JSON.stringify(wrong)).not.toContain('MARKER')
+    asks.length = 0
+    const odd = await tested('key/../other?x=1')
+    expect(odd.account).toMatchObject({ ok: false, code: 'bad_secret' })
+    expect(asks.filter(({ url }) => url.includes('/keys'))).toEqual([])
+  })
+  test('without the place of its rights, nobody claims to know them', async () => {
+    const { test: found, account } = await tested('key-all', ['read-record'], { rights: 'not_told' })
+    expect([account, states(found), found.warnings]).toEqual([{ ok: true, id: '17', name: 'The key of the shop', granted: null }, [true, 'yes', 'not_tested', 'yes', 'not_tested not_told', 'not_tested'], []])
+  })
 })

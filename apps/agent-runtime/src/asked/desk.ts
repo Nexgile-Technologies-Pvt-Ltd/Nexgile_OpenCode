@@ -82,7 +82,7 @@ export async function offersOf(runtime: Runtime, area: string): Promise<{ served
     return {
       kind: name.kind, package: name.package, name: name.name, title: name.name, packageTitle: name.package, ...(one && titlesOf(one)), release: one?.pkg.manifest.version ?? null,
       card: row ? cardUrlOf(settings, area, address) : null, isOn: row?.isOn ?? false, version: row?.version ?? 0, changed: row ? { at: row.changedAt, by: row.changedBy } : null,
-      forPrograms: one !== undefined && openToOf(one).programs, forPeople: one !== undefined && openToOf(one).people, needs: one && !canBeAsked(settings, one) ? 'sign_in' : null,
+      forPrograms: one !== undefined && openToOf(one).programs, forPeople: one !== undefined && openToOf(one).people, needs: one && !canBeAsked(settings, area, one) ? 'sign_in' : null,
       callers: (callersOf.get(address) ?? []).map(({ address: _, ...caller }) => caller),
       asked: { tasks, failed, lastAt, by: (askersOf.get(address) ?? []).slice(0, MOST_ASKERS).map(({ address: _, ...asker }) => asker) },
       refused: (refusalsOf.get(address) ?? []).map(({ address: _, firstAt: __, ...refusal }) => refusal),
@@ -133,7 +133,7 @@ export async function changeOffered(runtime: Runtime, area: string, name: OfferN
     if (!offered && !row) throw new HttpError('not_found', 'No active release here has this, or nothing starts it that others could use.')
     if ((row?.version ?? 0) !== seen) throw changedMeanwhile()
     if (on && !offered) throw new HttpError('bad_request', 'This is in no active release now, so nobody could ask it.', { fields: [{ field: 'on', message: 'needs an active release that has it' }] })
-    if (on && offered && !canBeAsked(settings, offered)) {
+    if (on && offered && !canBeAsked(settings, area, offered)) {
       throw new HttpError('bad_request', 'Only people start this. Others can ask for it in the name of a person, and for that the settings of this Runtime have to name its sign-in service for programs ("signIn.programs").', { fields: [{ field: 'on', message: 'needs "signIn.programs" in the settings' }] })
     }
     const now = clock.now()

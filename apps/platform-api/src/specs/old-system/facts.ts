@@ -12,7 +12,7 @@ import { countPieces, readSort, repositoriesOf as sortedRepositories, type SortR
 import { syncProjectRules } from '../feature-rules.ts'
 import { OLD_SPECS_FLAG } from '../old-specs/events.ts'
 import { OLD_SPECS_FROM_CODE_FLAG } from '../old-specs/rules-kind.ts'
-import { comparisonNumbers } from '../old-specs/service.ts'
+import { comparisonNumbers, lookedRules, type Rules } from '../old-specs/service.ts'
 import { readPlan, type PlanRow } from '../old-specs/store.ts'
 import { OLD_SYSTEM_FILES_FLAG } from '../old-system-files/events.ts'
 import { publishedOf } from '../old-system-files/store.ts'
@@ -51,6 +51,8 @@ export interface SystemFacts {
   run: RunRow | null
   checkRun: RunRow | null
   plan: PlanRow | null
+  /** How far the comparison is with the rules of the code. Read once: with thousands of rules this is the most of what the page costs. */
+  looked: () => Promise<Rules>
   /** What the steps that cost money by themselves cost until now, and the second looks. */
   paidUsd: number
   looksUsd: number
@@ -183,6 +185,7 @@ async function read(env: FactsEnv, tx: OrgTx, system: SystemRow, isNextEnough: b
     await syncProjectRules(tx, projectId, new Date(env.now()))
     return rulesWithCode(tx, projectId)
   })
+  const looked = readOnce(async () => plan && (await lookedRules(tx, plan, { rulesOn: isOn(OLD_SPECS_FROM_CODE_FLAG) }, new Date(env.now()), withCode)))
   let looksUsd = 0
   const check = await one('check', async () => {
     const { withRules } = await rulesOfNow()
@@ -198,7 +201,7 @@ async function read(env: FactsEnv, tx: OrgTx, system: SystemRow, isNextEnough: b
       looks,
     })
   })
-  const compare = await one('compare', async () => compareStep({ isOn: isOn(OLD_SPECS_FLAG) && isOn('specs.agent_drafting'), plan: plan && { id: plan.id, name: plan.name, state: plan.state, pause: plan.pause, ...(await comparisonNumbers(tx, plan, { rulesOn: isOn(OLD_SPECS_FROM_CODE_FLAG) }, new Date(env.now()), withCode)) } }))
+  const compare = await one('compare', async () => compareStep({ isOn: isOn(OLD_SPECS_FLAG) && isOn('specs.agent_drafting'), plan: plan && { id: plan.id, name: plan.name, state: plan.state, pause: plan.pause, ...(await comparisonNumbers(tx, plan, new Date(env.now()), looked)) } }))
   const experts = await one('experts', async () => {
     const samples = isOn(RULE_SAMPLES_FLAG) ? await sampleHeads(tx, await samplesOf(tx, projectId, ids, 1)) : []
     return expertsStep({ isOn: isOn(RULE_CHECKS_FLAG), ...(await askedAbout(tx, projectId, new Set(await features()))), sample: samples[0] ?? null })
@@ -217,6 +220,7 @@ async function read(env: FactsEnv, tx: OrgTx, system: SystemRow, isNextEnough: b
     run,
     checkRun,
     plan,
+    looked,
     paidUsd: await spentOn(tx, projectId, ids, system.handbookId),
     looksUsd,
   }

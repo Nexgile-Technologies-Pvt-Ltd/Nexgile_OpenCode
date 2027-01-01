@@ -1,0 +1,30 @@
+id: backlog-in-jira
+title: Read the top of the backlog
+description: The first hundred issues, in the order in which the team has put them.
+object: issue
+connection: jira
+call: { action: find-issues-on-board, version: "1", limit: 100, values: { where: backlog } }
+input:
+  type: object
+  properties:
+    board: { type: string, title: Number of the board, maxLength: 255 }
+  required: [board]
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      issue: { type: string, title: Its key }
+      title: { type: string, title: What to do }
+      kind: { type: string, title: Type }
+      points: { type: string, format: decimal, title: How large it is, nullable: true }
+      priority: { type: string, title: Priority, nullable: true }
+      due: { type: string, format: date, title: Due on, nullable: true }
+      isFlagged: { type: boolean, title: It waits for something }
+      link: { type: string, format: uri, title: Its address, nullable: true }
+    required: [issue, title, kind, isFlagged]
+  maxItems: 100
+state: approved
+source: { kind: service, ref: jira, place: find-issues-on-board }
+owner: role:product-owner
+valid: { from: 2026-01-01, until: null }

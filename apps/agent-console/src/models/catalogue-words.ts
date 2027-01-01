@@ -21,8 +21,10 @@ export const pricesText = (texts: Texts, prices: readonly ShownPrice[]): string[
   prices.map(({ price, roles }) => (roles.length === 0 ? pairOf(texts, price) : texts.t('models.choose.price.in', { price: pairOf(texts, price), roles: namesIn(texts, roles) })))
 
 type Known = NonNullable<ModelOfCatalogue[Can]>
-/** `Yes (your last test)`. */
-export function knownText({ t, language }: Texts, known: Known | null, { day }: Pick<Catalogue['list'], 'day'>): string {
+/** When somebody has read what the list says of it. */
+export const listDayOf = ({ source }: Pick<ModelOfCatalogue, 'source'>, { list }: Pick<Catalogue, 'list'>): string => source?.day ?? list.day
+/** `Yes (your last test)`. `day`: when somebody has read the list. */
+export function knownText({ t, language }: Texts, known: Known | null, day: string): string {
   if (!known) return t('models.choose.notKnown')
   return `${t(known.yes ? 'models.choose.yes' : 'models.choose.no')} (${known.from === 'list' ? t('models.choose.from.list', { day: dayIn(language, day) }) : t(`models.choose.from.${known.from}`)})`
 }

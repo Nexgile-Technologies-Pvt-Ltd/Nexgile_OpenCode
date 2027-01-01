@@ -376,6 +376,7 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
           orgSlug={org.slug}
           projectKey={project.key}
           themeId={theme.id}
+          themeKey={theme.key}
           now={now}
           canTriage={canTriage}
           list={reports}

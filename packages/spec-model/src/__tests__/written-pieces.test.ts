@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { builtInFeatureTemplate, featurePageHeadings, fitToFeatureTemplate } from '../feature-template.ts';
-import { joinPieces, sameTitle, titleKeyOf, writtenTitles } from '../written-pieces.ts';
+import { headingOver, isPartOfPage, isWholePageAgain, joinPieces, sameTitle, sectionsWithNothing, titleKeyOf, writtenTitles } from '../written-pieces.ts';
 
 const requirement = (n: number, title: string, words = 'the system shall pay the invoice') => `### Requirement ${n}: ${title}\n\nAs a clerk, I want ${title.toLowerCase()}, so that I am quick.\n\n#### Acceptance criteria\n\n${n}.1 WHEN an invoice arrives, ${words}.`;
 
@@ -69,6 +69,34 @@ describe('a page that is written in pieces', () => {
     expect(fit(joinPieces(third, rule(3, 'Say no'), 'feature'))).toBe(third);
   });
 
+  // #2288: a real model handed in the whole page again with each new requirement, and the page then left out what it asked for above
+  test('a page that comes again with one requirement more: what it leaves out and what it is about are those of the new one, once', () => {
+    const asked = (n: number, title: string) => `### REQ-ML-00${n}: ${title}\n\n**User story:** As a member, I want it, so that I keep the tool.\n\n1. WHEN I ask, the system SHALL move the day.`;
+    const page = (o: { about: string; words: string[]; rules: string[]; asks: string[]; outside: string }) =>
+      `# Make a loan longer\n\n## Overview\n\n${o.about}\n\n## Words\n\n${o.words.join('\n')}\n\n## Requirements\n\n${o.asks.join('\n\n')}\n\n## Rules\n\n${o.rules.join('\n') || '_What holds for all of them._'}\n\n## Not part of this\n\n${o.outside}\n`;
+    const loan = '- **Loan**: a tool that a member has.';
+    const first = page({ about: 'A member makes a loan longer.', words: [loan], rules: [], asks: [asked(1, 'My own loan')], outside: 'A volunteer making a loan longer for a member; a loan made longer more than once; an email to the member.' });
+    const second = page({ about: 'A member makes a loan longer. At the counter, a volunteer can do it for them.', words: [loan, '- **Counter**: where tools are handed out.'], rules: ['- Twice in all.'], asks: [asked(1, 'My own loan'), asked(2, 'At the counter')], outside: 'An email to the member; a loan made longer more than twice.' });
+    const both = joinPieces(joinPieces('', first, 'feature'), second, 'feature');
+    expect(both).toBe(second);
+    expect(isWholePageAgain(first, second)).toBe(true);
+
+    // only the next requirement, with the parts around it for the page as it is by now: the same, and the first requirement stays
+    const next = second.replace(`${asked(1, 'My own loan')}\n\n`, '');
+    expect(isWholePageAgain(first, next)).toBe(false);
+    expect(joinPieces(joinPieces('', first, 'feature'), next, 'feature')).toBe(second);
+    for (const piece of [second, next]) expect(joinPieces(both, piece, 'feature')).toBe(both);
+  });
+
+  test('what a next piece adds to a part stays beside what is there, and nothing of it is written twice', () => {
+    const page = `## Overview\n\nIt pays back.\n\n## Words\n\n- **Refund**: money that goes back.\n- **Voucher**: paper.\n\n## Rules\n\n- At most 30 days.\n\n## Out of scope\n\n- Vouchers.\n`;
+    const added = joinPieces(page, '## Words\n\n- **Voucher**: a card with a value.\n- **Clerk**: who pays.\n\n## Rules\n\n- At most 30 days.\n- Only once.\n\n## Out of scope\n\n- Gift cards.\n\n## Overview\n\nA clerk does it.', 'feature');
+    expect(added).toBe('## Overview\n\nIt pays back.\n\nA clerk does it.\n\n## Words\n\n- **Refund**: money that goes back.\n- **Voucher**: a card with a value.\n- **Clerk**: who pays.\n\n## Rules\n\n- At most 30 days.\n- Only once.\n\n## Out of scope\n\n- Vouchers.\n- Gift cards.\n');
+    // guidance never stands beside what somebody wrote, and a page without requirements is never taken for all of itself
+    expect(joinPieces(page, '## Rules\n\n_What holds for all of them._', 'feature')).toBe(page);
+    expect(isWholePageAgain(page, page)).toBe(false);
+  });
+
   test('random cuts of a page join to the page', () => {
     const parts = ['## Introduction\n\nWhat it is.', `## Requirements\n\n${requirement(1, 'One')}`, ...Array.from({ length: 12 }, (_, i) => requirement(i + 2, `Number ${['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen'][i]}`))];
     const whole = `${parts.join('\n\n')}\n`;
@@ -89,6 +117,9 @@ describe('a page that is written in pieces', () => {
 describe('titles', () => {
   test('a title is the same with and without its number, marks and case', () => {
     expect(['Requirement 3: Pay in **parts**', 'REQ-CHK-003: pay in parts', '3. Pay in parts', '3.2 Pay in parts', 'Anforderung 3: Pay in parts', 'pay in parts.'].map(titleKeyOf)).toEqual(Array(6).fill('pay in parts'));
+    // as an agent plans them, with the marks of the page
+    expect(['### REQ-CHK-003: Pay in parts', '## 3. Pay in parts', '# Pay in parts'].map(titleKeyOf)).toEqual(Array(3).fill('pay in parts'));
+    expect(titleKeyOf('#1 in the list')).toBe('1 in the list');
     expect(sameTitle('2026 plan', 'plan')).toBe(true);
     expect(sameTitle('請求書の照合', '請求書の照合')).toBe(true);
     expect(sameTitle('請求書の照合', '支払い')).toBe(false);
@@ -98,6 +129,33 @@ describe('titles', () => {
     const page = '# Steering\n\n## Goals\n\nBe quick.\n\n### For clerks\n\nLess typing.\n\n## Risks\n';
     expect(writtenTitles(page, 'steering')).toEqual({ unit: 'parts', titles: ['Goals'], parts: [] });
     expect(writtenTitles(page, 'steering', ['For clerks', 'Risks']).titles).toEqual(['Goals', 'For clerks']);
+  });
+
+  test("a section of a feature's page that was planned in other words is there under the heading that the page has", () => {
+    const page = '# Pay\n\n## Overview\n\nPay it.\n\n## Requirements\n\n### REQ-PAY-001: Pay an invoice\n\nAs a clerk, I want to pay.\n\n## Not part of this\n\n- Reminders\n';
+    for (const outline of [['Introduction', 'Pay an invoice', 'Out of scope'], ['## Introduction', '### REQ-PAY-001: Pay an invoice', '## Out of scope']])
+      expect(writtenTitles(page, 'feature', outline)).toEqual({ unit: 'requirements', titles: ['Pay an invoice'], parts: [outline[0]!, outline[2]!] });
+    // the page has both: each is itself
+    expect(writtenTitles(`${page}\n## Out of scope\n\n- Paper\n`, 'feature', ['Pay an invoice', 'Out of scope']).parts).toEqual(['Out of scope']);
+    expect(writtenTitles(page, 'steering', ['Out of scope']).parts).toEqual([]);
+  });
+
+  test('what was planned as a part of a page is one with its marks too, and which parts were handed in with nothing', () => {
+    expect(['## Rules', 'Rules', '## Regeln', '## Open questions', '### REQ-PAY-001: Rules of paying', 'Pay an invoice'].map(isPartOfPage)).toEqual([true, true, true, true, false, false]);
+    expect(sectionsWithNothing('# Pay\n\n## Words\n\n## Requirements\n\n## Rules\n\n_None._\n\n## Not part of this\n\n_Nothing._\n\n## Open questions\n\n_None._\n')).toEqual(['Words', 'Rules', 'Open questions']);
+    expect(sectionsWithNothing('## Rules\n\nNone.\n')).toEqual([]);
+  });
+
+  test('the heading that words stand under, whatever marks they are quoted without; none where they stand twice, nowhere or above the first heading', () => {
+    const page = '# Match\n\nA lead.\n\n## Overview\n\n_Who uses it, and **where** it starts._\n\n## Requirements\n\n_One part for each thing._\n\n### REQ-MAT-001: <title>\n\n1. WHEN <trigger> THEN THE <system> SHALL <response>\n\n## Rules\n\nTwice.\n\n## Not part of this\n\nTwice.\n';
+    expect(headingOver(page, '_Who uses it, and **where** it starts._')).toBe('## Overview');
+    expect(headingOver(page, 'Who uses it, and where it starts.')).toBe('## Overview');
+    expect(headingOver(page, '## Requirements')).toBe('## Requirements');
+    // of several lines the last one counts: a text that is inserted goes after it
+    expect(headingOver(page, '_One part for each thing._\n\n### REQ-MAT-001: <title>\n')).toBe('### REQ-MAT-001: <title>');
+    expect(headingOver(page, 'A lead.')).toBe('# Match');
+    for (const none of ['Twice.', 'Nowhere.', '', ' \n ', '**']) expect(headingOver(page, none)).toBe('');
+    expect(headingOver('Words alone.', 'Words alone.')).toBe('');
   });
 
   test('an empty page has none', () => {

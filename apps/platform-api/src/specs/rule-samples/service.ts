@@ -12,7 +12,7 @@
  * Event: `specs.rule_sample.changed`. Kill switches: `specs.rule_samples`, and those of the checks.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { RULE_SAMPLE_LIMITS, type AnswerRuleCheckBody, type CreateRuleSampleBody, type GradedRule, type GradeRuleBody, type RuleSample, type RuleSampleNext, type RuleSampleRefusal, type RuleSampleView, type UpdateRuleSampleBody } from '@nexgile/platform-client'
+import { RULE_SAMPLE_LIMITS, type AnsweredRuleCheck, type AnswerRuleCheckBody, type CreateRuleSampleBody, type GradedRule, type GradeRuleBody, type RuleGrade, type RuleSample, type RuleSampleNext, type RuleSampleRefusal, type RuleSampleView, type UpdateRuleSampleBody } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import type { Principal } from '../../http/context.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -46,7 +46,7 @@ export interface RuleSamplesEnv {
   seed?: () => string
 }
 
-const refused = (reason: RuleSampleRefusal, message: string, more: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...more } })
+export const refused = (reason: RuleSampleRefusal, message: string, more: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...more } })
 const isOver = () => refused('sample_ended', 'This sample is not graded any more.')
 
 /** The live project with what the reader may do in it. */
@@ -140,16 +140,16 @@ export async function updateSample(tx: OrgTx, env: RuleSamplesEnv, actor: SpecsC
 }
 
 /** The old system that a sample is about now: the first one that has a repository of it. */
-async function systemOf(tx: OrgTx, sample: Pick<SampleRow, 'projectId' | 'repositoryIds'>): Promise<string | null> {
+export async function systemOf(tx: OrgTx, sample: Pick<SampleRow, 'projectId' | 'repositoryIds'>): Promise<string | null> {
   const [row] = await tx.named('specs.rule_samples.system')<{ id: string }>`
     select system_id as id from old_system_repositories where org_id = ${tx.orgId} and project_id = ${sample.projectId} and repository_id = any(${uuidArray(sample.repositoryIds)}::uuid[]) order by system_id limit 1`
   return row?.id ?? null
 }
 
-/** Whether the sample is enough now; the caller holds its row. */
-async function standAgain(tx: OrgTx, env: RuleSamplesEnv, actor: SpecsChangeActor, sample: SampleRow, at: Date): Promise<SampleNow> {
+/** Whether the sample is enough now; the caller holds its row. `before`: {@link lookAgain}. */
+export async function standAgain(tx: OrgTx, env: Pick<RuleSamplesEnv, 'events'>, actor: SpecsChangeActor, sample: SampleRow, at: Date, before?: number): Promise<SampleNow> {
   const now = await sampleNow(tx, sample)
-  const { size, ended } = lookAgain(sample, now.places, now.sizes, now.graders)
+  const { size, ended } = lookAgain(sample, now.places, now.sizes, now.graders, before)
   if (size === sample.size && ended === null) return now
   const next: SampleRow = { ...sample, size, endedBecause: ended, endedAt: ended === null ? null : at }
   await writeStanding(tx, next, at)
@@ -234,14 +234,25 @@ export async function gradeRule(env: RuleSamplesEnv, principal: Principal, actor
   })
 }
 
+const NOTHING: Pick<GradedRule, 'effect' | 'point'> = { effect: 'none', point: null }
+/** The rule was changed, or the person's rights were, since the grade was kept: it stands, and does nothing there. */
+export const isOutrun = (err: unknown): boolean => err instanceof ApiError && ['conflict', 'forbidden', 'not_found'].includes(err.code)
+
 /** A grade as an answer to a check of the rule. */
-function answerOf(body: Grade, text: string): AnswerRuleCheckBody {
-  if (body.answer === 'right') return { answer: 'right', text }
-  if (body.answer === 'unknown') return { answer: 'unknown' }
-  return { answer: 'wrong', text, ...('right' in body ? { right: body.right } : {}), ...(body.answer === 'handbook' ? { codeWrong: true } : {}) }
+export function answerOf(grade: RuleGrade, right: string | null, text: string): AnswerRuleCheckBody {
+  if (grade === 'right') return { answer: 'right', text }
+  if (grade === 'unknown') return { answer: 'unknown' }
+  return { answer: 'wrong', text, ...(right === null ? {} : { right }), ...(grade === 'handbook' ? { codeWrong: true } : {}) }
 }
 
-const NOTHING: Pick<GradedRule, 'effect' | 'point'> = { effect: 'none', point: null }
+/** What an answer did at its rule. */
+export function effectOf(grade: RuleGrade, { check, confirmed }: Pick<AnsweredRuleCheck, 'check' | 'confirmed'>): Pick<GradedRule, 'effect' | 'point'> {
+  const point = check.openPoint
+  if (grade === 'unknown') return NOTHING
+  if (grade === 'handbook' && point !== null) return { effect: 'point', point }
+  return { effect: confirmed && grade === 'right' ? 'confirmed' : check.suggestion?.status === 'pending' ? 'suggested' : 'marked', point }
+}
+
 
 /** What a grade does in the project, while the rule has the words that were graded: the same as the answer to a check of it. */
 async function takeEffect(env: RuleSamplesEnv, principal: Principal, actor: SpecsChangeActor, orgId: string, projectId: string, { gradeId, rule, createdBy, checkId: before }: Kept, body: Grade): Promise<Pick<GradedRule, 'effect' | 'point'>> {
@@ -267,14 +278,9 @@ async function takeEffect(env: RuleSamplesEnv, principal: Principal, actor: Spec
   )
   if (checkId === null) return NOTHING
   try {
-    const { check, confirmed } = await answerCheck(env.checks, principal, actor, orgId, projectId, checkId, answerOf(body, rule.text))
-    const point = check.openPoint
-    if (body.answer === 'unknown') return NOTHING
-    if (body.answer === 'handbook' && point !== null) return { effect: 'point', point }
-    return { effect: confirmed && body.answer === 'right' ? 'confirmed' : check.suggestion?.status === 'pending' ? 'suggested' : 'marked', point }
+    return effectOf(body.answer, await answerCheck(env.checks, principal, actor, orgId, projectId, checkId, answerOf(body.answer, 'right' in body ? body.right : null, rule.text)))
   } catch (err) {
-    // the rule was changed, or the person's rights were, since the grade was kept: it stands, and does nothing here
-    if (err instanceof ApiError && ['conflict', 'forbidden', 'not_found'].includes(err.code)) return NOTHING
+    if (isOutrun(err)) return NOTHING
     throw err
   }
 }

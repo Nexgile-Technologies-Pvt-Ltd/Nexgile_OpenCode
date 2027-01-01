@@ -12,9 +12,8 @@ import {
 import type { PlatformClient, StudioContentRulesPage, StudioRuleSetArea, StudioRulesReportFormat } from '@nexgile/platform-client'
 import { browserTimeZone, formatDate, formatDateTime, formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
-import { serverNow } from '../../server-clock'
 import { saveBlobAs } from '../../settings/audit-export'
-import { fileNameOf } from '../../specs/demands/model'
+import { fileNameOf } from '../../specs/file-name'
 import { consolePath } from '../all-runtimes/words'
 import { LINK, Problem } from '../changes/parts'
 import { Switch } from '../judges/parts'
@@ -24,7 +23,7 @@ import { useUnsentFields } from '../unsent'
 import { readWords } from './LawsPage'
 import { answerOf, factOf, proofLines, whyWords } from './laws'
 import { Card, type CardProps, ChangeDialog, placeOf, Refused, SMALL_BUTTON } from './parts'
-import { Answered, type Opened, RuleButtons, RuleDialog, State } from './RuleParts'
+import { Answered, type Opened, RuleButtons, RuleDialog, State, today as todayHere } from './RuleParts'
 import { type Rules, withLawyer } from './rules'
 import { numberOfDraft, TurnDialog } from './Sets'
 import { personIn, type RuleNow, rulesNow, type SetsSeen } from './use-sets'
@@ -53,6 +52,7 @@ export function SetPage({ id, rules, edit, client, orgId, slug, page, sets }: Se
       <div className="flex min-w-0 flex-col gap-1">
         <h2 id="rules-set" ref={heading} tabIndex={-1} className={SECTION_TITLE}>{setTitle(t, id)}</h2>
         <p className="text-label-sm text-secondary wrap-anywhere">{t(`studio.contentRules.sets.of.${id}.law`)}. {t(`studio.contentRules.sets.of.${id}.about`)}</p>
+        {findLawSet(id).hasNote && <p className="text-label-sm wrap-anywhere" data-set-note={id}>{t(`studio.contentRules.sets.of.${id}.note`)}</p>}
       </div>
       {sets.error !== null && <Problem error={sets.error} onRetry={sets.again} />}
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
@@ -110,6 +110,7 @@ interface RuleProps extends Pick<SetPageProps, 'id' | 'rules' | 'edit' | 'slug' 
 function OneRule({ id, line, number, rules, edit, slug, page, sets }: RuleProps) {
   const { t } = useTranslation()
   const { rule, state, why, where } = line
+  const title = useId()
   const answer = answerOf(rules, id, rule.id)
   const fact = factOf(rule)
   const wanted = wantedOf(rule, rules.sets?.[id]?.answers)
@@ -127,14 +128,14 @@ function OneRule({ id, line, number, rules, edit, slug, page, sets }: RuleProps)
   return (
     <li className="flex min-w-0 flex-col gap-2 border-t border-border py-4 first:border-t-0 first:pt-0 last:pb-0" data-set-rule={rule.id} data-state={state}>
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-1">
-        <h3 className="min-w-0 font-medium wrap-anywhere">{number}. {t(wordsOfRule(id, rule, 'title'))}</h3>
+        <h3 id={title} className="min-w-0 font-medium wrap-anywhere">{number}. {t(wordsOfRule(id, rule, 'title'))}</h3>
         <State state={state} />
       </div>
       {rule.points ? (
         <div className="min-w-0 text-label-sm text-secondary" data-set-points={rule.points.length}>
           <p className="wrap-anywhere">{place}</p>
           <details>
-            <summary className={`${LINK} inline-flex min-h-9 cursor-pointer items-center max-md:min-h-11`}>{t('studio.contentRules.sets.laws.asked', { count: rule.points.length, number: formatNumber(rule.points.length) })}</summary>
+            <summary aria-describedby={title} className={`${LINK} inline-flex min-h-9 cursor-pointer items-center max-md:min-h-11`}>{t('studio.contentRules.sets.laws.asked', { count: rule.points.length, number: formatNumber(rule.points.length) })}</summary>
             <ul role="list" className="flex min-w-0 flex-col gap-0.5">{asked.map((key, at) => <li key={key} className="wrap-anywhere">{t('studio.contentRules.sets.laws.pointLine', { point: rule.points![at], words: t(key) })}</li>)}</ul>
           </details>
         </div>
@@ -158,7 +159,7 @@ function OneRule({ id, line, number, rules, edit, slug, page, sets }: RuleProps)
           {steps}
         </div>
       ) : fact === null && steps}
-      <Proof rule={rule} areas={sets.seen?.areas ?? null} />
+      <Proof rule={rule} of={title} areas={sets.seen?.areas ?? null} />
     </li>
   )
 }
@@ -185,17 +186,18 @@ function Stricter({ id, rules, adds }: { id: LawSetId; rules: Rules; adds: Param
 
 // ── what the records hold ────────────────────────────────────────────────────
 
-function Proof({ rule, areas }: { rule: LawRule; areas: readonly StudioRuleSetArea[] | null }) {
+/** `of`: the id of the heading of its rule. */
+function Proof({ rule, of, areas }: { rule: LawRule; of: string; areas: readonly StudioRuleSetArea[] | null }) {
   const { t } = useTranslation()
   const [showsAll, setShowsAll] = useState(false)
   const shown = showsAll ? areas : areas?.slice(0, AREAS_SHOWN)
   const test = <p className="text-secondary wrap-anywhere">{t('studio.contentRules.sets.test', { name: rule.test.name })} <code className="font-mono break-all">{rule.test.file}</code></p>
   return (
     <details className="group min-w-0 text-label-sm" data-set-proof="">
-      <summary className={`${LINK} inline-flex min-h-9 cursor-pointer items-center max-md:min-h-11`}>{t(rule.proof.length > 0 ? 'studio.contentRules.sets.proofOpen' : 'studio.contentRules.sets.testOpen')}</summary>
+      <summary aria-describedby={of} className={`${LINK} inline-flex min-h-9 cursor-pointer items-center max-md:min-h-11`}>{t(rule.proof.length > 0 ? 'studio.contentRules.sets.proofOpen' : 'studio.contentRules.sets.testOpen')}</summary>
       <div className="flex min-w-0 flex-col gap-2 pt-1">
         {rule.proof.length > 0 && areas !== null && (areas.length === 0 ? <p data-set-no-areas="">{t('studio.contentRules.sets.noAreas')}</p> : (
-          <div className="min-w-0 overflow-x-auto rounded-lg border border-border outline-none focus-visible:ring-2 focus-visible:ring-accent" role="region" aria-label={t('studio.contentRules.sets.proofOpen')} tabIndex={0}>
+          <div className="min-w-0 overflow-x-auto rounded-lg border border-border outline-none focus-visible:ring-2 focus-visible:ring-accent" role="region" aria-label={t('studio.contentRules.sets.proofOpen')} aria-describedby={of} tabIndex={0}>
             <table className="w-full border-collapse text-start">
               <thead>
                 <tr className="text-secondary">
@@ -272,7 +274,7 @@ function LawyerDialog({ id, was, edit, onClose }: { id: LawSetId; was: { name: s
   const field = useId()
   const { fields: { name, on }, type, forget } = useUnsentFields(placeOf(edit, 'lawyer', id), { name: was?.name ?? '', on: was?.on ?? '' })
   const [isTried, setTried] = useState(false)
-  const today = new Date(serverNow()).toISOString().slice(0, 10)
+  const today = todayHere()
   // both empty takes it out
   const isEmpty = name.trim() === '' && on === '' && was !== undefined
   const nameProblem = !isEmpty && name.trim() === '' ? t('studio.contentRules.sets.lawyer.nameMissing') : null

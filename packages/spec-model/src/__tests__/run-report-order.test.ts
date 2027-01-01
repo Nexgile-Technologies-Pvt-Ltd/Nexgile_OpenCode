@@ -17,6 +17,11 @@ describe('the first guess, before anybody weighed a line', () => {
     ['Free delivery from € 50', ['money']],
     ['Der Rabatt gilt für jede Bestellung', ['money', 'often']],
     ['A customer may withdraw within 14 days', ['law']],
+    ['How long is the right of withdrawal?', ['law']],
+    ['May somebody withdraw their consent?', ['law']],
+    ['Is there a right to be forgotten?', ['law']],
+    ['How does the secretary close a request that the person withdraws?', []],
+    ['Has a deputy the right to open the list?', []],
     ['The label names every allergen', ['safety', 'often']],
     ['The list has a blue heading', []],
   ] as const)('%s', (title, costs) => {

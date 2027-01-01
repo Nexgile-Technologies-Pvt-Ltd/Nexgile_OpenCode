@@ -24,6 +24,8 @@ export interface TestsProblem extends SpecsProblem {
   missing?: string[]
   /** 409 `run_completed`: the run ended meanwhile, so the page reads it again. */
   runCompleted?: boolean
+  /** 409 `conflict`: somebody made or linked a work item while this person pressed Create, so the page reads the bug again. */
+  madeMeanwhile?: boolean
 }
 
 const LIMIT_KEYS: Readonly<Record<string, string>> = {
@@ -63,6 +65,7 @@ export function testsProblem(error: unknown, keys: (id: string) => string | null
   const code = codeOf(error)
   if (code === 'version_conflict') return { key: 'specs.tests.errors.versionConflict', conflict: true }
   if (code === 'run_completed') return { key: 'specs.tests.runs.errors.runCompleted', runCompleted: true }
+  if (code === 'conflict' && details(error).reason === 'made_meanwhile') return { key: 'specs.tests.bugs.errors.itemMeanwhile', madeMeanwhile: true }
   if (code === 'run_not_in_progress') return { key: 'specs.tests.errors.runNotInProgress' }
   if (code === 'comment_required') return { key: 'specs.tests.runs.errors.commentRequired', faults: [{ field: 'comment', key: 'specs.tests.runs.errors.commentRequired' }] }
   if (code === 'cases_not_active') {

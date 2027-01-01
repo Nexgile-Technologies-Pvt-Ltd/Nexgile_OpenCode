@@ -47,6 +47,8 @@ export interface TokenizeChunksOptions {
   lang: string
   /** A theme the highlighter has loaded. */
   theme: string
+  /** Colours of the theme that others take the place of, as `readableCodeColors` gives them. */
+  colorReplacements?: Record<string, string>
   chunkLines?: number
   /** A longer line stays plain (a minified file is one line of megabytes). */
   maxLineLength?: number
@@ -68,53 +70,9 @@ export async function tokenizeChunks(hl: Highlighter, lines: readonly string[], 
   for (let start = 0, index = 0; start < lines.length; start += size, index++) {
     if (options.signal?.aborted) return
     const text = lines.slice(start, start + size).join('\n')
-    const tokens = hl.codeToTokensBase(text, { lang: options.lang as never, theme: options.theme as never, grammarState: state, ...(options.maxLineLength ? { tokenizeMaxLineLength: options.maxLineLength } : {}) })
+    const tokens = hl.codeToTokensBase(text, { lang: options.lang as never, theme: options.theme as never, grammarState: state, ...(options.colorReplacements ? { colorReplacements: options.colorReplacements } : {}), ...(options.maxLineLength ? { tokenizeMaxLineLength: options.maxLineLength } : {}) })
     state = options.lang === 'text' ? undefined : hl.getLastGrammarState(tokens)
     options.onChunk(index, tokens)
     if (start + size < lines.length) await wait()
   }
-}
-
-type Rgb = [number, number, number]
-
-function parseHex(color: string): Rgb | null {
-  const hex = color.trim().replace(/^#/, '')
-  if (/^[0-9a-f]{3}$/i.test(hex)) return [0, 1, 2].map(i => Number.parseInt(hex[i]! + hex[i]!, 16)) as Rgb
-  if (/^[0-9a-f]{6}([0-9a-f]{2})?$/i.test(hex)) return [0, 2, 4].map(i => Number.parseInt(hex.slice(i, i + 2), 16)) as Rgb
-  return null
-}
-
-function parseColor(color: string): Rgb | null {
-  const rgb = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i.exec(color.trim())
-  return rgb ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])] : parseHex(color)
-}
-
-const luminance = ([r, g, b]: Rgb) => {
-  const f = (v: number) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4) }
-  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
-}
-
-export function contrastRatio(a: Rgb, b: Rgb): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
-  return (hi! + 0.05) / (lo! + 0.05)
-}
-
-const toHex = (rgb: Rgb) => `#${rgb.map(v => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join('')}`
-
-/**
- * A token colour readable on `background` (WCAG AA, 4.5:1 for 13 px code): the theme's own
- * colour when it already is, else that colour moved toward black or white, in small steps,
- * until it is. Keeps the hue, so the highlighting still means the same.
- */
-export function readableTokenColor(color: string, background: string, ratio = 4.5): string {
-  const fg = parseColor(color)
-  const bg = parseColor(background)
-  if (!fg || !bg || contrastRatio(fg, bg) >= ratio) return color
-  const target: Rgb = luminance(bg) > 0.5 ? [0, 0, 0] : [255, 255, 255]
-  for (let step = 1; step <= 20; step++) {
-    const t = step / 20
-    const mixed: Rgb = [0, 1, 2].map(i => fg[i]! + (target[i]! - fg[i]!) * t) as Rgb
-    if (contrastRatio(mixed, bg) >= ratio) return toHex(mixed)
-  }
-  return toHex(target)
 }

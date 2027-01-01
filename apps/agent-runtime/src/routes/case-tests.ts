@@ -2,7 +2,7 @@
  * How a real case becomes a test in Studio (QUA-3): somebody makes a draft, looks through it and says what would have been right, and a second
  * person agrees. docs/agents/case-tests.md is the page. What stood in the case before is in no answer: only what takes its place.
  */
-import { type CaseTestDone, type CaseTestProblem, LONGEST_RIGHT, LONGEST_WHY_BACK, NO_TEST_OF, NOT_IN_TEST, REPLACED_KINDS, type Right } from '@nexgile/agent-runtime/case-tests'
+import { type CaseTestDone, type CaseTestProblem, LONGEST_RIGHT, LONGEST_WHY_BACK, NO_TEST_OF, NOTES_OF_TEST, REPLACED_KINDS, type Right } from '@nexgile/agent-runtime/case-tests'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { CASE_TEST_STATES, type CaseTestRow, countCaseTests, getArea, getCaseSet, getCaseTest, listCaseTests, listRuns } from '@nexgile/agent-runtime/store'
 import { CALLED_KINDS } from '@nexgile/agent-spec/others'
@@ -120,8 +120,9 @@ async function readable(runtime: Runtime, area: string, id: string, caller: Call
   if ((await wordsFor(runtime, area, row.runId, caller)) !== 'shown') throw NOT_YOURS()
 }
 
-const WHY_NOT: Readonly<Record<Extract<CaseTestProblem['problem'], 'off' | 'is_test' | 'nothing_there' | (typeof NO_TEST_OF)[number]>, string>> = {
+const WHY_NOT: Readonly<Record<Extract<CaseTestProblem['problem'], 'off' | 'classed' | 'is_test' | 'nothing_there' | (typeof NO_TEST_OF)[number]>, string>> = {
   off: 'This area gives out no tests of its cases. A setting says so, or its Runtime knows no Studio.',
+  classed: 'This case has a class whose texts stay in it, so nobody makes a test of it.',
   is_test: 'This run was a test itself.',
   nothing_there: 'This does not stand in the test, or only as something that is made up already.',
   not_over: 'This run goes on. A test can be made of it when it is over.',
@@ -228,7 +229,7 @@ export const caseTestRoutes = [
       open: z.object({
         shown: Shown,
         /** What stood in the case and cannot stand in a test. */
-        notes: z.array(z.enum(NOT_IN_TEST)),
+        notes: z.array(z.enum(NOTES_OF_TEST)),
         /** Judges of the package that did not find the work of this run good. */
         judges: z.array(z.object({ judge: z.string(), title: z.string() })),
         right: RightAnswer.nullable(),

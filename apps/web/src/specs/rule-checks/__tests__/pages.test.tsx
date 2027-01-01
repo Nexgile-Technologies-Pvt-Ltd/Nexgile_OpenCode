@@ -258,6 +258,18 @@ describe('the sender sees', () => {
     expect(html).toMatch(/aria-pressed="true"[^>]*data-progress-attention="nobody"/)
     expect(html).toMatch(/aria-pressed="false"[^>]*data-progress-attention="wrong"/)
   })
+  test('EAS-6: an expert without an account stands with their name, and nobody can be shown by it or passed on to', () => {
+    const outside = { id: null, name: 'Kim <b>', active: true, isOutside: true, counts: counts({ confirmed: 5, corrected: 1 }) }
+    const html = view(progress({ people: [outside, { id: id(1), name: 'Anna Adams', active: true, counts: counts({ waiting: 2 }) }] }))
+    expect(textOf(html)).toContain('Kim <b> has no account here')
+    expect(html).toContain('data-progress-person="outside"')
+    expect(textOf(html)).not.toContain('Deleted accounts')
+    expect([...html.matchAll(/data-progress-pass-on="([^"]+)"/g)].map((m) => m[1])).toEqual([id(1)])
+    expect(html).not.toMatch(/<option[^>]*>Kim/)
+    const check = { id: id(80), person: null, outside: { name: 'Kim <b>', broughtBy: null }, active: true, state: 'confirmed', sentAt: T0, earlierWording: false, passedBy: null, suggestionId: null, answers: [answer('confirmed')], waits: false } as unknown as CheckedRule['checks'][number]
+    const row = textOf(render(<ul><CheckedRuleRow place={PLACE} item={{ rule: { id: id(1), ref: 'REQ-1', text: 'It holds.' }, feature: BILLING, confirmed: true, needed: 1, openPoint: null, checks: [check] } as unknown as CheckedRule} /></ul>))
+    expect(row).toBe(`REQ-1 It holds. Confirmed Billing Kim <b> (has no account here) : right · ${ON}`)
+  })
   test('a rule with the answer of each person, the newest first, and what it was about', () => {
     const one = (over: Partial<CheckedRule['checks'][number]>): CheckedRule['checks'][number] => ({ id: id(80), person: { id: id(1), name: 'Anna Adams' }, active: true, state: 'waiting', sentAt: T0, earlierWording: false, passedBy: null, suggestionId: null, answers: [], ...over })
     const row = (checks: CheckedRule['checks'], over: Partial<CheckedRule> = {}) => textOf(render(<ul><CheckedRuleRow place={PLACE} item={{ rule: { id: id(1), ref: 'REQ-1', text: 'It holds.' }, feature: BILLING, confirmed: false, needed: 1, openPoint: null, checks, ...over }} /></ul>))

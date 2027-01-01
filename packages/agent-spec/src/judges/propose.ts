@@ -62,7 +62,7 @@ function* fieldsIn(schema: DataSchema | undefined, name = ''): Generator<{ name:
 
 /** Nobody has to mark a field as personal, so its name counts too. "name" alone does not: goods have one. */
 const OF_PEOPLE = /(?:^|_)(?:e_?mail|(?:tele)?phone|mobile|iban|birth(?:day|_date)?|born|passport|surname|(?:first|last|given|family|full)_?name|patient|applicant|employee|customer|citizen|tenant|person)(?:_name|_email|s)?$/
-const saysPerson = (name: string): boolean => OF_PEOPLE.test(name.replace(/([a-z])([A-Z])/g, '$1_$2').replaceAll('-', '_').toLowerCase())
+export const saysPerson = (name: string): boolean => OF_PEOPLE.test(name.replace(/([a-z])([A-Z])/g, '$1_$2').replaceAll('-', '_').toLowerCase())
 /** The format has no word for "public". Whoever writes these roles means people who are not of the company. */
 const OUTSIDERS = /^role:(?:[a-z0-9-]*-)?(?:anyone|anybody|everyone|everybody|public|visitor|guest|customer|client|citizen|patient|supplier|partner|tenant|applicant)s?$/
 

@@ -1,0 +1,14 @@
+/*
+ * EVR-3: how the microphone and the bar at a field of the web app's own pages look. They load for whoever dictates, not with the first page. Their classes
+ * count only inside them, so none of them stands behind a class of the page with the same name.
+ */
+@reference "tailwindcss";
+@reference "../../../../packages/ui/src/styles/tokens.css";
+@source "../../../../packages/app-ui/src/renderer/dictation/*.tsx";
+@source "../../../../packages/app-ui/src/renderer/components/ui/button.tsx";
+
+@layer utilities {
+  [data-dictation-field] {
+    @tailwind utilities source(none);
+  }
+}

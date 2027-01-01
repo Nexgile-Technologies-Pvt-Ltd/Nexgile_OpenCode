@@ -12,6 +12,7 @@ import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
 import type { Page } from '@playwright/test'
 import { REPO_ROOT } from '../support/people.ts'
+import { runnerContainers } from '../support/runners.ts'
 import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const JOBS_MS = 90_000
@@ -54,7 +55,9 @@ test('the shop comes into an empty organisation with its files, code and tickets
   const said = await load(team, 'shop')
   expect(said).toContain('21 files, 2 folders, 40 tickets')
   const there = await countsOf(team, 'SHOP')
-  expect(there).toEqual({ files: 21, closed: 0, folders: ['Handbook', 'Interviews'], tickets: [40], code: [[`quillfern-${team.orgSlug}/quillfern-shop`, 'ready', 126]] })
+  // the agent reads code in a workspace: a stack without them (NEXGILE_DEV_RUNNERS=provider) has the repository connected, to be read by the first question
+  const code = runnerContainers() ? ['ready', 126] : ['not_indexed', null]
+  expect(there).toEqual({ files: 21, closed: 0, folders: ['Handbook', 'Interviews'], tickets: [40], code: [[`quillfern-${team.orgSlug}/quillfern-shop`, ...code]] })
 
   expect(await load(team, 'shop')).toContain('everything was there already')
   expect(await countsOf(team, 'SHOP')).toEqual(there)

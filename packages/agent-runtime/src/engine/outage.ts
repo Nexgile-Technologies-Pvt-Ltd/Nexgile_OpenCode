@@ -21,7 +21,7 @@ const AWAY_TEXTS: ReadonlyArray<readonly [RegExp, string]> = [
   [/due to lock timeout/i, '55P03'],
   [/read-only transaction/i, '25006'],
   [/authentication failed|not permitted to log in/i, '28000'],
-  [/the database system is |terminating connection/i, '57P03'],
+  [/the database system is |terminating connection|not currently accepting connections/i, '57P03'],
   [AWAY_WORDS, 'connection_lost'],
 ]
 /** Where only the text of the error is there, and it is one that nobody here knows. */
@@ -37,8 +37,10 @@ export function awayCodeIn(line: string): string {
 export function awayCode(err: unknown): string | null {
   if (err === null || typeof err !== 'object') return null
   if (err instanceof StoreError) return isAway(err) ? err.code : null
-  const { code, message, errors, cause } = err as { code?: unknown; message?: unknown; errors?: unknown; cause?: unknown }
+  const { code, severity, message, errors, cause } = err as { code?: unknown; severity?: unknown; message?: unknown; errors?: unknown; cause?: unknown }
   if (typeof code === 'string' && (AWAY_STATES.test(code) || AWAY_ERRNOS.has(code) || isCertificateCode(code))) return code
+  // an administrator lets nobody into this database for a while. As the answer to a statement, 55000 means something else
+  if (code === '55000' && severity === 'FATAL') return code
   if (typeof message === 'string' && AWAY_WORDS.test(message)) return 'connection_lost'
   if (Array.isArray(errors)) for (const one of errors) {
     const found = awayCode(one)
@@ -58,11 +60,21 @@ export function refusedCode(err: unknown): string | null {
   return cause === undefined || cause === err ? null : refusedCode(cause)
 }
 
+/** Errors of the engine's own connections. The same code of the network can also come from a system that somebody else has asked. */
+const ofOwnLine = new WeakSet<object>()
+export function fromOwnLine(err: unknown): void {
+  if (err !== null && typeof err === 'object') ofOwnLine.add(err)
+}
+
 /**
  * An error of the engine's driver as the store says it, for whoever has asked the engine for something: the disk of the database is full, or it is
  * away. Without that it looks like a mistake in the Runtime. Others pass through unchanged.
  */
-export const asStoreError = (err: unknown): unknown => (refusedCode(err) !== null || awayCode(err) === 'connection_lost' ? storeError(err, 'the engine') : err)
+export function asStoreError(err: unknown): unknown {
+  if (refusedCode(err) !== null) return storeError(err, 'the engine')
+  const isLost = awayCode(err) === 'connection_lost' || (typeof err === 'object' && err !== null && ofOwnLine.has(err))
+  return isLost ? new StoreError('unreachable', 'The database does not answer (the engine).', { cause: err }) : err
+}
 
 /**
  * For what follows something that is written down already, and that a round does later too. The database or the object store may be away for it now:

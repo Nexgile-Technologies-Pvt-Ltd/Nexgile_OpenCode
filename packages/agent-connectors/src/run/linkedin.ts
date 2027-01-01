@@ -4,10 +4,10 @@
  * LinkedIn names everything with a URN, such as "urn:li:share:7132402731377438720" for a post, and takes no key against repeats. So a post of a page and a
  * comment are found again by their text and their time. The posts of a person are shown to no program, and there a person has to look.
  */
+import { SEEN_BY } from '@nexgile/agent-spec/shown-before'
 import { BadInput, NotDone, NotReady } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
-import { attemptAt, CLOCKS_MS, isText, isTooEarly } from './common.ts'
-import { wholeOf } from './files.ts'
+import { attemptAt, CLOCKS_MS, isText, isTooEarly, textOrNull } from './common.ts'
 import type { AppFile, AppFunctions, AskedAnswer, FunctionParts } from './index.ts'
 import type { AppShows, ShownBefore, ShownPart, ShowParts } from './shown.ts'
 
@@ -242,18 +242,17 @@ async function postToCome(parts: Pick<ShowParts, 'input' | 'ask' | 'me' | 'file'
   const title = document ? (isText(input.documentTitle) ? input.documentTitle : document.name) : undefined
   const shown: ShownPart[] = [{ text, ...((picture || document) && { files: [String(input.picture ?? input.document)] }), ...(picture && { described: [isText(input.pictureText) ? input.pictureText : null] }), ...(title !== undefined && { title }), raw: post }]
   if (isText(input.link)) shown.push({ title: String(input.linkTitle), text: [input.linkText, input.link].filter(isText).join('\n'), ...(small && { files: [String(input.linkPicture)] }) })
-  return { as: await nameOf(parts), parts: shown, facts: [{ kind: 'seen_by', value: post.visibility === 'PUBLIC' ? 'Everybody' : 'Your contacts' }] }
+  return { as: await nameOf(parts), parts: shown, facts: [{ kind: 'seen_by', value: SEEN_BY[post.visibility === 'PUBLIC' ? 'everybody' : 'contacts'] }] }
 }
 
 /** The number of the file at LinkedIn. It is written down, so that a second try does not send it again. Nobody sees it before a post has it. */
 async function broughtOver({ ask, file, wait }: Pick<FunctionParts, 'ask' | 'file' | 'wait'>, kind: Kind, id: Json, owner: string, sent: { known?: Json; keep(urn: string): Promise<void> }): Promise<string> {
-  const { most, is } = FILES[kind]
+  const { is } = FILES[kind]
   let urn = isText(sent.known) ? sent.known : null
   if (urn === null) {
     const one = fits(file(id), kind)
-    const data = await wholeOf(one, most)
     const { value } = said<{ value: { uploadUrl: string } & Record<string, string> }>(await ask({ method: 'POST', path: `/${kind}`, query: { action: 'initializeUpload' }, body: { initializeUploadRequest: { owner: '${input.owner}' } } }, { owner }, { prepares: true, mayRepeat: true }), (answer) => isText(answer.value?.uploadUrl) && isText(answer.value[is]))
-    await ask({ method: 'PUT', at: 'uploads', path: '/' }, {}, { link: value.uploadUrl, bytes: { data, type: one.type }, prepares: true, mayRepeat: true })
+    await ask({ method: 'PUT', at: 'uploads', path: '/' }, {}, { link: value.uploadUrl, bytes: { data: one, type: one.type }, prepares: true, mayRepeat: true })
     urn = value[is]!
     await sent.keep(urn)
   }
@@ -344,7 +343,7 @@ async function answerToCome({ input, ask, me }: Pick<ShowParts, 'input' | 'ask' 
   const name = commentIn(input.comment)
   const { there, below } = await talkOf(ask, name)
   const answer: JsonObject = { below: below.urn, body: { actor: await authorOf({ input, me }), object: there?.object ?? name.of, message: { text: String(input.text) }, parentComment: below.urn } }
-  return { as: await nameOf({ input, ask, me }), parts: [{ text: String(input.text), raw: answer }], facts: [{ kind: 'stands_in', value: linkOfComment(name) }, { kind: 'seen_by', value: 'Everybody' }] }
+  return { as: await nameOf({ input, ask, me }), parts: [{ text: String(input.text), raw: answer }], facts: [{ kind: 'stands_in', value: linkOfComment(name) }, { kind: 'seen_by', value: SEEN_BY.everybody }] }
 }
 
 // ── Numbers of a page ───────────────────────────────────────────────────
@@ -457,7 +456,7 @@ export const RUN: AppFunctions[string] = {
       for (const one of all) if (one[field] !== undefined) numbers.set(one[field], one.totalShareStatistics ?? {})
     }
     // "Shares that are not returned can be assumed to have counts of 0"
-    return { ...made, posts: posts.map(({ id, commentary = '', publishedAt, createdAt }) => ({ post: id, text: plainOf(commentary), writtenAt: timeOf((publishedAt ?? createdAt)!), link: linkOf(id), ...sharesFrom([numbers.get(id) ?? {}]) })) }
+    return { ...made, posts: posts.map(({ id, commentary = '', publishedAt, createdAt }) => ({ post: id, text: plainOf(commentary), writtenAt: timeOf((publishedAt ?? createdAt)!), link: isText(id) ? linkOf(id) : null, ...sharesFrom([numbers.get(id) ?? {}]) })) }
   },
 
   'write-post': writePost,
@@ -468,7 +467,7 @@ export const RUN: AppFunctions[string] = {
     const { all } = await postsOf(ask, pageUrn(input.page), 50)
     const ours = [known?.picture, known?.document, known?.linkPicture].find(isText)
     const isOurs = ({ commentary = '', createdAt = 0, content }: Post) => createdAt >= from && plainOf(commentary) === String(input.text) && (ours === undefined || JSON.stringify(content ?? null).includes(ours)) && (!isText(input.link) || content?.article?.source === input.link)
-    return foundOf(parts, all.filter(isOurs).map(({ id }) => ({ post: id, link: linkOf(id) })))
+    return foundOf(parts, all.filter(isOurs).map(({ id }) => ({ post: textOrNull(id), link: isText(id) ? linkOf(id) : null })))
   },
   async 'change-post'(parts) {
     const { ask, agreed, known, writeDown } = parts
@@ -563,7 +562,7 @@ export const SHOW: AppShows[string] = {
     const there = known ? null : await postThere({ input, ask, me }, post)
     const text = String(input.text)
     if (there && plainOf(there.commentary ?? '') === text) throw new BadInput('The post has this text already.')
-    return { as: await nameOf({ input, ask, me }), parts: [{ text, raw: { post, commentary: littleText(text, namesIn(input.names)) } }], facts: [...(there ? [{ kind: 'takes' as const, value: plainOf(there.commentary ?? '') }] : []), { kind: 'stands_in', value: linkOf(post) }, { kind: 'seen_by', value: 'Everybody' }] }
+    return { as: await nameOf({ input, ask, me }), parts: [{ text, raw: { post, commentary: littleText(text, namesIn(input.names)) } }], facts: [...(there ? [{ kind: 'takes' as const, value: plainOf(there.commentary ?? '') }] : []), { kind: 'stands_in', value: linkOf(post) }, { kind: 'seen_by', value: SEEN_BY.everybody }] }
   },
   async 'post-that-goes'({ input, ask, me, known }) {
     const post = ownPost(input.post)

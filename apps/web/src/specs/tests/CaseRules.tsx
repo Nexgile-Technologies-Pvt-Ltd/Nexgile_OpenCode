@@ -8,6 +8,7 @@
  * People who may not write test cases see the rules alone. The page shows nothing of this while `specs.test_case_rules` is off,
  * and nothing to somebody with a part of the project.
  */
+import { unlessGone } from '../specs-errors'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -161,7 +162,7 @@ export function CaseRulesView({ at, items, canEdit, isBusy, problem, found, isSe
               <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{t('specs.tests.rules.find')}</label>
               <input id={`${id}-q`} type="search" className={FIELD} value={words} autoComplete="off" maxLength={L.queryChars} aria-describedby={`${id}-hint`} onChange={(event) => setWords(event.target.value)} data-case-rule-search="" />
             </div>
-            <SecondaryButton type="submit" disabled={isSearching || words.trim() === ''} data-case-rule-find="">{t(isSearching ? 'specs.tests.rules.searching' : 'specs.tests.rules.search')}</SecondaryButton>
+            <SecondaryButton type="submit" disabled={words.trim() === ''} data-case-rule-find="">{t(isSearching ? 'specs.tests.rules.searching' : 'specs.tests.rules.search')}</SecondaryButton>
             <p id={`${id}-hint`} className="basis-full text-label-sm text-foreground/70">{t('specs.tests.rules.findHint')}</p>
           </form>
           <div role="status" className="text-label-sm text-foreground/70 empty:hidden" data-case-rule-found={found?.items.length ?? ''}>
@@ -194,6 +195,7 @@ export function CaseRules({ orgId, projectId, caseId, at, canEdit, client, onCha
   const [isSearching, setIsSearching] = useState(false)
   const [isBusy, setIsBusy] = useState(false)
   const reads = useRef(0)
+  const searches = useRef(0)
   const sending = useRef(false)
   const isSaying = useFlag('specs.rule_tests', orgId)
   const failed = (error: unknown, isOfList: boolean) => setProblem({ words: rulesProblem(error), isOfList })
@@ -219,7 +221,8 @@ export function CaseRules({ orgId, projectId, caseId, at, canEdit, client, onCha
     if (!sending.current) void read()
   })
 
-  async function change(send: () => Promise<CaseRulesAnswer>) {
+  /** Null: what was to be taken away is gone already, so the list is read as it is now. */
+  async function change(send: () => Promise<CaseRulesAnswer | null>) {
     if (sending.current) return
     sending.current = true
     setIsBusy(true)
@@ -227,7 +230,9 @@ export function CaseRules({ orgId, projectId, caseId, at, canEdit, client, onCha
     // an answer that is older than the change must not come after it
     reads.current += 1
     try {
-      setItems((await send()).items)
+      const now = await send()
+      if (now) setItems(now.items)
+      else void read()
       onChanged()
     } catch (error) {
       // somebody took the link away, or declined it, in the meantime
@@ -240,16 +245,19 @@ export function CaseRules({ orgId, projectId, caseId, at, canEdit, client, onCha
     }
   }
 
+  /** The words that were sent last count: an answer to others that comes after them is not shown under them. */
   async function search(words: string) {
-    if (isSearching) return
+    const mine = ++searches.current
+    const isLast = () => mine === searches.current
     setIsSearching(true)
     setProblem(null)
     try {
-      setFound(await client.call('specs.testCaseRules.find', { params: { orgId, projectId }, query: { q: words } }))
+      const answer = await client.call('specs.testCaseRules.find', { params: { orgId, projectId }, query: { q: words } })
+      if (isLast()) setFound(answer)
     } catch (error) {
-      failed(error, false)
+      if (isLast()) failed(error, false)
     } finally {
-      setIsSearching(false)
+      if (isLast()) setIsSearching(false)
     }
   }
 
@@ -265,7 +273,7 @@ export function CaseRules({ orgId, projectId, caseId, at, canEdit, client, onCha
       onRetry={problem?.isOfList ? () => void read() : undefined}
       onSearch={(words) => void search(words)}
       onLink={(rule) => void change(() => client.call('specs.testCaseRules.link', { params: { orgId, caseId, ruleId: rule.id } }))}
-      onUnlink={(rule) => void change(() => client.call('specs.testCaseRules.unlink', { params: { orgId, caseId, ruleId: rule.id } }))}
+      onUnlink={(rule) => void change(() => unlessGone(client.call('specs.testCaseRules.unlink', { params: { orgId, caseId, ruleId: rule.id } })))}
       onSay={isSaying ? (rule, says) => void change(() => client.call('specs.testCaseRules.link', { params: { orgId, caseId, ruleId: rule.id }, body: says })) : null}
     />
   )

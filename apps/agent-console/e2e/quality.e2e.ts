@@ -1,9 +1,11 @@
 /** Scores of real work in the Console with the real Runtime (QUA-2, #2042): turned on, judged, looked at, marked by people, warned of, and turned off. */
 import type { BrowserContext, Page } from '@playwright/test'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import { newName, valueOf } from '../src/quality/form.ts'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
+import { seen } from './support/opens-in.ts'
 import { settled } from './support/settled.ts'
 
 const REASON = 'Reason, for the record'
@@ -20,6 +22,8 @@ const ofRun = (page: Page) => main(page).getByRole('region', { name: 'How good w
 const hears = (page: Page, words: string | RegExp) => expect(page.getByRole('status').first()).toContainText(words)
 /** `21 Dec`, so many days before today in Tokyo, where these areas are. */
 const dayAgo = (ago: number, options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }, language = 'en-GB'): string => new Intl.DateTimeFormat(language, { ...options, timeZone: 'Asia/Tokyo' }).format(Date.now() - ago * 86_400_000)
+/** The same in a sentence: a day of last year has its year there. */
+const nearDayAgo = (ago: number): string => dayAgo(ago, dayAgo(ago, { year: 'numeric' }) === dayAgo(0, { year: 'numeric' }) ? undefined : { dateStyle: 'medium' })
 
 async function open(bench: Bench, context: BrowserContext, area: string, { path = 'quality', name = 'Adam Admin', roles = ['administrator'] }: { path?: string; name?: string; roles?: string[] } = {}) {
   const { id } = await bench.signInAs(context, name, { [area]: roles })
@@ -157,7 +161,7 @@ test('two judges are turned on for the help desk, look at the runs of yesterday,
   await hears(olga, 'The line is saved.')
   await expectAccessible(olga)
   await olga.goBack()
-  await expect(main(olga)).toContainText(/0 times good, 1 times not good/)
+  await expect(main(olga)).toContainText(/Good: 0, not good: 1/)
   await expect(main(olga)).toContainText(/A judge has looked at 1 of these runs too\. In 1 of them both say the same \(100%\)\./)
   await olga.goForward()
   await expect(ofRun(olga).getByLabel('Why, in one line')).toHaveValue('Nobody knows <b>when</b> it comes')
@@ -198,7 +202,7 @@ test('the page as it is drawn: the score of each agent, the days with the releas
   await expect(card(page, 'Help desk').getByRole('link')).toHaveAttribute('aria-current', 'true')
   const days = chart(page, 'Help desk')
   await expect(days).toContainText(`Warning sent on ${dayAgo(0)}: −0.8 since release 1.8.0`)
-  await expect(days).toContainText('Warning: under 4.0 for 5 days')
+  await expect(days).toContainText(/Warning: 3\.\d in the last 5 days, under 4\.0/)
   await expect(days).toContainText('release 1.8.0')
   await expect(days).toContainText('warn under 4.0')
   await expect(days.getByRole('img')).toHaveAccessibleName(`The score by day: 4.5 of 5 on ${dayAgo(14, { dateStyle: 'medium' })}, 3.8 on ${dayAgo(1, { dateStyle: 'medium' })}. 1 release came in between.`)
@@ -221,7 +225,7 @@ test('the page as it is drawn: the score of each agent, the days with the releas
   await expect(runs(page)).toContainText('ticket-8788')
   await expect(runs(page)).toContainText('It says what to do next')
   await hears(page, '4 runs that were judged are shown.')
-  await expect(main(page)).toContainText(/14 times good, 6 times not good/)
+  await expect(main(page)).toContainText(/Good: 14, not good: 6/)
   await expect(main(page).getByRole('region', { name: 'What each judge says' })).toContainText(/Answers the question\s*70 runs judged, 12 with a low score\s*4\.\d of 5/)
   await expect(main(page).getByRole('region', { name: 'What each judge says' }).getByRole('listitem').filter({ hasText: 'Tone' })).toHaveText(/^Tone\s*No result in 2 runs: The model that judges gave no clear answer\.\s*No score yet$/)
 
@@ -318,7 +322,7 @@ test('a day that nobody could judge is a gap with its reason and never a zero, a
   const days = chart(page, 'Help desk')
   await expect(days).toContainText(`${dayAgo(10)} – ${dayAgo(9)}: no score. The model that judges did not answer.`)
   await expect(days).toContainText(`${dayAgo(5)}: no score. The money for the judges was used up for this day.`)
-  await expect(days).toContainText(`5 of 5 chosen runs of ${dayAgo(1)} were not judged`)
+  await expect(days).toContainText(`5 of 5 chosen runs of ${nearDayAgo(1)} were not judged`)
   await expect(days.getByRole('link', { name: 'To the models' })).toHaveAttribute('href', /areas\/sextet\/models$/)
   await expect(days.locator('[data-gap]')).toHaveCount(3)
   await expect(days.getByRole('img')).toContainText('3 releases')
@@ -398,6 +402,7 @@ test('two administrators change the same agent: the second one is told, and noth
 })
 
 test('a second administrator has to agree, the settings file has locked it, or it alone says what is judged', async ({ context, browser, bench }) => {
+  await bench.asWritten('sonata')
   await Promise.all(['ballad', 'opera', 'sonata'].map((area) => bench.tell('service', { area })))
   const { page } = await open(bench, context, 'ballad', { path: 'quality/judged' })
   await main(page).getByRole('button', { name: 'Judge an agent' }).click()
@@ -433,7 +438,7 @@ test('a second administrator has to agree, the settings file has locked it, or i
   await alone.close()
 })
 
-test('a thousand agents and a thousand runs: the page is there within a second, and one agent is found by its name', async ({ context, bench }) => {
+test('a thousand agents and a thousand runs: the page is there within a second, and one agent is found by its name', { tag: '@speed' }, async ({ context, bench }) => {
   test.slow()
   await bench.tell('service', { area: 'symphony' })
   await bench.tell('scores', { area: 'symphony', days: [{ ago: 1, agent: 'help-desk', runs: 1000, average: 2, judged: 200 }, { ago: 1, agent: 'agent-0777', runs: 5, average: 4.7 }] })
@@ -445,8 +450,8 @@ test('a thousand agents and a thousand runs: the page is there within a second, 
     await expect(main(page)).toContainText('What is looked for in texts')
     const began = performance.now()
     await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Quality' }).click()
-    await main(page).getByRole('button', { name: 'Show 989 more agents' }).waitFor()
-    await main(page).locator('[data-chart]').waitFor()
+    await seen(main(page).getByRole('button', { name: 'Show 989 more agents' }))
+    await seen(main(page).locator('[data-chart]'))
     times.push(performance.now() - began)
   }
   const p95 = times.toSorted((a, b) => a - b)[18]!
@@ -464,6 +469,7 @@ test('a thousand agents and a thousand runs: the page is there within a second, 
 
   // the runs come in pages
   await page.goto(`${bench.address}/areas/symphony/quality/service/help-desk?order=newest`)
+  await expect(page).toHaveTitle(/^(?!Quality).+ · Quality$/)
   await expect(runs(page).getByRole('rowheader')).toHaveCount(20)
   await expect(runs(page)).toContainText('ticket-1')
   await runs(page).getByRole('button', { name: 'Older ones' }).click()
@@ -479,7 +485,7 @@ test('a thousand agents and a thousand runs: the page is there within a second, 
     await cards(page).getByRole('link').waitFor()
     const began = performance.now()
     await cards(page).getByRole('link').click()
-    await runs(page).locator('[data-severity=critical]').first().waitFor()
+    await seen(runs(page).locator('[data-severity=critical]').first())
     openings.push(performance.now() - began)
   }
   const opened = openings.toSorted((one, other) => one - other)[18]!
@@ -507,8 +513,8 @@ test('light and dark, in both languages, on every width, with names as people wr
     await expect(main(page)).toContainText(long)
     for (const colorScheme of ['dark', 'light'] as const) {
       await page.emulateMedia({ colorScheme })
-      // 640: as a window of 1280 at a zoom of 200 %
-      for (const width of [1440, 1280, 640, 390, 320]) {
+      // 640: as a window of 1280 at a zoom of 200 %. 1024 and 700: a tablet and half a window, where a table still has its columns but little room
+      for (const width of [1440, 1280, 1024, 700, 640, 390, 320]) {
         await page.setViewportSize({ width, height: 800 })
         await fits(page)
         if (width === 1280 || width === 320) await expectAccessible(page)
@@ -516,7 +522,7 @@ test('light and dark, in both languages, on every width, with names as people wr
     }
   }
   await expect(main(page)).toContainText('Was beurteilt wird')
-  await entry(page, long).getByRole('button', { name: 'Ändern' }).click()
+  await entry(page, inItsPlace(long)).getByRole('button', { name: 'Ändern' }).click()
   await expect(dialog(page).getByLabel('Warnen unter, von 1 bis 5')).toHaveValue('4,0')
   // what the page writes by itself it can read again, also with four digits behind the point
   await expect(dialog(page).getByLabel('Geld am Tag, in US-Dollar')).toHaveValue('0,0001')
@@ -524,8 +530,8 @@ test('light and dark, in both languages, on every width, with names as people wr
   await expectAccessible(page)
   await page.keyboard.press('Escape')
   await page.goto(`${bench.address}/areas/quartet/quality/long/helper`)
-  await expect(main(page).getByRole('region', { name: `${long}: Wertung je Tag` })).toContainText(/keine Wertung\. Die Regeln des Bereichs lassen diesen Text nicht zu einem Modell\./)
-  await expect(card(page, long)).toContainText('1,2 von 5')
+  await expect(main(page).getByRole('region', { name: `${inItsPlace(long)}: Wertung je Tag` })).toContainText(/keine Wertung\. Die Regeln des Bereichs lassen diesen Text nicht zu einem Modell\./)
+  await expect(card(page, inItsPlace(long))).toContainText('1,2 von 5')
 })
 
 test('every answer takes long, the server has a mistake, or the line is gone: the page says so, and goes on by itself', async ({ context, bench }) => {
@@ -556,6 +562,7 @@ test('every answer takes long, the server has a mistake, or the line is gone: th
 })
 
 test('where the part is off there is no page, no address and no question on the page of a run', async ({ context, bench }) => {
+  await bench.asWritten('kiln')
   await bench.tell('testedBookings', { area: 'kiln', models: ['large'] })
   const { page, api } = await open(bench, context, 'kiln')
   await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Models' })).toBeVisible()

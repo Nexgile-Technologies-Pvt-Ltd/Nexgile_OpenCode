@@ -367,6 +367,28 @@ describe('threads on a live document', () => {
     expect((await activityOf(back.body.id)).filter((r) => r.verb === 'specs.comment.orphaned')).toHaveLength(1)
   })
 
+  test('words that another sentence says too: without them the thread is on nothing, and with them at its own place again', async () => {
+    const line = 'WHEN the link is old THEN the system SHALL print the number of the bike'
+    const doc = await newDoc(`A customer gets a ticket with the number of the bike.\n\n${line}\n\nNothing else.`)
+    const editor = await connect(P.editor, doc)
+    const made = (await newThread(P.ana, doc, 'Which one?', { type: 'quote', quote: { exact: 'the number of the bike', prefix: 'SHALL print ' } })).body
+    expect(made.anchor).toMatchObject({ alike: 'words' })
+    // what the page takes from a selection says it too
+    const found = yjsAdapter.findQuote(editor.doc(), doc.kind, { exact: 'the number of the bike', prefix: 'SHALL print ', suffix: '' })
+    const selected = await newThread(P.ana, doc, 'And this?', { type: 'range', ...yjsAdapter.anchorAt(editor.doc(), doc.kind, found.from!, found.to!) })
+    expect(selected.body.anchor).toMatchObject({ alike: 'words' })
+    const ids = [made.id, selected.body.id]
+    const orphaned = async () => Promise.all(ids.map(async (id) => (await one(P.ana, doc, id)).orphanedAt !== null))
+    yjsAdapter.edit(editor.doc(), doc.kind, (tr) => tr.delete(found.from!, found.to!), 'editor')
+    await until(async () => (await orphaned()).every((is) => is), 'orphaned')
+    yjsAdapter.edit(editor.doc(), doc.kind, (tr) => tr.insertText('the number of the bike', found.from), 'editor')
+    await until(async () => (await orphaned()).every((is) => !is), 'at its place again')
+    for (const id of ids) {
+      const { anchor } = await one(P.ana, doc, id)
+      expect(yjsAdapter.commentPlaces(editor.doc(), doc.kind, [anchor as never])).toEqual([{ from: found.from!, to: found.to!, textNow: null, isMoved: false }])
+    }
+  }, 60_000)
+
   test('the answer changes the text: the thread stays at the new words; words that were moved are followed, and may change at their new place too', async () => {
     const twin = 'WHEN the code is older than 15 minutes THEN the system SHALL refuse it'
     const doc = await newDoc(`Links open once.\n\nWHEN the link is older than 15 minutes THEN the system SHALL refuse it\n\n${twin}\n\nNothing else.`)

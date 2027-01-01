@@ -25,6 +25,9 @@
  *   install-mcp               - Ask to install an MCP server (?name=&config=); also written as
  *                               nexgilecode://mcp/install?name=...&config=... (#69)
  *
+ * A chat of the cloud (CLI-6), only as a question (`BringChatDialog`):
+ *   cloud-chat/{organisation}/{workspace}/{chat}?at={the cloud's address}
+ *
  * Wake links (THR-20):
  *   threads/wake?workspace=&project=&task=&token=[&text=]   - Run a project's scheduled task (no window opens)
  *
@@ -43,6 +46,7 @@ import type { WindowManager } from './window-manager'
 import { RPC_CHANNELS, type DeepLinkNavigation } from '@nexgile/app-ui/shared/types'
 import type { EventSink } from '@nexgile/server-core/transport'
 import { isAppViewPrefix } from '@nexgile/shared/utils/app-link'
+import { BRING_CHAT_ACTION, CLOUD_CHAT_LINK } from '@nexgile/shared/chat-moves/to-computer'
 
 /** Deep link action of nexgilecode://mcp/install links (the renderer opens the install dialog). */
 export const MCP_INSTALL_ACTION = 'install-mcp'
@@ -186,6 +190,13 @@ function parseDeepLinkTarget(url: string): DeepLinkTarget | null {
         if (value !== null) actionParams[key] = value
       }
       return { workspaceId: undefined, action: MCP_INSTALL_ACTION, actionParams, windowMode, rightSidebar }
+    }
+
+    // nexgilecode://cloud-chat/<organisation>/<workspace>/<chat>?at=… (CLI-6): the window asks; nothing is brought before that
+    if (host === CLOUD_CHAT_LINK) {
+      const [organisation, workspace, chat] = pathParts.map(decodeURIComponent)
+      const actionParams = Object.fromEntries(Object.entries({ organisation, workspace, chat, at: parsed.searchParams.get('at') ?? undefined }).filter((entry): entry is [string, string] => entry[1] !== undefined))
+      return { workspaceId: undefined, action: BRING_CHAT_ACTION, actionParams, windowMode, rightSidebar }
     }
 
     // nexgilecode://action/... (no workspace - uses active window)

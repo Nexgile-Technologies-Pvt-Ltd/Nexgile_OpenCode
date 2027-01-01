@@ -82,20 +82,30 @@ collaborators, secrets, webhooks, deploy keys), write checks or statuses (so the
 drift check or a CI result), merge past branch protection, or reach a repository the installation
 was not given.
 
-### An optional permission
+Our bot may push where the person who works in a session may not. An organisation that wants nobody to do more here than at
+GitHub chooses that under Settings, Git: then GitHub is asked about the people before each push
+([who sees which repository](repository-rights.md#pushes)).
+
+### Optional permissions
 
 | Permission | Level | Why |
 |---|---|---|
 | Repository creation | read and write | [Making a repository](../agents/branches.md#make-a-repository) for a project of Studio. It makes repositories in an organisation and gives no right over those that are there, as Administration would |
+| Code scanning alerts | read, or read and write | What GitHub's code scanning found, taken into the page Security ([other scanners](other-scanners.md)). Write only for an organisation that wants "no problem" and "accepted" written back there |
+| Secret scanning alerts | read, or read and write | The same for the secrets that GitHub found |
+| Dependabot alerts | read, or read and write | The same for packages with known weaknesses |
+| Deployments | read | A deployment that finished [starts a task](start-a-task.md#events-of-a-git-host) of Cowork. With it, tick the event **Deployment status** too, so that the task starts at once and not at the next look |
 
-GitHub has this permission since [13 October 2026](https://github.blog/changelog/2026-10-13-github-app-improvements-for-least-privilege-and-management) (GitHub Enterprise Server from 3.24). The App works without it, and the page then says that it is missing. An owner of the App adds it under
-**Permissions & events**; every organisation that has the App already is asked to accept it, and until then the page names it as missing there. It is not in the manifest for a developer's own App, and stands in `OPTIONAL_PERMISSIONS` of `permission-sets.ts`. The set
-`repository_create` holds it, for platform-api alone and for one call: no runner and no agent gets it.
+GitHub has the permission "Repository creation" since [13 October 2026](https://github.blog/changelog/2026-10-13-github-app-improvements-for-least-privilege-and-management) (GitHub Enterprise Server from 3.24). The App works without any of them, and the page then says which one is missing. An owner of the App adds one under
+**Permissions & events**; every organisation that has the App already is asked to accept it, and until then the page names it as missing there. None is in the manifest for a developer's own App, and they stand in `OPTIONAL_PERMISSIONS` of `permission-sets.ts`. The set
+`repository_create` holds the first, for platform-api alone and for one call. Deployments is asked for by the look at a repository for tasks alone, one call at a time. The other three are in no set: the reading of GitHub's alerts asks for one of them at a time, to read, and to write only for the one call
+that closes an alert or opens it again. No runner and no agent gets any of them.
 
 **Events** (subscribe to these; the App receives `installation` and `installation_repositories`
 without subscribing, "All GitHub Apps receive this event by default"): Repository, Pull request,
-Pull request review, Pull request review comment, Issue comment, Push, Check suite, Check run, Status. Each needs
-its permission above (for example `check_run` needs Checks read, `issue_comment` Issues read). Issue comment (SYNC-6)
+Pull request review, Pull request review comment, Issue comment, Issues, Push, Release, Check suite, Check run, Status, Workflow run. Each needs
+its permission above (for example `check_run` needs Checks read, `issue_comment` Issues read). Issues, Release and Workflow run
+[start tasks](start-a-task.md#events-of-a-git-host) at once: an App registered before they were listed starts them all the same, up to 15 minutes later, until an owner of the App ticks them. Issue comment (SYNC-6)
 carries the `/nexgile drift` command of [drift checks](../specs/drift-checks.md#re-run-from-a-comment): an App
 registered before it lists the event only once an owner of the App ticks **Issue comment** under Permissions & events,
 Subscribe to events (no new permission, so installations need not accept anything).
@@ -116,7 +126,7 @@ code, and `permission-sets.test.ts` checks the two agree.
 | `GITHUB_APP_PRIVATE_KEY` or `GITHUB_APP_PRIVATE_KEY_FILE` | the App's PEM private key (RSA, as GitHub downloads it; a key pasted on one line with `\n` works too) |
 | `GITHUB_APP_WEBHOOK_SECRET` (or `_FILE`) | the webhook secret; at least 32 characters in staging and production |
 | `GITHUB_APP_WEBHOOK_SECRET_PREVIOUS` (or `_FILE`) | the previous webhook secret, accepted too while it is rotated |
-| `GITHUB_API_URL` / `GITHUB_WEB_URL` | default `https://api.github.com` / `https://github.com`; https only in staging and production. A GitHub Enterprise Server is configured here (`https://<host>/api/v3`, `https://<host>`), but it is not tested |
+| `GITHUB_API_URL` / `GITHUB_WEB_URL` | default `https://api.github.com` / `https://github.com`; https only in staging and production. A GitHub Enterprise Server is configured here (`https://<host>/api/v3`, `https://<host>`); tried with a made-up one at a name of a closed network ([the walk](single-customer.md#the-walk)), not with a real one |
 
 Set all six `GITHUB_APP_*` settings or none: with none, the GitHub routes answer 503 `unavailable`
 with `details.reason: 'github_app_not_configured'` and the rest of the service runs; with some,
@@ -252,13 +262,14 @@ for before an event does not take the event back (`store.ts`, #1183).
 
 **What GitHub could not deliver.** GitHub sends each webhook once. While platform-api or the way to it is down, a push, a
 merged pull request or an uninstalled App would be lost until somebody presses **Redeliver**. So the job
-`github.deliveries.lost` (`github/lost-deliveries.ts`, every 15 minutes, worker role) reads the App's list of deliveries
+`github.deliveries.lost` (`github/lost-deliveries.ts`, every three minutes, worker role) reads the App's list of deliveries
 (`GET /app/hook/deliveries`) and asks GitHub again for each that was never answered with 2xx or 3xx and is not in
 `webhook_deliveries`:
 
 - at most 100 a run, the oldest first, the rest a minute later; while the newest delivery of all failed too, only one, to
   see whether the way is open;
-- one that fails again waits 15 minutes, then twice as long each time (12 hours at most), and is given up after 10 attempts;
+- one that fails again waits three minutes, then twice as long each time (12 hours at most), and is given up after 12 attempts,
+  some 36 hours later;
 - not one that platform-api refused as it is (400, 413), and of the `installation` events of one installation only the last;
 - three minutes later the repositories of the installations concerned are synced, because an event that comes late says
   how it was then.
@@ -376,6 +387,9 @@ For the last, a person allows the App once more: `POST /api/v1/me/git-identities
 where to go. It is the same user authorization as above, with PKCE and `scope=offline_access`, and with a state that begins with the organisation's id, by
 which the App's one callback tells it from a link and an install. What is kept then, encrypted, and how it ends is in
 [person-git-tokens.md](../security/person-git-tokens.md).
+
+GitHub does not call these commits verified: it does that for an App only when the commit is made through its API without an author of its own. An account that holds a
+key for signing does it: [signed commits](signed-commits.md).
 
 The App needs nothing new for it. In the settings of the App, "Expire user authorization tokens" may be on or off.
 
@@ -543,6 +557,8 @@ Where the code differs from the first plan of PLT-05, and why:
 - **GitHub's clock is the wall clock.** The App JWT's `iat`/`exp`, token expiry and rate-limit
   resets always use the real time; tests move their own clock for attempts and sessions only, so a
   test never signs a JWT GitHub would refuse.
+  When the clock of a machine is wrong by more than 30 seconds, GitHub refuses the JWT with 401 and says its own time in the header `Date`:
+  the JWT is then signed once more by that time, and the next ones too, until the clock is right again (`AppJwtSigner.auth`, LST-4).
 - **The removal hooks run in a job** (`git.repositories.removed`), after the rows are committed, so a
   slow or failing hook never blocks a webhook, a detach or a sync, and is retried.
 - **The 5-minute sync limit is a column** (`git_installations.sync_requested_at`), claimed by an

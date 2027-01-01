@@ -53,7 +53,7 @@ export function startAutoModelRoute(
 
   return (async (): Promise<TurnModelRoute | null> => {
     // Slash commands (/compact, ...) are instructions to the app: they run on the strong model.
-    if (message.trim().startsWith('/')) return routeTurnModel(routable, { demand: 3, source: 'heuristic', reasons: ['command'] }, { needsImages })
+    if (message.trim().startsWith('/')) return routeTurnModel(routable, { demand: 3, source: 'heuristic', reasons: ['command'] }, { needsImages, sessionId: managed.id })
     // Adaptive thinking asks the decision model the same question: wait for it and reuse the answer.
     if (preTurnDecisions && this.decisionFeatureActive('adaptiveThinking')) await preTurnDecisions.catch(() => null)
     const rating = await rateAutoModelTurn({
@@ -68,7 +68,7 @@ export function startAutoModelRoute(
       intent: managed.turnIntent ?? null,
       isActive: () => !options?.hidden && this.decisionFeatureActive('autoModel'),
     })
-    return routeTurnModel(routable, rating, { needsImages })
+    return routeTurnModel(routable, rating, { needsImages, sessionId: managed.id })
   })()
     .then((route) => {
       managed.turnModelRoute = route

@@ -11,20 +11,25 @@ import { forgetAskedTasks } from './a2a-tasks.ts'
 import { forgetAsked } from './asked-back.ts'
 import { forgetEventMessages } from './event-addresses.ts'
 import { forgetConnectionWaits } from './connection-tests.ts'
-import { forgetTurns, holdConversationOfCase } from './conversations.ts'
+import { forgetPageWaits } from './page-waits.ts'
+import { forgetTurns } from './conversations.ts'
+import { holdWorkOfCase } from './inbox.ts'
 import { isCaseHeld } from './area-files.ts'
 import { deleteSetRuns, forgetSetRuns } from './case-sets.ts'
 import { deleteCaseTests, forgetCaseTests } from './case-tests.ts'
+import { deleteClassWords, forgetClassWords } from './classes.ts'
 import { keepsAllAfterRestore } from './recovery.ts'
 import { eraseDocumentsOfCase } from './knowledge-bases.ts'
 import { forgetStepsInBases } from './knowledge-from-runs.ts'
 import { deleteWrongCases } from './wrong.ts'
 import { forgetScores } from './quality.ts'
 import { forgetLeaving } from './leaving.ts'
+import { forgetPagePieces } from './page-pieces.ts'
 import { forgetReadPages } from './read-pages.ts'
 import { forgetComputers } from './computers.ts'
 import { forgetWorkbenches } from './workbenches.ts'
 import { forgetFileLinks } from './file-links.ts'
+import { forgetScheduleCalls } from './schedule-calls.ts'
 import { forgetRunFiles } from './run-files.ts'
 import { forgetKeptChanges, forgetKeptOfTry } from './kept-values.ts'
 import { forgetNotes } from './source-answers.ts'
@@ -47,17 +52,33 @@ export async function getRecordTime(tx: AreaTx, at: Date): Promise<{ days: numbe
   )
 }
 
-/** Runs whose record may go: all of it was stored before `before`, and its last event is on a signed list. The oldest first. The transaction holds them; those that another one holds are left out. */
+/**
+ * Runs whose record may go: all of it was stored before `before`, and its last event is on a signed list. The oldest first. The transaction holds them with their
+ * cases and the conversations of those. It waits for nobody: what another one holds at this moment is left out, and the next look finds it.
+ */
 export async function takeOldRuns(tx: AreaTx, before: Date, limit?: number): Promise<RecordListRun[]> {
   if (await keepsAllAfterRestore(tx)) return []
-  return all(
-    await sqlOf(tx)<RecordListRun>`
+  const sql = sqlOf(tx)
+  const runs = all(
+    await sql<RecordListRun>`
       select r.id as "runId", r.event_count as number, coalesce(r.event_digest, '') as digest from runs r
       where r.area_id = ${tx.area} and r.ended_at < ${before} and r.record_deleted_by is null and r.listed_count >= r.event_count
         and not exists (select 1 from action_attempts a where a.area_id = r.area_id and a.run_id = r.id and a.ended_at is null)
         and record_may_go(r.area_id, r.id, ${before})
       order by r.ended_at, r.id limit ${pageSize(limit, 1000, 1000)} for update of r skip locked`,
   )
+  if (runs.length === 0) return runs
+  // others have the conversation before its runs, and can have a case when they come to name one of its runs
+  const free = all(
+    await sql<{ id: string }>`
+      with mine as materialized (select id, case_id from runs where area_id = ${tx.area} and id in (select jsonb_array_elements_text(${JSON.stringify(runs.map(({ runId }) => runId))}::text::jsonb))),
+        held as materialized (select id from cases where area_id = ${tx.area} and id in (select case_id from mine) for update skip locked),
+        talks as materialized (select case_id from conversations where area_id = ${tx.area} and case_id in (select case_id from mine) for update skip locked)
+      select m.id from mine m where m.case_id in (select id from held)
+        and (m.case_id in (select case_id from talks) or not exists (select 1 from conversations c where c.area_id = ${tx.area} and c.case_id = m.case_id))`,
+  )
+  const ids = new Set(free.map(({ id }) => id))
+  return runs.filter(({ runId }) => ids.has(runId))
 }
 
 /** Deletes the records of these runs. The database refuses it before the time that the area says. */
@@ -70,10 +91,13 @@ export async function deleteRunRecords(tx: AreaTx, runIds: readonly string[]): P
   await forgetTalks(tx, runIds)
   await forgetAskedTasks(tx, runIds)
   await forgetConnectionWaits(tx, runIds)
+  await forgetPageWaits(tx, runIds)
   await forgetNotes(tx, runIds)
   await forgetLeaving(tx, runIds)
   await forgetReadPages(tx, runIds)
+  await forgetPagePieces(tx, runIds)
   await forgetFileLinks(tx, runIds)
+  await forgetScheduleCalls(tx, runIds)
   await forgetRunFiles(tx, runIds)
   await forgetComputers(tx, runIds)
   await forgetWorkbenches(tx, runIds)
@@ -81,6 +105,7 @@ export async function deleteRunRecords(tx: AreaTx, runIds: readonly string[]): P
   await forgetScores(tx, runIds)
   await deleteCaseTests(tx, runIds)
   await deleteSetRuns(tx, runIds)
+  await deleteClassWords(tx, runIds)
   await deleteWrongCases(tx, runIds)
   await forgetKeptChanges(tx, runIds)
   await forgetStepsInBases(tx, runIds)
@@ -109,14 +134,11 @@ export async function listRunsDeletedBy(tx: AreaTx, areaEvent: number): Promise<
  * Deletes the key and every value of a case. Its runs; `open` when one of them is not over; `held` when it has to stay for a legal case; null when there is no such case.
  * What it has put into knowledge bases stays, and nothing there leads to the case any more. With `erase` (now) it goes too: `erased` says how much.
  */
-export async function forgetCase(tx: AreaTx, caseId: string, { erase = null }: { erase?: Date | null } = {}): Promise<{ runs: string[]; wasForgotten: boolean; erased: Array<{ base: string; texts: number }> } | 'open' | 'held' | null> {
+export async function forgetCase(tx: AreaTx, caseId: string, { erase = null, at = null }: { erase?: Date | null; at?: Date | null } = {}): Promise<{ runs: string[]; wasForgotten: boolean; erased: Array<{ base: string; texts: number }> } | 'open' | 'held' | null> {
   const sql = sqlOf(tx)
   const before = one(await sql<{ was: boolean; key: string }>`select data_key_destroyed_at is not null as was, key from cases where area_id = ${tx.area} and id = ${caseId}`)
   if (!before) return null
-  await holdConversationOfCase(tx, caseId)
-  // the actions before their runs, as in the ledger: something can still be found out about one of them after the end of its run
-  await sql`
-    select id from action_attempts where area_id = ${tx.area} and run_id = any(array(select id from runs where area_id = ${tx.area} and case_id = ${caseId})) order by id for update`
+  if (!(await holdWorkOfCase(tx, caseId))) return (await isCaseHeld(tx, caseId)) ? 'held' : 'open'
   const [row] = await sql<{ runs: string | null }>`select to_json(forget_case(${caseId}))::text as runs`
   // what went to a worker and came back from it stays there for an hour
   if (row!.runs !== null) await sql`delete from worker_calls where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${row!.runs}::text::jsonb))`
@@ -128,10 +150,13 @@ export async function forgetCase(tx: AreaTx, caseId: string, { erase = null }: {
   await forgetTalks(tx, runs)
   await forgetAskedTasks(tx, runs)
   await forgetConnectionWaits(tx, runs)
+  await forgetPageWaits(tx, runs)
   await forgetNotes(tx, runs)
   await forgetLeaving(tx, runs)
   await forgetReadPages(tx, runs)
+  await forgetPagePieces(tx, runs)
   await forgetFileLinks(tx, runs)
+  await forgetScheduleCalls(tx, runs)
   await forgetRunFiles(tx, runs)
   await forgetComputers(tx, runs)
   await forgetWorkbenches(tx, runs)
@@ -139,7 +164,8 @@ export async function forgetCase(tx: AreaTx, caseId: string, { erase = null }: {
   await forgetScores(tx, runs)
   await forgetCaseTests(tx, runs)
   await forgetSetRuns(tx, runs)
-  await forgetMemoryOf(tx, caseId, runs, before.key)
+  await forgetClassWords(tx, runs)
+  await forgetMemoryOf(tx, caseId, runs, { caseKey: before.key, at })
   await forgetKeptChanges(tx, runs)
   await forgetKeptOfTry(tx, caseId)
   const erased = erase === null ? [] : await eraseDocumentsOfCase(tx, caseId, erase)
@@ -151,7 +177,7 @@ export async function forgetCase(tx: AreaTx, caseId: string, { erase = null }: {
  * Deletes the values of some runs of a case that goes on, such as the oldest messages of a conversation. The key of the case stays for the others.
  * Gives those of them that are of this case. Null: one of them is not over, or the case has to stay for a legal case, and nothing was deleted. The caller holds the conversation.
  */
-export async function forgetRuns(tx: AreaTx, caseId: string, runIds: readonly string[]): Promise<string[] | null> {
+export async function forgetRuns(tx: AreaTx, caseId: string, runIds: readonly string[], at: Date | null = null): Promise<string[] | null> {
   const sql = sqlOf(tx)
   // before their runs, as everybody who settles one
   await sql`select id from action_attempts where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)) order by id for update`
@@ -165,10 +191,13 @@ export async function forgetRuns(tx: AreaTx, caseId: string, runIds: readonly st
   await forgetTalks(tx, runs)
   await forgetAskedTasks(tx, runs)
   await forgetConnectionWaits(tx, runs)
+  await forgetPageWaits(tx, runs)
   await forgetNotes(tx, runs)
   await forgetLeaving(tx, runs)
   await forgetReadPages(tx, runs)
+  await forgetPagePieces(tx, runs)
   await forgetFileLinks(tx, runs)
+  await forgetScheduleCalls(tx, runs)
   await forgetRunFiles(tx, runs)
   await forgetComputers(tx, runs)
   await forgetWorkbenches(tx, runs)
@@ -176,7 +205,8 @@ export async function forgetRuns(tx: AreaTx, caseId: string, runIds: readonly st
   await forgetScores(tx, runs)
   await forgetCaseTests(tx, runs)
   await forgetSetRuns(tx, runs)
-  await forgetMemoryOf(tx, caseId, runs)
+  await forgetClassWords(tx, runs)
+  await forgetMemoryOf(tx, caseId, runs, { at })
   await forgetStepsInBases(tx, runs)
   return runs
 }

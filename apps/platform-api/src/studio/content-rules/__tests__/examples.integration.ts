@@ -178,7 +178,7 @@ describe('a run of all of them', () => {
     await s.example({ text: 'Hello, my name is Jonas Weber.', hidden: ['Jonas Weber'] })
     const { deps } = s.r.m.w
     const away = async () => Promise.reject(new MeaningsAway('too_little_memory'))
-    deps.meaningFinder = { find: away, harms: away, whyNot: async () => 'too_little_memory', close: async () => undefined }
+    deps.meaningFinder = { find: away, harms: away, places: away, whyNot: async () => 'too_little_memory', close: async () => undefined }
     try {
       expect(states((await s.run('draft')).results)).toEqual(['not_run'])
     } finally {
@@ -257,7 +257,7 @@ describe('an approval', () => {
     await s.step(A.admin, 'ask')
     const { deps } = s.r.m.w
     const away = async () => Promise.reject(new MeaningsAway('too_little_memory'))
-    deps.meaningFinder = { find: away, harms: away, whyNot: async () => 'too_little_memory', close: async () => undefined }
+    deps.meaningFinder = { find: away, harms: away, places: away, whyNot: async () => 'too_little_memory', close: async () => undefined }
     try {
       const said = await s.conflict(wait({}, A.owner))
       expect(said).toMatchObject({ reason: 'examples_broken', examples: { of: 1, broken: 0, notRun: 1 } })

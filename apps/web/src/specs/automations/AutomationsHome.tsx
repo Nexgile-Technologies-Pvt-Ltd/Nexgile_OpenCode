@@ -36,6 +36,8 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useWordsInAddress } from '../hooks/useInAddress'
 import { automationPath, automationRunsPath, searchPath } from '../paths'
 import { searchShortcutLabel } from '../search/model'
+import { useSearchName } from '../search/search-name'
+import { useSearchInHeader } from '../search/header-search'
 import { useSearchShortcut } from '../search/search-shortcut'
 import { specsProblem } from '../specs-errors'
 import { LEARNING_ENTRY } from './learning-model'
@@ -122,9 +124,12 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
   usePeriodicRefresh(() => {
     if (!busyRef.current) void load()
   }, AUTOMATIONS_REFRESH_MS)
-  // the overview says what the reader may do here
-  useOwnRoleChange(org.orgId, project.id, () => void load())
   const recommended = useRecommended(client, org.orgId, project.id, load)
+  // the overview says what the reader may do here, and so does the list of what can be added
+  useOwnRoleChange(org.orgId, project.id, () => {
+    void load()
+    void recommended.reload()
+  })
   useEffect(() => {
     let live = true
     allRepositories(client, scope).then(
@@ -216,6 +221,8 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
     }
   }
 
+  const searchName = useSearchName(org.orgId)
+  const isSearchInHeader = useSearchInHeader(org.orgId)
   const ready = state.status === 'ready' ? state : null
   const others = ready ? ownAutomations(ready.items, ready.overview.lines) : []
   const [words, setWords] = useWordsInAddress()
@@ -262,7 +269,7 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
               label: t('specs.automations.home.goTo'),
               entries: [
                 { id: 'runs', label: t('specs.automations.home.allRuns'), icon: List, href: automationRunsPath(org.slug, project.key) },
-                { id: 'search', label: t('specs.search.box.label'), icon: Search, shortcut: searchShortcutLabel(isMac), onSelect: openSearch },
+                !isSearchInHeader && { id: 'search', label: searchName, icon: Search, shortcut: searchShortcutLabel(isMac), onSelect: openSearch },
                 mayConnect(org) && { id: 'pause', label: t('specs.automations.home.pauseAll'), icon: Pause, href: orgAutomationsSettingsPath(org.slug) },
               ],
             },

@@ -1,0 +1,14 @@
+#!/bin/sh
+# A protected branch takes nothing that is pushed to it (git-http.ts), in the words of
+# https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches
+case "
+$FAKE_GITHUB_PROTECTED
+" in
+  *"
+${1#refs/heads/}
+"*)
+    echo "error: GH006: Protected branch update failed for $1." >&2
+    echo "error: Changes must be made through a pull request." >&2
+    exit 1
+    ;;
+esac

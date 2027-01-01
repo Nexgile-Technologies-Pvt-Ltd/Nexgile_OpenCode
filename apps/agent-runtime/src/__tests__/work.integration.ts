@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, NOBODY } from './callers.ts'
 import { type Heard, helpdeskIn, HelpdeskWorld, type Says, Talker } from './helpdesk.ts'
+import { ALL_ON } from './all-parts.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
@@ -72,7 +73,7 @@ test('an agent says with which questions people can begin, and for how long its 
   expect(body.agents).toEqual([{ package: 'helpdesk', agent: 'refunds', title: expect.any(String), description: expect.any(String), examples: expect.any(Array), keepMs: expect.any(Number) }])
   expect(body.agents[0].examples).toHaveLength(3)
   // the role of an administrator opens none of them
-  expect((await ada.ask('GET', '/chat-agents')).body).toEqual({ agents: [], files: null })
+  expect((await ada.ask('GET', '/chat-agents')).body).toEqual({ agents: [], files: ALL_ON ? { most: 26_214_400, ofArea: 52_428_800, together: null, lookedBy: null } : null })
 })
 
 describe('a word in the conversations', () => {

@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleDetection": "force",
+    "jsx": "react-jsx",
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "types": ["node", "bun", "vite/client"],
+    "noFallthroughCasesInSwitch": true,
+    "paths": {
+      "@nexgile/shared": ["../../packages/shared/src/index.ts"],
+      "@nexgile/shared/*": ["../../packages/shared/src/*"],
+      "@config/*": ["../../packages/shared/src/config/*"]
+    }
+  },
+  "include": ["src/**/*", "scripts/**/*", "test/**/*", "../../packages/shared/src/**/*.d.ts"],
+  "exclude": ["node_modules", "dist"]
+}

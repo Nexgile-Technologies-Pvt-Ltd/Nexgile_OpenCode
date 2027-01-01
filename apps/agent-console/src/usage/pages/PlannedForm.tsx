@@ -2,9 +2,8 @@
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ApiError, type Answer } from '../../api/client.ts'
 import type { Changing } from '../../alerts/pages/AlertList.tsx'
-import { Check } from '../../alerts/pages/Ways.tsx'
 import { asSentence } from '../../alerts/pages/WhyNot.tsx'
-import { roleTitle } from '../../alerts/words.ts'
+import { roleTitle } from '../../alerts/shared.ts'
 import { LANGUAGE_NAMES } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { Refused } from '../../settings/pages/Refused.tsx'
@@ -12,6 +11,7 @@ import { GoBack, waitsId } from '../../settings/pages/SettingButtons.tsx'
 import { useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { failureOf, Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
+import { Check } from '../../ui/Check.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Choices, Field } from '../../ui/PageField.tsx'
@@ -20,7 +20,7 @@ import { Segments } from '../../ui/Segments.tsx'
 import { Switch } from '../../ui/Switch.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
-import { type Beside, BESIDES, BY, type By, COLUMNS, columnsShown, type TimeName, TIMES } from '../asked.ts'
+import { type Beside, BESIDES, type By, byFor, COLUMNS, columnsShown, type TimeName, TIMES } from '../asked.ts'
 import {
   beginsThen, draftOf, fieldOf, firstOf, isSame, newName, type Planned, type PlannedOfArea, type PlannedRule, type ReportDraft, rolesFor, ruleOf, ruleOfDraft, settingOf, titleIn, toIn, whatIn, whenIn, whyIn,
 } from '../planned.ts'
@@ -202,7 +202,7 @@ export function PlannedForm({ area, all, one, first, changing, close, onDone, to
       <Field field="title" label={t('usage.plan.name')} hint={t('usage.plan.name.hint', { name: titleIn(texts, { what: whatOf(draft) }) })} error={wrong.get('title') ?? null}>
         {(shared) => <input {...shared} autoComplete="off" maxLength={100} value={draft.title} onChange={(event) => change('title', { title: event.target.value })} />}
       </Field>
-      <What draft={draft} wrong={wrong} change={change} />
+      <What area={area} draft={draft} wrong={wrong} change={change} />
       <div>
         <p aria-hidden className="mb-1 text-label font-medium">{t('usage.plan.each')}</p>
         <div className="flex flex-wrap items-start gap-3">
@@ -321,10 +321,11 @@ interface PartProps {
   change(field: string, next: Partial<ReportDraft>): void
 }
 
-function What({ draft, wrong, change }: PartProps) {
+function What({ area, draft, wrong, change }: PartProps & { area: AreaOfMe }) {
   const texts = useTexts()
   const { t } = texts
   const { time, beside, by, then, to, columns } = draft
+  const offered = byFor(area, draft)
   const usual = columnsShown(null, true)
   const shown = columns ?? usual
   const groupBy = (next: By): void => change('by', { by: next, then: then === next ? by : then })
@@ -358,7 +359,7 @@ function What({ draft, wrong, change }: PartProps) {
         <Field field="by" label={t('usage.plan.by')} error={wrong.get('by') ?? null}>
           {(shared) => (
             <select {...shared} value={by} onChange={(event) => groupBy(event.target.value as By)}>
-              {BY.map((one) => (
+              {offered.map((one) => (
                 <option key={one} value={one}>
                   {t(`usage.by.${one}`)}
                 </option>
@@ -370,7 +371,7 @@ function What({ draft, wrong, change }: PartProps) {
           {(shared) => (
             <select {...shared} value={then ?? NOBODY} onChange={(event) => change('then', { then: event.target.value === NOBODY ? null : (event.target.value as By) })}>
               <option value={NOBODY}>{t('usage.then.none')}</option>
-              {BY.filter((one) => one !== by).map((one) => (
+              {offered.filter((one) => one !== by).map((one) => (
                 <option key={one} value={one}>
                   {t(`usage.by.${one}`)}
                 </option>

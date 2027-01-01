@@ -1,4 +1,5 @@
 /** Below the files of a run: into which systems they went, and the way to them. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useMemo } from 'react'
 import { useTexts } from '../../state/console.tsx'
 import { Icon } from '../../ui/Icon.tsx'
@@ -33,7 +34,7 @@ function One({ one, times }: { one: Placed; times: Times }) {
   // a link that nobody has used is no file that is there
   const isThere = goneAt === null && link?.fetchedAt !== null
   const system = NAMES[kind ?? ''] ?? visible(connection)
-  const when = (at: string): string => (times.day(at) === times.day(new Date().toISOString()) ? t('paper.placed.today', { at: times.time(at) }) : t('paper.placed.on', { at: times.moment(at) }))
+  const when = (at: string): string => (times.day(at) === times.day(new Date(serverNow()).toISOString()) ? t('paper.placed.today', { at: times.time(at) }) : t('paper.placed.on', { at: times.moment(at) }))
   const more = [name && visible(name), system === connection ? '' : visible(connection), isNew ? '' : t('paper.placed.before')].filter(Boolean)
   return (
     <li className="flex items-start gap-2 text-label">
@@ -60,7 +61,7 @@ function Sentence({ one: { kind, folder, table, record, link }, system, when }: 
   const mark = '\uE000'
   const [bold, text] = record !== null && table !== null
     ? [visible(record), t(table === 'incident' ? 'paper.placed.ticket' : 'paper.placed.record', { record: mark, table: visible(table), system, when })]
-    : [system, kind === null ? t(link === undefined ? 'paper.placed.sent' : link.fetchedAt !== null ? 'paper.placed.fetched' : Date.parse(link.until) > Date.now() ? 'paper.placed.link' : 'paper.placed.link.over', { system: mark, when }) : folder === null || folder === '/' ? t('paper.placed.top', { system: mark, when }) : t('paper.placed.folder', { system: mark, folder: visible(folder), when })]
+    : [system, kind === null ? t(link === undefined ? 'paper.placed.sent' : link.fetchedAt !== null ? 'paper.placed.fetched' : Date.parse(link.until) > serverNow() ? 'paper.placed.link' : 'paper.placed.link.over', { system: mark, when }) : folder === null || folder === '/' ? t('paper.placed.top', { system: mark, when }) : t('paper.placed.folder', { system: mark, folder: visible(folder), when })]
   const [before, after] = text.split(mark)
   return (
     <>

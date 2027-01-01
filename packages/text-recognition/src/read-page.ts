@@ -5,6 +5,7 @@ import { provenAccounts } from './account-numbers.ts'
 import { hasInk, isEmpty } from './ink.ts'
 import { type Line, linesOf } from './layout.ts'
 import { leftOver } from './left-over.ts'
+import { marksOn } from './marks.ts'
 import type { Grey } from './picture.ts'
 import { angleOf, evenLight, type Frame, sheetAround, turned, waysOf, wholeFrame } from './straighten.ts'
 import { openTesseract, openTurner, pgm, type Tesseract } from './tesseract.ts'
@@ -34,6 +35,8 @@ export interface PageRead {
   certainty: number
   /** Nothing is printed or written on it. */
   isBlank: boolean
+  /** So many things stand on it that are no printed words, such as a stamp or a note by hand. */
+  marks?: number
 }
 
 /** Layout with columns (Tesseract's PSM_AUTO), and words anywhere on the page (PSM_SPARSE_TEXT). */
@@ -95,7 +98,7 @@ function readPicture(engine: Engine, picture: Grey): PageRead {
   const letters = pieces.reduce((sum, piece) => sum + piece.letters, 0)
   return {
     width, height, angle: pieces.reduce((a, b) => (b.letters > a.letters ? b : a)).angle, lines: pieces.flatMap(({ lines }) => lines),
-    certainty: letters === 0 ? 0 : pieces.reduce((sum, piece) => sum + piece.certainty * piece.letters, 0) / letters, isBlank: pieces.every(({ isBlank }) => isBlank),
+    certainty: letters === 0 ? 0 : pieces.reduce((sum, piece) => sum + piece.certainty * piece.letters, 0) / letters, isBlank: pieces.every(({ isBlank }) => isBlank), marks: pieces.reduce((sum, { marks = 0 }) => sum + marks, 0),
   }
 }
 
@@ -184,7 +187,8 @@ function readPage(engine: Engine, picture: Grey): PageRead {
     return { text, x: px, y: py, w, h, certainty, isSure }
   }))
   const again = (places: readonly Frame[]) => [lookScale, scale].map((size) => wordsIn(engine, even, angle, text, size, ONE_LINE, places)) as [FoundWord[][], FoundWord[][]]
-  const lost = leftOver(turned(even, angle, lookScale, text), text, lookScale, words, usual).map(({ x, y, w, h }) => ({ x: x - h * 0.6, y: y - h * 0.4, w: w + h * 1.2, h: h * 1.8 }))
+  const level = turned(even, angle, lookScale, text)
+  const lost = leftOver(level, text, lookScale, words, usual).map(({ x, y, w, h }) => ({ x: x - h * 0.6, y: y - h * 0.4, w: w + h * 1.2, h: h * 1.8 }))
   if (lost.length > 0) {
     const [small, large] = again(lost)
     lost.forEach((_, i) => words.push(...lateWords(words, small[i]!, large[i]!)))
@@ -197,7 +201,7 @@ function readPage(engine: Engine, picture: Grey): PageRead {
     if (settled) cell.splice(from, own.length, ...settled)
   })
   for (const cell of lines.flatMap(({ cells }) => cells)) cell.splice(0, cell.length, ...provenAccounts(cell))
-  return { width, height, angle, lines: lines.map(placed), certainty: averageOf(words), isBlank: false }
+  return { width, height, angle, lines: lines.map(placed), certainty: averageOf(words), isBlank: false, marks: marksOn(level, turned(picture, angle, lookScale, text), text, lookScale, lines.flatMap(({ cells }) => cells.flat()), usual) }
 }
 
 /** Words side by side that are not sure, and the place to look at once more. */

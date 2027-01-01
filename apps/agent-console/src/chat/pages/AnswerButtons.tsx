@@ -1,4 +1,6 @@
 /** Below a whole answer: take it along, and say whether it was good, with one line why. The thumb belongs to the run that has made the answer (docs/agents/quality.md). */
+import { outOfItsPlace } from '@nexgile/ui/from-right'
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../api/client.ts'
 import { isHere } from '../../pages/index.ts'
@@ -53,7 +55,7 @@ export function AnswerButtons({ place, answer, talk }: AnswerButtonsProps) {
   useEffect(() => {
     if (!isUnsure) return
     const look = async (): Promise<void> => {
-      if (await talk.look(answer.turn)) setAt(Date.now())
+      if (await talk.look(answer.turn)) setAt(serverNow())
     }
     void look()
     const timer = setInterval(() => void look(), AGAIN_MS)
@@ -78,7 +80,7 @@ export function AnswerButtons({ place, answer, talk }: AnswerButtonsProps) {
     }
   }
   const copy = async (): Promise<void> => {
-    const isDone = await navigator.clipboard.writeText(takenAlong(texts, answer)).then(() => true, () => false)
+    const isDone = await navigator.clipboard.writeText(outOfItsPlace(takenAlong(texts, answer))).then(() => true, () => false)
     setCopied(isDone)
     voice.say(t(isDone ? 'chat.copied' : 'chat.notCopied'))
   }

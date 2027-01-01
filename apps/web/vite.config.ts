@@ -17,19 +17,24 @@ import { localeChunk } from '@nexgile/shared/i18n/vite'
 import { editionViteDefine } from '../../scripts/build/edition'
 import { keepDiffStyles } from '../../scripts/build/keep-diff-styles'
 import { watchPackages } from '../../scripts/build/watch-packages'
-import { webBuildGuards } from './build/guards'
+import { TESTS_DIST, TESTS_MODE, webBuildGuards } from './build/guards'
+import { testFileNames, testModules } from './build/test-modules'
 import { localeSplitChunk, webLocaleSplit } from './build/locale-split'
 import { ICON_GROUPS, namedChunks } from './build/icon-chunks'
 import { noEvalChunk } from './build/no-eval-chunk'
+import { colorMixAlways } from './build/color-mix'
 import { webSecurity } from './build/csp-plugin'
 import { webFeedbackButton } from './build/feedback-button'
 import { webFontNotices } from './build/font-notices'
 import { devRunnerProxyEntry, sharedFlyProxyEntry, viteProxyEntries } from './build/dev-proxy'
+import { webRouteParts } from './build/route-parts'
+import { SHELL_SCHEMAS_GROUP } from './build/schema-chunk'
 import { webThirdPartyLicenses } from './vite-plugins/third-party-licenses'
 import { webGuides } from './build/guides'
 import { webServiceWorker } from './build/service-worker'
 import { webLegalDocuments } from './build/legal-documents'
 import { webSecurityTxtPlugin } from './build/security-txt'
+import { webInstallationVersions } from './build/installation-versions'
 
 const ROOT = resolve(__dirname, '../..')
 // FND-08: en.json is its own `locale-en-<hash>.js` chunk, so a code change does not invalidate it. WEB-12: the build
@@ -39,10 +44,13 @@ const locale = localeChunk()
 // in dist/, and the same addresses on the development server
 const notices = webThirdPartyLicenses()
 
-export default defineConfig(({ command }): UserConfig => ({
+export default defineConfig(({ command, mode }): UserConfig => ({
   plugins: [
     // First: it takes en.json from Vite's JSON plugin
     webLocaleSplit(),
+    testModules(),
+    // PRF: a page of Specs loads the schemas of the routes it calls, not of all
+    webRouteParts(),
     watchPackages(ROOT),
     keepDiffStyles(),
     react({
@@ -67,6 +75,7 @@ export default defineConfig(({ command }): UserConfig => ({
       },
     },
     tailwindcss(),
+    colorMixAlways(),
     webBuildGuards(),
     // WEB-10: the page's policy and headers (dist/_headers.json; the development policy on the dev server)
     webSecurity(),
@@ -83,6 +92,8 @@ export default defineConfig(({ command }): UserConfig => ({
     webGuides(),
     // OPS-05: /.well-known/security.txt (RFC 9116), SECURITY.md's address, renewed by every build
     webSecurityTxtPlugin(),
+    // CTL-10: /installation-versions.json, which an installation for one customer reads
+    webInstallationVersions(),
   ],
   // As modules, because a worker may load a part of itself later: the check of a package takes 4 MB of Cedar only when there is a policy (STU-6)
   worker: { format: 'es', plugins: () => [notices.workerPlugin()] },
@@ -96,17 +107,18 @@ export default defineConfig(({ command }): UserConfig => ({
   envDir: __dirname,
   cacheDir: resolve(__dirname, 'node_modules/.vite'),
   build: {
-    outDir: resolve(__dirname, 'dist'),
+    // The browser tests have a build of their own: the development version, in a few files (build/guards.ts)
+    outDir: resolve(__dirname, mode === TESTS_MODE ? TESTS_DIST : 'dist'),
     emptyOutDir: true,
     manifest: true,
     // Generated, uploaded nowhere (OPS-04 decides)
-    sourcemap: true,
+    sourcemap: mode !== TESTS_MODE,
     // A small font for letters that few pages have stays a file: written into the first stylesheet, everybody loads it
     assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined),
     target: 'es2022',
     chunkSizeWarningLimit: 100_000,
     rollupOptions: {
-      output: { codeSplitting: { groups: [namedChunks(id => localeSplitChunk(id) ?? locale(id) ?? noEvalChunk(id)), ...ICON_GROUPS] } },
+      output: { ...(mode === TESTS_MODE && { chunkFileNames: testFileNames }), codeSplitting: { groups: [namedChunks(id => localeSplitChunk(id) ?? locale(id) ?? noEvalChunk(id)), SHELL_SCHEMAS_GROUP, ...ICON_GROUPS] } },
       onwarn(warning, warn) {
         if (warning.code === 'MODULE_LEVEL_DIRECTIVE') return
         warn(warning)
@@ -134,11 +146,13 @@ export default defineConfig(({ command }): UserConfig => ({
     // which the scan does not reach. The terminal's xterm modules load with the lazily loaded terminal panel
     // (WEB-08): found only when it first opens, they reloaded the page and closed the panel again. So do the two
     // that check an API contract (DSI-1), which its page loads when it first opens, the text editor of Studio (STU-6), and what opens an
-    // archive or an email that somebody adds as a document (FIL-3).
+    // archive or an email that somebody adds as a document (FIL-3). And the speech model, which its worker loads with the first dictation in the
+    // browser (EVR-3). And what draws a 3D model, which the viewer loads with the first one (SHW-8).
     include: [
       '@codemirror/autocomplete', '@codemirror/commands', '@codemirror/lang-yaml', '@codemirror/language', '@codemirror/lint', '@codemirror/search',
       '@codemirror/state', '@codemirror/view', '@lezer/highlight', '@lezer/markdown',
-      'react', 'react-dom', 'jotai', 'pdfjs-dist', '@radix-ui/react-separator', '@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-unicode11', '@xterm/addon-web-links', '@cfworker/json-schema', '@readme/openapi-schemas', '@kenjiuno/msgreader', 'fflate', 'postal-mime',
+      'react', 'react-dom', 'jotai', 'pdfjs-dist', '@radix-ui/react-separator', '@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-unicode11', '@xterm/addon-web-links', '@cfworker/json-schema', '@readme/openapi-schemas', '@kenjiuno/msgreader', 'fflate', 'postal-mime', '@huggingface/transformers',
+      'three', 'three/addons/environments/RoomEnvironment.js', 'three/addons/loaders/GLTFLoader.js', 'three/addons/loaders/MTLLoader.js', 'three/addons/loaders/OBJLoader.js',
     ],
     // It finds its 4 MB beside itself, and only a worker loads it (STU-6)
     exclude: ['@cedar-policy/cedar-wasm'],

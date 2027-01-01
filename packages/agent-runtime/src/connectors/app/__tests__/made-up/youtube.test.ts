@@ -68,7 +68,7 @@ describe('YouTube', () => {
       expect(await read('find-videos', { words: 'fair' })).toEqual([])
       expect((await read('find-videos', { words: 'fair', ours: true })).map(({ who }: any) => who)).toEqual(['only_us'])
       expect(await read('find-videos', { words: 'fair', ours: true, length: 'long' })).toEqual([])
-      for (const channel of ['@northwindlamps', 'northwindlamps', 'https://www.youtube.com/@NorthwindLamps/videos', 'youtube.com/@northwindlamps', youtubeChannel('northwind'), `https://www.youtube.com/channel/${youtubeChannel('northwind')}?view=1`])
+      for (const channel of ['@northwindlamps', 'northwindlamps', 'https://www.youtube.com/@NorthwindLamps/videos', 'youtube.com/@northwindlamps', youtubeChannel('northwind'), `https://www.youtube.com/channel/${youtubeChannel('northwind')}?view=1`, 'https://www.youtube.com/user/northwind'])
         expect({ channel, found: (await read('find-videos', { words: 'lamps', channel })).length }).toEqual({ channel, found: 1 })
       await notRead('find-videos', { words: 'x', channel: '@nobody-there' }, /no channel @nobody-there/)
       await notRead('find-videos', { words: 'x', channel: 'Northwind Lamps' }, /name behind @/)
@@ -181,6 +181,29 @@ describe('YouTube', () => {
       const made = await tillDone(wants)
       expect(own()).toHaveLength(count + 1)
       expect(at(made.video)).toMatchObject({ title: ABOUT.title, has_thumbnail: true })
+    })
+    test('of which only a part of each part arrives, goes on after the last byte that is there', async () => {
+      const size = 9 * MB + 5
+      const bytes = Buffer.from(film(size).map((one, index) => (index < 12 ? one : index % 251)))
+      does('upload_takes', { bytes: 3 * MB })
+      const made = await done('upload-video', { file: 'big.mp4', title: 'Bit by bit', forChildren: false }, files({ 'big.mp4': ['video/mp4', bytes] }))
+      expect(at(made.video)).toMatchObject({ bytes: size, who: 'private' })
+      // and when nothing arrives any more, it does not go round for ever
+      does('upload_takes', { bytes: 0 })
+      const outcome: any = await world.connector.write(call('upload-video', ABOUT, ALL))
+      expect([outcome.kind, outcome.message]).toEqual(['not_known', expect.stringContaining('does not expect for YouTube')])
+      expect(own().filter((one: any) => one.title === ABOUT.title)).toEqual([])
+    }, 30_000)
+    test('that YouTube has forgotten on its way is brought anew, and is there once', async () => {
+      const count = own().length
+      fault({ fault: 'error_500', method: 'PUT', path: '/upload/youtube/v3/videos', times: 9 })
+      const wants = call('upload-video', ABOUT, ALL)
+      expect((await world.connector.write(wants)).kind).not.toBe('done')
+      world.apps.clearFaults()
+      does('forgets_uploads')
+      const made = await tillDone(wants)
+      expect(own()).toHaveLength(count + 1)
+      expect(at(made.video)).toMatchObject({ title: ABOUT.title, bytes: 2_000 })
     })
     for (const path of ['/upload/youtube/v3/captions', '/upload/youtube/v3/thumbnails/set']) test(`a lost answer of ${path.split('/').at(4)} leaves one video with one of each`, async () => {
       const count = own().length
@@ -298,8 +321,11 @@ describe('YouTube', () => {
     test('a video that goes is named with what goes with it, and goes once', async () => {
       const id = repair()
       expect(await shown('delete-video', { video: id })).toMatchObject({ parts: [{ title: 'How to repair the lamp Luna', text: 'With it go 18300 views and 3 comments.' }] })
-      fault({ fault: 'lost_answer', method: 'DELETE' })
+      fault({ fault: 'lost_answer', method: 'DELETE', times: 9 })
       const wants = call('delete-video', { video: id })
+      expect((await world.connector.write(wants)).kind).toBe('not_known')
+      expect(at(id)).toBeUndefined()
+      world.apps.clearFaults()
       await tillDone(wants)
       expect(at(id)).toBeUndefined()
       await notDone('delete-video', { video: id }, /shows no video/)
@@ -327,7 +353,10 @@ describe('YouTube', () => {
       expect(await read('read-captions', { video: video('Luna in the evening') })).toMatchObject({ byMachine: true, lines: [{ from: 0, to: 4, text: 'good evening this is luna' }, { from: 4, to: 8, text: 'and here is what is new' }] })
     })
     test('of a video without any, and of somebody else', async () => {
-      await notRead('read-captions', { video: sol() }, /has no captions/)
+      await notRead('read-captions', { video: sol() }, /has no captions\. YouTube makes some by itself/)
+      // what nobody has published yet, nobody sees
+      does('captions', { video: sol(), lines: 2, draft: true })
+      await notRead('read-captions', { video: sol() }, /has no captions\. YouTube makes some by itself/)
       await notRead('read-captions', { video: video('My Luna') }, /YouTube gives nobody else its captions/)
     })
   })

@@ -62,3 +62,17 @@ test('a step that plans its own work brings its goal and its limits', () => {
 test('a workflow that the package does not have', () => {
   for (const id of ['another', 'constructor']) expect(namesOfPackage(fixture('refund'), id)).toMatchObject({ steps: {}, workflows: { refund: 'Refund a customer' } })
 })
+
+test('a table with variants gives the name of each, by which field they are chosen, and the notes of their rows (STP-2)', () => {
+  const { rules } = namesOfPackage(fixture('countries'), 'refund-request')
+  expect(rules['refund-by-country']!.variants).toEqual({
+    by: { field: 'customer.region', title: 'Region' },
+    of: {
+      austria: { title: 'Austria', note: 'The team of Austria is small, so it looks at more of them.', notes: { medium: 'Austria asks its own people.' } },
+      switzerland: { title: 'Switzerland and Liechtenstein', notes: { 'late-small': 'Cheaper than a letter.' } },
+      // what it has from the basis stands with the basis
+      france: { title: 'France', notes: {} },
+    },
+  })
+  expect(namesOfPackage(fixture('refund'), 'refund').rules['refund-allowed']).not.toHaveProperty('variants')
+})

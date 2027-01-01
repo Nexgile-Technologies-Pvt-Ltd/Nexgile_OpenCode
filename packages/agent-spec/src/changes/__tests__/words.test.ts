@@ -14,6 +14,13 @@ describe('the words that changed', () => {
     expect(says('Same.', 'Same.')).toEqual([' Same.'])
     expect(changedWords('', '')).toEqual([])
   })
+  test('a number is one word, with its points and commas', () => {
+    expect(says('It costs 89.90 EUR.', 'It costs 79.90 EUR.')).toEqual([' It costs ', '-89.90', '+79.90', '  EUR.'])
+    expect(says('1.250,00 am 3.1., um 14:30', '1.350,00 am 3.1., um 14:45')).toEqual(['-1.250,00', '+1.350,00', '  am 3.1., um ', '-14:30', '+14:45'])
+    // the end of a sentence is none of it, and a name with digits is a word as before
+    expect(says('At most 5.', 'At most 6.')).toEqual([' At most ', '-5', '+6', ' .'])
+    expect(says('v1.2 and A-10', 'v1.3 and A-11')).toEqual([' v1.', '-2', '+3', '  and A-', '-10', '+11'])
+  })
   test('words beside each other are one change', () => {
     expect(says('Ask the head of finance first.', 'Ask a person first.')).toEqual([' Ask ', '-the head of finance', '+a person', '  first.'])
   })

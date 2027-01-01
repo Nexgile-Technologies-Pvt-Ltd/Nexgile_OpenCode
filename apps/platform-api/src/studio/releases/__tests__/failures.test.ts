@@ -2,12 +2,19 @@ import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { readPackage } from '@nexgile/agent-spec/files'
+import { readReport, type TestReportFile } from '@nexgile/agent-spec/test-report'
 import { failuresOf as failuresIn } from '../failures.ts'
+import { runReleaseTask } from '../tasks.ts'
 
 const FIXTURES = join(import.meta.dir, '../../../../../../packages/agent-spec/fixtures/test-reports')
 const EMPTY = readPackage(new Map()).package.model
-const failuresOf = (bytes: Uint8Array) => failuresIn(bytes, EMPTY)
-const report = (name: string): Uint8Array => readFileSync(join(FIXTURES, `${name}.json`))
+const failuresOf = (report: TestReportFile) => failuresIn(report, EMPTY)
+const bytesOf = (name: string): Uint8Array => readFileSync(join(FIXTURES, `${name}.json`))
+const report = (name: string): TestReportFile => {
+  const read = readReport(bytesOf(name))
+  if (!read.ok) throw new Error(read.message)
+  return read.report
+}
 
 describe('what a report says about the tests that did not pass (#1767)', () => {
   test('names each open case with what went wrong, the same runs once, and counts the locked ones', () => {
@@ -26,14 +33,15 @@ describe('what a report says about the tests that did not pass (#1767)', () => {
     expect(failures.broken).toEqual([expect.stringContaining('must pass'), expect.stringContaining('must not be done'), expect.stringContaining('at least 3 times')])
   })
 
-  test('a release can pass with a case that failed once: it is named, and no rule is broken. A file that is no report says nothing', () => {
+  test('a release can pass with a case that failed once: it is named, and no rule is broken. A file that is no report says nothing', async () => {
     expect(failuresOf(report('passed'))).toMatchObject({ notPassed: [{ id: 'rude-letter', must: false, passed: 2 }], locked: 0, broken: [] })
-    expect(failuresOf(new TextEncoder().encode('{}'))).toBeNull()
+    expect(await runReleaseTask({ task: 'failures', files: [], report: new TextEncoder().encode('{}') })).toBeNull()
+    expect(await runReleaseTask({ task: 'failures', files: [], report: bytesOf('passed') })).toEqual(failuresOf(report('passed')))
   })
 
   test('names the files that an open case goes through, each once, and none for a case that the project does not have', () => {
     const folder = join(FIXTURES, '../v1/refund')
-    const files = new Map(readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((path) => statSync(join(folder, path)).isFile()).map((path) => [path, new Uint8Array(readFileSync(join(folder, path)))]))
+    const files = new Map(readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((path) => statSync(join(folder, path)).isFile()).map((path) => [path.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(folder, path)))]))
     files.set('tests/limit-exactly.yaml', new TextEncoder().encode(readFileSync(join(folder, 'tests/small-refund.yaml'), 'utf8').replace('id: small-refund', 'id: limit-exactly')))
     const { model } = readPackage(files).package
     expect(failuresIn(report('failed'), model)!.about).toEqual(['workflows/refund.yaml', 'ontology/actions/book-refund.yaml', 'agents/letter-reader.yaml', 'ontology/rules/refund-allowed.yaml', 'skills/refund-letters/SKILL.md'])

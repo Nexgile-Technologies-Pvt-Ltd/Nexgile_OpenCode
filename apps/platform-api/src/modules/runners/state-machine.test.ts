@@ -7,7 +7,8 @@ const ALLOWED: Record<WorkspaceState, WorkspaceState[]> = {
   pending: ['provisioning', 'stopped', 'failed', 'deleting'],
   // To stopped, and from failed to pending: only the machine of a thread whose disk is not made yet (MCH-1)
   provisioning: ['starting', 'stopped', 'failed', 'deleting'],
-  starting: ['running', 'stopping', 'failed', 'deleting'],
+  // To itself: only the machine of a thread that is killed before it is ready (MCH-1)
+  starting: ['starting', 'running', 'stopping', 'failed', 'deleting'],
   running: ['stopping', 'starting', 'failed', 'deleting'],
   stopping: ['stopped', 'deleting'],
   stopped: ['pending', 'starting', 'deleting'],

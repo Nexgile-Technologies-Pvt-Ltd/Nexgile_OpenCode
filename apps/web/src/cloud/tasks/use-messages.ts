@@ -13,7 +13,7 @@ interface Listed {
   error: unknown
 }
 
-export function useMessages(client: TasksClient, place: TaskPlace, q: string, state: TaskMessageState | ''): Listed & { hasMore: boolean; more(): void; again(): void } {
+export function useMessages(client: TasksClient, place: TaskPlace, q: string, state: TaskMessageState | ''): Listed & { hasMore: boolean; more(): void; again(): void; put(message: TaskMessage): void } {
   const [listed, setListed] = useState<Listed>({ messages: [], cursor: null, isLoading: true, error: null })
   const asked = useRef(0)
   const search = q.trim()
@@ -55,5 +55,8 @@ export function useMessages(client: TasksClient, place: TaskPlace, q: string, st
     }
   }, [ask])
 
-  return { ...listed, hasMore: listed.cursor !== null, more: () => void ask(listed.cursor), again: () => void ask(listed.messages.length > 0 && listed.error !== null ? listed.cursor : null) }
+  // it stays where it stands, also when its state is not the one that was asked for any more
+  const put = (message: TaskMessage) => setListed((before) => ({ ...before, messages: before.messages.map((m) => (m.id === message.id ? message : m)) }))
+
+  return { ...listed, hasMore: listed.cursor !== null, put, more: () => void ask(listed.cursor), again: () => void ask(listed.messages.length > 0 && listed.error !== null ? listed.cursor : null) }
 }

@@ -19,6 +19,7 @@ import { ShikiDiffViewer } from '../code-viewer/ShikiDiffViewer'
 import { usePlatform } from '../../context/PlatformContext'
 import { sendsMessage } from '../../lib/send-key'
 import { cn } from '../../lib/utils'
+import { useTranslation } from 'react-i18next'
 
 /** One contiguous block of changed lines. Line indexes are 0-based. */
 export interface TurnReviewHunk {
@@ -152,6 +153,7 @@ function HunkControls({
   onAction: (action: TurnReviewAction) => void
   onAskAboutHunk?: (request: AskAboutHunkRequest) => Promise<void> | void
 }) {
+  const { t } = useTranslation()
   const { sendMessageKey } = usePlatform()
   const [asking, setAsking] = useState(false)
   const [question, setQuestion] = useState('')
@@ -170,7 +172,7 @@ function HunkControls({
   return (
     <div
       role="group"
-      aria-label={`Change at ${label}`}
+      aria-label={t('turnReview.changeAt', { label })}
       className="flex flex-col gap-2 px-3 py-1.5 border-y border-foreground/5 bg-foreground/[0.02]"
       style={{ fontFamily: 'var(--font-sans, system-ui, sans-serif)' }}
     >
@@ -179,30 +181,30 @@ function HunkControls({
         <ReviewButton
           kind="accept"
           disabled={busy}
-          aria-label={`Accept change at ${label}`}
+          aria-label={t('turnReview.acceptChangeAt', { label })}
           onClick={() => onAction({ type: 'accept', scope: 'hunk', filePath: file.filePath, hunkId: hunk.id })}
         >
-          <Check className="w-3 h-3" /> Accept
+          <Check className="w-3 h-3" /> {t('turnReview.accept')}
         </ReviewButton>
         <ReviewButton
           kind="reject"
           disabled={busy}
-          aria-label={`Reject change at ${label}`}
+          aria-label={t('turnReview.rejectChangeAt', { label })}
           onClick={() => onAction({ type: 'reject', scope: 'hunk', filePath: file.filePath, hunkId: hunk.id })}
         >
-          <Undo2 className="w-3 h-3" /> Reject
+          <Undo2 className="w-3 h-3" /> {t('turnReview.reject')}
         </ReviewButton>
         {onAskAboutHunk && (
           <ReviewButton
             kind="neutral"
-            aria-label={`Ask about change at ${label}`}
+            aria-label={t('turnReview.askAboutChangeAt', { label })}
             aria-expanded={asking}
             onClick={() => { setAsking(v => !v); setSent(false) }}
           >
-            <MessageSquare className="w-3 h-3" /> Ask
+            <MessageSquare className="w-3 h-3" /> {t('turnReview.ask')}
           </ReviewButton>
         )}
-        {sent && <span className="text-[0.6875rem] text-foreground/65">Sent to the chat</span>}
+        {sent && <span className="text-[0.6875rem] text-foreground/65">{t('turnReview.sentToTheChat')}</span>}
       </div>
       {asking && (
         <form
@@ -213,8 +215,8 @@ function HunkControls({
             autoFocus
             rows={2}
             value={question}
-            aria-label={`Question about change at ${label}`}
-            placeholder="Ask the agent about this change…"
+            aria-label={t('turnReview.questionAboutChangeAt', { label })}
+            placeholder={t('turnReview.askTheAgentAboutThisChange')}
             onChange={(event) => setQuestion(event.target.value)}
             onKeyDown={(event) => {
               if (sendsMessage(event, sendMessageKey)) {
@@ -227,8 +229,8 @@ function HunkControls({
             }}
             className="flex-1 min-w-0 resize-none rounded-[6px] bg-background px-2 py-1.5 text-[0.8125rem] text-foreground shadow-minimal outline-none placeholder:text-foreground/65"
           />
-          <ReviewButton kind="neutral" type="submit" disabled={!question.trim()} aria-label="Send question">
-            Send
+          <ReviewButton kind="neutral" type="submit" disabled={!question.trim()} aria-label={t('turnReview.sendQuestion')}>
+            {t('turnReview.send')}
           </ReviewButton>
         </form>
       )}
@@ -241,10 +243,10 @@ function HunkControls({
 // ============================================
 
 const STATUS_LABEL: Record<TurnReviewFile['status'], string> = {
-  added: 'Added',
-  modified: 'Modified',
-  deleted: 'Deleted',
-  unchanged: 'No changes',
+  added: 'turnReview.added',
+  modified: 'turnReview.modified',
+  deleted: 'turnReview.deleted',
+  unchanged: 'turnReview.unchanged',
 }
 
 function ReviewFileCard({
@@ -268,6 +270,7 @@ function ReviewFileCard({
   onOpenFile?: (filePath: string) => void
   registerRef?: (filePath: string, el: HTMLElement | null) => void
 }) {
+  const { t } = useTranslation()
   const { name, dir } = splitPath(file.filePath)
   const pending = fileHasPendingChanges(file)
   const hunksById = useMemo(() => new Map(file.hunks.map(h => [h.id, h])), [file.hunks])
@@ -283,7 +286,7 @@ function ReviewFileCard({
   return (
     <section
       ref={(el) => registerRef?.(file.filePath, el)}
-      aria-label={`Changes in ${name}`}
+      aria-label={t('turnReview.changesIn', { name })}
       data-review-file={file.filePath}
       className="rounded-xl overflow-hidden bg-background shadow-minimal"
     >
@@ -301,7 +304,7 @@ function ReviewFileCard({
           {dir && <span className="text-xs text-foreground/65 truncate min-w-0" title={dir}>{dir}</span>}
         </div>
         <span className="text-[0.6875rem] px-1.5 py-0.5 rounded-[4px] bg-foreground/5 text-foreground/65 shrink-0">
-          {pending ? STATUS_LABEL[file.status] : 'Reviewed'}
+          {t(pending ? STATUS_LABEL[file.status] : 'turnReview.reviewed')}
         </span>
         {file.reviewable && (file.additions > 0 || file.deletions > 0) && (
           <span className="flex items-center gap-1.5 text-xs font-mono shrink-0">
@@ -314,24 +317,24 @@ function ReviewFileCard({
             <ReviewButton
               kind="reject"
               disabled={busy}
-              aria-label={`Reject all changes in ${name}`}
+              aria-label={t('turnReview.rejectAllChangesIn', { name })}
               onClick={() => onAction({ type: 'reject', scope: 'file', filePath: file.filePath })}
             >
-              <Undo2 className="w-3 h-3" /> Reject file
+              <Undo2 className="w-3 h-3" /> {t('turnReview.rejectFile')}
             </ReviewButton>
             <ReviewButton
               kind="accept"
               disabled={busy}
-              aria-label={`Accept all changes in ${name}`}
+              aria-label={t('turnReview.acceptAllChangesIn', { name })}
               onClick={() => onAction({ type: 'accept', scope: 'file', filePath: file.filePath })}
             >
-              <Check className="w-3 h-3" /> Accept file
+              <Check className="w-3 h-3" /> {t('turnReview.acceptFile')}
             </ReviewButton>
           </>
         )}
       </header>
       {!file.reviewable ? (
-        <p className="px-4 py-4 text-sm text-foreground/65">{file.notReviewableReason ?? 'This file cannot be reviewed.'}</p>
+        <p className="px-4 py-4 text-sm text-foreground/65">{file.notReviewableReason ?? t('turnReview.thisFileCannotBeReviewed')}</p>
       ) : file.hunks.length > 0 ? (
         <ShikiDiffViewer
           original={file.baselineContent}
@@ -348,8 +351,8 @@ function ReviewFileCard({
       ) : (
         <p className="px-4 py-4 text-sm text-foreground/65">
           {pending
-            ? (file.currentExists ? 'The turn created this empty file.' : 'The turn deleted this file.')
-            : 'All changes in this file have been reviewed.'}
+            ? (file.currentExists ? t('turnReview.theTurnCreatedThisEmptyFile') : t('turnReview.theTurnDeletedThisFile'))
+            : t('turnReview.allChangesInThisFileHave')}
         </p>
       )}
     </section>
@@ -369,6 +372,7 @@ export function TurnReviewHeaderActions({
   busy: boolean
   onAction: (action: TurnReviewAction) => void
 }) {
+  const { t } = useTranslation()
   const review = controls.review
   const pendingFiles = review?.files.filter(fileHasPendingChanges).length ?? 0
   const pendingHunks = review?.pendingHunks ?? 0
@@ -378,23 +382,23 @@ export function TurnReviewHeaderActions({
       <span className="whitespace-nowrap text-xs text-foreground/65 mr-1" aria-live="polite">
         {anyPending
           ? `${pendingHunks} change${pendingHunks === 1 ? '' : 's'} to review`
-          : 'All changes reviewed'}
+          : t('turnReview.allChangesReviewed')}
       </span>
       <ReviewButton
         kind="reject"
         disabled={busy || !anyPending}
-        aria-label="Reject all changes"
+        aria-label={t('turnReview.rejectAllChanges')}
         onClick={() => onAction({ type: 'reject', scope: 'all' })}
       >
-        <X className="w-3 h-3" /> Reject all
+        <X className="w-3 h-3" /> {t('turnReview.rejectAll')}
       </ReviewButton>
       <ReviewButton
         kind="accept"
         disabled={busy || !anyPending}
-        aria-label="Accept all changes"
+        aria-label={t('turnReview.acceptAllChanges')}
         onClick={() => onAction({ type: 'accept', scope: 'all' })}
       >
-        <Check className="w-3 h-3" /> Accept all
+        <Check className="w-3 h-3" /> {t('turnReview.acceptAll')}
       </ReviewButton>
     </div>
   )
@@ -425,6 +429,7 @@ export function TurnReviewView({
   onOpenFile,
   registerFileRef,
 }: TurnReviewViewProps) {
+  const { t } = useTranslation()
   const review = controls.review
   return (
     <div className="flex flex-col gap-4">
@@ -435,7 +440,7 @@ export function TurnReviewView({
       )}
       {review && review.untrackedToolCallIds.length > 0 && (
         <p className="px-1 text-xs text-foreground/65">
-          Some edits in this turn were made before per-change review was available and are not listed here.
+          {t('turnReview.someEditsInThisTurnWere')}
         </p>
       )}
       {review?.files.map(file => (

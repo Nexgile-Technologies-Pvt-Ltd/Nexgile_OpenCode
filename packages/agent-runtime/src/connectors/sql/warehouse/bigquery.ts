@@ -10,6 +10,7 @@ import { HOST_OF_BIGQUERY } from '@nexgile/agent-connectors/secrets'
 import { bigQueryType, CHANGING_IN_BIGQUERY, MOST_SETS, type BigQueryField } from '@nexgile/agent-ontology/from-sql'
 import { googleAccess, GoogleAccessProblem, type GoogleAccess } from '../../../models/google-access.ts'
 import { type CallFailure, networkFailure } from '../../failure.ts'
+import type { RowsInto } from '../../../contracts/index.ts'
 import { type AccountReport, type Around, type Column, MAX_CHANGE_MS, type ReadLabel, type Session } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import { Rows, tooLarge, tooSlow } from '../guard.ts'
@@ -209,6 +210,10 @@ export class BigQuery implements Warehouse {
     return { ...answer, used: { statedBytes: plan.bytes, readBytes, ms: Math.round(performance.now() - begin) } }
   }
 
+  async estimate(made: Made, label: ReadLabel, signal: AbortSignal): Promise<number | null> {
+    return (await this.planned(made, label, signal)).bytes
+  }
+
   // it leaves out the zeros at the end of a number, and an amount is 10.00 in every other database
   back({ digits }: TableColumn): ((text: string) => string) | null {
     return digits === undefined ? null : (text) => (/^-?\d+(?:\.\d+)?$/.test(text) ? `${text.split('.')[0]!}.${(text.split('.')[1] ?? '').padEnd(digits, '0')}` : text)
@@ -340,7 +345,7 @@ export class BigQuery implements Warehouse {
   }
 
   /** Sends one job and takes its answer. `mostBilled`: BigQuery ends it, and bills nothing, when it would read more. */
-  private async run(made: Made, { rows: limit, timeoutMs, label }: Sending, signal: AbortSignal, mostBilled: number | null): Promise<Omit<Answer, 'used'> & { readBytes: number | null }> {
+  private async run(made: Made, { rows: limit, timeoutMs, label, into }: Sending, signal: AbortSignal, mostBilled: number | null): Promise<Omit<Answer, 'used'> & { readBytes: number | null }> {
     const { project, location } = this.settings
     const jobId = `nexgile_${randomUUID()}`
     const { labels, query } = this.configOf(made, label)
@@ -351,7 +356,7 @@ export class BigQuery implements Warehouse {
       }, signal, true)
       // it is there already: the answer to the call that brought it was lost
       if (said.status !== 200 && reasonOf(said) !== 'duplicate') throw failureOf(said)
-      return await this.taken(jobId, limit, signal)
+      return await this.taken(jobId, limit, into, signal)
     } catch (error) {
       // one that has ended is over
       if (!(error instanceof SaidNo)) endLater((late) => this.end(jobId, late))
@@ -371,8 +376,8 @@ export class BigQuery implements Warehouse {
   }
 
   /** Waits for the end of the job, and takes its rows page by page, with none missing. */
-  private async taken(jobId: string, limit: number, signal: AbortSignal): Promise<Omit<Answer, 'used'> & { readBytes: number | null }> {
-    const rows = new Rows(limit)
+  private async taken(jobId: string, limit: number, into: RowsInto | undefined, signal: AbortSignal): Promise<Omit<Answer, 'used'> & { readBytes: number | null }> {
+    const rows = new Rows(limit, into)
     let token: string | undefined
     let [columns, readBytes]: [BigQueryField[], number | null] = [[], null]
     let cells: Array<(cell: Cell) => string | null> = []
@@ -392,7 +397,8 @@ export class BigQuery implements Warehouse {
       const most = Math.min(Number(page.totalRows ?? 0), limit + 1)
       let isFull = false
       for (const { f } of page.rows ?? []) if (!rows.add(f.map(({ v }, at) => cells[at]!(v)))) { isFull = true; break }
-      if (isFull || rows.all.length >= most) return { columns: columns.map((field) => ({ name: field.name, kind: kindOf(field) })), ...rows.answer, readBytes }
+      await rows.room
+      if (isFull || rows.count >= most) return { columns: columns.map((field) => ({ name: field.name, kind: kindOf(field) })), ...rows.answer, readBytes }
       // some rows are not there yet, and nothing says how to ask for them
       if (page.pageToken === undefined || ((page.rows ?? []).length === 0 && ++empty === 3)) throw new SqlFailure('not_known', 'connection_lost', `A part of the answer of ${TITLE} is missing.`)
       token = page.pageToken

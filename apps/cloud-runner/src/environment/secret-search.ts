@@ -9,6 +9,7 @@
  */
 import { spawnSync } from 'node:child_process'
 import { chmodSync, closeSync, lstatSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, type Stats } from 'node:fs'
+import { open } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { brotliDecompressSync, createGunzip, gunzipSync, inflateRawSync, inflateSync } from 'node:zlib'
 import { BytesFinder, needlesOf, type Needle, type SecretToFind } from './secret-forms.ts'
@@ -54,6 +55,31 @@ const MAX_UNPACKED = 96 * 1024 * 1024
 /** Of one packed file nothing is looked at after this: a file that unpacks without an end. */
 const MAX_FLOW = 8 * 1024 * 1024 * 1024
 const MAX_DEPTH = 5
+
+/**
+ * The first secret in a file of any size that is no folder of files: Docker's disk (MCH-5). It is read as it lies there, so what
+ * containerd keeps packed is not opened; the files of each layer lie beside it as they are.
+ */
+export async function searchDiskFile(path: string, secrets: readonly SecretToFind[], deadlineMs: number): Promise<{ secret: string; form: string } | null> {
+  const finder = new BytesFinder(needlesOf(secrets))
+  const started = performance.now()
+  const file = await open(path, 'r')
+  try {
+    const buffer = Buffer.allocUnsafe(CHUNK)
+    for (let kept = 0; ;) {
+      const { bytesRead } = await file.read(buffer, kept, buffer.length - kept)
+      if (bytesRead === 0) return null
+      if (performance.now() - started > deadlineMs) throw new Error('The time is over')
+      const data = buffer.subarray(0, kept + bytesRead)
+      const found = finder.find(data)
+      if (found) return { secret: secrets[found.secret]!.name, form: found.form }
+      kept = Math.min(finder.overlap, data.length)
+      buffer.copyWithin(0, data.length - kept, data.length)
+    }
+  } finally {
+    await file.close()
+  }
+}
 
 type Xattrs = (path: string) => Uint8Array[]
 

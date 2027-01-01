@@ -24,6 +24,7 @@ import {
 } from '@nexgile/platform-client'
 import { cellAfterStep, NOT_YET, samePlaceCell, type PlaceCell } from '@nexgile/spec-model/places'
 import { featureThrough } from '@nexgile/spec-model/transition'
+import { memberMay } from '../../authz/own-roles.ts'
 import { ApiError } from '../../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
@@ -65,12 +66,12 @@ const refused = (reason: PlaceRefusal, message: string, details: Record<string, 
 const invalid = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
 
 /**
- * Whether the person sees the names of the project's places: a member of the project, or an owner or admin of the
- * organisation. Who only reads it because it is open to the whole organisation does not.
+ * Whether the person sees the names of the project's places: a member of the project, or somebody who looks after
+ * all projects of the organisation. Who only reads it because it is open to the whole organisation does not.
  */
 export async function namesShown(tx: OrgTx, userId: string, projectId: string): Promise<boolean> {
   const [row] = await tx.named('specs.places.names_shown')<{ shown: boolean }>`
-    select m.role in ('owner', 'admin') or pm.user_id is not null as shown from memberships m
+    select ${memberMay(tx, 'specs.manage')} or pm.user_id is not null as shown from memberships m
     left join spec_project_members pm on pm.org_id = m.org_id and pm.project_id = ${projectId} and pm.user_id = m.user_id
     where m.org_id = ${tx.orgId} and m.user_id = ${userId}`
   return row?.shown ?? false

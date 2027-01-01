@@ -30,6 +30,14 @@ export const AUDIT_DEFAULT_RANGE_DAYS = 30
 /** Most `action` values in one filter. */
 export const AUDIT_MAX_ACTION_FILTERS = 20
 
+/**
+ * What kind of thing an event is (SEE-6): it follows from its action. `taken_out`: an export, a download. `other`: an action that this version of the
+ * platform does not know.
+ */
+export const AUDIT_KINDS = ['changed', 'read', 'signed_in', 'released', 'rights', 'taken_out', 'refused', 'other'] as const
+export const AuditKindSchema = z.enum(AUDIT_KINDS)
+export type AuditKind = z.infer<typeof AuditKindSchema>
+
 /** An action name (`member.removed`) or a prefix of one ending in `.*` (`member.*`, `auth.sign_in.*`). */
 export const AuditActionFilter = z
   .string()
@@ -46,6 +54,7 @@ export const AuditFilterFields = {
   targetType: z.string().min(1).max(100).optional(),
   targetId: z.string().min(1).max(200).optional(),
   outcome: AuditOutcomeSchema.optional(),
+  kind: AuditKindSchema.optional(),
 }
 
 export const AuditListQuery = PageQuery.extend({
@@ -81,7 +90,7 @@ export const AuditEventItem = z.strictObject({
   actor: z.strictObject({
     type: AuditActorTypeSchema,
     id: z.string().max(200).nullable(),
-    /** The person's display name now (null for anyone but a current member, for a member who gave none, and for non-person actors). */
+    /** The person's display name now (null for anyone but a current member, for a member who gave none, and for non-person actors). A `runner` has the name of whoever it worked for, where it knows one. */
     displayName: z.string().max(200).nullable(),
     /** Whether the person is a member now: without a name, this tells them from somebody who left. */
     isMember: z.boolean(),

@@ -6,6 +6,7 @@
  * So `if` and a loop of JavaScript decide when the package is built, not in a run. A loop that makes ten steps is fine. A decision about
  * a value of the case is the step `choose`.
  */
+import type { InformationClass } from '@nexgile/agent-spec/classes'
 import { askShape, type DataSchema, type Outside, type FormField } from '@nexgile/agent-spec/schema'
 import { type AgentEntry, type AnswerSourcesSpec, sourcesOf } from './agent.ts'
 import { askingOf, type MailSpec, type QuestionMailWords, type QuestionOutsideSpec } from './asks.ts'
@@ -15,6 +16,9 @@ import { conditionText, describing, expressionText, isExpr, itemsOf, namedValue,
 import { isKept, keptOf, WAY_FIELDS, type GivenByWay, type Kept, type KeptWay } from './kept.ts'
 import { givenByKeeping, KEEPING_FIELDS, keepingFields, type KeepEach, type KeepOne, type KeptDocument } from './kept-documents.ts'
 import type { With as WithMore } from './list-types.ts'
+import {
+  givenByProtecting, PROTECT_FIELDS, protectFields, type CheckedSignature, type CheckingSignature, type Decrypted, type Decrypting, type Encrypted, type Encrypting, type ProtectMethod, type SignedValue, type Signing,
+} from './protected.ts'
 import type { ActionEntry, ReadEntry, RuleEntry, Sent } from './map.ts'
 import { isOther, writtenOther, type OtherWorkflow } from './others.ts'
 import { CLASSIFY_FIELDS, classifyFields, IMPROVE_FIELDS, improveFields, RANK_FIELDS, rankFields, type Classified, type Classifying, type Improved, type Improving, type Ranked, type Ranking } from './scores.ts'
@@ -23,7 +27,7 @@ import { BROWSER_FIELDS, COMPUTER_FIELDS, computerFields, type ComputerWork, typ
 import { WORKBENCH_CHECKS_FIELDS, WORKBENCH_FIELDS, WORKBENCH_NETWORK_FIELDS, WORKBENCH_REPOSITORY_FIELDS, WORKBENCH_WORK_FIELDS, workbenchFields, type WorkbenchSpec, type WorkbenchWork, type WorkedAt } from './workbenches.ts'
 import { PLAN_FIELDS, planFields, type Planned, type Planning } from './plans.ts'
 import { callerPlace, sayPlace, type CodePlace } from './place.ts'
-import { givenByWriting, WRITTEN_FIELDS, writtenFields, type FileFromRows, type FileWithPlaces, type WrittenFile } from './written-files.ts'
+import { givenByWriting, WRITTEN_FIELDS, writtenFields, type FileFromRows, type FileOfData, type FileWithPlaces, type WrittenFile } from './written-files.ts'
 
 export const WORKFLOW_FIELDS = ['title', 'description', 'timeZone', 'case', 'triggers', 'input', 'kept', 'deadline', 'openTo', 'budget', 'onFailure', 'safeAgain', 'decidesAbout'] as const
 export const TRIGGER_FIELDS = ['id', 'title', 'kind', 'openTo', 'caseKey', 'limit', 'proof', 'cron', 'timeZone', 'whenMissed', 'connection', 'start', 'version', 'with', 'input', 'tryAgain'] as const
@@ -39,11 +43,12 @@ export const STEP_FIELDS = {
   repeat: ['max'],
   wait: ['for', 'until', 'event', 'key', 'deadline', 'output'],
   data: ['only'],
-  rows: ['sheet', 'header', 'language'],
+  rows: ['sheet', 'header', 'language', 'where'],
   column: ['heading', 'column', 'type', 'optional'],
   code: ['connection', 'function', 'version', 'with', 'output'],
   remember: WAY_FIELDS,
   keepInKnowledge: KEEPING_FIELDS,
+  ...PROTECT_FIELDS,
   writeFile: WRITTEN_FIELDS,
   classify: CLASSIFY_FIELDS,
   rank: RANK_FIELDS,
@@ -58,7 +63,7 @@ export const STEP_FIELDS = {
   checks: WORKBENCH_CHECKS_FIELDS,
   end: ['id', 'title', 'description', 'after', 'when', 'state', 'message'],
   retry: ['attempts', 'wait', 'errors'],
-  formField: ['id', 'label', 'kind', 'help', 'required', 'options', 'min', 'max', 'maxLength', 'maxBytes', 'types'],
+  formField: ['id', 'label', 'kind', 'help', 'required', 'options', 'min', 'max', 'maxLength', 'maxBytes', 'types', 'reading'],
 } as const
 
 /** When a run fails, it is tried again as a whole. Nothing is done twice: when that is not sure, a person is asked. */
@@ -130,7 +135,7 @@ export type FormFieldSpec =
   | { id: string; label: string; kind: 'number'; help?: string; required?: boolean; min?: DecimalText; max?: DecimalText }
   | { id: string; label: string; kind: 'date'; help?: string; required?: boolean; min?: Day; max?: Day }
   | { id: string; label: string; kind: 'text'; help?: string; required?: boolean; maxLength?: number }
-  | { id: string; label: string; kind: 'file'; help?: string; required?: boolean; maxBytes?: number; types?: readonly string[] }
+  | { id: string; label: string; kind: 'file'; help?: string; required?: boolean; maxBytes?: number; types?: readonly string[]; reading?: 'text' | 'everything' | 'itself' }
 
 /** A step that was written down. Others use its result, and name it in `after`. */
 export interface Step<Output = UnknownExpr> {
@@ -216,13 +221,15 @@ export interface ColumnSpec {
   /** A cell may be empty. The field is left out then. */
   readonly optional?: true
 }
-interface FileRowsOptions {
+interface FileRowsOptions<Of extends Columns> {
   /** The name of the sheet, or its number among those that Excel shows. The first one when nothing is said. */
   sheet?: string | number
   /** The number of the row with the headings. Without it, the first row that has all of them. */
   header?: number
   /** How numbers are written that stand in the file as a text: `'de'` for 1.234,50. */
   language?: Language
+  /** Only the rows in which these columns have this value, or one of this list. The others are passed over while the file is read, so it can have a million rows. */
+  where?: { readonly [Name in keyof Of]?: AnyExpr | string }
 }
 type Columns = { readonly [field: string]: ColumnSpec }
 type CellOf<Column extends ColumnSpec> = Column extends { type: infer Type extends keyof CellWords } ? CellWords[Type] : 'text'
@@ -254,8 +261,9 @@ export interface ResultBuilder {
    *
    * @example
    * const lines = data.rows('lines', w.input.file, { part: { heading: 'Part number' }, pieces: { heading: 'Pieces', type: 'whole' } }, { sheet: 'Order' })
+   * const prices = data.rows('prices', w.input.prices, { part: {}, price: { type: 'decimal' } }, { where: { part: lines.pick('part') } })
    */
-  rows<const Of extends Columns>(name: string, file: TextExpr | UnknownExpr | string, columns: Of, options?: FileRowsOptions): ListExpr<RowOf<Of>>
+  rows<const Of extends Columns>(name: string, file: TextExpr | UnknownExpr | string, columns: Of, options?: FileRowsOptions<Of>): ListExpr<RowOf<Of>>
 }
 
 /** The functions that write steps down. `w` in `workflow(id, spec, (w) => …)`, and `b` inside a branch, a loop or `onFailure`. */
@@ -390,15 +398,22 @@ export interface StepBuilder<I extends Shape = Shape> {
    */
   script<SI extends Shape, SO extends FieldSpec>(id: string, script: Ref<ScriptEntry<SI, SO>>, ...rest: {} extends With<SI> ? [input?: With<SI>, options?: ScriptOptions<I>] : [input: With<SI>, options?: ScriptOptions<I>]): Step<ExprOf<SO>>
   /**
-   * Writes a list as a table: a file of Excel, or CSV. Each entry is one row.
+   * Writes a value as JSON for another program, in the shape that it expects. A value that does not fit is not written, and the message names each place.
+   *
+   * @example
+   * w.writeFile('data', { name: 'Refund', value: { id: facts.output.invoiceId, amount: facts.output.amount }, shape: { id: 'text', amount: 'decimal' } })
+   */
+  writeFile(id: string, what: FileOfData & WritingOptions<I>): Step<WrittenFile>
+  /**
+   * Writes a list as a table: a file of Excel, CSV, or a page of HTML. Each entry is one row.
    *
    * @example
    * w.writeFile('table', { name: 'Invoices', rows: every.output, columns: [{ field: 'id', heading: 'Invoice' }, { field: 'total' }], as: 'csv', language: 'de' })
    */
   writeFile<Item extends FieldSpec>(id: string, what: FileFromRows<Item> & WritingOptions<I>): Step<WrittenFile>
   /**
-   * Writes a file of Word, Excel or PowerPoint, a PDF, or a text: from a template of the package, or from Markdown. A program fills in the
-   * values, and no model does. A file that is written again under the same name in the same case is its next version.
+   * Writes a file of Word, Excel or PowerPoint, a page of HTML, a file of XML, a PDF, or a text: from a template of the package, from Markdown, or from
+   * blocks such as headings, figures, tables and pictures. A program fills in the values, and no model does. A file that is written again under the same name in the same case is its next version.
    *
    * @example
    * const letter = w.writeFile('letter', { name: `Refund ${facts.output.invoiceId}`, template: refundLetter, with: { invoice: facts.output.invoiceId, amount: facts.output.amount }, as: 'pdf', language: 'en' })
@@ -525,12 +540,46 @@ export interface StepBuilder<I extends Shape = Shape> {
    */
   keepInKnowledge<Item extends FieldSpec, const What extends KeepEach<Item>>(id: string, what: What & { items: ListExpr<Item> | UnknownExpr | string } & StepOptions<I>): Step<KeptDocument<What>>
   /**
+   * Encrypts a value, some fields of it, or a file, with a key of the area. What comes out says with which key, so it can be opened after the key
+   * was renewed too.
+   *
+   * @example
+   * const rows = w.encrypt('lock', { value: w.input.people, fields: ['iban'], way: 'aes-256-gcm', key: 'salary-table', boundTo: `salaries ${w.input.month}` })
+   * w.encrypt('for-bank', { file: w.input.table, way: 'openpgp', key: 'bank-pgp', signWith: 'salary-pgp', fileName: `Bank ${w.input.month}.csv.pgp` })
+   */
+  encrypt<const What extends Encrypting>(id: string, what: What & StepOptions<I>): Step<Encrypted<What>>
+  /**
+   * Opens a value, some fields of it, or a file. What was in it is hidden: not in the record, not in the log, and people see it only with the right for
+   * it. An agent reads what `agentsMayRead` names, and a sign in place of everything else.
+   *
+   * @example
+   * const salaries = w.decrypt('open', { file: w.input.salaries, way: 'openpgp', key: 'salary-pgp', signedBy: 'provider-pgp', agentsMayRead: ['Personnel number'] })
+   * w.data('sums', (data) => ({ people: data.rows('people', salaries.output.file, { number: { heading: 'Personnel number' }, gross: { heading: 'Gross', type: 'decimal' } }) }))
+   */
+  decrypt<const What extends Decrypting>(id: string, what: What & StepOptions<I>): Step<Decrypted<What>>
+  /**
+   * Signs a value, each item of a list, or a file. An object is signed as JSON with its fields in the order of the alphabet and without spaces.
+   *
+   * @example
+   * const signed = w.sign('seal', { value: w.input.receipt, way: 'ed25519', key: 'our-signature', layout: { as: 'jws' } })
+   * w.data('told', () => ({ signature: signed.output.signature }))
+   */
+  sign<const What extends Signing>(id: string, what: What & StepOptions<I>): Step<SignedValue<What>>
+  /**
+   * Looks whether a signature is right. A wrong one is no failure: the step says it, and the workflow decides.
+   *
+   * @example
+   * const right = w.checkSignature('is-right', { value: w.input.receipt, signature: w.input.signature, way: 'hmac-sha256', key: 'bank-signature', layout: { as: 'hex' } })
+   * w.end('refused', { when: right.output.valid.not(), state: 'failed', message: 'The signature of the bank is not right.' })
+   */
+  checkSignature<const What extends CheckingSignature>(id: string, what: What & StepOptions<I>): Step<CheckedSignature<What>>
+  /**
    * Does another workflow of the package as one step.
    *
    * @example
    * w.workflow('refund-it', refund, { letterId: w.input.letterId, letter: w.input.letter })
    */
-  workflow<WI extends Shape>(id: string, workflow: Ref<WorkflowEntry<WI>>, input: With<WI>, options?: StepOptions<I>): Step
+  workflow<WI extends Shape>(id: string, workflow: Ref<WorkflowEntry<WI>>, input: With<WI>, options?: StepOptions<I> & ChosenConnections): Step
   /**
    * Does a workflow of another package as one step: `otherWorkflow()` says which one, and what this package expects of it. It runs with its
    * own rights, limits and approvals, and only its result comes back.
@@ -540,7 +589,7 @@ export interface StepBuilder<I extends Shape = Shape> {
    * // what this package expects back, and nothing else
    * w.end('pays-first', { when: check.output.onAccount.is(false) })
    */
-  workflow<WI extends Shape, WO extends Shape>(id: string, workflow: OtherWorkflow<WI, WO>, input: With<WI>, options?: StepOptions<I>): Step<ObjectExpr<WO>>
+  workflow<WI extends Shape, WO extends Shape>(id: string, workflow: OtherWorkflow<WI, WO>, input: With<WI>, options?: StepOptions<I> & ChosenConnections): Step<ObjectExpr<WO>>
   /**
    * The case ends here. `result` says how, in one word.
    *
@@ -550,6 +599,15 @@ export interface StepBuilder<I extends Shape = Shape> {
   end(result: string, options?: { id?: string; title?: string; description?: string; after?: readonly (Step<unknown> | string)[]; when?: Condition; state?: 'done' | 'failed'; message?: string | AnyExpr }): void
 }
 
+/** For a step that starts another workflow. */
+export interface ChosenConnections {
+  /**
+   * Which of several connections of the area it works with, where the area has more than one under a name of the package: `{ supplier: 'south' }`.
+   * Left out: those of this run, and for a workflow of another package the usual ones.
+   */
+  connections?: Readonly<Record<string, string>>
+}
+
 export interface WorkflowSpec<I extends Shape> {
   /** A short name for people. Without it, the id with spaces. */
   title?: string
@@ -557,7 +615,7 @@ export interface WorkflowSpec<I extends Shape> {
   /** The time zone, by its place: Europe/Berlin. */
   timeZone: string
   /** One piece of business work. The same case is not started twice. */
-  case: { /** What makes two starts the same case. */ key: string | ((values: { input: ObjectExpr<I> }) => AnyExpr | string); /** For this time, the same key gives the run that is there. 30 days when nothing is written. */ keep?: Duration }
+  case: { /** What makes two starts the same case. */ key: string | ((values: { input: ObjectExpr<I> }) => AnyExpr | string); /** For this time, the same key gives the run that is there. 30 days when nothing is written. */ keep?: Duration; /** The class of its information for the rules of the organisation: one that every case has, such as 'protected', or the field that says it. */ class?: InformationClass | ((values: { input: ObjectExpr<I> }) => AnyExpr) }
   /** What starts it. Without it, only other workflows use it. */
   triggers?: readonly Trigger[]
   /** What is known at the start. */
@@ -612,8 +670,9 @@ export function workflow<const I extends Shape>(id: string, spec: WorkflowSpec<I
     const remembered = keptOf(spec.kept, id, input)
     const whole = new Whole(id, spec.input, compiler, remembered.all)
     if (!isGroup(spec.case)) throw new DescriptionError('"case" says what makes two starts the same case: { key: ({ input }) => input.letterId }.')
-    only(spec.case, '"case"', ['key', 'keep'])
+    only(spec.case, '"case"', ['key', 'keep', 'class'])
     const key = typeof spec.case.key === 'function' ? expressionText(describing(() => (spec.case.key as (values: object) => unknown)({ input: input() }), touch), 'case.key') : spec.case.key
+    const ofClass = spec.case.class
     const main = whole.list(['steps'], steps)
     const failure = spec.onFailure === undefined ? undefined : { steps: whole.list(['on_failure', 'steps'], spec.onFailure, 'onFailure').steps }
     if (spec.budget !== undefined && !isGroup(spec.budget)) throw new DescriptionError(`"budget" says what one case may cost: { money: money('2.00', 'EUR') }.`)
@@ -625,7 +684,7 @@ export function workflow<const I extends Shape>(id: string, spec: WorkflowSpec<I
       title: spec.title ?? titleOf(id),
       description: spec.description,
       time_zone: spec.timeZone,
-      case: said({ key, keep: spec.case.keep }),
+      case: said({ key, keep: spec.case.keep, class: typeof ofClass === 'function' ? expressionText(describing(() => ofClass({ input: input() }), touch), 'case.class') : ofClass }),
       open_to: spec.openTo,
       triggers: (spec.triggers ?? []).map(triggerOf),
       input: objectOf(spec.input),
@@ -813,13 +872,14 @@ class Builder {
   action(id: string, ref: Ref<ActionEntry>, input: unknown, options?: WorkOptions) {
     return this.target('action', id, ref, input, options, (entry: ActionEntry) => this.out(id, entry.output ? objectOf(entry.output) : { type: 'object', properties: {} }, `the action "${entry.id}"`))
   }
-  workflow(id: string, ref: Ref<WorkflowEntry> | OtherWorkflow, input: unknown, options?: StepOptions) {
+  workflow(id: string, ref: Ref<WorkflowEntry> | OtherWorkflow, input: unknown, given: StepOptions & ChosenConnections = {}) {
+    const { connections, ...options } = given
     if (isOther(ref)) {
       if (ref.kind !== 'workflow') throw new DescriptionError(`The step "${id}" starts a workflow, and "${ref.id}" of "${ref.package}" is an agent. An agent of another package is a helper: team: { helpers: [otherAgent('${ref.package}', …)] }.`)
       const { output = { type: 'object', properties: {} } } = writtenOther(ref).expects as { output?: unknown }
-      return this.add(id, 'workflow', options, () => said({ ...writtenOther(ref), with: input === undefined ? undefined : passedOn(input, `the input of the step "${id}"`) }), () => this.out(id, output, `the workflow "${ref.id}" of "${ref.package}"`), FAILING)
+      return this.add(id, 'workflow', options, () => said({ ...writtenOther(ref), connections, with: input === undefined ? undefined : passedOn(input, `the input of the step "${id}"`) }), () => this.out(id, output, `the workflow "${ref.id}" of "${ref.package}"`), FAILING)
     }
-    return this.target('workflow', id, ref, input, options, (entry: WorkflowEntry) => this.out(id, undefined, `the workflow "${entry.id}"`))
+    return this.target('workflow', id, ref, input, options, (entry: WorkflowEntry) => this.out(id, undefined, `the workflow "${entry.id}"`), [], () => ({ connections }))
   }
 
   ask(id: string, question: Record<string, unknown> & StepOptions) {
@@ -1023,6 +1083,27 @@ class Builder {
     return this.add(id, 'keep-in-knowledge', options, () => keepingFields(id, what), () => this.out(id, objectOf(givenByKeeping(what)), 'what it did with the knowledge base'), FAILING)
   }
 
+  /** The step `protect`, by what it does. */
+  private protect(method: ProtectMethod, id: string, what: Record<string, unknown> & StepOptions) {
+    if (!isGroup(what)) throw new DescriptionError(`The step "${id}" says what it works on, in which way and with which key: { value: w.input.receipt, way: 'aes-256-gcm', key: 'receipts' }.`)
+    const known = PROTECT_FIELDS[method] as readonly string[]
+    only(what, `The step "${id}" (${method})`, [...known, ...FAILING])
+    const options = Object.fromEntries(Object.entries(what).filter(([name]) => !known.includes(name)))
+    return this.add(id, 'protect', options, () => protectFields(id, method, what), () => this.out(id, givenByProtecting(method, what), 'what it did with a key'), FAILING)
+  }
+  encrypt(id: string, what: Record<string, unknown> & StepOptions) {
+    return this.protect('encrypt', id, what)
+  }
+  decrypt(id: string, what: Record<string, unknown> & StepOptions) {
+    return this.protect('decrypt', id, what)
+  }
+  sign(id: string, what: Record<string, unknown> & StepOptions) {
+    return this.protect('sign', id, what)
+  }
+  checkSignature(id: string, what: Record<string, unknown> & StepOptions) {
+    return this.protect('checkSignature', id, what)
+  }
+
   end(result: string, options: Record<string, unknown> = {}) {
     if (!isGroup(options)) throw new DescriptionError(`The options of an end are an object: b.end('refused', { message: 'You do not get the money back.' }).`)
     only(options, `The end "${result}"`, STEP_FIELDS.end)
@@ -1096,9 +1177,11 @@ class ResultList {
       only(column, `The column "${field}" of the result "${name}"`, STEP_FIELDS.column)
       return [field, { ...column }]
     }))
-    const { sheet, header, language } = options
+    const { sheet, header, language, where } = options
+    if (where !== undefined && (!isGroup(where) || isExpr(where))) throw new DescriptionError(`"where" of the result "${name}" says by the names of the columns what stands in them: { part: lines.pick('part') }.`)
+    const wanted = where && Object.fromEntries(Object.entries(where).map(([field, value]) => [field, expressionText(value, `The value of "${field}" in "where" of the result "${name}"`)]))
     const cells = Object.entries(read).map(([field, { type = 'text', optional: isOptional }]): [string, FieldSpec] => [field, isOptional ? optional(WORD_OF_CELL[type] ?? 'text') : (WORD_OF_CELL[type] ?? 'text')])
-    return this.write(name, said({ rows_of: expressionText(file, `The file of the result "${name}"`), sheet, header, language, columns: read }), dataOf(list(Object.fromEntries(cells))), file)
+    return this.write(name, said({ rows_of: expressionText(file, `The file of the result "${name}"`), sheet, header, language, columns: read, where: wanted }), dataOf(list(Object.fromEntries(cells))), file)
   }
 
   /** What the function gave back: what has no name yet gets it now. */

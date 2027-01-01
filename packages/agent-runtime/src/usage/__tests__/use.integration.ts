@@ -101,6 +101,7 @@ const nameOf = (key: UseKey): string => {
     case 'model': return `${key.connection}/${key.model}`
     case 'person': return `${key.kind} ${key.id}`.trim()
     case 'cost_centre': return key.costCentre
+    case 'choice': return `${key.package} ${key.choices.map(({ name, key: chosen }) => `${name}=${chosen}`).join(' ')}`
     default: return key.at
   }
 }
@@ -134,6 +135,8 @@ interface RawRun {
   workflow: string
   release: string
   centre: string
+  /** Of an area with several accounts under one name of a package: with which the run worked. */
+  chosen: Record<string, { key: string }> | null
   payer: string
   state: string
   workedMs: number
@@ -158,9 +161,9 @@ class Pencil {
         (e.details #>> '{usage,input}')::int + (e.details #>> '{usage,cacheRead}')::int as input, (e.details #>> '{usage,cacheRead}')::int as cached, (e.details #>> '{usage,output}')::int as output
       from run_events e where e.area_id = ${area.id} and e.type = 'model.called'`) as Array<RawCall & { at: Date }>
     const runs = (await world.sql`
-      select f.run_id as id, f.at, f.package, f.workflow, f.release_id as release, coalesce(f.cost_centre, '') as centre, trim(p.kind || ' ' || p.payer) as payer, f.state, f.worked_ms::int as "workedMs", f.first_word_ms::int as "firstWordMs",
+      select f.run_id as id, f.at, f.package, f.workflow, f.release_id as release, coalesce(f.cost_centre, '') as centre, r.connections as chosen, trim(p.kind || ' ' || p.payer) as payer, f.state, f.worked_ms::int as "workedMs", f.first_word_ms::int as "firstWordMs",
         f.person_ms::int as "personMs", f.begins_talk as talks, array(select substring(u from 7) from unnest(f.uses) u where u like 'agent:%') as agents, array(select substring(u from 7) from unnest(f.uses) u where u like 'model:%') as models, q.score
-      from run_facts f cross join lateral usage_payer(f.area_id, f.run_id, true) p left join quality_runs q on q.run_id = f.run_id where f.area_id = ${area.id}`) as RawRun[]
+      from run_facts f join runs r on r.area_id = f.area_id and r.id = f.run_id cross join lateral usage_payer(f.area_id, f.run_id, true) p left join quality_runs q on q.run_id = f.run_id where f.area_id = ${area.id}`) as RawRun[]
     return new Pencil(calls.map(({ at, ...call }) => ({ ...call, day: dayOf(at, ZONE) })), runs, saves)
   }
 
@@ -177,6 +180,7 @@ class Pencil {
       case 'workflow': return [`${run.package} ${run.workflow}`]
       case 'release': return [`${run.package} ${run.release}`]
       case 'cost_centre': return [run.centre]
+      case 'choice': return [run.chosen ? `${run.package} ${Object.entries(run.chosen).map(([name, { key }]) => `${name}=${key}`).toSorted().join(' ')}` : ' ']
       case 'person': return [run.payer]
       case 'agent': return (run.agents.length > 0 ? run.agents : ['']).map((agent) => `${run.package} ${agent}`)
       case 'model': return run.models.length > 0 ? run.models : ['/']
@@ -225,6 +229,11 @@ const times = (all: number[]) => {
 }
 const sum = (numbers: Array<number | null>): number | null => numbers.reduce<number | null>((all, one) => (one === null ? all : (all ?? 0) + one), null)
 
+/** Two accounts at one supplier, and one of them with a ledger beside it. */
+const CHOSEN = [
+  '{"supplier":{"key":"south","connection":"shop-south"}}', '{"supplier":{"key":"north","connection":"shop-north"}}',
+  '{"supplier":{"key":"south","connection":"shop-south"},"ledger":{"key":"de","connection":"ledger-de"}}',
+] as const
 /** So many runs with calls over some months, with everything that a report tells made by chance. */
 async function work(count: number, seed: number): Promise<void> {
   const next = dice(seed)
@@ -233,6 +242,7 @@ async function work(count: number, seed: number): Promise<void> {
   for (let n = 0; n < count; n++) {
     const by = [{ by: { kind: 'person', id: 'mia' } }, { by: { kind: 'person', id: 'tom' } }, { by: { kind: 'api', id: 'mailbox' } }, { by: { kind: 'api', id: 'daily' } }][next(4)] as object
     const run = await area.started({ order: `${seed}-${n}`, ...(next(3) > 0 && { centre: ['4100', '4200'][next(2)]! }) }, { workflow: ['returns', 'letters'][next(2)]!, ...by })
+    if (n % 5 < 3) await world.sql`update runs set connections = ${CHOSEN[n % 5]!}::text::jsonb where id = ${run}`
     if (next(3) === 0) {
       await talk(run, next(2) === 0 ? null : (talks.at(-1) ?? null))
       talks.push(run)
@@ -398,6 +408,10 @@ describe('what Studio is told', () => {
   }, 120_000)
 
   test('each day that changed is told again, once: after a call, an end and a score, when somebody left, and all of them to another place', async () => {
+    // Studio is told nothing that is older than 402 days, by the clock of the database: so this happens in the last weeks, whenever the test runs
+    const began = dayOf(new Date(Date.now() - 30 * DAY), ZONE)
+    await open(`${began}T08:00:00.000Z`)
+    const ended = dayOf(new Date(area.clock.now().getTime() + 2 * DAY), ZONE)
     await active()
     const untold = async (): Promise<string[]> => (await area.inArea((tx) => listUntoldUse(tx, 1_000))).map(({ day }) => day)
     const tellAll = async (to = 'studio'): Promise<void> => area.inArea(async (tx) => markUseTold(tx, await listUntoldUse(tx, 1_000), to))
@@ -408,27 +422,27 @@ describe('what Studio is told', () => {
     expect(await untold()).toEqual([])
     await area.inArea((tx) => setToldUse(tx, 'numbers', 'studio'))
     const first = await untold()
-    expect(first).toContain('2026-12-14')
+    expect(first).toContain(began)
     await tellAll()
     expect(await untold()).toEqual([])
     await area.inArea((tx) => setToldUse(tx, 'numbers', 'studio'))
     expect(await untold()).toEqual([])
 
-    // it began on the 14th and is over on the 16th: both days are others now
+    // it ends two days after it began: both days are others now
     await area.clock.advance(2 * DAY)
     await end(run)
     await area.inArea((tx) => noteUseDays(tx, { runs: [run], times: [area.clock.now()] }))
-    expect(await untold()).toEqual(['2026-12-16', '2026-12-14'])
+    expect(await untold()).toEqual([ended, began])
     // something came while it was on its way: that is still to be told
     const sent = await area.inArea((tx) => listUntoldUse(tx, 1_000))
     await area.inArea((tx) => noteUseDays(tx, { runs: [run] }))
     await area.inArea((tx) => markUseTold(tx, sent, 'studio'))
-    expect(await untold()).toEqual(['2026-12-14'])
+    expect(await untold()).toEqual([began])
     await tellAll()
 
     // more than before, and another place: every day once more. What an old place got does not count for the new one
     await area.inArea((tx) => setToldUse(tx, 'people', 'studio'))
-    expect(await untold()).toEqual(expect.arrayContaining(['2026-12-14', '2026-12-16']))
+    expect(await untold()).toEqual(expect.arrayContaining([began, ended]))
     await tellAll()
     await area.inArea((tx) => setToldUse(tx, 'people', 'another'))
     await tellAll('studio')
@@ -438,8 +452,8 @@ describe('what Studio is told', () => {
     // Mia has left: the days in which Mia stood are told again, with a number in that place
     await area.inArea((tx) => forgetUsagePerson(tx, 'mia', area.clock.now()))
     await forgetRunsOfLeavers(world.t.store, area.id)
-    expect(await untold()).toEqual(expect.arrayContaining(['2026-12-14', '2026-12-16']))
-    const after = await area.inArea((tx) => readToldUse(tx, '2026-12-14', { people: true, saves: [] }))
+    expect(await untold()).toEqual(expect.arrayContaining([began, ended]))
+    const after = await area.inArea((tx) => readToldUse(tx, began, { people: true, saves: [] }))
     expect(new Set(after.map(({ who }) => who!.kind))).toEqual(new Set(['gone']))
     expect(JSON.stringify(after)).not.toMatch(/mia/i)
     await tellAll('another')

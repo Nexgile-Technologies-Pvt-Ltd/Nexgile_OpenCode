@@ -15,7 +15,7 @@ import { ScreenFilmCard, turnScreenFilms } from './ScreenFilmCard'
 import { useCopyToClipboard } from '../../lib/use-copy-to-clipboard'
 import { TWEEN } from '../../motion/presets'
 import { Markdown, RunCommandProvider, useRunCommand, type FileOpenHandler } from '../markdown'
-import { ChatSaveAsArtifactContext, MarkdownBlockSaveContext, type SaveBlockRequest } from '../markdown/save-as-artifact'
+import { ChatSaveAsArtifactContext, MarkdownAnswerContext, MarkdownBlockSaveContext, type SaveBlockRequest } from '../markdown/save-as-artifact'
 import { type IslandTransitionConfig } from '../ui'
 import { AnnotationIslandMenu } from '../annotations/AnnotationIslandMenu'
 import {
@@ -73,10 +73,12 @@ import { CompactAcceptPlanDrawer } from './CompactAcceptPlanDrawer'
 import { PlanDocumentReview, PlanExitChoices, PlanExitDecision, PlanExitReviewEcho, PlanExitReviewPanel, type PlanExitChoice, type PlanExitComment, type PlanExitReview } from './PlanExitChoices'
 import { ResponseFooter } from './turn/ResponseFooter'
 import { NextSteps, PassageHint } from './next-steps'
+import { hostNow } from '../../lib/host-clock'
 import { withoutPassages } from '../../lib/passage'
 import { ChatReplyContext } from './reply'
 import { buildReplyRef } from '@nexgile/shared/sessions/reply-to'
 import { WorkLog } from './turn/WorkLog'
+import { ShownStepContext, StepPlace } from './turn/shown-step'
 import { ANSWER_BLOCK_IN, ANSWER_PROSE, SIZE_CONFIG } from './turn/turn-classes'
 import { useStreamReveal } from './turn/use-stream-reveal'
 import { CHAT_LAYOUT } from '../../lib/layout'
@@ -84,7 +86,7 @@ import { slideThere } from '../../motion/reduced'
 import { countFailedActivities, summarizeWorkLog, turnFileChanges } from './turn/work-log-summary'
 import { TurnChangesCard } from './turn/TurnChangesCard'
 import { AnsweredQuestionCard } from './turn/AnsweredQuestionCard'
-import { answeredQuestions } from './turn/answered-questions'
+import { answeredByGuest, answeredQuestions } from './turn/answered-questions'
 
 // Presentational pieces live in ./turn/ (work log, tool rows, footer); re-exported here so the
 // public surface of TurnCard stays the same.
@@ -154,6 +156,8 @@ export interface ActivityItem {
   displayName?: string  // LLM-generated human-friendly tool name (for MCP tools)
   /** Lines a Write / MultiEdit really added and removed, from the file's baseline (`activityDiffStats`) */
   diffStats?: { additions: number; deletions: number }
+  /** What the organisation's rules for messages did with what it answered (CTL-13) */
+  underRules?: import('@nexgile/core').MessageUnderRules
   /** ART-13/ART-21: the artifact a create/update/delete_artifact call wrote (from its result) */
   artifact?: import('@nexgile/core').ArtifactToolRef
   toolDisplayMeta?: ToolDisplayMeta  // Embedded metadata with base64 icon (for viewer compatibility)
@@ -260,6 +264,8 @@ export interface TurnCardProps {
   onAcceptPlanWithCompact?: () => void
   /** Answer a plan_exit card (MSH-02) by its plan message id */
   onPlanExitChoice?: (messageId: string, choice: PlanExitChoice, review?: PlanExitReview) => void | Promise<void>
+  /** False for a person who may review a plan, but not let it be carried out */
+  planMayProceed?: boolean
   /** Open a UI preview file the turn wrote (MSH-03, UI Designer mode), rendered */
   onOpenUiPreview?: (path: string) => void
   /** Open any other page the turn wrote or edited (ART-05 #238), rendered, with the text the turn left it with */
@@ -278,6 +284,8 @@ export interface TurnCardProps {
    * work log. A project thread's chat turns it on.
    */
   showCommentary?: boolean
+  /** The step that a link elsewhere on the page points at, by the id of its activity: its run of steps opens and its row is ringed. */
+  shownStep?: string
   /** Compact-footer layout. Used by EditPopover (popover embedding) and ChatPage in
    *  auto-compact / WebUI mobile. Hides the Copy / time row; keeps the Accept Plan dropdown
    *  when a plan is the last response. */
@@ -393,7 +401,7 @@ function shouldShowContent(
     return { shouldShow: true, reason: 'complete', wordCount }
   }
 
-  const elapsed = streamStartTime ? Date.now() - streamStartTime : 0
+  const elapsed = streamStartTime ? hostNow() - streamStartTime : 0
 
   // Minimum buffer time - always wait at least 500ms
   if (elapsed < BUFFER_CONFIG.MIN_BUFFER_MS) {
@@ -492,6 +500,7 @@ export interface ResponseCardProps {
   planReview?: { feedback: string; comments: Array<{ quote: string; comment: string }> }
   /** Answer a plan_exit card; Review and Proceed carry the comments on the plan */
   onPlanExitChoice?: (choice: PlanExitChoice, review?: PlanExitReview) => void | Promise<void>
+  planMayProceed?: boolean
   /** Compact-footer layout. Hides the Copy / time row in the response footer;
    *  keeps the Accept Plan dropdown when a plan is the last response. */
   compactMode?: boolean
@@ -708,6 +717,7 @@ export function ResponseCard({
   planDecision,
   planReview,
   onPlanExitChoice,
+  planMayProceed,
   compactMode = false,
   onAddAnnotation,
   onRemoveAnnotation,
@@ -1500,6 +1510,10 @@ export function ResponseCard({
     [saver, saveTarget?.sessionId, saveTarget?.messageId, saveTarget?.text],
   )
 
+  // The card of an answer to a question about data says where it stands (WIS-5)
+  const isReady = isCompleted || variant === 'plan'
+  const answerAt = React.useMemo(() => (isReady && sessionId && messageId ? { sessionId, messageId } : null), [isReady, sessionId, messageId])
+
   // Reply: the footer's button quotes the whole answer once it is settled
   const replier = React.useContext(ChatReplyContext)
   const replyToAnswer = replier && isCompleted && messageId && text.trim()
@@ -1539,6 +1553,7 @@ export function ResponseCard({
           } else setPlanReviewOpen(open => !open)
         }}
         onChoose={onPlanExitChoice}
+        mayProceed={planMayProceed}
       />
     )
   ) : undefined
@@ -1568,18 +1583,20 @@ export function ResponseCard({
       className={cn(ANSWER_PROSE, isPlan && 'px-4 py-3', !isSettled && hasMountedRef.current && ANSWER_BLOCK_IN)}
     >
       <div ref={contentLayerRef} className="relative">
-        <MarkdownBlockSaveContext.Provider value={saveBlock}>
-          <Markdown
-            mode="minimal"
-            onUrlClick={onOpenUrl}
-            onFileClick={onOpenFile}
-            hideFirstMermaidExpand={false}
-            lineBreaks={!isPlan}
-            streamingFade={!isSettled && hasMountedRef.current}
-          >
-            {isSettled ? text : displayedText}
-          </Markdown>
-        </MarkdownBlockSaveContext.Provider>
+        <MarkdownAnswerContext.Provider value={answerAt}>
+          <MarkdownBlockSaveContext.Provider value={saveBlock}>
+            <Markdown
+              mode="minimal"
+              onUrlClick={onOpenUrl}
+              onFileClick={onOpenFile}
+              hideFirstMermaidExpand={false}
+              lineBreaks={!isPlan}
+              streamingFade={!isSettled && hasMountedRef.current}
+            >
+              {isSettled ? text : displayedText}
+            </Markdown>
+          </MarkdownBlockSaveContext.Provider>
+        </MarkdownAnswerContext.Provider>
         {annotationOverlayLayer}
       </div>
     </div>
@@ -1649,7 +1666,7 @@ export function ResponseCard({
         <>
           {planPreviewDock && messageId ? (
             <>
-              {previewChanged && <p role="status" className="px-4 pb-3 text-label-sm">{planPreviewDock.error ?? 'Refreshing the plan…'}</p>}
+              {previewChanged && <p role="status" className="px-4 pb-3 text-label-sm">{planPreviewDock.error ?? t('turnCard.plan.refreshingThePlan')}</p>}
               <div hidden={previewChanged}><PlanDocumentReview key={messageId} storageKey={`nexgile:plan-review:${sessionId}:${messageId}`}
                 open={planReviewOpen} onClose={() => setPlanReviewOpen(false)}
                 toolbar={<>{planExitFooter}{planDecision && <button type="button" data-plan-exit-choice="refine" aria-expanded={planReviewOpen} onClick={() => setPlanReviewOpen(open => !open)} className="rounded-md bg-fill-hover px-2.5 py-1.5 text-label">{t('plan.exit.review')}</button>}</>}
@@ -1660,7 +1677,7 @@ export function ResponseCard({
             </>
           ) : previewChanged ? (
             <p role="status" className="px-4 pb-3 text-label-sm text-secondary">
-              {planPreviewDock?.error ?? 'The plan has changed. Review controls will return when the updated plan is presented.'}
+              {planPreviewDock?.error ?? t('turnCard.plan.thePlanHasChangedReviewControls')}
             </p>
           ) : (
             <>
@@ -1783,6 +1800,7 @@ export const TurnCard = React.memo(function TurnCard({
   onAcceptPlan,
   onAcceptPlanWithCompact,
   onPlanExitChoice,
+  planMayProceed,
   onOpenUiPreview,
   onOpenHtmlPreview,
   isLastResponse,
@@ -1790,6 +1808,7 @@ export const TurnCard = React.memo(function TurnCard({
   displayMode = 'detailed',
   animateResponse = false,
   showCommentary = false,
+  shownStep,
   compactMode = false,
   onAddAnnotation,
   onRemoveAnnotation,
@@ -1918,6 +1937,14 @@ export const TurnCard = React.memo(function TurnCard({
   }, [showCommentary, hasTaskSubagents, sortedActivities, response?.messageId])
   // Which runs of steps are open (by run), when commentary splits the work
   const [openParts, setOpenParts] = useState<Set<string>>(() => new Set())
+  useEffect(() => {
+    if (!shownStep) return
+    const part = workParts?.find(part => part.kind === 'steps' && part.activities.some(({ id }) => id === shownStep))
+    if (part) setOpenParts(open => new Set(open).add(part.key))
+    else if (!workParts && onExpandedChange) onExpandedChange(true)
+    else if (!workParts) setLocalExpandedTurns(open => new Set(open).add(turnId))
+    // Once for each link: closed again, it stays closed
+  }, [shownStep])
 
   // Don't render if nothing to show and turn is complete
   if (activities.length === 0 && !response && isComplete) {
@@ -1990,22 +2017,23 @@ export const TurnCard = React.memo(function TurnCard({
   // A turn is a quiet work log + the answer, 10px apart (spec §7.4, mockup `.turn`), on the left of
   // the column with the right side free, as the person's bubble leaves the left side free
   return (
+    <ShownStepContext.Provider value={shownStep}>
     <div className={cn('flex min-w-0 flex-col gap-2.5', CHAT_LAYOUT.messageMaxWidth)}>
       {/* With commentary shown: the model's words, and its steps in runs between them */}
       {workParts && workParts.map((part, index) => {
         if (part.kind === 'question') {
-          return <AnsweredQuestionCard key={part.key} entries={answeredQuestions(part.activity) ?? []} />
+          return <StepPlace key={part.key} id={part.activity.id}><AnsweredQuestionCard entries={answeredQuestions(part.activity) ?? []} by={answeredByGuest(part.activity)} /></StepPlace>
         }
         if (part.kind === 'text') {
           return (
-            <React.Fragment key={part.key}>
+            <StepPlace key={part.key} id={part.activity.id}>
               <TurnCommentary
                 text={part.activity.content ?? ''}
                 streaming={part.activity.status === 'running'}
                 onOpenUrl={onOpenUrl}
                 onOpenFile={onOpenFile}
               />
-            </React.Fragment>
+            </StepPlace>
           )
         }
         const lastSteps = !workParts.slice(index + 1).some(p => p.kind === 'steps')
@@ -2100,6 +2128,7 @@ export const TurnCard = React.memo(function TurnCard({
             onPlanExitChoice={onPlanExitChoice && (planActivity.messageId ?? planActivity.id)
               ? (choice, review) => onPlanExitChoice(planActivity.messageId ?? planActivity.id, choice, review)
               : undefined}
+            planMayProceed={planMayProceed}
             isLastResponse={planActivity.isLatestPlan ?? (isLastResponse && index === planActivities.length - 1)}
             compactMode={compactMode}
             sendMessageKey={sendMessageKey}
@@ -2137,6 +2166,7 @@ export const TurnCard = React.memo(function TurnCard({
 
       {previewFiles.length > 0 && <HtmlPreviewButtons files={previewFiles} onOpen={openPreview} />}
     </div>
+    </ShownStepContext.Provider>
   )
 }, turnCardPropsEqual)
 
@@ -2157,6 +2187,7 @@ export function turnCardPropsEqual(prev: TurnCardProps, next: TurnCardProps): bo
   // holds the turn before, and a card that is not drawn again keeps that one for good
   if (prev.changesAction !== next.changesAction) return false
   if (prev.expandedActivityGroups !== next.expandedActivityGroups) return false
+  if (prev.shownStep !== next.shownStep) return false
 
   // Re-render if isLastResponse changed (for Accept Plan button visibility)
   if (prev.isLastResponse !== next.isLastResponse) return false

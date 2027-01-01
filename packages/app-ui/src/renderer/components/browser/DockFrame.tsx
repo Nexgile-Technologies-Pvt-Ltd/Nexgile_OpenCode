@@ -6,13 +6,16 @@
  */
 import * as React from 'react'
 import { SidePaneEdge, useSidePaneWidth } from '@/components/app-shell/SidePaneEdge'
+import { useOptionalAppShellContext } from '@/context/AppShellContext'
 import { cn } from '@/lib/utils'
 
 /** The pane's width beside the transcript once the person drags its edge (half the row before) */
 const DOCK_WIDTH_KEY = 'nexgile.browserDock.width'
 const DOCK_MIN_WIDTH = 360
 
-export function DockFrame({ expanded, resizeLabel, children, ...rest }: { expanded: boolean; resizeLabel: string } & React.ComponentProps<'div'>) {
+export function DockFrame({ expanded: isExpanded, resizeLabel, children, ...rest }: { expanded: boolean; resizeLabel: string } & React.ComponentProps<'div'>) {
+  // A phone has no room for the chat beside or under it
+  const expanded = !!useOptionalAppShellContext()?.isCompactMode || isExpanded
   const { width, setWidth, keep } = useSidePaneWidth(DOCK_WIDTH_KEY, DOCK_MIN_WIDTH, Infinity)
   return (
     <div

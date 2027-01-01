@@ -14,6 +14,9 @@
  *   to be told when code and documents say different things: what is on already, what it costs from the project's own merges or that nobody
  *   knows, Yes, Only on pull requests and Not now, which holds for the next repository too; the empty list keeps the offer, and says to
  *   others who can. The settings name both checks, and the one after a merge is switched on there too. With runner containers: Yes, a merge, and the first difference is in the list.
+ *
+ * These are the offers of before. In full depth the home makes them with the others, one at a time and once there is a reason (SWI-1):
+ * `specs-automation-offers.e2e.ts`.
  */
 import type { Page } from '@playwright/test'
 import { lastUserText, offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
@@ -24,7 +27,7 @@ import { en } from '../support/session-checks.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { wellMade } from './support/differences.ts'
 import { seedDocument } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, testBefore as test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
 const VIC = 'viewer@acme.test'

@@ -3,6 +3,7 @@
  */
 import { describe, expect, it } from 'bun:test'
 import {
+  THREAD_PR_SIGNATURE,
   isAzurePullRequestUrl,
   isMergeRequestUrl,
   isPrAddress,
@@ -191,6 +192,46 @@ describe('landingOfThread: a run started with "Open a pull request when done"', 
     const mine = { ...landingOfThread(settings('push_branch'), asked), requests: 'none' } as const
     expect(threadPullRequestRules({ ...where, ...mine })).toContain(READ_ONLY_COPY_REASON)
     expect(threadLandingReminder(mine)).toContain(READ_ONLY_COPY_REASON)
+  })
+})
+
+describe('DOR-9: commits onto the branch of an open pull request', () => {
+  const where = { branch: 'nexgile/thread-1/round', base: 'origin/feature/rounding' }
+  const landing = (config: Parameters<typeof landingOfThread>[0] = {}) => landingOfThread(config, { landsOn: { branch: 'feature/rounding' } })
+
+  it('says which push, what to do when the host refuses it, and what never', () => {
+    const rules = threadPullRequestRules({ ...where, ...landing() })
+    expect(rules).toContain('`git push origin nexgile/thread-1/round:feature/rounding`')
+    expect(rules).toContain('Open no other pull request while that works')
+    expect(rules).toContain('run `git fetch origin feature/rounding`')
+    expect(rules).toContain('`git push -u origin nexgile/thread-1/round`')
+    expect(rules).toContain('gh pr create --base feature/rounding --head nexgile/thread-1/round')
+    expect(rules).toContain(`"${THREAD_PR_SIGNATURE}"`)
+    expect(rules).toContain('Never merge a pull request, never force-push, and push to no branch but these two.')
+    expect(rules).not.toContain('gh pr merge')
+    const reminder = threadLandingReminder(landing())
+    expect(reminder).toContain('put your commits onto `feature/rounding`')
+  })
+
+  it('names the request as its host does, and leaves opening one to the app there', () => {
+    const rules = threadPullRequestRules({ ...where, ...landing(), requests: 'gitlab' })
+    expect(rules).toContain('a merge request that is open already')
+    expect(rules).toContain('the merge request from it into `feature/rounding` is opened then')
+    expect(rules).not.toContain('gh pr')
+    expect(threadLandingReminder({ ...landing(), requests: 'gitlab' })).toContain('the branch of the merge request that is open already')
+  })
+
+  it('goes before what the project does with its threads, but keeps the person\'s own words about commits', () => {
+    expect(landing({ threadSettings: { landing: 'pr_when_asked' } } as never)).toEqual({ landing: 'pr', opensPullRequest: true, onto: 'feature/rounding' })
+    const own = threadPullRequestRules({ ...where, ...landing({ threadSettings: { landing: 'custom', landingPrompt: 'One commit.\nNo emoji.' } } as never) })
+    expect(own).toContain('  > One commit.\n  > No emoji.')
+    expect(own).toContain('`git push origin nexgile/thread-1/round:feature/rounding`')
+    // nothing can be pushed to a copy of uploaded code, whatever was asked
+    expect(threadPullRequestRules({ ...where, ...landing(), requests: 'none' })).not.toContain('git push origin')
+  })
+
+  it('tells the reviewer which push the person asked for', () => {
+    expect(landingForReviewer({ ...where, ...landing() })).toContain('`git push origin nexgile/thread-1/round:feature/rounding`, never by force')
   })
 })
 

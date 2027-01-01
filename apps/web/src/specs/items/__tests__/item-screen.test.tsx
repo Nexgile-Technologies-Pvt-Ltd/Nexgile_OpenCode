@@ -58,6 +58,7 @@ function screen(item: WorkItemDetail, more: Partial<ItemScreenProps> = {}): stri
       onCancel={noop}
       onRestore={noop}
       onAddDependency={noop}
+      findItems={async () => []}
       onRemoveDependency={noop}
       onAddLink={noop}
       onAddExternalLink={noop}

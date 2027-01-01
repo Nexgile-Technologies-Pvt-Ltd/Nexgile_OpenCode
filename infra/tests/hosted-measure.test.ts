@@ -7,7 +7,7 @@ import { parseDockerfile } from '../dockerfile-rules.ts'
 import { isAlive, Measure, type Settings, settingsOf, type World } from '../hosted/measure/measure.ts'
 import { dockerfileProblems } from '../image-rules.ts'
 
-const KEY = 'the-key-of-the-place-in-frankfurt-1'
+const KEY = 'the-key-of-the-place-in-frankfurt-1' // gitleaks:allow: a test value, not a secret (OPS-05)
 const START = Date.parse('2026-12-12T10:00:00Z')
 const MINUTE = 60_000
 const folders: string[] = []

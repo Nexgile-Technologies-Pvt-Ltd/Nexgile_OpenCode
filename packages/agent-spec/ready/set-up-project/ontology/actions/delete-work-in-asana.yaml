@@ -1,0 +1,23 @@
+id: delete-work-in-asana
+title: Delete a piece of work in Asana
+description: Takes back one that the workflow has added. The project lead says yes first.
+object: task
+connection: asana
+call: { action: delete-task, version: "1" }
+input:
+  type: object
+  properties:
+    project: { type: string, title: Number of the project, minLength: 1, maxLength: 300 }
+    task: { type: string, title: Number of the task, minLength: 1, maxLength: 300 }
+  required: [project, task]
+effect: final
+undo: null
+key_sent_as: connection
+key: ["${input.task}"]
+check: { read: work-in-asana, with: { project: "${input.project}" }, expect: 'len(where(${output}, "task", "==", ${input.task})) == 0' }
+limit: { count_of: actions, max: 200, per: day, for: workflow }
+approval: { when: always, by: role:project-lead, stand_in: role:project-office, deadline: 2d }
+state: approved
+source: { kind: document, ref: documents/how-we-set-up-projects.md, place: When it is over, quote: "Only a single piece of work or a label that was made by mistake is deleted." }
+owner: role:project-lead
+valid: { from: 2026-01-01, until: null }

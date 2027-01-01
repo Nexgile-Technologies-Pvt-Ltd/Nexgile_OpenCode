@@ -1,5 +1,5 @@
 /** Two names that can mean the same thing (KBS-9): a person says it with one press, and can take it back at any time. */
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import type { Client } from '../../api/client.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -45,7 +45,9 @@ export function NextPair({ area, base, view, onPress, onDecided }: NextProps) {
   const [last, setLast] = useState<Decided | null>(null)
   const id = useId()
   const pair = known.data?.pairs[0]
-  if (!view.may.decide || (!pair && !last)) return null
+  // somebody else was faster, so what stands around it is old too
+  useEffect(() => void (act.refused && onDecided()), [act.refused])
+  if (!view.may.decide || (!pair && !last && !act.trouble)) return null
   const names = ({ one, two }: NamePair): string => quotedList(texts, [one.name, two.name])
   const decide = (which: NamePair, is: Decided['is']): void =>
     void act.run(() => send(client, params, which, 'open', is), {
@@ -103,11 +105,11 @@ export function NextPair({ area, base, view, onPress, onDecided }: NextProps) {
 }
 
 /** “Nordwerk” and “Nordwerk GmbH”, and why the page asks. */
-function BothNames({ view, pair: { one, two, why }, onPress }: { view: FactsView; pair: NamePair; onPress?: (thing: string) => void }) {
+function BothNames({ view, pair: { one, two, why }, id, onPress }: { view: FactsView; pair: NamePair; id?: string; onPress?: (thing: string) => void }) {
   const { t } = useTexts()
   return (
     <div className="min-w-0">
-      <p className="wrap-anywhere">
+      <p id={id} className="wrap-anywhere">
         <Quoted>
           <ThingName map={BARE} thing={{ ...one, kind: '' }} onPress={onPress} />
         </Quoted>{' '}
@@ -170,7 +172,7 @@ export function SameNames({ area, base }: OfBase) {
               {data.pairs.map((pair) => (
                 <li key={`${pair.one.id} ${pair.two.id}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-label">
                   <div className="min-w-0 flex-1 basis-64">
-                    <BothNames view={view} pair={pair} />
+                    <BothNames view={view} pair={pair} id={`${id}-${pair.one.id}-${pair.two.id}`} />
                     {pair.decided && (
                       <p className="text-secondary">
                         {t('bases.facts.names.by', { name: makerName(texts, pair.decided.by) })} · {dateIn(language, Date.parse(pair.decided.at), base.timeZone)}
@@ -181,15 +183,15 @@ export function SameNames({ area, base }: OfBase) {
                     <div className="flex flex-wrap gap-2">
                       {state === 'open' ? (
                         <>
-                          <Button look="main" disabled={act.isBusy} onClick={() => decide(pair, 'same')}>
+                          <Button look="main" disabled={act.isBusy} aria-describedby={`${id}-${pair.one.id}-${pair.two.id}`} onClick={() => decide(pair, 'same')}>
                             {t('bases.facts.same.yes')}
                           </Button>
-                          <Button disabled={act.isBusy} onClick={() => decide(pair, 'two')}>
+                          <Button disabled={act.isBusy} aria-describedby={`${id}-${pair.one.id}-${pair.two.id}`} onClick={() => decide(pair, 'two')}>
                             {t('bases.facts.same.no')}
                           </Button>
                         </>
                       ) : (
-                        <Button disabled={act.isBusy} onClick={() => decide(pair, 'open')}>
+                        <Button disabled={act.isBusy} aria-describedby={`${id}-${pair.one.id}-${pair.two.id}`} onClick={() => decide(pair, 'open')}>
                           {t('bases.facts.undo')}
                         </Button>
                       )}

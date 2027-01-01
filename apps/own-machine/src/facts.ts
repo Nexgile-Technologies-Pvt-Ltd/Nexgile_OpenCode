@@ -3,7 +3,7 @@
  */
 import { readFileSync, statfsSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
-import { MACHINE_LIMITS, type MachineFacts, type MachineLoad } from '@nexgile/platform-client/schemas/own-machines'
+import type { MachineLoad } from '@nexgile/platform-client/schemas/own-machines'
 import { z } from 'zod'
 import type { DockerExec } from '../../platform-api/src/modules/runners/providers/docker.ts'
 import { Problem } from './settings.ts'
@@ -81,26 +81,6 @@ export function diskOf(folders: readonly string[]): { totalGiB: number; freeGiB:
   return { totalGiB: 0, freeGiB: 0, used: 100 }
 }
 
-/** `nvidia-smi --query-gpu=name,memory.total --format=csv,noheader,nounits`. */
-export function cardsFrom(text: string): MachineFacts['graphicsCards'] {
-  return text
-    .split('\n')
-    .map((line) => /^(.+),\s*(\d+)$/.exec(line.trim()))
-    .filter((m) => m !== null)
-    .slice(0, MACHINE_LIMITS.graphicsCards)
-    .map(([, name, memory]) => ({ name: name!.replace(/\p{Cc}/gu, ' ').trim().slice(0, 100), memoryMiB: Number(memory) }))
-}
-
-export async function graphicsCards(): Promise<MachineFacts['graphicsCards']> {
-  try {
-    const asked = Bun.spawn(['nvidia-smi', '--query-gpu=name,memory.total', '--format=csv,noheader,nounits'], { stdin: 'ignore', stdout: 'pipe', stderr: 'ignore', timeout: 10_000 })
-    const text = await new Response(asked.stdout).text()
-    return (await asked.exited) === 0 ? cardsFrom(text) : []
-  } catch {
-    return []
-  }
-}
-
 /** Busy and all time of the processors since the machine started, from /proc/stat. */
 export function processorTimes(text: string): { busy: number; all: number } | null {
   const numbers = /^cpu\s+(.+)$/m.exec(text)?.[1]?.trim().split(/\s+/).slice(0, 8).map(Number)
@@ -115,7 +95,7 @@ export function memoryUsed(text: string): number | null {
   return total && free !== undefined && !Number.isNaN(free) ? Math.round(((total - free) / total) * 100) : null
 }
 
-const percent = (n: number): number => Math.min(100, Math.max(0, Math.round(n)))
+export const percent = (n: number): number => Math.min(100, Math.max(0, Math.round(n)))
 const read = (path: string): string => {
   try {
     return readFileSync(path, 'utf8')

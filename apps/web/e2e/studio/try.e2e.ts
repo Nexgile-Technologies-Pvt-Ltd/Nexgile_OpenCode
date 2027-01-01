@@ -21,7 +21,7 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { example, makeProject, runnableExample } from './support/projects.ts'
-import { leaveStudio, expectNoSidewaysScroll, openStudio, type StudioOrg } from './support/studio.ts'
+import { ALL_ON, leaveStudio, expectNoSidewaysScroll, openStudio, type StudioOrg } from './support/studio.ts'
 import { startTestRuntime } from './support/test-runtime.ts'
 import { ASK, BOOK, BOOKED, column, DECIDE, FOUR_MODELS, INVOICE, LETTER, READ_LETTER, REAL_AREA, refundWithPause, REST, stepOf, triesPath, tryArea, TryRuntime, value, withClerk } from './support/tries.ts'
 
@@ -305,7 +305,7 @@ test('an agent that reads a file: its field says that a try takes none, and the 
   const runtime = await TryRuntime.connect(page.request, org, 'Berlin')
   await page.goto(triesPath(org, project))
   await page.locator('[data-try-what]').selectOption({ label: 'Reads the letter of the customer' })
-  await expect(field(page, 'letter')).toHaveAccessibleDescription(en('studio.try.input.noFile'))
+  await expect(field(page, 'letter')).toHaveAccessibleDescription(en(ALL_ON ? 'studio.files.notInArea' : 'studio.try.input.noFile'))
   await fill(page)
   await expectAccessible(page)
   await shot(page, 'file-in-input')

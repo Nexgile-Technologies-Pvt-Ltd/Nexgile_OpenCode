@@ -8,9 +8,9 @@ import { AREA_VALUES, readValue } from '../../apps/agent-runtime/src/settings.ts
 import { type AreaChecks, joinChecks, looserChecks, NO_CHECKS, writeChecks } from '../../packages/agent-runtime/src/company-checks/index.ts'
 
 const SERVERS = [
-  { id: 'export-control', name: 'Export control', kind: 'http', isAsked: false, places: [], away: 'stop', found: null, ms: null },
-  { id: 'prices', name: 'Who may see prices', kind: 'opa', isAsked: false, places: [], away: 'stop', found: null, ms: null },
-  { id: 'content-safety', name: 'Content Safety', kind: 'azure-content-safety', isAsked: false, places: [], away: 'stop', found: 'ask', ms: null },
+  { id: 'export-control', name: 'Export control', kind: 'http', isAsked: false, isForbidden: false, finds: [], places: [], away: 'stop', found: null, ms: null },
+  { id: 'prices', name: 'Who may see prices', kind: 'opa', isAsked: false, isForbidden: false, finds: [], places: [], away: 'stop', found: null, ms: null },
+  { id: 'content-safety', name: 'Content Safety', kind: 'azure-content-safety', isAsked: false, isForbidden: false, finds: [], places: [], away: 'stop', found: 'ask', ms: null },
 ] as const satisfies readonly CompanyCheck[]
 const read = (value: Record<string, unknown>): AreaChecks => {
   const answer = readValue(AREA_VALUES.checks, value)

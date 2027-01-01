@@ -1,7 +1,9 @@
 /** What a person writes for a schedule, and the setting that becomes of it. That the Runtime takes each setting of the form is a test in the browser (`e2e/schedules.e2e.ts`). */
 import { describe, expect, test } from 'bun:test'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
-import { draftOf, emptyDraft, fieldDraft, idOf, isSame, newName, type OneSchedule, placeOf, read, type ScheduleDraft, type ScheduleValue, takesTime, timesFor } from '../form.ts'
+import type { FormChoices } from '../../choices/chosen.ts'
+import { draftOf, emptyDraft, fieldDraft, isSame, type OneSchedule, placeOf, read, type ScheduleDraft, type ScheduleValue, takesTime, timesFor } from '../form.ts'
+import { idOf, newName } from '../names.ts'
 import { whenOf } from '../when.ts'
 
 const INPUT = {
@@ -126,7 +128,7 @@ test('texts and days go with the time, and a field for a day takes no month', ()
 })
 
 test('the place that the Runtime names is one of the form', () => {
-  const places = { 'value.at.1': 'when', 'value.at': 'when', 'value.timeZone': 'timeZone', 'value.leaveOut.holidays': 'leaveOut', 'value.leaveOut': 'leaveOut', 'value.leaveOut.days.3': 'days', 'value.catchUp.all': 'catchUp', 'value.input.order': 'input.order', 'value.input.order.value': 'input.order', 'value.input.papers.value.0.name': 'input.papers.0.name', 'value.case': 'case', value: 'workflow', '': 'workflow', 'at.0': 'when', input: 'input' }
+  const places = { 'value.at.1': 'when', 'value.at': 'when', 'value.timeZone': 'timeZone', 'value.leaveOut.holidays': 'leaveOut', 'value.leaveOut': 'leaveOut', 'value.leaveOut.days.3': 'days', 'value.catchUp.all': 'catchUp', 'value.input.order': 'input.order', 'value.input.order.value': 'input.order', 'value.input.papers.value.0.name': 'input.papers.0.name', 'connections.supplier': 'connections.supplier', 'value.connections.supplier': 'connections.supplier', 'value.case': 'case', value: 'workflow', '': 'workflow', 'at.0': 'when', input: 'input' }
   expect(Object.fromEntries(Object.keys(places).map((field) => [field, placeOf(field)]))).toEqual(places)
 })
 
@@ -134,4 +136,19 @@ test('two drafts are the same when the same would be kept', () => {
   const one = own()
   expect(isSame(one, own({ title: ' Letters of a day ', when: { ...one.when, date: '9' }, place: 'de-be', days: ['2026-12-24'], most: '3' }))).toBe(true)
   for (const part of [{ title: 'Other' }, { timeZone: 'UTC' }, { isHolidays: true }, { eachTime: true }, { when: { ...one.when, times: ['08:00'] } }, { fields: {} }] as const) expect([part, isSame(one, own(part))]).toEqual([part, false])
+})
+
+test('which of several connections its runs work with: the usual one unless it says another, and a workflow without a choice says nothing', () => {
+  const choice = (key: string, isForYou = true) => ({ key, title: null, leadsTo: null, for: null, isForYou })
+  const choices = [{ name: 'supplier', title: null, usual: null, choices: [choice('north'), choice('south'), choice('west', false)] }, { name: 'ledger', title: null, usual: 'de', choices: [choice('de'), choice('at')] }] as unknown as FormChoices[]
+  const written = (connections: Record<string, string>) => read(own({ connections }), INPUT, null, null, undefined, choices)
+  // without a usual one nothing would start at six in the morning, so it is asked now
+  expect(written({}).problems.get('connections.supplier')).toBe('starts.form.choice.missing')
+  expect([...written({ supplier: 'south' }).problems.keys()].filter((at) => at.startsWith('connections'))).toEqual([])
+  expect(written({ supplier: 'south' }).value?.connections).toEqual({ supplier: 'south' })
+  expect(written({ supplier: 'gone' }).problems.get('connections.supplier')).toBe('starts.form.choice.wrong')
+  expect(written({ supplier: 'west', ledger: 'at' }).problems.get('connections.supplier')).toBe('starts.form.choice.wrong')
+  expect(read(own({}), INPUT, null).value).not.toHaveProperty('connections')
+  expect(isSame(own({ connections: { supplier: 'south', ledger: 'de' } }), own({ connections: { ledger: 'de', supplier: 'south' } }))).toBe(true)
+  expect(isSame(own({ connections: { supplier: 'south' } }), own({ connections: { supplier: 'north' } }))).toBe(false)
 })

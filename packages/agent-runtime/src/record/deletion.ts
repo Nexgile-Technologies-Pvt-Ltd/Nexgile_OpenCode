@@ -162,7 +162,7 @@ export async function deletePersonalData(options: DeletionOptions & { engine?: F
     areaId,
     async (tx: AreaTx) => {
       const standing = documents === 'ask' ? await listDocumentsOfCase(tx, caseId) : []
-      const found = await forgetCase(tx, caseId, documents === 'erase' ? { erase: clock.now() } : {})
+      const found = await forgetCase(tx, caseId, { at: clock.now(), ...(documents === 'erase' && { erase: clock.now() }) })
       if (found === 'held') return { hold: await getLegalHold(tx, { kind: 'case', target: caseId }), files: await namesOfHeldFiles(tx, caseId, MOST_NAMED + 1) }
       if (found === null || found === 'open') return found
       // ends the transaction, and with it all of that
@@ -189,8 +189,8 @@ const staysToo = (files: readonly string[]): string =>
  * Deletes the values of runs of a case that goes on, such as the oldest messages of a conversation. Their events stay, and the chain holds. What lies in
  * the object store and in the engine goes with the next `cleanUp`. False: one of them is not over, nobody knows yet what became of an action, or the case has to stay for a legal case.
  */
-export async function deleteValuesOfRuns(tx: AreaTx, keys: RuntimeKeys, caseId: string, runIds: readonly string[]): Promise<boolean> {
-  const runs = await forgetRuns(tx, caseId, runIds)
+export async function deleteValuesOfRuns(tx: AreaTx, keys: RuntimeKeys, caseId: string, runIds: readonly string[], at: Date | null = null): Promise<boolean> {
+  const runs = await forgetRuns(tx, caseId, runIds, at)
   if (!runs) return false
   await hideKeys(tx, keys, runs)
   return true

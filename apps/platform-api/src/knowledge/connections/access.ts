@@ -24,7 +24,7 @@ export const READABLE_AFTER_END_DAYS = 7
 const CHECKED_BEFORE_END_HOURS = 24
 
 /** With these the document system lets the connection in no more, whatever it asks for. */
-export const ENDED: readonly KnowledgeConnectionProblem[] = ['credential_expired', 'credential_refused', 'relay_credential_refused', 'app_unknown', 'certificate_unknown', 'tenant_unknown', 'api_disabled', 'policy_blocked']
+export const ENDED: readonly KnowledgeConnectionProblem[] = ['credential_expired', 'credential_refused', 'relay_credential_refused', 'app_unknown', 'certificate_unknown', 'tenant_unknown', 'api_disabled', 'client_credentials_off', 'policy_blocked']
 /** With these it does, and something else is wrong. With every other nobody can say. */
 const LET_IN: readonly KnowledgeConnectionProblem[] = ['rights_missing', 'places_closed']
 
@@ -61,14 +61,15 @@ const SERVICE_ACCOUNT = /@serviceaccount\.atlassian\.com$/i
 
 /**
  * Whether the credential belongs to a person's own account and not to one for programs; null: only a member's address says
- * so (`isAddressOfMember`). The apps of Microsoft (also in Azure DevOps and Teams) and of Slack, and the service accounts of Google belong to nobody, a
+ * so (`isAddressOfMember`). The apps of Microsoft (also in Azure DevOps and Teams), of Linear and of Slack, and the service accounts of Google belong to nobody, a
  * token of Figma always to a person, a relay has none that we know of, and Atlassian's Cloud takes a token without an address of a service account only.
  */
 export function isOwnAccount(kind: KnowledgeConnectionKind, credential: ConnectionCredential): boolean | null {
   if (kind === 'sharepoint' || kind === 'google_drive' || kind === 'relay' || isChatKind(kind) || isMeetingKind(kind)) return false
   if (kind === 'figma') return true
   if ('open' in credential) return false
-  if (kind === 'azure_devops' && !('token' in credential)) return false
+  // an app of the customer's
+  if ((kind === 'azure_devops' || kind === 'linear') && !('token' in credential)) return false
   if (!isCloud(kind)) return null
   return 'email' in credential && credential.email !== undefined && !SERVICE_ACCOUNT.test(credential.email)
 }

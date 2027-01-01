@@ -5,6 +5,7 @@
  *   the names of the old places in the code instead of links to them (this project does not have that repository); one that
  *   is built new has its title only. A row whose old feature is paired with a feature of the target already (RPL-1) uses
  *   that one, and nothing is made twice.
+ * - DGN-5, behind `specs.full_depth`: what is written of how the taken feature works inside comes along, as the design of the new one.
  * - Each side's parity list says the same then: what was taken is kept, the others are changed, for the reason of the
  *   choice, and what was dropped is asked for there, where a second person agrees (`settleFeatures`).
  * - Rows without a choice are listed as open. They stop it, unless the person says that they stay open; their features are
@@ -14,13 +15,17 @@ import type { OrgTx } from '@nexgile/db'
 import { PRODUCT_MERGE_LIMITS, type MakeMergeTreeBody, type ProductMergeTree } from '@nexgile/platform-client'
 import { codeReferencesAsNames } from '@nexgile/spec-model/code-reference'
 import { replaceRuleIds, ruleIdsOf } from '@nexgile/spec-model/feature-rule-ids'
+import { withFeatureName } from '@nexgile/spec-model/project-docs'
 import { nextFreeSpecName, slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { ApiError } from '../../http/errors.ts'
 import { arrangeFeatures, liveFeatures, placeNew } from '../feature-tree.ts'
+import { freeDesignNames } from '../feature-designs/names.ts'
+import { isUnwritten } from '../feature-designs/store.ts'
 import { syncFeatureRules } from '../feature-rules.ts'
+import { fullDepthOf } from '../full-depth.ts'
 import { mayDecide, settleFeatures, type SettledFeature } from '../parity/service.ts'
 import { documentRepositorySql } from '../design-docs/link-repository.ts'
-import { checkRoom, createProjectDoc, documentCounts, lockProject } from '../project-docs.ts'
+import { checkRoom, createProjectDoc, documentCounts, lockProject, type ProjectDocRow } from '../project-docs.ts'
 import { claimOrRenumber } from '../rule-ids.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { variantsNotHere } from '../variants/state.ts'
@@ -115,6 +120,7 @@ export async function makeTree(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeA
     const doc = await createProjectDoc(tx, ctx, actor, projectId, { kind: 'feature', name, title: node.name, ...(markdown === undefined ? { titleOnly: true } : { markdown }) })
     documentOf.set(row.id, doc.id)
     if (markdown !== undefined) await syncFeatureRules(tx, doc.id, l.at)
+    if (markdown !== undefined && fullDepthOf(tx.orgId)) await copyDesign(tx, ctx, actor, { projectId, from: from!.documentId!, to: doc })
     // a parent comes before what is below it, so its feature is there
     const parent = node.parent === null ? folderId : (documentOf.get(node.parent) ?? folderId)
     below.set(parent, [...(below.get(parent) ?? []), doc.id])
@@ -140,7 +146,19 @@ export async function makeTree(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeA
   return { made: toMake.length, dropped: waiting.filter((r) => r.choice === 'drop').reduce((n, r) => n + r.features.length, 0) }
 }
 
-/** A feature's text, and the full name of the repository that its code references point into. */
+/** The design of a taken feature becomes the design of its copy. One that the person does not see, or that nobody wrote in, stays where it is. */
+async function copyDesign(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, { projectId, from, to }: { projectId: string; from: string; to: Pick<ProjectDocRow, 'id' | 'name' | 'title'> }): Promise<void> {
+  const [design] = await tx.named('specs.product_merge.design')<{ id: string; projectId: string; title: string; markdown: string }>`
+    select id, project_id as "projectId", title, markdown from spec_documents where org_id = ${tx.orgId} and design_feature_id = ${from} and kind = 'system_design' and deleted_at is null`
+  if (!design || (await isUnwritten(tx, { ...design, scope: 'feature' }))) return
+  const text = await textOf(tx, design.id)
+  const [name] = await freeDesignNames(tx, projectId, to.name!)
+  if (!text || name === undefined) return
+  const markdown = withFeatureName(copyOf(codeReferencesAsNames(text.markdown, text.repository), to.title), to.name!)
+  await createProjectDoc(tx, ctx, actor, projectId, { kind: 'system_design', scope: 'feature', featureId: to.id, name, title: to.title, compose: () => markdown })
+}
+
+/** A text, and the full name of the repository that its code references point into. */
 async function textOf(tx: OrgTx, documentId: string): Promise<{ markdown: string; repository: string | null } | null> {
   const [doc] = await tx.named('specs.product_merge.text')<{ markdown: string; repository: string | null }>`
     select d.markdown, (select g.full_name from spec_project_repositories c join repositories g on g.org_id = c.org_id and g.id = c.git_repository_id

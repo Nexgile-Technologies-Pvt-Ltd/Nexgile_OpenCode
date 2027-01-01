@@ -149,17 +149,6 @@ export interface RetrieverOptions {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-interface HitRow {
-  fileId: string
-  name: string
-  version: number
-  projectId: string | null
-  headingPath: string[]
-  text: string
-  score: number
-  match?: KnowledgeMatch
-}
-
 /** One place that a search looks in; `isPrivate`: the reader's own private area. */
 interface Place {
   scopes: KnowledgeReadScopes
@@ -183,7 +172,7 @@ interface Question {
 interface Found {
   hits: KnowledgeHit[]
   leftOut: FoundCounting['leftOut']
-  rows: readonly HitRow[]
+  rows: readonly KnowledgeHitRow[]
   /** What was asked of PostgreSQL. */
   asked: MatchesAsked
   notChecked: string[]
@@ -200,11 +189,11 @@ interface AskInput {
 }
 
 /** The hits by words, those of preferred files first, then the best of each file by rank. */
-async function byWords(tx: OrgTx, questions: QuestionQueries | null, { scopes, prefer, languages, aside, standing }: AskInput, limit: number): Promise<HitRow[]> {
+async function byWords(tx: OrgTx, questions: QuestionQueries | null, { scopes, prefer, languages, aside, standing }: AskInput, limit: number): Promise<KnowledgeHitRow[]> {
   if (!questions) return []
   // A function (migration 0387_knowledge_search_ties, after SRC-15's 0333, SRC-8's 0320, 0274_knowledge_search_once, SRC-6's 0269, SCP-2's 0257, TRC-3's 0249, SRC-3.2's 0230, REG-2's 0209, LNG-2's 0160 and SAG-02's 0072), run so the GIN indexes serve `@@`; it reads only rows of
   // this transaction's organisation (app.org_id), and the scopes say which files.
-  return tx.named('knowledge.search')<HitRow>`
+  return tx.named('knowledge.search')<KnowledgeHitRow>`
     select k.file_id as "fileId", k.name, k.version, k.project_id as "projectId", k.heading_path as "headingPath", k.text, k.score::float8 as score
     from knowledge_search_languages(
       ${questions.english}::tsquery, ${languages ? questions.configs : null}::text[], ${languages ? questions.queries : null}::text[]::tsquery[],
@@ -213,8 +202,8 @@ async function byWords(tx: OrgTx, questions: QuestionQueries | null, { scopes, p
 }
 
 /** The passages nearest to the question, by the same rights; the least similar ones are left out. */
-async function byMeaning(tx: OrgTx, model: string, vector: Float32Array, { scopes, aside, standing }: AskInput): Promise<HitRow[]> {
-  return tx.named('knowledge.search_meaning')<HitRow>`
+async function byMeaning(tx: OrgTx, model: string, vector: Float32Array, { scopes, aside, standing }: AskInput): Promise<KnowledgeHitRow[]> {
+  return tx.named('knowledge.search_meaning')<KnowledgeHitRow>`
     select k.file_id as "fileId", k.name, k.version, k.project_id as "projectId", k.heading_path as "headingPath", k.text, k.similarity::float8 as score
     from knowledge_search_meaning(${model}, ${vectorLiteral(vector)}::real[], ${scopes.org}, ${scopes.projectId}::uuid, ${NEAREST}, ${LEAST_SIMILARITY}::real, ${textArray(aside)}::text[], ${standing}::text) k`
 }
@@ -223,7 +212,7 @@ async function byMeaning(tx: OrgTx, model: string, vector: Float32Array, { scope
  * One list of both, as `mergeHits` orders it. A question that names a code beside other words also asks for the code
  * alone: no passage may have all the words of "What does ERR-4711 mean?".
  */
-async function byBoth(tx: OrgTx, asked: { query: string; any: boolean; model: string; vector: Float32Array }, words: readonly HitRow[], ask: AskInput, limit: number): Promise<HitRow[]> {
+async function byBoth(tx: OrgTx, asked: { query: string; any: boolean; model: string; vector: Float32Array }, words: readonly KnowledgeHitRow[], ask: AskInput, limit: number): Promise<KnowledgeHitRow[]> {
   const near = await byMeaning(tx, asked.model, asked.vector, ask)
   const codes = codesOf(asked.query)
   const exact = codes.length > 0 && !asked.any ? await byWords(tx, await questionQueries(tx, readQuestion(codes.map((code) => `"${code}"`).join(' or ')), { asWritten: false }), ask, NEAREST) : []
@@ -300,6 +289,52 @@ function oneList<Hit extends KnowledgeHit>(lists: readonly Hit[][], { limit, pre
 const hitsAsked = (limit: number | undefined): number => Math.max(1, Math.min(MAX_SEARCH_LIMIT, Math.trunc(limit ?? DEFAULT_SEARCH_LIMIT)))
 const sourcesOf = (found: readonly Found[]): string[] => [...new Set(found.flatMap((f) => f.notChecked))].sort((a, b) => a.localeCompare(b, 'en'))
 
+/** A passage as a search found it, before it is shown. */
+export interface KnowledgeHitRow {
+  fileId: string
+  name: string
+  version: number
+  projectId: string | null
+  headingPath: string[]
+  text: string
+  score: number
+  match?: KnowledgeMatch
+}
+
+/**
+ * What a hit says beside its words: where its file is filed (KB-2), how it was read (DRD-1), where it comes from (SRC-1), what counts instead
+ * of it (REG-2) and how it stands. The caller has asked whether the reader may see these files now (`unchecked`).
+ */
+export async function knowledgeHitsOf(
+  tx: OrgTx,
+  rows: readonly KnowledgeHitRow[],
+  { query, each, replacements, isPrivate }: { query: string; each: number; replacements: ReadonlyMap<string, KnowledgeFileRef>; isPrivate(row: KnowledgeHitRow): boolean },
+): Promise<KnowledgeHit[]> {
+  const fileIds = rows.map((r) => r.fileId)
+  const folders = await fileFolderPaths(tx, fileIds)
+  const reports = await readingReportsOf(tx, rows)
+  const origins = await originsOf(tx, fileIds)
+  const states = await stateMarksOf(tx, fileIds)
+  const levels = await trustOf(tx, fileIds)
+  return rows.map((r) => ({
+    fileId: r.fileId,
+    name: r.name,
+    version: r.version,
+    projectId: r.projectId,
+    folderPath: folders.get(r.fileId) ?? [],
+    headingPath: r.headingPath,
+    snippet: redactSecretsInText(snippetOf(unbreakTags(r.text), each, query)),
+    score: Number(r.score),
+    ...(r.match ? { match: r.match } : {}),
+    ...(reports.has(r.fileId) ? { readingReport: reports.get(r.fileId)! } : {}),
+    ...(replacements.has(r.fileId) ? { replacedBy: replacements.get(r.fileId)! } : {}),
+    ...(states.has(r.fileId) ? { documentState: states.get(r.fileId)! } : {}),
+    ...(levels.has(r.fileId) ? { trust: levels.get(r.fileId)! } : {}),
+    ...originFields(origins.get(r.fileId)),
+    ...(isPrivate(r) ? { private: true as const } : {}),
+  }))
+}
+
 export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): KnowledgeRetriever {
   /** The question as each place is asked it; null for one without words. */
   async function questionOf(tx: OrgTx, input: KnowledgeSearchInput): Promise<Question | null> {
@@ -322,7 +357,7 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
     const has: Record<SetAside, boolean> = { replaced: await hasReplaced(tx, scopes), withdrawn: await hasWithdrawn(tx, scopes) }
 
     const aside = SET_ASIDE.filter((kind) => has[kind])
-    async function read(standing: AskInput['standing'], most: number): Promise<HitRow[]> {
+    async function read(standing: AskInput['standing'], most: number): Promise<KnowledgeHitRow[]> {
       const ask: AskInput = { scopes, prefer, languages, aside, standing }
       const words = await byWords(tx, questions, ask, asked ? NEAREST : most)
       const vector = await asked
@@ -346,7 +381,7 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
     }
     // what holds today first; nothing is left out for its days
     const validity = await validityMarksOf(tx, rows.map((r) => r.fileId))
-    const holds = (r: HitRow) => (validity.get(r.fileId)?.holds ?? 'now') === 'now'
+    const holds = (r: KnowledgeHitRow) => (validity.get(r.fileId)?.holds ?? 'now') === 'now'
     if (validity.size > 0) rows = [...rows.filter(holds), ...rows.filter((r) => !holds(r))]
     for (const kind of aside) {
       if (!include.includes(kind) || rows.length >= limit) continue
@@ -364,30 +399,7 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
     // KNW-3: who is shown words of a file has opened it
     await noteFilesOpened(tx, typeof reader === 'string' ? null : reader.userId, [...new Set(rows.map((r) => r.fileId))])
 
-    const each = Math.max(1, Math.floor(maxChars / limit))
-    // KB-2: where each file is filed (the names of its folders from the top)
-    const folders = await fileFolderPaths(tx, rows.map((r) => r.fileId))
-    const reports = await readingReportsOf(tx, rows)
-    const origins = await originsOf(tx, rows.map((r) => r.fileId))
-    const states = await stateMarksOf(tx, rows.map((r) => r.fileId))
-    const levels = await trustOf(tx, rows.map((r) => r.fileId))
-    const hits = rows.map((r) => ({
-      fileId: r.fileId,
-      name: r.name,
-      version: r.version,
-      projectId: r.projectId,
-      folderPath: folders.get(r.fileId) ?? [],
-      headingPath: r.headingPath,
-      snippet: redactSecretsInText(snippetOf(unbreakTags(r.text), each, query)),
-      score: Number(r.score),
-      ...(r.match ? { match: r.match } : {}),
-      ...(reports.has(r.fileId) ? { readingReport: reports.get(r.fileId)! } : {}),
-      ...(replacements.has(r.fileId) ? { replacedBy: replacements.get(r.fileId)! } : {}),
-      ...(states.has(r.fileId) ? { documentState: states.get(r.fileId)! } : {}),
-      ...(levels.has(r.fileId) ? { trust: levels.get(r.fileId)! } : {}),
-      ...originFields(origins.get(r.fileId)),
-      ...(isPrivate ? { private: true as const } : {}),
-    }))
+    const hits = await knowledgeHitsOf(tx, rows, { query, each: Math.max(1, Math.floor(maxChars / limit)), replacements, isPrivate: () => isPrivate })
     return { hits, leftOut, rows, asked: { questions, languages, scopes }, notChecked: [...new Set(late.values())].filter((source) => source !== null).sort((a, b) => a.localeCompare(b, 'en')), kept }
   }
 

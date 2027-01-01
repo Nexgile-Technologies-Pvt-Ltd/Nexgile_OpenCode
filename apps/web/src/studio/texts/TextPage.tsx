@@ -6,7 +6,7 @@ import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
-import { roleAllows, type StudioText, type StudioTextAt } from '@nexgile/platform-client'
+import { memberAllows, type StudioText, type StudioTextAt } from '@nexgile/platform-client'
 import { formatDateTime, formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -36,6 +36,7 @@ import { EMPTY, fieldsOf, isSame, keptOf, placeOf, type Fields } from './fields'
 import { Refused, VersionMark } from './parts'
 import { textProblem } from './text-words'
 import { TextForm } from './TextForm'
+import { useEntryTitle } from '../project/title'
 
 const Words = ({ children }: { children: string }) => <pre dir="auto" tabIndex={0} className={`max-h-[32rem] min-w-0 overflow-auto rounded-lg border border-border bg-sunken p-3 font-mono text-label-sm whitespace-pre-wrap wrap-anywhere ${FOCUS}`} data-text-words="">{written(children)}</pre>
 
@@ -81,7 +82,7 @@ function Change({ client, now, onWritten }: { client: StudioClient; now: StudioT
     }
   })
   return (
-    <TextForm value={fields} onChange={change} onSend={(sent) => send(sent, isBehind ? version : base)} busy={busy !== null} hasNote>
+    <TextForm value={fields} onChange={change} onSend={(sent) => send(sent, isBehind ? version : base)} busy={busy !== null} hasNote isStored={isSame(fields, newest) && fields.note === ''}>
       {isBehind && (
         <Notice tone="info">
           <p data-text-behind={version}>{t('studio.texts.behind', { version, name: now.text.writtenBy?.name ?? t('studio.changes.maker.nobody') })}</p>
@@ -154,18 +155,18 @@ function OpenText({ textId, client }: { textId: string; client: StudioClient }) 
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.texts.title')
   const press = usePress()
   const params = { orgId: org.orgId, textId }
   const read = useCallback((signal: AbortSignal) => client.call('studio.texts.get', { params: { orgId: org.orgId, textId } }, { signal }), [client, org.orgId, textId])
   const { value, error, reading, again } = useRead(read)
   /** What the last save answered: newer than what was read. */
   const [after, setAfter] = useState<StudioText | null>(null)
+  useEntryTitle((after ?? value)?.text.title, t('studio.texts.title'))
   const [isDeleting, setIsDeleting] = useState(false)
   const off = useWhileOn(error, org.orgId)
   if (off) return off
   const now = after ?? value
-  const mayEdit = roleAllows(org.role, 'studio.package.edit') && now !== null && mayOnThing(now.text, 'change')
+  const mayEdit = memberAllows(org, 'studio.package.edit') && now !== null && mayOnThing(now.text, 'change')
   return (
     <div className={STUDIO_PAGE} data-studio-text={textId} data-ready={now ? '' : undefined}>
       <header className="flex min-w-0 flex-col items-start gap-3">
@@ -200,12 +201,15 @@ function OpenText({ textId, client }: { textId: string; client: StudioClient }) 
         <ConfirmDialog
           name="studio-delete-text" title={t('studio.texts.removeTitle', { name: written(now.text.title) })} description={now.uses.length === 0 ? t('studio.texts.removeText') : t('studio.texts.removeUsed', { count: now.uses.length, number: formatNumber(now.uses.length) })}
           confirmLabel={t('studio.texts.removeButton')} busyLabel={t('studio.texts.removing')} danger describe={(caught) => textProblem(t, caught)} onClose={() => setIsDeleting(false)}
-          onConfirm={() => press().watch((async () => {
-            await untilGone(client.call('studio.texts.delete', { params }))
-            keepUnsent(placeOf(textId), null)
-            setIsDeleting(false)
-            navigateShell(studioTextsPath(org.slug))
-          })())}
+          onConfirm={() => {
+            const now = press()
+            return now.watch((async () => {
+              await untilGone(client.call('studio.texts.delete', { params }))
+              keepUnsent(placeOf(textId), null)
+              setIsDeleting(false)
+              now.go(studioTextsPath(org.slug))
+            })())
+          }}
         />
       )}
     </div>
@@ -227,7 +231,7 @@ export function NewTextPage({ client = platform }: { client?: StudioClient }) {
   const { busy, error, run } = useStep(undefined, textProblem)
   const off = useWhileOn(error, org.orgId)
   if (off) return off
-  const mayEdit = roleAllows(org.role, 'studio.package.edit')
+  const mayEdit = memberAllows(org, 'studio.package.edit')
   const change = (next: Fields) => {
     setFields(next)
     keepUnsent(placeOf(null), isSame(next, EMPTY) ? null : { ...next, base: '0' })

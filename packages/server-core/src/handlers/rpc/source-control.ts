@@ -57,10 +57,11 @@ type Paths = string[] | 'all'
 
 export function registerSourceControlHandlers(server: RpcServer, deps: HandlerDeps): void {
   const sc = RPC_CHANNELS.sourceControl
-  /** In a cloud workspace a commit and a push get the name that the organisation chose (PRQ-6). */
+  /** In a cloud workspace a commit and a push get the name that the organisation chose (PRQ-6), and a commit its signature (PRQ-7). */
   const inTheirName = async <T>(ctx: RequestContext, work: () => Promise<T>): Promise<T> => {
     const person = personBehind(ctx.principal)
-    return withGitEnv(person ? await deps.sessionManager.personGitHost?.handsOf(person) ?? {} : {}, work)
+    const host = deps.sessionManager.personGitHost
+    return withGitEnv(await (person ? host?.handsOf(person) : host?.ownEnv(process.env)) ?? {}, work)
   }
 
   server.handle(sc.STATUS, async (_ctx, dir: string): Promise<SourceControlStatusResult> => getStatus(dir))

@@ -15,6 +15,8 @@ export class Refused extends Error {
     readonly changed?: string[],
     /** What whoever has said yes reads in place of `message`, when that names something that they may not see. */
     readonly toApprovers?: string,
+    /** `message` quotes the person who has said no. */
+    readonly quotesPerson = false,
   ) {
     super(message)
   }

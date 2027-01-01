@@ -1,5 +1,6 @@
 /** What an operator has to repair beside the runs, such as a model that its vendor has taken away. One entry for each thing that is wrong. */
 import { listTroubles, noteTrouble } from '@nexgile/agent-runtime/store'
+import { SEVERITIES } from '@nexgile/agent-spec/content-rules'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Id, Time } from '../http/fields.ts'
@@ -7,6 +8,8 @@ import { route } from '../http/routes.ts'
 import { personOf } from './people.ts'
 
 const MOST = 100
+/** One of these, with a comma between two of them. */
+export const severities = z.string().transform((text) => [...new Set(text.split(','))]).pipe(z.array(z.enum(SEVERITIES)))
 
 export const troubleRoutes = [
   route({
@@ -14,8 +17,12 @@ export const troubleRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/troubles',
     who: { kind: 'roles', roles: ['builder', 'operator', 'auditor', 'administrator'] },
-    summary: `What somebody has to repair in this area beside its runs, the newest first, ${MOST} at most.`,
-    query: z.object({ withNoted: z.enum(['true', 'false']).optional() }),
+    summary: `What somebody has to repair in this area beside its runs, the newest first, ${MOST} at most. \`severity\`: only those as bad as one of these. \`order=worst\`: the worst first, and those of which nobody has said how bad they are last.`,
+    query: z.object({
+      withNoted: z.enum(['true', 'false']).optional(),
+      severity: severities.optional(),
+      order: z.enum(['newest', 'worst']).default('newest'),
+    }),
     answer: z.object({
       troubles: z.array(
         z.object({
@@ -25,6 +32,8 @@ export const troubleRoutes = [
           /** What it is about, by its names. */
           about: z.record(z.string(), z.string()),
           message: z.string(),
+          /** How bad it is. Null: nobody has said it. */
+          severity: z.enum(SEVERITIES).nullable(),
           firstAt: Time,
           lastAt: Time,
           times: z.number(),
@@ -35,7 +44,7 @@ export const troubleRoutes = [
       more: z.boolean(),
     }),
     handle: async ({ runtime, area, query }) => {
-      const troubles = await runtime.store.inArea(area, (tx) => listTroubles(tx, { withNoted: query.withNoted === 'true', limit: MOST + 1 }), 'troubles.list')
+      const troubles = await runtime.store.inArea(area, (tx) => listTroubles(tx, { withNoted: query.withNoted === 'true', severities: query.severity, by: query.order === 'worst' ? 'severity' : 'time', limit: MOST + 1 }), 'troubles.list')
       return { troubles: troubles.slice(0, MOST), more: troubles.length > MOST }
     },
   }),

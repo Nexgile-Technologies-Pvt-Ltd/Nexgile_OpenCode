@@ -1,5 +1,5 @@
 /** The judges that are a program: the same answer gives the same result for ever, and costs nothing. */
-import { SHAPE_WORDS } from '../own-questions/counted.ts'
+import { SHAPE_WORDS } from '../own-questions/titles/counted.ts'
 import { Pattern, PatternError } from '../expr/index.ts'
 import { characterCount, checkData, compareDecimals, DECIMAL_PATTERN, durationMs, type JudgeCheck, type JudgePersonal, type Json, pathText } from '../schema/index.ts'
 import { languageOf } from './language.ts'
@@ -23,7 +23,7 @@ export interface CheckedWork {
   /** What the models of the agents cost, in US dollars. */
   costUsd?: string
   /** What a text holds that has the form of personal data, or of a key, each kind with how often. The Runtime finds it (`content-checks`). */
-  personalIn?: (text: string) => ReadonlyMap<JudgePersonal, number>
+  personalIn?: (text: string, only?: readonly JudgePersonal[]) => ReadonlyMap<JudgePersonal, number>
 }
 
 const good = (reason: string): Checked => ({ good: true, reason })
@@ -208,7 +208,7 @@ export function runCheck(check: JudgeCheck, answer: Json, tools: readonly string
     }
     case 'personal_data': {
       if (!work.personalIn) return nobodyKnows('Nothing looks for personal data here.')
-      const found = [...work.personalIn(textOf(answer))].filter(([kind]) => !check.only || check.only.includes(kind))
+      const found = [...work.personalIn(textOf(answer), check.only)].filter(([kind]) => !check.only || check.only.includes(kind))
       if (found.length === 0) return good('Nothing in it has the form of personal data.')
       return bad(`It has ${found.map(([kind, count]) => `${count} ${SHAPE_WORDS.en[kind][count === 1 ? 0 : 1]}`).join(', ')}.`)
     }

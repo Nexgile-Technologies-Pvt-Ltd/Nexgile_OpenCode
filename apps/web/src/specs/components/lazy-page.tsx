@@ -4,7 +4,7 @@
  * that did not arrive a new one. `PageCatch` calls it once the page has made room for its message: made in the middle of drawing, the new
  * one would be asked for at once, fail again, and so on without an end.
  *
- * `there` gives the page when something else has fetched it already (`shell/read-ahead.ts`): it is then drawn at once. A `lazy` waits
+ * `there` gives the page when something else has fetched it already (`page-code.ts`): it is then drawn at once. A `lazy` waits
  * for its promise in any case, and what stands there meanwhile, a menu and a grey outline, would be drawn for nothing.
  *
  * A page of a project (`projectKey`) begins with its project: that is asked for as it is opened, not once its code is there.

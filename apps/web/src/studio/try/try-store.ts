@@ -3,6 +3,7 @@
  * place of the one before, so nothing is asked for twice. After somebody stopped it, it looks a few times more: the Runtime tells then what it has cost.
  */
 import type { TryResult, TryStep } from '@nexgile/agent-spec/studio-link'
+import { serverNow } from '../../server-clock'
 import { retryAfterOf, statusOf } from '../../shell/errors'
 import type { StudioClient } from '../home-store'
 import type { SaidToTry, SeenTry } from './seen'
@@ -100,11 +101,12 @@ export class TryStore {
       })
       const stop = this.start()
       signal.addEventListener('abort', () => end(null), { once: true })
+      if (signal.aborted) end(null)
     })
   }
 
   private async ask(signal: AbortSignal): Promise<void> {
-    const { client, params, now = Date.now, everyMs = EVERY_MS, isHidden = () => document.visibilityState === 'hidden' } = this.deps
+    const { client, params, now = serverNow, everyMs = EVERY_MS, isHidden = () => document.visibilityState === 'hidden' } = this.deps
     let failures = 0
     while (!signal.aborted) {
       let wait: number

@@ -3,7 +3,7 @@
  * services an area may use, as the settings say it, and the part that goes on with what people delete together, also after this program or another one was stopped in the middle.
  */
 import { isDeepStrictEqual } from 'node:util'
-import { deleteOnward, ENTRY_KINDS, FADING, IMPORTANCE, type KindRule, MEMORY_SERVICE_NAMES, type MemoryPeople, type MemoryRules, NO_KIND_RULE, type PersonLink, SERVICE_WITHIN_MS, USUAL_KINDS, USUAL_OWNERS } from '@nexgile/agent-runtime/agent-memory'
+import { deleteOnward, ENTRY_KINDS, FADING, type HealthRules, IMPORTANCE, type KindRule, MEMORY_SERVICE_NAMES, type MemoryPeople, type MemoryRules, NO_KIND_RULE, type PersonLink, SERVICE_WITHIN_MS, USUAL_HEALTH, USUAL_KINDS, USUAL_OWNERS } from '@nexgile/agent-runtime/agent-memory'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { FieldNameSchema } from '@nexgile/agent-spec/schema'
@@ -91,21 +91,38 @@ const Kinds = z.unknown().transform((given, ctx): Pick<MemoryRules, 'kinds' | 'o
   return { kinds, ofKind }
 })
 
+const HealthSaid = z.strictObject({
+  at: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'is no time of day, such as "02:00"').nullish().transform((v) => v ?? USUAL_HEALTH.at),
+  days: z.int().min(1).max(3_650).nullish().transform((v) => v ?? USUAL_HEALTH.days),
+  usd: z.number().min(0).max(1_000).nullish().transform((v) => v ?? USUAL_HEALTH.usd),
+})
+/** `false`: nobody looks for what is wrong. */
+const Health = z.unknown().transform((given, ctx): HealthRules | null => {
+  if (given === false) return null
+  const said = HealthSaid.nullish().safeParse(given)
+  if (said.success) return said.data ?? USUAL_HEALTH
+  for (const issue of said.error.issues) ctx.issues.push({ ...issue, input: given } as (typeof ctx.issues)[number])
+  return z.NEVER
+})
+
 export interface MemoryOfArea extends MemoryRules {
   /** Which memory services of other companies its administrators may connect, by their names. Null: each one that the Runtime knows. Empty: none, and what agents remember stays in this network. */
   services: string[] | null
   /** So long a step waits for such a service, in seconds. Then it goes on with what the database of the Runtime has. */
   waitSeconds: number
+  /** When the Runtime looks every night for what is wrong in the memory, and what that may cost. Null: it does not. */
+  health: HealthRules | null
 }
-const USUAL: MemoryOfArea = { people: {}, owners: USUAL_OWNERS, ...USUAL_KINDS, programs: { ask: false, longestMs: PROGRAM_DAYS * DAY_MS }, services: null, waitSeconds: SERVICE_WITHIN_MS / 1000 }
+const USUAL: MemoryOfArea = { people: {}, owners: USUAL_OWNERS, ...USUAL_KINDS, programs: { ask: false, longestMs: PROGRAM_DAYS * DAY_MS }, services: null, waitSeconds: SERVICE_WITHIN_MS / 1000, health: USUAL_HEALTH }
 
 /** The settings say nothing of their own there. */
-export const isUsualFor = (name: 'owners' | 'programs' | 'kinds' | 'usualKinds' | 'ofKind' | 'weight', memory: MemoryOfArea): boolean => isDeepStrictEqual(memory[name], USUAL[name])
+export const isUsualFor = (name: 'owners' | 'programs' | 'kinds' | 'usualKinds' | 'ofKind' | 'weight' | 'health', memory: MemoryOfArea): boolean => isDeepStrictEqual(memory[name], USUAL[name])
 
 /** `memory` of an area. */
 export const memorySchema = z
   .strictObject({
     services: z.array(z.enum(MEMORY_SERVICE_NAMES, { error: `is none of the memory services that the Runtime knows: ${MEMORY_SERVICE_NAMES.join(', ')}` })).nullish().transform((v): string[] | null => (v ? [...new Set(v)] : null)),
+    health: Health.prefault(null),
     waitSeconds: z.number().min(0.2).max(30).nullish().transform((v) => v ?? USUAL.waitSeconds),
     people: z
       .record(FieldNameSchema, Links)

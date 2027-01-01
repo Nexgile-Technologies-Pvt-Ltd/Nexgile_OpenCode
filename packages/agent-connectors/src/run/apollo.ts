@@ -33,8 +33,8 @@ const listIn = (value: Json | undefined): Json[] | undefined => (Array.isArray(v
 
 /** What stands behind "?", each value behind the name that Apollo has for it. What is not given does not stand there. */
 function behind(given: Record<string, Json | undefined>): { query: Record<string, string>; values: JsonObject } {
-  const there = Object.entries(given).filter((one): one is [string, Json] => one[1] !== undefined && one[1] !== null)
-  return { query: Object.fromEntries(there.map(([name], index) => [name, `\${input.v${index}}`])), values: Object.fromEntries(there.map(([, value], index) => [`v${index}`, value])) }
+  const there = Object.entries(given)
+  return { query: Object.fromEntries(there.map(([name], index) => [name, `\${input.v${index}}`])), values: bodyOf(Object.fromEntries(there.map(([, value], index) => [`v${index}`, value]))) }
 }
 const bodyOf = (given: Record<string, Json | undefined>): JsonObject => Object.fromEntries(Object.entries(given).filter((one): one is [string, Json] => one[1] !== undefined))
 
@@ -846,7 +846,7 @@ export const SHOW: AppShows[string] = {
 }
 const WHY: Readonly<Record<LeftOut, string>> = {
   wants_none: 'they want no mail', no_address: 'they have no mail address', bounced: 'mail to them comes back', not_there: 'Apollo does not know them', twice: 'they stand there twice', not_allowed: 'the account may not', closed: 'it is closed', is_so_already: 'they are in it already',
-  not_checked: 'nobody has checked the mail address ("evenUnverified")', in_another: 'they are or were in another sequence ("evenInOthers", "evenAfterOthers")',
+  not_checked: 'nobody has checked the mail address ("evenUnverified")', in_another: 'they are or were in another sequence ("evenInOthers", "evenAfterOthers")', no_marketing: 'they get no marketing mail', no_consent: 'they have not said yes to such mail',
 }
 
 export const CHOICES: ChoicesOf = {

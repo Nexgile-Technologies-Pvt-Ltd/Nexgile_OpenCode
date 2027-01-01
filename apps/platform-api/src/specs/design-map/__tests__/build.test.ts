@@ -130,6 +130,20 @@ describe('what is written becomes a box', () => {
       ['OrdersDb', 'store', null, null],
     ])
   })
+  test('the page of a sheet is the system of others that it is about, once, and nothing that runs here (WLK-2)', () => {
+    const sheet = (...lines: string[]) => ['```integration', ...lines, '```'].join('\n')
+    // as a long run over a product left them: the overview of the map, and a page that an area wrote about the same system
+    const overview = doc('System', 'overview', block('name: Accounts', 'kind: service', 'depends_on: [DellbrookNursery]'), block('name: DellbrookNursery', 'title: Dellbrook Nursery', 'kind: outside', 'responsibility: Grows our plants'))
+    for (const title of ['Dellbrook Nursery integration', 'Integration with Dellbrook Nursery', 'Dellbrook-Nursery Integration']) {
+      const map = system([overview, doc(title, 'service', 'Tells the nursery what was sold.', sheet('name: dellbrook', 'purpose: Tell a nursery what was sold'))])
+      expect(map.boxes.map((b) => [nameKey(b.name), b.kind, b.documents.length])).toEqual([['accounts', 'service', 1], ['dellbrooknursery', 'outside', 2]])
+      expect(read(map).arrows).toHaveLength(1)
+    }
+    // a service of ours that has the sheet of its provider on its page stays one, and so does one that is only called so
+    expect(read(system([doc('Payments', 'service', 'Takes the money.', sheet('name: Cardway'))])).boxes).toEqual([['Payments', 'service', null, 'Takes the money'], ['Cardway', 'outside', null, null]])
+    expect(read(system([doc('Tax integration', 'service', 'Our own service.', block('name: Reader', 'part_of: Tax integration'), sheet('name: Taxway'))])).boxes[0]).toEqual(['Tax integration', 'service', null, 'Our own service'])
+    expect(read(system([doc('Data integration', 'service', 'Our own service.')])).boxes).toEqual([['Data integration', 'service', null, 'Our own service']])
+  })
   test("an overview's table names parts that are not written yet; a row with a link is the document", () => {
     const map = system([doc('System', 'overview', '## Services', '| Service | Responsibility | Technology |\n|---|---|---|\n| Web portal | Pages. | React |\n| Billing | Bills. | Go |\n| [Till](design-checkout.md) | Sells. | |'), doc('Checkout', 'service', '')])
     expect(map.boxes.map((b) => [b.name, b.kind, b.state, b.line])).toEqual([

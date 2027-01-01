@@ -1,13 +1,15 @@
 /**
  * One document of a knowledge base as an agent reads it, in the version that answers or in an older one: `?name=…&version=3`. The record of a
  * run leads here, so an old run still shows what stood there then (docs/agents/knowledge-bases.md). With `&from=2` it shows what is different to that version, and with
- * `&part=4` it begins at the place that a fact comes from.
+ * `&part=4` it begins at the place that a fact comes from, or that a search has found. Of a scan or a photo, the picture of the page stands there too.
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { addressOf, ApiError } from '../../api/client.ts'
 import { isNotInText, noticedTexts } from '../../files/holds.ts'
+import { isOnPaper } from '../../files/on-paper.ts'
+import { OnPaper } from '../../files/OnPaper.tsx'
 import { OutsideBox } from '../../inbox/pages/Values.tsx'
-import type { AreaOfMe } from '../../pages/index.ts'
+import { type AreaOfMe, isHere } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts, type Shown } from '../../state/console.tsx'
 import { AreaClock } from '../../ui/AreaClock.tsx'
@@ -18,6 +20,7 @@ import { visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { changedDayIn, dateIn } from '../../ui/time.ts'
+import { useSaw } from '../../ui/use-saw.ts'
 import { type AskedDocument, basePath, documentPath, sourcePath } from '../address.ts'
 import { desksOf } from '../adding.ts'
 import { type Kept, useKept } from '../kept.ts'
@@ -46,7 +49,7 @@ export interface OfDocument {
   refresh(): Promise<void>
 }
 
-export function BaseDocumentPage({ area, me, base: id, name, version, from, part }: PageOfDocument) {
+export function BaseDocumentPage({ area, me, base: id, name, version, from, part, at }: PageOfDocument) {
   const { t } = useTexts()
   const { address } = useConsole()
   const params = { area: area.id, base: id }
@@ -90,7 +93,7 @@ export function BaseDocumentPage({ area, me, base: id, name, version, from, part
           ) : from !== null && from !== data.inVersion ? (
             <Compared area={area.id} base={id} name={name} from={from} document={data} texts={data.texts} />
           ) : (
-            <Text document={data} texts={data.texts} area={area.id} base={id} part={part} />
+            <Text document={data} texts={data.texts} area={area} base={id} part={part} at={at} />
           )}
           <AreaClock timeZone={base?.timeZone} />
         </>
@@ -144,7 +147,7 @@ function About({ document, of, area, seesReaders, index, timeZone }: { document:
   const texts = useTexts()
   const { t, language } = texts
   const { address: here } = useConsole()
-  const { name, title, address, changedOn, inVersion, version, notes, noticed, isInPart, recognised, fields, hasFile, readers, isReadAsThere, people, source, cameFrom, marks } = document
+  const { name, title, address, changedOn, madeOn, inVersion, version, notes, noticed, isInPart, recognised, fields, hasFile, readers, isReadAsThere, people, source, cameFrom, marks } = document
   const system = systemOfDocument(name)
   // a document from before there were codes has only the sentences for the agent
   const lacks = noticed === null ? notes.map(visible) : noticedTexts(texts, noticed.filter(isNotInText))
@@ -156,6 +159,7 @@ function About({ document, of, area, seesReaders, index, timeZone }: { document:
         {index ? t('bases.outside.in', { index: nameOfIndex(index) }) : t('bases.document.version', { version: inVersion, base: visible(of) })}
         {version !== inVersion && ` · ${t('bases.document.sinceVersion', { version })}`}
         {changedOn !== null && ` · ${t('documents.changed', { day: changedDayIn(language, changedOn, timeZone) })}`}
+        {madeOn !== null && ` · ${t('bases.document.made', { day: changedDayIn(language, madeOn, timeZone) })}`}
         {/* that of another system says nothing to people */}
         {name !== title && system === null && !index && (
           <>
@@ -235,9 +239,12 @@ function About({ document, of, area, seesReaders, index, timeZone }: { document:
   )
 }
 
-function Text({ document: { name, title, type, inVersion, version }, texts, area, base, part }: { document: OneDocument; texts: Texts; area: string; base: string; part: number | null }) {
+function Text({ document: { name, title, type, inVersion, version, recognised }, texts, area, base, part, at }: { document: OneDocument; texts: Texts; area: AreaOfMe; base: string; part: number | null; at: string | null }) {
   const { t } = useTexts()
   const id = useId()
+  const hasPages = isHere({ feature: 'files' }, area)
+  // whoever goes on from here to put the page right comes back to the version that answers then
+  const document = { name, title, version: inVersion }
   return (
     <section aria-labelledby={id} className="mb-6 max-w-3xl">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4">
@@ -245,13 +252,18 @@ function Text({ document: { name, title, type, inVersion, version }, texts, area
           {t('documents.text')}
         </h2>
         {version > 1 && (
-          <Link to={documentPath(area, base, { name, version: inVersion, from: version - 1 })} className="text-label underline underline-offset-2">
+          <Link to={documentPath(area.id, base, { name, version: inVersion, from: version - 1 })} className="text-label underline underline-offset-2">
             {t('bases.document.compare', { version: version - 1 })}
           </Link>
         )}
       </div>
       <OutsideBox source={visible(title)} note={t('documents.outside')}>
-        <DocumentText texts={texts} type={type} part={part} />
+        <DocumentText
+          texts={texts}
+          type={type}
+          part={part}
+          below={(number) => hasPages && isOnPaper(recognised, texts[number - 1]!.place) && <OnPaper area={area.id} base={base} document={document} part={number} words={number === part ? at : null} isOpenFirst={number === part} />}
+        />
       </OutsideBox>
     </section>
   )
@@ -299,19 +311,20 @@ function Ways({ kept, onSaved, ...of }: OfDocument & { kept: Kept<OneDocument>; 
   const waits = base.needsApproval && !base.may.approve
   // when the answer to a change gets lost, the list of versions says whether the next one is that of this person
   const versions = useAnswer('knowledge_bases.versions', { params, query: { limit: 5 } })
-  const seen = useRef(base.latest)
+  const { saw, open, send } = useSaw(base.latest)
   const sending = {
     onOpen(): void {
-      seen.current = base.latest
+      open()
       kept.keep(true)
     },
     onClose: () => kept.keep(false),
   }
   const ofChange = {
     ...sending,
+    send,
     at: versions.at,
     refresh: () => Promise.all([refresh(), versions.refresh()]).then(() => {}),
-    isMine: () => versions.data?.versions.some(({ number, by, named }) => number === seen.current + 1 && by.id === me && named[0]?.name === name) ?? false,
+    isMine: () => versions.data?.versions.some(({ number, by, named }) => number === saw + 1 && by.id === me && named[0]?.name === name) ?? false,
   }
   return (
     <div className="mb-4 flex flex-wrap gap-2">
@@ -326,7 +339,7 @@ function Ways({ kept, onSaved, ...of }: OfDocument & { kept: Kept<OneDocument>; 
         onChange={({ currentTarget }) => {
           const [file] = currentTarget.files ?? []
           if (!file) return
-          desksOf({ client, connection }).of(area.id, base.id, me).add({ chosen: [{ name, file }], leftOut: 0, lost: 0 })
+          desksOf({ client, connection }).of(area.id, base.id, me).add({ chosen: [{ name, file }], leftOut: 0, lost: 0 }, base.mostOfAFile)
           // the page of the base says how far it is, and why it was not taken
           toBase()
         }}
@@ -340,7 +353,7 @@ function Ways({ kept, onSaved, ...of }: OfDocument & { kept: Kept<OneDocument>; 
         title={t('bases.takeOut.one', { title: visible(title) })}
         confirm={t('bases.takeOut.go')}
         reasonLabel={null}
-        send={() => client('knowledge_bases.change', { params, query: { wait: 15 }, body: { remove: [name], seen: base.latest } }, { timeoutMs: 60_000 })}
+        send={() => send((seen) => client('knowledge_bases.change', { params, query: { wait: 15 }, body: { remove: [name], seen } }, { timeoutMs: 60_000 }))}
         failed={(failure) => <Refused failure={failure} />}
         onOpen={sending.onOpen}
         onClose={sending.onClose}

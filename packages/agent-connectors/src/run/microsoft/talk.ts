@@ -5,7 +5,7 @@
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { isAddress, sent } from '../asking.ts'
-import { isText } from '../common.ts'
+import { inAnswer, isText } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { type Written, writeTeams } from '../texts/teams.ts'
 import { treeOf } from '../texts/there.ts'
@@ -25,10 +25,10 @@ const findChannels: AppFunction = async (parts) => {
   const channels: JsonObject[] = []
   for (const { id: team, displayName } of teams) {
     if (channels.length > parts.limit) break
-    const { all } = await listed<ChannelThere>(parts, '/teams/{team}/channels', Infinity, { values: { team }, page: null })
+    const { all } = await listed<ChannelThere>(parts, '/teams/{team}/channels', Infinity, { values: { team: inAnswer(team, 'the number of a team') }, page: null })
     for (const { id, displayName: name, description, membershipType: kind, webUrl } of all) {
       if (!isText(id) || !isText(name)) throw new TypeError('This is no channel.')
-      if (words.every((word) => `${displayName}\n${name}`.toLowerCase().includes(word))) channels.push({ channel: `${team}/${id}`, name, team, teamName: displayName, about: description || null, isForAll: (kind ?? 'standard') === 'standard', link: webUrl ?? null })
+      if (words.every((word) => `${displayName ?? ''}\n${name}`.toLowerCase().includes(word))) channels.push({ channel: `${team}/${id}`, name, team, teamName: displayName, about: description || null, isForAll: (kind ?? 'standard') === 'standard', link: webUrl ?? null })
     }
   }
   return { channels }

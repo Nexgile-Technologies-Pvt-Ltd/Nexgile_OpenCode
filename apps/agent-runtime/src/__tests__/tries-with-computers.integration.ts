@@ -31,7 +31,7 @@ describe.skipIf(!hasBrowser)('a try with a computer', () => {
       .replace(/^models:$/m, `${area('try-out', ', test: true')}${area('half', '')}$&`)
       .replace(/^ {4}finance: (\{ main: .*)$/m, '$&\n    try-out: $1\n    half: $1'))
     t.env.PORTAL_PASSWORD = ACCOUNT.password
-    program = await t.start({ fetch: desk.world.fetch, env: t.env, computers: desk.computers })
+    program = await t.start({ fetch: desk.world.fetch, env: t.env, computers: desk.own! })
     studio.codes.set('1111-BBBB-CCCC-DDDD', 'Acme GmbH')
     expect(await studioCommand(readStudioCommand(['pair', '--code', '1111-BBBB-CCCC-DDDD'])!, t.settings(), { out: () => {}, err: (text) => console.error(text) }, t.env)).toBe(0)
     await until('it is connected', () => studio.open === 1)

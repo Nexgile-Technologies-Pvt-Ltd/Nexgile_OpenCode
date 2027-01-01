@@ -37,7 +37,7 @@ import { platform } from '../../shell/platform'
 import { mayEditSources } from '../sources/rights'
 import { sourcesStoreFor } from '../sources/store'
 import { startAddingSource } from '../sources/useRequirementSources'
-import { findingsAt, type CheckAt } from './CheckDecorations'
+import { findingsAt, saidOnce, type CheckAt } from './CheckDecorations'
 import { checksStore, useSpecChecksView, type ChecksView, type ShownFinding } from './store'
 import { DocumentLanguage } from './DocumentLanguage'
 import { TraceabilityPanel } from './TraceabilityPanel'
@@ -243,7 +243,7 @@ export function CheckAtCaret({ editor }: { editor: Editor | null }) {
     let last = ''
     const read = () => {
       if (editor.isDestroyed) return
-      const next = findingsAt(editor.state, editor.state.selection.from)
+      const next = saidOnce(findingsAt(editor.state, editor.state.selection.from))
       const key = next.map((f) => `${f.id}:${f.text}`).join('\n')
       if (key === last) return
       last = key

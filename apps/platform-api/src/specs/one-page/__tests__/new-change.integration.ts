@@ -92,6 +92,24 @@ describe('a new feature', () => {
     expect((await o.markdownOf(created.id)).trim()).toBe('# Basket on every device')
   })
 
+  test('its first text brings the section of its requirements along: without it nothing would count them, and the agent hears that', async () => {
+    const projectId = await o.project()
+    const turn = await o.turn(projectId)
+    o.made(await offer(turn, card('feature', 'Saved basket')))
+    const { created } = good(await o.apply(turn)).body.proposal.applied
+    const writer = await o.turn(projectId)
+    await o.reads(writer, 'requirements-writing-rules')
+    const requirement = pageOf('x', 'BSK', [PAY]).split('## Requirements\n\n')[1]!
+    const add = (text: string) => o.tool(writer, 'suggest_spec_change', { document: created.id, kind: 'insert', at: 'end', text, note: 'The first draft.' })
+    expect(o.refused(await add(requirement))).toContain('text: "REQ-BSK-001: Pay by card" would stand outside the section of the page that holds requirements')
+    expect(await o.w.t.admin`select count(*)::int as count from spec_suggestions where document_id = ${created.id}`).toEqual([{ count: 0 }] as never)
+    // the number that the refused call took is free again
+    o.made(await add(`## Requirements\n\n${requirement}`))
+    // as before while the switch is off
+    await o.flip(false)
+    o.made(await add('### REQ-BSK-002: Another one\n\nIt stands wherever it stands.\n'))
+  })
+
   test('a name without Latin letters, and one whose file name is taken, get a file name of their own', async () => {
     const projectId = await o.project()
     const old = await o.feature(projectId, 'Old', undefined, 'gift-cards')

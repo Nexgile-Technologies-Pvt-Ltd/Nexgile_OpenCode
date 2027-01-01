@@ -3,7 +3,8 @@
 An old system carries code that nobody needs any more: programs that no job starts, routines that nothing calls, routes that no
 client asks for. To recover it costs as much as to recover the rest, and its rules end up in the new system as if they were
 alive. This page finds that code and leaves it out of a run of reverse engineering, by name, until a person puts it back
-(DBR-8). **Nothing in your repository is changed or deleted.**
+(DBR-8). **Nothing in your repository is changed or deleted.** To take such code out of a repository that lives on, use the
+[search for code that nobody uses](../cloud/quality-searches.md) in Cowork: it reads the same list, and an agent makes small pull requests.
 
 Code alone cannot prove that something is not used: a scheduler, a gateway or another system may start it. So the page puts two
 things together:
@@ -42,7 +43,11 @@ it declares counts as well, and so does a value of an enum in C; the place then 
 in it, stands in …"), since it is not the file's own. Comments and texts for people do not count. A name that is put
 together while the code runs, or that is only in the data of the real database, cannot be found: import a list from production.
 In C and C++ the code itself counts as well, because a macro or a table of functions can use a name (`ON_MESSAGE(paging, answer_paging)`)
-and the file that does need not include the one that declares it. A line that only declares the name does not count.
+and the file that does need not include the one that declares it. A line that only declares the name does not count. In a Blade template of
+PHP the code counts as well (`{{ short_day($at) }}`), since the graph reads a template as text.
+
+The search for unused code in the list of findings ([quality-searches.md](../cloud/quality-searches.md)) begins with the same list. It also
+asks about what is less sure, because an agent looks at each piece there; what it asks about does not appear here.
 
 A method of a Go type that begins with a capital is listed with **Other code may use it, but nothing here does**: a library can call
 it through an interface of its own.

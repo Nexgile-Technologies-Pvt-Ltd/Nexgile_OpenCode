@@ -10,7 +10,7 @@
 import { useMemo, useRef } from 'react'
 import type { Editor } from '@tiptap/core'
 import type { AgentChatCitation, AgentChatMessageContext } from '@nexgile/platform-client'
-import { agentChatHeadingSlug } from '@nexgile/shared/specs/agent-chat-prompt'
+import { agentChatHeadingSlug } from '@nexgile/shared/specs/heading-slug'
 import { firstChars, selectionQuote } from '../model'
 import { scrollToCitedHeading } from './AskAgentPanel'
 import { useAgentContext, type AgentTarget } from './drawer-state'

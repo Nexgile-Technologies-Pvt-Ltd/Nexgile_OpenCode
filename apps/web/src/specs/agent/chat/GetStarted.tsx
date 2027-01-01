@@ -7,7 +7,7 @@
  * says the run is under way without waiting for the home's next refresh.
  */
 import { SpecsIcon } from '../../components/SpecsIcon'
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Sparkles } from 'lucide-react'
 import { SPECS_CONTROL, SPECS_PANEL } from '../../components/SpecsScreen'
@@ -24,6 +24,8 @@ export type WorkflowClient = Pick<PlatformClient, 'call'>
 /** One project's Get started view, shared by the home's block and the drawer's strip: a read by either shows in both. */
 export interface WorkflowViewStore {
   snapshot(): SpecWorkflowView | null
+  /** It was asked for once, whatever came: a null is an answer from then on. */
+  isRead(): boolean
   subscribe(listener: () => void): () => void
   /** Reads it again; the last read wins. A 404 or 403 (switched off, or the project is gone) clears it; another failure keeps it. */
   refresh(): Promise<void>
@@ -31,14 +33,17 @@ export interface WorkflowViewStore {
 
 export function createWorkflowViewStore(client: WorkflowClient, orgId: string, projectId: string): WorkflowViewStore {
   let view: SpecWorkflowView | null = null
+  let isRead = false
   let generation = 0
   const listeners = new Set<() => void>()
   const set = (next: SpecWorkflowView | null) => {
     view = next
+    isRead = true
     for (const l of [...listeners]) l()
   }
   return {
     snapshot: () => view,
+    isRead: () => isRead,
     subscribe(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
@@ -51,7 +56,7 @@ export function createWorkflowViewStore(client: WorkflowClient, orgId: string, p
       } catch (error) {
         if (gen !== generation) return
         const status = statusOf(error)
-        if (status === 404 || status === 403) set(null)
+        set(status === 404 || status === 403 ? null : view)
       }
     },
   }
@@ -76,17 +81,18 @@ export function resetWorkflowViews(): void {
 }
 
 /** The project's Get started view (null until read, or when it cannot be), read when the view mounts; `refresh` reads it again. */
-export function useWorkflowView(client: WorkflowClient, orgId: string, projectId: string, isWanted = true): { view: SpecWorkflowView | null; refresh(): Promise<void> } {
+export function useWorkflowView(client: WorkflowClient, orgId: string, projectId: string, isWanted = true): { view: SpecWorkflowView | null; isRead: boolean; refresh(): Promise<void> } {
   const on = useFlag('specs.agent_workflows', orgId) && isWanted
   const store = useMemo(() => workflowViewStoreFor(client, orgId, projectId), [client, orgId, projectId])
   const view = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
+  const isRead = useSyncExternalStore(store.subscribe, store.isRead, store.isRead)
   const refresh = useCallback(async () => {
     if (on) await store.refresh()
   }, [store, on])
   useEffect(() => {
     void refresh()
   }, [refresh])
-  return { view: on ? view : null, refresh }
+  return { view: on ? view : null, isRead: !on || isRead, refresh }
 }
 
 export interface GetStartedBlockProps {
@@ -94,10 +100,12 @@ export interface GetStartedBlockProps {
   view: SpecWorkflowView | null
   /** The press: resolves once the chat is set up (the button is busy until then). */
   onStart(from: Element | null): Promise<unknown>
+  /** WLK-1: what to know before the press, such as the language in which the agent will write. */
+  note?: ReactNode
 }
 
 /** **Start with the agent**, while the route offers Get started to the person. */
-export function GetStartedBlock({ view, onStart }: GetStartedBlockProps) {
+export function GetStartedBlock({ view, onStart, note }: GetStartedBlockProps) {
   const { t } = useTranslation()
   const id = useId()
   const [busy, setBusy] = useState(false)
@@ -111,6 +119,7 @@ export function GetStartedBlock({ view, onStart }: GetStartedBlockProps) {
           <h2 id={`${id}-heading`} className="text-label-lg font-semibold wrap-anywhere">{t('specs.agent.getStarted.planTitle')}</h2>
           <p className="max-w-3xl text-label-sm wrap-anywhere text-muted-foreground">{t('specs.agent.getStarted.detail')}</p>
           {resumes && <p className="text-label-sm wrap-anywhere text-muted-foreground" data-get-started-resumes="">{t('specs.agent.getStarted.planResumes')}</p>}
+          {note}
         </div>
       </div>
       <PrimaryButton
@@ -125,9 +134,35 @@ export function GetStartedBlock({ view, onStart }: GetStartedBlockProps) {
         // the home has the checklist's "Get started" too: the name says which one this is
         data-get-started=""
       >
-        {t('specs.agent.getStarted.planButton')}
+        {t(resumes ? 'specs.agent.getStarted.planGoOn' : 'specs.agent.getStarted.planButton')}
       </PrimaryButton>
     </section>
+  )
+}
+
+/** Whether a plan is under way that this person may go on with: the page on which they took over what it wrote then says so too (WLK-1). */
+export const goesOn = (view: SpecWorkflowView | null): boolean => view?.offer === true && runUnderWay(view) !== null
+
+/**
+ * WLK-1: **Go on with the plan** where the pages of it were taken over: the next step stood on another page, and only in the words of the agent's panel.
+ * `isFirst`: no plan is under way yet, and it begins one.
+ */
+export function GoOnWithPlan({ onStart, isFirst = false }: Pick<GetStartedBlockProps, 'onStart'> & { isFirst?: boolean }) {
+  const { t } = useTranslation()
+  const [busy, setBusy] = useState(false)
+  return (
+    <PrimaryButton
+      disabled={busy}
+      aria-busy={busy || undefined}
+      onClick={(event) => {
+        if (busy) return
+        setBusy(true)
+        void onStart(event.currentTarget).finally(() => setBusy(false))
+      }}
+      data-plan-goes-on=""
+    >
+      {t(isFirst ? 'specs.agent.getStarted.planButton' : 'specs.agent.getStarted.planGoOn')}
+    </PrimaryButton>
   )
 }
 

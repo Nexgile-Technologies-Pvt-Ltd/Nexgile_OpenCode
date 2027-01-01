@@ -1,0 +1,7 @@
+id: no-such-board
+title: There is no board with this name, only one that begins like it
+workflow: plan-sprint
+input: { board: Shop, name: Sprint 8, goal: "Shops can pay with an invoice", points: 10, begins: 2030-04-08, weeks: 2 }
+recorded:
+  - { read: boards-in-jira, gave: [{ board: "7", name: Shop team, kind: scrum }, { board: "8", name: Shop team two, kind: scrum }] }
+expect: { result: open, actions: [{ action: make-sprint-in-jira, times: 0 }, { action: put-in-sprint, times: 0 }, { action: start-sprint-in-jira, times: 0 }] }

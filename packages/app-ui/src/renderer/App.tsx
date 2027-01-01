@@ -19,8 +19,9 @@ import { ReauthScreen } from '@/components/onboarding/ReauthScreen'
 import { ResetConfirmationDialog } from '@/components/ResetConfirmationDialog'
 import { SplashScreen } from '@/components/SplashScreen'
 import { TooltipProvider } from '@nexgile/ui'
-import { undelivered, type FailedSend } from '@/lib/failed-sends'
+import { sendsOverReload, undelivered, type FailedSend } from '@/lib/failed-sends'
 import { fileErrorText, isConnectionLoss, isNeverSent } from '@/lib/file-error'
+import { gotNoAnswer } from '@/lib/kept-read'
 import { FocusProvider } from '@/context/FocusContext'
 import { ModalProvider } from '@/context/ModalContext'
 import { ExtensionPrompts } from '@/components/extensions/ExtensionPrompts'
@@ -33,13 +34,17 @@ import { useNotifications } from '@/hooks/useNotifications'
 import { useSession } from '@/hooks/useSession'
 import { useUpdateChecker } from '@/hooks/useUpdateChecker'
 import { NavigationProvider } from '@/contexts/NavigationContext'
-import { navigate, routes } from './lib/navigate'
+import { navigate, navigateFromHere, routes } from './lib/navigate'
 
 // The onboarding wizard is only needed before setup, so it loads on demand.
+/** The code that draws in 3D comes with the first model that is opened. */
+const ModelPreviewOverlay = lazyPart(() => import('@/components/files/model/ModelPreviewOverlay').then(m => ({ default: m.ModelPreviewOverlay })))
 const OnboardingWizard = lazyPart(() => import('@/components/onboarding/OnboardingWizard').then(m => ({ default: m.OnboardingWizard })))
+import { draftsOverReload } from './lib/drafts-over-reload'
 import { attachmentFromContentRef, DRAFTS_LOADED_EVENT, toDraftRef } from './lib/drafts'
 import { awaitsDictation, chatsMadeHere, discardsWhenLeft, holdsDraft } from './lib/empty-chat'
-import { createSettledSave, onPageLeaving, type SettledSave } from './lib/settled-save'
+import { createSettledSave, onPageLeaving, saveBeforeLeaving, type SettledSave } from './lib/settled-save'
+import { holdPageFor, keepBeforeLeaving } from '../shared/page-leave'
 import { stripMarkdown } from '../shared/plain-text'
 import { classifyTurnEnd, needsInputBody, turnEndPreview } from '../shared/session-notification'
 import { appendRestoredInput, coerceInputText, holdsOnlyRestored, restoresIntoThisBox } from './lib/input-text'
@@ -80,6 +85,7 @@ import {
 import { focusedSessionIdAtom, visibleSessionIdsAtom } from '@/atoms/panel-stack'
 import { browserDockTabsAtom, EMPTY_DOCK_TABS, toggleBrowserDockAtom } from '@/atoms/browser-dock'
 import { MarkdownReviewOverlay } from '@/components/markdown-review/MarkdownReviewOverlay'
+import { DatabaseAnswers } from '@/components/databases/DatabaseAnswers'
 import { OPEN_SPEC_PREVIEW } from '@/components/specs/SpecPreviewPanel'
 import { isMarkdownReviewPath } from '@/lib/markdown-review'
 import { withoutRequest } from '@/lib/pending-requests'
@@ -108,6 +114,7 @@ import {
   type ImageContextSource,
   type FileLinkClick,
 } from '@nexgile/ui'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { DeliverablePreviewOverlay } from '@/components/deliverables/DeliverablePreviewOverlay'
 import { useLinkInterceptor, type FilePreviewState } from '@/hooks/useLinkInterceptor'
 import { useTransportConnectionState } from '@/hooks/useTransportConnectionState'
@@ -454,6 +461,13 @@ export default function App() {
   // during typing; attachments are stored as lightweight refs (path + name) and
   // hydrated via readFileAttachment() on session switch.
   const sessionDraftsRef = useRef<Map<string, SessionDraft>>(new Map())
+  /** What the server could not be told before the page goes, by chat; and `schedulePersistDraft`, for what the page before left */
+  const [overReload] = useState(() => draftsOverReload(() => peekAppHost()?.memberId))
+  const untoldDraftsRef = useRef<Map<string, SessionDraft>>(new Map())
+  /** Messages between the box and the answer of the server, with their chat. */
+  const sendsUnderWayRef = useRef<Map<FailedSend, string>>(new Map())
+  const [sendsKept] = useState(() => sendsOverReload(() => peekAppHost()?.memberId))
+  const schedulePersistDraftRef = useRef<((sessionId: string) => void) | null>(null)
   /** Whether the kept drafts have arrived: until then nobody knows that a chat holds none */
   const draftsArrivedRef = useRef(false)
   // Unified session options for all session-scoped settings
@@ -867,13 +881,13 @@ export default function App() {
           description: t('toast.vcRedistNotFoundDesc'),
           duration: Infinity,
           action: {
-            label: 'Install',
+            label: t('appNotices.install'),
             onClick: () => window.electronAPI.openUrl(warnings.downloadUrl ?? 'https://aka.ms/vs/17/release/vc_redist.x64.exe'),
           },
         })
       }
     }).catch(() => { /* non-fatal startup check */ })
-    void loadSessionsFromServer()
+    const sessionsListed = loadSessionsFromServer()
     // Load LLM connections with authentication status
     window.electronAPI.listLlmConnectionsWithStatus().then((connections) => {
       setLlmConnections(connections)
@@ -884,13 +898,19 @@ export default function App() {
     // is opened so app startup isn't delayed by reading potentially large files.
     window.electronAPI.getAllDrafts().then((drafts) => {
       draftsArrivedRef.current = true
-      if (Object.keys(drafts).length > 0) {
-        // What was typed while they were on their way is newer
-        sessionDraftsRef.current = new Map([...Object.entries(drafts), ...sessionDraftsRef.current])
+      // What the page before could not tell the server is newer than what the server has, and what was typed while they were on their way is newer still
+      const untold = overReload.take()
+      if (Object.keys(drafts).length + Object.keys(untold).length > 0) {
+        sessionDraftsRef.current = new Map([...Object.entries({ ...drafts, ...untold }), ...sessionDraftsRef.current])
+        Object.keys(untold).forEach(sessionId => schedulePersistDraftRef.current?.(sessionId))
         window.dispatchEvent(new CustomEvent(DRAFTS_LOADED_EVENT))
       }
+      // Messages that were on their way when the page before went: the chat as the server has it tells whether they arrived. Without an answer now, the reconnect asks again
+      const onTheirWay = sendsKept.take()
+      for (const [sessionId, sends] of onTheirWay) failedSendsRef.current.set(sessionId, [...sends, ...(failedSendsRef.current.get(sessionId) ?? [])])
+      if (onTheirWay.length > 0) void sessionsListed.then(() => { for (const [sessionId] of onTheirWay) void refreshSessionFromServer(sessionId) })
     })
-  }, [appState, loadSessionsFromServer, resolveDefaultConnectionSlug])
+  }, [appState, loadSessionsFromServer, overReload, refreshSessionFromServer, resolveDefaultConnectionSlug, sendsKept])
 
   // Subscribe to LLM connections change events (live updates when models are fetched)
   useEffect(() => {
@@ -1456,7 +1476,7 @@ export default function App() {
   }, [changeSession])
 
   const handleArchiveSession = useCallback((sessionId: string) => {
-    changeSession(sessionId, { isArchived: true, archivedAt: Date.now() }, { type: 'archive' })
+    changeSession(sessionId, { isArchived: true, archivedAt: hostNow() }, { type: 'archive' })
   }, [changeSession])
 
   const handleUnarchiveSession = useCallback((sessionId: string) => {
@@ -1527,13 +1547,15 @@ export default function App() {
     changeSession(sessionId, { name }, { type: 'rename', name })
   }, [changeSession])
 
-  const handleSendMessage = useCallback(async (sessionId: string, rawMessage: string, attachments?: FileAttachment[], skillSlugs?: string[], rawExternalBadges?: ContentBadge[], sendOptions?: Pick<SendMessageOptions, 'intent' | 'replyTo'>) => {
+  const sendMessageNow = useCallback(async (sessionId: string, rawMessage: string, attachments?: FileAttachment[], skillSlugs?: string[], rawExternalBadges?: ContentBadge[], sendOptions?: Pick<SendMessageOptions, 'intent' | 'replyTo'>) => {
     // A reply the box handed over (taken before any await, so no other send can carry it)
     const replyTo = sendOptions?.replyTo ?? takeOutgoingReply(sessionId)
     let optimisticId: string | null = null
     // What was handed to the connection; before that, nothing of the message can have left
     let handedOver: string | null = null
     let wasProcessing = false
+    const underWay: FailedSend = { messageId: '', content: rawMessage, text: rawMessage, attachments, replyTo }
+    sendsUnderWayRef.current.set(underWay, sessionId)
     try {
       // Step 0: Attach chat context — editor selections added with Cmd/Ctrl+L and `#code`,
       // `#current`… tokens — as collapsed `<context>` blocks at the end of the message.
@@ -1687,8 +1709,8 @@ export default function App() {
         id: generateMessageId(),
         role: 'user',
         content: message,
-        timestamp: Date.now(),
-        seenAt: Date.now(),
+        timestamp: hostNow(),
+        seenAt: hostNow(),
         attachments: storedAttachments,
         badges: badges.length > 0 ? badges : undefined,
         isPending: true,  // Optimistic - will be confirmed by backend
@@ -1701,12 +1723,13 @@ export default function App() {
       updateSessionById(sessionId, (s) => ({
         messages: [...s.messages, { ...userMessage, timestamp: timestampAtEnd(s.messages) }],
         isProcessing: true,
-        lastMessageAt: Date.now()
+        lastMessageAt: hostNow()
       }))
 
       // Step 6: Send to Claude with processed attachments + stored attachments for persistence
       const openArtifact = lookingAtArtifact(store.get(artifactPanelBySessionAtom)[sessionId])
       handedOver = message
+      Object.assign(underWay, { messageId: userMessage.id, content: message })
       await window.electronAPI.sendMessage(sessionId, message, processedAttachments, storedAttachments, {
         skillSlugs,
         badges: badges.length > 0 ? badges : undefined,
@@ -1728,8 +1751,9 @@ export default function App() {
         return
       }
       console.error('Failed to send message:', error)
-      if (isConnectionLoss(error)) {
-        const send: FailedSend = { messageId: optimisticId ?? '', content: handedOver ?? rawMessage, text: rawMessage, attachments, replyTo }
+      // also when nobody answered in time: the service hung, and the chat that comes with the reconnect tells whether it arrived
+      if (gotNoAnswer(error)) {
+        const send: FailedSend = { ...underWay, messageId: optimisticId ?? '' }
         if (handedOver === null || isNeverSent(error)) {
           updateSessionById(sessionId, (s) => ({ isProcessing: wasProcessing, messages: s.messages.filter(m => m.id !== optimisticId) }))
           takeBackSendsRef.current?.(sessionId, [send])
@@ -1744,13 +1768,17 @@ export default function App() {
           {
             id: generateMessageId(),
             role: 'error' as const,
-            content: `Failed to send message: ${error instanceof Error ? error.message : 'Unknown error'}`,
+            content: t('appNotices.failedToSendMessage', { error: error instanceof Error ? error.message : 'Unknown error' }),
             timestamp: timestampAtEnd(s.messages)
           }
         ]
       }))
+    } finally {
+      sendsUnderWayRef.current.delete(underWay)
     }
   }, [sessionOptions, updateSessionById, skills, sources, windowWorkspaceId, t])
+  // Between the box and the answer of the server the words are nowhere else: the page does not load again by itself meanwhile
+  const handleSendMessage = useCallback((...message: Parameters<typeof sendMessageNow>) => holdPageFor(sendMessageNow(...message)), [sendMessageNow])
   // Sends a message queued with Ctrl+Enter once its chat's turn completes (the event handler above
   // is set up once, so it reaches the current send through this ref)
   sendQueuedMessageRef.current = (sessionId: string, message: QueuedMessage) =>
@@ -1805,17 +1833,30 @@ export default function App() {
 
   // Handle input draft changes per session with debounced persistence
   const draftSavesRef = useRef<Map<string, SettledSave>>(new Map())
+  const draftSendsRef = useRef<Set<Promise<unknown>>>(new Set())
 
   // Cleanup draft save timers on unmount to prevent memory leaks; a page that goes away saves what still waits
   useEffect(() => {
     const saves = draftSavesRef.current
-    const stop = onPageLeaving(() => saves.forEach(save => save.flush()))
+    const stop = onPageLeaving(() => {
+      saves.forEach(save => save.flush())
+      // The answer to these may come too late, or never: the connection may be gone
+      overReload.keep(untoldDraftsRef.current)
+      const underWay = [...sendsUnderWayRef.current].map(([send, sessionId]) => [sessionId, [send]] as const)
+      sendsKept.keep([...failedSendsRef.current, ...underWay], sessionId => store.get(sessionAtomFamily(sessionId))?.messages ?? [])
+    })
+    // The app's own page load (a changed role) waits until the kept drafts have arrived, also what a message left that could not be sent
+    const stopKeeping = keepBeforeLeaving(async () => {
+      saveBeforeLeaving()
+      await Promise.all(draftSendsRef.current)
+    })
     return () => {
       stop()
+      stopKeeping()
       saves.forEach(save => save.cancel())
       saves.clear()
     }
-  }, [])
+  }, [overReload, sendsKept, store])
 
   // Getter for draft text - reads from ref without triggering re-renders
   const getDraft = useCallback((sessionId: string): string => {
@@ -1877,10 +1918,18 @@ export default function App() {
     save.touch(() => {
       const draft = kept()
       // Refused for a person who may only read, and not said: nobody asked for a save. The next change saves again.
-      window.electronAPI.setDraft(sessionId, draft).catch(() => {})
+      untoldDraftsRef.current.set(sessionId, draft)
+      const told = () => {
+        if (untoldDraftsRef.current.get(sessionId) !== draft) return
+        untoldDraftsRef.current.delete(sessionId)
+        overReload.forget(sessionId)
+      }
+      const sent = window.electronAPI.setDraft(sessionId, draft).then(told, error => { if (!isConnectionLoss(error)) told() }).finally(() => draftSendsRef.current.delete(sent))
+      draftSendsRef.current.add(sent)
       // A pasted file travels with every save: it waits for a real pause (the box hands its text on every 2 s of typing)
     }, kept().attachments?.some(attachment => attachment.content) ? 3_000 : undefined)
-  }, [store])
+  }, [overReload, store])
+  schedulePersistDraftRef.current = schedulePersistDraft
 
   // A message queued with Ctrl+Enter, sent, edited or removed: its chat's kept draft holds it, or no longer does
   useEffect(() => {
@@ -1962,6 +2011,7 @@ export default function App() {
       return
     }
 
+    const goFromHere = navigateFromHere()
     const session = await handleCreateSession(windowWorkspaceId)
 
     if (params.name) {
@@ -1969,7 +2019,7 @@ export default function App() {
     }
 
     // Navigate to the chat view - this sets both selectedSession and activeView
-    navigate(routes.view.allSessions(session.id))
+    goFromHere(routes.view.allSessions(session.id))
 
     // Pre-fill input if provided (after a small delay to ensure component is mounted)
     if (params.input) {
@@ -2017,7 +2067,7 @@ export default function App() {
       try {
         await window.electronAPI.openUrl(url)
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Unknown error'
+        const message = error instanceof Error ? error.message : t('common.unknownError')
         console.error('Failed to open URL:', error)
         // The blocked-URL classifier already explains WHY and (for file:)
         // points the user at preview blocks. Don't append the generic
@@ -2034,7 +2084,7 @@ export default function App() {
       try {
         await window.electronAPI.showInFolder(path)
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Unknown error'
+        const message = error instanceof Error ? error.message : t('common.unknownError')
         console.error('Failed to show in folder:', error)
         toast.error(t("toast.failedToReveal", { fileManager: getFileManagerName() }), {
           description: message,
@@ -2053,7 +2103,7 @@ export default function App() {
 
   const handleReconnectTransport = useCallback(() => {
     void window.electronAPI.reconnectTransport().catch((error) => {
-      const message = error instanceof Error ? error.message : 'Unknown error'
+      const message = error instanceof Error ? error.message : t('common.unknownError')
       toast.error(t('toast.reconnectFailed'), { description: message })
     })
   }, [])
@@ -2065,7 +2115,7 @@ export default function App() {
       const result = await window.electronAPI.signInToCloudAccount()
       if (result.state === 'signed_in') await window.electronAPI.reconnectTransport()
     })().catch((error) => {
-      const message = error instanceof Error ? error.message : 'Unknown error'
+      const message = error instanceof Error ? error.message : t('common.unknownError')
       toast.error(t('toast.reconnectFailed'), { description: message })
     })
   }, [t])
@@ -2077,9 +2127,10 @@ export default function App() {
     let sessionId = focusedSessionId
     if (!sessionId) {
       if (!windowWorkspaceId) throw new Error(t('markdownReview.noWorkspace'))
+      const goFromHere = navigateFromHere()
       const session = await handleCreateSession(windowWorkspaceId)
       sessionId = session.id
-      navigate(routes.view.allSessions(session.id))
+      goFromHere(routes.view.allSessions(session.id))
     }
     // Review comments and "Edit with agent" ask for edits: never let them read as questions (#93).
     await handleSendMessage(sessionId, message, undefined, undefined, undefined, { intent: 'action' })
@@ -2123,7 +2174,7 @@ export default function App() {
   const openInSessionBrowserPanel = useCallback(async (url: string, sessionId: string) => {
     try {
       const browser = window.electronAPI.browserPane
-      const id = await browser.create({ show: false })
+      const id = await browser.create({ show: false, forSessionId: sessionId })
       store.set(browserDockTabsAtom, previous => {
         const dock = previous[sessionId] ?? EMPTY_DOCK_TABS
         return { ...previous, [sessionId]: { ...dock, tabs: [...dock.tabs, id], active: id } }
@@ -2270,8 +2321,8 @@ export default function App() {
   }, [workspaces, handleSelectWorkspace])
 
   // Handle workspace refresh (e.g., after icon upload)
-  const handleRefreshWorkspaces = useCallback(() => {
-    window.electronAPI.getWorkspaces().then(setWorkspaces)
+  const handleRefreshWorkspaces = useCallback(async () => {
+    setWorkspaces(await window.electronAPI.getWorkspaces())
   }, [])
 
   // Handle cancel during onboarding
@@ -2394,7 +2445,7 @@ export default function App() {
         const name = image.name.split(/[\\/]/).pop() || 'image.png'
         const dataUrl = localPath ? await window.electronAPI.readFileDataUrl(localPath) : image.src
         const data = dataUrl?.match(/^data:(image\/[\w.+-]+);base64,([\s\S]+)$/)
-        if (!data || !dataUrl) throw new Error('The image could not be read. Open or attach it again.')
+        if (!data || !dataUrl) throw new Error(t('appNotices.theImageCouldNotBeRead'))
         const attachment: FileAttachment = {
           type: 'image', path: localPath || name, name, mimeType: data[1]!, base64: data[2]!, size: atob(data[2]!).length,
         }
@@ -2411,10 +2462,10 @@ export default function App() {
           canvas.width = bitmap.naturalWidth
           canvas.height = bitmap.naturalHeight
           const context = canvas.getContext('2d')
-          if (!context) throw new Error('The image could not be copied.')
+          if (!context) throw new Error(t('appNotices.theImageCouldNotBeCopied'))
           context.drawImage(bitmap, 0, 0)
           const png = await new Promise<Blob>((resolve, reject) => canvas.toBlob(
-            blob => blob ? resolve(blob) : reject(new Error('The image could not be copied.')), 'image/png',
+            blob => blob ? resolve(blob) : reject(new Error(t('appNotices.theImageCouldNotBeCopied'))), 'image/png',
           ))
           await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
         } else if (action === 'download') {
@@ -2423,19 +2474,19 @@ export default function App() {
           link.download = name
           link.click()
         } else {
-          if (!localPath && !focusedSessionId) throw new Error('Open a chat before saving this pasted image.')
+          if (!localPath && !focusedSessionId) throw new Error(t('appNotices.openAChatBeforeSavingThis'))
           const path = localPath || (await window.electronAPI.storeAttachment(focusedSessionId!, attachment)).storedPath
-          if (!path) throw new Error('The image could not be saved.')
+          if (!path) throw new Error(t('appNotices.theImageCouldNotBeSaved'))
           if (action === 'reveal') {
             await window.electronAPI.showInFolder(path)
           } else {
-            if (!focusedSessionId) throw new Error('Open a chat before opening an image tab.')
+            if (!focusedSessionId) throw new Error(t('appNotices.openAChatBeforeOpeningAn'))
             // Use a file URL: the browser navigation service treats data URLs as search text.
             const normalized = path.replace(/\\/g, '/')
             const fileUrl = normalized.startsWith('//')
               ? `file://${normalized.slice(2).split('/').map(encodeURIComponent).join('/')}`
               : `file:///${normalized.replace(/^\//, '').split('/').map((part, index) => index === 0 && /^[a-z]:$/i.test(part) ? part : encodeURIComponent(part)).join('/')}`
-            const id = await window.electronAPI.browserPane.create({ show: false })
+            const id = await window.electronAPI.browserPane.create({ show: false, forSessionId: focusedSessionId })
             try {
               try {
                 await window.electronAPI.browserPane.navigate(id, fileUrl)
@@ -2458,7 +2509,7 @@ export default function App() {
         }
         return true
       } catch (error) {
-        toast.error('Image action failed', { description: error instanceof Error ? error.message : String(error) })
+        toast.error(t('appNotices.imageActionFailed'), { description: error instanceof Error ? error.message : String(error) })
         return false
       }
     },
@@ -2587,6 +2638,7 @@ export default function App() {
           isReady={appState === 'ready'}
           isSessionsReady={sessionsLoaded}
         >
+          <DatabaseAnswers>
           {/* Handle window close requests (X button, Cmd+W) - close modal first if open */}
           <WindowCloseHandler />
 
@@ -2666,6 +2718,7 @@ export default function App() {
             onPreview={linkInterceptor.previewFile}
             onReveal={linkInterceptor.showInFolder}
           />
+          </DatabaseAnswers>
         </NavigationProvider>
         </TooltipProvider>
         </ModalProvider>
@@ -2710,6 +2763,7 @@ function scrollToDocAnchor(anchor: string, attemptsLeft = 20): void {
  * Handles all preview types from the link interceptor:
  * - image → ImagePreviewOverlay (binary, loaded via data URL)
  * - pdf → PDFPreviewOverlay (binary, embedded via Chromium viewer)
+ * - model → ModelPreviewOverlay (binary, drawn by the graphics card)
  * - code/text → CodePreviewOverlay (syntax highlighted)
  * - markdown → DocumentFormattedMarkdownOverlay
  * - json → JSONPreviewOverlay
@@ -2797,6 +2851,19 @@ function FilePreviewRenderer({
           loadPdfData={loadPdfData}
           theme={theme}
         />
+      )
+
+    case 'model':
+      return (
+        <React.Suspense fallback={null}>
+          <ModelPreviewOverlay
+            filePath={state.filePath}
+            onClose={onClose}
+            readFile={loadPdfData}
+            hasChat={reviewSendTarget === 'current'}
+            theme={theme}
+          />
+        </React.Suspense>
       )
 
     case 'code':

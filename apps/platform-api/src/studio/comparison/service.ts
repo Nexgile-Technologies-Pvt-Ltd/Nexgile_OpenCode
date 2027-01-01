@@ -5,6 +5,7 @@ import { ApiError } from '../../http/errors.ts'
 import { findBranch } from '../branches/store.ts'
 import { contentsBetween, filesOf, findVersions, readContents, readFiles, versionJson, type FileRow } from '../projects/store.ts'
 import { knownVersion } from '../projects/service.ts'
+import { Branches } from '../promotions/branches.ts'
 import { packageReading } from '../reading/index.ts'
 import type { Texts } from './compare.ts'
 import { closedSources } from './sources.ts'
@@ -20,16 +21,21 @@ interface Fork {
 }
 
 /** The branch that `from` is a version of. 404 for a project that is no branch of this one, as for one that is not there. */
-async function forkOf(tx: OrgTx, projectId: string, of: string, from: number): Promise<Fork> {
+async function forkOf(tx: OrgTx, projectId: string, of: string, from: number, to: number): Promise<Fork> {
   const [own, other] = [(await findBranch(tx, projectId))!, await findBranch(tx, of)]
   if (!other || other.deletedAt || other.mainId !== own.mainId) throw new ApiError('not_found', 'This project has no such branch.')
-  return { of: { id: other.id, name: other.name, version: versionJson(await knownVersion(tx, other.id, from)) }, common: own.isMain ? other.mainVersion : own.ownVersion }
+  const version = versionJson(await knownVersion(tx, other.id, from))
+  const { history } = await Branches.of(tx, own.mainId)
+  const there = { branch: other.id, version: from }
+  const has = history.has(there, history.together(there, { branch: projectId, version: to }))
+  // with its first version a branch has what it was made from, and nobody changed anything
+  return { of: { id: other.id, name: other.name, version }, common: has.get(projectId) ?? (own.isMain ? 0 : 1) }
 }
 
 /** With `of`, `from` is a version of another branch of the project (BLD-8). */
 export async function compareProject(tx: OrgTx, userId: string | null, projectId: string, { of, from, to }: { of?: string | undefined; from?: number | undefined; to: number }): Promise<StudioComparison> {
   await knownVersion(tx, projectId, to)
-  const fork = of === undefined || of === projectId || from === undefined ? null : await forkOf(tx, projectId, of, from)
+  const fork = of === undefined || of === projectId || from === undefined ? null : await forkOf(tx, projectId, of, from, to)
   if (from !== undefined && !fork) await knownVersion(tx, projectId, from)
   const older = fork?.of.id ?? projectId
 

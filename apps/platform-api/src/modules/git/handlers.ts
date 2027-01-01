@@ -16,7 +16,10 @@
  * The module writes its own audit rows in the transaction of each change.
  */
 import { REPOSITORY_SYNC_MIN_SECONDS, type ROUTES } from '@nexgile/platform-client'
-import { orgScope } from '../../authz/authorize.ts'
+import { showRepositoriesOf } from '@nexgile/db'
+import { isServiceToken, memberIdOf, orgScope } from '../../authz/authorize.ts'
+import { memberAllows } from '../../authz/policy.ts'
+import { actingPerson } from '../../http/acting.ts'
 import { WithStatus, type HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -75,6 +78,7 @@ export function connectionJson(c: CredentialRow, now: number, isFull = false) {
     credentialState: c.state,
     tokenExpiresAt: c.tokenExpiresAt ? iso(c.tokenExpiresAt) : null,
     validatedAt: iso(c.validatedAt),
+    rotatedAt: c.rotatedAt ? iso(c.rotatedAt) : null,
     lastError: c.lastError,
     webhook: c.webhook,
     ...(isFull ? { limitReached: true as const } : {}),
@@ -174,8 +178,7 @@ export function githubUnavailable(err: unknown, now: number): never {
 }
 
 function actorOf(ctx: RequestContext) {
-  if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
-  return { userId: ctx.principal.userId, requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
+  return { userId: actingPerson(ctx), requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
 }
 
 /** Where an owner of the GitHub account uninstalls the App (detaching here does not uninstall it). */
@@ -345,7 +348,11 @@ export function gitHandlers(deps: AppDeps): {
       async handle(ctx, { query }) {
         const { tx } = orgScope(ctx)
         const after = decodeRepositoryCursor(query.cursor)
-        const rows = await listRepositories(tx, { limit: query.limit, ...(query.query ? { query: query.query } : {}), ...(query.installationId ? { installationId: query.installationId } : {}), ...(after ? { after } : {}) })
+        // the pages that set something for a repository name every one, to whoever connects them
+        const isWhole = query.whole === 'true' && memberAllows(ctx.org!.standing, 'git.installation.manage')
+        const readable = isWhole ? null : await deps.rights.limitIn(tx, isServiceToken(ctx.principal) ? null : memberIdOf(ctx.principal))
+        const list = () => listRepositories(tx, { limit: query.limit, readable, ...(query.query ? { query: query.query } : {}), ...(query.installationId ? { installationId: query.installationId } : {}), ...(after ? { after } : {}) })
+        const rows = isWhole ? await showRepositoriesOf(tx, null, list) : await list()
         const page = rows.slice(0, query.limit)
         const more = rows.length > query.limit
         const c = await repositoryContext(tx, git.github.webUrl, deps.now())

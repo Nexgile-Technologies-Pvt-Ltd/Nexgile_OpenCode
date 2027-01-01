@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setSessionForSpecsAgent, SPECS_AGENT_MISTAKE_LIMIT } from '@nexgile/shared/agent'
 import { addLlmConnection } from '@nexgile/shared/config'
 import { loadStoredConfig, saveConfig } from '@nexgile/shared/config/storage'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
@@ -90,6 +91,71 @@ describe('error limit (PRV-04)', () => {
     const { stops } = build('s3', 'prv04-no-limit')
     for (let i = 0; i < 6; i++) await result('s3', true)
     expect(stops).toEqual([])
+  })
+})
+
+describe('the error limit of a Specs agent (#2417)', () => {
+  let tmpRoot: string
+  let sm: SessionManager
+  const ends: Any[] = []
+  const marked: string[] = []
+
+  beforeEach(() => {
+    tmpRoot = mkdtempSync(join(tmpdir(), 'mistakes-'))
+    sm = new SessionManager()
+    sm.onSessionComplete((e) => { ends.push(e) })
+  })
+  afterEach(() => {
+    for (const id of marked.splice(0)) setSessionForSpecsAgent(id, false)
+    ends.length = 0
+    rmSync(tmpRoot, { recursive: true, force: true })
+  })
+
+  function build(id: string, connection: string | undefined, forSpecs = true) {
+    const workspace = { id: 'ws_test', name: 'T', rootPath: tmpRoot, createdAt: Date.now() }
+    const managed: Any = createManagedSession({ id, name: 't', ...(connection ? { llmConnection: connection } : {}) } as Any, workspace as never, { messagesLoaded: true })
+    managed.isProcessing = true
+    const stops: string[] = []
+    managed.agent = { stopTurn: () => { stops.push('stop'); return true }, forceAbort: () => stops.push('abort') }
+    ;(sm as Any).sessions.set(id, managed)
+    ;(sm as Any).sendEvent = () => {}
+    if (forSpecs) {
+      setSessionForSpecsAgent(id, true)
+      marked.push(id)
+    }
+    return { managed, stops }
+  }
+  let n = 0
+  const result = (id: string, isError: boolean) =>
+    (sm as Any).processEvent((sm as Any).sessions.get(id), { type: 'tool_result', toolUseId: `ma${++n}`, toolName: 'propose_document', result: isError ? 'Invalid arguments' : 'ok', isError })
+
+  it('stops after 20 failed calls in a row, also when the connection says nothing, and its end says so once', async () => {
+    const { managed, stops } = build('m1', 'prv04-prices')
+    for (let i = 0; i < SPECS_AGENT_MISTAKE_LIMIT - 1; i++) await result('m1', true)
+    expect(stops).toEqual([])
+    await result('m1', true)
+    expect(SPECS_AGENT_MISTAKE_LIMIT).toBe(20)
+    expect(stops).toEqual(['stop'])
+    await (sm as Any).onProcessingStopped('m1', 'interrupted')
+    expect(ends).toHaveLength(1)
+    expect(ends[0]).toMatchObject({ sessionId: 'm1', reason: 'interrupted', mistakes: 20 })
+    expect(managed.turnMistakes).toBeUndefined()
+  })
+
+  it('calls that are refused between ones that work are no reason to stop', async () => {
+    const { stops } = build('m2', 'prv04-prices')
+    for (let i = 0; i < 60; i++) await result('m2', i % 10 !== 9)
+    expect(stops).toEqual([])
+  })
+
+  it('what the connection says wins: three, or no limit; and a session of a person has none by itself', async () => {
+    const three = build('m3', 'prv04-limit-3')
+    for (let i = 0; i < 3; i++) await result('m3', true)
+    expect(three.stops).toEqual(['stop'])
+    const none = build('m4', 'prv04-no-limit')
+    const person = build('m5', 'prv04-prices', false)
+    for (let i = 0; i < 40; i++) await Promise.all([result('m4', true), result('m5', true)])
+    expect([none.stops, person.stops]).toEqual([[], []])
   })
 })
 

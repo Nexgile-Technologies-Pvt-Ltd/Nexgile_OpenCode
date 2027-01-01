@@ -8,7 +8,7 @@ This page says how an administrator connects Box and Dropbox, two of the [ready 
 - **Nothing is put over a file by accident.** "Put a file there" makes a new file and refuses a name that the folder has already. With `sameName: keep_both` it takes the next free name, such as `Invoice 1.pdf` at Box and `Invoice (1).pdf` at Dropbox. "Put a new version there" is another action, and so it has rights, limits and approvals of its own.
 - **When somebody was faster, nothing is changed.** A new version and a deletion carry the version that the step has read. When a colleague has changed the file since then, the step says so.
 - **Once.** When an answer gets lost, the Runtime looks for what it has made before it does anything else. A file counts as its own only when it came there since then, from this account and with the same content.
-- **A file has up to 50 MB.** The step says it when one is larger, and a person opens it over there.
+- **A file has as much as [the area takes](files.md#how-large-files-can-be):** 50 MB as it comes, and up to 100 MB. The step says it when one is larger, and a person opens it over there.
 - **Sharing goes only as far as an administrator allows.** "Share with somebody" asks for the domains of the mail addresses, and without this list nothing is shared. No action makes a link that anybody in the world can open.
 
 ## Box: signing in
@@ -66,7 +66,7 @@ The number stands at the end of the address that the browser shows: `https://app
 
 - **Large and small letters are the same in a name at Box**: `Invoice.pdf` and `invoice.pdf` cannot lie in one folder.
 - **A link to another website** that lies in a folder is listed with `kind: link`. It has no bytes to read.
-- Files that are larger than 50 MB, comments, tasks, metadata, signatures and events of Box are not part of this connection.
+- Files that are larger than 100 MB, comments, tasks, metadata, signatures and events of Box are not part of this connection.
 
 ## Dropbox: signing in
 
@@ -117,4 +117,4 @@ In a company with a team space, paths begin at the root of the team: `/Finance/I
 | Take a right back | Only what was given for this file or folder itself, or a link that this account has made. What somebody has through a folder above or through a group, a person takes away there |
 
 - **Who has made a folder, Dropbox does not say.** When the answer to "Make a folder" gets lost, and somebody makes a folder with the same name in just this moment, the step takes it for its own.
-- Files that are larger than 50 MB, comments, file requests, and what Dropbox tells by itself (webhooks) are not part of this connection.
+- Files that are larger than 100 MB, comments, file requests, and what Dropbox tells by itself (webhooks) are not part of this connection.

@@ -14,15 +14,19 @@
  *   read is never merged unread (GitLab answers 409).
  * - `prJobs` and `prJobLog` (PRQ-8): the jobs of the head pipeline and of the pipelines that it started, and why one failed. Of a
  *   failed pipeline the card names the failed jobs, which are read once for each state of it.
+ * - `checkAt` (AUT-7): one job of a commit, by its name.
+ * - `prTemplate` (PRQ-11): the description of the project's settings, else a file of the repository, else a template of its groups.
  * - `requestsBy`: `gitlab`: the thread has no CLI for merge requests, so the runner opens and merges them.
  *
  * Each error is an `Error` whose message the card shows ("Could not open a merge request from <branch>: …").
  */
-import type { CommandRunner, PrAddress, ThreadGitHost } from '@nexgile/server-core/github-host-hooks'
+import { repositoryTemplate, type CommandRunner, type PrAddress, type TemplateFor, type ThreadGitHost } from '@nexgile/server-core/github-host-hooks'
+import type { CheckAt } from '@nexgile/shared/threads/check-at'
 import { isToRepair, type HostJob, type JobLog, type LogLines, type RequestJobs } from '@nexgile/shared/threads/failed-jobs'
 import { gitlabChecks } from '@nexgile/shared/threads/host-checks'
 import { jobsOfChecks } from '@nexgile/shared/threads/host-jobs'
 import type { BaseFailures, PrInlineComment, PrView } from '@nexgile/shared/threads/pr-watch'
+import { templatePath, type PrTemplate } from '@nexgile/shared/threads/pr-template'
 import type { ThreadMergeMethod, ThreadPr } from '@nexgile/shared/threads/types'
 import { readJobLog } from '@nexgile/shared/threads/read-job-log'
 import { Kept } from '../host-pull-requests.ts'
@@ -68,7 +72,7 @@ export class ThreadGitLab implements ThreadGitHost {
   private readonly now: () => Date
   /** The last discussion read by `prView`, by merge request address. */
   private readonly notes = new Map<string, { at: number; notes: GitLabNote[]; approvals: GitLabApprovals; visibility: string | null }>()
-  private readonly projects = new Map<string, { at: number; value: Promise<{ squashOption: string; defaultBranch: string | null; visibility: string | null }> }>()
+  private readonly projects = new Map<string, { at: number; value: ReturnType<GitLabClient['project']> }>()
   private readonly viewers = new Map<string, { at: number; value: Promise<string> }>()
   private readonly failed: Kept<RequestJobs>
 
@@ -148,6 +152,24 @@ export class ThreadGitLab implements ThreadGitHost {
       await this.o.client.updateDescription(p, pr.number, body)
     } catch (error) {
       throw said(error, `Could not change the description of !${pr.number}`)
+    }
+  }
+
+  async prSetBase(_cwd: string, pr: PrAddress, base: string): Promise<void> {
+    const p = this.projectOfPr(pr)
+    try {
+      await this.o.client.setTargetBranch(p, pr.number, base)
+    } catch (error) {
+      throw said(error, `!${pr.number} could not be changed to go into ${base}`)
+    }
+  }
+
+  async prReopen(_cwd: string, pr: PrAddress): Promise<void> {
+    const p = this.projectOfPr(pr)
+    try {
+      await this.o.client.reopenMergeRequest(p, pr.number)
+    } catch (error) {
+      throw said(error, `!${pr.number} could not be opened again`)
     }
   }
 
@@ -248,6 +270,21 @@ export class ThreadGitLab implements ThreadGitHost {
     }
   }
 
+  /** As GitLab chooses the text of a new merge request; what cannot be asked is taken as not there. */
+  async prTemplate(cwd: string, change: TemplateFor): Promise<PrTemplate | undefined> {
+    const p = await this.projectAt(cwd)
+    const set = (await this.projectInfo(p).catch(() => null))?.mergeRequestsTemplate
+    if (set) return { text: set, from: 'the settings of the project' }
+    const own = await repositoryTemplate(this.o.run, cwd, 'gitlab', change)
+    if (own) return own
+    const names = await this.o.client.mergeRequestTemplates(p).catch(() => [])
+    const folder = '.gitlab/merge_request_templates/'
+    const found = templatePath(names.map(name => `${folder}${name}.md`), 'gitlab', { title: change.title })
+    const key = found?.path.slice(folder.length, -'.md'.length)
+    const text = key === undefined ? null : await this.o.client.mergeRequestTemplate(p, key).catch(() => null)
+    return text === null ? undefined : { text, from: `${key} of the group`, ...(found?.isChosen ? { isChosen: true as const } : {}) }
+  }
+
   async prJobs(_cwd: string, pr: PrAddress): Promise<RequestJobs> {
     const p = this.projectOfPr(pr)
     try {
@@ -266,6 +303,17 @@ export class ThreadGitLab implements ThreadGitHost {
       failedTests: () => (run === undefined ? Promise.resolve([]) : this.o.client.failedTests(p, project, Number(run), job.name)),
       lacks: gitlabLacks,
     }, job, lines)
+  }
+
+  /** AUT-7: a job, or a status that a program outside posted, of a commit of `branch`. */
+  async checkAt(cwd: string, sha: string, name: string, branch?: string): Promise<CheckAt> {
+    if (!SHA.test(sha)) throw new HostRequestError(`"${sha}" is not a commit.`)
+    const p = await this.projectAt(cwd)
+    try {
+      return await this.o.client.checkAt(p, sha, name, branch)
+    } catch (error) {
+      throw said(error, `Could not read the check "${name}"`)
+    }
   }
 
   /** GitLab: what fails on the base branch is not read (no call): none known. */

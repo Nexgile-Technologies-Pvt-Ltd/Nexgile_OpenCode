@@ -4,8 +4,9 @@
  *   bun run test:guards
  *
  * Each row names a list, a document or a rule that a new table, route, string, switch or migration must also satisfy.
- * They take about 20 seconds together. Run them before every push to `main`: the tests of the module you changed do
- * not include them, and a push that misses one is found only by CI, after other people have built on it.
+ * Run them before every push to `main`: the tests of the module you changed do not include them, and a push that
+ * misses one is found only by CI, after other people have built on it. They run in groups, one after the other
+ * (GROUP): together they take two to three minutes, and up to 5 GB of memory.
  * A guard that fails on `main` and is not here belongs in this list.
  */
 
@@ -16,6 +17,7 @@ import { resolve } from 'path'
 export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'infra/dr/__tests__/tables-list.test.ts', keeps: 'infra/dr/tables.json lists every table a migration makes' },
   { path: 'packages/db/src/__tests__', keeps: 'migration files: numbers without a gap, names, additive changes' },
+  { path: 'scripts/__tests__/looked-for.test.ts', keeps: 'every search field of the Runtime, the Console and Studio finds a text with and without its marks' },
   { path: 'scripts/__tests__/data-inventory.test.ts', keeps: 'docs/privacy/data-inventory.md names every table and column with personal data' },
   { path: 'apps/platform-api/src/privacy/__tests__/export.test.ts', keeps: 'the personal export covers the tables that hold a person' },
   { path: 'apps/platform-api/src/__tests__', keeps: 'each use of the system database is on the allowed list' },
@@ -32,17 +34,35 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'packages/shared/src/i18n/__tests__', keeps: 'names, key prefixes and the size of the English strings' },
   { path: 'apps/web/src/shell/__tests__/platform-calls.test.ts', keeps: 'the shell calls the API only through the platform client' },
   { path: 'apps/web/src/specs/__tests__/platform-calls.test.ts', keeps: 'Specs calls the API only through the platform client' },
+  { path: 'apps/web/src/host/__tests__/method-coverage.test.ts', keeps: 'every method of the app has its place in the web app, and docs/cloud/features-in-the-browser.md says it (bun run apps/web/scripts/print-dispositions.ts)' },
   { path: 'apps/web/src/studio/__tests__/start.test.ts', keeps: 'the start of the web app names no text of Studio, which its build refuses' },
   { path: 'apps/web/src/studio/runtimes/__tests__/runtimes.test.tsx', keeps: 'what has to be repaired in a Runtime (problems.about.* of its Console) is said in Studio in the same words' },
   { path: 'apps/web/src/specs/agent/__tests__/action-ids.test.ts', keeps: 'the ids of the agent\'s actions' },
   { path: 'apps/web/src/__tests__/format.test.ts', keeps: 'dates and numbers go through the one formatter' },
+  { path: 'apps/web/src/settings/__tests__/list-readers.test.ts', keeps: 'a reader of a list stores nothing by itself: the answer for the filter of before can come last (useSaidBeside)' },
   { path: 'apps/web/src/privacy/__tests__/privacy-pages.test.ts', keeps: 'the privacy pages' },
   { path: 'scripts/__tests__/knowledge-file-readers.test.ts', keeps: 'the code that sees knowledge files of every reader is listed with its reason' },
+  { path: 'scripts/__tests__/role-names.test.ts', keeps: 'every place asks for a right, never for the name of a role: own roles count there too (docs/cloud/roles.md)' },
   { path: 'scripts/__tests__/private-area-readers.test.ts', keeps: 'the code that sees private areas which are not its reader\'s is listed with its reason' },
+  { path: 'scripts/__tests__/company-map-words.test.ts', keeps: 'texts (keys with companyMap) and guides (company-map*.md) of the company map use the words of docs/cloud/company-map-words.md' },
+  { path: 'scripts/__tests__/skills-guide.test.ts', keeps: 'the table of docs/specs/skills.md says the version of every built-in skill' },
   { path: 'scripts/__tests__/limits-catalogue.test.ts', keeps: 'docs/cloud/limits.md (bun scripts/limits/catalogue.ts)' },
+  { path: 'apps/platform-api/src/modules/settings-api/__tests__/every-setting.test.ts', keeps: 'every setting of an organisation can be kept in code, or says why only a person sets it (apps/platform-api/src/modules/settings-api/kinds/words.ts, docs/cloud/settings-api.md)' },
+  { path: 'apps/platform-api/test/limits-policy.test.ts', keeps: 'each route keeps the bound of its kind, or says why not (apps/platform-api/test/limits-exemptions.ts)' },
+  { path: 'infra/tests/pentest/__tests__/pentest-docs.test.ts', keeps: 'docs/security/pentest-scope.md names every route without a session' },
+  { path: 'scripts/__tests__/doors-of-cowork.test.ts', keeps: 'docs/security/doors-of-cowork.md names every way into Cowork: routes, channels, ports, domains and the calls that skip safeFetch (LST-5)' },
+  { path: 'scripts/__tests__/doors-and-rules.test.ts', keeps: 'every way into Cowork, every right, every kind of rule and every kind of setting has its fields in docs/security/doors-and-rules.md (LST-3)' },
+  { path: 'packages/platform-client/test/bidi-names.test.ts', keeps: 'no route takes a hidden sign that turns text around in a name' },
+  { path: 'packages/platform-client/test/internal/runner-control.test.ts', keeps: 'the list of the routes of the runner' },
+  { path: 'packages/platform-client/test/browser-safe.test.ts', keeps: 'the size of the platform client in a browser' },
+  { path: 'apps/web/build/__tests__/locale-split.test.ts', keeps: 'every page of the settings, of Cowork and of Specs loads its words with it (apps/web/build/locale-split.ts)' },
+  { path: 'infra/tests/image-rules.test.ts', keeps: 'the rules for every Dockerfile of infra/images.json' },
+  { path: 'infra/tests/image-notices.test.ts', keeps: 'every image has its licence texts' },
+  { path: 'apps/platform-api/scripts/__tests__/dev-notify.test.ts', keeps: 'each notification type can be sent on this computer, or the script says why not' },
   { path: 'scripts/__tests__/metric-catalogue.test.ts', keeps: 'the catalogue of metrics' },
   { path: 'scripts/__tests__/cloud-features-doc.test.ts', keeps: 'docs/cloud-features.md names every channel' },
   { path: 'scripts/__tests__/runbook-index.test.ts', keeps: 'docs/runbooks/README.md lists every runbook' },
+  { path: 'scripts/__tests__/guide-examples.test.ts', keeps: 'every YAML example of a guide can be read by a program, because people copy it as it stands' },
   { path: 'scripts/__tests__/runbook-links.test.ts', keeps: 'each alert has its runbook, and links lead somewhere' },
   { path: 'scripts/__tests__/adr-index.test.ts', keeps: 'docs/adr/README.md lists every record' },
   { path: 'scripts/__tests__/subprocessors.test.ts', keeps: 'the list of companies that process data' },
@@ -62,7 +82,14 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'scripts/__tests__/sources-page.test.ts', keeps: 'what somebody may write about a website that a knowledge base reads, and why a page of it is not there, are the same on the page of the Console and in the Runtime' },
   { path: 'scripts/__tests__/knowledge-base-page.test.ts', keeps: 'who may do what with a knowledge base, and what a setting of its search may be, are the same on the pages of the Console and in the Runtime' },
   { path: 'scripts/__tests__/agents-guide.test.ts', keeps: 'docs/agents/guide names buttons and pages by the words that stand on them, and no link in docs/agents leads nowhere' },
+  { path: 'scripts/__tests__/63-gaps.test.ts', keeps: 'docs/agents/plans/63-gaps.md names, for each of the 63 lines, pages, tests and guide pages that are there' },
+  { path: 'scripts/__tests__/what-is-there.test.ts', keeps: 'docs/agents/what-is-there.md counts the systems, the parts and the groups as the product has them' },
   { path: 'scripts/__tests__/agents-threat-model.test.ts', keeps: 'docs/security/agents-threat-model.md names tests that exist, by their name' },
+  { path: 'scripts/__tests__/agent-tries.test.ts', keeps: 'docs/security/agent-tries.md: each try to get around the walls of an agent names a test that exists' },
+  { path: 'scripts/__tests__/company-map-tries.test.ts', keeps: 'docs/security/company-map-tries.md: each try to get around the walls of the company map names a test that exists' },
+  { path: 'scripts/__tests__/company-map-threats.test.ts', keeps: 'docs/security/company-map.md: each rule of the company map names a test that exists, or the issue that brings it' },
+  { path: 'scripts/__tests__/agent-lists.test.ts', keeps: 'docs/agents/database.md says of every table of the agent Runtime what it holds, who writes it and how long its rows stay' },
+  { path: 'scripts/__tests__/docs-addresses.test.ts', keeps: 'docs/: each address of the API is one of the platform or of the agent Runtime, with fields that its route takes' },
   { path: 'scripts/__tests__/python-kit-packages.test.ts', keeps: 'the kit for Python writes every field of the package format (sdks/python), with the same bytes' },
   { path: 'scripts/__tests__/ci-coverage.test.ts', keeps: 'CI type-checks, lints and tests every package' },
   { path: 'scripts/__tests__/workflow-rules.test.ts', keeps: 'the rules of the GitHub workflows' },
@@ -77,6 +104,17 @@ export function missingGuards(root: string): string[] {
   return GUARD_TESTS.filter(({ path }) => !existsSync(resolve(root, path))).map(({ path }) => path)
 }
 
+/**
+ * So many files share one process. What the tests read stays in the memory of their process until it ends: all of them
+ * in one needed more than 9 GB, and a machine of 16 GB stopped it while something else ran.
+ */
+const GROUP = 15
+
+/** The files of each process, in the order of the list: every one once. */
+export function guardGroups(paths: readonly string[] = GUARD_TESTS.map(({ path }) => path), size = GROUP): string[][] {
+  return Array.from({ length: Math.ceil(paths.length / size) }, (_, at) => paths.slice(at * size, (at + 1) * size))
+}
+
 if (import.meta.main) {
   const root = resolve(import.meta.dir, '..')
   const missing = missingGuards(root)
@@ -84,7 +122,16 @@ if (import.meta.main) {
     console.error(`test:guards: not found, correct scripts/run-guard-tests.ts: ${missing.join(', ')}`)
     process.exit(1)
   }
-  const run = Bun.spawnSync([process.execPath, 'test', ...GUARD_TESTS.map(({ path }) => `./${path}`)], { cwd: root, stdout: 'inherit', stderr: 'inherit', stdin: 'ignore' })
-  if (run.exitCode !== 0) console.error('\nWhat each guard keeps in step is in scripts/run-guard-tests.ts.')
-  process.exit(run.exitCode ?? 1)
+  const groups = guardGroups()
+  // a red group does not stop the next one, so one run names everything that is red
+  const red = groups.flatMap((paths, at) => {
+    console.log(`\ntest:guards: group ${at + 1} of ${groups.length}`)
+    const { exitCode, signalCode } = Bun.spawnSync([process.execPath, 'test', ...paths.map((path) => `./${path}`)], { cwd: root, stdout: 'inherit', stderr: 'inherit', stdin: 'ignore' })
+    return exitCode === 0 ? [] : [`${at + 1}${signalCode ? ` (ended by ${signalCode}, which is mostly a lack of memory)` : ''}`]
+  })
+  if (red.length > 0) {
+    console.error(`\ntest:guards: red in group ${red.join(', ')} of ${groups.length}. What each guard keeps in step is in scripts/run-guard-tests.ts.`)
+    process.exit(1)
+  }
+  console.log(`\ntest:guards: all ${GUARD_TESTS.length} files are green, in ${groups.length} groups.`)
 }

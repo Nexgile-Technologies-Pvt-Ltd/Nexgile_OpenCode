@@ -1,0 +1,7 @@
+# People without an account talk with this agent, on the website of a shop. What they may see stands beside each of its tools.
+format: nexgile.agents/v1
+name: lamp-help
+version: "1.0.0"
+title: Help for the shop
+description: Visitors of the website ask about lamps, about what sending costs and about their order. Who asks about an order proves first that it is theirs.
+owner: role:service-head

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { PROTOCOL_VERSION } from '@nexgile/shared/protocol'
 import type { ChannelTable } from './channel-policy.ts'
 import { checkClientHandshake, filterHandshakeAck, parseEnvelope, protocolMajor, rewriteHandshake } from './handshake.ts'
+import { COWORK_RIGHTS } from '@nexgile/platform-client'
 
 const HANDSHAKE = {
   id: 'h1',
@@ -92,8 +93,8 @@ describe('filterHandshakeAck', () => {
     'a:window': { host: 'none', status: 'available', kind: 'invoke', note: '' },
   }
   const ACK = { id: 'h1', type: 'handshake_ack', clientId: 'c-1', protocolVersion: '1.0', registeredChannels: ['a:read', 'a:write', 'a:service', 'a:window', 'b:unknown'], maxMessageBytes: 100 * 1024 * 1024, reconnected: true, stale: false }
-  const MIRA = { id: '01a00000-0000-7000-8000-000000000001', role: 'owner' as const }
-  const VERA = { id: '01a00000-0000-7000-8000-000000000002', role: 'viewer' as const }
+  const MIRA = { id: '01a00000-0000-7000-8000-000000000001', role: 'owner' as const, rights: COWORK_RIGHTS }
+  const VERA = { id: '01a00000-0000-7000-8000-000000000002', role: 'viewer' as const, rights: [] }
 
   test("registeredChannels are cut to the role's channels; the other fields pass through", () => {
     expect(JSON.parse(filterHandshakeAck(ACK, VERA, 16 * 1024 * 1024, TABLE))).toEqual({ ...ACK, registeredChannels: ['a:read'], maxMessageBytes: 16 * 1024 * 1024, member: VERA })

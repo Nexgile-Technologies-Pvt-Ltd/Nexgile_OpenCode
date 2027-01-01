@@ -1,10 +1,14 @@
 # Security findings of the code
 
-What is weak in the code of an organisation comes from many places: our own search, the review of a pull request, other scanners. Cowork keeps
+What is weak in the code of an organisation comes from many places: our own [search of the whole repository](code-searches.md), the review of a pull request, [other scanners](other-scanners.md),
+and the [packages in the lock files](are-we-affected.md), which are compared with the known weaknesses every day. Cowork keeps
 one list of it (SCN-1), with one entry for each weakness however often it is found, a state, and the way to its repair.
 
 It is not the list of [Specs](../specs/security-findings.md): that one holds what the Specs agent comes across, for a few named people of a
 project. This one belongs to the repositories.
+
+The same list holds what the [other four searches](quality-searches.md) find: slow places, unused code, missing tests and barriers. They are views of their own with their own numbers. Security shows none of them,
+and every answer of the interface that names no `area` holds only what is about security.
 
 The switch is `cloud.findings`, off by default ([kill-switches.md](../runbooks/kill-switches.md#cloudfindings)).
 
@@ -58,6 +62,11 @@ A finding is known again by its code, not by its line:
 - **One repair at a time.** Whoever asks while one works gets that one.
 - A person can still say something else in the middle ("Not a problem"). That stays, whatever the thread does; the thread goes on until somebody stops it.
 
+## Repair in groups
+
+Below the list stands what one pull request can repair together: packages that are raised, and one kind of mistake in many files. A start makes its pull requests one after the other, at most five open at once
+([Repair in groups](other-scanners.md#repair-in-groups)).
+
 ## Who sees and changes what
 
 | | Viewer | Editor | Owner, Admin |
@@ -66,7 +75,7 @@ A finding is known again by its code, not by its line:
 | Say a state, who looks after it, how bad it is; take in a file | | yes | yes |
 | Let an agent repair | | yes, who may start agents | yes |
 | Accept until a day | | yes, unless the settings leave it to Owners and Admins | yes |
-| Change the settings | | | yes |
+| Change the settings; connect a scanner | | | yes |
 
 Everybody sees the findings of the repositories that they may open, by the same rule as everywhere: when the organisation leaves it to the Git host,
 the host is asked. What is in a repository that is not open to them is in no list, number, group, file, message or export, and the address of such a
@@ -96,7 +105,7 @@ spreadsheet of a German computer). At most 20,000 findings are in one file. Each
 
 Owners and Admins get one message for all that came at once, from the severity on that the settings say (High at the start; Nothing is a choice too).
 Whoever is given a finding to look after is told once. A message says how many and in which repository, never what the weakness is, and goes only to
-people who may open the repository. The job `security.tell` asks the Git host for that and tries again while it gives no answer. The job
+people who may open the repository. Of weaknesses of packages they get one message with the number of repositories, which leads to [Are we affected?](are-we-affected.md#new-weaknesses). The job `security.tell` asks the Git host for that and tries again while it gives no answer. The job
 `security.accepted_over` looks every hour for accepted findings whose last day is over, opens them again and tells it.
 
 ## Secrets
@@ -143,7 +152,7 @@ const taken = await deps.db.withOrg(orgId, (tx) =>
   before on this branch and does not find now is gone. Say it only when the search came to its end.
 - **`code`** decides whether the finding is known again after a change. Without it, only the file and line, or `key` (how the source itself knows it
   again), are left.
-- **`area`**: `security`, or a word of your own for another kind of search, such as `speed`.
+- **`area`**: `security`, or one of `speed`, `unused`, `tests`, `accessibility` ([quality-searches.md](quality-searches.md)). `amount` says how much it is.
 - **`kind`** may be left out: it is read out of the CWE numbers, the rule and the title (`packages/shared/src/security-scan/weakness-kinds.ts`).
 - **The answer** has one entry for each finding given, in the same order: its id, whether it is new or back, its state, and `isQuiet` when somebody
   said that it is no problem or accepted. A review does not write a comment about a quiet one.

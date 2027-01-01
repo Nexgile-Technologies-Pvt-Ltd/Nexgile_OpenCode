@@ -3,7 +3,7 @@
  * The changes are real ones: every small change that the format allows in the two larger examples of the package format.
  */
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
-import { CHANGE_KEYS, describeChanges, type Change } from '@nexgile/agent-spec/changes'
+import { CHANGE_KEYS, THING_KINDS, describeChanges, type Change } from '@nexgile/agent-spec/changes'
 import { CONDITION_KINDS, CONNECTION_KINDS, EFFECTS, ENTRY_STATES, FAULTS, LINK_MANY, PACKAGE_PARTS, SOURCE_KINDS, STEP_KINDS, TEXT_FORMATS, TOOL_KINDS, WRITTEN_KINDS } from '@nexgile/agent-spec/schema'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { partsOf } from '@nexgile/agent-spec/signs'
@@ -85,7 +85,7 @@ describe('a sign that nobody sees (#1625)', () => {
 describe('a sentence for each kind of change', () => {
   test('every pair of key and kind has one in every language, and there is none too many', () => {
     const sentences = Object.keys(en).filter((key) => key.startsWith('studio.changes.say.')).map((key) => key.slice('studio.changes.say.'.length))
-    const others = ['action.limit.changed.lowered', 'action.limit.changed.raised', 'agent.team.helpers.changed.other_package', 'approval.own.added.alone', 'approval.own.changed.alone', 'approval.own.changed.together', 'approval.together.changed.reason', 'entry.approved.changed.part', 'entry.source.changed.part',
+    const others = ['action.limit.changed.lowered', 'action.limit.changed.raised', 'agent.added.public', 'agent.team.helpers.changed.other_package', 'approval.own.added.alone', 'approval.own.changed.alone', 'approval.own.changed.together', 'approval.together.changed.reason', 'entry.approved.changed.part', 'entry.source.changed.part',
       'skill_file.added.program', 'skill_file.added.size', 'skill_file.changed.program', 'skill_file.changed.same_size', 'skill_file.changed.size', 'skill_file.removed.program', 'skill_file.removed.size', 'table_file.changed.same_size', 'template.changed.same_size']
     expect(PAIRS.length).toBeGreaterThan(450)
     expect(sentences.sort()).toEqual([...PAIRS, ...others].sort())
@@ -158,6 +158,9 @@ describe('a sentence for each kind of change', () => {
     expect(placesOf(change('data.kind', 'changed', { inside: [{ what: 'input' }, { what: 'items' }] }), t)).toEqual(['Action a', 'What it gets', 'Each item of the list'])
     expect(placesOf({ ...change('x', 'changed', { part: 'dreams', file: 'dreams/a.yaml', inside: [{ what: 'cloud', id: 'c' }] }), id: undefined }, t)).toEqual(['dreams/a.yaml', 'c'])
     for (const all of changes.values()) for (const one of all) for (const place of placesOf(one, t)) expect(place).not.toMatch(RAW)
+    // only the name stands there where a kind has no word, and nobody knows what "shop" is
+    for (const what of THING_KINDS) expect(placesOf(change('x', 'changed', { inside: [{ what, id: 'shop' }] }), t)[1]).not.toBe('shop')
+    expect(placesOf(change('thing_part', 'added', { part: 'things', id: 'customer', title: 'Customer', inside: [{ what: 'source', id: 'shop' }] }), t)).toEqual(['Thing Customer', 'Source shop'])
   })
 })
 
@@ -221,6 +224,9 @@ describe('what a person has to see first', () => {
       'This agent is new. The agent may also use the actions in its list, which can change something. What it may use: the read get-invoice and the action book-refund, which can change something. The most that one step may cost: EUR\u00a00.20.',
     )
     expect(said(change('agent.tools', 'added', { after: 'action:book-refund' }))).toBe('The agent may now use the action book-refund, which can change something.')
+    expect(said(change('agent', 'added', { after: { ...agent, mode: 'read', tools: ['read:get-invoice'], chat: { public: { tools: [] } } } }))).toStartWith(
+      'This agent is new, and people without an account can talk with it, once an administrator of the area opens it. The agent can only look things up.',
+    )
   })
 })
 
@@ -239,6 +245,19 @@ describe('values in the format of the person', () => {
     expect(said(day)).toMatch(/2027|٢٠٢٧/)
     speak('nonsense-that-is-no-language')
     expect(said(budget)).toContain('EUR\u00a01,250.50')
+  })
+
+  test('how much newer documents count more is said in words and in numbers (KNW-9)', () => {
+    const own = { half_after_days: 90, never_below: 0.2, field: 'valid from' }
+    expect(said(change('call.age', 'added', { after: { counts: 'much' } }))).toBe('It now says itself how much newer documents count more: much, after two years half as much.')
+    expect(said(change('call.age', 'changed', { before: { counts: 'a_little', day: 'made' }, after: own }))).toBe(
+      'Newer documents now count more like this: after 90 days half as much, never below 0.2, by the field “valid from”. It was: a little, of two that fit alike the newer one first, by the day it was made.',
+    )
+    // without a floor it is the usual one, and one day is one day
+    expect(said(change('call.age', 'removed', { before: { half_after_days: 1 } }))).toBe('The settings of the knowledge base say again how much newer documents count more. It was: after 1 day half as much, never below 0.3.')
+    // one of a newer format, or cut
+    expect(said(change('call.age', 'added', { after: { counts: 'soon' } }))).toContain('soon')
+    expect(said(change('call.age', 'added', { after: null }))).toContain('…')
   })
 
   test('a schedule has words only when they say when it is', () => {
@@ -291,6 +310,12 @@ describe('values in the format of the person', () => {
     expect(said(change('test.memory', 'added', { after: memory }))).toBe('At the start of the test, an agent now remembers: “She likes letters.” (reader, about cus-1); “Round to cents.” (clerk).')
   })
 
+  test('a known answer without days is one over all rows', () => {
+    const now = (after: object) => said(change('number.known', 'changed', { before: { from: '2025-01-01', to: '2025-12-31', is: 7 }, after: after as Json }))
+    expect(now({ is: 1_200 })).toContain('1,200 over all rows')
+    expect(now({ is: 1_200, where: "region = 'north'" })).toMatch(/1,200 over all rows where .*north/)
+    for (const one of [{ is: 1 }, { is: 1, from: '2026-01-01', to: '2026-12-31' }, { is: 1, where: 'x = 1' }]) expect(now(one)).not.toMatch(RAW)
+  })
   test('two values that look the same in words are shown as they stand in the file', () => {
     expect(said(change('approval.when', 'changed', { before: 'decimal(${input.amount}) > 500', after: '${input.amount} > 500' }))).toBe('An approval is now needed ${input.amount} > 500. It was needed decimal(${input.amount}) > 500.')
     expect(said(change('row.then', 'changed', { before: 5, after: '5' }))).toMatch(/now "?5"?\. It was 5\./)

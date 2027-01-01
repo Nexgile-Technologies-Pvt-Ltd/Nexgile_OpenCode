@@ -1,7 +1,7 @@
 /** Which judges can look at the real work of an agent, and what one of its runs is going to cost (QUA-2). Whoever turns it on chooses among them. */
 import { chatAgentOf } from '@nexgile/agent-spec/chats'
 import { type AnyJudge, judgementsOf, judgeNeedsKnown, judgeOf, type JudgeProposal, kindsOf, proposeJudges, READY, READY_SEVERITIES, severityScale, type SeverityScale } from '@nexgile/agent-spec/judges'
-import { type AgentPackage, type JudgeSeverity, type PackageJudge, type PackageTest, rangeOfScale, type ReadyJudgeId } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, type JudgeSeverity, type JudgeValues, type PackageJudge, type PackageTest, rangeOfScale, type ReadyJudgeId, type ScriptLanguage } from '@nexgile/agent-spec/schema'
 import { WORK_KINDS, type WorkKind } from '@nexgile/agent-spec/work-kinds'
 import { judgingCost, type JudgingPrices } from '../evals/index.ts'
 import { fileOfJudge } from './judge-work.ts'
@@ -25,6 +25,8 @@ export interface JudgeChoice {
   about: string | null
   /** The role of the model that is asked. Null: a program looks at it, and it costs nothing. */
   role: string | null
+  /** A program of the package (EVA-5): it needs a sealed box, and these are its own values as its file has them. Null: another kind of judge. */
+  program: { language: ScriptLanguage; values: JudgeValues } | null
   scale: ScaleOfJudge
   /** What the file of the package says about how bad a result is. Null: nothing, or it is a ready one. */
   severity: JudgeSeverity | null
@@ -83,7 +85,7 @@ export function judgesFor(pkg: AgentPackage, agent: string, workflows: readonly 
     if (kinds.length === 0) return []
     const proposal = judge.ready && proposals.get(judge.ready)
     return [{
-      judge, kinds, title: how.title, about, role: how.kind === 'model' ? how.role : null, scale: scaleOfJudge(how), severity: file.severity ?? null, proposed: judge.ready ? READY_SEVERITIES[judge.ready] : null, fits: proposal ? fitsOf(proposal) : null,
+      judge, kinds, title: how.title, about, role: how.kind === 'model' ? how.role : null, program: how.kind === 'code' ? { language: how.language, values: how.values } : null, scale: scaleOfJudge(how), severity: file.severity ?? null, proposed: judge.ready ? READY_SEVERITIES[judge.ready] : null, fits: proposal ? fitsOf(proposal) : null,
     }]
   }
   const own = Object.values(pkg.judges).flatMap((file) => {

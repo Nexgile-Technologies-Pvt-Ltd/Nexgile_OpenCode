@@ -10,7 +10,7 @@ import { sessionStore } from '../../shell/session'
 import { keepUnsentDocuments, keepUnsentText, unsentDocuments, unsentText } from '../assistant/unsent'
 import { mayStay } from '../release/KeyPage'
 import { isKeptInput, isToKeep } from '../try/input'
-import { isGroup, isText, isTyped, keepUnsent, unsentOf, useUnsentFields } from '../unsent'
+import { isGroup, isText, isTyped, keepUnsent, unsentOf, unsentTextOf, useUnsentFields, useUnsentForm, useUnsentText } from '../unsent'
 
 const kept = new Map<string, string>()
 let room = Number.POSITIVE_INFINITY
@@ -141,6 +141,39 @@ describe('the fields of one form (#2040)', () => {
   })
 })
 
+describe('one text (#2215)', () => {
+  const open = (was?: string) => {
+    let text: ReturnType<typeof useUnsentText> | null = null
+    const Opened = () => {
+      text = useUnsentText('unit.name.u-1', was)
+      return null
+    }
+    renderToStaticMarkup(createElement(Opened))
+    return text!
+  }
+
+  test('of an empty field is there again until it is sent or taken back', () => {
+    open()[1]('Because of the audit')
+    expect([open()[0], unsentTextOf('unit.name.u-1')]).toEqual(['Because of the audit', 'Because of the audit'])
+    open()[1]('')
+    expect([open()[0], kept.size]).toEqual(['', 0])
+  })
+
+  test('that changes another one comes back only as long as that one is the same', () => {
+    open('Europe')[1]('Europe and Africa')
+    expect(open('Europe')[0]).toBe('Europe and Africa')
+    expect(open('EMEA')[0], 'somebody else has given it another name').toBe('EMEA')
+    expect(unsentTextOf('unit.name.u-1', 'EMEA')).toBeNull()
+    open('Europe')[1]('Europe')
+    expect(kept.size).toBe(0)
+  })
+
+  test('that an older version of the page kept is still there', () => {
+    keepUnsent('unit.name.u-1', 'Europe and Africa')
+    expect(open('Europe')[0]).toBe('Europe and Africa')
+  })
+})
+
 describe('what is never kept', () => {
   test('a key that may be a private one', () => {
     expect(mayStay('-----BEGIN PUBLIC KEY-----\nMCow\n-----END PUBLIC KEY-----')).toBe(true)
@@ -150,5 +183,37 @@ describe('what is never kept', () => {
     expect(isToKeep({ as: 'file', name: 'x.json', bytes: 5_000_000, value: {} })).toBe(false)
     expect([{ as: 'fields', typed: { a: '1' } }, { as: 'json', text: '{}' }].every(isKeptInput)).toBe(true)
     expect([{ as: 'fields', typed: { a: 1 } }, { as: 'json' }, { as: 'file', value: {} }, null].some(isKeptInput)).toBe(false)
+  })
+})
+
+describe('a form of more than texts (#2202)', () => {
+  interface Form { name: string; several: boolean }
+  const isForm = (value: unknown): value is Form => isGroup(value) && isText(value.name) && typeof value.several === 'boolean'
+  const FIRST: Form = { name: '', several: false }
+  const open = (about: string) => {
+    let form: ReturnType<typeof useUnsentForm<Form>> | null = null
+    const Opened = () => {
+      form = useUnsentForm('registry-field.acme', about, FIRST, isForm)
+      return null
+    }
+    renderToStaticMarkup(createElement(Opened))
+    return form!
+  }
+
+  test('is there again as it was, until it is sent or taken back, and only about the same thing in the same state', () => {
+    const form = open('field-1 3')
+    form.change({ name: 'Region' })
+    form.change({ several: true })
+    expect(open('field-1 3').form).toEqual({ name: 'Region', several: true })
+    expect([open('field-1 4').form, open('field-2 3').form]).toEqual([FIRST, FIRST])
+    open('field-2 3').forget()
+    expect(open('field-1 3').form.name).toBe('Region')
+    open('field-1 3').forget()
+    expect([open('field-1 3').form, kept.size]).toEqual([FIRST, 0])
+  })
+
+  test('of an older version of the page is left alone', () => {
+    keepUnsent('registry-field.acme', { about: 'field-1 3', form: { name: 'Region' } })
+    expect(open('field-1 3').form).toEqual(FIRST)
   })
 })

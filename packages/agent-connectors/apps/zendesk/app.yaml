@@ -292,6 +292,7 @@ actions:
     docs: https://developer.zendesk.com/api-reference/ticketing/tickets/ticket_comments/#create-ticket-comment
     changes: true
     undo: null
+    no_way_back: sent
     repeat: look
     right: [tickets:write, tickets:read]
     record: "ticket/{ticket}"
@@ -330,6 +331,7 @@ actions:
     docs: https://developer.zendesk.com/api-reference/ticketing/tickets/ticket_comments/#create-ticket-comment
     changes: true
     undo: null
+    no_way_back: by_hand
     repeat: look
     right: [tickets:write, tickets:read]
     record: "ticket/{ticket}"
@@ -353,6 +355,7 @@ actions:
     docs: https://developer.zendesk.com/api-reference/ticketing/tickets/tickets/#update-ticket
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [tickets:write, tickets:read]
     record: "ticket/{ticket}"
@@ -404,6 +407,7 @@ actions:
     docs: https://developer.zendesk.com/api-reference/ticketing/tickets/tickets/#delete-ticket
     changes: true
     undo: null
+    no_way_back: bin
     repeat: never
     right: tickets:write
     record: "ticket/{ticket}"
@@ -464,6 +468,7 @@ actions:
     docs: https://developer.zendesk.com/api-reference/ticketing/business-rules/macros/#show-changes-to-ticket
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [macros:read, tickets:write, tickets:read]
     record: "ticket/{ticket}"
@@ -508,6 +513,7 @@ actions:
     docs: https://developer.zendesk.com/api-reference/ticketing/business-rules/macros/#show-changes-to-ticket
     changes: true
     undo: null
+    no_way_back: sent
     repeat: look
     right: [macros:read, tickets:write, tickets:read]
     record: "ticket/{ticket}"

@@ -311,7 +311,7 @@ export function findNode(env: NodeJS.ProcessEnv = process.env): { command: strin
   }
   return process.versions.electron
     ? { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } }
-    : { command: process.execPath, env: {} }
+    : { command: env.NEXGILE_BUN || process.execPath, env: {} }
 }
 
 /** In the cloud, when the runner's sandbox is not set up: the rerun does not run. */

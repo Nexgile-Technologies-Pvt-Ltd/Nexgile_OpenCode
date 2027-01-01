@@ -111,6 +111,21 @@ describe('words the list says not to use', () => {
     expect(replacementFor('payment provider', 'PSP', 'en', 'PSP')).toBe('Payment provider');
   });
 
+  test('the plural of a word that ends in a hiss, and of one that has no ending, is made and found', () => {
+    for (const [right, many, one, after] of [
+      ['address', 'locations', 'location', 'addresses'],
+      ['process', 'Flows', 'flow', 'Processes'],
+      ['status', 'states', 'state', 'statuses'],
+      ['analysis', 'checks', 'check', 'analyses'],
+      ['child account', 'sub accounts', 'sub account', 'child accounts'],
+      ['child', 'KIDS', 'kid', 'CHILDREN'],
+      // these are many already
+      ['goods', 'wares', 'ware', 'goods'],
+      ['customers', 'clients', 'client', 'customers'],
+    ] as const) expect(replacementFor(right, many, 'en', one)).toBe(after);
+    expect(found('Two children, the analyses of both, and the criteria. A specimen, two omens.', [term({ term: 'x', avoid: ['child', 'analysis', 'criterion', 'man'] })])).toEqual(['children', 'analyses', 'criteria']);
+  });
+
   test('a word with marks of its own is found as it is written', () => {
     const net = term({ term: 'the runtime', avoid: ['.NET', 'C#', 'T&C'] });
     expect(found('Uses .NET, c# and the T&C. Net profit, C sharp, C++ and T & C are fine.', [net])).toEqual(['.NET', 'c#', 'T&C']);

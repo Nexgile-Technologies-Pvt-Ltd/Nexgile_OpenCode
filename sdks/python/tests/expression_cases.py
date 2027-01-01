@@ -552,6 +552,17 @@ WRITTEN: list[tuple[str, Expr | Operand]] = [
         'len(merge(${input.orderLines}, ${input.priceList}, "part = number", "both")) > 2',
         length(merge(input.orderLines, input.priceList, "part = number", "both")) > 2,
     ),
+    ("to_short_table(${input.orderLines})", to_short_table(input.orderLines)),
+    ("to_short_table(${input.groups})", to_short_table(input.groups)),
+    ("to_short_table(${input.noLines})", to_short_table(input.noLines)),
+    ("to_short_table(5)", to_short_table(5)),
+    (
+        r'parse_short_table("orders[2]{id,total}:\n  007,12.50\n  \"8\",3")',
+        parse_short_table('orders[2]{id,total}:\n  007,12.50\n  "8",3'),
+    ),
+    (r'parse_short_table("orders[2]{id}:\n  1")', parse_short_table("orders[2]{id}:\n  1")),
+    ("parse_short_table(to_short_table(${input.orderLines}))", parse_short_table(to_short_table(input.orderLines))),
+    ("parse_short_table(5)", parse_short_table(5)),
 ]
 
 OTHERWISE: list[tuple[str, Expr]] = [

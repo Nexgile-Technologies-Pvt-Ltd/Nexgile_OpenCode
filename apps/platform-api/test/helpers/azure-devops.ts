@@ -25,6 +25,8 @@ export interface ConnectedAzureRepository {
   repository: FakeAzureRepository
   /** The service principal of the connection. */
   clientId: string
+  /** Its id there. */
+  userId: string
   installationId: string
   gitRepositoryId: string
   /** `contoso-3/Fabrikam Fiber/Web & Shop Österreich` */
@@ -86,7 +88,7 @@ export async function azureDevOpsWorld(w: OrgsWorld, o: { auditSink: AuditSink; 
       const secret = `made-up-${randomBytes(18).toString('base64url')}`
       secrets.push(secret)
       fake.app({ clientId, secret })
-      organisation.user(clientId, { projects: { [AZURE_PROJECT]: role } })
+      const userId = organisation.user(clientId, { projects: { [AZURE_PROJECT]: role } })
       const created = await app.call(
         who,
         'POST',
@@ -96,7 +98,7 @@ export async function azureDevOpsWorld(w: OrgsWorld, o: { auditSink: AuditSink; 
       )
       if (created.status !== 201) throw new Error(`the connection answered ${created.status} ${created.text}`)
       const [listed] = created.body.repositories as Array<{ id: string; fullName: string; htmlUrl: string }>
-      return { organisation, organisationName, repository, clientId, installationId: created.body.installation.id, gitRepositoryId: listed!.id, fullName: listed!.fullName, url: listed!.htmlUrl }
+      return { organisation, organisationName, repository, clientId, userId, installationId: created.body.installation.id, gitRepositoryId: listed!.id, fullName: listed!.fullName, url: listed!.htmlUrl }
     },
     async hook(app, who, orgId, installationId) {
       const made = await app.call(who, 'POST', `/api/v1/orgs/${orgId}/git/connections/${installationId}/webhook`, {})

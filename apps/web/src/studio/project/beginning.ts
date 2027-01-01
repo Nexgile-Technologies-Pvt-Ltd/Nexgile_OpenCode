@@ -1,6 +1,7 @@
 /** What a new project begins with (TMS-2): nothing, or a whole process from a template. docs/agents/templates.md explains each. */
 import type { StudioFileInput } from '@nexgile/platform-client'
 import type { TemplateId } from '@nexgile/agent-spec/templates'
+import { fetchCode } from '@nexgile/ui/lazy-part'
 
 export type Beginning = 'empty' | TemplateId
 
@@ -26,7 +27,7 @@ export const BEGINNINGS: Readonly<Record<Beginning, Words>> = {
 /** The files of version 1. The package is called as the project is, and every word of the template is loaded only now. */
 export async function filesOf(beginning: Beginning, title: string): Promise<StudioFileInput[]> {
   if (beginning === 'empty') return []
-  const [{ templateFiles }, { edit, idFrom }] = await Promise.all([import('@nexgile/agent-spec/templates'), import('@nexgile/agent-spec/edit')])
+  const [{ templateFiles }, { edit, idFrom }] = await fetchCode(() => Promise.all([import('@nexgile/agent-spec/templates'), import('@nexgile/agent-spec/edit')]))
   const named = edit(await templateFiles(beginning, idFrom(title, beginning, new Set())), { do: 'setField', file: 'agent-package.yaml', path: ['title'], value: title })
   if (!named.ok) throw new Error(named.problem.message)
   const decoder = new TextDecoder()

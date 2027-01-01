@@ -4,9 +4,10 @@
  * Handing over, 7 more days and taking back need the right that the step itself needs, so nobody gives away what they do not
  * have. The two routes with the link's token answer 404 for anything that is not an open handover, whatever the reason.
  */
-import { roleAllows as mayDo, type ROUTES, type SetupHandoverStepName } from '@nexgile/platform-client'
+import { type ROUTES, type SetupHandoverStepName } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import { AuthzRefusal, orgScope, type OrgScope } from '../../authz/authorize.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -53,8 +54,8 @@ export function setupHandoverHandlers(deps: AppDeps): {
   const signedIn = async (ctx: RequestContext) => (ctx.principal.kind === 'user' ? 'allow' : 'deny') as 'allow' | 'deny'
 
   /** `org.update` let them in; the step may need more (the company sign-in is the owners'). */
-  const requireStep = ({ role }: Pick<OrgScope, 'role'>, step: SetupHandoverStepName) => {
-    if (!mayDo(role, STEP_ACTIONS[step])) throw new AuthzRefusal(STEP_ACTIONS[step], 'role')
+  const requireStep = ({ standing }: Pick<OrgScope, 'standing'>, step: SetupHandoverStepName) => {
+    if (!memberAllows(standing, STEP_ACTIONS[step])) throw new AuthzRefusal(STEP_ACTIONS[step], 'role')
   }
 
   /** What giving the step to somebody takes, for 7 days or for 7 more. */
@@ -186,8 +187,10 @@ export function setupHandoverHandlers(deps: AppDeps): {
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const actor = actorOf(ctx)
-        await store.finish(actor, params.handoverId, body.note || null, async (tx, h) =>
-          notifyHandoverFinished(deps.notifier, tx, { handoverId: h.id, step: h.step, hasNote: h.note !== null, doneBy: actor.userId, at: h.at, recipients: await decidersOf(tx, h.step, h.handedBy) }))
+        await store.finish(actor, params.handoverId, body.note || null, async (tx, h) => {
+          deps.addressLists.require(ctx.principal, tx.orgId)
+          await notifyHandoverFinished(deps.notifier, tx, { handoverId: h.id, step: h.step, hasNote: h.note !== null, doneBy: actor.userId, at: h.at, recipients: await decidersOf(tx, h.step, h.handedBy) })
+        })
         return undefined
       },
     },

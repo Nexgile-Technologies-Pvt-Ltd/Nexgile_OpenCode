@@ -9,15 +9,17 @@
 import { randomUUID } from 'node:crypto'
 import { type AgentPackage, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import type { CaseFiles } from '../agent-step/input-files.ts'
+import type { ClassDesk } from '../classes/index.ts'
 import type { ContentPolicy, MeaningFinder } from '../content-checks/index.ts'
 import type { Clock, ContentChecks, JsonObject, Stops } from '../contracts/index.ts'
-import { type AreaActor, addCaseTest, agreeToCaseTest, type AreaTx, askForCaseTest, type CaseTestRow, type CaseTestWithBody, changeCaseTest, dropCaseTest, getCaseTest, getPersonInArea, getRelease, getRun, listCaseTests, listCaseTestsForStudio, listJudgedRuns, noteCaseTestLeaves, noteCaseTestSent, noteCaseTestWaits, returnCaseTest, rolesOf, type SeenCaseTest, sha256, type Store } from '../store/index.ts'
+import { type AreaActor, addCaseTest, agreeToCaseTest, type AreaTx, askForCaseTest, asRuntime, type CaseTestRow, type CaseTestWithBody, changeCaseTest, dropCaseTest, getCaseTest, getPersonInArea, getRelease, getRun, listCaseTests, listCaseTestsForStudio, listJudgedAgents, listJudgedRuns, noteCaseTestLeaves, noteCaseTestSent, noteCaseTestWaits, returnCaseTest, rolesOf, type SeenCaseTest, sha256, type Store } from '../store/index.ts'
+import { type JudgedAgent, judgedInTest } from '../evals/index.ts'
 import { readCaseKey, type RuntimeKeys, type StoredRunRecord } from '../record/index.ts'
 import { type AskedFor, type Body, closeBody, openBody } from './body.ts'
-import { buildCase, canBeTest, type NoTestOf, type NotInTest } from './build.ts'
+import { buildCase, canBeTest, type NoTestOf, type NoteOfTest } from './build.ts'
 import { type Finder, strictFinder } from './finder.ts'
-import { leftIn, lookedAtByRules, type Refused, scopeOf, titleOfCase, whenLookedAt } from './given-out.ts'
-import { type MadeUpCase, makeUp, replacerOf, type Right, testFile, withRight } from './made-up-case.ts'
+import { classedOf, leftIn, lookedAtByRules, type Refused, scopeOf, titleOfCase, whenLookedAt } from './given-out.ts'
+import { type MadeUpCase, makeUp, notesOf, replacerOf, type Right, testFile, withRight } from './made-up-case.ts'
 import { mapTexts, partsOf } from './marks.ts'
 import { PackageTexts } from './package-texts.ts'
 import type { Known } from './replace.ts'
@@ -44,6 +46,8 @@ export interface CaseTestDeskOptions {
   policyOf(areaId: string, of: { release: string }): Promise<ContentPolicy> | ContentPolicy
   meanings: MeaningFinder
   stops: Pick<Stops, 'covering'>
+  /** Of a case with a class from which something follows, such as PROTECTED, nobody makes a test (GRD-3). Without it, no case has one. */
+  classes?: Pick<ClassDesk, 'closedRuns'>
   /** Whether an administrator lets this area give out tests of its cases. */
   isOn(areaId: string): boolean
 }
@@ -53,7 +57,7 @@ export interface OpenCaseTest {
   /** Null: the data of its case is deleted, or its package is not there any more. */
   open: {
     shown: ShownCase
-    notes: NotInTest[]
+    notes: NoteOfTest[]
     /** Judges of the package that did not find the work of this run good. */
     judges: Body['judges']
     /** With the made-up values in the words of the person. */
@@ -66,10 +70,10 @@ export interface OpenCaseTest {
 
 /**
  * Why something was not done. `gone`: there is no such run or test, or its data is deleted. `changed`: somebody else was faster. `own`: a second
- * person has to agree. `off`: the area gives out no cases.
+ * person has to agree. `off`: the area gives out no cases. `classed`: the case has a class whose texts stay in it.
  */
 export type CaseTestProblem =
-  | { problem: 'gone' | 'changed' | 'own' | 'off' | 'is_test' | 'nothing_there' | 'not_looked_at' | NoTestOf }
+  | { problem: 'gone' | 'changed' | 'own' | 'off' | 'classed' | 'is_test' | 'nothing_there' | 'not_looked_at' | NoTestOf }
   /** What a person said does not fit to the case. */
   | { problem: 'not_usable'; field: 'text' | 'result' | 'actions' | 'unasked' | 'judge' | 'why'; message: string }
   /** Something of a real person is still in it. */
@@ -100,10 +104,11 @@ export class CaseTestDesk {
     const found = await store.inArea(areaId, async (tx) => {
       const run = await getRun(tx, runId)
       const [open] = await listCaseTests(tx, { runIds: [runId], states: ['draft', 'asked', 'agreed'] })
-      return run && { run, open, release: await getRelease(tx, run.releaseId), judged: await listJudgedRuns(tx, { runId }) }
+      return run && { run, open, release: await getRelease(tx, run.releaseId), judged: await listJudgedRuns(tx, { runId }), isClosed: (await this.options.classes?.closedRuns(tx, [runId]))?.has(runId) ?? false }
     }, 'case_tests.look')
     if (!found?.release) return { problem: 'gone' }
-    const { run, open, release, judged } = found
+    const { run, open, release, judged, isClosed } = found
+    if (isClosed) return { problem: 'classed' }
     if (open) return { id: open.id, revision: open.revision }
     if (run.isTest) return { problem: 'is_test' }
     const never = canBeTest(run)
@@ -111,18 +116,20 @@ export class CaseTestDesk {
     const [pkg, seen] = await Promise.all([releases.load(areaId, release.digest), seeCase({ store, record, files, content }, { areaId, runId }, signal)])
     if (!seen) return { problem: 'gone' }
     if (!pkg) return { problem: 'no_workflow' }
-    const { people, rolesOfStarter } = await store.inArea(areaId, (tx) => peopleOf(tx, seen), 'case_tests.people')
-    const built = buildCase(pkg, seen, { rolesOfStarter })
+    const { people, ...about } = await store.inArea(areaId, (tx) => aboutCase(tx, seen), 'case_tests.people')
+    const built = buildCase(pkg, seen, about)
     if ('problem' in built) return built
     const find = await this.finderOf(areaId, release.digest)
     const made = await whenLookedAt(() => makeUp(pkg, seen, built, { find, people }, signal))
     if ('problem' in made) return made
-    const judges = new Map(judged.flatMap(({ scores }) => scores).flatMap(({ judge, title, result, goodFrom }) => {
-      const file = judge.startsWith('judge:') ? judge.slice('judge:'.length) : null
-      return file !== null && result !== null && result < goodFrom && Object.hasOwn(pkg.judges, file) ? [[file, title] as const] : []
+    const judges = new Map(judged.flatMap(({ scores, agent }) => scores.map((one) => ({ ...one, agent }))).flatMap(({ judge, title, result, goodFrom, agent }) => {
+      const id = judge.startsWith('judge:') ? judge.slice('judge:'.length) : null
+      if (id === null || result === null || result >= goodFrom || !Object.hasOwn(pkg.judges, id)) return []
+      const expects = judgedInTest(pkg, pkg.judges[id]!, { ran: pkg, workflow: built.shape.workflow, steps: seen.runs[0].steps, agent })
+      return expects ? [[id, { judge: id, title, ...(expects.of !== undefined && { of: expects.of }) }] as const] : []
     }))
     const id = randomUUID()
-    const body: Body = { made, notes: built.notes, judges: [...judges].map(([judge, title]) => ({ judge, title })), right: null, why: null, asks: [], file: null }
+    const body: Body = { made, notes: notesOf(built, made, pkg), judges: [...judges.values()], right: null, why: null, asks: [], file: null }
     const closed = await this.close(areaId, { id, runId }, body)
     const kept = closed && (await store.inArea(areaId, (tx) => addCaseTest(tx, { id, runId, body: closed, by, at: clock.now() }), 'case_tests.add'))
     if (!kept) return { problem: 'gone' }
@@ -140,7 +147,7 @@ export class CaseTestDesk {
     const { row, body, pkg } = found
     if (!body || !pkg || !Object.hasOwn(pkg.workflows, body.made.shape.workflow)) return { row, open: null }
     const { made, notes, judges, right, why, asks, file } = body
-    return { row, open: { shown: shownCase(pkg, made), notes, judges, right: right && plainRight(right, made), why, asks, file } }
+    return { row, open: { shown: shownCase(pkg, made), notes, judges: judges.map(({ judge, title }) => ({ judge, title })), right: right && plainRight(right, made), why, asks, file } }
   }
 
   /** Replaces something by hand, in every place where it stands. */
@@ -178,7 +185,7 @@ export class CaseTestDesk {
     if ('problem' in typed) return typed
     const { made, said, left } = typed
     if (left.length > 0) return { problem: 'still_there', texts: left }
-    const written = testFile(`case-${row.id.slice(0, 8)}`, titleOf(pkg, made, said), made, said)
+    const written = testFile(`case-${row.id.slice(0, 8)}`, titleOf(pkg, made, said), made, said, body.judges.find(({ judge }) => judge === said.judge)?.of)
     if (!written.ok) return { problem: 'no_test', message: written.problem }
     if (Buffer.byteLength(written.text) > PACKAGE_LIMITS.fileBytes) return { problem: 'no_test', message: `The test has more than ${PACKAGE_LIMITS.fileBytes.toLocaleString('en')} bytes, and no file of a package may have more.` }
     const checked = await lookedAtByRules(this.options, areaId, row, { file: written.text }, signal)
@@ -262,9 +269,9 @@ export class CaseTestDesk {
     const { store, clock, stops } = this.options
     const sent: string[] = []
     const waits: Array<{ id: string; problem: string }> = []
-    for (const { areaId, id } of await store.asAdministrator((tx) => listCaseTestsForStudio(tx, clock.now()), 'case_tests.due')) {
+    for (const { areaId, id } of await asRuntime(() => store.asAdministrator((tx) => listCaseTestsForStudio(tx, clock.now()), 'case_tests.due'))) {
       const wait = async (problem: string, { ms = LATER_MS, isAway = false } = {}): Promise<void> => {
-        const isNew = await store.inArea(areaId, (tx) => noteCaseTestWaits(tx, id, { problem, nextAt: new Date(clock.now().getTime() + ms), isAway }), 'case_tests.wait')
+        const isNew = await asRuntime(() => store.inArea(areaId, (tx) => noteCaseTestWaits(tx, id, { problem, nextAt: new Date(clock.now().getTime() + ms), isAway }), 'case_tests.wait'))
         if (isNew) waits.push({ id, problem })
       }
       if (!this.isOn(areaId)) {
@@ -276,6 +283,11 @@ export class CaseTestDesk {
         continue
       }
       const { row, body } = (await this.read(areaId, id)) ?? {}
+      if (!row) {
+        // the class came after the second yes
+        const its = await asRuntime(() => store.inArea(areaId, (tx) => getCaseTest(tx, id), 'case_tests.hidden'))
+        if (its && (await classedOf(this.options, areaId, [its.runId])).size > 0) await wait('classed')
+      }
       if (row?.state !== 'agreed' || !body?.file) continue
       if (!(await store.inArea(areaId, (tx) => noteCaseTestLeaves(tx, id, clock.now()), 'case_tests.leaves'))) continue
       let problem: string | null
@@ -307,10 +319,12 @@ export class CaseTestDesk {
   }
 
   /** The draft that a person has before them. */
-  private async draft(areaId: string, { id, revision }: SeenCaseTest): Promise<{ row: CaseTestWithBody; body: Body; pkg: AgentPackage } | { problem: 'gone' } | { problem: 'changed'; row: CaseTestRow }> {
+  private async draft(areaId: string, { id, revision }: SeenCaseTest): Promise<{ row: CaseTestWithBody; body: Body; pkg: AgentPackage } | { problem: 'gone' | 'classed' } | { problem: 'changed'; row: CaseTestRow }> {
     const found = await this.read(areaId, id)
     if (!found?.body || !found.pkg) return { problem: 'gone' }
     const { row, body, pkg } = found
+    // the class can have come since the draft was made, and then it goes nowhere
+    if ((await classedOf(this.options, areaId, [row.runId])).has(row.runId)) return { problem: 'classed' }
     return row.state === 'draft' && row.revision === revision ? { row, body, pkg } : { problem: 'changed', row }
   }
 
@@ -344,8 +358,11 @@ export interface CaseForStudio {
   test: string
 }
 
-/** Who took part in the case: their names can stand in what they and the systems wrote. */
-export async function peopleOf(tx: AreaTx, { runs }: SeenCase): Promise<{ people: Known[]; rolesOfStarter: string[] }> {
+/** So long the daily sample says which judges look at the work of an agent. */
+const JUDGED_DAYS = 90
+
+/** Who took part in the case: their names can stand in what they and the systems wrote. And which judges look at the work of its agents. */
+export async function aboutCase(tx: AreaTx, { package: name, runs }: SeenCase): Promise<{ people: Known[]; rolesOfStarter: string[]; judged: JudgedAgent[] }> {
   const starter = runs[0].startedBy.kind === 'person' ? runs[0].startedBy.id : null
   const ids = new Set([...(starter === null ? [] : [starter]), ...runs.flatMap(({ asks }) => asks.flatMap(({ said }) => said.map(({ person }) => person)))])
   const people: Known[] = []
@@ -353,7 +370,10 @@ export async function peopleOf(tx: AreaTx, { runs }: SeenCase): Promise<{ people
     const person = await getPersonInArea(tx, id)
     if (person) people.push({ kind: 'name', value: person.name }, ...(person.email === null ? [] : [{ kind: 'email' as const, value: person.email }]))
   }
-  return { people, rolesOfStarter: starter === null ? [] : (await rolesOf(tx, starter)).map(({ role }) => role) }
+  return {
+    people, rolesOfStarter: starter === null ? [] : (await rolesOf(tx, starter)).map(({ role }) => role),
+    judged: await listJudgedAgents(tx, { package: name, runId: runs[0].id, since: new Date(runs[0].startedAt.getTime() - JUDGED_DAYS * 86_400_000) }),
+  }
 }
 
 const plainRight = (right: Right, { state: { pieces } }: MadeUpCase): Right => {

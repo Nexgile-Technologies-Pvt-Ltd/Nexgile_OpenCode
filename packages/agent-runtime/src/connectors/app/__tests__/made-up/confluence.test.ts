@@ -407,9 +407,9 @@ describe.each(BOTH)('only Confluence: $app', ({ app: id, service, fields, isClou
     expect(await read('read-page', { page: idOf(KEYS) })).toMatchObject({ title: KEYS })
     await refused(write('change-page', { page: idOf(KEYS), title: 'x' }), /may not do this/, 'not_allowed')
     for (const [action, input] of [['write-comment', { page: idOf(KEYS), text: 'x' }], ['add-labels', { page: idOf(KEYS), labels: ['x'] }], ['delete-page', { page: idOf(KEYS) }]] as const) expect((await write(action, input as unknown as JsonObject)).kind).toBe('refused')
+    expect(everything()).toBe(before)
     // whoever is not among its readers does not even hear that it is there
     await apps.do(service, 'readers', { page: 'Discounts', people: ['mia'] })
     expect(await connector.read(call('read-page', { page: idOf('Discounts') }))).toMatchObject({ kind: 'refused', code: 'not_found' })
-    expect(everything()).toBe(before)
   })
 })

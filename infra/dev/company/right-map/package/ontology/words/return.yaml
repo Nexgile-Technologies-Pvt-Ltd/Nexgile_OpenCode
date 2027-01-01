@@ -1,0 +1,10 @@
+id: return
+title: Return
+description: Goods that came back to one of our sites.
+avoid: [refund]
+language: en
+stands_for: { thing: return }
+state: approved
+source: { kind: person, ref: The lead of logistics }
+owner: role:logistics-head
+valid: { from: 2027-01-01, until: null }

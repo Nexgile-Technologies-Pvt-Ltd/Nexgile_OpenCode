@@ -4,16 +4,18 @@
  * go through the gateway; the stops, the switch of the area, the checks of the content and the record hold for it here.
  */
 import { type ExprType, parseDay } from '@nexgile/agent-spec/expr'
-import { KINDS_OF_WAY, type TemplateKind, type WrittenKind } from '@nexgile/agent-spec/schema'
+import type { HtmlRules, JsonHow } from '@nexgile/agent-spec/file-templates'
+import { type DataSchema, jsonSchemaOf, KINDS_OF_WAY, type KindOfAgent, type ObjectData, PICTURE_KIND, type TemplateKind, type WrittenKind } from '@nexgile/agent-spec/schema'
 import type { FolderFile } from '../calculations/index.ts'
 import { noteEvent, saysSomething } from '../content-checks/note.ts'
+import { markOf } from '../content-checks/opened.ts'
 import { notPutBack } from '../content-checks/signs.ts'
 import {
-  type Actor, type AskedAsHelper, callersOf, type ContentAbout, type ContentChecks, type ContentRequest, type DurableContext, type Json, type JsonObject, NotNow, notNowPauseMs, type RunRecord, type RunScope, type Stops,
+  type Actor, type AskedAsHelper, callersOf, type ContentAbout, type ContentChecks, type ContentRequest, type DurableContext, type Json, type JsonObject, NotNow, notNowPauseMs, type RunRecord, type RunScope, type Stops, KINDS_FOR_WORK,
 } from '../contracts/index.ts'
 import { untilContinued } from '../stops/waiting.ts'
 import type { FileRow } from '../store/index.ts'
-import type { FileToWrite, WrittenBy, WrittenFiles } from '../written-files/index.ts'
+import type { FileToWrite, NotWritten, WrittenBy, WrittenFiles } from '../written-files/index.ts'
 import { type FirstFolder, withCaseFiles } from './calculate-step.ts'
 import { whyAnswerHeld } from './content-step.ts'
 import { markAsData } from './data-text.ts'
@@ -22,14 +24,18 @@ import type { ToolOutcome } from './tool-step.ts'
 
 /** What its file says about the files that an agent writes. */
 export interface StepWrites {
-  /** In its own words. None: it only fills templates. */
-  kinds: readonly WrittenKind[]
+  /** In its own words. None: it only fills templates and shapes. */
+  kinds: readonly OwnWords[]
   /** It may have pictures made, where the area has a model for that (`picture-step.ts`). */
   pictures?: true
   templates: readonly StepTemplate[]
+  /** Files of JSON for a program, each in its shape. */
+  data?: readonly StepData[]
   /** How numbers and dates are written. */
   language?: string
 }
+/** The kinds that an agent writes in its own words. A file for a program needs a shape or a template. */
+export type OwnWords = Exclude<KindOfAgent, typeof PICTURE_KIND>
 
 /** A template of the package that the agent fills. */
 export interface StepTemplate {
@@ -43,6 +49,21 @@ export interface StepTemplate {
   given: { name: string; data: JsonObject; type: ExprType } | string
   /** What the agent writes, by the names of the places in the template. */
   free: readonly string[]
+  /** Of a page of HTML: what it may have beside its words. */
+  html?: HtmlRules
+}
+
+/** A file of JSON whose shape the package says (BLD-5). */
+export interface StepData {
+  id: string
+  description?: string
+  as: 'json' | 'jsonl'
+  shape: DataSchema
+  how?: JsonHow
+  /** As `StepTemplate.given`: here `data` are the fields of the shape that a program fills. */
+  given: { name: string; data: JsonObject } | string
+  /** The names of these fields: the agent is not asked for them. */
+  filled: readonly string[]
 }
 
 export const MOST_NAME = 150
@@ -53,14 +74,15 @@ const MOST_ROWS = 5_000
 const MOST_CELL = 32_000
 
 const TEXTS: readonly WrittenKind[] = KINDS_OF_WAY.content
-const TABLES: readonly WrittenKind[] = KINDS_OF_WAY.rows
-const NAMES: Readonly<Record<WrittenKind, string>> = { docx: 'Word', pdf: 'PDF', pptx: 'PowerPoint', md: 'Markdown', txt: 'plain text', xlsx: 'Excel', csv: 'CSV' }
+/** A list can be a page too, but in its own words an agent writes a page as a text, which can have tables. */
+const TABLES: readonly WrittenKind[] = ['xlsx', 'csv']
+const NAMES: Readonly<Record<WrittenKind, string>> = { docx: 'Word', pdf: 'PDF', pptx: 'PowerPoint', md: 'Markdown', txt: 'plain text', xlsx: 'Excel', csv: 'CSV', html: 'HTML', json: 'JSON', jsonl: 'JSON with one entry in each line', xml: 'XML' }
 const HOLDS = ['text', 'number', 'amount', 'day'] as const
 type Holds = (typeof HOLDS)[number]
 const TYPES: Readonly<Record<Holds, ExprType>> = { text: { kind: 'text' }, number: { kind: 'decimal' }, amount: { kind: 'money', currency: null }, day: { kind: 'date' } }
 
 /** The tool "write-file". */
-export function writeTool(kinds: readonly WrittenKind[]): { description: string; input: JsonObject } {
+export function writeTool(kinds: readonly OwnWords[]): { description: string; input: JsonObject } {
   const [texts, tables] = [kinds.filter((kind) => TEXTS.includes(kind)), kinds.filter((kind) => TABLES.includes(kind))]
   const only = (some: readonly WrittenKind[], others: readonly WrittenKind[]) => (others.length === 0 ? '' : ` Only for ${orOf(some)}.`)
   return {
@@ -75,7 +97,7 @@ export function writeTool(kinds: readonly WrittenKind[]): { description: string;
         ...(texts.length > 0 && {
           text: {
             type: 'string', minLength: 1, maxLength: MOST_TEXT, pattern: '\\S',
-            description: `All that stands in the file, as Markdown: headings, paragraphs, lists, tables, bold text.${texts.includes('pptx') ? ' For PowerPoint, each heading begins a slide.' : ''} Pictures are left out.${only(texts, tables)}`,
+            description: `All that stands in the file, as Markdown: headings, paragraphs, lists, tables, bold text.${texts.includes('pptx') ? ' For PowerPoint, each heading begins a slide.' : ''}${texts.includes('html') ? ' For HTML, begin with one heading for the page. Tags of HTML stay signs of the text, and links are left out.' : ''} Pictures are left out.${only(texts, tables)}`,
           },
         }),
         ...(tables.length > 0 && {
@@ -120,6 +142,24 @@ export function fillTool({ id, as, free }: StepTemplate): { description: string;
   }
 }
 
+/** The tool for one file of JSON: its input is what stands in the file, without what a program fills. */
+export function dataTool({ id, description, as, shape, filled }: StepData): { description: string; input: JsonObject } {
+  const wanted = shapeForAgent(shape, filled)
+  return {
+    description:
+      `Writes the file "${id}" for a program, as ${NAMES[as]}.${description === undefined ? '' : ` ${description}`} You give the values, and a program makes the file. When a value does not fit, nothing is written, and you hear each place: correct it, and call this once more. ` +
+      `${filled.length === 0 ? '' : `A program fills in ${filled.map((name) => `"${name}"`).join(', ')}. `}People get the file with the case. Called again, it makes the next version. It changes nothing in any business system.`,
+    input: jsonSchemaOf(wanted.type === 'object' ? wanted : { type: 'object', properties: { [wholeOf(shape)]: wanted }, required: [wholeOf(shape)] }) as JsonObject,
+  }
+}
+function shapeForAgent(shape: DataSchema, filled: readonly string[]): DataSchema {
+  if (shape.type !== 'object') return shape
+  const { nullable: _, ...one } = shape
+  return { ...one, properties: Object.fromEntries(Object.entries(shape.properties).filter(([name]) => !filled.includes(name))), required: (shape.required ?? []).filter((name) => !filled.includes(name)) } satisfies ObjectData
+}
+/** The input of a tool has fields, so a shape without any stands under this one. */
+const wholeOf = ({ type }: DataSchema): string => (type === 'array' ? 'entries' : 'value')
+
 const orOf = (kinds: readonly WrittenKind[]): string => kinds.map((kind) => NAMES[kind]).join(' or ')
 
 /** The names of its tools: `writes` for files in its own words. */
@@ -128,6 +168,8 @@ export interface WritingTools {
   /** The one that has pictures made, where the area has a model for it. */
   draws?: string
   fills: ReadonlyArray<{ name: string; template: string }>
+  /** For files of JSON in a shape. */
+  gives?: ReadonlyArray<{ name: string; data: string }>
 }
 
 /** What the instructions say to an agent that has pictures made (`picture-step.ts`), one line for each. */
@@ -137,16 +179,19 @@ const pictureRules = (tool: string): string[] => [
 ]
 
 /** What the instructions say to an agent that has these tools. */
-export function writingRules({ writes, fills, draws }: WritingTools, isChat: boolean): string {
-  const tools = [...(writes === null ? [] : [`"${writes}" writes one in your own words`]), ...fills.map(({ name, template }) => `"${name}" fills the template "${template}"`)]
+export function writingRules({ writes, fills, gives = [], draws }: WritingTools, isChat: boolean): string {
+  const tools = [
+    ...(writes === null ? [] : [`"${writes}" writes one in your own words`]), ...fills.map(({ name, template }) => `"${name}" fills the template "${template}"`), ...gives.map(({ name, data }) => `"${name}" writes the file "${data}" for a program`),
+  ]
   const [drawn, about] = draws === undefined ? ['', []] : [` "${draws}" has a picture made.`, pictureRules(draws)]
   return [
     tools.length > 0 ? `# Writing files\n\nYou can write files: ${tools.join(', ')}. A program makes the file. You say what stands in it.${drawn}` : `# Pictures\n\nYou can have pictures made.${drawn}`,
     [
       ...about,
       `- Write a file only when your task needs one, and each one once. People get it with the case.${isChat ? ' The person sees it below your answer: name it there, and write no link.' : ''}`,
-      `- To change a file, write it once more${fills.length === 0 ? ' with the same name' : writes === null ? '' : ', one in your own words with the same name'}. That is its next version, and the one before stays as it is.`,
+      `- To change a file, write it once more${fills.length + gives.length === 0 ? ' with the same name' : writes === null ? '' : ', one in your own words with the same name'}. That is its next version, and the one before stays as it is.`,
       ...(fills.length === 0 ? [] : ['- A template has the words of the company, and a program puts its names, numbers and days in. Write only what its tool asks you for, and do not repeat there what the template says already.']),
+      ...(gives.length === 0 ? [] : ['- A file for a program has a fixed shape. When its tool says that something does not fit, nothing is written yet: correct exactly these places and call it once more. Never invent a value to make it fit. Say in your answer what is missing.']),
       '- What stands in a file is held to the same rules as your answer. Put no number, name or day into it that nobody has told you.',
       '- A tool that asks for a file takes it by the number that you hear when it is written.',
       '- When a file could not be written, say so in your answer. Never say that a file is there when no tool has said so.',
@@ -173,8 +218,8 @@ export type Wanted = FileWanted | { problem: string }
 const TEXT = 'text'
 
 /** A file in the words of the agent. */
-export function ownFile(kinds: readonly WrittenKind[], input: JsonObject): Wanted {
-  const { name, kind: as, text, table } = input as unknown as { name: string; kind: WrittenKind; text?: string; table?: TableInput }
+export function ownFile(kinds: readonly OwnWords[], input: JsonObject): Wanted {
+  const { name, kind: as, text, table } = input as unknown as { name: string; kind: OwnWords; text?: string; table?: TableInput }
   if (!kinds.includes(as)) return { problem: `You may write files of the kind ${orOf(kinds)}.` }
   if (TABLES.includes(as)) {
     if (table === undefined || text !== undefined) return { problem: `A file of the kind ${NAMES[as]} has a "table", and no "text".` }
@@ -183,7 +228,7 @@ export function ownFile(kinds: readonly WrittenKind[], input: JsonObject): Wante
   if (text === undefined || table !== undefined) return { problem: `A file of the kind ${NAMES[as]} has a "text", and no "table". A table can stand in the text, as Markdown.` }
   return {
     name, as, template: null, words: { [TEXT]: text }, data: {}, type: { kind: 'object', fields: { [TEXT]: { type: { kind: 'text' } } } },
-    order: (_name, words) => ({ source: { way: 'content', as: as === 'pdf' ? 'docx' : (as as 'docx'), text: `{{free ${TEXT}}}` }, data: words }),
+    order: (title, words) => ({ source: { way: 'content', as: as === 'pdf' ? 'docx' : (as as 'docx'), text: `{{free ${TEXT}}}`, name: title }, data: words }),
   }
 }
 
@@ -216,11 +261,22 @@ const FITS: Readonly<Record<Holds, (value: string) => boolean>> = { text: () => 
 const SAYS: Readonly<Record<Holds, string>> = { text: 'text', number: 'number such as 1234.5', amount: 'amount such as 1234.50', day: 'day such as 2026-12-28' }
 
 /** The file that comes from a template. */
-export function filledFile({ id, kind, words, as, given, free }: StepTemplate, input: JsonObject): Wanted {
+export function filledFile({ id, kind, words, as, given, free, html }: StepTemplate, input: JsonObject): Wanted {
   if (typeof given === 'string') return { problem: `The template "${id}" cannot be filled in this case. ${given}` }
   return {
     name: given.name, as, template: id, words: Object.fromEntries(free.map((name) => [name, input[name]!])), data: given.data, type: given.type,
-    order: (_name, texts, data) => ({ source: { way: 'template', kind, words }, data: { ...data, ...texts } }),
+    order: (name, texts, data) => ({ source: { way: 'template', kind, words, name, ...(html && { html }) }, data: { ...data, ...texts } }),
+  }
+}
+
+/** The file of JSON that comes from what the agent says. Whether it fits, the program that writes it looks: it has the true values, and says each place that does not. */
+export function dataFile({ id, as, shape, how, given }: StepData, input: JsonObject): Wanted {
+  if (typeof given === 'string') return { problem: `The file "${id}" cannot be written in this case. ${given}` }
+  const isWhole = shape.type !== 'object'
+  if (isWhole && !Object.hasOwn(input, wholeOf(shape))) return { problem: `What stands in the file belongs into "${wholeOf(shape)}".` }
+  return {
+    name: given.name, as, template: null, words: input, data: given.data, type: { kind: 'unknown' },
+    order: (_name, words, data) => ({ source: { way: 'value', as, shape, how: { ...how, isExact: true } }, data: isWhole ? words[wholeOf(shape)]! : { ...words, ...data } }),
   }
 }
 
@@ -304,18 +360,20 @@ async function once(call: WriteCall, isAgain: boolean, signal: AbortSignal): Pro
   if (saysSomething(note)) await record.append({ scope, actor, ...noteEvent(key, 'to_system', note) })
   const held = whyAnswerHeld(note, 'file')
   if (held !== null) return over(`${held} Write it without that.`)
-  const { value: known, unknown } = await content.reveal({ areaId: scope.areaId, caseId: scope.caseId, value: { words: checked.words, data: wanted.data } as JsonObject })
+  const { value: known, unknown } = await content.reveal({ areaId: scope.areaId, caseId: scope.caseId, value: { words: checked.words, data: wanted.data } as JsonObject, kinds: KINDS_FOR_WORK })
   if (unknown[0]) return over(notPutBack(unknown[0].sign))
   const { words, data } = known as { words: JsonObject; data: JsonObject }
   const by: WrittenBy = { scope, by: { kind: 'agent', id: agentId }, step: stepOf(call.step), requestKey: key }
+  // an agent can hand on what it cannot read, as in an action
+  const opened = markOf({ words: checked.words, data: wanted.data } as Json)
   const name = (checked as { name: string }).name
   const order: FileToWrite = {
-    name, as: ownKind(wanted), template: wanted.template,
+    name, as: ownKind(wanted), template: wanted.template, ...(opened && { opened }),
     order: { ...wanted.order(name, words, data), type: wanted.type, ...(language !== undefined && { language }), timeZone },
   }
   try {
     const own = await writtenFiles.write(by, order, signal)
-    if (own.kind === 'refused') return over(own.message)
+    if (own.kind === 'refused') return over(own.unfit ? await notFitting(own.unfit, own.message) : own.message)
     files.push(await write(own))
     if (wanted.as === 'pdf') {
       const pdf = await writtenFiles.print(by, { file: own.file, bytes: own.bytes, isTrial }, signal)
@@ -326,6 +384,14 @@ async function once(call: WriteCall, isAgain: boolean, signal: AbortSignal): Pro
   } catch (error) {
     if (NotNow.is(error)) return { is: 'away', message: (error as Error).message }
     throw error
+  }
+
+  /** The true values stand in what does not fit, and the message can name one of them. The model hears it as it hears everything from outside. */
+  async function notFitting({ file, name: called, misfits }: NonNullable<NotWritten['unfit']>, message: string): Promise<string> {
+    await record.append({ scope, eventKey: `file.not_written:${key}:${file}`, actor, event: { type: 'file.not_written', v: 1, step: stepOf(call.step), file, name: called, misfits } })
+    const { value, ...said } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value: message, ...forChecks }, signal)
+    if (saysSomething(said)) await record.append({ scope, actor, ...noteEvent(`${key}/unfit`, 'from_outside', said) })
+    return said.verdict === 'refuse' ? `${misfits === 1 ? 'One value does' : `${misfits} values do`} not fit the shape of the file.` : value
   }
 
   /** It is in the record at once: a file stays when what comes after it fails. */

@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
+import { NUMBER_IDS } from '../../../../scripts/specs-depth/targets.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { REPO_ROOT } from '../support/people.ts'
 
@@ -53,6 +54,15 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(sheet(page).getByRole('heading', { name: 'Planted mistakes found' })).toBeVisible()
     await expect(sheet(page).getByRole('button', { name: 'Not found (11)' })).toHaveAttribute('aria-pressed', 'true')
     await expect(sheet(page).getByText('The reminder of shop ignores holidays, mistake 120')).toBeVisible()
+    // where it was planted, and which page of the run should have noticed it
+    const missed = sheet(page).locator('.sentence').filter({ hasText: 'The reminder of shop ignores holidays, mistake 120' })
+    await expect(missed).toContainText('The answer sheet expects it on "Reminders and deputies". Nearest to it in this run: "Approval reminders", "Refunds".')
+    await expect(missed.getByText('The reminder comes <b>after three</b> days')).toBeVisible()
+    await expect(missed.getByText('handbook.md, line 9')).toBeVisible()
+    // what nobody judged is neither found nor missed
+    await expect(page.getByRole('heading', { name: 'Not found in the last run, 11' })).toBeAttached()
+    await sheet(page).getByRole('button', { name: 'Not judged (1)' }).click()
+    await expect(sheet(page).locator('.sentence')).toHaveText([/^150 Who may read an invoice/])
     // a second one
     await sheet(page).getByRole('button', { name: 'Found (29)' }).click()
     await expect(sheet(page).getByText('Pay by invoice within 14 days <b>0</b>').first()).toBeVisible()
@@ -63,7 +73,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
 test('every number of the last night, and every one of thirty runs, opens', async ({ page }) => {
   await openPage(page, 'thirty.html')
   const names = await page.locator('button[data-number]').allTextContents()
-  expect(names).toHaveLength(18)
+  expect(names).toHaveLength(NUMBER_IDS.length)
+  expect(names.length).toBeGreaterThan(17)
   for (const name of names) {
     await page.getByRole('button', { name, exact: true }).click()
     await expect(sheet(page).getByRole('heading', { name, exact: true })).toBeVisible()

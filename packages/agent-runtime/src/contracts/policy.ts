@@ -10,6 +10,8 @@ export type Principal =
 
 export interface PolicyQuestion {
   areaId: string
+  /** The run that asks, for a class such as PROTECTED of its case. It decides whether a server of the company gets the question, and no rule sees it. */
+  runId?: string
   releaseDigest: string
   principal: Principal
   tool: ToolRef

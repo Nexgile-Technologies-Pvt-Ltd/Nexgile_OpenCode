@@ -351,6 +351,7 @@ test.describe('scans and photos (KBS-10)', () => {
   })
 
   test('are not read where the area has only the bases', async ({ page, context, bench }) => {
+    await bench.asWritten(BASE_AREA)
     await emptyBase(bench, context, page)
     await choose(page, 'files', [mixed, photo])
     await isOver(page)

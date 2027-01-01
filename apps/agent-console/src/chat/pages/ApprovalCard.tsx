@@ -3,23 +3,27 @@
  * inbox. Everybody else sees who is asked. Before a yes goes out, the business system is asked once more: when something is different
  * from what stands on the card, the person looks at it first.
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useId, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { COMES_OF_IT } from '../../inbox/comes-of-it.ts'
+import { FILES_BEHIND } from '../../inbox/files-behind.ts'
+import { useReadFirst } from '../../inbox/read-first.ts'
+import { SAY_NO } from '../../inbox/say-no.ts'
 import { Changes } from '../../inbox/pages/Changes.tsx'
 import type { ComesOfItProps } from '../../inbox/pages/ComesOfIt.tsx'
-import { FilesBehind } from '../../inbox/pages/FilesBehind.tsx'
+import type { FilesBehindProps } from '../../inbox/pages/FilesBehind.tsx'
 import { GoesOut } from '../../inbox/pages/GoesOut.tsx'
 import { NowOfAll, NowOfOne, useNowOf } from '../../inbox/pages/Now.tsx'
 import { Section, SendingNotice, TrueValues, Until } from '../../inbox/pages/parts.tsx'
 import { AllSeen, Undo, WhyAsked } from '../../inbox/pages/Reasons.tsx'
 import { DecisionLine } from '../../inbox/pages/Said.tsx'
-import { SayNo } from '../../inbox/pages/SayNo.tsx'
+import type { SayNoProps } from '../../inbox/pages/SayNo.tsx'
 import { RuledRow, Values } from '../../inbox/pages/Values.tsx'
 import { WhenField } from '../../inbox/pages/WhenField.tsx'
 import { AT_ONCE, readWhen, type When } from '../../inbox/when.ts'
 import { isBlocked, type Send, useSend } from '../../inbox/use-send.ts'
-import { deedOf } from '../../inbox/own-question.ts'
+import { deedOf } from '../../inbox/own-title.ts'
 import { limitWords, refusedText, titleOfFiles, type Approval } from '../../inbox/words.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import type { Times } from '../../runs/times.ts'
@@ -63,6 +67,7 @@ function Known({ place, asked, tool, deed, times }: CardProps<'approval'> & { de
   /** What the Runtime said to the last answer, when nothing was taken. It stays when somebody else was faster. */
   const [said, setSaid] = useState<string | null>(null)
   const view = known.data
+  const first = useReadFirst(view && { ...view, push: null })
   if (known.error) return <ErrorNotice error={known.error} />
   if (!view) return <Waiting isLost={known.isLost} />
   if (view.values !== 'shown') return <p className="text-label">{t('inbox.sight.deleted')}</p>
@@ -71,13 +76,13 @@ function Known({ place, asked, tool, deed, times }: CardProps<'approval'> & { de
       <div className="text-label">
         <Values value={view.input} fields={view.inputFields} times={times} behind={<RuledRow name={t('chat.card.undo')}><Undo effect={view.effect} /></RuledRow>} />
       </div>
-      {view.shows && <div className="text-label"><OpenPage<ComesOfItProps> page={COMES_OF_IT} area={place.area.id} view={view} times={times} /></div>}
+      {view.shows && <div className="text-label"><OpenPage<ComesOfItProps> page={COMES_OF_IT} area={place.area.id} view={view} times={times} onShown={first.onText} /></div>}
       <TrueValues kinds={view.trueValues} />
       {view.takesBack && <p className="text-label">{t('inbox.what.takesBack')}</p>}
       {view.takenBack && <Notice title={t('inbox.takenBack', { who: view.takenBack.person ?? t('inbox.somebody'), at: times.moment(view.takenBack.at) })}>{t('inbox.takenBack.yes')}</Notice>}
       {view.state === 'open' && view.goesAt !== null ? (
         <Later place={place} asked={asked} view={view} goesAt={view.goesAt} times={times} />
-      ) : view.state === 'open' && asked.state === 'open' ? <Open place={place} asked={asked} view={view} known={known} sending={sending} say={setSaid} deed={deed} times={times} /> : <Over view={view} times={times} />}
+      ) : view.state === 'open' && asked.state === 'open' ? first.isRead && <Open place={place} asked={asked} view={view} known={known} sending={sending} say={setSaid} deed={deed} times={times} /> : <Over view={view} times={times} />}
       <div role="alert" className="empty:hidden">
         {said && <Notice kind="bad">{said}</Notice>}
       </div>
@@ -160,7 +165,7 @@ function Open({ place, asked, view, known, sending: { state, send }, say, deed, 
     })
   }
   const yes = (): void => {
-    const read = readWhen(when, view, Date.now(), times.timeZone)
+    const read = readWhen(when, view, serverNow(), times.timeZone)
     if ('wrong' in read) return setWrongTime(read.wrong)
     const { goesAt } = read
     void tell(async () => {
@@ -214,7 +219,7 @@ function Open({ place, asked, view, known, sending: { state, send }, say, deed, 
           </div>
           {isNo && (
             <div id={ids.no} className="border-t border-subtle pt-3">
-              <SayNo view={view} isOff={isOff} onSend={no} />
+              <OpenPage<SayNoProps> page={SAY_NO} view={view} isOff={isOff} onSend={no} />
             </div>
           )}
         </>
@@ -231,7 +236,7 @@ function Open({ place, asked, view, known, sending: { state, send }, say, deed, 
           <WhyAsked view={view} />
           {view.files.length > 0 && (
             <Section title={titleOfFiles(texts, view.files)}>
-              <FilesBehind area={place.area.id} files={view.files} agents={view.names.agents} {...(place.area.features?.includes('files') && { action: view })} />
+              <OpenPage<FilesBehindProps> page={FILES_BEHIND} area={place.area.id} files={view.files} agents={view.names.agents} {...(place.area.features?.includes('files') && { action: view })} />
             </Section>
           )}
           <Section title={t('inbox.data')}>

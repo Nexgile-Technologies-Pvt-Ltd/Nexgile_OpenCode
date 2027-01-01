@@ -44,6 +44,8 @@ export interface WindowEnv {
   errors: readonly RawError[]
   /** The button gives way to the window, and is no part of a picture. It can still take the focus back. */
   hide(hidden: boolean): void
+  /** A message did not arrive after its window was closed: the button says so, until the window is open again. */
+  unsent(): void
 }
 
 export interface FeedbackWindow {

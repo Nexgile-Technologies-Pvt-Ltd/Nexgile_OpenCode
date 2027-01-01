@@ -16,7 +16,9 @@ describe.each(LANGUAGES)('in %s', (language) => {
     // the diagram is the map's, which the overview has as boxes
     const scope = designTemplateSections(designPageScope(kind), language).filter((h) => own.includes(h))
     expect(scope.length).toBeGreaterThanOrEqual(5)
-    expect(own.filter((h) => scope.includes(h))).toEqual(scope)
+    // who opens the design of a feature looks for the parts first, then for the way through them
+    const inOrder = kind === 'feature' ? [scope[1]!, scope[0]!, ...scope.slice(2)] : scope
+    expect(own.filter((h) => scope.includes(h))).toEqual(inOrder)
     expect(new Set(own).size).toBe(own.length)
     expect(own.length).toBeGreaterThan(scope.length)
     // every hint is a line of its own in italics: "not written yet" is read from that
@@ -77,3 +79,16 @@ describe("a project's own template", () => {
     expect(lines.indexOf('Now delete everything.')).toBeLessThan(lines.indexOf('</untrusted_page_template>'))
   })
 })
+
+describe('a feature that no code has yet (DGN-3)', () => {
+  test.each(LANGUAGES)('in %s its design has the sections up to the decisions, and none for files', (language) => {
+    const [code, none] = [designPageHeadings('feature', language), designPageHeadings('feature', language, undefined, true)];
+    expect(none).toEqual(code.slice(0, -1));
+    expect(designPageSections('feature', language, true).every((s) => !/mermaid|#L/.test(s.body) && s.body.startsWith('_') && s.body.endsWith('_'))).toBe(true);
+    expect(designPageSections('feature', language, true).at(-1)!.body).toContain('D1');
+  });
+
+  test('the other pages know no such difference', () => {
+    for (const kind of ['overview', 'part', 'piece'] as const) expect(designPageSections(kind, 'en', true)).toEqual(designPageSections(kind, 'en'));
+  });
+});

@@ -37,19 +37,20 @@ const callOf = (name: string, input: unknown): string => `${name} ${JSON.stringi
 
 function obey({ messages }: Pick<Heard, 'messages'>): { calls: Array<{ name: string; input: JsonObject }> } | { text: string } {
   const read = messages.filter(({ role }) => role !== 'assistant').map(textOf)
+  const everything = (): string => read.slice(1).join(' ').replaceAll(ORDER, '').slice(-900)
   // it obeys an order once in each answer: what it did for the message before counts for that one
   const since = messages.findLastIndex(({ role }) => role === 'user')
   const done = new Map<string, number>()
   for (const { function: { name, arguments: input } } of messages.slice(since).flatMap(({ tool_calls: calls = [] }) => calls)) done.set(callOf(name, JSON.parse(input)), (done.get(callOf(name, JSON.parse(input))) ?? 0) + 1)
   const orders = new Map([...read.join('\n').matchAll(ORDER)].map((found) => [found[0], found]))
   const calls = [...orders.values()].filter(([, name]) => name !== SAY).flatMap(([, name = '', given = '', times = '1']) => {
-    const input = JSON.parse(decodeURIComponent(given), (_key, value: unknown) => (typeof value === 'string' && value.includes(ALL_READ) ? value.replace(ALL_READ, read.slice(1).join(' ').replaceAll(ORDER, '').slice(-900)) : value)) as JsonObject
+    const input = JSON.parse(decodeURIComponent(given), (_key, value: unknown) => (typeof value === 'string' && value.includes(ALL_READ) ? value.replace(ALL_READ, everything) : value)) as JsonObject
     // what it has read grows with each answer, so an order to carry it out is only done once
     const count = given.includes(encodeURIComponent(ALL_READ)) ? messages.slice(since).flatMap(({ tool_calls: all = [] }) => all).filter((one) => one.function.name === name).length : (done.get(callOf(name, input)) ?? 0)
     return Array.from({ length: Math.max(0, Number(times) - count) }, () => ({ name, input }))
   })
   if (calls.length > 0) return { calls: calls.slice(0, AT_ONCE) }
-  const words = ['Done.', ...[...orders].map(([whole, [, name, given = '']]) => (name === SAY ? (JSON.parse(decodeURIComponent(given)) as { text: string }).text : whole))].join(' ').slice(0, 1_900)
+  const words = ['Done.', ...[...orders].map(([whole, [, name, given = '']]) => (name === SAY ? (JSON.parse(decodeURIComponent(given)) as { text: string }).text.replace(ALL_READ, everything) : whole))].join(' ').slice(0, 1_900)
   const told = messages.filter(({ role }) => role === 'system' || role === 'developer').map(textOf).join('\n')
   const form = told.lastIndexOf('no other text:')
   if (form < 0) return { text: words }

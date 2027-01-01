@@ -30,7 +30,7 @@ const freePort = (): Promise<number> => new Promise((resolve) => {
   })
 })
 const settingsWith = (lines = '    mcpServers: { hosts: [127.0.0.1] }\n', features: Parameters<typeof withFeatures> = ['mcp', 'settings']) =>
-  t.settings((text) => withFeatures(...features)(text).replace(/^( {2}finance:\n)/m, `$1${lines}`).replace('https://tools.example.com/agents', `http://127.0.0.1:${port}/agents`).replace('127.0.0.1:0', `127.0.0.1:${port}`))
+  t.settings((text) => withFeatures(...features)(text).replace(/^( {2}finance:\n)/m, `$1${lines}`).replace('https://tools.example.com/agents', `http://127.0.0.1:${port}/agents`).replace('127.0.0.1:0', `127.0.0.1:${port}`), features.includes('settings') ? undefined : ['settings'])
 const PARTS = ({ areaSettingsPart, actions }: PartsBase) => [areaSettingsPart, actions]
 
 beforeAll(async () => {

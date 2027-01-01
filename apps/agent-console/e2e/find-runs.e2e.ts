@@ -3,6 +3,7 @@
  * two runs to compare. An area without the part `runs` has the list of before: `runs.e2e.ts`.
  */
 import type { BrowserContext, Locator, Page } from '@playwright/test'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import { lostInHighContrast } from '@nexgile/ui/high-contrast'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
@@ -72,7 +73,7 @@ test('from “slower than 5 s” over the high bar to a view that somebody else 
   await page.keyboard.press('Enter')
   await expect(dialog).toBeHidden()
   const view = main(page).getByRole('combobox', { name: 'View' })
-  await expect(view.locator('option:checked')).toHaveText(name)
+  await expect(view.locator('option:checked')).toHaveText(inItsPlace(name))
   const count = await rows(page).count()
 
   // the link, in the browser of somebody else, on another day of their work
@@ -81,7 +82,7 @@ test('from “slower than 5 s” over the high bar to a view that somebody else 
   await second.goto(link)
   await expect(rows(second)).toHaveCount(count)
   await second.goto(`${bench.address}/areas/vista/runs`)
-  await main(second).getByRole('combobox', { name: 'View' }).selectOption({ label: `${name} (Olga)` })
+  await main(second).getByRole('combobox', { name: 'View' }).selectOption({ label: `${inItsPlace(name)} (Olga)` })
   await expect(rows(second)).toHaveCount(count)
   await expect(chip(second, 'Slower than')).toHaveValue('5000')
   // only the owner and an administrator change it
@@ -93,6 +94,7 @@ test('from “slower than 5 s” over the high bar to a view that somebody else 
 })
 
 test('each count and each number is of the runs that the person may see, also behind a shared view', async ({ bench, context, browser }) => {
+  await bench.asWritten('ridge')
   const { id: lea } = await bench.signInAs(context, 'Lea', { ridge: ['finance-lead'] })
   await filled(bench, 'ridge', 40, { person: lea })
   const page = await context.newPage()
@@ -127,11 +129,12 @@ test('each count and each number is of the runs that the person may see, also be
 })
 
 test('by what stands in the record: Studio leads here from a proof, and an area that cannot find runs so says it', async ({ bench, context }) => {
+  await bench.asWritten('finance')
   await filled(bench, 'vista', 200)
   const caseKey = `FOUND-${Date.now()}`
   const { id } = await bench.tell('run', { area: 'vista', caseKey, events: [
     { type: 'run.started', v: 1, workflow: 'refund', startedBy: { kind: 'schedule', id: 'daily' }, input: {} },
-    { type: 'content.checked', v: 1, step: null, requestKey: null, place: 'input', verdict: 'pass', found: [{ kind: 'email', rule: 'hide', count: 1, paths: ['letter'] }], marks: [], gaps: [], raisesApproval: false },
+    { type: 'content.checked', v: 2, step: null, requestKey: null, place: 'input', verdict: 'pass', found: [{ kind: 'email', rule: 'hide', count: 1, paths: ['letter'] }], marks: [], gaps: [], raisesApproval: false },
     { type: 'run.finished', v: 1, result: 'done', output: {}, problem: null, costUsd: '0' },
   ] })
   const page = await open(bench, context, 'vista', ['auditor'], '?proof=texts')
@@ -228,6 +231,11 @@ test('the whole way with the keyboard: a filter, another one, other days, two ru
   await page.getByLabel('Slower than, in seconds').fill('abc')
   await page.keyboard.press('Enter')
   await expect(main(page).getByText(/^Write a number, such as /)).toBeVisible()
+  // fifteen hundred to one person, and one and a half to another
+  await page.getByLabel('Slower than, in seconds').fill('1,500')
+  await page.keyboard.press('Enter')
+  await expect(main(page).getByText('This can be read in two ways.')).toBeVisible()
+  await expect(page.getByLabel('Slower than, in seconds')).toBeFocused()
   await page.getByLabel('Slower than, in seconds').fill('1.5')
   await page.keyboard.press('Enter')
   await expect.poll(() => asked(page).longerThanMs).toBe('1500')
@@ -311,7 +319,7 @@ test('the numbers fail, and the list stands there all the same. They come by the
   await expect(main(page).getByRole('img')).toHaveCount(3)
 })
 
-test('a thousand runs stand there within a second, light and dark, wide and on a phone, in both languages', async ({ bench, context, browserName }) => {
+test('a thousand runs stand there within a second, light and dark, wide and on a phone, in both languages', { tag: '@speed' }, async ({ bench, context, browserName }) => {
   await filled(bench, 'summit', 1000)
   const page = await open(bench, context, 'summit', ['administrator', 'operator'])
   const took: number[] = []
@@ -354,6 +362,7 @@ test('a thousand runs stand there within a second, light and dark, wide and on a
 })
 
 test('an area without the part has the list of before, and none of the new addresses', async ({ bench, context }) => {
+  await bench.asWritten('finance')
   await bench.signInAs(context, 'Olga', { finance: ['operator'] })
   const page = await context.newPage()
   await page.goto(`${bench.address}/areas/finance/runs?state=done&ended=168`)

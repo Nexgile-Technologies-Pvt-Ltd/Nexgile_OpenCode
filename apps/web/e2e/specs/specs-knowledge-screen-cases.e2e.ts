@@ -12,7 +12,7 @@ import {
   addFiles, aboutOf, barAction, barTitle, DESK, dialogOf, expectLines, fileOf, fixture, folderPageOf, giveName, homeOf, knowledgeShop, linesOf, md, menuOf, noWiderThanScreen, openRowMenu, READ_MS, rowAction, rowOf, stripOf,
   type KnowledgeShop,
 } from './support/knowledge-shop.ts'
-import { clientOf, expect, openShown, reloadShown, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createSpec, expect, openShown, reloadShown, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ADMIN = 'admin@acme.test'
 /** What the server says of the files; the parts of the app itself have the word in their addresses too. */
@@ -311,6 +311,60 @@ test('on a phone the list comes first and a file is a page; nothing is cut at 39
   })
 })
 
+test('WLK-1: once the first documents of a new product are read the page says what comes next, on a phone too, until something is specified', async ({ page, browser, specsTeam, consoleGuard }) => {
+  test.setTimeout(180_000)
+  // no model is connected here: the agent opens and says so
+  consoleGuard.allow(/status of 409/)
+  const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
+  const shop = await knowledgeShop(team, { [VIEWER]: 'viewer' })
+  const next = page.locator('[data-knowledge-next]')
+  const go = next.getByRole('button', { name: en('specs.agent.getStarted.planButton'), exact: true })
+  await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
+  await start(page, team, shop)
+  await addFiles(page, [md('Before the switch.md')])
+  await expect(next, 'without the switch the page is as it was').toHaveCount(0)
+
+  await setFlag('specs.full_depth', '--remove-deny-org', team.orgSlug, '--allow-org', team.orgSlug)
+  await expect(async () => {
+    await openShown(page, team, shop.path, homeOf(page))
+    await expect(go).toBeVisible({ timeout: 5_000 })
+  }).toPass({ timeout: 60_000 })
+  await expect(next).toContainText(en('specs.knowledge.strip.plan'))
+  await expectNoSeriousViolations(page)
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 700 })
+    await go.scrollIntoViewIfNeeded()
+    await expect(go).toBeInViewport({ ratio: 1 })
+    await noWiderThanScreen(page)
+  }
+  await page.setViewportSize(DESK)
+  // the brief is in another language than the pages will be: said before the first of them is written, and changed with one press
+  const inGerman = 'Die Bücherei verleiht Bücher und Filme. Wer ein Buch zurückgibt, bekommt eine Nachricht, und das nächste Buch liegt für die Leserin bereit. '
+  await rowAction(page, 'Before the switch.md', 'Delete')
+  await page.locator('[data-knowledge-delete-confirm]').click()
+  await expect(rowOf(page, 'Before the switch.md')).toHaveCount(0)
+  await addFiles(page, [{ name: 'Wunsch.md', mimeType: 'text/markdown', buffer: Buffer.from(`# Wunsch\n\n${inGerman.repeat(6)}\n`) }])
+  await openShown(page, team, shop.path, next)
+  await expect(next).toContainText('What you added is in German, but the agent will write in English')
+  await expectNoSeriousViolations(page)
+  await next.getByRole('button', { name: 'Write in German', exact: true }).click()
+  await expect(next.getByRole('status')).toHaveText('The agent writes in German.')
+  expect((await clientOf(team).call('specs.writingStandard.get', { params: shop.params })).language).toBe('de')
+  await go.click()
+  await expect(page.locator('[data-agent-drawer]').filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 })
+
+  // who may only read plans nothing
+  const reader = team.people[VIEWER]!.page
+  await openShown(reader, team, shop.path, homeOf(reader))
+  await expect(rowOf(reader, 'Wunsch.md')).toBeVisible()
+  await expect(reader.locator('[data-knowledge-next]')).toHaveCount(0)
+  // the product is specified already: the files are knowledge like any other
+  await createSpec(team, shop.project.id, { name: 'Made by hand', type: 'feature' })
+  await openShown(page, team, shop.path, homeOf(page))
+  await expect(rowOf(page, 'Wunsch.md')).toBeVisible()
+  await expect(next).toHaveCount(0)
+})
+
 test('slow answers: a press counts once, a waiting state is shown, and a reload in the middle loses nothing', async ({ page, browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [])
@@ -491,8 +545,11 @@ test('somebody with a part of the project has a list of the files that are linke
   await their.locator('[data-tree-filter-button]').click()
   await their.locator('[data-tree-search]').fill('discount')
   await expect(their.locator('[data-knowledge-search-page="done"]')).toBeVisible()
-  await expect(their.locator('[data-knowledge-hit]')).toHaveCount(0)
-  await expectLines(their, [])
+  // where the search by meaning runs, it can find their own file, and says that it is by meaning
+  const hits = their.locator('[data-knowledge-hit]')
+  await expect(hits.filter({ hasNotText: 'Parcels.md' })).toHaveCount(0)
+  await expect(hits.filter({ hasNot: their.locator('[data-knowledge-hit-meaning]') })).toHaveCount(0)
+  await expect.poll(async () => (await linesOf(their)).filter((line) => !line.includes('Parcels.md'))).toEqual([])
   const prices = (await shop.files()).find((file) => file.name === 'Prices.md')!
   await openShown(their, team, `${shop.path}/${prices.id}`, their.locator('[data-knowledge-file-gone]'))
   await expect(their.getByRole('main')).not.toContainText('Prices.md')
@@ -529,9 +586,12 @@ test('300 files at once, dropped on a folder: how far it is, the tree stays quic
   await expect(dialogOf(page, 'knowledge-add-question')).toContainText('You chose 300 files')
   await page.locator('[data-knowledge-add-first]').click()
   const all = page.locator('[data-knowledge-adding-list]')
-  for (const count of ['200', '300']) {
+  // the two files of before are in it as well when the first of them is still being read
+  await expect(all).toHaveAttribute('data-knowledge-adding-list', /^10[02]$/)
+  const hundred = Number(await all.getAttribute('data-knowledge-adding-list'))
+  for (const more of [100, 200]) {
     await page.locator('[data-knowledge-adding-next]').click()
-    await expect(all).toHaveAttribute('data-knowledge-adding-list', count, { timeout: 60_000 })
+    await expect(all).toHaveAttribute('data-knowledge-adding-list', String(hundred + more), { timeout: 60_000 })
   }
   await expect(page.locator('[data-knowledge-adding-next]')).toHaveCount(0)
   const countIn = async () => (await clientOf(team).call('specs.knowledge.project.folders.list', { params: shop.params })).folders.find((folder) => folder.name === 'Everything')!.fileCount

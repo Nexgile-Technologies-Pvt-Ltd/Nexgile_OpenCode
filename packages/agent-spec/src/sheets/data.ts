@@ -59,12 +59,54 @@ function tableIn(value: Entry, path: string): Rows | null {
 /** The kinds of docs/agents/questions.md as those of a sheet. */
 const kindOf = (kind: string): ColumnKind => (kind === 'whole' ? 'number' : (['number', 'flag', 'time', ...PERIODS] as string[]).includes(kind) ? (kind as ColumnKind) : 'text')
 
+/** What a cell holds stands under the name of its kind, as the actions for Excel give it. */
+const HELD = ['number', 'date', 'moment', 'time', 'percent', 'yesNo', 'text', 'error'] as const
+const PLACE = /^([A-Z]{1,3})\d+$/
+/** "Column 3" for the third one, of which nobody has said a name. */
+const nameless = (at: number): string => `Column ${at + 1}`
+const isWord = (value: string): boolean => dayOf(value) === null && parseMoment(value) === null && amountsOf([value]).kind !== 'amounts'
+const isPeriod = (value: string): boolean => /^(?:19|20)\d{2}$/.test(value) || dayOf(value) !== null
+/** Words, or words beside years and days as in "Product, 2025, 2026". A row out of the middle of a table has something else in it, too, and gives nobody a name. */
+function areNames(cells: readonly unknown[]): cells is string[] {
+  if (!cells.every((one) => typeof one === 'string' && one.trim() !== '') || new Set(cells.map((one) => String(one).trim())).size < cells.length) return false
+  const others = (cells as string[]).filter((one) => !isWord(one))
+  return others.length === 0 || (others.length > 1 && others.length < cells.length && others.every(isPeriod))
+}
+
+/**
+ * Rows of Excel and of Google Sheets (`read-rows`, `read-cells`, `find-row`): a row has a list of its cells, and the first row has the names of the columns. So "Amount"
+ * is a field here as in every other source. Without such a first row, a column is called by its letter or its number.
+ */
+function sheetRows(entries: readonly Entry[]): readonly Entry[] | null {
+  const lines: Array<{ row: unknown; cells: Map<string, unknown>; isNamed: boolean }> = []
+  for (const entry of entries) {
+    const { row, values, cells, sheet, table: _, ...others } = entry
+    if (typeof row !== 'number' || Object.keys(others).length > 0 || sheet !== entries[0]!.sheet) return null
+    if (Array.isArray(values) && cells === undefined && !values.some((one) => typeof one === 'object' && one !== null)) {
+      lines.push({ row, cells: new Map(values.map((one, at) => [nameless(at), one])), isNamed: false })
+    } else if (Array.isArray(cells) && values === undefined && cells.every(isGroup)) {
+      const own = new Map<string, unknown>()
+      for (const cell of cells) {
+        const name = typeof cell.column === 'string' ? cell.column : PLACE.exec(String(cell.cell))?.[1]
+        if (name === undefined) return null
+        own.set(name, cell[HELD.find((kind) => cell[kind] !== undefined) ?? 'text'])
+      }
+      lines.push({ row, cells: own, isNamed: cells.every(({ column }) => typeof column === 'string') })
+    } else return null
+  }
+  const [head, ...rest] = lines
+  const names = head!.isNamed || rest.length === 0 ? [] : [...head!.cells].filter(([, name]) => name !== '' && name !== null)
+  const isHead = names.length > 0 && areNames(names.map(([, name]) => name))
+  const named = new Map(isHead ? names.map(([place, name]) => [place, String(name).trim()]) : [])
+  return (isHead ? rest : lines).map(({ row, cells }) => ({ row, ...Object.fromEntries([...cells].map(([place, value]) => [named.get(place) ?? place, value])) }))
+}
+
 /** Every list of entries in an answer, with the way to it. */
 export function listsIn(answer: unknown): Rows[] {
   const found: Rows[] = []
   const look = (value: unknown, path: string, depth: number): void => {
     if (Array.isArray(value)) {
-      if (value.length > 0 && value.every(isGroup)) found.push({ path, entries: value })
+      if (value.length > 0 && value.every(isGroup)) found.push({ path, entries: sheetRows(value) ?? value })
       return
     }
     if (!isGroup(value) || depth > DEEPEST) return

@@ -6,6 +6,7 @@ import type { Editor, Range } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { InlineMenuSurface } from '../ui/InlineMenuSurface'
 import { RICH_BLOCK_EDIT_EVENT } from './rich-block-events'
+import i18n from 'i18next'
 
 export interface SlashCommandItem {
   id: string
@@ -219,8 +220,8 @@ export function createSlashCommandItems(_editor: Editor): SlashCommandItem[] {
   return [
     {
       id: 'paragraph',
-      title: 'Text',
-      description: 'Turn into a normal paragraph',
+      title: i18n.t('markdownBlocks.menu.text'),
+      description: i18n.t('markdownBlocks.menu.turnIntoANormalParagraph'),
       icon: 'pilcrow',
       group: 'Format',
       aliases: ['paragraph', 'text', 'p'],
@@ -230,8 +231,8 @@ export function createSlashCommandItems(_editor: Editor): SlashCommandItem[] {
     },
     {
       id: 'heading-1',
-      title: 'Heading 1',
-      description: 'Large section heading',
+      title: i18n.t('markdownBlocks.menu.heading1'),
+      description: i18n.t('markdownBlocks.menu.largeSectionHeading'),
       icon: 'heading-1',
       group: 'Format',
       aliases: ['h1', 'title', 'heading'],
@@ -241,8 +242,8 @@ export function createSlashCommandItems(_editor: Editor): SlashCommandItem[] {
     },
     {
       id: 'heading-2',
-      title: 'Heading 2',
-      description: 'Medium section heading',
+      title: i18n.t('markdownBlocks.menu.heading2'),
+      description: i18n.t('markdownBlocks.menu.mediumSectionHeading'),
       icon: 'heading-2',
       group: 'Format',
       aliases: ['h2', 'subtitle', 'heading'],
@@ -252,8 +253,8 @@ export function createSlashCommandItems(_editor: Editor): SlashCommandItem[] {
     },
     {
       id: 'heading-3',
-      title: 'Heading 3',
-      description: 'Small section heading',
+      title: i18n.t('markdownBlocks.menu.heading3'),
+      description: i18n.t('markdownBlocks.menu.smallSectionHeading'),
       icon: 'heading-3',
       group: 'Format',
       aliases: ['h3', 'subheading', 'heading'],
@@ -263,8 +264,8 @@ export function createSlashCommandItems(_editor: Editor): SlashCommandItem[] {
     },
     {
       id: 'bullet-list',
-      title: 'Bullet List',
-      description: 'Create a bulleted list',
+      title: i18n.t('markdownBlocks.menu.bulletList'),
+      description: i18n.t('markdownBlocks.menu.createABulletedList'),
       icon: 'list',
       group: 'Lists',
       aliases: ['ul', 'list', 'bullets'],
@@ -274,8 +275,8 @@ export function createSlashCommandItems(_editor: Editor): SlashCommandItem[] {
     },
     {
       id: 'ordered-list',
-      title: 'Numbered List',
-      description: 'Create an ordered list',
+      title: i18n.t('markdownBlocks.menu.numberedList'),
+      description: i18n.t('markdownBlocks.menu.createAnOrderedList'),
       icon: 'list-ordered',
       group: 'Lists',
       aliases: ['ol', 'list', 'numbers'],
@@ -285,8 +286,8 @@ export function createSlashCommandItems(_editor: Editor): SlashCommandItem[] {
     },
     {
       id: 'task-list',
-      title: 'Todo List',
-      description: 'Create a checkbox task list',
+      title: i18n.t('markdownBlocks.menu.todoList'),
+      description: i18n.t('markdownBlocks.menu.createACheckboxTaskList'),
       icon: 'list-checks',
       group: 'Lists',
       aliases: ['todo', 'task', 'checklist', 'checkbox'],
@@ -296,8 +297,8 @@ export function createSlashCommandItems(_editor: Editor): SlashCommandItem[] {
     },
     {
       id: 'blockquote',
-      title: 'Quote',
-      description: 'Insert a block quote',
+      title: i18n.t('markdownBlocks.menu.quote'),
+      description: i18n.t('markdownBlocks.menu.insertABlockQuote'),
       icon: 'text-quote',
       group: 'Blocks',
       aliases: ['blockquote', 'quote', 'callout'],
@@ -309,8 +310,8 @@ export function createSlashCommandItems(_editor: Editor): SlashCommandItem[] {
     },
     {
       id: 'horizontal-rule',
-      title: 'Horizontal Rule',
-      description: 'Insert a divider line',
+      title: i18n.t('markdownBlocks.menu.horizontalRule'),
+      description: i18n.t('markdownBlocks.menu.insertADividerLine'),
       icon: 'minus',
       group: 'Blocks',
       aliases: ['hr', 'divider', 'line'],
@@ -320,8 +321,8 @@ export function createSlashCommandItems(_editor: Editor): SlashCommandItem[] {
     },
     {
       id: 'code-block',
-      title: 'Code Block',
-      description: 'Insert a fenced code block',
+      title: i18n.t('markdownBlocks.menu.codeBlock'),
+      description: i18n.t('markdownBlocks.menu.insertAFencedCodeBlock'),
       icon: 'square-code',
       group: 'Blocks',
       aliases: ['code', 'fence', 'snippet'],
@@ -331,8 +332,8 @@ export function createSlashCommandItems(_editor: Editor): SlashCommandItem[] {
     },
     {
       id: 'mermaid-code-block',
-      title: 'Mermaid Diagram',
-      description: 'Insert a mermaid diagram block',
+      title: i18n.t('markdownBlocks.menu.mermaidDiagram'),
+      description: i18n.t('markdownBlocks.menu.insertAMermaidDiagramBlock'),
       icon: 'workflow',
       group: 'Blocks',
       aliases: ['mermaid', 'diagram', 'flowchart'],
@@ -342,8 +343,8 @@ export function createSlashCommandItems(_editor: Editor): SlashCommandItem[] {
     },
     {
       id: 'latex-code-block',
-      title: 'LaTeX Block',
-      description: 'Insert a latex math block',
+      title: i18n.t('markdownBlocks.menu.latexBlock'),
+      description: i18n.t('markdownBlocks.menu.insertALatexMathBlock'),
       icon: 'sigma',
       group: 'Blocks',
       aliases: ['latex', 'math', 'tex', 'katex'],
@@ -394,7 +395,7 @@ function renderMenuItems(container: HTMLElement, items: SlashCommandItem[], sele
   if (items.length === 0) {
     const empty = document.createElement('div')
     empty.className = 'tiptap-slash-empty'
-    empty.textContent = 'No commands found'
+    empty.textContent = i18n.t('markdownBlocks.menu.noCommandsFound')
     container.appendChild(empty)
     return
   }

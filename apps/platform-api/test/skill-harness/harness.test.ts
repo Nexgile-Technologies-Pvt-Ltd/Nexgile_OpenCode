@@ -584,12 +584,13 @@ describe('each call is checked as the server checks it', () => {
     expect(anchorProblem(requirements.markdown, { exact: 'SHALL return' })).toBe('anchor_ambiguous')
     expect(anchorProblem(requirements.markdown, { exact: 'SHALL return', suffix: '`Hello, world!`' })).toBeNull()
     expect(anchorProblem(requirements.markdown, { exact: '## Introduction' })).toBeNull()
-    // BRN-3.3: a Markdown link is its text in the editor's text, so a quote of it as written is not found there
+    // BRN-3.3: a Markdown link is its text in the editor's text; WLK-1: a quote of it as written is found by the words of the link
     const linked = 'Accounts bills its last month: [accounts.ts](/src/accounts/accounts.ts), and ![logo](/logo.png).'
     expect(anchorProblem(linked, { exact: 'billed: accounts.ts' })).toBe('anchor_not_found')
     expect(anchorProblem(linked, { exact: 'last month: accounts.ts,' })).toBeNull()
     expect(anchorProblem(linked, { exact: 'accounts.ts' })).toBeNull()
-    expect(anchorProblem(linked, { exact: '[accounts.ts](/src/accounts/accounts.ts)' })).toBe('anchor_not_found')
+    expect(anchorProblem(linked, { exact: '[accounts.ts](/src/accounts/accounts.ts)' })).toBeNull()
+    expect(anchorProblem(linked, { exact: '[invoices.ts](/src/accounts/accounts.ts)' })).toBe('anchor_not_found')
     expect(anchorProblem(linked, { exact: '![logo](/logo.png)' })).toBeNull()
   })
 

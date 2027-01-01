@@ -8,10 +8,10 @@
  */
 import { readFileSync } from 'node:fs'
 import { type AtOnce, type Channel, ChannelProblem, type RawEvent, type Read } from '../../../packages/agent-runtime/src/channels/index.ts'
-import { addressOf, answerIn, askFor, type Json, objectIn, readObject, wordIn } from '../../../packages/agent-runtime/src/channels/calls.ts'
+import { addressOf, answerIn, askFor, type Json, objectIn, readObject, wordIn } from '../../../packages/agent-runtime/src/chat/calls.ts'
 import { makeAppAddress, MEANS, type SlackApp, SlackChannel } from '../../../packages/agent-runtime/src/channels/slack/index.ts'
 import { appFile, TeamsChannel } from '../../../packages/agent-runtime/src/channels/teams/index.ts'
-import { TeamsService, type TeamsSettings } from '../../../packages/agent-runtime/src/channels/teams/service.ts'
+import { TeamsService, type TeamsSettings } from '../../../packages/agent-runtime/src/chat/teams/service.ts'
 import { TelegramChannel } from '../../../packages/agent-runtime/src/channels/telegram/index.ts'
 import type { Fetch, OpenSocket } from '../../../packages/agent-runtime/src/http/index.ts'
 import type { Door } from './door.ts'

@@ -56,14 +56,19 @@ export interface GroupThere {
   /** Its members are not known (`unread`), or it lets nobody in. Null: all of them are here. */
   why: string | null
 }
-export async function saveGroupsThere(tx: AreaTx, source: string, groups: readonly GroupThere[]): Promise<void> {
+/** How many of those that were read before have other members now. */
+export async function saveGroupsThere(tx: AreaTx, source: string, groups: readonly GroupThere[]): Promise<number> {
   const sql = sqlOf(tx)
+  let changed = 0
   for (const { group, members, askedAt, why } of groups) {
     const list = words(tx, [...new Set(members)])
+    const isKnown = one(await sql<{ is: boolean }>`select r.asked_at is not null as is from knowledge_readers r where r.area_id = ${tx.area} and r.source_id = ${source}::uuid and r.number = ${group}::bigint`)?.is ?? false
     await sql`update knowledge_readers set asked_at = ${askedAt}, why = ${why} where area_id = ${tx.area} and source_id = ${source}::uuid and number = ${group}::bigint`
-    await sql`delete from knowledge_reader_members m where m.area_id = ${tx.area} and m.source_id = ${source}::uuid and m.group_number = ${group}::bigint and not (m.member_number = any(${list}::bigint[]))`
-    await sql`insert into knowledge_reader_members (area_id, source_id, group_number, member_number) select ${tx.area}, ${source}::uuid, ${group}::bigint, n::bigint from unnest(${list}) n on conflict do nothing`
+    const left = await sql`delete from knowledge_reader_members m where m.area_id = ${tx.area} and m.source_id = ${source}::uuid and m.group_number = ${group}::bigint and not (m.member_number = any(${list}::bigint[])) returning m.member_number`
+    const came = await sql`insert into knowledge_reader_members (area_id, source_id, group_number, member_number) select ${tx.area}, ${source}::uuid, ${group}::bigint, n::bigint from unnest(${list}) n on conflict do nothing returning member_number`
+    if (isKnown && left.length + came.length > 0) changed++
   }
+  return changed
 }
 
 /** Of these people, those for whom somebody has asked since then. */
@@ -118,13 +123,17 @@ export interface RightsOfFile {
   at: Date
 }
 
-/** Who may read these documents from now on: in every version of the base, and in a change that waits to be read. */
-export async function saveRights(tx: AreaTx, base: Pick<BaseRow, 'id' | 'shelf'>, source: string, rights: readonly RightsOfFile[]): Promise<void> {
-  if (rights.length === 0) return
+/** Who may read these documents from now on: in every version of the base, and in a change that waits to be read. How many of them others could read before. */
+export async function saveRights(tx: AreaTx, base: Pick<BaseRow, 'id' | 'shelf'>, source: string, rights: readonly RightsOfFile[]): Promise<number> {
+  if (rights.length === 0) return 0
   const sql = sqlOf(tx)
   const part = partOf(tx)
   const rows = part`jsonb_to_recordset(${JSON.stringify(rights)}::text::jsonb) as g (address text, readers jsonb, why text, at timestamptz)`
   const list = part`case when jsonb_typeof(g.readers) = 'array' then array(select jsonb_array_elements_text(g.readers)) end`
+  // one for which the system had no answer is closed for a while, and nobody has changed it. One that is asked again because its folder was shared anew has a time of `epoch`, too
+  const others = one(await sql<{ count: number }>`
+    select count(*)::int as count from knowledge_source_pages p join ${rows} on g.address = p.address
+    where p.area_id = ${tx.area} and p.source_id = ${source}::uuid and (p.readers_at > 'epoch' or (p.readers_at = 'epoch' and p.readers_why is distinct from 'no_answer')) and g.at > 'epoch' and p.readers is distinct from ${list}`)!.count
   await sql`update knowledge_source_pages p set readers = ${list}, readers_why = g.why, readers_at = g.at from ${rows} where p.area_id = ${tx.area} and p.source_id = ${source}::uuid and p.address = g.address`
   const changed = await sql`
     update search_documents d set readers = ${list} from ${rows} where d.area_id = ${tx.area} and d.shelf_id = ${base.shelf}::uuid and d.name = g.address and d.about->>'source' = ${source} and d.readers is distinct from ${list} returning d.id`
@@ -132,6 +141,7 @@ export async function saveRights(tx: AreaTx, base: Pick<BaseRow, 'id' | 'shelf'>
   await sql`
     update knowledge_items i set readers = ${list}, says_readers = true from ${rows}
     where i.area_id = ${tx.area} and i.base_id = ${base.id} and i.name = g.address and i.what = 'put' and i.source = ${source} and i.state in ('waiting', 'read', 'unreadable') and i.readers is distinct from ${list}`
+  return others
 }
 
 export interface FileToAsk {

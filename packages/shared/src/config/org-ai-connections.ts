@@ -11,7 +11,7 @@
  *   Bedrock's region and AWS keys, Microsoft Foundry's resource) are not shared either (`web.settings.ai.notShareable`);
  * - the provider type must be the one the preset's connections use (`web.settings.ai.providerTypeMismatch`): Anthropic
  *   is `anthropic`, a custom endpoint is `anthropic` (Anthropic-compatible) or `pi_compat` (OpenAI-compatible), a
- *   catalog provider reached as OpenAI-compatible and the branded OpenAI-compatible presets (Manifest, OpenCode Go) are
+ *   catalog provider reached as OpenAI-compatible and the branded OpenAI-compatible presets (Manifest, OpenCode Go, Cohere) are
  *   `pi_compat`, every other preset `pi`;
  * - a connection whose provider brings no model list of its own (an OpenAI- or Anthropic-compatible address, a catalog
  *   provider) lists at least one model (`web.settings.ai.modelRequired`): the workspace's engine needs a default model

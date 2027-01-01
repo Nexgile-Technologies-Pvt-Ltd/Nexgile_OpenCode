@@ -35,9 +35,10 @@ export function WorkbenchBox({ step, title, children }: { step: Pick<TryStep, 'w
   if (!step.workbench) return null
   const bench = step.workbench
   return (
-    <section aria-label={title} className="flex min-w-0 max-w-2xl flex-col gap-3" data-workbench="">
-      <div className="flex min-w-0 items-start gap-3">
-        <h4 dir="auto" className="min-w-0 grow font-medium wrap-anywhere">{title}</h4>
+    <section aria-label={`${title}: ${t('studio.workbench.shell')}`} className="flex min-w-0 max-w-2xl flex-col gap-3" data-workbench="">
+      {/* the clock goes below the name where both have no room: beside it, a word of the name broke in its middle on a small phone */}
+      <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1">
+        <h4 dir="auto" className="min-w-0 grow basis-32 font-medium wrap-anywhere">{title}</h4>
         <Clock computer={bench} />
       </div>
       {/* dark in both looks, as the shell of a computer is */}

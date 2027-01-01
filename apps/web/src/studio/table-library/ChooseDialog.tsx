@@ -31,7 +31,7 @@ export function ChooseDialog({ client, project, others, onClose, onTaken }: Choo
   const [chosen, setChosen] = useState<StudioDecisionTableInfo | null>(null)
   const [most, setMost] = useState(LINES)
   const [list, goOn] = useFirstNew<HTMLUListElement>()
-  if (chosen) return <TakeDialog client={client} project={project} table={chosen} mayTake onClose={() => setChosen(null)} onTaken={(_saved, version) => onTaken(chosen, version)} />
+  if (chosen) return <TakeDialog client={client} project={project} table={chosen} mayTake onClose={() => setChosen(null)} onTaken={(version) => onTaken(chosen, version)} />
   const found = words.trim() === '' ? others : others.filter((table) => finds(words, table))
   const hidden = found.length - most
   return (

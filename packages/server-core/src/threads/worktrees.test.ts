@@ -12,7 +12,7 @@
 import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { getThreadReportCallbacks, forgetThreadSessions } from '@nexgile/shared/agent'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getThreadCommandEnv } from '@nexgile/shared/agent'
@@ -27,7 +27,7 @@ import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { ThreadRunner, type ThreadRunnerSessions } from './runner'
 import { folderChanges } from './verify'
-import { chatHooks, setPersonInHooks, ThreadWorktrees } from './worktrees'
+import { chatHooks, setOwnGitEnv, setPersonInHooks, ThreadWorktrees } from './worktrees'
 import { setWorktreeSubmodules } from '../services/coding-repos/worktree-submodules'
 
 const sh = (cwd: string, args: string[], env: Record<string, string> = {}) =>
@@ -269,6 +269,52 @@ describe('ThreadWorktrees', () => {
     expect(existsSync(join(place.worktree, 'wip.ts'))).toBe(false) // listed, but not ignored: the person's own work
   })
 
+  it('on a machine of its own a thread has all that was installed, whatever .worktreeinclude lists, and the checkout keeps it', async () => {
+    writeFileSync(join(repo, '.gitignore'), 'node_modules\n.venv\n.env\n*.log\n/nested\n')
+    mkdirSync(join(repo, 'packages', 'a', 'node_modules', '.bin'), { recursive: true })
+    writeFileSync(join(repo, 'packages', 'a', 'package.json'), '{}\n')
+    sh(repo, ['add', '.'])
+    sh(repo, ['commit', '-qm', 'packages'])
+    sh(repo, ['push', '-q'])
+    writeFileSync(join(repo, 'packages', 'a', 'node_modules', 'tool.js'), 'console.log(1)\n', { mode: 0o755 })
+    symlinkSync('../tool.js', join(repo, 'packages', 'a', 'node_modules', '.bin', 'tool'))
+    mkdirSync(join(repo, '.venv', 'bin'), { recursive: true })
+    writeFileSync(join(repo, '.venv', 'bin', 'pip'), `#!${repo}/.venv/bin/python\n`, { mode: 0o755 })
+    writeFileSync(join(repo, '.env'), 'A=1\n')
+    writeFileSync(join(repo, '-rf.log'), 'a name like an option\n')
+    writeFileSync(join(repo, 'wip.ts'), 'somebody\'s own work\n')
+    writeFileSync(join(repo, '.worktreeinclude'), '.env\n')
+    // The branch of the thread has a link where the checkout has a folder now
+    mkdirSync(join(dir, 'elsewhere'))
+    symlinkSync(join(dir, 'elsewhere'), join(repo, 'packages', 'link'))
+    sh(repo, ['add', 'packages/link'])
+    sh(repo, ['commit', '-qm', 'a link'])
+    sh(repo, ['push', '-q'])
+    rmSync(join(repo, 'packages', 'link'))
+    mkdirSync(join(repo, 'packages', 'link', 'node_modules'), { recursive: true })
+    writeFileSync(join(repo, 'packages', 'link', 'node_modules', 'x.js'), '')
+    // Of a package that it does not have, and another repository
+    mkdirSync(join(repo, 'packages', 'later', 'node_modules'), { recursive: true })
+    writeFileSync(join(repo, 'packages', 'later', 'package.json'), '{}\n')
+    sh(repo, ['add', 'packages/later'])
+    sh(repo, ['commit', '-qm', 'not pushed'])
+    writeFileSync(join(repo, 'packages', 'later', 'node_modules', 'x.js'), '')
+    mkdirSync(join(repo, 'nested', '.git'), { recursive: true })
+    const own = new ThreadWorktrees({ base, hooksBase: join(dir, 'hooks'), withIgnored: true })
+    const place = await own.prepare({ projectId: 'p', threadId: 'thr_e1000000', title: 'x', folder: repo })
+    if (place.kind !== 'worktree') throw new Error('expected a worktree')
+    const there = (...path: string[]) => join(place.worktree, ...path)
+    expect(statSync(there('packages', 'a', 'node_modules', 'tool.js')).ino).toBe(statSync(join(repo, 'packages', 'a', 'node_modules', 'tool.js')).ino)
+    expect(readlinkSync(there('packages', 'a', 'node_modules', '.bin', 'tool'))).toBe('../tool.js')
+    expect(readFileSync(there('.venv', 'bin', 'pip'), 'utf8')).toBe(`#!${repo}/.venv/bin/python\n`)
+    expect([existsSync(there('.env')), existsSync(there('-rf.log'))]).toEqual([true, true])
+    expect([existsSync(there('wip.ts')), existsSync(there('packages', 'later')), existsSync(there('nested'))]).toEqual([false, false, false])
+    expect(readdirSync(join(dir, 'elsewhere'))).toEqual([])
+    expect(sh(place.worktree, ['status', '--porcelain'])).toBe('')
+    rmSync(there('packages', 'a', 'node_modules'), { recursive: true })
+    expect(existsSync(join(repo, 'packages', 'a', 'node_modules', 'tool.js'))).toBe(true)
+  })
+
   it('adds the thread trailer to every commit, after the repository\'s own hook', async () => {
     writeFileSync(join(repo, '.git', 'hooks', 'commit-msg'), '#!/bin/sh\necho "Checked-By: repo-hook" >> "$1"\n', { mode: 0o755 })
     const place = await worktrees.prepare({ projectId: 'proj_1a2b3c4d', threadId: 'thr_ffffffff0000', title: 'x', folder: repo })
@@ -495,6 +541,18 @@ describe('ThreadWorktrees', () => {
     expect(() => sh(repo, ['rev-parse', '--verify', '--quiet', 'refs/nexgile/snapshots/33333333'])).toThrow()
   })
 
+  it('saves the same work when two save it in the same moment, and never an empty folder', async () => {
+    const id = 'thr_44444444aaaa'
+    const place = await worktrees.prepare({ projectId: 'p', threadId: id, title: 'Twice', folder: repo })
+    if (place.kind !== 'worktree') throw new Error('expected a worktree')
+    writeFileSync(join(place.worktree, 'app.ts'), 'export const a = 7\n')
+    const files = sh(place.worktree, ['ls-files']).split('\n').sort()
+    const saved = await Promise.all(Array.from({ length: 4 }, () => worktrees.snapshot(place.worktree, id)))
+    expect(new Set(saved)).toEqual(new Set(['refs/nexgile/snapshots/44444444']))
+    expect(sh(repo, ['ls-tree', '-r', '--name-only', saved[0]!]).split('\n').sort()).toEqual(files)
+    expect(sh(repo, ['show', `${saved[0]!}:app.ts`])).toBe('export const a = 7')
+  })
+
   it('names a file in conflict as it is called, in any script', async () => {
     const as = { GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@x', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@x' }
     const save = (dir: string, text: string) => {
@@ -510,6 +568,42 @@ describe('ThreadWorktrees', () => {
     save(repo, 'ours\n')
     sh(repo, ['push', '-q'])
     expect(await worktrees.updateFromBase({ worktree: place.worktree, base: place.base })).toEqual({ outcome: 'conflict', detail: '订单.ts' })
+  })
+
+  it('its own merges have what the host gives them beside their environment, such as what signs a commit (PRQ-7)', async () => {
+    const save = (dir: string, name: string) => {
+      writeFileSync(join(dir, name), name)
+      sh(dir, ['add', name])
+      sh(dir, ['commit', '-qm', name], { GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@x', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@x' })
+    }
+    const committers = (dir: string) => sh(dir, ['log', '--merges', '--format=%cn'])
+    const asked: Array<string | undefined> = []
+    setOwnGitEnv(async env => {
+      asked.push(env.GIT_CONFIG_COUNT)
+      return { GIT_COMMITTER_NAME: 'signer', GIT_COMMITTER_EMAIL: 'signer@acme.test' }
+    })
+    try {
+      const branches: string[] = []
+      for (const name of ['one', 'two']) {
+        const place = await worktrees.prepare({ projectId: 'p', threadId: `thr_${name}aaaaaaaaaa`, title: name, folder: repo })
+        if (place.kind !== 'worktree') throw new Error('expected a worktree')
+        save(place.worktree, name)
+        branches.push(place.branch)
+      }
+      expect(asked).toEqual([])
+      const place = await worktrees.prepare({ projectId: 'p', threadId: 'thr_threeaaaaaaaa', title: 'After both', folder: repo, after: branches })
+      if (place.kind !== 'worktree') throw new Error('expected a worktree')
+      expect(committers(place.worktree)).toBe('signer\nsigner')
+      expect(asked.length).toBe(1)
+      save(repo, 'main-moves')
+      sh(repo, ['push', '-q'])
+      expect(await worktrees.updateFromBase({ worktree: place.worktree, base: place.base }, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'nexgile.test', GIT_CONFIG_VALUE_0: 'x' })).toEqual({ outcome: 'merged' })
+      expect(committers(place.worktree)).toBe('signer\nsigner\nsigner')
+      // the settings that the thread's commands have already count
+      expect(asked.at(-1)).toBe('1')
+    } finally {
+      setOwnGitEnv(async () => ({}))
+    }
   })
 
   it('updates from base by merging, refuses with uncommitted changes, and leaves a conflict', async () => {

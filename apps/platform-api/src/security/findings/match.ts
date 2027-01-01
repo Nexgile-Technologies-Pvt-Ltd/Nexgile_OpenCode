@@ -15,6 +15,8 @@
  * 6. another file with the same code and alike surroundings: the file has another name, or the code moved;
  * 7. another file with the same code alone, and only when the old place was looked at again and is empty.
  *
+ * 6 and 7 count only when nobody knows that the code still stands in the old file as well (`stands`): then it was copied, and the copy is a second one.
+ *
  * Every pair gets a number for how sure it is, and the surest pairs go together first, one to one. So of two copies of
  * the same code each keeps its own entry, and a third copy is a new one.
  */
@@ -55,12 +57,14 @@ export interface Look extends SourceId {
   branch: string
   /** Whether the place where a finding was is looked at by this source now, so that it is gone when nothing is found there. */
   covers: (path: string | null, area: string) => boolean
+  /** Known findings whose code is still where it was: none of them moved to another file. */
+  stands?: ReadonlySet<string>
 }
 
 /** Lines between two findings that still mean one place. */
 const NEAR_LINES = 3
 const SAME_CODE = 0.8
-const ALIKE_CODE = 0.3
+export const ALIKE_CODE = 0.3
 const ALIKE_CONTEXT = 0.5
 /** Surroundings that alone say which place it is, also when a formatter broke the flagged line in two. */
 const SAME_CONTEXT = 0.75
@@ -107,7 +111,7 @@ export function sureness(known: Known, now: Brought, look: Look): number {
     if (context >= ALIKE_CONTEXT && (anchor >= ALIKE_CODE || isOtherSource)) return 2 + context + anchor + near * 0.5
     return isOtherSource && between === 0 ? 1.5 : 0
   }
-  if (known.path === null || now.path === null || anchor === null || context === null) return 0
+  if (known.path === null || now.path === null || anchor === null || context === null || look.stands?.has(known.id)) return 0
   const isSameName = baseOf(known.path) === baseOf(now.path) ? 0.2 : 0
   if (context >= (anchor >= SAME_CODE ? ALIKE_CONTEXT : SAME_CONTEXT) && anchor >= ALIKE_CODE) return 1 + context + anchor * 0.3 + isSameName
   if (anchor < SAME_CODE) return 0

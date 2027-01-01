@@ -7,7 +7,7 @@
  */
 import { example } from '@nexgile/agent-spec/make-tests'
 import { madeUpRows } from '@nexgile/agent-spec/own-tables'
-import { type Action, type AgentPackage, type DataSchema, durationMs, fitData, HELD_KINDS, type ObjectData, type PackageTest, type Read, type Recorded, sentData } from '@nexgile/agent-spec/schema'
+import { type Action, type AgentPackage, connectionsOfRead, type DataSchema, durationMs, fitData, HELD_KINDS, type ObjectData, type PackageTest, type Read, type Recorded, sentData } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, ToolOutcome } from '../contracts/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
 import { NO_ANSWER_THERE } from './no-answer.ts'
@@ -40,7 +40,8 @@ export function withRecordedSystems(pkg: AgentPackage, test: Pick<PackageTest, '
   if (here.size === 0) return pkg
   const connections = Object.fromEntries(Object.entries(pkg.connections?.connections ?? {}).map(([name, one]) => [name, here.has(name) ? { ...one, kind: RECORDED_AS, app: undefined } : one]))
   const named = <T extends Read | Action>(kind: 'read' | 'action', one: T): T => ({ ...one, call: { ...one.call, [TOOL]: `${kind}:${one.id}` } })
-  const reads: Record<string, Read> = Object.fromEntries(Object.entries(pkg.reads).map(([id, one]) => [id, here.has(one.connection) ? named('read', one) : one]))
+  // a question over several sources has one answer, and the test has recorded it whole
+  const reads: Record<string, Read> = Object.fromEntries(Object.entries(pkg.reads).map(([id, one]) => [id, connectionsOfRead(one).some((name) => here.has(name)) ? named('read', one) : one]))
   const actions: Record<string, Action> = {}
   for (const [id, one] of Object.entries(pkg.actions)) {
     if (!here.has(one.connection)) {
@@ -138,7 +139,8 @@ export class RecordedSystems {
   /** What a read shows to the test itself. Null: its documents or its rows stand in the test, and are asked. */
   look(id: string, input: JsonObject): Extract<ToolOutcome, { kind: 'done' | 'refused' }> | null {
     const read = this.pkg.reads[id]!
-    if (!this.answersFor.has(read.connection) || (asksTables(read) && this.hasRows.has(read.connection))) return null
+    const asked = connectionsOfRead(read)
+    if (!asked.some((name) => this.answersFor.has(name)) || (asksTables(read) && asked.some((name) => this.hasRows.has(name)))) return null
     const sent = sentData(read.input, input)
     const seen = this.call({ [TOOL]: `read:${id}` }, (sent.ok ? sent.value : input) as JsonObject) as Extract<ToolOutcome, { kind: 'done' | 'refused' }>
     if (seen.kind !== 'done') return seen

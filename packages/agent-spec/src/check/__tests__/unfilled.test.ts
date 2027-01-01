@@ -61,6 +61,9 @@ describe('a text in which references are filled in', () => {
       ['other_notation', 'warning', 'call.body.invoiceId', 5, `At "call.body.invoiceId" in ${BOOK}: write "\${input.invoiceId}".`],
     ])
     expect(codes('refund', swap(REFUND, 'letter: ${input.letter}', 'letter: input.letter'))).toEqual([`other_notation ${REFUND} steps[0].with.letter`])
+    expect(found('refund', swap(REFUND, 'letter: ${input.letter}', 'letter: trim(${input.letter})')).map(({ code, fix }) => [code, fix])).toEqual([
+      ['other_notation', `At "steps[0].with.letter" in ${REFUND}: write it into a step of the kind "data" before this one, and use its result.`],
+    ])
   })
 })
 

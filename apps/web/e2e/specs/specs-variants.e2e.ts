@@ -14,6 +14,7 @@
  */
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
+import { savedAt } from '../support/downloads.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signedInRequestContext, signInNew } from '../support/people.ts'
@@ -106,7 +107,7 @@ async function savedFile(page: Page, click: () => Promise<void>): Promise<{ name
   const download = page.waitForEvent('download')
   await click()
   const done = await download
-  return { name: done.suggestedFilename(), text: readFileSync((await done.path())!, 'utf8') }
+  return { name: done.suggestedFilename(), text: readFileSync(await savedAt(done), 'utf8') }
 }
 
 async function expectNoOverflow(page: Page): Promise<void> {

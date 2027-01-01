@@ -139,7 +139,8 @@ test('SYNC-2.2: Check design against requirements after Review with agent on a d
   await box(editor).fill(`${REQUEST}\n\nसिर्फ़ निर्यात 📦`)
   await runDocumentAction(editor, ACTION)
   await expect(box(editor)).toHaveValue(`${REQUEST}\n\nसिर्फ़ निर्यात 📦`)
-  await box(editor).focus()
+  // what stands in the box unsent is there again after the next load: taken out
+  await box(editor).fill('')
   await editor.keyboard.press('Escape')
   await expect(drawer(editor)).toHaveCount(0)
   await expectFocusAt(editor, ACTION)
@@ -278,7 +279,7 @@ test('SYNC-2.2: the line Keep the design in step: a Viewer reads it; two presses
   await expect(question).toContainText(en('specs.automations.lines.design.what'))
   await question.locator('[data-line-yes]').dblclick()
   await expect(button).toHaveAttribute('aria-checked', 'true', { timeout: 30_000 })
-  const listed = (await clientOf(team).call('specs.automations.list', { params })).items.filter((a) => a.name === NAME)
+  const listed = (await clientOf(team).call('specs.automations.list', { params })).items.filter((a) => a.recommended?.entryId === ENTRY)
   expect(listed).toHaveLength(1)
   expect(listed[0]).toMatchObject({
     enabled: true,

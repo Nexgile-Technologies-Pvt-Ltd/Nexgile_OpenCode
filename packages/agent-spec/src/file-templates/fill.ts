@@ -9,6 +9,8 @@ export interface Hand<At> {
   /** Markdown that somebody wrote. */
   free(markdown: string, at: At): string
   ownNumber(): number
+  /** A program reads the file and not a person, so numbers, days and yes or no stand there as in the data. */
+  asInData?: true
 }
 
 /** Lists in lists multiply. Whatever a template says, nothing grows without an end. */
@@ -38,7 +40,7 @@ export function writePieces<At>(pieces: ReadonlyArray<Piece<At>>, levels: readon
       else if (piece.is === 'count') put(hand.value(String(countAt(around)), piece.at))
       else {
         const { value, type } = valueAt(piece.way, around, piece.where)
-        put(piece.is === 'free' ? hand.free(String(value), piece.at) : hand.value(textOfValue(value, type, writing), piece.at))
+        put(piece.is === 'free' ? hand.free(String(value), piece.at) : hand.value(hand.asInData ? String(value) : textOfValue(value, type, writing), piece.at))
       }
     }
   }

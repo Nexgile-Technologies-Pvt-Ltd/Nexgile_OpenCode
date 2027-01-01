@@ -67,6 +67,14 @@ test('a value that looks like a place of a text stays what it is', () => {
   expect(textsOf('en').t('runs.story.startedByPerson', { who: '{{workflow}} $& $1', workflow: 'Refund' })).toBe('{{workflow}} $& $1 started Refund.')
 })
 
+test('a name in Arabic is held in its place, so that the amount behind it stays behind it; one in a sentence that stands in another sentence is held already', () => {
+  const { t } = makeTexts('en', { pays: '{{who}} pays {{what}}', says: '{{who}} says: {{what}}' } as never)
+  const say = t as unknown as (key: string, values: Record<string, string>) => string
+  const pays = say('pays', { who: 'مريم', what: '12.50 EUR' })
+  expect(pays).toBe('\u2068مريم\u2069 pays 12.50 EUR')
+  expect(say('says', { who: 'Anna', what: pays })).toBe(`Anna says: ${pays}`)
+})
+
 test('the number chooses the plural', () => {
   expect([0, 1, 2].map((count) => textsOf('en').t('runs.story.itemsDone', { count }))).toEqual(['0 items done', '1 item done', '2 items done'])
   expect([0, 1, 2].map((count) => textsOf('de').t('runs.story.itemsDone', { count }))).toEqual(['0 Elemente fertig', '1 Element fertig', '2 Elemente fertig'])

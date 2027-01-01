@@ -135,9 +135,9 @@ export async function lettersIn(program: Program, files = letterFiles(), areaId 
 
 let number = 0
 /** Runs that are over, one for each letter. */
-export async function answered(program: Program, caller: TestCaller, letters: readonly string[], areaId = 'finance'): Promise<string[]> {
+export async function answered(program: Program, caller: TestCaller, letters: readonly string[], areaId = 'finance', workflow = 'letter'): Promise<string[]> {
   const runs = await Promise.all(letters.map(async (letter) => {
-    const { status, body } = await call(program, caller, 'POST', `/api/v1/areas/${areaId}/workflows/letter/runs`, { input: { number: `ticket-${++number}`, letter } })
+    const { status, body } = await call(program, caller, 'POST', `/api/v1/areas/${areaId}/workflows/${workflow}/runs`, { input: { number: `ticket-${++number}`, letter } })
     if (status !== 201) throw new Error(`${status} ${JSON.stringify(body)}`)
     return body.runId as string
   }))
@@ -145,11 +145,8 @@ export async function answered(program: Program, caller: TestCaller, letters: re
   return runs
 }
 
-/** A quarter past midnight in the area `finance`, `days` days after the day of `at`. In summer it is an hour later. */
-export const morningAfter = (at: Date, days = 1): Date => {
-  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(at)
-  return new Date(Date.parse(`${day}T23:15:00Z`) + (days - 1) * 86_400_000)
-}
+/** A quarter past midnight in the area `finance`, after the day of `at`. In summer it is an hour later. */
+export const morningAfter = (at: Date): Date => new Date(`${new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(at)}T23:15:00Z`)
 
 export interface People {
   ada: TestCaller

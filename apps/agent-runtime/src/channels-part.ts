@@ -1,12 +1,13 @@
 /** People talk with the agents of an area in their chat program (CHN-1): the desk that takes what comes in and gives the answers, and the part that keeps it at work. docs/agents/channels.md is the page. */
 import { type Asks, ChannelDesk, type ChannelOfArea, ChannelProblem, type Talks, type WaitsForPerson } from '@nexgile/agent-runtime/channels'
+import type { ClassDesk } from '@nexgile/agent-runtime/classes'
 import type { BotOfChannel } from '@nexgile/agent-runtime/connectors'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
 import type { OpenNetwork } from '@nexgile/agent-runtime/http'
 import { type AreaSecrets, openSecret, referenceOf, SecretUnreadable } from '@nexgile/agent-runtime/secrets'
 import { inboxLink, namesOf } from '@nexgile/agent-runtime/people'
-import { addChannels, type AreaTx, countInbox, getChannelSecret, listChannelAgreements, listInbox, type PersonInArea, setAskingChannels, setChannels, type Store } from '@nexgile/agent-runtime/store'
+import { addChannels, type AreaTx, asViewer, hiddenClasses, countInbox, getChannelSecret, listChannelAgreements, listInbox, type PersonInArea, setAskingChannels, setChannels, type Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { PartsInProgram } from './area-settings-part.ts'
 import { KEEP_GROUP_ROLES_DAYS } from './cleaning.ts'
@@ -29,6 +30,7 @@ export interface ChannelsBase {
   talks: Talks
   /** What waits for people, for those who may answer it there. */
   asks(there: (areaId: string, kind: string) => AnswersThere): Asks
+  classes: ClassDesk
   clock: Clock
   /** Of this machine, for tokens and signatures. */
   machineClock: Pick<Clock, 'now'>
@@ -130,10 +132,10 @@ export function createChannels(base: ChannelsBase, { areas: made, answers = NOTH
   /** What stands in the inbox of a person, for the page that some chat programs have for each of them. There is no case and no amount in it. */
   const waitsFor = (area: string, person: PersonInArea, most: number): Promise<WaitsForPerson> => {
     const asked = { personId: person.id, who: namesOf(person) }
-    return store.inArea(area, async (tx) => {
+    return asViewer({ hidden: hiddenClasses([[area, base.classes.hiddenFrom(area, new Set(person.roles))]]) }, () => store.inArea(area, async (tx) => {
       const [entries, count] = [await listInbox(tx, { ...asked, limit: most }), await countInbox(tx, asked)]
       return { entries: entries.map(({ id, title, until }) => ({ title, until, link: inboxLink(address, area, id) })), more: Math.max(0, count - entries.length), link: inboxLink(address, area) }
-    }, 'channels.waits_for')
+    }, 'channels.waits_for'))
   }
 
   /** One that the settings do not name any more takes no answer either. */
@@ -154,7 +156,7 @@ export function createChannels(base: ChannelsBase, { areas: made, answers = NOTH
   const after = new AfterParts({ clock, log, signal: stopped.signal })
   const hasBots = (area: string): boolean => isOn(area) || rests(area)
   const areas = new Map(settings.areas.filter(({ id }) => hasBots(id)).map(({ id }) => [id, channelsOf(id)]))
-  const channels = new ChannelDesk({ store, clock, log, keys: settings.encryptionKeys, talks, asks: base.asks(answersIn), address, channels: areas, rests, look: () => areaSettings.look(), waitsFor, rolesEndAfterDays: KEEP_GROUP_ROLES_DAYS, ...(leaseMs !== undefined && { leaseMs }) })
+  const channels = new ChannelDesk({ store, classes: base.classes, clock, log, keys: settings.encryptionKeys, talks, asks: base.asks(answersIn), address, channels: areas, rests, look: () => areaSettings.look(), waitsFor, rolesEndAfterDays: KEEP_GROUP_ROLES_DAYS, ...(leaseMs !== undefined && { leaseMs }) })
   const forget = areaSettings.onChange(({ areaId, names }) => {
     const kinds = names.flatMap((name) => (name.startsWith('channels.') ? [name.slice('channels.'.length)] : []))
     const isPart = names.some((name) => name.startsWith('parts.'))

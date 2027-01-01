@@ -16,12 +16,12 @@ import type { Browser, Page } from '@playwright/test'
 import { PlatformApiError, type FeatureTreeNode } from '@nexgile/platform-client'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { keystrokeToPaintP95, onDevelopmentServer, percentile, pressToShown } from '../support/perf.ts'
+import { keystrokeToPaintP95, isDevelopmentVersion, percentile, pressToShown } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { belowOf, largeProduct, treeNow } from './support/large-product.ts'
 import { openedIn, openingLine, watchOpening, type Opened } from './support/page-opens.ts'
 import { missedByThumb } from './support/thumb.ts'
-import { addProjectMember, clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, KEY_IS_FREE, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
 const MIA = 'member@acme.test'
@@ -37,6 +37,13 @@ const said = (page: Page) => list(page).locator('[data-feature-tree-announcement
 const filter = (page: Page) => page.locator('[data-feature-filter]')
 const notice = (page: Page) => page.locator('[data-room-notice]')
 const dialog = (page: Page, name: string) => page.locator(`[data-settings-dialog="${name}"]`)
+const isInDepth = async (page: Page) => (await list(page).locator('[data-features-in-depth]').count()) > 0
+/** Rename or Delete of a feature: below the row that has the keyboard, or in its details where Specs is in full depth (EAS-1). */
+const change = async (page: Page, name: string, what: 'rename' | 'delete') => {
+  await row(page, name).focus()
+  if (await isInDepth(page)) await page.keyboard.press('Space')
+  await page.locator(`[data-feature-${what}]`).click()
+}
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 const numbers = (n: number) => n.toLocaleString('en')
 const childrenOf = (tree: readonly FeatureTreeNode[], id: string | null) => tree.filter((n) => n.parentId === id)
@@ -126,14 +133,15 @@ test('BIG-1: work in a project of 1,000 features: find, open, come back, fold, m
     }
     await owner.keyboard.press('Alt+ArrowUp')
     await expect(said(owner)).toHaveText(en('specs.features.tree.movedTop', { title: first.title, position: 1, count: top.length }))
+    // it is said at the press, and stored a moment later
+    await expect.poll(async () => childrenOf(await treeNow(team, large), null)[0]!.name).toBe(first.name)
     await reloadShown(owner, team, rows(owner).first())
     await expect(rows(owner).first()).toHaveAttribute('data-feature-row', first.name)
   })
 
   await test.step('rename one', async () => {
     await filter(owner).fill(deep.title)
-    await row(owner, deep.name).focus()
-    await owner.locator('[data-feature-rename]').click()
+    await change(owner, deep.name, 'rename')
     await owner.locator('dialog[open] input').first().fill('Zebra crossing of the harbour')
     await owner.keyboard.press('Enter')
     await expect(owner.locator('dialog[open]')).toHaveCount(0)
@@ -159,8 +167,7 @@ test('BIG-1: work in a project of 1,000 features: find, open, come back, fold, m
   await test.step('delete one: there is room for one, and two at the same moment do not both get it', async () => {
     const gone = (await treeNow(team, large)).findLast((n) => belowOf(tree, n.id) === 0)!
     await filter(owner).fill(gone.title)
-    await row(owner, gone.name).focus()
-    await owner.locator('[data-feature-delete]').click()
+    await change(owner, gone.name, 'delete')
     await dialog(owner, 'delete-feature').locator('[data-delete-feature-confirm]').click()
     await expect(row(owner, gone.name)).toHaveCount(0)
     await filter(owner).fill('')
@@ -216,9 +223,12 @@ test('BIG-1: work in a project of 1,000 features: find, open, come back, fold, m
         const name = (await branch.getAttribute('data-feature-row'))!
         await row(small, name).locator('[data-feature-toggle]').tap()
         await expect(row(small, name)).toHaveAttribute('aria-expanded', 'true', { timeout: 5_000 })
-        const bar = small.locator(`[data-feature-actions="${name}"]`)
-        await expect(bar).toBeVisible()
-        await expect.poll(async () => (await bar.boundingBox())!.y - (await row(small, name).boundingBox().then((b) => b!.y + b!.height)), { message: `${width} pixels: the row above the bar` }).toBeGreaterThanOrEqual(0)
+        await expect(row(small, name)).toBeInViewport()
+        if (!(await isInDepth(small))) {
+          const bar = small.locator(`[data-feature-actions="${name}"]`)
+          await expect(bar).toBeVisible()
+          await expect.poll(async () => (await bar.boundingBox())!.y - (await row(small, name).boundingBox().then((b) => b!.y + b!.height)), { message: `${width} pixels: the row above the bar` }).toBeGreaterThanOrEqual(0)
+        }
       } finally {
         await phone.close()
       }
@@ -266,6 +276,8 @@ test('BIG-1: the word before the wall: from 900 on, what can go, and dividing th
   const large = await largeProduct(team, 'BIGR', 899, { designs: 300, specs: 20 })
   const { home, params } = large
   const page = team.owner.page
+  // the form of a new project asks whether its key is free
+  team.owner.consoleGuard.allow(KEY_IS_FREE)
   await page.setViewportSize({ width: 1440, height: 900 })
   await openShown(page, team, `${home}/features`, rows(page).first())
   await expect(notice(page)).toHaveCount(0)
@@ -302,7 +314,8 @@ test('BIG-1: the word before the wall: from 900 on, what can go, and dividing th
     await eddie.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 200))))
     await expect(notice(eddie)).toHaveCount(0)
     expect(answers.length).toBeGreaterThan(2)
-    for (const answer of answers) expect(answer).not.toMatch(/"(used|max)":|\b900\b/)
+    // the 75 features of the part have 900 requirements of their own
+    for (const answer of answers) expect(answer).not.toMatch(/"(used|max)":|(?<!"requirements":)\b900\b/)
   })
   await test.step('the designs are 300: the map says nothing', async () => {
     await openShown(page, team, `${home}/design`, page.locator('[data-map-bar]'))
@@ -364,6 +377,7 @@ async function measured(browser: Browser, page: Page, specsTeam: SpecsTeamBuilde
   const large = await largeProduct(team, 'BIGS', 1_000)
   const { home } = large
   const deepest = (await treeNow(team, large)).find((n) => n.level === 5)!
+  const design = (await clientOf(team).call('specs.projectDocs.list', { params: large.params, query: { kind: 'system_design' } })).items.find((d) => d.design?.featureId === deepest.id)!
   const pages: ReadonlyArray<readonly [name: string, address: string]> = [
     ['Home', home],
     ['Requirements', `${home}/requirements`],
@@ -373,7 +387,7 @@ async function measured(browser: Browser, page: Page, specsTeam: SpecsTeamBuilde
     ['Contents', `${home}/contents`],
     ['Designs: the map', `${home}/design`],
     ['Designs: the texts', `${home}/design?view=text`],
-    ['A design', `${home}/design/how-${deepest.name}-works`],
+    ['A design', `${home}/design/${design.name}`],
     ['Search', `${specsPaths.home(team.orgSlug)}/search?q=${encodeURIComponent('project:BIGS customer')}`],
     ['Work', `${home}/items`],
     ['Tests', `${home}/tests`],
@@ -389,7 +403,7 @@ async function measured(browser: Browser, page: Page, specsTeam: SpecsTeamBuilde
 test.describe('@perf BIG-1: 1,000 features and 1,000 designs (Chromium, built app)', () => {
   test.beforeEach(async ({ browserName, page }) => {
     test.skip(browserName !== 'chromium', 'the budget is measured in Chromium')
-    test.skip(await onDevelopmentServer(page), 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
+    test.skip(await isDevelopmentVersion(page), 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
   })
 
   test('each page that is opened by its address is there in a second and a half, with the start of the whole app', async ({ browser, page, specsTeam }) => {
@@ -424,7 +438,8 @@ test.describe('@perf BIG-1: 1,000 features and 1,000 designs (Chromium, built ap
       await openShown(page, team, `${home}/features`, rows(page).first())
       const typed = await keystrokeToPaintP95(filter(page), 'payment reminder of customers')
       await filter(page).fill('')
-      // all are closed again, as before the search
+      // all are there and closed again, as before the search, which may have found none
+      await expect(list(page).locator('[data-feature-toggle="closed"]').first()).toBeVisible()
       await expect(list(page).locator('[data-feature-toggle="open"]')).toHaveCount(0)
       const folds: number[] = []
       for (let i = 0; i < 12; i++) folds.push(await pressToShown(page, '[data-features-list] [data-feature-toggle="closed"]', '[data-features-list] [data-feature-toggle="open"]', i + 1))
@@ -503,15 +518,19 @@ function goTo(page: Page, address: string): Promise<number> {
 
 /** Alt and an arrow on the row with the focus; milliseconds until the tree says where it is now. */
 async function keyToSaid(page: Page, key: 'ArrowDown' | 'ArrowUp'): Promise<number> {
-  const took = page.evaluate(() => new Promise<number>((done) => {
+  // the page listens before the key goes: a tree that answers in 15 milliseconds had said it by then, now and then
+  const said = await page.evaluateHandle(() => {
     const words = document.querySelector('[data-feature-tree-announcement]')!
     const was = words.textContent
-    document.addEventListener('keydown', () => {
-      const start = performance.now()
-      const look = () => (words.textContent === was ? requestAnimationFrame(look) : done(Math.round(performance.now() - start)))
-      look()
-    }, { once: true, capture: true })
-  }))
+    const took = new Promise<number>((done) => {
+      document.addEventListener('keydown', () => {
+        const start = performance.now()
+        const look = () => (words.textContent === was ? requestAnimationFrame(look) : done(Math.round(performance.now() - start)))
+        look()
+      }, { once: true, capture: true })
+    })
+    return { took }
+  })
   await page.keyboard.press(`Alt+${key}`)
-  return took
+  return said.evaluate(({ took }) => took)
 }

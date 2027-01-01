@@ -247,6 +247,7 @@ actions:
     docs: https://developer.instantly.ai/api-reference/campaign/patch-campaign
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     right: *changes_campaigns
     record: "campaign/{campaign}"
@@ -314,6 +315,7 @@ actions:
     docs: https://developer.instantly.ai/api-reference/campaign/delete-campaign
     changes: true
     undo: null
+    no_way_back: gone
     repeat: key
     asks_first: [{ because: deletes }]
     shows: campaign-that-goes
@@ -446,6 +448,7 @@ actions:
     docs: https://developer.instantly.ai/api-reference/lead/add-leads-in-bulk-to-a-campaign-or-list
     changes: true
     undo: null
+    no_way_back: by_hand
     repeat: key
     asks_first: [{ because: starts, when: { field: campaign, given: true } }]
     shows: who-comes-into-it
@@ -550,6 +553,7 @@ actions:
     docs: https://developer.instantly.ai/api-reference/lead/patch-lead
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     right: *changes_leads
     record: "lead/{lead}"
@@ -571,6 +575,7 @@ actions:
     docs: https://developer.instantly.ai/api-reference/lead/delete-lead
     changes: true
     undo: null
+    no_way_back: gone
     repeat: key
     asks_first: [{ because: deletes }]
     shows: lead-that-goes
@@ -680,6 +685,7 @@ actions:
     docs: https://developer.instantly.ai/api-reference/email/reply-to-an-email
     changes: true
     undo: null
+    no_way_back: sent
     # Instantly takes no key. The function writes down what stood in the talk before, and looks there for its mail after a lost answer
     repeat: key
     asks_first: [{ because: many, when: { field: cc, more_than: 0 } }]
@@ -726,6 +732,7 @@ actions:
     docs: https://developer.instantly.ai/api-reference/email-verification/create-email-verification
     changes: true
     undo: null
+    no_way_back: spent
     repeat: key
     asks_first: [{ because: costs }]
     shows: what-a-check-costs

@@ -6,7 +6,7 @@
  * then what is not finished on a page, then what was only proposed. Of the same weight, the one that waits longest; but what a page says
  * itself (PGE-6) has the same order here as beside the page (`rankOf`).
  */
-import { HOME_PAGE_ALERTS, PROJECT_WAIT_WEIGHTS, type HomePageAlert, type ProjectWait, type ProjectWaitAction, type ProjectWaitKind, type ProjectWaitWeight } from '@nexgile/platform-client'
+import { HOME_PAGE_ALERTS, PROJECT_WAIT_WEIGHTS, type HomePageAlert, type LongRunNeed, type PastWorkNeed, type ProjectWait, type ProjectWaitAction, type ProjectWaitKind, type ProjectWaitWeight } from '@nexgile/platform-client'
 
 interface Said {
   weight: ProjectWaitWeight
@@ -21,6 +21,7 @@ export const WAIT_TABLE: Readonly<Record<ProjectWaitKind, Said>> = {
   blocked_item: { weight: 'stops_others', action: 'unblock' },
   automation_call: { weight: 'stops_others', action: 'decide' },
   question_set: { weight: 'stops_others', action: 'answer' },
+  sent_page: { weight: 'stops_others', action: 'read' },
   rule_check: { weight: 'stops_others', action: 'answer' },
   rule_sample: { weight: 'stops_others', action: 'answer' },
   expert_question: { weight: 'stops_others', action: 'answer' },
@@ -35,6 +36,9 @@ export const WAIT_TABLE: Readonly<Record<ProjectWaitKind, Said>> = {
   chat_question: { weight: 'unfinished', action: 'answer' },
   page_alert: { weight: 'unfinished', action: 'read' },
   old_system: { weight: 'unfinished', action: 'go_on' },
+  long_run: { weight: 'unfinished', action: 'go_on' },
+  past_work: { weight: 'proposed', action: 'read' },
+  written_page: { weight: 'proposed', action: 'read' },
   suggestion: { weight: 'proposed', action: 'review' },
   proposed_point: { weight: 'proposed', action: 'review' },
   status_proposal: { weight: 'proposed', action: 'review' },
@@ -68,19 +72,26 @@ export function weighed(kind: ProjectWaitKind, is: Special = {}): Said {
 }
 
 const ALERT_ACTIONS: Readonly<Record<HomePageAlert, ProjectWaitAction>> = { value_elsewhere: 'read', untested: 'draft_tests', source_changed: 'read', summary_behind: 'read', design_behind: 'read', work_behind: 'read', ready: 'ask_approval' }
+const RUN_ACTIONS: Readonly<Record<LongRunNeed, ProjectWaitAction>> = { tree: 'decide', go_on: 'go_on', pages: 'read', decisions: 'decide' }
+export const weighedRun = (needs: LongRunNeed): Said => ({ ...weighed('long_run'), action: RUN_ACTIONS[needs] })
+
+/** Finished items are a proposal; a reading that stands still is not finished. */
+export const weighedPast = (needs: PastWorkNeed): Said => (needs === 'items' ? weighed('past_work') : { weight: 'unfinished', action: 'go_on' })
+
 export const weighedAlert = (alert: HomePageAlert): Said => ({ ...weighed('page_alert'), action: ALERT_ACTIONS[alert] })
 
 /** What the order needs of an entry. */
 export type Placed = Pick<ProjectWait, 'weight' | 'since' | 'id'> &
-  Partial<Pick<Extract<ProjectWait, { kind: 'difference' }>, 'sides'> & Pick<Extract<ProjectWait, { kind: 'page_alert' }>, 'alert'> & Pick<Extract<ProjectWait, { kind: 'chat_question' }>, 'chatId'> & Pick<Extract<ProjectWait, { kind: 'wrong_code' }>, 'isMine' | 'priority'>>
+  Partial<Pick<Extract<ProjectWait, { kind: 'difference' }>, 'sides'> & Pick<Extract<ProjectWait, { kind: 'page_alert' }>, 'alert'> & Pick<Extract<ProjectWait, { kind: 'chat_question' }>, 'chatId'> & Pick<Extract<ProjectWait, { kind: 'long_run' }>, 'runId'> & Pick<Extract<ProjectWait, { kind: 'wrong_code' }>, 'isMine' | 'priority'>>
 
 /**
  * Its place among those of the same weight: code that was decided to be wrong and whose work has the priority High (or Urgent), a difference with the code and
- * the other code that is wrong, one between two pages, a flag or an item whose requirement changed; a question of the agent, the alerts of a page in their order, an old system.
+ * the other code that is wrong, one between two pages, a flag or an item whose requirement changed; a question of the agent, the alerts of a page in their order, an old system or the reading of the past that is paused.
+ * A long run is before all of these: it is the whole product that waits.
  */
 function rankOf(wait: Placed): number {
   if (wait.alert !== undefined) return HOME_PAGE_ALERTS.indexOf(wait.alert) + 1
-  if (wait.weight === 'unfinished') return wait.chatId === undefined ? HOME_PAGE_ALERTS.length + 1 : 0
+  if (wait.weight === 'unfinished') return wait.runId !== undefined ? -1 : wait.chatId === undefined ? HOME_PAGE_ALERTS.length + 1 : 0
   if (wait.weight !== 'differs') return 0
   if (wait.isMine !== undefined) return wait.priority === 'high' || wait.priority === 'urgent' ? 0 : 1
   return wait.sides === undefined ? 3 : wait.sides.some((s) => s.kind === 'code') ? 1 : 2

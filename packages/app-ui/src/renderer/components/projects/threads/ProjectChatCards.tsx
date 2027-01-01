@@ -25,12 +25,14 @@
 import * as React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowRight, Check, ClipboardList, FileText, FolderMinus, HelpCircle, ListChecks, Pencil, Save, Settings2, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, Check, ClipboardList, FileText, FolderMinus, HelpCircle, ListChecks, Pencil, Save, Settings2, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Badge } from '@/components/info'
-import { Button } from '@/components/ui/button'
+import { Button, IconButton } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { WaitsForOthers } from '@/components/WaitsForOthers'
+import { useRoleCheck } from '@/host'
 import { cn } from '@/lib/utils'
 import {
   cardOutcome,
@@ -49,8 +51,13 @@ import {
 } from '@nexgile/shared/threads/cards'
 import { setupItemSummary, setupStatus } from '@nexgile/shared/threads/setup'
 import type { PlannedThread, ThreadRecord } from '@nexgile/shared/threads/types'
+import { editedStack, filesNamed } from '@nexgile/shared/threads/stack-parts'
 import { usd } from '@nexgile/shared/threads/waits'
+import type { ThreadWorksOn } from '@nexgile/shared/threads/machines'
 import { TextWithCode } from './TextWithCode'
+import { PlannedWorksOn } from './ThreadOwnMachine'
+import { PartNumber, StackHeading, StackSizeText, StackSource } from './StackCard'
+import { useUnchangedSince } from '@/hooks/useTypedOn'
 
 interface CardProps<C> {
   card: C
@@ -71,9 +78,11 @@ function useWhen(): (at: string) => string {
   }
 }
 
-/** Runs a card action, at most one at a time per card, with the error it ended with (shown on the card). */
+/** Runs a card action, at most one at a time per card, with the error it ended with (shown on the card); and whether the person's own roles allow it. */
 function useCardAction(cardId: string, onAction: CardProps<unknown>['onAction']) {
   const [busy, setBusy] = useState(false)
+  const allows = useRoleCheck()
+  const may = (action: CardAction['action']): boolean => allows('threads:cardAction', [undefined, undefined, cardId, { action }])
   const run = async (action: CardAction): Promise<boolean> => {
     if (busy) return false
     setBusy(true)
@@ -83,12 +92,12 @@ function useCardAction(cardId: string, onAction: CardProps<unknown>['onAction'])
       setBusy(false)
     }
   }
-  return { busy, run }
+  return { busy, run, may }
 }
 
-function CardFrame({ kind, icon, title, children, testId }: { kind: string; icon: React.ReactNode; title: string; children: React.ReactNode; testId: string }) {
+function CardFrame({ kind, icon, title, children, testId, entryId }: { kind: string; icon: React.ReactNode; title: string; children: React.ReactNode; testId: string; entryId?: string }) {
   return (
-    <li className="space-y-2 rounded-md px-3 py-2.5 text-label inset-ring inset-ring-border" data-chat-kind={kind} data-testid={testId}>
+    <li className="space-y-2 rounded-md px-3 py-2.5 text-label inset-ring inset-ring-border" data-chat-kind={kind} data-testid={testId} data-entry-id={entryId}>
       <div className="flex items-center gap-2 text-label-sm font-medium text-secondary">
         {icon}
         <span>{title}</span>
@@ -109,10 +118,12 @@ function BudgetLine({ thread }: { thread: PlannedThread }) {
 export function SuggestedThreadsCardView({ card, decisions, onAction }: CardProps<SuggestedThreadsCard>) {
   const { t } = useTranslation()
   const when = useWhen()
-  const { busy, run } = useCardAction(card.id, onAction)
+  const { busy, run, may } = useCardAction(card.id, onAction)
   const status = suggestionsStatus(card, decisions)
+  // MCH-2: where the person lets each of them work, until it starts
+  const [worksOn, setWorksOn] = useState<Record<string, ThreadWorksOn>>({})
   return (
-    <CardFrame kind="suggested-threads" icon={<ListChecks className="size-3.5" aria-hidden="true" />} title={t('threads.cards.suggested.title')} testId="suggested-threads-card">
+    <CardFrame kind="suggested-threads" icon={<ListChecks className="size-3.5" aria-hidden="true" />} title={t('threads.cards.suggested.title')} testId="suggested-threads-card" entryId={card.id}>
       <ul className="divide-y divide-separator rounded-sm bg-fill-hover/40" aria-label={t('threads.cards.suggested.title')}>
         {card.threads.map(thread => {
           const started = status.started.get(thread.key)
@@ -122,17 +133,20 @@ export function SuggestedThreadsCardView({ card, decisions, onAction }: CardProp
                 <div className="font-medium">{thread.title}</div>
                 <div className="line-clamp-3 whitespace-pre-wrap break-words text-label-sm text-secondary"><TextWithCode text={thread.task} /></div>
                 <BudgetLine thread={thread} />
+                {!started && !status.dismissed && (
+                  <PlannedWorksOn thread={thread} value={worksOn[thread.key] ?? thread.worksOn} onChange={next => setWorksOn(all => ({ ...all, [thread.key]: next }))} disabled={busy} />
+                )}
               </div>
               {started ? (
                 <Info_Badge color="success" dot>{t('threads.cards.suggested.started')}</Info_Badge>
-              ) : !status.dismissed && (
+              ) : !status.dismissed && may('start') && (
                 <Button
                   size="icon"
                   variant="ghost"
                   disabled={busy}
                   aria-label={t('threads.cards.suggested.start', { title: thread.title })}
                   title={t('threads.cards.suggested.start', { title: thread.title })}
-                  onClick={() => { void run({ action: 'start', key: thread.key }) }}
+                  onClick={() => { void run({ action: 'start', key: thread.key, ...(worksOn[thread.key] ? { worksOn: worksOn[thread.key] } : {}) }) }}
                 >
                   <ArrowRight className="size-4" aria-hidden="true" />
                 </Button>
@@ -145,34 +159,41 @@ export function SuggestedThreadsCardView({ card, decisions, onAction }: CardProp
         <div className="text-label-sm text-tertiary" data-testid="card-dismissed">{t('threads.cards.dismissed', { time: when(status.dismissed.at) })}</div>
       ) : status.left.length > 0 && (
         <div className="flex gap-2">
-          <Button size="sm" variant="secondary" disabled={busy} onClick={() => { void run({ action: 'start_all' }) }}>{t('threads.cards.suggested.startAll')}</Button>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void run({ action: 'dismiss' }) }}>{t('threads.cards.dismiss')}</Button>
+          {may('start_all') && <Button size="sm" variant="secondary" disabled={busy} onClick={() => { void run({ action: 'start_all', ...(Object.keys(worksOn).length ? { worksOn } : {}) }) }}>{t('threads.cards.suggested.startAll')}</Button>}
+          {may('dismiss') ? <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void run({ action: 'dismiss' }) }}>{t('threads.cards.dismiss')}</Button> : <WaitsForOthers />}
         </div>
       )}
     </CardFrame>
   )
 }
 
-/** **Plan**: the threads in order with their waits and Done when lines; Edit, Start, Dismiss. */
+/**
+ * **Plan**: the threads in order with their waits and Done when lines; Edit, Start, Dismiss. PRQ-10: of a stack each part stands on the one before it, so
+ * Edit changes their order too, and two parts are the least.
+ */
 export function PlanCardView({ card, decisions, onAction }: CardProps<PlanCard>) {
   const { t } = useTranslation()
   const when = useWhen()
-  const { busy, run } = useCardAction(card.id, onAction)
+  const { busy, run, may } = useCardAction(card.id, onAction)
   const [draft, setDraft] = useState<PlannedThread[] | null>(null)
   const [editing, setEditing] = useState(false)
   const outcome = cardOutcome(decisions)
+  const { stack } = card
+  const least = stack && !stack.on ? 2 : 1
   // The plan as the person last kept it (Done editing), else as the coordinator posted it.
-  const saved = planThreadsNow(card, decisions)
-  const shown = draft ?? saved
-  const startable = startablePlan(shown)
+  const now = draft ?? planThreadsNow(card, decisions)
+  const shown = stack ? editedStack(card, now) : now
+  const startable = shown.length < least ? undefined : startablePlan(shown)
   /** **Done editing**: the edited plan is kept on the card; one that cannot start stays in edit. */
+  const draftSince = useUnchangedSince(draft)
   const doneEditing = async () => {
     if (!draft) {
       setEditing(false)
       return
     }
     if (!startable) return
-    if (await run({ action: 'edit_plan', threads: startable })) {
+    const isDraftOfThen = draftSince()
+    if (await run({ action: 'edit_plan', threads: startable }) && isDraftOfThen()) {
       setDraft(null)
       setEditing(false)
     }
@@ -186,17 +207,25 @@ export function PlanCardView({ card, decisions, onAction }: CardProps<PlanCard>)
     // A thread taken off the plan takes the waits on it with it.
     setDraft(shown.filter(th => th.key !== key).map(th => ({ ...th, waitsFor: (th.waitsFor ?? []).filter(k => k !== key) })))
   }
+  const move = (at: number, by: number) => {
+    const parts = [...shown]
+    parts.splice(at + by, 0, ...parts.splice(at, 1))
+    setDraft(parts)
+  }
+  const name = stack ? t('threads.stack.title', { count: shown.length }) : t('threads.cards.plan.title')
 
   return (
-    <CardFrame kind="plan-card" icon={<ClipboardList className="size-3.5" aria-hidden="true" />} title={t('threads.cards.plan.title')} testId="plan-card">
+    <CardFrame kind="plan-card" icon={<ClipboardList className="size-3.5" aria-hidden="true" />} title={t('threads.cards.plan.title')} testId="plan-card" entryId={card.id}>
+      {stack && <StackHeading title={name} />}
       {card.summary && <div className="whitespace-pre-wrap break-words"><TextWithCode text={card.summary} /></div>}
+      <StackSource card={card} />
       {planEdited(decisions) && !draft && <div className="text-label-sm text-tertiary" data-testid="plan-edited">{t('threads.cards.plan.edited')}</div>}
-      <ol className="space-y-2" aria-label={t('threads.cards.plan.title')}>
+      <ol className="space-y-2" aria-label={name}>
         {shown.map((thread, index) => {
-          const waits = (thread.waitsFor ?? []).map(key => titles.get(key)).filter((title): title is string => !!title)
+          const waits = stack ? [] : (thread.waitsFor ?? []).map(key => titles.get(key)).filter((title): title is string => !!title)
           return (
             <li key={thread.key} className="flex gap-2 rounded-sm bg-fill-hover/40 px-2.5 py-2" data-plan-key={thread.key}>
-              <span className="w-5 shrink-0 text-right text-label-sm text-tertiary">{index + 1}.</span>
+              {stack ? <PartNumber place={index + 1} /> : <span className="w-5 shrink-0 text-right text-label-sm text-tertiary">{index + 1}.</span>}
               {editing ? (
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <Input
@@ -218,16 +247,33 @@ export function PlanCardView({ card, decisions, onAction }: CardProps<PlanCard>)
                     onChange={(event) => change(thread.key, { doneWhen: event.target.value.split('\n') })}
                   />
                   {waits.length > 0 && <div className="text-label-sm text-secondary">{t('threads.cards.plan.waitsFor', { titles: waits.map(w => `“${w}”`).join(', ') })}</div>}
-                  <Button size="sm" variant="ghost" onClick={() => remove(thread.key)} aria-label={t('threads.cards.plan.remove', { title: thread.title })}>
-                    <Trash2 className="size-3.5" aria-hidden="true" />
-                    {t('threads.cards.plan.removeShort')}
-                  </Button>
+                  {!stack && <PlannedWorksOn thread={thread} value={thread.worksOn} onChange={worksOn => change(thread.key, { worksOn })} disabled={busy} />}
+                  <div className="flex flex-wrap items-center gap-1">
+                    {stack && (
+                      <>
+                        <IconButton size="sm" disabled={index === 0} aria-label={t('threads.stack.moveUp', { title: thread.title })} tooltip icon={<ArrowUp className="size-3.5" />} onClick={() => move(index, -1)} />
+                        <IconButton size="sm" disabled={index === shown.length - 1} aria-label={t('threads.stack.moveDown', { title: thread.title })} tooltip icon={<ArrowDown className="size-3.5" />} onClick={() => move(index, 1)} />
+                      </>
+                    )}
+                    <Button size="sm" variant="ghost" disabled={!!stack && shown.length <= least} onClick={() => remove(thread.key)} aria-label={t('threads.cards.plan.remove', { title: thread.title })}>
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                      {t('threads.cards.plan.removeShort')}
+                    </Button>
+                  </div>
                 </div>
               ) : (
                 <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="font-medium">{thread.title}</div>
+                  <div className="break-words font-medium">{thread.title}</div>
+                  {thread.files && (
+                    <div className="flex flex-wrap gap-x-1.5 text-label-sm text-tertiary" data-testid="stack-part-files" title={thread.files.join('\n')}>
+                      <span>{t('threads.stack.files', { count: filesNamed(thread.files) })}</span>
+                      <span aria-hidden="true">·</span>
+                      <StackSizeText size={thread.size} />
+                    </div>
+                  )}
                   <div className="line-clamp-3 whitespace-pre-wrap break-words text-label-sm text-secondary"><TextWithCode text={thread.task} /></div>
                   <BudgetLine thread={thread} />
+                  {!stack && <PlannedWorksOn thread={thread} value={thread.worksOn} />}
                   {waits.length > 0 && (
                     <div className="text-label-sm text-secondary" data-testid="plan-waits-for">{t('threads.cards.plan.waitsFor', { titles: waits.map(w => `“${w}”`).join(', ') })}</div>
                   )}
@@ -255,14 +301,18 @@ export function PlanCardView({ card, decisions, onAction }: CardProps<PlanCard>)
         <div className="space-y-1">
           {!startable && <div className="text-label-sm text-destructive" role="alert">{t('threads.cards.plan.notStartable')}</div>}
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="secondary" disabled={busy || !startable || editing} onClick={() => { if (startable) void run({ action: 'start_plan', threads: startable }) }}>
-              {t('threads.cards.plan.start')}
-            </Button>
-            <Button size="sm" variant="ghost" disabled={busy || (editing && !!draft && !startable)} onClick={() => { if (editing) void doneEditing(); else setEditing(true) }}>
-              {editing ? <Check className="size-3.5" aria-hidden="true" /> : <Pencil className="size-3.5" aria-hidden="true" />}
-              {editing ? t('threads.cards.plan.doneEditing') : t('threads.cards.plan.edit')}
-            </Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void run({ action: 'dismiss' }) }}>{t('threads.cards.dismiss')}</Button>
+            {may('start_plan') ? (
+              <Button size="sm" variant="secondary" disabled={busy || !startable || editing} onClick={() => { if (startable) void run({ action: 'start_plan', threads: startable }) }}>
+                {t('threads.cards.plan.start')}
+              </Button>
+            ) : <WaitsForOthers className="self-center" />}
+            {may('edit_plan') && (
+              <Button size="sm" variant="ghost" disabled={busy || (editing && !!draft && !startable)} onClick={() => { if (editing) void doneEditing(); else setEditing(true) }}>
+                {editing ? <Check className="size-3.5" aria-hidden="true" /> : <Pencil className="size-3.5" aria-hidden="true" />}
+                {editing ? t('threads.cards.plan.doneEditing') : t('threads.cards.plan.edit')}
+              </Button>
+            )}
+            {may('dismiss') && <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void run({ action: 'dismiss' }) }}>{t('threads.cards.dismiss')}</Button>}
           </div>
         </div>
       )}
@@ -274,7 +324,7 @@ export function PlanCardView({ card, decisions, onAction }: CardProps<PlanCard>)
 export function DecisionCardView({ card, decisions, threads, onAction }: CardProps<DecisionCard>) {
   const { t } = useTranslation()
   const when = useWhen()
-  const { busy, run } = useCardAction(card.id, onAction)
+  const { busy, run, may } = useCardAction(card.id, onAction)
   const outcome = cardOutcome(decisions)
   const chosen = outcome?.action === 'choose' ? outcome.option : undefined
   const thread = card.threadId ? threads.get(card.threadId) : undefined
@@ -290,12 +340,12 @@ export function DecisionCardView({ card, decisions, threads, onAction }: CardPro
             <button
               key={index}
               type="button"
-              disabled={busy || !!outcome}
+              disabled={busy || !!outcome || !may('choose')}
               aria-pressed={outcome ? isChosen : undefined}
               onClick={() => { void run({ action: 'choose', option: index }) }}
               className={cn(
                 'flex w-full flex-col items-start gap-0.5 rounded-sm px-2.5 py-2 text-left inset-ring inset-ring-border',
-                !outcome && 'hover:bg-fill-hover',
+                !outcome && may('choose') && 'hover:bg-fill-hover',
                 isChosen && 'bg-accent/10 inset-ring-accent',
                 outcome && !isChosen && 'opacity-60',
               )}
@@ -322,11 +372,14 @@ export function DecisionCardView({ card, decisions, threads, onAction }: CardPro
             : t('threads.cards.dismissed', { time: when(outcome.at) })}
         </div>
       ) : (
-        <div>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void run({ action: 'dismiss' }) }}>
-            <X className="size-3.5" aria-hidden="true" />
-            {t('threads.cards.dismiss')}
-          </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {!may('choose') && <WaitsForOthers />}
+          {may('dismiss') && (
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void run({ action: 'dismiss' }) }}>
+              <X className="size-3.5" aria-hidden="true" />
+              {t('threads.cards.dismiss')}
+            </Button>
+          )}
         </div>
       )}
     </CardFrame>
@@ -337,7 +390,7 @@ export function DecisionCardView({ card, decisions, threads, onAction }: CardPro
 export function InstructionsCardView({ card, decisions, onAction }: CardProps<InstructionsCard>) {
   const { t } = useTranslation()
   const when = useWhen()
-  const { busy, run } = useCardAction(card.id, onAction)
+  const { busy, run, may } = useCardAction(card.id, onAction)
   const outcome = cardOutcome(decisions)
   return (
     <CardFrame kind="instructions-card" icon={<FileText className="size-3.5" aria-hidden="true" />} title={t('threads.cards.instructions.title')} testId="instructions-card">
@@ -351,14 +404,18 @@ export function InstructionsCardView({ card, decisions, onAction }: CardProps<In
         </div>
       ) : (
         <div className="flex gap-2">
-          <Button size="sm" variant="secondary" disabled={busy} onClick={() => { void run({ action: 'save' }) }} data-testid="instructions-card-save">
-            <Save className="size-3.5" aria-hidden="true" />
-            {t('threads.cards.instructions.save')}
-          </Button>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void run({ action: 'dismiss' }) }}>
-            <X className="size-3.5" aria-hidden="true" />
-            {t('threads.cards.dismiss')}
-          </Button>
+          {may('save') ? (
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => { void run({ action: 'save' }) }} data-testid="instructions-card-save">
+              <Save className="size-3.5" aria-hidden="true" />
+              {t('threads.cards.instructions.save')}
+            </Button>
+          ) : <WaitsForOthers className="self-center" />}
+          {may('dismiss') && (
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void run({ action: 'dismiss' }) }}>
+              <X className="size-3.5" aria-hidden="true" />
+              {t('threads.cards.dismiss')}
+            </Button>
+          )}
         </div>
       )}
     </CardFrame>
@@ -369,7 +426,7 @@ export function InstructionsCardView({ card, decisions, onAction }: CardProps<In
 export function FolderRemovalCardView({ card, decisions, threads, onAction }: CardProps<FolderRemovalCard>) {
   const { t } = useTranslation()
   const when = useWhen()
-  const { busy, run } = useCardAction(card.id, onAction)
+  const { busy, run, may } = useCardAction(card.id, onAction)
   const outcome = cardOutcome(decisions)
   return (
     <CardFrame kind="folder-removal-card" icon={<FolderMinus className="size-3.5" aria-hidden="true" />} title={t('threads.cards.folderRemoval.title')} testId="folder-removal-card">
@@ -390,14 +447,18 @@ export function FolderRemovalCardView({ card, decisions, threads, onAction }: Ca
         </div>
       ) : (
         <div className="flex gap-2">
-          <Button size="sm" variant="secondary" disabled={busy} onClick={() => { void run({ action: 'remove' }) }} data-testid="folder-removal-remove">
-            <Trash2 className="size-3.5" aria-hidden="true" />
-            {t('threads.cards.folderRemoval.remove')}
-          </Button>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void run({ action: 'dismiss' }) }}>
-            <X className="size-3.5" aria-hidden="true" />
-            {t('threads.cards.dismiss')}
-          </Button>
+          {may('remove') ? (
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => { void run({ action: 'remove' }) }} data-testid="folder-removal-remove">
+              <Trash2 className="size-3.5" aria-hidden="true" />
+              {t('threads.cards.folderRemoval.remove')}
+            </Button>
+          ) : <WaitsForOthers className="self-center" />}
+          {may('dismiss') && (
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void run({ action: 'dismiss' }) }}>
+              <X className="size-3.5" aria-hidden="true" />
+              {t('threads.cards.dismiss')}
+            </Button>
+          )}
         </div>
       )}
     </CardFrame>
@@ -426,7 +487,7 @@ export function useProjectCardAction(workspaceId: string, projectSlug: string) {
 export function SetupCardView({ card, decisions, onAction }: CardProps<SetupCard>) {
   const { t } = useTranslation()
   const when = useWhen()
-  const { busy, run } = useCardAction(card.id, onAction)
+  const { busy, run, may } = useCardAction(card.id, onAction)
   const status = setupStatus(decisions)
   const [on, setOn] = useState<Set<string>>(() => new Set(card.items.map(item => item.key)))
   const decided = status.decided
@@ -444,7 +505,7 @@ export function SetupCardView({ card, decisions, onAction }: CardProps<SetupCard
                 type="checkbox"
                 className="mt-1"
                 checked={checked}
-                disabled={!!decided || busy}
+                disabled={!!decided || busy || !may('update_setup')}
                 aria-label={item.label}
                 onChange={(event) => {
                   const next = new Set(on)
@@ -479,14 +540,18 @@ export function SetupCardView({ card, decisions, onAction }: CardProps<SetupCard
         </div>
       ) : (
         <div className="flex gap-2">
-          <Button size="sm" variant="secondary" disabled={busy} onClick={() => { void run({ action: 'update_setup', selected: card.items.map(item => item.key).filter(key => on.has(key)) }) }} data-testid="setup-card-update">
-            <Check className="size-3.5" aria-hidden="true" />
-            {t('threads.cards.setup.update')}
-          </Button>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void run({ action: 'dismiss' }) }} data-testid="setup-card-dismiss">
-            <X className="size-3.5" aria-hidden="true" />
-            {t('threads.cards.dismiss')}
-          </Button>
+          {may('update_setup') ? (
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => { void run({ action: 'update_setup', selected: card.items.map(item => item.key).filter(key => on.has(key)) }) }} data-testid="setup-card-update">
+              <Check className="size-3.5" aria-hidden="true" />
+              {t('threads.cards.setup.update')}
+            </Button>
+          ) : <WaitsForOthers className="self-center" />}
+          {may('dismiss') && (
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void run({ action: 'dismiss' }) }} data-testid="setup-card-dismiss">
+              <X className="size-3.5" aria-hidden="true" />
+              {t('threads.cards.dismiss')}
+            </Button>
+          )}
         </div>
       )}
     </CardFrame>

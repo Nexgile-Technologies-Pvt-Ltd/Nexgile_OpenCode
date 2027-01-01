@@ -67,18 +67,21 @@ import {
   markRunStarted,
   markRunWaiting,
   noteWebhookStatus,
+  otherRunGoes,
   peopleNames,
   projectKeyOf,
   readAutomation,
+  restReason,
   readOrgPause,
   runOfAgentJob,
   type AutomationRow,
   type RunEnd,
   type RunRow,
 } from '../store.ts'
+import { FULL_DEPTH_FLAG } from '../../specs/full-depth.ts'
 import { documentFacts, specDocumentKinds, steeringDocumentOf, workItemFacts } from '../triggers/store.ts'
 import type { AutomationRunEnv } from './env.ts'
-import { enqueueRunLater, enqueueStop, enqueueWatchdog, enqueueWebhookRetry, HELD_MAX_MS, WAITING_LOOK_EVERY_MS } from './queue.ts'
+import { enqueueRunLater, enqueueStop, enqueueWatchdog, enqueueWebhookRetry, HELD_MAX_MS, IN_TURN_LOOK_EVERY_MS, WAITING_LOOK_EVERY_MS } from './queue.ts'
 import {
   secretNames,
   sendWebhook,
@@ -96,12 +99,18 @@ import { eventWords } from './event-words.ts'
 /** A run whose agent job or cloud run cannot be found this long after it began ends `lost`. */
 export const LOST_AFTER_MS = 5 * 60_000
 
-/** Why no run may go on now: the operator switch or OPS-16's `specs.automations`, or the organisation's pause. */
+/** Why no run of the organisation may go on now: the operator switch or OPS-16's `specs.automations`, or the organisation's pause. */
 export async function stopReason(tx: OrgTx, env: AutomationsEnv): Promise<'feature_disabled' | 'org_paused' | null> {
   if (env.limits.disabled || !env.featureEnabled(tx.orgId)) return 'feature_disabled'
   if (await readOrgPause(tx)) return 'org_paused'
   return null
 }
+
+/** Why a run that began may not go on now: what stops all of them, or that its project rests. */
+async function endReason(tx: OrgTx, env: AutomationsEnv, automation: Pick<AutomationRow, 'projectId'>): Promise<EndReason | null> {
+  return (await stopReason(tx, env)) ?? (await restReason(tx, automation.projectId))
+}
+type EndReason = NonNullable<Awaited<ReturnType<typeof stopReason>> | Awaited<ReturnType<typeof restReason>>>
 
 /** The effective permissions a run was queued with (null for a run skipped before they were worked out). */
 const permissionsOf = (run: RunRow): AutomationEffectivePermissions | null =>
@@ -156,8 +165,8 @@ function logStarted(env: AutomationsEnv, run: RunRow, automation: AutomationRow)
   env.log.info('Automation run started', { event: 'automations.run_started', automation_id: automation.id, run_id: run.id, action: automation.action.type })
 }
 
-/** Cancel a run that was going (the organisation paused, a switch is off); its work is stopped by `automations.stop`. */
-async function cancelRun(tx: OrgTx, env: AutomationsEnv, run: RunRow, reason: 'feature_disabled' | 'org_paused'): Promise<void> {
+/** Cancel a run that was going (the organisation paused, a switch is off, its project rests); its work is stopped by `automations.stop`. */
+async function cancelRun(tx: OrgTx, env: AutomationsEnv, run: RunRow, reason: EndReason): Promise<void> {
   const ended = await endRun(tx, env, run, { status: 'canceled', errorCode: reason })
   if (ended && run.startedAt) await enqueueStop(tx, ended.run)
 }
@@ -383,6 +392,16 @@ async function webhookClaim(tx: OrgTx, env: AutomationRunEnv, run: RunRow, autom
   return { kind: 'webhook', run, automation, url, req }
 }
 
+/**
+ * SWI-2: **Sort new feedback** takes one message after the other, so that each run sees the theme that the run before it proposed. Three
+ * messages of one minute about one problem became three themes otherwise. A run that has waited for `HELD_MAX_MS` begins beside the others.
+ */
+async function sortsBefore(tx: OrgTx, env: AutomationsEnv, run: RunRow, automation: AutomationRow, nowMs: number): Promise<boolean> {
+  if (automation.recommendedId !== 'triage-feedback' || run.triggerSummary.objectType !== 'feedback_item') return false
+  if (env.flagEnabled?.(FULL_DEPTH_FLAG, tx.orgId) !== true || nowMs - run.createdAt.getTime() >= HELD_MAX_MS) return false
+  return otherRunGoes(tx, automation.id, run.id)
+}
+
 async function claimRun(tx: OrgTx, env: AutomationRunEnv, runId: string, attempt: number): Promise<Claim> {
   const run = await lockRun(tx, runId)
   const automation = run ? await readAutomation(tx, run.automationId, { forUpdate: true }) : null
@@ -396,6 +415,12 @@ async function claimRun(tx: OrgTx, env: AutomationRunEnv, runId: string, attempt
   if (run.status !== 'queued') return DONE
   const p = permissionsOf(run)
   let reason: AutomationSkipReason | null = await stopReason(tx, env)
+  // not "its person lost access", which pauses the automation: after a restore it goes on
+  const rests = reason ? null : await restReason(tx, automation.projectId)
+  if (rests) {
+    await cancelRun(tx, env, run, rests)
+    return DONE
+  }
   if (!reason && automation.pausedReason) reason = 'automation_paused'
   if (!reason && (!p || !(await projectRoleOf(tx, p.runAsUserId as string, automation.projectId)))) reason = 'run_as_no_access'
   if (reason || !p) {
@@ -403,6 +428,10 @@ async function claimRun(tx: OrgTx, env: AutomationRunEnv, runId: string, attempt
     return DONE
   }
   const now = env.now()
+  if (await sortsBefore(tx, env, run, automation, now)) {
+    await enqueueRunLater(tx, run.id, now, IN_TURN_LOOK_EVERY_MS)
+    return DONE
+  }
   if (automation.action.type === 'agent_job') {
     // a refusal throws: the transaction rolls back and the run job records it (`refused`)
     const job = await env.actions.createAgentJob(tx, await agentJobInput(tx, automation, run, p))
@@ -584,7 +613,7 @@ export async function runWebhookRetryJob(env: AutomationRunEnv, orgId: string, r
       const run = await lockRun(tx, runId)
       const automation = run ? await readAutomation(tx, run.automationId, { forUpdate: true }) : null
       if (!run || run.status !== 'running' || automation?.action.type !== 'webhook') return DONE
-      const reason = await stopReason(tx, env)
+      const reason = await endReason(tx, env, automation)
       if (reason) {
         await cancelRun(tx, env, run, reason)
         return DONE
@@ -759,7 +788,7 @@ export async function runWatchdogJob(env: AutomationRunEnv, orgId: string, runId
       const run = await lockRun(tx, runId)
       const automation = run ? await readAutomation(tx, run.automationId, { forUpdate: true }) : null
       if (!run || !automation || (run.status !== 'running' && run.status !== 'waiting')) return { status: 'ended' }
-      const reason = await stopReason(tx, env)
+      const reason = await endReason(tx, env, automation)
       if (reason) {
         await cancelRun(tx, env, run, reason)
         return { status: 'canceled' }

@@ -2,7 +2,9 @@
  * When the vendor of a model switches it off, as their own pages said it on the day of `END_OF_LIFE`. Whoever reads the pages again writes the new days and
  * that day here. Nothing is asked over the network, so a day can be missing or old: what an area writes down itself always wins (`facts.ts`).
  */
-import { type ConnectionSettings, isClaude, vertexModel, type WritingConnection } from './settings.ts'
+import { MAKER_ENDS } from './maker-ends.ts'
+import { modelOfMaker } from './maker-prices.ts'
+import { type ConnectionSettings, isClaude, makerFor, vertexModel, type WritingConnection } from './settings.ts'
 
 export const END_OF_LIFE = { day: '2026-12-29' } as const
 
@@ -16,7 +18,7 @@ export interface EndOfModel {
 }
 
 type Row = readonly [names: string, day: string, instead?: string]
-interface Page {
+export interface Page {
   /** Whoever reads these pages again finds them here. */
   readonly page: string
   /** The vendor switches it off on that day. */
@@ -154,7 +156,7 @@ const CLAUDE_ON_VERTEX: Page = {
   ],
 }
 
-const PAGES = [ANTHROPIC, OPENAI, AZURE, BEDROCK, VERTEX, CLAUDE_ON_VERTEX] as const
+const PAGES = [ANTHROPIC, OPENAI, AZURE, BEDROCK, VERTEX, CLAUDE_ON_VERTEX, ...Object.values(MAKER_ENDS)]
 /** The pages from which the days come, for the guide and for whoever reads them again. */
 export const END_OF_LIFE_PAGES: readonly string[] = PAGES.map(({ page }) => page)
 
@@ -179,8 +181,12 @@ function pageFor(connection: WritingConnection, name: string): { page: Page; nam
       const { form, name: bare } = vertexModel(name)
       return form === 'gemini' ? { page: VERTEX, name: bare } : form === 'messages' ? { page: CLAUDE_ON_VERTEX, name: bare.replace(/@.*$/, '') } : null
     }
-    case 'openai-compatible':
-      return vendorHost(hostOf(connection.address)) === 'api.openai.com' ? { page: OPENAI, name } : null
+    case 'google-gemini':
+    case 'openai-compatible': {
+      const maker = makerFor(connection)
+      const page = maker === 'openai' ? OPENAI : maker === null ? undefined : MAKER_ENDS[maker]
+      return page === undefined ? null : { page, name }
+    }
   }
 }
 
@@ -189,17 +195,12 @@ const OPENAI_REGION = /^[a-z]{2}\.api\.openai\.com$/
 /** The address that says who the vendor is: a region of OpenAI has the models of OpenAI. */
 export const vendorHost = (host: string | null): string | null => (host !== null && OPENAI_REGION.test(host) ? 'api.openai.com' : host)
 
-function hostOf(address: string): string | null {
-  try {
-    return new URL(address).host.toLowerCase()
-  } catch {
-    return null
-  }
-}
-
 /** When this model ends. `name`: the name of its vendor, and not of a deployment. Null: its vendor has said nothing, or nobody has read it here. */
 export function endOfModel(connection: ConnectionSettings, name: string): EndOfModel | null {
   if (connection.kind === 'on-this-machine') return null
+  // its own list has the day beside each model
+  const ends = makerFor(connection) === 'openrouter' ? modelOfMaker('openrouter', name)?.ends : undefined
+  if (ends !== undefined) return { day: ends, isFixed: true, instead: null }
   const place = pageFor(connection, name)
   return (place && byName.get(place.page)!.get(place.name)) ?? null
 }

@@ -21,7 +21,7 @@ export const LIMITS = {
   resultBytes: 10_000_000,
   message: 2_000,
   /** Of one file. */
-  fileBytes: 50 * 1024 * 1024,
+  fileBytes: 100 * 1024 * 1024,
   /** Characters of the name of a file. */
   fileName: 1_000,
   /** So long a result is sent again while the Runtime is away. */

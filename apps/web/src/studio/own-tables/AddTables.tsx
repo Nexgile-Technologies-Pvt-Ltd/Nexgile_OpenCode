@@ -1,11 +1,12 @@
 /**
- * "Add CSV or Excel" (DAT-6, docs/agents/questions.md, "Tables from files"): a person chooses a file, sees what was found in each of its sheets, says who sees the
+ * "Add CSV, Excel or JSON" (DAT-6, docs/agents/questions.md, "Tables from files"): a person chooses a file, sees what was found in each of its sheets, says who sees the
  * rows and which agents may be asked, and adds the tables as one new version of the project. The file itself goes nowhere.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileUp } from 'lucide-react'
 import type { ReadResult } from '@nexgile/agent-spec/files'
+import { isJsonName } from '@nexgile/agent-spec/own-tables'
 import { PACKAGE_LIMITS, type BusinessObject } from '@nexgile/agent-spec/schema'
 import { formatBytes, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -20,9 +21,9 @@ import { Refused } from '../try/parts'
 import { tryProblem } from '../try/words'
 import { roleWords } from '../words'
 import { Choices } from './Choices'
-import { headingsOf, SheetCard } from './SheetCard'
-import type { HowMeant, SeenColumn, SeenTable } from './table-file'
-import { askersOf, fieldsIn, howAsBefore, proposedUse, rolesIn, rowFiles, tableBefore, takeIn, zoneIn, type ColumnUse, type SheetToTake } from './take-in'
+import { headingsOf, SheetCard, type SheetCardProps } from './SheetCard'
+import type { HowMeant, SeenColumn, SeenSheet, SeenTable } from './table-file'
+import { askersOf, fieldsIn, howAsBefore, listName, proposedUse, rolesIn, rowFiles, tableBefore, takeIn, zoneIn, type ColumnUse, type SheetToTake } from './take-in'
 import { MOST_TABLE_BYTES, TABLE_KINDS, useTableFile, type ColumnsOfSheets } from './use-table-file'
 import { whyWords } from './words'
 
@@ -83,7 +84,7 @@ export function AddTables({ client, params, read, version, agent, role, onClose,
     const columns = sheet.ok ? sheet.table.columns : []
     const found = kept ? fieldsIn(kept, columns) : null
     return {
-      sheet, before, asNew, kept, fields: found?.byLetter ?? new Map<string, string>(), isTaken: sheet.ok && !(left.get(sheet.at) ?? false),
+      sheet, before, asNew, kept, fields: found?.byLetter ?? new Map<string, string>(), isTaken: sheet.ok && !(left.get(sheet.at) ?? sheet.isExtra ?? false),
       blocked: sheet.ok && kept ? whyBlocked(kept, sheet.table, found!.missing) : null,
     }
   })
@@ -95,6 +96,12 @@ export function AddTables({ client, params, read, version, agent, role, onClose,
     const key = headingsOf({ columns }, columns.filter(({ letter }) => kept.key.includes(byLetter.get(letter) ?? '')).map(({ name }) => name))
     const [first, second] = keyProblem.lines.map((line) => formatNumber(line))
     return keyProblem.code === 'same' ? t('studio.ownTables.sheet.sameKey', { title, key, first, second }) : t('studio.ownTables.sheet.emptyKey', { title, key, line: first })
+  }
+  /** The table around a list, for a person who chooses what becomes a table. */
+  function belongsOf({ within, ...sheet }: SeenSheet): SheetCardProps['belongs'] {
+    const above = within && sheets.find((one) => one.sheet.at === within.at)
+    const column = sheet.ok ? sheet.table.columns.find(({ name }) => name === within?.column) : undefined
+    return above && column ? { to: listName(file.name!, above.sheet.sheet), by: column.heading ?? column.letter, isTaken: above.isTaken } : null
   }
   const taken = sheets.filter(({ isTaken }) => isTaken)
   const isReady = taken.length > 0 && !file.isReading && taken.every(({ blocked }) => blocked === null)
@@ -120,7 +127,7 @@ export function AddTables({ client, params, read, version, agent, role, onClose,
     changed()
     const made = takeIn(t, read.package, {
       name: file.name, roles: roles.filter((one) => seeing.has(one)), agents: agents.map((one) => one.id).filter((one) => asked.has(one)), day: today(),
-      sheets: taken.map(({ sheet, kept }): SheetToTake => ({ at: sheet.at, sheet: sheet.sheet, table: (sheet as { table: SeenTable }).table, uses: uses.get(sheet.at) ?? NO_USES, before: kept })),
+      sheets: taken.map(({ sheet, kept }): SheetToTake => ({ at: sheet.at, sheet: sheet.sheet, ...(sheet.within && { within: sheet.within }), table: (sheet as { table: SeenTable }).table, uses: uses.get(sheet.at) ?? NO_USES, before: kept })),
     })
     if (!made.ok) return setProblem(made.code === 'refused' ? made.message : t('studio.ownTables.tooMany', { max: formatNumber(made.most) }))
     const now = press()
@@ -205,7 +212,7 @@ export function AddTables({ client, params, read, version, agent, role, onClose,
           <ul role="list" aria-label={t('studio.ownTables.sheets')} aria-busy={file.isReading} className="flex min-w-0 flex-col gap-3" data-sheets={sheets.length}>
             {sheets.map(({ sheet, before, asNew, fields, blocked, isTaken }) => (
               <SheetCard
-                key={sheet.at} sheet={sheet} isOnly={sheets.length === 1} isTaken={isTaken} before={before} asNew={asNew} fields={fields} blocked={blocked} how={said.get(sheet.at) ?? NOTHING} disabled={busy}
+                key={sheet.at} sheet={sheet} {...(isJsonName(file.name ?? '') && sheets.length > 1 && { name: listName(file.name!, sheet.sheet) })} belongs={belongsOf(sheet)} isOnly={sheets.length === 1} isTaken={isTaken} before={before} asNew={asNew} fields={fields} blocked={blocked} how={said.get(sheet.at) ?? NOTHING} disabled={busy}
                 chosenUse={(column) => chosenUse(sheet.at, column)}
                 onTake={(isIt) => { changed(); setLeft((now) => with_(now, sheet.at, !isIt)) }}
                 onAsNew={(isIt) => { changed(); setNews((now) => with_(now, sheet.at, isIt)) }}
@@ -214,7 +221,7 @@ export function AddTables({ client, params, read, version, agent, role, onClose,
               />
             ))}
           </ul>
-          {file.seen.more > 0 && <p className="text-label-sm text-secondary" data-more-sheets={file.seen.more}>{t('studio.ownTables.more', { count: file.seen.more, number: formatNumber(file.seen.more) })}</p>}
+          {file.seen.more > 0 && <p className="text-label-sm text-secondary" data-more-sheets={file.seen.more}>{t(isJsonName(file.name ?? '') ? 'studio.ownTables.moreLists' : 'studio.ownTables.more', { count: file.seen.more, number: formatNumber(file.seen.more) })}</p>}
           {isNew && (
             <Choices id={`${id}-roles`} name="roles" title={t('studio.ownTables.roles.title')} about={t(roles.length === 0 ? 'studio.ownTables.roles.none' : 'studio.ownTables.roles.about')} disabled={busy}
               items={roles.map((one) => ({ id: one, words: roleWords(one) }))} chosen={seeing} onChange={(next) => { changed(); setSeeing(next) }} nobody={t('studio.ownTables.roles.nobody')} />

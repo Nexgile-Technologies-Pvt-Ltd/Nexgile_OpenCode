@@ -8,8 +8,10 @@
 import { chmodSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Server } from 'bun'
+import { askThrough } from '../../platform-api/src/modules/own-machines/wire/http.ts'
 import { HTTP_HEADERS, HttpAnswer, readAs, StreamOpen } from '../../platform-api/src/modules/own-machines/wire/messages.ts'
-import { PART_BYTES, type MuxStream } from '../../platform-api/src/modules/own-machines/wire/mux.ts'
+import type { MuxStream } from '../../platform-api/src/modules/own-machines/wire/mux.ts'
+import { writeWhole } from './identity.ts'
 import { errorWords, type Log } from './log.ts'
 
 export interface DoorsOptions {
@@ -19,7 +21,7 @@ export interface DoorsOptions {
 
 /** What a program gets that asked for something that did not reach Nexgile, in the shape of the platform's own errors. */
 const problem = (status: number, code: string, message: string): Response => Response.json({ error: { code, message } }, { status, headers: status === 503 ? { 'retry-after': '2' } : {} })
-const HAS_NO_BODY = new Set([204, 205, 304])
+const withoutLength = ({ 'content-length': _length, ...headers }: Record<string, string>): Record<string, string> => headers
 
 /** One request of a runner of `workspace`, through the connection. */
 export async function through(o: DoorsOptions, workspace: string, request: Request): Promise<Response> {
@@ -33,63 +35,20 @@ export async function through(o: DoorsOptions, workspace: string, request: Reque
   if (!header.success) return problem(400, 'validation_failed', 'This request cannot be passed on.')
   const stream = o.begin(header.data)
   if (!stream) return problem(503, 'service_unavailable', 'The machine has no connection to Nexgile at the moment.')
-
-  const isShort = request.method === 'HEAD'
-  let answered!: (response: Response) => void
-  const answer = new Promise<Response>((resolve) => (answered = resolve))
-  let body: ReadableStreamDefaultController<Uint8Array> | null = null
-  let isDone = false
-  let taken: (() => void) | null = null
-  const go = () => (taken?.(), void (taken = null))
-  stream.handle({
-    async onMessage(message) {
-      if (body === null) {
-        const head = readAs(HttpAnswer, message)
-        if (!head) return stream.close(1002, 'no answer')
-        // its length is that of the parts that come, which the server here counts itself
-        const { 'content-length': length, ...rest } = head.headers
-        if (isShort || HAS_NO_BODY.has(head.status)) {
-          isDone = true
-          answered(new Response(null, { status: head.status, headers: isShort && length !== undefined ? { ...rest, 'content-length': length } : rest }))
-          return
-        }
-        const parts = new ReadableStream<Uint8Array>({ start: (c) => void (body = c), pull: go, cancel: () => ((isDone = true), go(), stream.close(1000, 'not wanted')) }, { highWaterMark: 8 })
-        answered(new Response(parts, { status: head.status, headers: rest }))
-        return
-      }
-      if (isDone || typeof message === 'string' || message.byteLength === 0) return
-      body.enqueue(message)
-      if ((body.desiredSize ?? 0) <= 0) await new Promise<void>((resolve) => (taken = resolve))
+  return askThrough(stream, request, {
+    headOf(message) {
+      const head = readAs(HttpAnswer, message)
+      // the length is that of the parts that come, which the server here counts itself
+      return head && { status: head.status, headers: new Headers(request.method === 'HEAD' ? head.headers : withoutLength(head.headers)) }
     },
-    onEnd() {
-      if (!isDone) body?.close()
-      isDone = true
-    },
-    onClose() {
-      if (body && !isDone) body.error(new Error('the connection to Nexgile ended'))
-      isDone = true
-      go()
-      answered(problem(503, 'service_unavailable', 'The connection to Nexgile ended.'))
-    },
+    gone: () => problem(503, 'service_unavailable', 'The connection to Nexgile ended.'),
   })
-  request.signal.addEventListener('abort', () => stream.close(1000, 'not wanted', { now: true }))
-
-  void (async () => {
-    if (request.body) {
-      const reader = request.body.getReader()
-      for (let part = await reader.read(); !part.done && !stream.closed; part = await reader.read()) {
-        for (let at = 0; at < part.value.byteLength; at += PART_BYTES * 4) stream.send(part.value.slice(at, at + PART_BYTES * 4))
-        await stream.ready()
-      }
-    }
-    stream.end()
-  })().catch(() => stream.close(1001, 'the runner went away', { now: true }))
-  return answer
 }
 
 /** Longer than every body that the platform takes: it says itself what is too long. */
 const BODY_BYTES = 8 * 1024 ** 3
 export const SOCKET = 'platform.sock'
+const PORT_FILE = 'port'
 
 export class Doors {
   private readonly open_ = new Map<string, Server<undefined>>()
@@ -97,12 +56,19 @@ export class Doors {
   constructor(
     private readonly folder: string,
     private readonly o: DoorsOptions,
+    /** MCH-11: without containers it is a port of this machine's own address, and the file says which. */
+    private readonly kind: 'socket' | 'port' = 'socket',
   ) {
     mkdirSync(folder, { recursive: true, mode: 0o711 })
   }
 
   folderOf(workspace: string): string {
     return join(this.folder, workspace)
+  }
+
+  /** Where the port stands (`kind: 'port'`). */
+  portFileOf(workspace: string): string {
+    return join(this.folderOf(workspace), PORT_FILE)
   }
 
   /** The folder with the door of a workspace. A door that is open stays as it is. */
@@ -112,9 +78,9 @@ export class Doors {
     mkdirSync(folder, { recursive: true, mode: 0o755 })
     const path = join(folder, SOCKET)
     // of the program before this one: the gateway has the folder, so it finds the new one
-    rmSync(path, { force: true })
+    if (this.kind === 'socket') rmSync(path, { force: true })
     const server = Bun.serve({
-      unix: path,
+      ...(this.kind === 'socket' ? { unix: path } : { hostname: '127.0.0.1', port: 0 }),
       // Bun's types say that a Unix socket has none; it has, and it is ten seconds: a stream of events is silent for longer
       idleTimeout: 0,
       maxRequestBodySize: BODY_BYTES,
@@ -126,7 +92,8 @@ export class Doors {
       },
     } as object as Bun.Serve.Options<undefined>)
     // the gateway is no root; nobody else on this machine gets into the folder above
-    chmodSync(path, 0o666)
+    if (this.kind === 'socket') chmodSync(path, 0o666)
+    else writeWhole(this.portFileOf(workspace), String(server.port))
     this.open_.set(workspace, server)
     return folder
   }

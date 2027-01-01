@@ -2,7 +2,7 @@ id: everything
 title: Everything
 description: Every kind of step, with every field.
 time_zone: Europe/Berlin
-case: { key: "${input.orderId}", keep: 7d }
+case: { key: "${input.orderId}", keep: 7d, class: official-sensitive }
 triggers:
   - { id: by-hand, title: By hand, kind: manual, open_to: [role:shop-lead], case_key: "${run.id}", limit: { at_once: 1, per_hour: 10 } }
   - { id: by-program, title: By a program, kind: api, case_key: "${run.id}", limit: { at_once: 1 } }
@@ -46,7 +46,7 @@ steps:
       - { id: number, label: Number, help: Write one., required: false, kind: number, min: "0", max: "9.5" }
       - { id: day, label: Day, help: Take one., required: false, kind: date, min: 2027-01-01, max: 2027-12-31 }
       - { id: words, label: Words, help: Write some., required: false, kind: text, max_length: 100 }
-      - { id: file, label: File, help: Take one., required: false, kind: file, max_bytes: 1000000, types: [application/pdf, image/*] }
+      - { id: file, label: File, help: Take one., required: false, kind: file, max_bytes: 1000000, types: [application/pdf, image/*], reading: everything }
     deadline: 1h
     stand_in: role:shop-head
     give_up: 3h
@@ -100,7 +100,10 @@ steps:
   - { id: letter, title: Letter, description: Then., after: [counted], when: "true", kind: write-file, name: Letter, template: everything.docx, with: { orderId: a, lines: "${steps.look.output.lines}" }, as: pdf, language: de, retry: { attempts: 2, wait: 1s }, on_failure: stop }
   - { id: words, title: Words, kind: write-file, name: Words, content: "Order {{orderId}}", with: { orderId: a }, as: txt }
   - { id: table, title: Table, kind: write-file, name: Table, rows: "${steps.every.output}", columns: [{ field: status, heading: Status }], as: csv }
-  - { id: sort, title: Sort, description: Then., after: [table], when: "true", kind: classify, of: "${input.orderId}", question: Which one is it?, classes: [{ id: near, title: Near, description: The first one., examples: [One] }, { id: far, title: Far, description: The second one. }], model: small, votes: 3, set_right: { cases: 200, of: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, points: [{ said: 60, right: 50 }, { said: 95, right: 90 }] }, budget: { money: { amount: "0.05", currency: EUR }, tokens: 10000 }, retry: { attempts: 2, wait: 1s }, timeout: 1m, on_failure: stop }
+  - { id: page, title: Page, kind: write-file, name: Page, blocks: [{ heading: "Order {{orderId}}", level: 1 }, { text: It is here. }, { figures: [{ label: Lines, value: "{{count}}" }] }, { table: lines, columns: [{ field: line, heading: Line }] }, { picture: photo, alt: The order }], with: { orderId: a, count: 1, lines: [{ line: One }], photo: https://pictures.example.test/a.png }, as: html, html: { pictures_from: [pictures.example.test] } }
+  - { id: site, title: Site, kind: write-file, name: Site, template: everything.html, with: { orderId: a, photo: "${steps.letter.output.file}" }, html: { scripts: true } }
+  - { id: data, title: Data, kind: write-file, name: Data, value: { orderId: "${input.orderId}", fee: "1.50" }, shape: { type: object, properties: { orderId: { type: string }, fee: { type: string, format: decimal } }, required: [orderId] }, amounts: number, layout: compact, as: json }
+  - { id: sort, title: Sort, description: Then., after: [data], when: "true", kind: classify, of: "${input.orderId}", question: Which one is it?, classes: [{ id: near, title: Near, description: The first one., examples: [One] }, { id: far, title: Far, description: The second one. }], model: small, votes: 3, set_right: { cases: 200, of: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, points: [{ said: 60, right: 50 }, { said: 95, right: 90 }] }, budget: { money: { amount: "0.05", currency: EUR }, tokens: 10000 }, retry: { attempts: 2, wait: 1s }, timeout: 1m, on_failure: stop }
   - { id: best, title: Best, description: Then., after: [sort], when: "true", kind: rank, items: "${steps.look.output.lines}", by: The shortest one first., max: 9, model: small, at_once: 2, budget: { money: { amount: "0.05", currency: EUR }, tokens: 10000 }, retry: { attempts: 2, wait: 1s }, timeout: 1m, on_failure: stop }
   - { id: better, title: Better, description: Then., after: [best], when: "true", kind: improve, agent: helper, with: { orderId: a }, score: { rule: may-close, with: { country: "${output.text}" }, field: who }, good_from: "4.5", at_once: 2, max: 6, without_gain: 2, budget: { money: { amount: "1.00", currency: EUR }, tokens: 200000 }, timeout: 10m, on_failure: stop }
   - { id: shared, title: Shared, description: Then., after: [better], when: "true", kind: plan, agent: helper, goal: Look at it., with: { orderId: a }, tools: [read:one-order], at_once: 2, max: 6, rounds: 2, worker: { model: main, max_model_calls: 5, timeout: 2m, budget: { money: { amount: "0.10", currency: EUR }, tokens: 50000 } }, approval: { to: role:shop-lead, deadline: 2h, stand_in: role:shop-head, give_up: 3h }, budget: { money: { amount: "1.00", currency: EUR }, tokens: 200000 }, timeout: 10m, on_failure: stop }
@@ -110,7 +113,7 @@ steps:
   - { id: there, title: There, kind: keep-in-knowledge, connection: rules, key: "order-${input.orderId}", look: true }
   - { id: out, title: Out, kind: keep-in-knowledge, connection: rules, key: "order-${input.orderId}", take_out: true }
   - { id: bench, title: Bench, description: Then., after: [out], when: "true", kind: workbench, agent: helper, goal: Repair the file., with: { orderId: a }, workbench: { image: node, network: { connection: pages, sites: [files.shop.example.test], packages: { npm: [prettier, "@shop/*"], pypi: [pandas], maven: ["org.shop:*"] } }, commands: 50, command_seconds: 60, processors: 1, memory_mb: 512, disk_mb: 256, keep: 7d, ask: { to: role:shop-lead, deadline: 2h, stand_in: role:shop-head, give_up: 3h } }, budget: { money: { amount: "0.50", currency: EUR }, tokens: 100000 }, timeout: 10m, on_failure: stop }
-  - { id: more, title: More, description: Then., after: [bench], when: "true", kind: workflow, workflow: everything, with: { orderId: b }, on_failure: stop }
+  - { id: more, title: More, description: Then., after: [bench], when: "true", kind: workflow, workflow: everything, connections: { finance: second }, with: { orderId: b }, on_failure: stop }
   - { id: over, title: Over, description: Last., after: [more], when: "true", kind: end, result: closed, state: done, message: "Closed ${input.orderId}." }
 output: { text: "${steps.think.output.text}" }
 deadline: 30d

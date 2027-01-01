@@ -46,8 +46,10 @@ const problemOf = (err: unknown): StudioWatchProblem | null => {
 const IS_SOON: ReadonlySet<StudioWatchProblem> = new Set(['silent', 'too_many', 'not_connected'])
 
 /** The most that one order may cost: a part of the month, so that one alone does not use it up. Null: there is not a cent left. */
-function mostOf({ monthUsd, leftUsd }: Pick<db.WatchRow, 'monthUsd' | 'leftUsd'>, part: number): string | null {
-  const cents = Math.floor(Math.min(Number(leftUsd), Math.max(Number(monthUsd) * part, 0.5), 500) * 100 + 1e-6)
+function mostOf({ monthUsd, leftUsd, shared }: Pick<db.WatchRow, 'monthUsd' | 'leftUsd' | 'shared'>, part: number): string | null {
+  // out of a limit that many share, one agent gets at most twice what each of them would get of it
+  const month = shared ? Math.min(Number(shared.monthUsd), (2 * Number(shared.monthUsd)) / Math.max(shared.agents, 1)) : Number(monthUsd)
+  const cents = Math.floor(Math.min(Number(leftUsd), Math.max(month * part, 0.5), 500) * 100 + 1e-6)
   return cents < 1 ? null : (cents / 100).toFixed(2)
 }
 const OF_A_LOOK = 1 / 4

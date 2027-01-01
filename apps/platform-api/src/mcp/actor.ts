@@ -8,6 +8,7 @@
  * history and comments name the token ("via <token name>") and the client id is `api_token`.
  */
 import { actionsOfScopes } from '../authz/scopes.ts'
+import { refOfStart } from '../cowork/task-triggers/origin.ts'
 import type { ApiTokenPrincipal, OAuthPrincipal } from '../http/context.ts'
 import { principalKey } from '../http/middleware/idempotency.ts'
 import type { SpecsActor } from '../specs/authz.ts'
@@ -19,20 +20,19 @@ import { testAgentSourceRef, type TestTurnRef } from './test-turn.ts'
 /** The client id of a call made with a personal API token (audit details, the per-client allow-list). */
 export const API_TOKEN_CLIENT_ID = 'api_token'
 
-/** A personal API token on `/mcp`, with the token's name where an OAuth grant has its client's name. */
+/** An API token on `/mcp`, with the token's name where an OAuth grant has its client's name. USE-8: that of a service only ever has `company_map:read` here. */
 export interface McpTokenPrincipal extends ApiTokenPrincipal {
-  tokenKind: 'personal'
   clientId: typeof API_TOKEN_CLIENT_ID
   /** The token's name (PLT-14), as the item history and `whoami` show it. */
   clientName: string
   grantId: null
 }
 
-/** Who calls `/mcp`: an OAuth grant's access token, or a personal API token. */
+/** Who calls `/mcp`: an OAuth grant's access token, or an API token. */
 export type McpPrincipal = OAuthPrincipal | McpTokenPrincipal
 
-/** A personal API token as `/mcp` sees it (`name` is the token's name). */
-export function mcpTokenPrincipal(principal: ApiTokenPrincipal & { tokenKind: 'personal' }, name: string): McpTokenPrincipal {
+/** An API token as `/mcp` sees it (`name` is the token's name). */
+export function mcpTokenPrincipal(principal: ApiTokenPrincipal, name: string): McpTokenPrincipal {
   return { ...principal, clientId: API_TOKEN_CLIENT_ID, clientName: name, grantId: null }
 }
 
@@ -104,8 +104,12 @@ export const HISTORY_CLIENT_NAME_MAX_CHARS = 200
  * The actor of a call: the person through the MCP client (source `mcp`), or, for an Ask the agent turn's token
  * (AGT-2, agent-turn.ts), the person who asked through their chat's agent (source `agent`, `agent-chat:<chat id>`), or,
  * for an automation's `agent_prompt` turn (AUTO-1), its run-as person through the automation (source `automation`).
+ * `taskStart` (AUT-2): the start of the task of Cowork whose run calls, as its workspace says; the changes keep it, for the guard against loops.
  */
-export function specsActorOf(principal: McpPrincipal, client: McpClientInfo | null, turn: AgentTurnRef | null = null, testTurn: TestTurnRef | null = null, programTurn: ProgramTurnRef | null = null, studioTurn: Pick<StudioTurnRef, 'chatId'> | null = null): SpecsActor {
+export function specsActorOf(
+  principal: McpPrincipal, client: McpClientInfo | null, turn: AgentTurnRef | null = null, testTurn: TestTurnRef | null = null, programTurn: ProgramTurnRef | null = null,
+  studioTurn: Pick<StudioTurnRef, 'chatId'> | null = null, taskStart: string | null = null,
+): SpecsActor {
   // TST-4: a test agent turn acts as the person who started the agent run, as their agent
   if (testTurn) return { userId: principal.userId, source: 'agent', sourceRef: testAgentSourceRef(testTurn), scopes: specsScopesOf(principal) }
   // DBR-10: and so does a session through a program whose source is lost
@@ -118,5 +122,5 @@ export function specsActorOf(principal: McpPrincipal, client: McpClientInfo | nu
   }
   if (turn) return { userId: principal.userId, source: 'agent', sourceRef: agentChatSourceRef(turn), scopes: specsScopesOf(principal) }
   const clientName = historyClientNameOf(principal)
-  return { userId: principal.userId, source: 'mcp', sourceRef: sourceRefOf(principal, client), ...(clientName ? { clientName } : {}), scopes: specsScopesOf(principal) }
+  return { userId: principal.userId, source: 'mcp', sourceRef: refOfStart(taskStart) ?? sourceRefOf(principal, client), ...(clientName ? { clientName } : {}), scopes: specsScopesOf(principal) }
 }

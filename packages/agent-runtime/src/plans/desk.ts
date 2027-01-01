@@ -45,7 +45,7 @@ export class PlanDesk {
     const { value, ...note } = await content.check({ areaId, caseId: before.caseId, place: 'input', value: words, about: { run: runId } })
     if (note.verdict === 'refuse') {
       const answer = await harmRefused(this.deps, areaId, { runId, caseId: before.caseId }, note, words)
-      return { kind: 'refused', problem: { code: 'content_refused', message: [`This was not kept. ${whyNotTaken(note)}`, ...(answer === null ? [] : [answer])].join(' '), details: { ...sayOf(note, answer) } } }
+      return { kind: 'refused', problem: { code: 'content_refused', message: [`This was not kept. ${whyNotTaken(note)}`, ...(answer === null ? [] : [answer])].join(' '), details: { ...sayOf(note, answer, words) } } }
     }
     return store.inArea(areaId, async (tx) => {
       const run = (await holdRun(tx, runId))!

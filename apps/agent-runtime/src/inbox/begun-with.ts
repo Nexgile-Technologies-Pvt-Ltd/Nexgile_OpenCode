@@ -1,5 +1,5 @@
 /** The files with which a run began and those that its agents and its steps have made, as somebody sees them who decides about an action of it. Opening one is `files.content` (`given-file.ts`). */
-import { type AreaTx, type FileRow, listFilesBehind, namesOfIds } from '@nexgile/agent-runtime/store'
+import { type AreaTx, type FileRow, listFilesBehind, namesOfIds, OUT_OF_PAGE } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { Id } from '../http/fields.ts'
 import { seenInList, SeenInList, type Shows } from './recognised.ts'
@@ -14,8 +14,8 @@ export const MadeBy = z.object({
   drawn: z.object({ model: z.string(), width: z.int(), height: z.int() }).nullable(),
 })
 
-/** How much is in a file that the Runtime has written. */
-export const Holds = z.array(z.object({ what: z.enum(['pages', 'sheets', 'rows', 'slides']), count: z.int() }))
+/** How much is in a file that the Runtime has written. Of a page of HTML: what its writer has taken out of it (`script_out`, `address_out`, …). */
+export const Holds = z.array(z.object({ what: z.enum(['pages', 'sheets', 'rows', 'slides', ...OUT_OF_PAGE]), count: z.int() }))
 
 export const makerOf = ({ step, givenBy, template, drawn }: Pick<FileRow, 'step' | 'givenBy' | 'template' | 'drawn'>): z.input<typeof MadeBy> | null =>
   step === null ? null : { agent: givenBy.kind === 'agent' ? givenBy.id : null, step, template, drawn: drawn && { model: drawn.model, width: drawn.width, height: drawn.height } }
@@ -37,8 +37,11 @@ export const FileBehind = z.object({
   holds: Holds.nullable(),
   /** The program that found no virus in it. Null: nobody has looked for viruses. */
   lookedBy: z.string().nullable(),
-  /** `other_person`: it rests on what was read with the own access of a person, so only they and auditors open it. When the action gets this file, whoever decides opens it all the same. */
-  values: z.enum(['shown', 'other_person']),
+  /**
+   * `other_person`: it rests on what was read with the own access of a person, so only they and auditors open it. When the action gets this file, whoever decides opens it all the same.
+   * `opened`: a step has decrypted what is in it, and the area does not say that the people who are asked read that.
+   */
+  values: z.enum(['shown', 'other_person', 'opened']),
   ...SeenInList,
 })
 export type FileBehind = z.input<typeof FileBehind>
@@ -48,7 +51,7 @@ export async function filesBehind(tx: AreaTx, shows: Shows, runId: string): Prom
   const files = await listFilesBehind(tx, runId)
   const giver = await giversOf(tx, files)
   const seen = await seenInList(tx, shows, files)
-  return files.map((file) => ({ id: file.id, name: file.name, type: file.type, size: file.size, givenBy: giver(file), madeBy: makerOf(file), version: file.version, newer: file.newer, holds: file.holds, lookedBy: file.lookedBy, values: 'shown', ...seen(file) }))
+  return files.map((file) => ({ id: file.id, name: file.name, type: file.type, size: file.size, givenBy: giver(file), madeBy: makerOf(file), version: file.version, newer: file.newer, holds: file.holds, lookedBy: file.lookedBy, values: file.opened === null ? 'shown' : 'opened', ...seen(file) }))
 }
 
 type Given = Pick<FileRow, 'givenBy'>

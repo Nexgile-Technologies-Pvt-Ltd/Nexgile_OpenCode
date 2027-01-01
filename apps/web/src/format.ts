@@ -57,9 +57,9 @@ function cached<T>(cache: Map<string, T>, locale: string, options: object, make:
   return found
 }
 
-/** Puts a long list in the order of a language: `localeCompare` with a language looks its rules up again for each pair. */
-export function collator(locale: string, options: Intl.CollatorOptions = {}): Intl.Collator {
-  return cached(caches.order, locale, options, l => new Intl.Collator(l, options))
+/** Puts a long list in the order of a language, or of the browser's: `localeCompare` with a language looks its rules up again for each pair. */
+export function collator(locale: string | undefined, options: Intl.CollatorOptions = {}): Intl.Collator {
+  return cached(caches.order, locale ?? '', options, l => new Intl.Collator(l || undefined, options))
 }
 
 export function dateTimeFormat(locale: string, options: Intl.DateTimeFormatOptions = {}): Intl.DateTimeFormat {
@@ -130,15 +130,42 @@ export function formatLongDay(at: string, today: string, options: FormatOptions 
   return dateTimeFormat(locale, zoned({ day: 'numeric', month: 'long', ...(isThisYear ? {} : { year: 'numeric' }) }, zone)).format(day)
 }
 
-/** "1 Dec 2026, 14:05" in the person's language and time zone; empty for a time that does not parse. */
+/** The day of a moment where the person is, `YYYY-MM-DD`. In UTC it can be another one, and on New Year's Eve another year. */
+export function dayHere(at: number): string {
+  const day = new Date(at)
+  return [String(day.getFullYear()).padStart(4, '0'), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0')].join('-')
+}
+
+/** The same time of the day before, where the person is. A day has 23 or 25 hours when the clocks change. */
+export function dayBefore(now: number): number {
+  const at = new Date(now)
+  at.setDate(at.getDate() - 1)
+  return at.getTime()
+}
+
+/** By how much clocks go back when summer time ends: an hour, and half of one on Lord Howe Island. */
+const CLOCKS_GO_BACK = [3_600_000, 1_800_000]
+
+/**
+ * "1 Dec 2026, 14:05" in the person's language and time zone; empty for a time that does not parse. In the hour that comes twice when summer
+ * time ends, it says which of the two it is: "25 Oct 2026, 02:30 (GMT+1)".
+ */
 export function formatDateTime(d: Date | number | string, options: FormatOptions = {}): string {
   const at = toDate(d)
-  return at ? dateTimeFormat(options.locale ?? activeLanguage(), zoned({ dateStyle: 'medium', timeStyle: 'short' }, options.timeZone)).format(at) : ''
+  if (!at) return ''
+  const locale = options.locale ?? activeLanguage()
+  const format = dateTimeFormat(locale, zoned({ dateStyle: 'medium', timeStyle: 'short' }, options.timeZone))
+  const shown = format.format(at)
+  if (!CLOCKS_GO_BACK.some(ms => format.format(at.getTime() - ms) === shown || format.format(at.getTime() + ms) === shown)) return shown
+  const offset = dateTimeFormat(locale, zoned({ timeZoneName: 'shortOffset' }, options.timeZone)).formatToParts(at).find(part => part.type === 'timeZoneName')
+  return offset ? `${shown} (${offset.value})` : shown
 }
 
 /** "1 Dec 2026, 14:05 – 14:31": what both have in common stands there once. Empty when one of them does not parse. */
 export function formatDateTimeRange(from: Date | number | string, to: Date | number | string, options: FormatOptions = {}): string {
   const [start, end] = [toDate(from), toDate(to)]
+  const [first, last] = [formatDateTime(from, options), formatDateTime(to, options)]
+  if (start && end && (first.endsWith(')') || last.endsWith(')'))) return `${first} – ${last}`
   return start && end ? dateTimeFormat(options.locale ?? activeLanguage(), zoned({ dateStyle: 'medium', timeStyle: 'short' }, options.timeZone)).formatRange(start, end) : ''
 }
 
@@ -259,8 +286,12 @@ export function formatList(items: readonly string[], options: Pick<FormatOptions
 }
 
 /** The name of the language `code` in the person's language ("German" for `de`); the code where `Intl` has no name. */
-export function formatLanguageName(code: string, options: Pick<FormatOptions, 'locale'> = {}): string {
-  const type = { type: 'language' } as const
+export const formatLanguageName = (code: string, options: Pick<FormatOptions, 'locale'> = {}): string => nameOfCode(code, { type: 'language' }, options)
+
+/** The name of the country `code` in the person's language ("Portugal" for `PT`); the code where `Intl` has no name. */
+export const formatCountryName = (code: string, options: Pick<FormatOptions, 'locale'> = {}): string => nameOfCode(code, { type: 'region' }, options)
+
+function nameOfCode(code: string, type: Intl.DisplayNamesOptions, options: Pick<FormatOptions, 'locale'>): string {
   try {
     return cached(caches.names, options.locale ?? activeLanguage(), type, l => new Intl.DisplayNames(l, type)).of(code) ?? code
   } catch {

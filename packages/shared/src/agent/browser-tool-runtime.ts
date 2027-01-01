@@ -52,6 +52,8 @@ import {
   type BrowserMediaFeature,
 } from '@nexgile/protocol/browser-devices';
 import { BROWSER_EVALUATE_ANSWERS_REFUSAL, browserEvaluateAnswersRequests } from '@nexgile/protocol/browser-mocks';
+import type { PageEditCheck } from '@nexgile/protocol/page-edits';
+import { PASSWORD_FILL_MARKER, PASSWORD_TEXT_MARKER, splitBatchCommands, tokenizeCommand } from './browser-command-line.ts';
 import { PARITY_COMMANDS, PARITY_HELP_LINES, executeParityCommand } from './browser-tool-parity.ts';
 
 export interface BrowserCommandImage {
@@ -90,18 +92,6 @@ interface BrowserPageMetrics {
   /** Focused field holds a secret: password input, password autocomplete, or text masked by CSS. */
   activeElementIsPassword?: boolean;
 }
-
-/**
- * Opens the output of a fill into a password field, followed by the ref. The session layer
- * finds the ref after it to redact the value from the stored tool input (browser-tool-redaction.ts).
- */
-export const PASSWORD_FILL_MARKER = 'Filled password field';
-
-/**
- * Opens the output of a `type` or `paste` that went into a password field. These name no ref, so
- * the session layer redacts the text of every type/paste in that call.
- */
-export const PASSWORD_TEXT_MARKER = 'Entered text into a password field';
 
 /** How a result names what was typed for a test account's name: never the value, and not its length. */
 const valueOfAccount = (account: string) => `the value of ${account}`;
@@ -156,6 +146,7 @@ export function getBrowserToolHelp(): string {
     '                [--contrast more|no-preference] [--media screen|print]   (value "default" or "reset" undoes)',
     '  network-state <online|offline>                 take the session offline (every request fails)',
     ...PARITY_HELP_LINES,
+    '  check-edits                                    after changes by hand came into the chat: loads the page and says which are in the code',
     '  start-video [gif|webm] [--name <file>] [--fps <n>] [--size <w>x<h>]   record the page (GIF by default)',
     '  video-chapter <title> [--description <text>] [--duration <ms>]       chapter card in the recording',
     '  stop-video                                     save the recording; the step links the file',
@@ -163,7 +154,7 @@ export function getBrowserToolHelp(): string {
     '  stop-tracing                                   save the trace (index.html viewer + trace.har)',
     '',
     'Batching (string mode, semicolon-separated, stops after navigation commands):',
-    '  fill @e1 user@example.com; fill @e2 password123; click @e3',
+    '  fill @e1 Berlin; fill @e2 Paris; click @e3',
     '',
     'Array mode (JSON array input, no batch splitting/tokenization):',
     '  ["evaluate", "var x = 1; var y = 2; x + y"]',
@@ -174,7 +165,7 @@ export function getBrowserToolHelp(): string {
     '  click @e12',
     '  click-at 350 200',
     '  drag 100 200 300 400',
-    '  fill @e5 user@example.com',
+    '  fill @e5 Berlin',
     '  type Hello World',
     '  upload @e3 /path/to/file.pdf',
     '  set-clipboard Name\\tAge\\nAlice\\t30',
@@ -563,296 +554,6 @@ const NAVIGATION_COMMANDS = new Set([
   'forward',
 ]);
 
-function decodeEscapes(input: string): string {
-  return input.replace(/\\(.)/g, (_match, ch: string) => {
-    if (ch === 'n') return '\n';
-    if (ch === 't') return '\t';
-    if (ch === 'r') return '\r';
-    if (ch === '"') return '"';
-    if (ch === "'") return "'";
-    if (ch === '\\') return '\\';
-    if (ch === ';') return ';';
-    return `\\${ch}`;
-  });
-}
-
-const UNCLOSED_QUOTE_ERROR = 'Parse error: unclosed quote in browser_tool command. '
-  + 'An argument that starts with a quote must end with the same quote (escape inner quotes with \\, or use array mode).';
-
-/**
- * Quote rule shared by splitBatchCommands and tokenizeCommand, so plain-text
- * apostrophes (`fill @e5 Don't do this`) stay literal:
- * - A quote at the start of a token (start of input, after whitespace or a `;`
- *   separator) opens a span that closes only at the same quote followed by
- *   whitespace, `;` or the end of input. The tokenizer strips these quotes.
- * - Any other quote is literal and kept. When the same quote recurs before the
- *   token ends, the span between still protects `;` from batch splitting, so
- *   unquoted selectors like `div[data-x='a;b']` survive.
- *
- * Returns the index of the closing quote, or -1: unclosed at a token start,
- * literal elsewhere.
- */
-function findClosingQuote(input: string, openIndex: number, atTokenStart: boolean): number {
-  const quote = input[openIndex];
-  for (let i = openIndex + 1; i < input.length; i += 1) {
-    const ch = input[i]!;
-    if (ch === '\\') {
-      i += 1;
-      continue;
-    }
-    if (!atTokenStart && /\s/.test(ch)) return -1;
-    if (ch !== quote) continue;
-    if (!atTokenStart) return i;
-    const next = input[i + 1];
-    if (next === undefined || next === ';' || /\s/.test(next)) return i;
-  }
-  return -1;
-}
-
-/**
- * `evaluate` takes JavaScript, and in a command line its script is taken as written: from after the
- * word to the first `;` outside the script's strings, template literals, regular expressions,
- * comments and brackets (or to the end). Only the command language's `\;` becomes `;`. The argument
- * quote rule above is not applied to a script: it removed the quotes of `' | '` and `' => '`, broke
- * `'\n'` and split `(() => { a; b })()` at its own `;`, so such scripts never ran.
- */
-const EVALUATE_WORD = 'evaluate';
-
-/** Whether an `evaluate` command starts at `index` (the word, then a space or the end). */
-function evaluateAt(input: string, index: number): boolean {
-  if (input.slice(index, index + EVALUATE_WORD.length).toLowerCase() !== EVALUATE_WORD) return false;
-  const after = input[index + EVALUATE_WORD.length];
-  return after === undefined || /\s/.test(after);
-}
-
-/** Characters after which a `/` starts a regular expression rather than dividing. */
-const REGEX_AFTER_CHARS = new Set('(,=:[!&|?{};+-*%<>~^'.split(''));
-const REGEX_AFTER_WORDS = new Set(['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await']);
-
-/** Whether the `/` at `index` starts a regular expression: what comes before it decides. */
-function regexCanStart(input: string, index: number, start: number): boolean {
-  let i = index - 1;
-  while (i >= start && /\s/.test(input[i]!)) i -= 1;
-  if (i < start) return true;
-  const previous = input[i]!;
-  if (REGEX_AFTER_CHARS.has(previous)) return true;
-  if (!/[A-Za-z0-9_$]/.test(previous)) return false;
-  let wordStart = i;
-  while (wordStart > start && /[A-Za-z0-9_$]/.test(input[wordStart - 1]!)) wordStart -= 1;
-  return REGEX_AFTER_WORDS.has(input.slice(wordStart, i + 1));
-}
-
-/** Index of the `/` that closes the regular expression opening at `open`, or `open` when it is a division. */
-function endOfRegex(input: string, open: number): number {
-  let inClass = false;
-  for (let i = open + 1; i < input.length; i += 1) {
-    const ch = input[i]!;
-    if (ch === '\\') {
-      i += 1;
-      continue;
-    }
-    if (ch === '\n') return open;
-    if (inClass) {
-      if (ch === ']') inClass = false;
-      continue;
-    }
-    if (ch === '[') inClass = true;
-    else if (ch === '/') return i;
-  }
-  return open;
-}
-
-/** Index of the quote or backtick that closes the string opening at `open`, or the input's length. */
-function endOfQuoted(input: string, open: number): number {
-  const quote = input[open];
-  for (let i = open + 1; i < input.length; i += 1) {
-    const ch = input[i]!;
-    if (ch === '\\') {
-      i += 1;
-      continue;
-    }
-    if (quote === '`' && ch === '$' && input[i + 1] === '{') {
-      i = scanScript(input, i + 2, '}');
-      continue;
-    }
-    if (ch === quote) return i;
-  }
-  return input.length;
-}
-
-/**
- * Where JavaScript that starts at `start` ends: the index of `closer` (`;` for a script, `}` for a
- * template literal's `${…}`) outside its strings, template literals, regular expressions, comments
- * and brackets, or the input's length.
- */
-function scanScript(input: string, start: number, closer: ';' | '}'): number {
-  let depth = 0;
-  for (let i = start; i < input.length; i += 1) {
-    const ch = input[i]!;
-    if (ch === '\\') {
-      // An escape outside a string (the command language's `\;`) keeps its character
-      i += 1;
-      continue;
-    }
-    if (ch === '"' || ch === "'" || ch === '`') {
-      i = endOfQuoted(input, i);
-      continue;
-    }
-    if (ch === '/') {
-      const next = input[i + 1];
-      if (next === '/') {
-        const lineEnd = input.indexOf('\n', i);
-        if (lineEnd === -1) return input.length;
-        i = lineEnd;
-      } else if (next === '*') {
-        const close = input.indexOf('*/', i + 2);
-        if (close === -1) return input.length;
-        i = close + 1;
-      } else if (regexCanStart(input, i, start)) {
-        i = endOfRegex(input, i);
-      }
-      continue;
-    }
-    if (ch === '(' || ch === '[' || ch === '{') {
-      depth += 1;
-    } else if (ch === ')' || ch === ']' || ch === '}') {
-      if (depth === 0 && ch === closer) return i;
-      depth = Math.max(0, depth - 1);
-    } else if (ch === ';' && closer === ';' && depth === 0) {
-      return i;
-    }
-  }
-  return input.length;
-}
-
-/** The script of an `evaluate` command line, from the text after the word. */
-function evaluateScript(rest: string): string {
-  const text = rest.trim();
-  if (!text) return '';
-  // One quoted argument holding the whole script (`evaluate "document.title + ';' + location.href"`)
-  // is read as before: its quotes go and the escapes inside are read
-  if ((text[0] === '"' || text[0] === "'") && findClosingQuote(text, 0, true) === text.length - 1) {
-    return tokenizeArguments(text)[0] ?? '';
-  }
-  // The command language's `\;` is a `;`; every other character is the script's own
-  return text.replace(/\\[\\;]/g, pair => (pair === '\\;' ? ';' : pair));
-}
-
-export function splitBatchCommands(input: string): string[] {
-  const commands: string[] = [];
-  let current = '';
-  let atTokenStart = true;
-
-  for (let i = 0; i < input.length; i += 1) {
-    const ch = input[i]!;
-
-    // An `evaluate` command runs to the first `;` outside its script's own strings and brackets
-    if (current.trim() === '' && evaluateAt(input, i)) {
-      const end = scanScript(input, i + EVALUATE_WORD.length, ';');
-      commands.push(input.slice(i, end).trim());
-      current = '';
-      atTokenStart = true;
-      i = end; // the separator: the loop steps past it
-      continue;
-    }
-
-    if (ch === '\\') {
-      // Keep escapes verbatim; tokenizeCommand decodes them.
-      current += input.slice(i, i + 2);
-      i += 1;
-      atTokenStart = false;
-      continue;
-    }
-
-    if (ch === '"' || ch === "'") {
-      const close = findClosingQuote(input, i, atTokenStart);
-      if (close === -1 && atTokenStart) throw new Error(UNCLOSED_QUOTE_ERROR);
-      const end = close === -1 ? i : close;
-      current += input.slice(i, end + 1);
-      i = end;
-      atTokenStart = false;
-      continue;
-    }
-
-    if (ch === ';') {
-      const trimmed = current.trim();
-      if (trimmed.length > 0) commands.push(trimmed);
-      current = '';
-      atTokenStart = true;
-      continue;
-    }
-
-    current += ch;
-    atTokenStart = /\s/.test(ch);
-  }
-
-  const trimmed = current.trim();
-  if (trimmed.length > 0) commands.push(trimmed);
-  return commands;
-}
-
-export function tokenizeCommand(input: string): string[] {
-  // `evaluate <script>`: the script is one part, as written (see evaluateScript)
-  const start = input.length - input.trimStart().length;
-  if (evaluateAt(input, start)) {
-    const name = input.slice(start, start + EVALUATE_WORD.length);
-    const script = evaluateScript(input.slice(start + EVALUATE_WORD.length));
-    return script ? [name, script] : [name];
-  }
-  return tokenizeArguments(input);
-}
-
-/** A command line's words under the quote rule of findClosingQuote, escapes read. */
-function tokenizeArguments(input: string): string[] {
-  const tokens: string[] = [];
-  let current = '';
-  let tokenStarted = false;
-
-  const pushCurrent = () => {
-    if (!tokenStarted) return;
-    tokens.push(decodeEscapes(current));
-    current = '';
-    tokenStarted = false;
-  };
-
-  for (let i = 0; i < input.length; i += 1) {
-    const ch = input[i]!;
-
-    if (ch === '\\') {
-      // Keep the escape pair; decodeEscapes resolves it when the token ends.
-      current += input.slice(i, i + 2);
-      i += 1;
-      tokenStarted = true;
-      continue;
-    }
-
-    if (ch === '"' || ch === "'") {
-      if (tokenStarted) {
-        // Mid-token quotes are literal (their `;` protection only matters when splitting).
-        current += ch;
-        continue;
-      }
-      const close = findClosingQuote(input, i, true);
-      if (close === -1) throw new Error(UNCLOSED_QUOTE_ERROR);
-      current += input.slice(i + 1, close);
-      i = close;
-      tokenStarted = true;
-      continue;
-    }
-
-    if (/\s/.test(ch)) {
-      pushCurrent();
-      continue;
-    }
-
-    current += ch;
-    tokenStarted = true;
-  }
-
-  pushCurrent();
-  return tokens;
-}
-
 interface ParsedSelectCommand {
   ref: string;
   value: string;
@@ -1060,6 +761,9 @@ export async function executeBrowserToolCommand(args: {
   const card = watchCards && !result.dialogOpened ? await readPageCard(fns) : null;
   // Every result that reaches a page ends with what went wrong there since the last one (BRW-06)
   const health = fns.takePageHealth && reachesPage(args.command) ? await fns.takePageHealth().catch(() => null) : null;
+  // What a person changed by hand on the page is not in the code (SHW-5): the agent would take it for the code's page
+  const byHand = fns.pageEdits && looksAtPage(args.command) ? await fns.pageEdits.onPage().catch(() => 0) : 0;
+  if (byHand > 0) notes.push(changedByHandNote(byHand));
   if (notes.length === 0 && !health && !card) return redactResult(fns, result);
   const output = [...notes, result.output, ...(card ? [describePageCardForAgent(card)] : []), ...(health ? [health] : [])].join('\n\n');
   return redactResult(fns, { ...result, output });
@@ -1181,6 +885,31 @@ async function redactResult(fns: BrowserPaneFns, result: BrowserCommandResult): 
 const NO_PAGE_COMMANDS = new Set(['--help', '-h', 'help', 'release', 'close', 'hide', 'windows', 'route-list', 'tabs']);
 
 /** Whether a call (one command or a batch) acts on or reads a page. */
+const LOOKS: ReadonlySet<string> = new Set(['snapshot', 'find', 'screenshot', 'screenshot-region', 'evaluate', 'verify-element', 'verify-text', 'verify-list', 'verify-value']);
+/** Whether a call reads what the page shows. */
+function looksAtPage(command: string | string[]): boolean {
+  if (Array.isArray(command)) return LOOKS.has(command[0]?.toLowerCase() ?? '');
+  return command.split(';').some(part => LOOKS.has(part.trim().split(/\s+/)[0]?.toLowerCase() ?? ''));
+}
+
+export const changedByHandNote = (count: number): string =>
+  `A person changed ${count === 1 ? 'one thing' : `${count} things`} by hand on this page and has not sent ${count === 1 ? 'it' : 'them'} yet. The page shows ${count === 1 ? 'it' : 'them'}, the code does not have ${count === 1 ? 'it' : 'them'}. Leave ${count === 1 ? 'it' : 'them'} to the person.`;
+
+/** `check-edits` in words: what is in the code now, and what is not, with what the page has instead. */
+export function describePageEditChecks(checks: PageEditCheck[] | null): string {
+  if (!checks || checks.length === 0) return 'No changes by hand were sent from this browser.';
+  const done = checks.filter(one => one.isSame).length;
+  const lines = checks.map(({ edit, isSame, now, wanted }, at) => {
+    const name = [edit.target.tagName, edit.target.name && JSON.stringify(edit.target.name)].filter(Boolean).join(' ');
+    if (isSame) return `${at + 1}. ok: ${name}: ${edit.what}`;
+    return `${at + 1}. not yet: ${name}: ${edit.what}: ${now === undefined ? 'the element was not found on the page' : `the page has ${JSON.stringify(shortText(now, 200))}`}${wanted === undefined ? '' : `, wanted is ${JSON.stringify(shortText(wanted, 200))}`}`;
+  });
+  return [
+    done === checks.length ? `All ${done} changes by hand are in the code: the page was loaded again and shows them.` : `${done} of ${checks.length} changes by hand are in the code. The page was loaded again for this.`,
+    ...lines,
+  ].join('\n');
+}
+
 function reachesPage(command: string | string[]): boolean {
   const names = Array.isArray(command)
     ? [command[0]]
@@ -2663,6 +2392,11 @@ async function executeSingleCommand(args: {
     if (!fns.recording) throw new Error(`${cmd} is not available here: this browser cannot record.`);
     const result = await fns.recording(action);
     return { output: result.text, appendReleaseHint: false };
+  }
+
+  if (cmd === 'check-edits') {
+    if (!fns.pageEdits) throw new Error('check-edits is not available here: nobody changes a page by hand in this browser.');
+    return { output: describePageEditChecks(await fns.pageEdits.check()), appendReleaseHint: false };
   }
 
   // The Coding Agent's other browser tools, as commands (BRW-14: see browser-tool-parity.ts)

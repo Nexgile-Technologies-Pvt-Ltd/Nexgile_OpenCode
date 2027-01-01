@@ -178,7 +178,7 @@ export default function WorkspaceSettingsPage() {
         await window.electronAPI.updateWorkspaceSetting(activeWorkspaceId, key, value)
         return true
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Unknown error'
+        const message = error instanceof Error ? error.message : t('common.unknownError')
         console.error(`Failed to save ${String(key)}:`, error)
         const label = SETTING_LABELS[key]
         toast.error(t("settings.workspace.failedToSave", { setting: label ? t(label) : String(key) }), {

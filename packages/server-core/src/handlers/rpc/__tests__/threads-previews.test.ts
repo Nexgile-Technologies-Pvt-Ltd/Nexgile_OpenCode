@@ -158,7 +158,7 @@ describe('the address of a thread\'s app', () => {
     const thread = await threadOf(project, false)
     await keepThreadPreview(thread.id, ADDRESS)
     expect(linkOf()).toBeUndefined()
-    expect(get(project, thread.id).preview).toEqual(ADDRESS)
+    expect(get(project, thread.id).preview).toEqual({ ...ADDRESS, commit: sh(thread.worktree!, ['rev-parse', 'HEAD']) })
     github.prs.push({ number: 7, headRefName: thread.branch!, state: 'OPEN' })
     await nextTurn(project, thread)
     expect(linkOf()?.[0]).toBe(ADDRESS.url)
@@ -218,6 +218,8 @@ describe('a workstream whose pull requests carry the address', () => {
     await nextTurn(project, waiting)
     expect(shared).toEqual([{ sessionId: waiting.sessionId!, owner: threadAppOwner(waiting.id), port: expect.any(Number), title: 'Voucher total', command: RUN, branch: waiting.branch }])
     expect(linkOf()?.[0]).toBe(ADDRESS.url)
+    // Its report names the commit as well, before there is a second one
+    expect(get(project, waiting.id).preview?.commit).toBe(sh(waiting.worktree!, ['rev-parse', 'HEAD']))
 
     // Ended by a person: it does not come back by itself
     await keepThreadPreview(waiting.id, null)
@@ -295,9 +297,9 @@ describe('the app of a thread', () => {
   it('of a thread that is over does not start; a workstream\'s own run is found by its id', async () => {
     const project = newProject()
     const thread = await threadOf(project)
-    expect(previewThread(thread.id)).toEqual({ isOver: false })
+    expect(previewThread(thread.id)).toEqual({ isOver: false, isElsewhere: false })
     await runner().resolveThread(WS, project.id, thread.id, 'person')
-    expect(previewThread(thread.id)).toEqual({ isOver: true })
+    expect(previewThread(thread.id)).toEqual({ isOver: true, isElsewhere: false })
     expect(previewProjectRun(project.id)).toBeDefined()
     expect(previewProjectRun('no-such')).toBeUndefined()
     await expect(runPreviewThreadApp('thr_gone')).rejects.toThrow('gone')

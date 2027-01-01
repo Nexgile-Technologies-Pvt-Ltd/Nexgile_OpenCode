@@ -247,7 +247,7 @@ export default function ProgramsPage() {
       </div>
       {isMaking && (
         <CreateTokenDialog
-          orgId={org.orgId} role={org} scopes={RIGHTS} chosen={chosen} typed={typed} onTyped={(values) => keepUnsent(unsent, values)} onClose={closeForm}
+          orgId={org.orgId} who={org} scopes={RIGHTS} chosen={chosen} typed={typed} onTyped={(values) => keepUnsent(unsent, values)} onClose={closeForm}
           onCreated={(answer) => {
             closeForm()
             setMade(answer)

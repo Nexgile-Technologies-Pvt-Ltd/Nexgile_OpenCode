@@ -12,14 +12,20 @@
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RefreshCw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Spinner } from '@nexgile/ui'
 import type { MemoryEntry, MemoryMode, MemoryOverview, MemoryScope } from '@nexgile/shared/memory'
+import type { TidyView } from '@nexgile/shared/memory/tidy/types'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { Button, IconButton } from '@/components/ui/button'
+import { MemoryTidy } from '@/components/memory/MemoryTidy'
+import { rowKeys, useNoteList } from '@/components/memory/note-list'
+import { useDay, useUsed } from '@/components/memory/note-words'
+import { useTidyMemory } from '@/components/memory/use-tidy'
 import { confirmDeleteMemory } from '@/lib/confirm-delete'
 import { routes } from '@/lib/navigate'
 import { useAppShellContext } from '@/context/AppShellContext'
@@ -41,7 +47,7 @@ export const meta: DetailsPageMeta = {
 function formatDate(ms: number | undefined): string | undefined {
   if (!ms) return undefined
   try {
-    return new Date(ms).toLocaleString()
+    return new Date(ms).toLocaleString(shownLocale())
   } catch {
     return undefined
   }
@@ -52,31 +58,49 @@ interface MemoryListProps {
   label: string
   emptyText: string
   onDelete: (entry: MemoryEntry) => void
+  /** WIS-7: what the look knows of these notes; absent where nobody looks through them. */
+  tidy?: TidyView | null
+  /** A long list is searched, and shown a part at a time. */
+  isLong?: boolean
 }
 
+const textOf = (entry: MemoryEntry): string => `${entry.title}\n${entry.content}\n${entry.source ?? ''}`
+
 /** One memory store's entries: type, text, where it came from, and a delete button. */
-function MemoryList({ entries, label, emptyText, onDelete }: MemoryListProps) {
+function MemoryList({ entries, label, emptyText, onDelete, tidy, isLong = false }: MemoryListProps) {
   const { t } = useTranslation()
+  const used = useUsed()
+  const day = useDay()
+  const { shown, search, more } = useNoteList(entries, textOf, isLong)
+  const keys = rowKeys(shown)
+  /** The day of the settings, which all of them had before, says nothing about one note. */
+  const noteWords = (about: TidyView['about'][string] = {}) => [
+    about.by?.name ?? (about.chat && t('memoryTidy.byAgent', { chat: about.chat })),
+    about.writtenAt && day(about.writtenAt),
+    tidy && used(about, tidy.since),
+  ]
   if (entries.length === 0) {
     return <div className="px-3.5 py-3 text-label-sm text-tertiary">{emptyText}</div>
   }
   return (
+    <>
+    {search}
     <ul aria-label={label} className="divide-y divide-separator">
-      {entries.map((entry) => {
+      {shown.map((entry, index) => {
         const heading = entry.type === 'profile' && entry.field
           ? t(`settings.memory.profile.${entry.field}`)
           : entry.source ?? (entry.title || undefined)
         const when = formatDate(entry.createdAt)
         return (
-          <li key={entry.id} className="flex items-start gap-3 px-3.5 py-2.5" data-memory-type={entry.type}>
+          <li key={keys[index]} className="flex items-start gap-3 px-3.5 py-2.5" data-memory-type={entry.type}>
             <span className="mt-0.5 shrink-0 rounded-sm bg-fill-selected px-1.5 py-0.5 text-[0.6875rem] font-medium text-secondary">
               {t(`settings.memory.types.${entry.type}`)}
             </span>
             <div className="min-w-0 flex-1">
               <div className="whitespace-pre-wrap break-words text-label text-primary">{entry.content || heading}</div>
-              {(heading || when) && entry.content && (
+              {(heading || when || tidy) && entry.content && (
                 <div className="mt-0.5 truncate text-label-sm text-tertiary">
-                  {[heading, when].filter(Boolean).join(' · ')}
+                  {[heading, tidy && entry.type !== 'profile' ? undefined : when, ...(tidy && entry.type !== 'profile' ? noteWords(tidy.about[keys[index]!]) : [])].filter(Boolean).join(' · ')}
                 </div>
               )}
             </div>
@@ -89,6 +113,8 @@ function MemoryList({ entries, label, emptyText, onDelete }: MemoryListProps) {
         )
       })}
     </ul>
+    {more}
+    </>
   )
 }
 
@@ -113,6 +139,9 @@ export default function MemorySettingsPage() {
   useEffect(() => {
     void load()
   }, [load])
+
+  // WIS-7: the look through the account's notes
+  const tidy = useTidyMemory(activeWorkspaceId ?? null, 'account', load)
 
   const refresh = useCallback(async () => {
     setIsRefreshing(true)
@@ -208,9 +237,12 @@ export default function MemorySettingsPage() {
             label={t('settings.memory.globalTitle')}
             emptyText={t('settings.memory.empty')}
             onDelete={(entry) => { void deleteEntry('global', entry) }}
+            tidy={tidy.view}
+            isLong={tidy.view !== null}
           />
         </SettingsCard>
       </SettingsSection>
+      {activeWorkspaceId && <MemoryTidy workspaceId={activeWorkspaceId} memory="account" state={tidy} onChanged={load} />}
 
       {projects.length === 0 ? (
         <SettingsSection title={t('settings.memory.projectsTitle')} description={t('settings.memory.projectsDesc')}>
@@ -237,6 +269,7 @@ export default function MemorySettingsPage() {
                 label={t('settings.memory.projectTitle', { name: project.projectName })}
                 emptyText={t('settings.memory.empty')}
                 onDelete={(entry) => { void deleteEntry('project', entry, project.projectId) }}
+                isLong={tidy.view !== null}
               />
             </SettingsCard>
           </SettingsSection>

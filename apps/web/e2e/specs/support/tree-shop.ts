@@ -5,6 +5,7 @@
 import type { Page } from '@playwright/test'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, type SpecsTeam } from './specs-fixtures.ts'
+import { setFlag } from '../../support/admin.ts'
 import { seedDocuments } from './spec-editor.ts'
 
 /** A requirement with an ID and two criteria. */
@@ -38,6 +39,7 @@ export const SAVED_REQUIREMENTS = [
 ]
 
 export async function treeShop(team: SpecsTeam, people: Record<string, 'editor' | 'viewer'> = {}, key = 'TREE'): Promise<TreeShop> {
+  await setFlag('specs.full_depth', '--enabled', 'true', '--allow-org', team.orgSlug)
   const client = clientOf(team)
   const project = await createProject(team, { name: 'Storefront checkout', key })
   for (const [email, role] of Object.entries(people)) await addProjectMember(team, project.id, email, role)

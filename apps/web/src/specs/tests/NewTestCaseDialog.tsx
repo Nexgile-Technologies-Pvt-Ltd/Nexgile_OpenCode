@@ -11,6 +11,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'rea
 import { useTranslation } from 'react-i18next'
 import { TEST_CASE_STATUSES, TEST_LIMITS, WORK_ITEM_LIMITS, type CreateTestCaseBody, type TestCaseAnswer, type TestCaseStatus } from '@nexgile/platform-client'
 import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
+import { PeopleNotRead } from '../components/lists-not-read'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -249,6 +250,7 @@ export function NewTestCaseDialog({ orgId, projectId, client, people, variants =
       {touched && checkCase(values).length > 0 && (
         <p role="alert" className="text-label-sm text-destructive" data-case-check="">{t('specs.tests.new.fixFields')}</p>
       )}
+      <PeopleNotRead client={client} orgId={orgId} projectId={projectId} />
       <TestsProblemNotice problem={problem && !problem.faults ? problem : null} onRetry={() => void submit()} retrying={busy} />
     </SettingsDialog>
   )

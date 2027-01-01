@@ -1,15 +1,18 @@
 /** Who may do what in an area, and the keys of programs (RTM-9). People and their sign-ins are of the whole Runtime: `admin.ts`. */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { DoorGrant } from './door.ts'
 import type { GuardGrant } from './guard.ts'
 import { sha256 } from './objects.ts'
+import { byLetters } from './order.ts'
+import type { ProgramGrant } from './program-grant.ts'
 import type { KeyMemory } from './program-memory.ts'
 import type { WorkerGrant } from './workers.ts'
 
 export const ROLES = ['builder', 'approver', 'operator', 'auditor', 'administrator'] as const
 export type Role = (typeof ROLES)[number]
-/** What an access key can be. A worker (ADK-4) is no person, and its key can do nothing else. A caller (OPN-4) only asks the agents that name it, and `costs` (OBS-3) only reads what agents cost. */
-export type KeyRole = Role | 'worker' | 'agent' | 'caller' | 'costs' | 'memory' | 'guard'
+/** What an access key can be. A worker (ADK-4) is no person, and its key can do nothing else. A caller (OPN-4) only asks the agents that name it, `costs` (OBS-3) only reads what agents cost, and `program` (TLK-3) does what one example needs with one workflow or agent. */
+export type KeyRole = Role | 'worker' | 'agent' | 'caller' | 'costs' | 'memory' | 'guard' | 'program'
 /** `group`: the settings give the role to a group of the sign-in service. `hand`: an administrator gave it. */
 export type RoleSource = 'group' | 'hand'
 
@@ -65,15 +68,15 @@ export async function listAreaPeople(tx: AreaTx, { role, search, after, limit }:
   const part = partOf(tx)
   const wanted = [
     role === undefined ? part`` : part`and exists (select 1 from area_roles x where x.area_id = ${tx.area} and x.person_id = p.id and x.role = ${role})`,
-    search === undefined ? part`` : part`and (strpos(lower(p.name), lower(${search})) > 0 or strpos(lower(p.email), lower(${search})) > 0)`,
+    search === undefined ? part`` : part`and (p.name ~ ${lookedForIn(search)} or p.email ~ ${lookedForIn(search)})`,
     // the person stays in the table when they lose their roles, so the page after theirs stays the same
-    after === undefined ? part`` : part`and (lower(p.name), p.id) > (select lower(name), id from people where id = ${after})`,
+    after === undefined ? part`` : part`and (${byLetters(tx, part`p.name`)}, p.id) > (select ${byLetters(tx, part`name`)}, id from people where id = ${after})`,
   ] as const
   const rows = await sqlOf(tx)<Raw>`
     select p.id, p.name, p.email, p.last_seen_at as "lastSeenAt", jsonb_agg(jsonb_build_object('role', r.role, 'source', r.source, 'since', r.given_at, 'givenBy', r.given_by, 'givenByName', b.name, 'reason', r.reason, 'through', r.through) order by r.role, r.source)::text as roles
     from area_roles r join people p on p.id = r.person_id left join people b on b.id = r.given_by
     where r.area_id = ${tx.area} and p.deactivated_at is null ${wanted[0]} ${wanted[1]} ${wanted[2]}
-    group by p.id order by lower(p.name), p.id limit ${pageSize(limit, 1000, 1000)}`
+    group by p.id order by ${byLetters(tx, part`p.name`)}, p.id limit ${pageSize(limit, 1000, 1000)}`
   return rows.map((row) => ({ ...row, roles: (JSON.parse(row.roles) as Array<Omit<AreaPerson['roles'][number], 'since'> & { since: string }>).map((role) => ({ ...role, since: new Date(role.since) })) }))
 }
 
@@ -120,6 +123,43 @@ export async function takeEveryRole(tx: AreaTx, personId: string): Promise<Ended
   if (others.length === 0) return 'last'
   const rows = await sql<EndedRole>`delete from area_roles where area_id = ${tx.area} and person_id = ${personId} returning role, source, given_by as "givenBy", given_at as since, reason, through`
   return all(rows).sort((a, b) => (a.role + a.source < b.role + b.source ? -1 : 1))
+}
+
+/** Somebody of whom an administrator has said that they have left, and who has got no role in the area since. */
+export interface Leaver {
+  personId: string
+  name: string
+  email: string | null
+  leftAt: Date
+  saidBy: string | null
+  saidByName: string | null
+  /** When they were here for the last time, if that was later: then their account at the sign-in service is still open. */
+  seenSince: Date | null
+  /** The place of what was said in the record of the area, for the page after this one. */
+  number: number
+}
+
+/** Who has left, the last one first. */
+export async function listLeavers(tx: AreaTx, { personId, search, before, limit }: { personId?: string; /** A part of the name or of the address, in any letters. */ search?: string; before?: number; limit?: number } = {}): Promise<Leaver[]> {
+  const part = partOf(tx)
+  return all(await sqlOf(tx)<Leaver>`
+    with last as (
+      select distinct on (e.details ->> 'person') e.details ->> 'person' as person, e.number, e.at, e.actor_id, e.details ->> 'hasLeft' = 'true' as has_left from area_events e
+      where e.area_id = ${tx.area} and e.type in ('role.given', 'role.taken') ${personId === undefined ? part`` : part`and e.details ->> 'person' = ${personId}`} order by e.details ->> 'person', e.number desc
+    )
+    select l.person as "personId", p.name, p.email, l.at as "leftAt", l.actor_id as "saidBy", b.name as "saidByName", l.number,
+      case when p.last_seen_at > l.at then p.last_seen_at end as "seenSince"
+    from last l join people p on p.id = l.person left join people b on b.id = l.actor_id
+    where l.has_left and not exists (select from area_events e where e.area_id = ${tx.area} and e.type = 'person.back' and e.details ->> 'person' = l.person and e.number > l.number)
+      ${search === undefined ? part`` : part`and (p.name ~ ${lookedForIn(search)} or p.email ~ ${lookedForIn(search)})`}
+      ${before === undefined ? part`` : part`and l.number < ${before}`}
+    order by l.number desc limit ${pageSize(limit, 501)}`)
+}
+
+/** Whether this person has left, for whoever says now that they are back: of two who say it at the same moment, one does. */
+export async function holdLeaver(tx: AreaTx, personId: string): Promise<boolean> {
+  await sqlOf(tx)`select id from areas where id = ${tx.area} for no key update`
+  return (await listLeavers(tx, { personId })).length > 0
 }
 
 /**
@@ -177,7 +217,7 @@ export async function listRoleTimes(tx: AreaTx, { personId, role, search, during
   const wanted = [
     personId === undefined ? part`` : part`and t.person = ${personId}`,
     role === undefined ? part`` : part`and t.role = ${role}`,
-    search === undefined ? part`` : part`and (strpos(lower(p.name), lower(${search})) > 0 or strpos(lower(p.email), lower(${search})) > 0)`,
+    search === undefined ? part`` : part`and (p.name ~ ${lookedForIn(search)} or p.email ~ ${lookedForIn(search)})`,
     during === undefined ? part`` : part`and (t.since is null or t.since < ${during.to}) and (coalesce(t.until, p.deactivated_at) is null or coalesce(t.until, p.deactivated_at) > ${during.from})`,
     after === undefined ? part`` : part`and (coalesce(t.until, p.deactivated_at, t.since), t.key) < (${after.at}::timestamptz, ${after.key}::text)`,
   ] as const
@@ -216,6 +256,8 @@ export interface AccessKeyRow {
   memory: KeyMemory | null
   /** Only for the role `guard`: a program with a model of its own that asks before and after. */
   guard: GuardGrant | null
+  /** Only for the role `program`: what one example needs, of one workflow or one agent. */
+  program: ProgramGrant | null
   /** Only for the role `caller`, and null for a key of ours: the name that the sign-in service of the company has for this program. It comes with a token of that service. */
   clientId: string | null
   createdBy: string
@@ -228,17 +270,17 @@ export interface AccessKeyRow {
   revokedBy: string | null
 }
 
-type RawKey = Omit<AccessKeyRow, 'worker' | 'agent' | 'memory' | 'guard'> & { worker: string | null; agent: string | null; memory: string | null; guard: string | null }
-const toKey = (row: RawKey): AccessKeyRow => ({ ...row, worker: row.worker === null ? null : (JSON.parse(row.worker) as WorkerGrant), agent: row.agent === null ? null : (JSON.parse(row.agent) as DoorGrant), memory: row.memory === null ? null : (JSON.parse(row.memory) as KeyMemory), guard: row.guard === null ? null : (JSON.parse(row.guard) as GuardGrant) })
+type RawKey = Omit<AccessKeyRow, 'worker' | 'agent' | 'memory' | 'guard' | 'program'> & { worker: string | null; agent: string | null; memory: string | null; guard: string | null; program: string | null }
+const toKey = (row: RawKey): AccessKeyRow => ({ ...row, worker: row.worker === null ? null : (JSON.parse(row.worker) as WorkerGrant), agent: row.agent === null ? null : (JSON.parse(row.agent) as DoorGrant), memory: row.memory === null ? null : (JSON.parse(row.memory) as KeyMemory), guard: row.guard === null ? null : (JSON.parse(row.guard) as GuardGrant), program: row.program === null ? null : (JSON.parse(row.program) as ProgramGrant) })
 
-const keyColumns = (tx: AreaTx) => partOf(tx)`k.id, k.name, k.key_start as start, k.role, k.worker::text as worker, k.agent::text as agent, k.memory::text as memory, k.guard::text as guard, k.client_id as "clientId", k.created_by as "createdBy", p.name as "createdByName",
+const keyColumns = (tx: AreaTx) => partOf(tx)`k.id, k.name, k.key_start as start, k.role, k.worker::text as worker, k.agent::text as agent, k.memory::text as memory, k.guard::text as guard, k.program::text as program, k.client_id as "clientId", k.created_by as "createdBy", p.name as "createdByName",
   k.created_at as "createdAt", k.ends_at as "endsAt", k.last_used_at as "lastUsedAt", k.revoked_at as "revokedAt", k.revoked_by as "revokedBy"`
 
 /** Keeps a new key by its hash. The key itself is never written. */
-export async function addAccessKey(tx: AreaTx, key: { id: string; name: string; hash: string; start: string; role: KeyRole; worker?: WorkerGrant | null; agent?: DoorGrant | null; memory?: KeyMemory | null; guard?: GuardGrant | null; clientId?: string | null; by: string; at: Date; endsAt: Date }): Promise<void> {
+export async function addAccessKey(tx: AreaTx, key: { id: string; name: string; hash: string; start: string; role: KeyRole; worker?: WorkerGrant | null; agent?: DoorGrant | null; memory?: KeyMemory | null; guard?: GuardGrant | null; program?: ProgramGrant | null; clientId?: string | null; by: string; at: Date; endsAt: Date }): Promise<void> {
   await sqlOf(tx)`
-    insert into access_keys (area_id, id, name, key_hash, key_start, role, worker, agent, memory, guard, client_id, created_by, created_at, ends_at)
-    values (${tx.area}, ${key.id}, ${key.name}, ${key.hash}, ${key.start}, ${key.role}, ${key.worker ? JSON.stringify(key.worker) : null}::text::jsonb, ${key.agent ? JSON.stringify(key.agent) : null}::text::jsonb, ${key.memory ? JSON.stringify(key.memory) : null}::text::jsonb, ${key.guard ? JSON.stringify(key.guard) : null}::text::jsonb, ${key.clientId ?? null}, ${key.by}, ${key.at}, ${key.endsAt})`
+    insert into access_keys (area_id, id, name, key_hash, key_start, role, worker, agent, memory, guard, program, client_id, created_by, created_at, ends_at)
+    values (${tx.area}, ${key.id}, ${key.name}, ${key.hash}, ${key.start}, ${key.role}, ${key.worker ? JSON.stringify(key.worker) : null}::text::jsonb, ${key.agent ? JSON.stringify(key.agent) : null}::text::jsonb, ${key.memory ? JSON.stringify(key.memory) : null}::text::jsonb, ${key.guard ? JSON.stringify(key.guard) : null}::text::jsonb, ${key.program ? JSON.stringify(key.program) : null}::text::jsonb, ${key.clientId ?? null}, ${key.by}, ${key.at}, ${key.endsAt})`
 }
 
 export interface KeysQuestion {
@@ -257,7 +299,7 @@ export interface KeysQuestion {
 export async function listAccessKeys(tx: AreaTx, { search, workingAt, role, before, limit }: KeysQuestion = {}): Promise<AccessKeyRow[]> {
   const part = partOf(tx)
   const wanted = [
-    search === undefined ? part`` : part`and (strpos(lower(k.name), lower(${search})) > 0 or k.key_start ^@ ${search})`,
+    search === undefined ? part`` : part`and (k.name ~ ${lookedForIn(search)} or k.key_start ^@ ${search})`,
     workingAt === undefined ? part`` : part`and k.revoked_at is null and k.ends_at > ${workingAt}`,
     before === undefined ? part`` : part`and (k.created_at, k.id) < (${before.createdAt}, ${before.id})`,
     role === undefined ? part`` : part`and k.role = ${role}`,
@@ -303,7 +345,7 @@ export async function revokeAccessKey(tx: AreaTx, keyId: string, end: { by: stri
   const row = one(
     await sqlOf(tx)<RawKey>`
       update access_keys set revoked_at = ${end.at}, revoked_by = ${end.by} where area_id = ${tx.area} and id = ${keyId} and revoked_at is null
-      returning id, name, key_start as start, role, worker::text as worker, agent::text as agent, memory::text as memory, guard::text as guard, client_id as "clientId", created_by as "createdBy", (select p.name from people p where p.id = created_by) as "createdByName", created_at as "createdAt", ends_at as "endsAt", last_used_at as "lastUsedAt", revoked_at as "revokedAt", revoked_by as "revokedBy"`,
+      returning id, name, key_start as start, role, worker::text as worker, agent::text as agent, memory::text as memory, guard::text as guard, program::text as program, client_id as "clientId", created_by as "createdBy", (select p.name from people p where p.id = created_by) as "createdByName", created_at as "createdAt", ends_at as "endsAt", last_used_at as "lastUsedAt", revoked_at as "revokedAt", revoked_by as "revokedBy"`,
   )
   return row && toKey(row)
 }
@@ -312,4 +354,11 @@ export async function revokeAccessKey(tx: AreaTx, keyId: string, end: { by: stri
 export async function countRoles(tx: AreaTx): Promise<Array<{ role: string; people: number }>> {
   return all(await sqlOf(tx)<{ role: string; people: number }>`
     select r.role, count(distinct r.person_id)::int as people from area_roles r join people p on p.id = r.person_id where r.area_id = ${tx.area} and p.deactivated_at is null group by r.role order by r.role`)
+}
+
+/** The roles that somebody else has in the area. Where a second person has to agree, nobody can when their role is not among them. */
+export async function rolesOfOthers(tx: AreaTx, personId: string): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ role: string }>`
+    select distinct r.role from area_roles r join people p on p.id = r.person_id where r.area_id = ${tx.area} and p.deactivated_at is null and r.person_id <> ${personId} order by r.role`
+  return rows.map(({ role }) => role)
 }

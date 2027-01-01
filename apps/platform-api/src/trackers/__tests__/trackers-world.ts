@@ -1,6 +1,6 @@
 /**
  * JSY-1.1 (#1087): what the integration tests of the trackers share: two organisations, a private Specs project, the two
- * made-up Jiras (`test/fakes/fake-jira.ts`), the made-up Azure DevOps, GitHub and GitLab (JSY-4, the files next to it) behind a
+ * made-up Jiras (`test/fakes/fake-jira.ts`), the made-up Azure DevOps, GitHub and GitLab (JSY-4, the files next to it) and Linear (DOR-8) behind a
  * made-up network, a connection to each, and a worker of one job at a time whose clock a test moves.
  */
 import { expect } from 'bun:test'
@@ -13,9 +13,11 @@ import { createFakeAzureDevOps, type FakeAzureDevOps, type FakeAzureOrganisation
 import { createFakeGithubIssues, type FakeGithubIssues, type GithubAge, type GithubOrganisation } from '../../../test/fakes/fake-github-issues.ts'
 import { createFakeGitlabIssues, type FakeGitlabIssues, type GitlabAge, type GitlabGroup } from '../../../test/fakes/fake-gitlab-issues.ts'
 import { createFakeJira, type FakeJira, type JiraPerson } from '../../../test/fakes/fake-jira.ts'
+import { createFakeLinear, type FakeLinear } from '../../../test/fakes/fake-linear.ts'
 import { createFakeNetwork, type FakeNetwork } from '../../../test/fakes/fake-network.ts'
-import { serveSources, type SourceServer } from '../../../test/fakes/source-server.ts'
+import { serveSources, type SourceFake, type SourceServer } from '../../../test/fakes/source-server.ts'
 import { BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
+import { readRulesOf } from '../../../test/helpers/skills-read.ts'
 import { MemoryRateLimitStore, type RateLimitStore } from '../../http/middleware/rate-limit.ts'
 import { FAKE_DOCUMENT_HOSTS } from '../../knowledge/connections/development.ts'
 import type { ConnectionDeps } from '../../knowledge/connections/service.ts'
@@ -42,6 +44,7 @@ export let boards: FakeAzureBoards
 /** The organisation `fabrikam` in GitHub, and the group `fabrikam` in GitLab. */
 export let github: FakeGithubIssues
 export let gitlab: FakeGitlabIssues
+export let linear: FakeLinear
 export let server: SourceServer
 export let net: FakeNetwork
 /** A private project with the owner, the admin and an editor and a viewer in it. */
@@ -52,13 +55,13 @@ export const P = {} as Record<'owner' | 'admin' | 'editor' | 'viewer' | 'outside
 export const reader = {} as Record<'cloud' | 'own', JiraPerson>
 export const capture = createCapturingLogger({ level: 'debug' })
 /** Every token of a file, and every answer, for the test that none is told. */
-export const tokens = { cloud: `made-up-cloud-${crypto.randomUUID()}`, own: `made-up-own-${crypto.randomUUID()}`, azure: `made-up-azure-${crypto.randomUUID()}`, github: `made-up-github-${crypto.randomUUID()}`, gitlab: `made-up-gitlab-${crypto.randomUUID()}` }
+export const tokens = { cloud: `made-up-cloud-${crypto.randomUUID()}`, own: `made-up-own-${crypto.randomUUID()}`, azure: `made-up-azure-${crypto.randomUUID()}`, github: `made-up-github-${crypto.randomUUID()}`, gitlab: `made-up-gitlab-${crypto.randomUUID()}`, linear: `made-up-linear-${crypto.randomUUID()}` }
 export const answers: string[] = []
 let limits: MemoryRateLimitStore
 export const rateLimitStore: RateLimitStore = { hit: (...a) => limits.hit(...a), peek: (...a) => limits.peek(...a) }
 export const apps: WorldApp[] = []
 /** What the jobs' switch says. */
-export const jobs = { on: true, comments: true }
+export const jobs = { on: true, comments: true, linear: true }
 
 const registry = new MetricsRegistry()
 const counter = (name: string, label: string) => registry.counter(name, name, [label])
@@ -99,7 +102,7 @@ export function freshGitlab(has: GitlabGroup = GITLAB_HAS, plan: 'free' | 'paid'
   gitlab.token(tokens.gitlab, { username: 'reader', scopes: ['read_api'] })
 }
 
-/** Made-up Jiras with nothing in them: a new pair for each test, at the same addresses; and a new Azure DevOps, GitHub and GitLab. */
+/** Made-up Jiras with nothing in them: a new pair for each test, at the same addresses; and a new Azure DevOps, GitHub, GitLab and Linear. */
 export function freshJiras(): void {
   const now = () => w.clock.now
   cloud = createFakeJira({ now })
@@ -118,10 +121,13 @@ export function freshJiras(): void {
   azureProject('Hello')
   freshGithub()
   freshGitlab()
+  // a key of a person that may only read, in every team that the person sees
+  linear = createFakeLinear({ now })
+  linear.key(tokens.linear, { person: 'gus', scopes: ['read'] })
 }
 
-/** `relaysOf`: the service of the relays, for a Jira that one of them reaches. */
-export async function openWorld(name: string, relaysOf?: () => RelayService): Promise<void> {
+/** `relaysOf`: the service of the relays, for a Jira that one of them reaches; `others`: more made-up systems behind the same network. */
+export async function openWorld(name: string, relaysOf?: () => RelayService, others: () => readonly SourceFake[] = () => []): Promise<void> {
   w = await orgsWorld()
   c = await twoOrgs(w, name)
   A = c.orgA.id
@@ -141,11 +147,11 @@ export async function openWorld(name: string, relaysOf?: () => RelayService): Pr
     { userId: P.owner.userId },
   )
   freshJiras()
-  const both = (host: string, path?: string) => [cloud, own, azure, github, gitlab].find((j) => j.answersFor(host, path))
+  const both = (host: string, path?: string) => [cloud, own, azure, github, gitlab, linear, ...others()].find((j) => j.answersFor(host, path))
   server = await serveSources([{ answersFor: (h, p) => both(h, p) !== undefined, handle: (r) => both(r.host, r.url.pathname)!.handle(r), failure: (s, r) => both(r.host, r.url.pathname)!.failure(s, r) }], { now: () => w.clock.now })
   net = createFakeNetwork()
   for (const host of [...FAKE_DOCUMENT_HOSTS, 'dev.azure.com']) net.route(host, { addresses: ['93.184.215.14'], port: server.port })
-  connections = { ...w.deps.knowledgeConnections, logger: capture.logger, fetchRules: { resolve: net.resolve, fetch: net.fetch, timeoutMs: 5000 } }
+  connections = { ...w.deps.knowledgeConnections, logger: capture.logger, fetchRules: { resolve: net.resolve, fetch: net.fetch, timeoutMs: 5000 }, linear: () => jobs.linear }
   const relays = relaysOf?.()
   if (relays) connections = { ...connections, relays, now: Date.now }
   app = w.app({ deps: { knowledgeConnections: connections, rateLimitStore, ...(relays ? { relays } : {}) } })
@@ -164,8 +170,7 @@ export async function clear(): Promise<void> {
   server.clearFaults()
   server.forget()
   freshJiras()
-  jobs.on = true
-  jobs.comments = true
+  jobs.on = jobs.comments = jobs.linear = true
 }
 
 // ── the API ──────────────────────────────────────────────────────────────────
@@ -188,15 +193,18 @@ export async function call(who: Person | null, method: string, path: string, bod
 }
 
 let n = 0
-export async function connect(of: keyof typeof tokens = 'cloud', places: string[] = []): Promise<string> {
+export async function connect(of: keyof typeof tokens = 'cloud', places: string[] = [], credential: Record<string, unknown> = { token: tokens[of] }): Promise<string> {
   const [kind, name, address] = {
     cloud: ['jira_cloud', 'Jira', 'https://fabrikam.atlassian.net'],
     own: ['jira_datacenter', 'Our Jira', 'https://jira.fabrikam.test/tracker'],
     azure: ['azure_devops', 'Boards', 'https://dev.azure.com/fabrikam'],
     github: ['github_issues', 'GitHub', 'https://github.com/fabrikam'],
     gitlab: ['gitlab_issues', 'GitLab', 'https://gitlab.com'],
-  }[of] as [string, string, string]
-  const body = { kind, name: `${name} ${++n}`, address, credential: { token: tokens[of] }, places }
+    // the key names its workspace
+    linear: ['linear', 'Linear'],
+  }[of] as [string, string, string?]
+  const { clientId, ...rest } = credential
+  const body = { kind, name: `${name} ${++n}`, ...(address ? { address } : {}), ...(clientId ? { clientId } : {}), credential: rest, places }
   const a = await call(P.owner, 'POST', `/api/v1/orgs/${A}/knowledge-connections`, body)
   if (a.status !== 201) throw new Error(`connecting answered ${a.status} ${a.text}`)
   return a.body.connection.id as string
@@ -310,9 +318,7 @@ export async function turnOf(who: Person, o: { projectId?: string; scopes?: stri
   const [projectId, chatId, messageId] = [o.projectId ?? project, Bun.randomUUIDv7(), Bun.randomUUIDv7()]
   await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${projectId}, ${who.userId})`
   await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5)`
-  await w.t.admin`
-    update spec_agent_chat_messages set skill_reads = (select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d
-      where d.project_id = ${projectId} and d.kind = 'skill' and d.deleted_at is null) where id = ${messageId}`
+  await readRulesOf(w.t, messageId)
   const { accessToken } = await issueInternalAgentToken(w.t.db, { userId: who.userId, orgId: A, projectId, scopes: o.scopes ?? ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId, messageId } })
   const as = async <T>(fn: (c: Client) => Promise<T>): Promise<T> => {
     const client = new Client({ name: 'nexgile-specs-agent', version: '1' })

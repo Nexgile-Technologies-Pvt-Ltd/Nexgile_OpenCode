@@ -33,8 +33,10 @@ async function readFlag(tx: OrgTx, userId: string, documentId: string, threadId:
   return { documentId, thread, question: (await questionsFor(tx, userId, doc.projectId, documentId, [thread])).get(threadId) ?? null }
 }
 
+type Comparable = Pick<ReviewWalkAnswer, 'side' | 'change' | 'title' | 'text'>
+
 /** The answer among `answers` that says the same as `taken`: the same change of the same side, with the same words or nearly. */
-export function sameAnswer(taken: ReviewWalkAnswer, answers: readonly ReviewWalkAnswer[]): number {
+export function sameAnswer(taken: Comparable, answers: readonly Comparable[]): number {
   const words = wordsOf(taken.title)
   const alike = answers.map((a, n) => ({ n, a, is: a.side === taken.side && (a.change === 'keep') === (taken.change === 'keep') }))
     .filter((x) => x.is)

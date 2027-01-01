@@ -57,8 +57,8 @@ export interface RunNames {
   tools: Record<string, string>
   /** The actions that can be taken back, by their ids. */
   undo: string[]
-  /** `notes`: what the package says about a row, for people. */
-  rules: Record<string, { title: string; notes: Record<string, string> }>
+  /** `notes`: what the package says about a row, for people. `variants`: those of its table, and the field that chooses one of them. */
+  rules: Record<string, { title: string; notes: Record<string, string>; variants?: VariantNames | undefined }>
   agents: Record<string, string>
   /** Of the other packages that the run uses, and of the one that has started it, by their names. */
   others?: Record<string, { title: string; workflows: Record<string, string>; agents: Record<string, string> }> | undefined
@@ -69,6 +69,12 @@ export interface RunNames {
   keys: Record<string, string>
   /** The searches of this run in knowledge bases that this person can ask once more, by the ids of the reads: the page of such a search without its receipt. */
   searches?: Record<string, (receipt: string) => string>
+}
+
+export interface VariantNames {
+  by: { field: string; title: string }
+  /** `notes`: what a variant says about a row in place of the basis. */
+  of: Record<string, { title: string; note?: string | undefined; notes: Record<string, string> }>
 }
 
 export const NO_NAMES: RunNames = { release: null, workflows: {}, steps: {}, tools: {}, undo: [], rules: {}, agents: {}, people: {}, keys: {} }

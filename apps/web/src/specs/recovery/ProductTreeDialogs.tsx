@@ -6,7 +6,7 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, X } from 'lucide-react'
-import { RECOVERY_TREE_LIMITS, type RecoveryFeature, type RecoveryTreeChange } from '@nexgile/platform-client'
+import { RECOVERY_TREE_LIMITS, type RecoveryFeature, type RecoveryTreeFeatureChange } from '@nexgile/platform-client'
 import { branchOf, partsOf } from '@nexgile/spec-model/product-tree'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -28,7 +28,7 @@ export interface TreeDialogProps {
   ask: TreeAsk
   features: readonly RecoveryFeature[]
   /** Makes the change; what it answers is why not, and the dialog stays. */
-  onChange(change: RecoveryTreeChange): RecoveryProblem | null
+  onChange(change: RecoveryTreeFeatureChange): RecoveryProblem | null
   onClose(): void
 }
 
@@ -53,7 +53,7 @@ function useForm(onChange: TreeDialogProps['onChange'], onClose: () => void) {
   const id = useId()
   const [touched, setTouched] = useState(false)
   const [problem, setProblem] = useState<RecoveryProblem | null>(null)
-  const submit = (faults: Readonly<Record<string, string | null>>, change: () => RecoveryTreeChange | null) => {
+  const submit = (faults: Readonly<Record<string, string | null>>, change: () => RecoveryTreeFeatureChange | null) => {
     setTouched(true)
     const wrong = Object.keys(faults).find((field) => faults[field] !== null)
     if (wrong) return void document.getElementById(`${id}-${wrong}`)?.focus()

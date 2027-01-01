@@ -66,7 +66,7 @@ describe.skipIf(typeof browser === 'string')('a diagram wider than its place', (
     const dir = mkdtempSync(join(tmpdir(), 'mermaid-large-'))
     try {
       writeFileSync(join(dir, 'entry.ts'), ENTRY)
-      const built = await Bun.build({ entrypoints: [join(dir, 'entry.ts')], target: 'browser', external: ['@nexgile/ui/*'] })
+      const built = await Bun.build({ entrypoints: [join(dir, 'entry.ts')], target: 'browser' })
       const page = await (browser as Browser).newPage({ viewport: { width: 1_360, height: 800 } })
       const css = ['../../editor/editor.css', '../diagram.css'].map((file) => readFileSync(join(import.meta.dir, file), 'utf8')).join('\n')
       await page.setContent(`<!doctype html><html><head><style>${css}</style></head><body><div class="spec-editor" style="width:710px"></div></body></html>`)

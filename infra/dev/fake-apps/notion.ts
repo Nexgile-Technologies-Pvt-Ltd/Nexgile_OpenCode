@@ -1,11 +1,12 @@
 /**
- * A made-up Notion (CNX-7, #2015): a workspace with pages below pages, databases with their fields and rows, texts as Markdown, comments, files, and webhooks
+ * A made-up Notion (CNX-7, #2015; ACT-11, #2145): a workspace with pages below pages, databases with their fields and rows, texts as Markdown and block by block, comments, files, and webhooks
  * that tell what happened. A personal access token, the token of a connection or one of its OAuth signs in. Sources: `guide` at the end of this file.
  */
 import { createHmac } from 'node:crypto'
 import { type Answer, appAddress, type AppCall, type AppService, type Around, BadCommand, bearerOf, formOf, type Input, isRecord, jsonOf, listIn, mediaType, numberOf, onlyFields, partsOf, PEOPLE, personOf, textIn, uuidOf } from './core.ts'
 import { cursorOf, deskToken, fromCursor, maybeText, pageOf, plainText } from './desk.ts'
-import { type Block, MarkdownError, plainOf, readInline, readMarkdown, type Rich, writeMarkdown, inlineMarkdown } from './notion-text.ts'
+import { FORMATS, GROUPS, isPropType, type Option, type Prop, PROP_TYPES, type PropType, readBy, renamedIn, rolledUp, turned, workedOut } from './notion-columns.ts'
+import { type Block, type BlockType, MarkdownError, plainOf, readInline, readMarkdown, type Rich, writeMarkdown, inlineMarkdown } from './notion-text.ts'
 import { agreedAs, agreePage, backTo, Grants, html, isLoopback } from './oauth.ts'
 
 const API = 'api.notion.com'
@@ -30,19 +31,26 @@ const INDEXED_AFTER = 20_000
 const UUID = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/
 
 type Shape = Record<string, unknown>
-type PropType = 'title' | 'rich_text' | 'number' | 'select' | 'multi_select' | 'status' | 'date' | 'people' | 'files' | 'checkbox' | 'url' | 'email' | 'phone_number' | 'relation' | 'formula' | 'created_time' | 'created_by' | 'last_edited_time' | 'last_edited_by' | 'unique_id'
-interface Option { id: string; name: string; color: string }
-/** `to`: the other database of a relation. `of`: what a formula doubles. */
-interface Prop { id: string; name: string; type: PropType; options: Option[]; to?: string; of?: string; prefix?: string; about?: string }
-interface Source { id: string; database: string; title: string; props: Prop[] }
-interface Database { id: string; title: string; about: string; parent: string | null; sources: string[]; only: string[] | null }
+/** A page that people have made for new rows: https://www.notion.com/help/database-templates */
+interface Template { page: string; isDefault: boolean }
+interface Source { id: string; database: string; title: string; props: Prop[]; templates: Template[]; trashed: boolean }
+interface Database { id: string; title: string; about: string; parent: string | null; sources: string[]; only: string[] | null; by: string; at: number; inline: boolean; trashed: boolean }
 interface Stored { id: string; name: string; type: string; bytes: Uint8Array; at: number; by: string; state: 'pending' | 'uploaded'; isUsed: boolean }
 type Parent = { page: string } | { source: string } | null
 interface Page {
   id: string; title: Rich[]; parent: Parent; values: Map<string, unknown>; blocks: Block[]; by: string; at: number; changedBy: string; changedAt: number; trashed: boolean; synced: boolean; number: number
   /** Who sees it and what is below it. `null`: whoever sees what it is in. */
   only: string[] | null
+  /** Pages that new rows are made from are no rows themselves. */
+  isTemplate?: boolean
+  /** "The page is returned as blank initially": what it is filled from, and how many looks it still stays blank. */
+  fills?: { from: string; looks: number }
+  /** Blocks in the trash, and where they stood. */
+  bin?: Binned[]
 }
+interface Binned { block: Block; above: string | null; index: number }
+/** A block and where it stands. `rowOf`: it is a row of this table. */
+interface Spot { page: Page; block: Block; list: Block[]; index: number; above: string | null; row?: { of: Block; at: number } }
 interface Comment { id: string; page: string; block: string | null; discussion: string; by: string; at: number; rich: Rich[]; files: string[] }
 interface Hook { id: string; url: string; secret: string; types: string[] | null; isOn: boolean }
 
@@ -90,12 +98,12 @@ class World {
     const at = (days: number) => start - days * DAY
     const page = (title: string, by: string, days: number, parent: Parent, markdown = '', more: Partial<Page> = {}): Page => this.add({ title: text(title), parent, blocks: readMarkdown(markdown).blocks, ...more }, by, at(days), false)
     const option = (of: string, name: string, color = 'default'): Option => ({ id: uuidOf(`notion/option/${of}/${name}`), name, color })
-    const prop = (name: string, type: PropType, options: string[] = [], more: Partial<Prop> = {}): Prop => ({ id: type === 'title' ? 'title' : `${name.replaceAll(/\W/g, '').slice(0, 3)}%3A${this.next(1)}`, name, type, options: options.map((one) => option(name, one)), ...more })
+    const prop = (name: string, type: PropType, options: string[] = [], more: Partial<Prop> = {}): Prop => ({ id: this.propId(name, type), name, type, options: options.map((one) => option(name, one)), ...more })
     const database = (title: string, parent: Page, sources: Array<[string, Prop[]]>, about = ''): Source[] => {
       const id = uuidOf(`notion/database/${title}`)
-      const made = sources.map(([name, props]): Source => ({ id: uuidOf(`notion/source/${title}/${name}`), database: id, title: name, props }))
+      const made = sources.map(([name, props]): Source => ({ id: uuidOf(`notion/source/${title}/${name}`), database: id, title: name, props, templates: [], trashed: false }))
       this.sources.push(...made)
-      this.databases.push({ id, title, about, parent: parent.id, sources: made.map((one) => one.id), only: null })
+      this.databases.push({ id, title, about, parent: parent.id, sources: made.map((one) => one.id), only: null, by: 'olivia', at: at(50), inline: false, trashed: false })
       parent.blocks.push({ type: 'child', rich: text(title), children: [], data: { kind: 'database', id } })
       return made
     }
@@ -114,7 +122,7 @@ class World {
       prop('Area', 'select', ['Shop', 'Blog', 'Help'], { about: 'Where in the product it is' }), prop('Status', 'status', ['Not started', 'In progress', 'Done']), prop('Channels', 'multi_select', ['Web', 'Phone', 'Letter']), prop('Effort', 'number'), prop('Order number', 'rich_text'), prop('Due', 'date'),
       prop('Checked by legal', 'checkbox'), prop('Page', 'url'), prop('Contact', 'email'), prop('Phone', 'phone_number'), prop('Responsible', 'people'), prop('Blocked by', 'relation', [], { to: uuidOf('notion/source/Tasks/Tasks') }), prop('Files', 'files'),
     ] as [Prop, Prop, Prop, Prop, Prop, Prop, Prop, Prop, Prop, Prop, Prop, Prop, Prop]
-    const [tasks] = database('Tasks', product, [['Tasks', [prop('Name', 'title'), status, area, channels, effort, order, due, legal, address, contact, phone, who, blocked, files, prop('Double effort', 'formula', [], { of: effort.id }), prop('Number', 'unique_id', [], { prefix: 'TASK' }), prop('Made on', 'created_time'), prop('Made by', 'created_by')]]], 'What is to do in the product') as [Source]
+    const [tasks] = database('Tasks', product, [['Tasks', [prop('Name', 'title'), status, area, channels, effort, order, due, legal, address, contact, phone, who, blocked, files, prop('Double effort', 'formula', [], { expression: 'prop("Effort") * 2' }), prop('Number', 'unique_id', [], { prefix: 'TASK' }), prop('Made on', 'created_time'), prop('Made by', 'created_by')]]], 'What is to do in the product') as [Source]
     const row = (title: string, by: string, days: number, into: Source, values: Array<[Prop, unknown]> = [], markdown = ''): Page => page(title, by, days, { source: into.id }, markdown, { values: new Map(values.map(([{ id }, value]) => [id, value])) })
     const chosen = (of: Prop, name: string) => of.options.find((one) => one.name === name)!.id
     const menu = row('The menu is broken on phones', 'mia', 9, tasks, [
@@ -140,6 +148,7 @@ class World {
   next(digits: number): string {
     return String(++this.count).padStart(digits, '0')
   }
+  propId = (name: string, type: PropType): string => (type === 'title' ? 'title' : `${name.replaceAll(/\W/g, '').slice(0, 3)}%3A${this.next(1)}`)
   page = (id: string) => this.pages.find((one) => one.id === dashed(id))
   source = (id: string) => this.sources.find((one) => one.id === dashed(id))
   database = (id: string) => this.databases.find((one) => one.id === dashed(id))
@@ -153,9 +162,11 @@ class World {
   maySource = (source: Source, who: string): boolean => this.above({ source: source.id }).every(({ only }) => only === null || only.includes(who))
   isBelow = (page: Page, other: Page): boolean => page === other || this.above(page.parent).includes(other)
   /** In the trash itself, or below something that is. */
-  isGone = (page: Page): boolean => page.trashed || this.above(page.parent).some(({ trashed }) => trashed)
+  isGone = (page: Page): boolean => page.trashed || (page.parent !== null && ('page' in page.parent ? this.isGone(this.page(page.parent.page)!) : this.isSourceGone(this.source(page.parent.source)!)))
+  isDatabaseGone = ({ trashed, parent }: Database): boolean => trashed || (parent !== null && this.isGone(this.page(parent)!))
+  isSourceGone = (source: Source): boolean => source.trashed || this.isDatabaseGone(this.database(source.database)!)
   addressOf = (page: Page): string => `https://${APP}/p/${plainOf(page.title).replaceAll(/[^\p{L}\p{N}]+/gu, '-').replaceAll(/^-|-$/g, '')}-${bare(page.id)}`
-  rowsOf = (source: Source): Page[] => this.pages.filter(({ parent }) => parent !== null && 'source' in parent && parent.source === source.id)
+  rowsOf = (source: Source): Page[] => this.pages.filter(({ parent, isTemplate }) => isTemplate !== true && parent !== null && 'source' in parent && parent.source === source.id)
   propsOf = (page: Page): Prop[] => (page.parent !== null && 'source' in page.parent ? this.source(page.parent.source)!.props : TITLE)
 
   add(values: Partial<Page> & Pick<Page, 'title' | 'parent'>, by: string, at = this.now(), tells = true): Page {
@@ -195,6 +206,95 @@ class World {
     return comment
   }
 
+  // ── Databases and their fields ────
+
+  /** A new one below a page. It has one table, and a block that stands in the page. */
+  addDatabase(values: Pick<Database, 'title' | 'about' | 'inline'> & { parent: string }, source: string, by: string): Source {
+    const [id, at] = [uuidOf(`notion/database/${this.next(4)}`), this.now()]
+    const made: Source = { id: uuidOf(`notion/source/${this.next(4)}`), database: id, title: source, props: [], templates: [], trashed: false }
+    this.sources.push(made)
+    this.databases.push({ id, ...values, sources: [made.id], only: null, by, at, trashed: false })
+    this.page(values.parent)!.blocks.push({ type: 'child', rich: text(values.title), children: [], data: { kind: 'database', id } })
+    this.send('database.created', { id, type: 'database' }, by, { parent: { id: values.parent, type: 'page' } })
+    return made
+  }
+  /** A field goes, with what every row has in it, and with the other end of a relation. */
+  dropProp(source: Source, prop: Prop): void {
+    source.props = source.props.filter((one) => one !== prop)
+    for (const page of this.pages) if (page.parent !== null && 'source' in page.parent && page.parent.source === source.id) page.values.delete(prop.id)
+    this.untwin(prop)
+  }
+  untwin(prop: Prop): void {
+    const other = prop.twin === undefined ? undefined : this.source(prop.to!)
+    const twin = other?.props.find(({ id }) => id === prop.twin)
+    delete prop.twin
+    if (other && twin) { delete twin.twin; this.dropProp(other, twin) }
+  }
+  /** "Its response includes `dual_property.synced_property_id`": both ends of a relation say the same. */
+  linkBack(page: Page, prop: Prop, ids: readonly string[]): void {
+    const other = prop.twin === undefined ? undefined : this.source(prop.to!)
+    if (!other) return
+    for (const row of this.rowsOf(other)) {
+      const there = (row.values.get(prop.twin!) as string[] | undefined) ?? []
+      const wanted = ids.includes(row.id) ? [...new Set([...there, page.id])] : there.filter((id) => id !== page.id)
+      if (wanted.length > 0) row.values.set(prop.twin!, wanted); else row.values.delete(prop.twin!)
+    }
+  }
+
+  // ── Blocks ────
+
+  /** How many looks at the text a page from a template stays blank. */
+  looks = 1
+  private readonly numbers = new Set<string>()
+  /** Who made a block and when. Its number stays, wherever it stands later. A page below is a block with the number of the page. */
+  ownOf(page: Page, block: Block, way: string): NonNullable<Block['own']> {
+    if (block.own) return block.own
+    let id = block.data.block ?? (block.type === 'child' ? block.data.id! : uuidOf(`notion/block/${page.id}/${block.data.id ?? way}`))
+    if (block.type !== 'child' && this.numbers.has(id)) id = uuidOf(`notion/block/${this.next(6)}`)
+    this.numbers.add(id)
+    return (block.own = { id, by: block.data.by ?? page.by, at: Number(block.data.at ?? page.at), changedBy: block.data.by ?? page.changedBy, changedAt: Number(block.data.at ?? page.changedAt), rows: [] })
+  }
+  /** All of a page, from the top to the bottom. */
+  spotsOf(page: Page, list = page.blocks, above: string | null = null, way = ''): Spot[] {
+    return list.flatMap((block, index): Spot[] => {
+      const own = this.ownOf(page, block, `${way}${index}`)
+      while (own.rows.length < (block.rows?.length ?? 0)) own.rows.push(uuidOf(`notion/block/${this.next(6)}`))
+      const rows = (block.rows ?? []).map((_, at): Spot => ({ page, block, list, index, above: own.id, row: { of: block, at } }))
+      return [{ page, block, list, index, above }, ...rows, ...this.spotsOf(page, block.children, own.id, `${way}${index}.`)]
+    })
+  }
+  numberAt = ({ block, row }: Spot): string => (row === undefined ? block.own!.id : row.of.own!.rows[row.at]!)
+
+  /** "Notion's systems quickly begin applying the chosen template in the background". Here it is there at the second look. */
+  look(page: Page): Page {
+    if (!page.fills) return page
+    if (page.fills.looks-- > 0) return page
+    const from = this.page(page.fills.from)!
+    delete page.fills
+    page.blocks = [...this.copied(from.blocks, page), ...page.blocks]
+    const [before, now] = [this.propsOf(from), this.propsOf(page)]
+    // "merging in the template's properties": what the request has given stays
+    for (const [id, value] of from.values) {
+      const old = before.find((one) => one.id === id)
+      const same = now.find(({ name, type }) => name === old?.name && type === old.type)
+      if (same && !page.values.has(same.id)) page.values.set(same.id, structuredClone(value))
+    }
+    this.changed(page, page.by, 'page.content_updated')
+    return page
+  }
+  private copied(blocks: readonly Block[], into: Page): Block[] {
+    return blocks.flatMap((one): Block[] => {
+      const { own: _, ...rest } = one
+      if (one.type !== 'child') return [{ ...structuredClone(rest), children: this.copied(one.children, into) }]
+      const child = this.page(one.data.id!)
+      if (!child || child.trashed) return []
+      const made: Page = { ...child, id: uuidOf(`notion/page/${this.next(4)}`), title: structuredClone(child.title), parent: { page: into.id }, values: new Map(), blocks: [], by: into.by, at: this.now(), changedBy: into.by, changedAt: this.now() }
+      this.pages.push(made)
+      made.blocks = this.copied(child.blocks, made)
+      return [{ type: 'child', rich: made.title, children: [], data: { kind: 'page', id: made.id } }]
+    })
+  }
+
   private tell(type: string, page: Page, by: string, data: Shape = {}): void {
     const parent = page.parent === null ? { id: WORKSPACE, type: 'space' } : 'page' in page.parent ? { id: page.parent.page, type: 'page' } : { id: this.source(page.parent.source)!.database, type: 'database', data_source_id: page.parent.source }
     if (page.only === null || page.only.includes(CONNECTION)) this.send(type, { id: page.id, type: 'page' }, by, { parent, ...data })
@@ -232,7 +332,7 @@ class World {
     const seen = (blocks: Block[]): Block[] => blocks.flatMap((one): Block[] => {
       if (one.type !== 'child') return [{ ...one, children: seen(one.children) }]
       const [child, database] = [this.page(one.data.id!), this.database(one.data.id!)]
-      if (child?.trashed) return []
+      if (child?.trashed || database?.trashed) return []
       if (child ? !this.mayPage(child, who) : !this.maySource(this.source(database!.sources[0]!)!, who)) { unknown.push(one.data.id!); return [{ type: 'unknown', rich: [], children: [], data: { url: `https://${APP}/p/${bare(one.data.id!)}`, alt: `child_${one.data.kind}` } }] }
       return [{ ...one, rich: child?.title ?? text(database!.title), data: { ...one.data, ...(database && { 'data-source-url': `collection://${database.sources[0]}` }) } }]
     })
@@ -246,11 +346,36 @@ class World {
         id: one.id, title: plainOf(one.title), parent: one.parent === null ? null : 'page' in one.parent ? plainOf(this.page(one.parent.page)!.title) : `${this.database(this.source(one.parent.source)!.database)!.title}: ${this.source(one.parent.source)!.title}`, text: writeMarkdown(one.blocks, (each) => (each.data.id === undefined ? (each.data.source ?? '') : `file or page ${each.data.id}`)), trashed: one.trashed, by: one.by, changed_by: one.changedBy,
         values: Object.fromEntries(this.propsOf(one).flatMap((prop) => (one.values.has(prop.id) ? [[prop.name, shownValue(this, prop, one.values.get(prop.id))]] : []))), comments: this.comments.filter(({ page }) => page === one.id).map(({ id, by, rich, discussion, files }) => ({ id, by, text: inlineMarkdown(rich), discussion, files: files.length })),
       })),
-      databases: this.sources.map((one) => ({ id: one.id, database: one.database, title: `${this.database(one.database)!.title}: ${one.title}`, fields: one.props.map(({ name, type, options }) => ({ name, type, ...(options.length > 0 && { options: options.map((each) => each.name) }) })) })),
+      databases: this.sources.map((one) => ({
+        id: one.id, database: one.database, title: `${this.database(one.database)!.title}: ${one.title}`, ...(this.isSourceGone(one) && { in_trash: true }), ...(one.templates.length > 0 && { templates: one.templates.map(({ page }) => ({ id: page, title: plainOf(this.page(page)!.title) })) }),
+        fields: one.props.map(({ name, type, options }) => ({ name, type, ...(options.length > 0 && { options: options.map((each) => each.name) }) })),
+      })),
       files: this.files.map(({ id, name, state, isUsed }) => ({ id, name, state, is_used: isUsed })),
       webhooks: this.hooks.map(({ id, url, types, isOn }) => ({ id, url, types, is_on: isOn })),
     }
   }
+}
+// ── The names of blocks ───────────────────────────────────────────────────────
+
+const BLOCK_TYPES: Readonly<Record<Exclude<BlockType, 'heading' | 'media' | 'child'>, string>> = {
+  paragraph: 'paragraph', bullet: 'bulleted_list_item', number: 'numbered_list_item', todo: 'to_do', toggle: 'toggle', quote: 'quote', callout: 'callout', divider: 'divider', code: 'code', equation: 'equation', table: 'table', columns: 'column_list', column: 'column', contents: 'table_of_contents', synced: 'synced_block', unknown: 'unsupported',
+}
+const HEADINGS: ReadonlySet<string> = new Set(['heading_1', 'heading_2', 'heading_3', 'heading_4'])
+const MEDIA_TYPES: ReadonlySet<string> = new Set(['file', 'image', 'pdf', 'video', 'audio', 'bookmark', 'embed'])
+/** "Block types that support children" */
+const PARENTS: ReadonlySet<BlockType> = new Set(['paragraph', 'bullet', 'number', 'todo', 'toggle', 'quote', 'callout', 'heading', 'column', 'synced'])
+const LANGUAGES: ReadonlySet<string> = new Set([
+  'abap', 'arduino', 'bash', 'basic', 'c', 'clojure', 'coffeescript', 'c++', 'c#', 'css', 'dart', 'diff', 'docker', 'elixir', 'elm', 'erlang', 'flow', 'fortran', 'f#', 'gherkin', 'glsl', 'go', 'graphql', 'groovy', 'haskell', 'html', 'java', 'javascript', 'json', 'julia', 'kotlin', 'latex', 'less', 'lisp', 'livescript', 'lua', 'makefile',
+  'markdown', 'markup', 'matlab', 'mermaid', 'nix', 'objective-c', 'ocaml', 'pascal', 'perl', 'php', 'plain text', 'powershell', 'prolog', 'protobuf', 'python', 'r', 'reason', 'ruby', 'rust', 'sass', 'scala', 'scheme', 'scss', 'shell', 'sql', 'swift', 'typescript', 'vb.net', 'verilog', 'vhdl', 'visual basic', 'webassembly', 'xml', 'yaml', 'java/c/c++/c#',
+])
+function typeOfBlock({ block: { type, data }, row }: Spot): string {
+  if (row) return 'table_row'
+  if (type === 'heading') return `heading_${data.level}`
+  if (type === 'media') return data.kind!
+  return type === 'child' ? (data.kind === 'page' ? 'child_page' : 'child_database') : BLOCK_TYPES[type]
+}
+function isZone(zone: string): boolean {
+  try { return new Intl.DateTimeFormat('en', { timeZone: zone }) !== null } catch { return false }
 }
 const optionNamed = (prop: Prop, id: unknown): string => prop.options.find((one) => one.id === id)?.name ?? ''
 function shownValue(at: World, prop: Prop, value: unknown): unknown {
@@ -506,7 +631,20 @@ class Asked {
         case 'people': return ((value as string[] | undefined) ?? []).slice(0, isWhole ? undefined : 25).map((id) => ({ object: 'user', id }))
         case 'relation': return ((value as string[] | undefined) ?? []).slice(0, isWhole ? undefined : 25).map((id) => ({ id }))
         case 'files': return ((value as Array<{ name: string; file?: string; url?: string }> | undefined) ?? []).map(({ name, file, url }) => (file === undefined ? { name, type: 'external', external: { url } } : { name, type: 'file', file: { url: this.at.fileAddress(file), expiry_time: new Date(this.at.now() + HOUR).toISOString() } }))
-        case 'formula': { const number = page.values.get(prop.of!); return { type: 'number', number: typeof number === 'number' ? number * 2 : null } }
+        case 'formula': {
+          const props = this.at.propsOf(page)
+          const made = workedOut(prop.expression!, (name) => { const one = props.find((each) => each.name === name); const there = one ? (one.type === 'title' ? page.title : page.values.get(one.id)) : null; return one?.type === 'title' || one?.type === 'rich_text' ? plainOf((there as Rich[] | undefined) ?? []) : one?.type === 'checkbox' ? there === true : one && one.options.length > 0 ? optionNamed(one, there) : typeof there === 'number' || typeof there === 'string' ? there : null })?.value ?? null
+          return typeof made === 'number' ? { type: 'number', number: made } : typeof made === 'boolean' ? { type: 'boolean', boolean: made } : { type: 'string', string: made }
+        }
+        case 'rollup': {
+          const { via, field, how } = prop.rollup!
+          const rows = ((page.values.get(via) as string[] | undefined) ?? []).flatMap((id) => { const one = this.at.page(id); return one && !this.at.isGone(one) ? [one] : [] })
+          const read = this.at.propsOf(page).find(({ id }) => id === via)?.to
+          const over = read === undefined ? undefined : this.at.source(read)?.props.find(({ id }) => id === field)
+          if (!over) return { type: 'number', number: null, function: how }
+          const sent = rows.map((one) => { const { id: _, ...each } = this.valueSent(one, over); return each })
+          return { ...rolledUp(how, rows.map((one) => (over.type === 'title' ? one.title : over.type === 'checkbox' ? one.values.get(over.id) === true : over.type === 'formula' ? ((sent[rows.indexOf(one)]!.formula as Shape).number ?? null) : one.values.get(over.id))), sent)!, function: how }
+        }
         case 'unique_id': return { prefix: prop.prefix ?? null, number: page.number }
         case 'created_time': return minute(page.at)
         case 'last_edited_time': return minute(page.changedAt)
@@ -527,22 +665,42 @@ class Asked {
   }
   sourceSent(source: Source): Shape {
     const database = this.at.database(source.database)!
+    const optionSent = ({ id, name, color, about = null }: Option): Shape => ({ id, name, color, description: about })
     const config = (one: Prop): Shape => {
       switch (one.type) {
         case 'select':
-        case 'multi_select': return { options: one.options.map((each) => ({ ...each, description: null })) }
-        case 'status': return { options: one.options.map((each) => ({ ...each, description: null })), groups: one.options.map((each) => ({ id: uuidOf(`notion/group/${each.id}`), name: each.name, color: 'gray', option_ids: [each.id] })) }
-        case 'number': return { format: 'number' }
-        case 'relation': return { data_source_id: one.to, database_id: this.at.source(one.to!)?.database ?? null, type: 'single_property', single_property: {} }
-        case 'formula': return { expression: 'prop("Effort") * 2' }
+        case 'multi_select': return { options: one.options.map(optionSent) }
+        case 'status': return {
+          options: one.options.map(optionSent),
+          groups: GROUPS.map((name) => ({ id: uuidOf(`notion/group/${one.id}/${name}`), name, color: 'gray', option_ids: one.options.filter((each, index) => (each.group ?? GROUPS[Math.min(index, 2)]) === name).map(({ id }) => id) })),
+        }
+        case 'number': return { format: one.format ?? 'number' }
+        case 'relation': {
+          const [other, twin] = [this.at.source(one.to!), one.twin === undefined ? undefined : this.at.source(one.to!)?.props.find(({ id }) => id === one.twin)]
+          return { data_source_id: one.to, database_id: other?.database ?? null, limit: null, ...(twin ? { type: 'dual_property', dual_property: { synced_property_id: twin.id, synced_property_name: twin.name } } : { type: 'single_property', single_property: {} }) }
+        }
+        case 'rollup': {
+          const { via, field, how } = one.rollup!
+          const relation = source.props.find(({ id }) => id === via)
+          const over = relation && this.at.source(relation.to!)?.props.find(({ id }) => id === field)
+          return { relation_property_id: via, relation_property_name: relation?.name ?? null, rollup_property_id: field, rollup_property_name: over?.name ?? null, function: how }
+        }
+        case 'formula': return { expression: one.expression }
         case 'unique_id': return { prefix: one.prefix ?? null }
         default: return {}
       }
     }
-    const at = minute(this.at.now() - 50 * DAY)
+    const at = minute(database.at)
     return {
-      object: 'data_source', id: source.id, title: this.richSent(text(source.title)), description: this.richSent(text(database.about)), parent: { type: 'database_id', database_id: database.id }, database_parent: database.parent === null ? { type: 'workspace', workspace: true } : { type: 'page_id', page_id: database.parent }, is_inline: false, database_type: null, in_trash: false, created_time: at, last_edited_time: at, created_by: bareUser('olivia'),
-      last_edited_by: bareUser('olivia'), icon: null, cover: null, url: `https://${APP}/p/${bare(database.id)}`, public_url: null, properties: Object.fromEntries(source.props.map((one) => [one.name, { id: one.id, name: one.name, description: one.about ?? null, type: one.type, [one.type]: config(one) }])),
+      object: 'data_source', id: source.id, title: this.richSent(text(source.title)), description: this.richSent(text(database.about)), parent: { type: 'database_id', database_id: database.id }, database_parent: database.parent === null ? { type: 'workspace', workspace: true } : { type: 'page_id', page_id: database.parent }, is_inline: database.inline, database_type: null, in_trash: this.at.isSourceGone(source), created_time: at, last_edited_time: at, created_by: bareUser(database.by),
+      last_edited_by: bareUser(database.by), icon: null, cover: null, url: `https://${APP}/p/${bare(database.id)}`, public_url: null, properties: Object.fromEntries(source.props.map((one) => [one.name, { id: one.id, name: one.name, description: one.about ?? null, type: one.type, [one.type]: config(one) }])),
+    }
+  }
+  private databaseSent(found: Database): Shape {
+    const { created_time, last_edited_time, created_by, last_edited_by, url, description, database_parent: parent } = this.sourceSent(this.at.source(found.sources[0]!)!)
+    return {
+      object: 'database', id: found.id, title: this.richSent(text(found.title)), description, parent, is_inline: found.inline, database_type: null, in_trash: this.at.isDatabaseGone(found), is_locked: false, show_data_source_title: true, created_time, last_edited_time, created_by, last_edited_by,
+      data_sources: found.sources.map((id) => ({ id, name: this.at.source(id)!.title })), icon: null, cover: null, url, public_url: null, request_id: this.request,
     }
   }
   private only(source: Source | null, names: readonly string[]): Prop[] | null {
@@ -552,6 +710,166 @@ class Asked {
       if (!found && source) throw wrong(`Could not find property with name or id: ${name}`)
       return found ?? []
     })
+  }
+
+  // ── Changing the fields of a database ────
+
+  private databaseAt(id: string): Database {
+    const found = UUID.test(id) ? this.at.database(id) : undefined
+    if (!found || !this.at.maySource(this.at.source(found.sources[0]!)!, this.who.key)) throw noSuch('database', dashed(id))
+    return found
+  }
+  private toChangeSource(source: Source): Source {
+    this.mayChange()
+    if (this.at.isSourceGone(source)) throw wrong("Can't edit block that is archived. You must unarchive the block before editing.")
+    return source
+  }
+  /** "the complete list of options you want to keep. Omitted options are removed. New names add options." */
+  private optionsIn(prop: Prop, sent: Shape, at: string): Option[] {
+    this.known(sent, at, ['options'])
+    if (sent.options === undefined) return prop.options
+    if (!Array.isArray(sent.options) || sent.options.length > 1_000) throw wrong(`body failed validation: ${at}.options should be an array of at most 1000.`)
+    const made = sent.options.map((one: unknown, index): Option => {
+      if (!isRecord(one)) throw wrong(`body failed validation: ${at}.options[${index}] should be an object.`)
+      const { id, name, color, description, group } = this.known(one, `${at}.options[${index}]`, ['id', 'name', 'color', 'description', 'group'])
+      // "Names match without regard to case or surrounding spaces"
+      const same = prop.options.find((each) => (id === undefined ? each.name.toLowerCase() === String(name).trim().toLowerCase() : each.id === id))
+      if (group !== undefined && (prop.type !== 'status' || !(GROUPS as readonly unknown[]).includes(group))) throw wrong(`body failed validation: ${at}.options[${index}].group should be \`"To-do"\`, \`"In progress"\` or \`"Complete"\` of a status.`)
+      if (!same && (typeof name !== 'string' || name.trim() === '' || name.length > 100)) throw wrong(`body failed validation: ${at}.options[${index}].name should be a string of 1 to 100 characters.`)
+      if (!same && String(name).includes(',')) throw wrong('Invalid select option, commas not allowed.')
+      const about = description === undefined ? same?.about : (description as string | null)
+      return { id: same?.id ?? uuidOf(`notion/option/${prop.id}/${String(name).trim()}`), name: same?.name ?? String(name).trim(), color: typeof color === 'string' ? color : (same?.color ?? 'default'), ...(about !== undefined && { about }), ...(prop.type === 'status' && { group: (group as string | undefined) ?? same?.group ?? 'To-do' }) }
+    })
+    if (new Set(made.map(({ id }) => id)).size < made.length) throw wrong(`body failed validation: ${at}.options has the same option twice.`)
+    return made
+  }
+  /** A field with the settings that somebody sends. `among`: all fields that will be there. */
+  private fieldIn(source: Source, among: readonly Prop[], key: string, sent: Shape, old: Prop | undefined): Prop {
+    const at = `body.properties.${key}`
+    const { name = old?.name ?? key, description, type: said, id: _, ...settings } = sent
+    const types = Object.keys(settings)
+    const other = types.find((one) => !isPropType(one))
+    if (other !== undefined) throw wrong(`body failed validation: ${at}.${other} should be not present, instead was \`${JSON.stringify(settings[other])?.slice(0, 40)}\`.`)
+    if (types.length > 1 || (said !== undefined && types.length === 1 && types[0] !== said)) throw wrong(`body failed validation: ${at} should have the settings of one type.`)
+    const type = (types[0] ?? said ?? old?.type) as PropType | undefined
+    if (type === undefined || !PROP_TYPES.includes(type)) throw wrong(`body failed validation: ${at} should have the settings of a type.`)
+    if (typeof name !== 'string' || name.trim() === '') throw wrong(`body failed validation: ${at}.name should be a string that is not empty.`)
+    if (among.some((one) => one !== old && one.id !== old?.id && one.name === name)) throw wrong(`${name} is a property that exists already.`)
+    const isSame = old?.type === type
+    if (old && !isSame && (old.type === 'title' || type === 'title')) throw wrong('The title property cannot be removed or converted, and no other property can become it.')
+    if (old && !isSame && (old.type === 'place' || type === 'place')) throw wrong('Place properties cannot be converted to or from another type.')
+    if (!old && type === 'title' && among.some((one) => one.type === 'title')) throw wrong('There is a title property already.')
+    const made: Prop = isSame ? { ...old!, name } : { id: old?.id ?? this.at.propId(name, type), name, type, options: [], ...(old?.about !== undefined && { about: old.about }) }
+    if (description === null) delete made.about
+    else if (typeof description === 'string') made.about = description
+    const config = settings[type] ?? {}
+    if (!isRecord(config)) throw wrong(`body failed validation: ${at}.${type} should be an object.`)
+    const place = `${at}.${type}`
+    switch (type) {
+      case 'select':
+      case 'multi_select': made.options = this.optionsIn(made, config, place); break
+      case 'status': {
+        made.options = this.optionsIn(made, config, place)
+        if (made.options.length === 0) made.options = [['Not started', 'To-do'], ['In progress', 'In progress'], ['Done', 'Complete']].map(([one, group]) => ({ id: uuidOf(`notion/option/${made.id}/${one}`), name: one!, color: 'default', group: group! }))
+        break
+      }
+      case 'number': {
+        const { format = made.format ?? 'number' } = this.known(config, place, ['format'])
+        if (typeof format !== 'string' || !FORMATS.has(format)) throw wrong(`body failed validation: ${place}.format is no format of a number, instead was \`${JSON.stringify(format)}\`.`)
+        made.format = format
+        break
+      }
+      case 'relation': {
+        if (isSame && settings[type] === undefined) break
+        const { data_source_id: to, dual_property: dual, type: how } = this.known(config, place, ['data_source_id', 'database_id', 'type', 'single_property', 'dual_property'])
+        if (how !== undefined && how !== 'single_property' && how !== 'dual_property') throw wrong(`body failed validation: ${place}.type should be \`"single_property"\` or \`"dual_property"\`.`)
+        made.to = this.sourceAt(this.idIn(to, `${place}.data_source_id`)).id
+        if (how === 'dual_property' || dual !== undefined) made.twin ??= ''
+        break
+      }
+      case 'rollup': {
+        if (isSame && settings[type] === undefined) break
+        const { relation_property_name: via, relation_property_id: viaId, rollup_property_name: field, rollup_property_id: fieldId, function: how } = this.known(config, place, ['relation_property_name', 'relation_property_id', 'rollup_property_name', 'rollup_property_id', 'function'])
+        const relation = among.find((one) => one.type === 'relation' && (viaId === undefined ? one.name === via : one.id === viaId))
+        if (!relation) throw wrong(`Could not find relation property with name or id: ${String(viaId ?? via)}`)
+        const over = this.at.source(relation.to!)!.props.find((one) => (fieldId === undefined ? one.name === field : one.id === fieldId))
+        if (!over) throw wrong(`Could not find rollup property with name or id: ${String(fieldId ?? field)}`)
+        if (typeof how !== 'string' || rolledUp(how, [], []) === undefined) throw wrong(`body failed validation: ${place}.function is not one that this made-up copy knows, instead was \`${JSON.stringify(how)}\`.`)
+        made.rollup = { via: relation.id, field: over.id, how }
+        break
+      }
+      case 'formula': {
+        const { expression = made.expression } = this.known(config, place, ['expression'])
+        if (typeof expression !== 'string') throw wrong(`body failed validation: ${place}.expression should be a string.`)
+        const unknown = readBy(expression).find((one) => !among.some((each) => each.name === one))
+        if (unknown !== undefined) throw wrong(`Type error with formula: the property "${unknown}" does not exist in ${source.title}.`)
+        if (workedOut(expression, () => 1) === null) throw wrong('Type error with formula: the expression cannot be parsed.')
+        made.expression = expression
+        break
+      }
+      case 'unique_id': {
+        const { prefix = made.prefix ?? null } = this.known(config, place, ['prefix'])
+        if (prefix !== null && (typeof prefix !== 'string' || !/^[A-Za-z][A-Za-z0-9]{0,9}$/.test(prefix))) throw wrong(`body failed validation: ${place}.prefix should be letters and digits.`)
+        if (prefix === null) delete made.prefix; else made.prefix = prefix
+        break
+      }
+      default: this.known(config, place, [])
+    }
+    return made
+  }
+  /** What the request makes of the fields, read as a whole before anything is changed. */
+  private fieldsIn(source: Source, sent: unknown): Array<{ old: Prop | undefined; made: Prop | null }> {
+    if (!isRecord(sent)) throw wrong('body failed validation: body.properties should be an object.')
+    const asked = Object.entries(sent).map(([key, one]) => ({ key, one, old: source.props.find(({ name, id }) => name === key || id === key || id === encodeURIComponent(key)) }))
+    const among = [...source.props]
+    const read: Array<{ old: Prop | undefined; made: Prop | null }> = []
+    for (const { key, one, old } of asked) if (one === null) {
+      if (!old) throw wrong(`${key} is not a property that exists.`)
+      if (old.type === 'title') throw wrong('The title property cannot be removed or converted, and no other property can become it.')
+      among.splice(among.indexOf(old), 1)
+      read.push({ old, made: null })
+    }
+    // "You can also reference a relation … added in the same create or update request"
+    const isLate = (one: unknown) => isRecord(one) && ('rollup' in one || 'formula' in one)
+    for (const { key, one, old } of asked.toSorted((a, b) => Number(isLate(a.one)) - Number(isLate(b.one)))) {
+      if (one === null) continue
+      if (!isRecord(one)) throw wrong(`body failed validation: body.properties.${key} should be an object.`)
+      const made = this.fieldIn(source, among, key, one, old)
+      if (old) among[among.indexOf(old)] = made; else among.push(made)
+      read.push({ old, made })
+    }
+    return read
+  }
+  private setFields(source: Source, read: ReadonlyArray<{ old: Prop | undefined; made: Prop | null }>): void {
+    for (const { old, made } of read) {
+      if (made === null) { this.at.dropProp(source, old!); continue }
+      const rows = this.at.pages.filter(({ parent }) => parent !== null && 'source' in parent && parent.source === source.id)
+      if (!old) source.props.push(made)
+      else {
+        const isAnother = old.type !== made.type || old.to !== made.to
+        if (old.twin !== undefined && (isAnother || made.twin === undefined)) this.at.untwin(old)
+        for (const row of rows) {
+          const value = row.values.get(old.id)
+          if (value === undefined) continue
+          const now = isAnother ? turned(old, made, value) : Array.isArray(value) && old.type === 'multi_select' ? value.filter((id) => made.options.some((one) => one.id === id)) : (old.type === 'select' || old.type === 'status') && !made.options.some((one) => one.id === value) ? undefined : value
+          if (now === undefined || (Array.isArray(now) && now.length === 0)) row.values.delete(old.id); else row.values.set(old.id, now)
+        }
+        // "The saved formula refers to its ID, so a later rename does not break that reference"
+        if (old.name !== made.name) for (const one of source.props) if (one.expression !== undefined) one.expression = renamedIn(one.expression, old.name, made.name)
+        source.props[source.props.indexOf(old)] = made
+      }
+      if (made.twin === '') {
+        const other = this.at.source(made.to!)!
+        const name = `Related to ${source.title} (${made.name})`
+        const twin: Prop = { id: this.at.propId(name, 'relation'), name, type: 'relation', options: [], to: source.id, twin: made.id }
+        other.props.push(twin)
+        made.twin = twin.id
+        for (const row of rows) this.at.linkBack(row, made, (row.values.get(made.id) as string[] | undefined) ?? [])
+      }
+    }
+  }
+  private titleIn(value: unknown, where: string): string {
+    return plainOf(this.richIn(value, where))
   }
 
   // ── Asking a database ────
@@ -680,27 +998,30 @@ class Asked {
       if (property !== undefined && (property !== 'object' || (value !== 'page' && value !== 'data_source'))) throw wrong('body failed validation: body.filter.value should be `"page"` or `"data_source"`.')
       const isKnown = (title: string) => plainText(title).includes(plainText(String(query)))
       const now = this.at.now()
-      const pages = value === 'data_source' ? [] : this.at.pages.filter((one) => this.at.mayPage(one, this.who.key) && this.at.isGone(one) === trash && isKnown(plainOf(one.title)) && now - one.at >= INDEXED_AFTER).map((one) => ({ at: one.changedAt, sent: this.pageSent(one, this.at.propsOf(one).filter((prop) => (names.length === 0 ? prop.type === 'title' : names.includes(prop.name) || names.includes(prop.id)))) }))
-      const sources = value === 'page' || trash === true ? [] : this.at.sources.filter((one) => this.at.maySource(one, this.who.key) && (isKnown(one.title) || isKnown(this.at.database(one.database)!.title))).map((one) => ({ at: now - 50 * DAY, sent: this.sourceSent(one) }))
+      const pages = value === 'data_source' ? [] : this.at.pages.filter((one) => one.isTemplate !== true && this.at.mayPage(one, this.who.key) && this.at.isGone(one) === trash && isKnown(plainOf(one.title)) && now - one.at >= INDEXED_AFTER).map((one) => ({ at: one.changedAt, sent: this.pageSent(one, this.at.propsOf(one).filter((prop) => (names.length === 0 ? prop.type === 'title' : names.includes(prop.name) || names.includes(prop.id)))) }))
+      const sources = value === 'page' ? [] : this.at.sources.filter((one) => this.at.maySource(one, this.who.key) && this.at.isSourceGone(one) === trash && (isKnown(one.title) || isKnown(this.at.database(one.database)!.title))).map((one) => ({ at: this.at.database(one.database)!.at, sent: this.sourceSent(one) }))
       const down = !isRecord(sort) || sort.direction !== 'ascending'
       return this.list([...pages, ...sources].toSorted((a, b) => (down ? b.at - a.at : a.at - b.at)).map(({ sent }) => sent), 'page_or_data_source', size, cursor)
     }],
 
     ['POST', '/v1/pages', () => {
       this.q('filter_properties')
-      const sent = this.json('parent', 'properties', 'markdown', 'markdown_version', 'icon', 'cover', 'notifications')
+      const sent = this.json('parent', 'properties', 'markdown', 'markdown_version', 'template', 'icon', 'cover', 'notifications')
       this.mayChange()
       if (sent.markdown_version !== undefined && (sent.markdown_version !== 'v2' || sent.markdown === undefined)) throw wrong('body failed validation: body.markdown_version should be `"v2"`, beside "markdown".')
       const parent = this.parentIn(sent.parent)
       const source = 'source' in parent ? this.at.source(parent.source)! : null
+      const template = this.templateIn(sent, source)
       const { blocks } = sent.markdown === undefined ? { blocks: [] } : this.markdownIn(sent.markdown, 'body.markdown')
       const draft: Page = { id: '', title: [], parent, values: new Map(), blocks: [], by: this.by, at: 0, changedBy: this.by, changedAt: 0, trashed: false, synced: false, number: 0, only: null }
       const [title, values] = this.written(draft, sent.properties ?? {})
       const settled = this.settled(blocks, null)
       // "If properties.title is omitted, the first # h1 heading is extracted as the page title."
       if (title === null && settled[0]?.type === 'heading' && settled[0].data.level === '1') { const [first, ...others] = settled; return this.ok(this.pageSent(this.at.add({ title: first!.rich, parent, blocks: others, values }, this.by))) }
-      if (source !== null && title === null && Object.keys((sent.properties as Shape | undefined) ?? {}).length === 0 && settled.length === 0) throw wrong('body failed validation: body.properties should be defined, instead was `undefined`.')
-      return this.ok(this.pageSent(this.at.add({ title: title ?? [], parent, blocks: settled, values }, this.by)))
+      if (source !== null && title === null && Object.keys((sent.properties as Shape | undefined) ?? {}).length === 0 && settled.length === 0 && template === null) throw wrong('body failed validation: body.properties should be defined, instead was `undefined`.')
+      const made = this.at.add({ title: title ?? template?.title ?? [], parent, blocks: settled, values, ...(template !== null && { fills: { from: template.id, looks: this.at.looks } }) }, this.by)
+      this.linkedBack(made, values)
+      return this.ok(this.pageSent(made))
     }],
     ['GET', '/v1/pages/{page}', ({ page }) => { this.q('filter_properties'); return this.ok({ ...this.pageSent(this.pageAt(page!)), request_id: this.request }) }],
     ['PATCH', '/v1/pages/{page}', ({ page }) => {
@@ -717,6 +1038,7 @@ class Asked {
         const [title, values] = this.written(found, sent.properties)
         if (title !== null) found.title = title
         for (const [id, value] of values) if (value === null || (Array.isArray(value) && value.length === 0)) found.values.delete(id); else found.values.set(id, value)
+        this.linkedBack(found, values)
         this.at.changed(found, this.by, 'page.properties_updated', { updated_properties: [...(title === null ? [] : ['title']), ...values.keys()] })
       }
       return this.ok({ ...this.pageSent(found), request_id: this.request })
@@ -775,13 +1097,64 @@ class Asked {
       return this.ok({ ...this.markdownSent(found), ...(warnings.length > 0 && { warnings }) })
     }],
 
-    ['GET', '/v1/databases/{database}', ({ database }) => {
+    ['GET', '/v1/databases/{database}', ({ database }) => { this.q(); return this.ok(this.databaseSent(this.databaseAt(database!))) }],
+    ['POST', '/v1/databases', () => {
       this.q()
-      const found = UUID.test(database!) ? this.at.database(database!) : undefined
-      if (!found || !this.at.maySource(this.at.source(found.sources[0]!)!, this.who.key)) throw noSuch('database', dashed(database!))
-      const [first] = found.sources.map((id) => this.sourceSent(this.at.source(id)!)) as [Shape]
-      const { created_time, last_edited_time, url, description } = first
-      return this.ok({ object: 'database', id: found.id, title: this.richSent(text(found.title)), description, parent: first.database_parent, is_inline: false, database_type: null, in_trash: false, is_locked: false, show_data_source_title: true, created_time, last_edited_time, data_sources: found.sources.map((id) => ({ id, name: this.at.source(id)!.title })), icon: null, cover: null, url, public_url: null, request_id: this.request })
+      const sent = this.json('parent', 'title', 'description', 'is_inline', 'initial_data_source', 'icon', 'cover')
+      this.mayChange()
+      if (!isRecord(sent.parent)) throw wrong('body failed validation: body.parent should be defined, instead was `undefined`.')
+      const page = this.toChange(this.pageAt(this.idIn(this.known(sent.parent, 'body.parent', ['type', 'page_id']).page_id, 'body.parent.page_id')))
+      if (!isRecord(sent.initial_data_source)) throw wrong('body failed validation: body.initial_data_source should be defined, instead was `undefined`.')
+      const { properties, title } = this.known(sent.initial_data_source, 'body.initial_data_source', ['properties', 'title', 'icon'])
+      const name = sent.title === undefined ? '' : this.titleIn(sent.title, 'body.title')
+      const draft: Source = { id: '', database: '', title: title === undefined ? name : this.titleIn(title, 'body.initial_data_source.title'), props: [], templates: [], trashed: false }
+      const fields = this.fieldsIn(draft, properties)
+      if (!fields.some(({ made }) => made?.type === 'title')) throw wrong('Title is not provided: a data source needs one property of the type title.')
+      const made = this.at.addDatabase({ title: name, about: sent.description === undefined ? '' : this.titleIn(sent.description, 'body.description'), inline: sent.is_inline === true, parent: page.id }, draft.title, this.by)
+      this.setFields(made, fields)
+      return this.ok(this.databaseSent(this.at.database(made.database)!))
+    }],
+    ['PATCH', '/v1/databases/{database}', ({ database }) => {
+      this.q()
+      const found = this.databaseAt(database!)
+      const sent = this.json('title', 'description', 'is_inline', 'in_trash', 'icon', 'cover', 'is_locked')
+      this.mayChange()
+      if (sent.in_trash !== undefined) {
+        if (typeof sent.in_trash !== 'boolean') throw wrong('body failed validation: body.in_trash should be a boolean.')
+        found.trashed = sent.in_trash
+      }
+      if (sent.title !== undefined || sent.description !== undefined || sent.is_inline !== undefined) {
+        this.toChangeSource(this.at.source(found.sources[0]!)!)
+        if (sent.title !== undefined) found.title = this.titleIn(sent.title, 'body.title')
+        if (sent.description !== undefined) found.about = this.titleIn(sent.description, 'body.description')
+        if (sent.is_inline !== undefined) found.inline = sent.is_inline === true
+        for (const one of found.parent === null ? [] : this.at.page(found.parent)!.blocks) if (one.data.id === found.id) one.rich = text(found.title)
+      }
+      return this.ok(this.databaseSent(found))
+    }],
+    ['PATCH', '/v1/data_sources/{source}', ({ source }) => {
+      this.q()
+      const found = this.sourceAt(source!)
+      const sent = this.json('title', 'properties', 'in_trash', 'icon')
+      this.mayChange()
+      if (sent.in_trash !== undefined) {
+        if (typeof sent.in_trash !== 'boolean') throw wrong('body failed validation: body.in_trash should be a boolean.')
+        found.trashed = sent.in_trash
+      }
+      if (sent.title !== undefined || sent.properties !== undefined) {
+        this.toChangeSource(found)
+        const fields = sent.properties === undefined ? [] : this.fieldsIn(found, sent.properties)
+        if (sent.title !== undefined) found.title = this.titleIn(sent.title, 'body.title')
+        this.setFields(found, fields)
+      }
+      return this.ok({ ...this.sourceSent(found), request_id: this.request })
+    }],
+    ['GET', '/v1/data_sources/{source}/templates', ({ source }) => {
+      const asked = this.q('name', 'start_cursor', 'page_size')
+      const found = this.sourceAt(source!)
+      const all = found.templates.map(({ page, isDefault }) => ({ id: page, name: plainOf(this.at.page(page)!.title), is_default: isDefault })).filter(({ name }) => plainText(name).includes(plainText(asked.get('name') ?? '')))
+      const { results, has_more, next_cursor } = this.list(all, 'template', asked.get('page_size'), asked.get('start_cursor')).body as Shape
+      return this.ok({ templates: results, has_more, next_cursor })
     }],
     ['GET', '/v1/data_sources/{source}', ({ source }) => { this.q(); return this.ok({ ...this.sourceSent(this.sourceAt(source!)), request_id: this.request }) }],
     ['POST', '/v1/data_sources/{source}/query', ({ source }) => {
@@ -795,42 +1168,61 @@ class Asked {
       return this.list(rows.map((one) => this.pageSent(one, only)), 'page_or_data_source', size, cursor, { request_status: { type: 'complete' } })
     }],
 
+    ['GET', '/v1/blocks/{block}', ({ block }) => { this.q(); const { spot, isGone } = this.spotAt(block!); return this.ok({ ...this.spotSent(spot, isGone), request_id: this.request }) }],
     ['GET', '/v1/blocks/{block}/children', ({ block }) => {
       const asked = this.q('start_cursor', 'page_size')
-      const found = this.pageAt(block!, 'block')
-      return this.list(found.blocks.map((one, index) => this.blockSent(found, one, index)), 'block', asked.get('page_size'), asked.get('start_cursor'))
+      const page = UUID.test(block!) ? this.at.page(block!) : undefined
+      const { spot } = page ? { spot: null } : this.spotAt(block!)
+      const found = spot ? spot.page : this.at.look(this.pageAt(block!, 'block'))
+      const above = spot ? this.at.numberAt(spot) : null
+      return this.list(this.at.spotsOf(found).filter((one) => one.above === above).map((one) => this.spotSent(one)), 'block', asked.get('page_size'), asked.get('start_cursor'))
     }],
     ['PATCH', '/v1/blocks/{block}/children', ({ block }) => {
       this.q()
-      const found = this.toChange(this.pageAt(block!, 'block'))
-      const { children } = this.json('children', 'position')
+      const page = UUID.test(block!) ? this.at.page(block!) : undefined
+      const { spot, isGone } = page ? { spot: null, isGone: false } : this.spotAt(block!)
+      const found = this.toChange(spot ? spot.page : this.at.look(this.pageAt(block!, 'block')))
+      const { children, position = { type: 'end' }, after } = this.json('children', 'position', 'after')
       if (!Array.isArray(children) || children.length === 0 || children.length > 100) throw wrong('body failed validation: body.children should be an array of at most 100.')
       if (found.synced) throw wrong('Synced pages cannot be updated.')
-      const made = children.map((one: unknown): Block => {
-        const kind = isRecord(one) ? String(one.type) : ''
-        if (!isRecord(one) || !['file', 'image', 'pdf', 'video', 'audio'].includes(kind) || !isRecord(one[kind])) throw wrong('this made-up copy adds only files as blocks, and texts as Markdown')
-        this.known(one, 'body.children[0]', ['object', 'type', kind])
-        const { file_upload: upload, caption = [], name } = this.known(one[kind] as Shape, `body.children[0].${kind}`, ['type', 'file_upload', 'caption', 'name'])
-        const file = this.uploadedAt(this.idIn(isRecord(upload) ? upload.id : undefined, `body.children[0].${kind}.file_upload.id`))
-        return { type: 'media', rich: this.richIn(caption, 'caption'), children: [], data: { kind, id: file.id, ...(typeof name === 'string' && { name }), block: uuidOf(`notion/block/${this.at.next(4)}`), by: this.by, at: String(this.at.now()) } }
-      })
-      const from = found.blocks.length
-      found.blocks.push(...made)
+      if (isGone) throw wrong("Can't edit block that is archived. You must unarchive the block before editing.")
+      if (after !== undefined) throw wrong('body failed validation: body.after is deprecated. Use body.position instead.')
+      if (spot && (spot.row || !PARENTS.has(spot.block.type))) throw wrong('Block does not support children.')
+      const list = spot ? spot.block.children : found.blocks
+      const at = this.placeIn(position, list)
+      const made = children.map((one: unknown, index) => this.blockIn(one, `body.children[${index}]`, 0))
+      list.splice(at, 0, ...made)
       this.at.changed(found, this.by, 'page.content_updated')
-      return this.ok({ object: 'list', results: made.map((one, index) => this.blockSent(found, one, from + index)), next_cursor: null, has_more: false, type: 'block', block: {} })
+      const spots = this.at.spotsOf(found)
+      return this.ok({ object: 'list', results: made.map((one) => this.spotSent(spots.find(({ block: each, row }) => each === one && row === undefined)!)), next_cursor: null, has_more: false, type: 'block', block: {} })
     }],
-
+    ['PATCH', '/v1/blocks/{block}', ({ block }) => {
+      this.q()
+      const { spot, isGone, back } = this.spotAt(block!)
+      this.mayChange()
+      const sent = this.json('in_trash', 'type', ...Object.values(BLOCK_TYPES), ...HEADINGS, ...MEDIA_TYPES, 'table_row')
+      const { in_trash: trash, type: said, ...more } = sent
+      if (trash !== undefined && typeof trash !== 'boolean') throw wrong('body failed validation: body.in_trash should be a boolean.')
+      if (spot.block.type === 'child') throw wrong('To update child_page blocks, use the Update page endpoint, and for child_database blocks the Update database endpoint.')
+      // "Returns a 404 HTTP response if the block doesn't exist, is in the trash", but for taking it out
+      if (isGone && trash !== false) throw noSuch('block', dashed(block!))
+      this.toChange(spot.page)
+      const type = typeOfBlock(spot)
+      const other = Object.keys(more).find((one) => one !== type)
+      if (other !== undefined || (said !== undefined && said !== type)) throw wrong(`body failed validation: the block is a ${type}, and its type cannot change to ${other ?? String(said)}.`)
+      if (isGone) back!()
+      else if (trash === true) return this.ok({ ...this.toTrash(spot), request_id: this.request })
+      if (more[type] !== undefined) this.changeBlock(spot, type, more[type])
+      this.at.changed(spot.page, this.by, 'page.content_updated')
+      Object.assign(spot.block.own!, { changedBy: this.by, changedAt: this.at.now() })
+      return this.ok({ ...this.spotSent(spot), request_id: this.request })
+    }],
     ['DELETE', '/v1/blocks/{block}', ({ block }) => {
       this.q()
-      const atOf = (one: Page) => one.blocks.findIndex((each, index) => this.blockId(one, each, index) === dashed(block!))
-      const page = this.at.pages.find((one) => this.at.mayPage(one, this.who.key) && atOf(one) >= 0)
-      const at = page ? atOf(page) : -1
-      if (!page || at < 0) throw noSuch('block', dashed(block!))
-      const found = this.toChange(page).blocks[at]!
-      const sent = { ...this.blockSent(page, found, at), in_trash: true }
-      page.blocks.splice(at, 1)
-      this.at.changed(page, this.by, 'page.content_updated')
-      return this.ok({ ...sent, request_id: this.request })
+      const { spot, isGone } = this.spotAt(block!)
+      if (isGone) throw noSuch('block', dashed(block!))
+      this.toChange(spot.page)
+      return this.ok({ ...this.toTrash(spot), request_id: this.request })
     }],
 
     ['GET', '/v1/comments', () => {
@@ -895,7 +1287,7 @@ class Asked {
   private parentIn(value: unknown): Exclude<Parent, null> {
     if (!isRecord(value)) throw wrong('body failed validation: body.parent should be defined, instead was `undefined`.')
     this.known(value, 'body.parent', ['type', 'page_id', 'data_source_id'])
-    if (value.data_source_id !== undefined) return { source: this.sourceAt(this.idIn(value.data_source_id, 'body.parent.data_source_id')).id }
+    if (value.data_source_id !== undefined) return { source: this.toChangeSource(this.sourceAt(this.idIn(value.data_source_id, 'body.parent.data_source_id'))).id }
     return { page: this.toChange(this.pageAt(this.idIn(value.page_id, 'body.parent.page_id'))).id }
   }
   private written(page: Page, properties: unknown): [Rich[] | null, Map<string, unknown>] {
@@ -910,21 +1302,178 @@ class Asked {
     }
     return [title, values]
   }
+  private linkedBack(page: Page, values: ReadonlyMap<string, unknown>): void {
+    for (const prop of this.at.propsOf(page)) if (prop.twin !== undefined && values.has(prop.id)) this.at.linkBack(page, prop, (values.get(prop.id) as string[] | null) ?? [])
+  }
+  /** "Use an ID from the response of List data source templates, or copied from a URL": any page can be one. */
+  private templateIn(sent: Shape, source: Source | null): Page | null {
+    if (sent.template === undefined) return null
+    if (!isRecord(sent.template)) throw wrong('body failed validation: body.template should be an object.')
+    const { type, template_id: id, timezone: zone } = this.known(sent.template, 'body.template', ['type', 'template_id', 'timezone'])
+    if (type === 'none') return null
+    if (sent.markdown !== undefined) throw wrong('body failed validation: body.markdown should be not present beside a template.')
+    if (zone !== undefined && !(typeof zone === 'string' && isZone(zone))) throw wrong(`body failed validation: body.template.timezone should be an IANA timezone, instead was \`${JSON.stringify(zone)}\`.`)
+    if (type === 'template_id') {
+      const found = this.at.page(this.idIn(id, 'body.template.template_id'))
+      if (!found || !this.at.mayPage(found, this.who.key) || this.at.isGone(found)) throw wrong(`Template ${dashed(String(id))} is not one that this connection can read.`)
+      return found
+    }
+    if (type !== 'default') throw wrong('body failed validation: body.template.type should be `"none"`, `"default"` or `"template_id"`.')
+    const first = source?.templates.find(({ isDefault }) => isDefault)
+    if (!first) throw wrong('The data source has no default template.')
+    return this.at.page(first.page)!
+  }
   private markdownSent(page: Page): Shape {
-    const { markdown, unknown } = this.at.markdownOf(page, this.who.key)
+    const { markdown, unknown } = this.at.markdownOf(this.at.look(page), this.who.key)
     return { object: 'page_markdown', id: page.id, markdown, truncated: unknown.length > 0, unknown_block_ids: unknown, request_id: this.request }
   }
-  /** A page below is a block with the number of the page. */
-  private blockId = (page: Page, one: Block, index: number): string => one.data.block ?? (one.type === 'child' ? one.data.id! : uuidOf(`notion/block/${page.id}/${one.data.id ?? index}`))
-  private blockSent(page: Page, one: Block, index: number): Shape {
-    const common = (type: string, more: Shape) => ({ object: 'block', id: this.blockId(page, one, index), parent: { type: 'page_id', page_id: page.id }, created_time: minute(Number(one.data.at ?? page.at)), last_edited_time: minute(Number(one.data.at ?? page.changedAt)), created_by: bareUser(one.data.by ?? page.by), last_edited_by: bareUser(one.data.by ?? page.changedBy), has_children: one.children.length > 0, in_trash: false, type, [type]: more })
-    if (one.type === 'child') {
-      const child = this.at.page(one.data.id!)
-      if (child) return { ...common('child_page', { title: plainOf(child.title) }), created_time: minute(child.at), last_edited_time: minute(child.changedAt), created_by: bareUser(child.by), last_edited_by: bareUser(child.changedBy), in_trash: child.trashed }
-      return common('child_database', { title: this.at.database(one.data.id!)!.title })
+  // ── Blocks ────
+
+  /** The block with this number, in the trash too, and how it comes out of it. */
+  private spotAt(id: string): { spot: Spot; isGone: boolean; back?: () => void } {
+    if (!UUID.test(id)) throw wrong(`path failed validation: path.block_id should be a valid uuid, instead was \`"${id}"\`.`)
+    const wanted = dashed(id)
+    for (const page of this.at.pages) {
+      if (!this.at.mayPage(page, this.who.key)) continue
+      const spots = this.at.spotsOf(page)
+      const spot = spots.find((one) => this.at.numberAt(one) === wanted)
+      if (spot) return { spot, isGone: spot.block.type === 'child' && this.at.page(wanted)?.trashed === true }
+      for (const one of page.bin ?? []) {
+        const inside = this.at.spotsOf(page, [one.block], one.above).find((each) => this.at.numberAt(each) === wanted)
+        const list = one.above === null ? page.blocks : spots.find((each) => this.at.numberAt(each) === one.above)?.block.children
+        if (inside) return { spot: inside, isGone: true, back: () => { page.bin = page.bin!.filter((each) => each !== one); (list ?? page.blocks).splice(one.index, 0, one.block) } }
+      }
+      // a page that stands below nothing is a block too
+      if (page.id === wanted) return { spot: { page, block: { type: 'child', rich: page.title, children: [], data: { kind: 'page', id: page.id }, own: { id: page.id, by: page.by, at: page.at, changedBy: page.changedBy, changedAt: page.changedAt, rows: [] } }, list: [], index: 0, above: null }, isGone: page.trashed }
     }
-    if (one.type === 'media' && one.data.id !== undefined) return common(one.data.kind!, { caption: this.richSent(one.rich), type: 'file', file: { url: this.at.fileAddress(one.data.id), expiry_time: new Date(this.at.now() + HOUR).toISOString() }, name: one.data.name ?? this.at.files.find(({ id }) => id === one.data.id)!.name })
-    return common(one.type === 'heading' ? `heading_${one.data.level}` : one.type, { rich_text: this.richSent(one.rich) })
+    throw noSuch('block', wanted)
+  }
+  /** "Sets a Block object, including page blocks, to `in_trash: true`" */
+  private toTrash(spot: Spot): Shape {
+    const { page, block, list, above, row } = spot
+    if (row) throw wrong('this made-up copy deletes no row of a table')
+    const child = block.type === 'child' ? (this.at.page(block.data.id!) ?? this.at.database(block.data.id!)!) : null
+    const sent = { ...this.spotSent(spot), in_trash: true }
+    if (child) child.trashed = true
+    else { (page.bin ??= []).push({ block, above, index: list.indexOf(block) }); list.splice(list.indexOf(block), 1) }
+    this.at.changed(page, this.by, 'page.content_updated')
+    return sent
+  }
+  private placeIn(position: unknown, list: readonly Block[]): number {
+    if (!isRecord(position)) throw wrong('body failed validation: body.position should be an object.')
+    const { type, after_block: after } = this.known(position, 'body.position', ['type', 'after_block'])
+    if (type === 'start') return 0
+    if (type === 'end') return list.length
+    if (type !== 'after_block' || !isRecord(after)) throw wrong('body failed validation: body.position.type should be `"start"`, `"end"` or `"after_block"`.')
+    const id = this.idIn(after.id, 'body.position.after_block.id')
+    const at = list.findIndex(({ own }) => own?.id === id)
+    if (at < 0) throw wrong(`The block ${id} is not a child of this parent.`)
+    return at + 1
+  }
+  /** A block as somebody sends it. "we allow up to two levels of nesting in a single request" */
+  private blockIn(sent: unknown, at: string, level: number): Block {
+    const kind = isRecord(sent) ? (typeof sent.type === 'string' ? sent.type : (Object.keys(sent).find((one) => one !== 'object') ?? '')) : ''
+    if (!isRecord(sent) || !isRecord(sent[kind])) throw wrong(`body failed validation: ${at}.${kind || 'type'} should be defined, instead was \`undefined\`.`)
+    this.known(sent, at, ['object', 'type', kind])
+    const own = (id: string): Block['own'] => ({ id, by: this.by, at: this.at.now(), changedBy: this.by, changedAt: this.at.now(), rows: [] })
+    const number = () => uuidOf(`notion/block/${this.at.next(4)}`)
+    const given = sent[kind]
+    const place = `${at}.${kind}`
+    if (MEDIA_TYPES.has(kind) && !('url' in given)) {
+      const { file_upload: upload, external, caption = [], name } = this.known(given, place, ['type', 'file_upload', 'external', 'caption', 'name'])
+      if (isRecord(external)) return { type: 'media', rich: this.richIn(caption, 'caption'), children: [], data: { kind, source: String(external.url) }, own: own(number()) }
+      const file = this.uploadedAt(this.idIn(isRecord(upload) ? upload.id : undefined, `${place}.file_upload.id`))
+      const block = number()
+      return { type: 'media', rich: this.richIn(caption, 'caption'), children: [], data: { kind, id: file.id, ...(typeof name === 'string' && { name }), block, by: this.by, at: String(this.at.now()) }, own: own(block) }
+    }
+    const type = (Object.keys(BLOCK_TYPES) as Array<keyof typeof BLOCK_TYPES>).find((one) => BLOCK_TYPES[one] === kind) ?? (HEADINGS.has(kind) ? 'heading' : undefined)
+    if (type === undefined || ['child', 'columns', 'column', 'synced', 'contents'].includes(type)) throw wrong(`body failed validation: ${at} is a block of the type "${kind}", which this made-up copy does not add.`)
+    const { children, ...fields } = given
+    const made: Block = { type, rich: [], children: [], data: kind.startsWith('heading_') ? { level: kind.slice(-1) } : {} }
+    this.setBlock(made, kind, fields, place, true)
+    if (type === 'table') made.rows = this.rowsIn(children, Number(given.table_width), place)
+    else if (children !== undefined) {
+      if (!PARENTS.has(type)) throw wrong(`body failed validation: ${place}.children should be not present.`)
+      if (level >= 2) throw wrong(`body failed validation: ${place}.children should be not present, for at most two levels of nesting are allowed in a single request.`)
+      if (!Array.isArray(children) || children.length > 100) throw wrong(`body failed validation: ${place}.children should be an array of at most 100.`)
+      made.children = children.map((one: unknown, index) => this.blockIn(one, `${place}.children[${index}]`, level + 1))
+    }
+    made.own = own(number())
+    return made
+  }
+  private rowsIn(children: unknown, width: number, at: string): Rich[][][] {
+    if (!Number.isInteger(width) || width < 1) throw wrong(`body failed validation: ${at}.table_width should be a number.`)
+    // "the table must have at least one table_row whose cells array has the same length as the table_width"
+    if (!Array.isArray(children) || children.length === 0 || children.length > 100) throw wrong(`body failed validation: ${at}.children should be an array of 1 to 100 rows.`)
+    return children.map((one: unknown, index) => {
+      const cells = isRecord(one) && isRecord(one.table_row) ? one.table_row.cells : undefined
+      if (!Array.isArray(cells) || cells.length !== width) throw wrong(`body failed validation: ${at}.children[${index}].table_row.cells should have ${width} cells.`)
+      return cells.map((cell: unknown, each) => this.richIn(cell, `${at}.children[${index}].table_row.cells[${each}]`))
+    })
+  }
+  /** What a block says, replaced field by field: "If a field is omitted, the value will not be changed." */
+  private setBlock(block: Block, kind: string, sent: Shape, at: string, isNew: boolean): void {
+    const hasText = !['divider', 'equation', 'table', 'media', 'unknown'].includes(block.type)
+    const known = [...(hasText ? ['rich_text', 'color'] : []), ...(kind === 'to_do' ? ['checked'] : []), ...(kind === 'code' ? ['language', 'caption'] : []), ...(kind === 'callout' ? ['icon'] : []), ...(HEADINGS.has(kind) ? ['is_toggleable'] : []), ...(kind === 'equation' ? ['expression'] : []), ...(kind === 'table' ? ['table_width', 'has_column_header', 'has_row_header'] : []), ...(kind === 'bookmark' || kind === 'embed' ? ['url', 'caption'] : [])]
+    this.known(sent, at, known)
+    if (hasText && (isNew || sent.rich_text !== undefined)) block.rich = this.richIn(sent.rich_text, `${at}.rich_text`)
+    if (sent.checked !== undefined && typeof sent.checked !== 'boolean') throw wrong(`body failed validation: ${at}.checked should be a boolean.`)
+    if (kind === 'to_do' && (isNew || sent.checked !== undefined)) block.data.checked = String(sent.checked === true)
+    if (kind === 'code' && (isNew || sent.language !== undefined)) {
+      if (typeof sent.language !== 'string' || !LANGUAGES.has(sent.language)) throw wrong(`body failed validation: ${at}.language should be one of the languages of Notion, instead was \`${JSON.stringify(sent.language)}\`.`)
+      block.data.language = sent.language
+    }
+    if (kind === 'equation' && (isNew || sent.expression !== undefined)) block.rich = [{ text: String(sent.expression) }]
+    if (kind === 'table') { if (sent.has_column_header === true) block.data['header-row'] = 'true'; if (sent.has_row_header === true) block.data['header-column'] = 'true' }
+    if (kind === 'callout' && isRecord(sent.icon)) block.data.icon = String(sent.icon.emoji)
+    if (block.type === 'media' && sent.url !== undefined) block.data.source = String(sent.url)
+    if (block.type === 'media' && sent.caption !== undefined) block.rich = this.richIn(sent.caption, `${at}.caption`)
+    if (typeof sent.color === 'string') { if (sent.color === 'default') delete block.data.color; else block.data.color = sent.color }
+  }
+  private changeBlock({ block, row }: Spot, type: string, sent: unknown): void {
+    if (!isRecord(sent)) throw wrong(`body failed validation: body.${type} should be an object.`)
+    if (!row) { this.setBlock(block, type, sent, `body.${type}`, false); return }
+    const { cells } = this.known(sent, 'body.table_row', ['cells'])
+    block.rows![row.at] = this.rowsIn([{ table_row: { cells } }], block.rows![row.at]!.length, 'body.table_row')[0]!
+  }
+  private spotSent(spot: Spot, isGone = false): Shape {
+    const { page, block: one, above, row } = spot
+    const own = one.own!
+    const type = typeOfBlock(spot)
+    const has = row === undefined && (one.children.length > 0 || one.rows !== undefined)
+    const common = (more: Shape) => ({
+      object: 'block', id: this.at.numberAt(spot), parent: above === null ? { type: 'page_id', page_id: page.id } : { type: 'block_id', block_id: above }, created_time: minute(own.at), last_edited_time: minute(own.changedAt), created_by: bareUser(own.by), last_edited_by: bareUser(own.changedBy), has_children: has, in_trash: isGone, type, [type]: more,
+    })
+    if (row) return common({ cells: one.rows![row.at]!.map((cell) => this.richSent(cell)) })
+    const words = { rich_text: this.richSent(one.rich), color: one.data.color ?? 'default' }
+    switch (one.type) {
+      case 'child': {
+        const child = this.at.page(one.data.id!)
+        const database = this.at.database(one.data.id!)
+        const parent = !child || child.parent === null ? {} : { parent: 'page' in child.parent ? { type: 'page_id', page_id: child.parent.page } : { type: 'data_source_id', data_source_id: child.parent.source, database_id: this.at.source(child.parent.source)!.database } }
+        if (child) return { ...common({ title: plainOf(child.title) }), ...parent, created_time: minute(child.at), last_edited_time: minute(child.changedAt), created_by: bareUser(child.by), last_edited_by: bareUser(child.changedBy), in_trash: child.trashed }
+        return { ...common({ title: database!.title }), created_time: minute(database!.at), last_edited_time: minute(database!.at), created_by: bareUser(database!.by), last_edited_by: bareUser(database!.by), in_trash: database!.trashed }
+      }
+      case 'media': {
+        const caption = this.richSent(one.rich)
+        if (one.data.kind === 'bookmark' || one.data.kind === 'embed') return common({ caption, url: one.data.source })
+        if (one.data.id === undefined) return common({ caption, type: 'external', external: { url: one.data.source } })
+        return common({ caption, type: 'file', file: { url: this.at.fileAddress(one.data.id), expiry_time: new Date(this.at.now() + HOUR).toISOString() }, name: one.data.name ?? this.at.files.find(({ id }) => id === one.data.id)!.name })
+      }
+      case 'todo': return common({ ...words, checked: one.data.checked === 'true' })
+      case 'code': return common({ caption: [], rich_text: words.rich_text, language: one.data.language ?? 'plain text' })
+      case 'heading': return common({ ...words, is_toggleable: one.children.length > 0 })
+      case 'callout': return common({ ...words, icon: one.data.icon === undefined ? null : { type: 'emoji', emoji: one.data.icon } })
+      case 'equation': return common({ expression: plainOf(one.rich) })
+      case 'table': return common({ table_width: one.rows![0]!.length, has_column_header: one.data['header-row'] === 'true', has_row_header: one.data['header-column'] === 'true' })
+      case 'divider':
+      case 'columns':
+      case 'column':
+      case 'unknown': return common({})
+      case 'contents': return common({ color: one.data.color ?? 'default' })
+      case 'synced': return common({ synced_from: null })
+      default: return common(words)
+    }
   }
   private person(key: string): Shape {
     const { name, email } = personOf(key)
@@ -1119,9 +1668,9 @@ export function createNotion(around: Around): AppService {
     state: () => ({ ...here().state(), sign_ins: [...grants.access.values()].map(({ grant, ended }) => ({ person: grant.person!.email, ended: ended || grant.ended })) }),
     signIns: () => ({ client_id: DEV_NOTION.clientId, client_secret: DEV_NOTION.clientSecret, redirect_uri: 'any address of this machine', connection_token: personal(CONNECTION), personal_tokens: Object.fromEntries(PEOPLE.filter(({ outside }) => !outside).map(({ key }) => [key, personal(key)])) }),
     guide: {
-      follows: [`${DOCS}/reference/authentication`, `${DOCS}/guides/get-started/authorization`, `${DOCS}/reference/versioning`, `${DOCS}/reference/post-search`, `${DOCS}/reference/query-a-data-source`, `${DOCS}/reference/filter-data-source-entries`, `${DOCS}/reference/page-property-values`, `${DOCS}/reference/post-page`, `${DOCS}/reference/patch-page`, `${DOCS}/reference/move-page`, `${DOCS}/reference/retrieve-page-markdown`, `${DOCS}/reference/update-page-markdown`, `${DOCS}/guides/data-apis/notion-flavored-markdown`, `${DOCS}/reference/create-a-comment`, `${DOCS}/guides/data-apis/uploading-small-files`, `${DOCS}/reference/webhooks`, `${DOCS}/reference/webhooks-events-delivery`, `${DOCS}/reference/request-limits`, `${DOCS}/reference/status-codes`],
-      read: '2026-12-29',
-      notPlayed: ['Versions of the API before 2026-12-01', 'Making databases and changing their fields', 'Views, templates, agents, teamspaces and guests', 'Blocks one by one, but for files that are added', 'The commands update_content and anchors of a text', 'Files over 20 MB and files from an address', 'Editing a comment, and comments that are done', 'Rollups, buttons, places and verifications', 'That events about one page are put together for a minute', 'An answer 503 after a change was saved'],
+      follows: [`${DOCS}/reference/authentication`, `${DOCS}/guides/get-started/authorization`, `${DOCS}/reference/versioning`, `${DOCS}/reference/post-search`, `${DOCS}/reference/query-a-data-source`, `${DOCS}/reference/filter-data-source-entries`, `${DOCS}/reference/page-property-values`, `${DOCS}/reference/post-page`, `${DOCS}/reference/patch-page`, `${DOCS}/reference/move-page`, `${DOCS}/reference/create-database`, `${DOCS}/reference/update-database`, `${DOCS}/reference/property-object`, `${DOCS}/reference/update-data-source-properties`, `${DOCS}/reference/list-data-source-templates`, `${DOCS}/guides/data-apis/creating-pages-from-templates`, `${DOCS}/reference/block`, `${DOCS}/reference/patch-block-children`, `${DOCS}/reference/update-a-block`, `${DOCS}/reference/delete-a-block`, `${DOCS}/reference/get-users`, `${DOCS}/reference/retrieve-page-markdown`, `${DOCS}/reference/update-page-markdown`, `${DOCS}/guides/data-apis/notion-flavored-markdown`, `${DOCS}/reference/create-a-comment`, `${DOCS}/guides/data-apis/uploading-small-files`, `${DOCS}/reference/webhooks`, `${DOCS}/reference/webhooks-events-delivery`, `${DOCS}/reference/request-limits`, `${DOCS}/reference/status-codes`],
+      read: '2026-12-31',
+      notPlayed: ['Versions of the API before 2026-12-01', 'Databases of a type that Notion knows, and more than one table in a new database', 'Views, agents, teamspaces and guests', 'Adding columns, synced blocks and tables of contents as blocks, and deleting a row of a table', 'The commands update_content and anchors of a text', 'Files over 20 MB and files from an address', 'Editing a comment, and comments that are done', 'Buttons, verifications and the values of places', 'Formulas but for numbers, texts, if and format, and some functions of a rollup', 'Which values Notion keeps when a field changes its kind: its documents say that some cannot be read, and here most are lost', 'That events about one page are put together for a minute', 'An answer 503 after a change was saved'],
       refusals: [
         { what: 'No token, or a wrong one', answer: '401 unauthorized', document: `${DOCS}/reference/status-codes` },
         { what: 'No "Notion-Version", or another one', answer: '400 missing_version and 400 validation_error', document: `${DOCS}/reference/versioning` },
@@ -1139,6 +1688,15 @@ export function createNotion(around: Around): AppService {
         { what: 'A page that is moved below itself', answer: '400 validation_error', document: `${DOCS}/reference/move-page` },
         { what: 'Deleting a comment of somebody else', answer: '404 object_not_found', document: `${DOCS}/reference/delete-a-comment` },
         { what: 'A comment with "rich_text" and "markdown", or for a page and a discussion', answer: '400 validation_error', document: `${DOCS}/reference/create-a-comment` },
+        { what: 'A new database without a title among its fields, and one below a page in the trash', answer: '400 validation_error', document: `${DOCS}/reference/create-database` },
+        { what: 'A field of a database with a name that is there already, with the settings of two kinds, or with a relation or a field that is not there', answer: '400 validation_error', document: `${DOCS}/reference/update-data-source-properties` },
+        { what: 'Another kind for the title, for a place, or a title that is deleted', answer: '400 validation_error', document: `${DOCS}/reference/update-data-source-properties` },
+        { what: 'More than 1,000 choices, and a choice with a comma', answer: '400 validation_error', document: `${DOCS}/reference/property-object` },
+        { what: 'A formula that cannot be read, or with a field that is not there', answer: '400 validation_error', document: `${DOCS}/reference/property-object` },
+        { what: 'A text beside a template, a template that is not there, and the default one of a database without one', answer: '400 validation_error', document: `${DOCS}/guides/data-apis/creating-pages-from-templates` },
+        { what: 'More than 100 blocks at once, lists that lie more than two levels deep, and a language that is not known', answer: '400 validation_error', document: `${DOCS}/reference/patch-block-children` },
+        { what: 'A block as one of another type', answer: '400 validation_error', document: `${DOCS}/reference/update-a-block` },
+        { what: 'A change of a block in the trash, but for taking it out', answer: '404 object_not_found', document: `${DOCS}/reference/update-a-block` },
         { what: 'A file that was not sent yet, or that was made more than an hour ago', answer: '400 validation_error', document: `${DOCS}/guides/data-apis/uploading-small-files` },
         { what: 'A sign-in of an unknown program, a code that was used before, and a token request that is no JSON', answer: 'a page that says so, 400 invalid_grant and 400 invalid_json', document: `${DOCS}/reference/create-a-token` },
         { what: 'A link to a file after an hour, or with a sign-in beside it', answer: '403 and 400', document: `${DOCS}/reference/file-object` },
@@ -1152,6 +1710,27 @@ export function createNotion(around: Around): AppService {
           onlyFields(input, 'title', 'person', 'database', 'below', 'text', 'values')
           const source = sourceIn(input)
           return { page: here().add({ title: text(textIn(input, 'title')), parent: source ? { source: source.id } : { page: pageIn({ page: input.below ?? 'Handbook' }).id }, blocks: written(maybeText(input, 'text') ?? ''), values: source ? valuesIn(input, source) : new Map() }, who(input)).id }
+        },
+      },
+      template: {
+        takes: '{ "title": "…", "database": "Tasks", "text"?: "Markdown", "values"?: { "Status": "Done" }, "is_default"?: true } makes a template for new rows of a database, as people do in Notion',
+        run(input) {
+          onlyFields(input, 'title', 'database', 'text', 'values', 'is_default')
+          const source = sourceIn(input)
+          if (!source) throw new BadCommand('a template needs a database')
+          const { id } = here().add({ title: text(textIn(input, 'title')), parent: { source: source.id }, blocks: written(maybeText(input, 'text') ?? ''), values: valuesIn(input, source), isTemplate: true }, 'olivia', undefined, false)
+          if (input.is_default === true) for (const one of source.templates) one.isDefault = false
+          source.templates.push({ page: id, isDefault: input.is_default === true })
+          return { template: id }
+        },
+      },
+      slow: {
+        takes: '{ "looks": 1 } says how many looks at a page from a template find it still blank, before Notion has filled it',
+        run(input) {
+          onlyFields(input, 'looks')
+          if (typeof input.looks !== 'number' || !Number.isInteger(input.looks) || input.looks < 0) throw new BadCommand('looks is a whole number, 0 or more')
+          here().looks = input.looks
+          return { looks: here().looks }
         },
       },
       change: {

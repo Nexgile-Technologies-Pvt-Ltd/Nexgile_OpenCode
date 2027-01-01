@@ -57,7 +57,11 @@ spec:
           env: {{- . | nindent 12 }}
           {{- end }}
           {{- if not .Values.maintenance }}
-          ports: [{ name: http, containerPort: 4150 }]
+          ports:
+            - { name: http, containerPort: 4150 }
+            {{- with include "agents.grpcPort" . }}
+            - { name: grpc, containerPort: {{ . }} }
+            {{- end }}
           # it waits up to a minute for the database
           startupProbe:
             httpGet: { path: /health/live, port: http }

@@ -53,6 +53,78 @@ describe('Pi subprocess crashing at startup', () => {
   })
 })
 
+describe('Pi subprocess that ends while it is asked something', () => {
+  const READY = `process.stdout.write(JSON.stringify({ type: 'ready', callbackPort: 0 }) + '\\n')\n`
+  /** Answers what every start asks, and nothing else. */
+  const LISTENS = `${READY}require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+    const { type, id } = JSON.parse(line)
+    if (type === 'set_auto_compaction') process.stdout.write(JSON.stringify({ type: 'set_auto_compaction_result', id, success: true, enabled: true }) + '\\n')
+  })`
+  const uncaught: unknown[] = []
+  const note = (error: unknown) => void uncaught.push(error)
+  beforeAll(() => {
+    ensureConfigDir()
+    process.on('uncaughtException', note)
+  })
+  afterAll(() => void process.off('uncaughtException', note))
+
+  // In a workspace of the cloud all chats of everybody are in one process: a line for an agent that the system had just
+  // ended for want of memory ended that process too
+  it('is refused, and the process that asked goes on', async () => {
+    const agent = agentRunning(LISTENS)
+    try {
+      await agent.ensureSubprocess()
+      const { pid } = agent.subprocess!
+      const asked = [agent.runMiniCompletion('Say ok'), agent.queryLlm({ prompt: 'Say ok' })]
+      const answers = Promise.allSettled(asked)
+      await Bun.sleep(20)
+      // It ends in the middle of a line that is too long for one write
+      agent.send({ type: 'abort', filler: 'x'.repeat(5_000_000) })
+      process.kill(pid!, 'SIGKILL')
+      agent.send({ type: 'abort' })
+      expect((await answers).map(one => one.status === 'rejected' && String(one.reason))).toEqual([
+        'Error: Pi subprocess exited unexpectedly (signal SIGKILL)',
+        'Error: Pi subprocess exited unexpectedly (signal SIGKILL)',
+      ])
+      await Bun.sleep(50)
+      expect(uncaught).toEqual([])
+    } finally {
+      agent.destroy()
+    }
+  })
+
+  it('a question that finds no process any more is refused at once, not after its time limit', async () => {
+    const agent = agentRunning(`${READY}setTimeout(() => process.exit(3), 200)`)
+    const started = Date.now()
+    try {
+      // The process is ready, and ends while its first settings are agreed
+      await expect(agent.runMiniCompletion('Say ok')).rejects.toThrow('The agent process has ended')
+      // The next one starts another, and every other kind of question is refused in the same way
+      for (const ask of [() => agent.queryLlm({ prompt: 'Say ok' }), () => agent.requestEnsureSessionReady(), () => agent.requestCompact()]) {
+        await expect(ask()).rejects.toThrow('The agent process has ended')
+      }
+      expect(Date.now() - started).toBeLessThan(4_000)
+    } finally {
+      agent.destroy()
+    }
+  })
+
+  it('one that stays but reads no more is ended, so that nobody waits for it', async () => {
+    const agent = agentRunning(LISTENS)
+    try {
+      await agent.ensureSubprocess()
+      const child = agent.subprocess!
+      const answer = agent.runMiniCompletion('Say ok').catch(String)
+      await Bun.sleep(20)
+      child.stdin!.emit('error', new Error('EPIPE: broken pipe, write'))
+      expect(await answer).toContain('exited unexpectedly (signal SIGKILL)')
+      expect(uncaught).toEqual([])
+    } finally {
+      agent.destroy()
+    }
+  })
+})
+
 describe('Pi subprocess ending while a turn waits for it', () => {
   beforeAll(() => ensureConfigDir())
 

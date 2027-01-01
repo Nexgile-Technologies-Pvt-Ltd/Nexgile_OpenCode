@@ -4,6 +4,7 @@
  */
 import { whyNotAsked, whyNotComparable, wider } from './comparable.ts'
 import { FUNCTION_NAMES, functionOf } from './functions.ts'
+import { handsOn, hidesSomething, ofHidden } from './hidden.ts'
 import type { CheckedArg } from './functions.ts'
 import { parseExpression } from './parse.ts'
 import { nameOfSign, written } from '../signs/index.ts'
@@ -115,6 +116,7 @@ class Checker {
       }
       case 'minus': {
         const { type } = this.check(expr.of, there)
+        this.wantKnown(type, expr.of)
         if (type && !isNumber(type) && type.kind !== 'money') {
           this.complain('wrong_type', `A minus sign needs a number, and this is ${sayType(type)}.`, expr.of)
           return this.plain(null)
@@ -134,11 +136,15 @@ class Checker {
       }
       case 'compare': {
         const [left, right] = [this.check(expr.left, there).type, this.check(expr.right, there).type]
+        this.wantKnown(left, expr.left)
+        this.wantKnown(right, expr.right)
         if (left && right) this.comparison(expr, left, right)
         return { type: BOOLEAN, known: knownOfLength(expr) }
       }
       case 'math': {
         const [left, right] = [this.check(expr.left, there).type, this.check(expr.right, there).type]
+        this.wantKnown(left, expr.left)
+        this.wantKnown(right, expr.right)
         return this.plain(left && right ? this.math(expr, left, right) : null)
       }
       case 'call': return this.call(expr, there)
@@ -161,7 +167,14 @@ class Checker {
     return { type, known: NOTHING_KNOWN }
   }
 
+  /** Where only the sign of an opened value is known, nothing can be calculated with it. */
+  private wantKnown(type: ExprType | null, at: Spot): void {
+    if (!type || this.types.knowsHidden || !hidesSomething(type)) return
+    this.complain('hidden_value', 'A step "protect" has opened this, so only a sign of it is known here, such as "[opened 1 kfzqt]", and nothing can be calculated or compared with a sign. Do it in a step of the kind "data", and use its result here.', at)
+  }
+
   wantBoolean(type: ExprType | null, at: Spot, op: string): void {
+    this.wantKnown(type, at)
     if (type && type.kind !== 'boolean') {
       this.complain('wrong_type', `"${op}" needs true or false, and this is ${sayType(type)}. Compare it with something.`, at)
     }
@@ -228,8 +241,11 @@ class Checker {
       return this.plain(null)
     }
     if (expr.name === 'hash' && args.length > 1 && !this.types.hasHashKeys) this.complain('wrong_arguments', 'Only a step of the kind "data" can use a hash key of the area. Hash the text there, and use its result here.', expr.args[1]!)
+    for (const arg of args) if (arg.type && !handsOn(expr.name, arg.type)) this.wantKnown(arg.type, arg.expr)
     const before = this.errors.length
-    const type = known.check(args, (code, message, arg) => this.complain(code, message, arg?.expr ?? expr))
+    const given = known.check(args, (code, message, arg) => this.complain(code, message, arg?.expr ?? expr))
+    // a text that was put together out of opened ones holds their signs
+    const type = given?.kind === 'text' && expr.name === 'join' ? ofHidden(given, args[0]?.type ?? null) : given
     if (expr.name === 'min' || expr.name === 'max') this.extreme(expr.name, args, there)
     const [list] = args
     if (known.mayStop && list?.type?.kind === 'list' && type && this.errors.length === before) {

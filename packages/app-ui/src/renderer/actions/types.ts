@@ -19,8 +19,8 @@ export interface ActionDefinition {
   feature?: ActionFeature
 }
 
-/** Feature switches actions can belong to. `threads`: the `threads.enabled` setting (THR-01). */
-export type ActionFeature = 'threads'
+/** Feature switches actions can belong to. `threads`: the `threads.enabled` setting (THR-01). `allWork`: an organisation of the person has the list of all work (CLI-8). */
+export type ActionFeature = 'threads' | 'allWork'
 
 /** Which feature switches are on, as the renderer knows them. */
 export type ActionFeatures = Readonly<Record<ActionFeature, boolean>>

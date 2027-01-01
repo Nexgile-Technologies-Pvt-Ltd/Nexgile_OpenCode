@@ -74,6 +74,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   read_web_page: { url: 'https://gdpr-info.eu/art-5-gdpr/' },
   get_next_work_item: { organisation: 'acme', project: 'NEX', phase: 'Saved baskets' },
   start_next_work_item: { organisation: 'acme', project: 'NEX', phase: 'Saved baskets', requestId: 'req_0001' },
+  look_what_follows: { organisation: 'acme', project: 'NEX', question: 'What follows from the new prices?\nThey hold from 1 March.', requestId: 'req_0001' },
   update_work_item_status: { item: ITEM, status: 'blocked', note: 'Needs the staging database password', requestId: 'req_0001' },
   link_pull_request: { item: ITEM, url: 'https://github.com/acme/app/pull/12' },
   add_comment: { item: ITEM, body: 'Which branch?' },
@@ -213,7 +214,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("a hundred and thirty-five tools (WIS-3's one, WHL-3's one, DPH-6's one, SOU-1's one, PGE-7's one, CWK-8's two, KNW-5's two, CNX-12's two, OLD-8's one, SHL-3's one, DFT-2's one, LNK-1's one, LRN-4's three, LRN-3's one, DOC-7's two, the one that asks other systems, SCP-3's one, STU-3's six, SCP-14's one, SCP-10's one, IMP-9's one, DBR-7's one, SCP-6's one, DBR-10's four, DBR-2's one, RPO-10's two, RPL-8's one, IMP-8's two, RPL-9's one, SCP-12's two, JSY-3's two, DSI-5's one, CIX-8's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-6's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => { 
+  test("a hundred and thirty-six tools (NXT-1's one, WIS-3's one, WHL-3's one, DPH-6's one, SOU-1's one, PGE-7's one, CWK-8's two, KNW-5's two, CNX-12's two, OLD-8's one, SHL-3's one, DFT-2's one, LNK-1's one, LRN-4's three, LRN-3's one, DOC-7's two, the one that asks other systems, SCP-3's one, STU-3's six, SCP-14's one, SCP-10's one, IMP-9's one, DBR-7's one, SCP-6's one, DBR-10's four, DBR-2's one, RPO-10's two, RPL-8's one, IMP-8's two, RPL-9's one, SCP-12's two, JSY-3's two, DSI-5's one, CIX-8's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-6's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => { 
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -277,6 +278,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'get_connections',
       'read_repository_wiki',
       'start_next_work_item',
+      'look_what_follows',
       'update_work_item_status',
       'link_pull_request',
       'add_comment',
@@ -351,7 +353,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'update_feedback_theme',
       'merge_feedback_themes',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(135)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(136)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -1335,6 +1337,51 @@ describe('SPECS_MCP_TOOLS', () => {
     const side = (over: Record<string, unknown>) => SPECS_MCP_TOOLS.propose_open_point.input.safeParse({ ...VALID.propose_open_point, sides: [{ ticket: 'SHOP-14', quote: 'Refunds over €50 need an approval.' }, { quote: 'Refunds over €100 need an approval.', ...over }] }).success
     for (const ok of [{ ticket: 'SHOP-14', comment: 14 }, { fileId: DOC }]) expect({ ok, takes: side(ok) }).toEqual({ ok, takes: true })
     for (const bad of [{ comment: 14 }, { fileId: DOC, ticket: 'SHOP-14' }, { documentId: DOC, comment: 2 }]) expect({ bad, takes: side(bad) }).toEqual({ bad, takes: false })
+  })
+
+  test('DPH-4: the other place of a flag of a new page may name the heading above its words, as a source does; nothing else is taken', () => {
+    const flag = { at: 'Rules', kind: 'contradicts', says: 'The email says 14 days.', question: 'How long is it?', quote: 'for 7 days', answers: [{ title: '7 days', change: 'keep' }, { title: '14 days', change: 'replace', text: 'for 14 days' }] }
+    const read = (other: Record<string, unknown>) => SPECS_MCP_TOOLS.propose_document.input.safeParse({ ...VALID.propose_document, flags: [{ ...flag, other }] })
+    const words = { fileId: DOC, quote: 'It is lent for 14 days.' }
+    expect(read({ ...words, section: 'Lending' }).data).toEqual(read(words).data!)
+    expect(read(words).data!.flags![0]!.other).toEqual(words)
+    for (const bad of [{ ...words, heading: 'Lending' }, { section: 'Lending' }, { ...words, documentId: DOC, section: 'Lending' }]) expect({ bad, taken: read(bad).success }).toEqual({ bad, taken: false })
+  })
+
+  test('DPH-4: an answer that adds words needs no words to follow; one that changes some still does', () => {
+    const flag = { at: 'AC-LND-001.2', kind: 'missing', says: 'Nobody says it.', question: 'Who may lend it on?' }
+    const read = (answers: unknown[]) => SPECS_MCP_TOOLS.propose_document.input.safeParse({ ...VALID.propose_document, flags: [{ ...flag, answers }] })
+    const nobody = { title: 'Nobody', change: 'keep' }
+    const adds = { title: 'Its neighbours', change: 'insert', text: 'WHEN a neighbour asks THEN THE product SHALL lend it on.' }
+    expect(read([nobody, adds]).data!.flags![0]!.answers).toEqual([nobody, adds] as never)
+    for (const bad of [{ ...adds, change: 'replace' }, { title: 'Nobody', change: 'delete' }]) expect(JSON.stringify(read([nobody, bad]).error?.issues)).toContain('changes words: name them in quote')
+    // a comment on a page that exists quotes its words, whatever its answers do
+    const comment = SPECS_MCP_TOOLS.comment_on_document.input.safeParse({ ...VALID.comment_on_document, quote: undefined, kind: 'missing', question: flag.question, answers: [nobody, adds] })
+    expect(JSON.stringify(comment.error?.issues)).toContain('changes words: name them in quote')
+  })
+
+  test('DPH-4: answers that only say what is decided stand as words in the flag, and the page is taken', () => {
+    const flag = { at: 'AC-LND-001.2', kind: 'missing', says: 'Nobody says when', question: 'When is it told?', recommended: 1 }
+    const read = (over: Record<string, unknown>) => SPECS_MCP_TOOLS.propose_document.input.safeParse({ ...VALID.propose_document, flags: [{ ...flag, ...over }] })
+    const [only] = read({ answers: [{ title: 'At once, by email.' }, { title: 'Decided later', con: 'It stays open' }] }).data!.flags!
+    expect(only).toEqual({ at: flag.at, kind: 'missing', says: 'Nobody says when. Possible answers: At once, by email; Decided later.', question: flag.question } as never)
+    // one that a button can do beside one that it cannot: a choice of one is none
+    const [mixed] = read({ says: 'Nobody says when.', answers: [{ title: 'Never', change: 'keep' }, { title: 'At once' }] }).data!.flags!
+    expect(mixed).toMatchObject({ says: 'Nobody says when. Possible answers: Never; At once.' })
+    expect(mixed).not.toHaveProperty('answers')
+    // what the flag says has an end
+    const [long] = read({ says: 'x'.repeat(490), answers: [{ title: 'At once' }, { title: 'Later' }] }).data!.flags!
+    expect([long!.says.length, long!.says.endsWith('\u2026')]).toEqual([500, true])
+    // a new text without a word on what becomes of it, and an answer for the other page, are not understood
+    for (const bad of [{ title: 'At once', text: 'at once' }, { title: 'At once', side: 'there' }]) expect(JSON.stringify(read({ answers: [{ title: 'Never', change: 'keep' }, bad] }).error?.issues)).toContain('expected one of')
+    // a contradiction is one that a person decides with a press
+    expect(read({ kind: 'unclear', answers: [{ title: 'At once' }] }).success).toBe(false)
+  })
+
+  test('DPH-4: a rule that is called read may have its words in sources; one that nothing says is still refused', () => {
+    const read = (states: unknown[], sources: unknown[] = [{ anchor: 'AC-LND-001.2', fileId: DOC, quote: 'Fourteen days.' }]) => SPECS_MCP_TOOLS.propose_document.input.safeParse({ ...VALID.propose_document, type: 'feature', sources, states })
+    for (const rule of ['AC-LND-001.2', 'ac-lnd-001.2', 'REQ-LND-001']) expect({ rule, taken: read([{ rule, state: 'read' }]).success }).toEqual({ rule, taken: true })
+    for (const rule of ['AC-LND-001.1', 'AC-LND-001.20', 'REQ-LND-0010', 'REQ-LND-002']) expect({ rule, said: JSON.stringify(read([{ rule, state: 'read' }]).error?.issues) }).toEqual({ rule, said: expect.stringContaining(`no evidence in this call is for ${rule}`) })
   })
 
   test('JSY-1.2: a proposed work item may say the status it starts in, but none that ends it', () => {

@@ -11,7 +11,8 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useOneAction } from '../hooks/useOneAction'
 import { spreadsheetQuery } from '../spreadsheet'
-import { characters, columnName, demandsProblem, FILL_KEYS, fileNameOf, fillBody, fillFault, fillFormOf, STATE_KEYS, writtenOver, type FillForm } from './model'
+import { fileNameOf } from '../file-name'
+import { characters, columnName, demandsProblem, FILL_KEYS, fillBody, fillFault, fillFormOf, STATE_KEYS, writtenOver, type FillForm } from './model'
 import { FIELD, Labelled, SELECT, type DemandsClient } from './parts'
 
 export interface ExportDialogProps {

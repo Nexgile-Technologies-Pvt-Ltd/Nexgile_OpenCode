@@ -208,6 +208,7 @@ actions:
     docs: https://developers.facebook.com/documentation/instagram-platform/content-publishing
     changes: true
     undo: null
+    no_way_back: sent
     # Instagram takes no key. The function writes down what it is about to publish, and asks what became of it before it does so again
     repeat: key
     asks_first: [{ because: public }]
@@ -308,6 +309,7 @@ actions:
     docs: https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-comment
     changes: true
     undo: null
+    no_way_back: gone
     repeat: key
     asks_first: [{ because: deletes }]
     shows: comment-that-goes
@@ -464,6 +466,7 @@ actions:
     docs: https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/messaging-api
     changes: true
     undo: null
+    no_way_back: sent
     repeat: key
     shows: message-to-come
     right: *messages

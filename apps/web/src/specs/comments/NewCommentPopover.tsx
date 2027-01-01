@@ -53,7 +53,7 @@ export function NewCommentPopover(props: NewCommentPopoverProps) {
       </h3>
       {props.draft.quote ? (
         <blockquote className="border-l-2 border-accent pl-2 text-label-sm italic text-foreground/80" data-new-comment-quote="">
-          {shownText(shortText(props.draft.quote, 280), t)}
+          {shortText(shownText(props.draft.quote, t), 280)}
         </blockquote>
       ) : (
         <p className="text-label-sm text-foreground/70">{t('specs.comments.thread.wholeDocument')}</p>

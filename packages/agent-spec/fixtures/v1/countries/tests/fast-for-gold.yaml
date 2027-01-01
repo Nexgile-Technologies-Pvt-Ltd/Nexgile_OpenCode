@@ -1,0 +1,14 @@
+id: fast-for-gold
+title: A small amount, for a plan that has a variant and for one that has none
+rule: days-to-answer
+input: { plan: basic, amount: "100.00" }
+variants:
+  in: [basic, gold, basis]
+  but:
+    gold:
+      output: ['${output.days} == 1']
+    # nobody wrote down what holds for the other plans
+    basis:
+      state: failed
+expect:
+  output: ['${output.days} == 3']

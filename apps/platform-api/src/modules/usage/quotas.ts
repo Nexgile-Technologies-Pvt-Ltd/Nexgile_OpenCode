@@ -16,6 +16,7 @@
  * | `specs.agent_jobs.daily` | today's jobs (SAG-01 records them) |
  * | `storage.bytes.max` | PLT-17's counted bytes |
  * | `api_tokens.service.max` | a counter PLT-14 registers (`registerQuotaCounter`) |
+ * | `code_index.repositories.max` | repositories that have an index on the platform (WIS-1, `code-index/hosted/routes.ts`) |
  *
  * A refusal is 402 `quota_exceeded` with `details: { limitKey, limit, used, resetsAt }`, counted in
  * `quota_refusals_total{limit}` and audited `quota.exceeded` at most once an hour per organisation and limit.
@@ -35,6 +36,7 @@ import {
   isoDay,
   monthlyPeriod,
   PERIOD_LIMITS,
+  planHasSize,
   RESOURCE_CLASSES,
   type DeploymentDefaults,
   type LimitKey,
@@ -227,9 +229,7 @@ export function createQuotaService(deps: QuotaServiceDeps): QuotaService {
     const plan = await planOf(tx, { lock: true })
     if (key === 'runner.resource_classes') {
       const allowedList = plan.limits['runner.resource_classes']
-      const asked = opts.resourceClass ?? ''
-      const allowed = allowedList === null || (allowedList as readonly string[]).includes(asked)
-      return { allowed, limit: allowedList ?? null, used: 0, remaining: null, resetsAt: null }
+      return { allowed: planHasSize(allowedList, opts.resourceClass ?? ''), limit: allowedList ?? null, used: 0, remaining: null, resetsAt: null }
     }
     const limit = plan.limits[key] as number | null
     const adding = opts.adding ?? 1

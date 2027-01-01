@@ -15,6 +15,7 @@ import { newBranchFeatures, newBranchLines, productPagesLines, type PageToWrite,
 import { writtenForProduct, type Written } from './new-product.ts'
 import { PRODUCT_PAGES, productPageBody, productPagesThere, productPageTemplates, productPageTitle } from './product-pages.ts'
 import type { SourceList } from './source-lines.ts'
+import { answerOf, rowsAsDecided } from './tree-decisions.ts'
 import { readBeside, readFeatures, type TreeQuestionRow } from './tree-store.ts'
 import type { RecoveryTurn } from './work-store.ts'
 
@@ -23,7 +24,7 @@ export function settledQuestions(questions: readonly TreeQuestionRow[], needs: r
   const answers: Array<{ question: string; answer: string }> = []
   const open: string[] = []
   for (const q of questions) {
-    const said = !q.answer ? null : q.answer.option === null ? q.answer.text : (q.options[q.answer.option]?.label ?? null)
+    const said = answerOf(q)
     if (said) answers.push({ question: q.text, answer: said })
     else open.push(q.text)
   }
@@ -75,7 +76,8 @@ export async function newProductLines(tx: OrgTx, { work, userId, language, sourc
   const beside = await readBeside(tx, run.id)
   const all = await writtenForProduct(tx, { userId, projectId: work.projectId })
   const settled = settledQuestions(beside.questions ?? [], beside.needs ?? [])
-  const more = { ...settled, written: all.filter((w) => !w.key.startsWith('page:')), questions, ...(sources ? { sources } : {}) }
+  const decided = decidedLines(await decidedSince(tx, work, userId, null), false)
+  const more = { ...settled, written: all.filter((w) => !w.key.startsWith('page:')), questions, ...(sources ? { sources } : {}), ...(decided.length > 0 ? { decided } : {}) }
   if (branch.product) {
     const names = branch.product
     const there = new Map((await productPagesThere(tx, run, names)).map((p) => [p.name, p]))
@@ -89,6 +91,5 @@ export async function newProductLines(tx: OrgTx, { work, userId, language, sourc
     })
     return { lines: productPagesLines({ ...more, pages, language, features: rows.map((r) => ({ name: r.name, sentence: r.sentence, later: r.later === true })), others: await productPages(tx, work, all) }), isProduct: true }
   }
-  const decided = decidedLines(await decidedSince(tx, work, userId, null), false)
-  return { lines: newBranchLines({ ...more, ...newBranchFeatures(branch, rows, await promptPages(tx, run)), pages: await productPages(tx, work, all), ...(decided.length > 0 ? { decided } : {}) }), isProduct: false }
+  return { lines: newBranchLines({ ...more, ...newBranchFeatures(branch, rowsAsDecided(rows, beside.questions ?? []), await promptPages(tx, run)), pages: await productPages(tx, work, all) }), isProduct: false }
 }

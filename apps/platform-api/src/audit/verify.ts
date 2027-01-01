@@ -11,6 +11,7 @@
  */
 import { AUDIT_GENESIS_HASH } from '@nexgile/shared/audit/chain'
 import type { Db } from '@nexgile/db'
+import type { AuditSealWhy } from '@nexgile/platform-client'
 import { PLATFORM_CHAIN_ID, rowHash, type ChainRow } from './canonical.ts'
 
 export const VERIFY_PAGE_ROWS = 5000
@@ -27,6 +28,12 @@ export interface ChainVerifyResult {
   /** The first seq that does not match, and why. */
   brokenAtSeq?: number
   reason?: string
+  /** The reason in one word, for a page that has its own (SEE-6). */
+  why?: AuditSealWhy
+  /** When the event at `brokenAtSeq` happened, as it says now. Left out: it is gone. */
+  brokenAt?: string
+  /** When the last event happened that was checked. */
+  untilAt?: string
 }
 
 // `seq_text`, never an alias named `seq`: `order by seq` would then sort the text (1, 10, 11, …, 2).
@@ -53,7 +60,10 @@ export async function verifyChain(db: Db, chainId: string, options: { pageRows?:
     const seq = Number(a.seq_text)
     if (seq >= fromSeq) anchorAt.set(seq, [...(anchorAt.get(seq) ?? []), a.hash])
   }
-  const broken = (seq: number, reason: string): ChainVerifyResult => ({ chainId, ok: false, rows, fromSeq, lastSeq: expected - 1, brokenAtSeq: seq, reason })
+  let untilAt: string | undefined
+  const broken = (seq: number, why: AuditSealWhy, reason: string, at?: string): ChainVerifyResult => ({
+    chainId, ok: false, rows, fromSeq, lastSeq: expected - 1, brokenAtSeq: seq, reason, why, ...(at && { brokenAt: at }), ...(untilAt && { untilAt }),
+  })
 
   for (;;) {
     const page = await db.system(
@@ -71,13 +81,14 @@ export async function verifyChain(db: Db, chainId: string, options: { pageRows?:
     if (page.length === 0) break
     for (const row of page) {
       const seq = Number(row.seq_text)
-      if (seq !== expected) return broken(expected, seq > expected ? 'a row is missing' : 'sequence numbers repeat')
-      if (row.prev_hash !== prev) return broken(seq, 'the previous hash does not match (rows removed or reordered)')
+      if (seq !== expected) return seq > expected ? broken(expected, 'missing', 'a row is missing') : broken(expected, 'order', 'sequence numbers repeat', row.ts)
+      if (row.prev_hash !== prev) return broken(seq, 'order', 'the previous hash does not match (rows removed or reordered)', row.ts)
       const hash = rowHash(row, seq, prev)
-      if (hash !== row.hash) return broken(seq, 'the row was changed')
+      if (hash !== row.hash) return broken(seq, 'changed', 'the row was changed', row.ts)
       const anchored = anchorAt.get(seq)
-      if (anchored && anchored.some((h) => h !== hash)) return broken(seq, 'an anchor of this position does not match the row')
+      if (anchored && anchored.some((h) => h !== hash)) return broken(seq, 'anchor', 'an anchor of this position does not match the row', row.ts)
       prev = hash
+      untilAt = row.ts
       expected++
       rows++
     }
@@ -85,11 +96,11 @@ export async function verifyChain(db: Db, chainId: string, options: { pageRows?:
   const lastSeq = expected - 1
   if (head) {
     const headSeq = Number(head.seq_text)
-    if (headSeq > lastSeq) return { ...broken(lastSeq + 1, 'rows after the last one are missing (the head is further on)'), lastSeq }
-    if (headSeq === lastSeq && lastSeq >= fromSeq && head.hash !== prev) return { ...broken(lastSeq, 'the head does not match the last row'), lastSeq }
+    if (headSeq > lastSeq) return { ...broken(lastSeq + 1, 'end', 'rows after the last one are missing (the head is further on)'), lastSeq }
+    if (headSeq === lastSeq && lastSeq >= fromSeq && head.hash !== prev) return { ...broken(lastSeq, 'end', 'the head does not match the last row'), lastSeq }
   }
-  for (const seq of anchorAt.keys()) if (seq > lastSeq) return { ...broken(seq, 'an anchor names a row that is missing'), lastSeq }
-  return { chainId, ok: true, rows, fromSeq, lastSeq }
+  for (const seq of anchorAt.keys()) if (seq > lastSeq) return { ...broken(seq, 'anchor', 'an anchor names a row that is missing'), lastSeq }
+  return { chainId, ok: true, rows, fromSeq, lastSeq, ...(untilAt && { untilAt }) }
 }
 
 /** Every chain that has a head or a sealed row, platform chain included. */
@@ -106,9 +117,14 @@ export async function listChains(db: Db): Promise<string[]> {
   return rows.map((r) => r.chain_id)
 }
 
-export async function verifyAll(db: Db): Promise<ChainVerifyResult[]> {
+/** `ended` hears of each one when it is done, and not only at the end of all. */
+export async function verifyAll(db: Db, ended?: (result: ChainVerifyResult) => Promise<void>): Promise<ChainVerifyResult[]> {
   const results: ChainVerifyResult[] = []
-  for (const chainId of await listChains(db)) results.push(await verifyChain(db, chainId))
+  for (const chainId of await listChains(db)) {
+    const result = await verifyChain(db, chainId)
+    results.push(result)
+    await ended?.(result)
+  }
   return results
 }
 

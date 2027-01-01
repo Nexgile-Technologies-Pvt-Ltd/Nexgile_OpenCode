@@ -1,0 +1,23 @@
+id: delete-card-in-trello
+title: Delete a card in Trello
+description: Takes back one that the workflow has added. The project lead says yes first.
+object: card
+connection: trello
+call: { action: delete-card, version: "1" }
+input:
+  type: object
+  properties:
+    board: { type: string, title: Number of the board, minLength: 1, maxLength: 300 }
+    card: { type: string, title: Number of the card, minLength: 1, maxLength: 300 }
+  required: [board, card]
+effect: final
+undo: null
+key_sent_as: connection
+key: ["${input.card}"]
+check: { read: cards-in-trello, with: { board: "${input.board}" }, expect: 'len(where(${output}, "card", "==", ${input.card})) == 0' }
+limit: { count_of: actions, max: 200, per: day, for: workflow }
+approval: { when: always, by: role:project-lead, stand_in: role:project-office, deadline: 2d }
+state: approved
+source: { kind: document, ref: documents/how-we-set-up-projects.md, place: When it is over, quote: "Only a single piece of work or a label that was made by mistake is deleted." }
+owner: role:project-lead
+valid: { from: 2026-01-01, until: null }

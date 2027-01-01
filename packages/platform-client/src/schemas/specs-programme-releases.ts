@@ -26,8 +26,9 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Page, PageQuery, SpreadsheetQuery, Timestamp } from './common.ts'
+import { RELEASE_LIMITS } from './limits-and-names.ts'
 import { PROGRAMME_LIMITS } from './specs-programmes.ts'
-import { RELEASE_LIMITS, RELEASE_STATES, ReleaseName, ReleaseNote } from './specs-releases.ts'
+import { RELEASE_STATES, ReleaseName, ReleaseNote } from './specs-releases.ts'
 import { SpecsRoleSchema } from './specs.ts'
 
 export const PROGRAMME_RELEASE_LIMITS = {

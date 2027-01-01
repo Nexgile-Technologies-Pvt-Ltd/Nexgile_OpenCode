@@ -7,6 +7,7 @@ import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
 import { GROUP_OF_PART, type GroupsOn } from '@nexgile/agent-spec/new-parts'
 import { filePath, isScriptLanguage, PACKAGE_PARTS, PART_NAMES, partOfPath, type Json, type PartName, type ScriptLanguage, type StepKind } from '@nexgile/agent-spec/schema'
 import { newFile } from '@nexgile/agent-spec/starters'
+import { serverNow } from '../../server-clock'
 
 /** Steps with others inside have a place for them from the beginning. */
 const INSIDE: Partial<Record<StepKind, Record<string, Json>>> = {
@@ -46,7 +47,7 @@ export function templateName(file: string, taken: ReadonlySet<string> = new Set(
 const NO_FIELDS = { type: 'object', properties: {}, required: [] } satisfies Json
 
 /** Today where the person is, as the year, the month and the day. */
-export const today = (): string => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
+export const today = (): string => new Date(serverNow() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
 
 export interface NewThing {
   title: string
@@ -79,7 +80,10 @@ export function newThing(part: PartName, id: string, { title, files, day, workfl
     // What is counted, and over which rows, is the decision itself
     case 'numbers':
     case 'examples':
-    case 'links': return { title, ...entry }
+    case 'links':
+    // In which sources a thing lies, and what a word means, is the decision too
+    case 'things':
+    case 'words': return { title, ...entry }
     case 'connections': return { title }
     case 'models': return title === id ? {} : { description: title }
     case 'skills': return { description: title, body: '' }

@@ -125,8 +125,11 @@ Make it like the first one, with these differences:
    | **Add comments** | It says in a comment when it puts a field right that somebody changed in Jira |
    | **Create issues** | Only when tickets are to be made of work items |
 
-   It needs no right to delete, and it must not administer the project.
-3. **The token of Jira Cloud** gets two scopes: `read:jira-work` and `write:jira-work`. A token of Data Center has no scopes.
+   It needs no right to delete, and it must not administer the project. When an agent works in the tickets (Settings,
+   **Automations**) give the role **Edit own comments** too: its comment changes while it works.
+3. **The token of Jira Cloud** gets two scopes: `read:jira-work` and `write:jira-work`. For an agent
+   in the tickets it gets `read:jira-user` too, by which Nexgile learns which account tickets are assigned to. A token of
+   Data Center has no scopes.
 
 Your workflow counts for this account too: a step that it does not allow is not done, and your colleague reads why. If a rule
 sends a mail for each change, consider leaving out this account.

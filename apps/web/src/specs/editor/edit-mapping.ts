@@ -117,3 +117,9 @@ function wordsBetween(before: ProseMirrorNode, after: ProseMirrorNode, start: nu
   const met = Math.max(0, from - Math.min(a, b))
   ranges.push(start + from, a + met - from, b + met - from)
 }
+
+/** A mark that only CSS draws. The arrow keys do not get past one with nothing in it: ProseMirror sets the caret behind it again (`setSelFocus`). So it holds an element. */
+export function passable<E extends HTMLElement>(mark: E, doc: Document = document): E {
+  if (!mark.hasChildNodes()) mark.append(doc.createElement('span'))
+  return mark
+}

@@ -18,6 +18,7 @@ import {
   StyledDropdownMenuItem,
   StyledDropdownMenuSeparator,
 } from '@/components/ui/styled-dropdown'
+import { OpenInVsCodeItem } from '@/components/files/OpenInVsCode'
 import { Kbd } from '@/components/ui/kbd'
 import { filesAreHere, showFileLabel } from '@/lib/file-place'
 import { isMac } from '@/lib/platform'
@@ -112,6 +113,7 @@ export function FileLinkActionMenu({ menu, onClose, onOpenExternal, onPreview, o
             {t('fileLinkMenu.previewHere')}
           </StyledDropdownMenuItem>
         )}
+        <OpenInVsCodeItem place={{ file: path, line }} />
         <StyledDropdownMenuItem onSelect={() => onReveal(path)}>
           <FolderOpen />
           {showFileLabel(t)}

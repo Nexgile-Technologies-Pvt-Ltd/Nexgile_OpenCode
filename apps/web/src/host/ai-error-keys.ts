@@ -1,3 +1,4 @@
+import { isAboutRight } from './role-refusal'
 /**
  * The runner's AI connection messages in the person's language (WEB-06 step 3).
  *
@@ -114,7 +115,8 @@ export const ORG_POLICY_MESSAGES = Object.freeze({
 } as const)
 
 /** The words of a `FORBIDDEN_ROLE` on an AI connection channel: the organisation's rule, else the owner's (D11). */
-export function aiRoleRefusalKey(error: unknown): (typeof ORG_POLICY_MESSAGES)[keyof typeof ORG_POLICY_MESSAGES] | 'cloud.ai.ownerManages' {
+export function aiRoleRefusalKey(error: unknown): (typeof ORG_POLICY_MESSAGES)[keyof typeof ORG_POLICY_MESSAGES] | 'cloud.ai.ownerManages' | 'cloud.workspace.rightRefused' {
+  if (isAboutRight(error)) return 'cloud.workspace.rightRefused'
   const message = error instanceof Error ? error.message : (error as { message?: unknown } | null)?.message
   if (typeof message === 'string' && Object.prototype.hasOwnProperty.call(ORG_POLICY_MESSAGES, message)) {
     return ORG_POLICY_MESSAGES[message as keyof typeof ORG_POLICY_MESSAGES]

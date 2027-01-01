@@ -1,0 +1,7 @@
+# What the tests of the small libraries start with one of several accounts (sdks/clients, `bun run test:clients`).
+format: nexgile.agents/v1
+name: client-accounts
+version: "1.0.0"
+title: Several accounts
+description: A workflow that works with one of the accounts of the area, for the tests of the small libraries.
+owner: role:finance-head

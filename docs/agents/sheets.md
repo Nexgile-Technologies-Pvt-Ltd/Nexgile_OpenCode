@@ -48,6 +48,8 @@ The agent has two tools, `show-sheet` and `read-sheet`. Both change nothing in a
 
 For a chart and a table the agent names a source that it has read (`[source 1]`), the field for each column, and what a program works out: a sum, an average, a count, the least, the most. It can put days into weeks, months, quarters and years, give each product a column of its own, and leave lines out. Under the sheet stands **From "List the turnover" in Ledgerly, read 4 January 2027, 09:02**.
 
+**Rows of Excel and of Google Sheets** (`read-rows`, `read-cells`, `find-row`) are entries like those of every other source: the fields have the names of the first row that was read. When this row has no names, such as in a part out of the middle of a table, the columns are called "Column 1", "Column 2", or with `read-cells` by their letters. So let the agent read from the row with the names.
+
 Numbers that stand only in a text can be written by the agent itself. Then each one is compared with what the run has read, and one that does not stand there is refused, with its cell. The pane says that they were written out of a text.
 
 The name of a source is written as the package names the read, with what was asked for. A press on it opens the source, as the number in the answer does.

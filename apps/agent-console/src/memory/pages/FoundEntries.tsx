@@ -3,6 +3,7 @@ import type { Answer } from '../../api/client.ts'
 import { LongText } from '../../inbox/pages/Values.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -25,7 +26,7 @@ export function FoundEntries({ area, search, found }: { area: string; search: st
       {entries.length > 0 ? (
         <Table
           label={t('memories.found.table')}
-          columns={[{ id: 'entry', name: t('memories.found.entry') }, { id: 'kind', name: t('memories.list.kind'), className: 'w-[13%]' }, { id: 'about', name: t('memories.found.about'), className: 'w-1/5' }, { id: 'how', name: t('memories.found.how') }, { id: 'from', name: t('memories.found.from'), className: 'w-1/5' }]}
+          columns={[{ id: 'entry', name: t('memories.found.entry') }, { id: 'kind', name: t('memories.list.kind'), className: 'w-[13%]' }, { id: 'about', name: t('memories.found.about'), className: 'w-[16%]' }, { id: 'how', name: t('memories.found.how'), className: 'w-[17%]' }, { id: 'from', name: t('memories.found.from'), className: 'w-[18%]' }]}
         >
           {entries.map((one) => (
             <OneFound key={`${one.memory} ${one.number}`} area={area} entry={one} timeZone={found.timeZone} />
@@ -35,6 +36,7 @@ export function FoundEntries({ area, search, found }: { area: string; search: st
         about.length > 0 && <Notice>{t('memories.found.none')}</Notice>
       )}
       {more && <p className="text-label text-secondary">{t('memories.found.more')}</p>}
+      {entries.length + about.length > 0 && <AreaClock timeZone={found.timeZone} />}
     </div>
   )
 }

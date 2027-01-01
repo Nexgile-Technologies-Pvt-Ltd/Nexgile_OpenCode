@@ -23,6 +23,8 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { AnswerModel, ModelWordChoice } from './model-words.ts'
+import { AgentReadiness } from './specs-agent-readiness.ts'
 import { SUGGESTION_LIMITS } from './specs-suggestions.ts'
 
 /**
@@ -65,6 +67,8 @@ export const AGENT_JOB_ERRORS = {
   budget_ended: 'specs.agent.errors.budgetEnded',
   /** The model or the runner failed the turn (`errorDetail` holds the provider's or runner's code only). */
   turn_failed: 'specs.agent.errors.turnFailed',
+  /** The agent's calls failed again and again, one after another, so it was stopped. */
+  mistakes: 'specs.agent.errors.mistakes',
   /** The turn reached the job's cost cap and was stopped. */
   cost_limit: 'specs.agent.errors.costLimit',
   /** The turn ran past `SPECS_AGENT_JOB_TIMEOUT_MS`. */
@@ -226,6 +230,8 @@ export const CreateAgentJobBody = z.strictObject({
       message: `the passages must be at most ${AGENT_JOB_LIMITS.sourcePassageBytes} bytes in all`,
     })
     .optional(),
+  /** TIM-2: Recommended, Strong or Quick; absent: the model that such jobs always took. */
+  model: ModelWordChoice.optional(),
 })
 export type CreateAgentJobBody = z.input<typeof CreateAgentJobBody>
 
@@ -249,6 +255,9 @@ export const AgentJob = z.strictObject({
   /** Whether the job is limited to a selected passage (Ask agent). False once the job is final: the passage is not kept. */
   hasSelection: z.boolean(),
   model: z.string().max(200).nullable(),
+  /** TIM-2: the word that was chosen for it, and what that word stood for when it began. */
+  modelWord: ModelWordChoice.optional(),
+  answerModel: AnswerModel.optional(),
   inputTokens: z.number().int().min(0).nullable(),
   outputTokens: z.number().int().min(0).nullable(),
   /** US dollars, when the runner reported it. */
@@ -692,6 +701,13 @@ export const PastWorkJobReport = z.object({
 })
 export type PastWorkJobReport = z.infer<typeof PastWorkJobReport>
 
+/** SOU-5's `match_tickets` report (how well tickets and change requests fit some rules): counts. How well each fits is in `specs.ruleReasons.rules`. */
+export const MatchTicketsJobReport = z.object({
+  kind: z.literal('match_tickets'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+})
+export type MatchTicketsJobReport = z.infer<typeof MatchTicketsJobReport>
+
 /** OLD-3's `check_rules` and `rewrite_rules` reports (some rules of a recovery run): counts. What each rule came to is in `specs.ruleVerdicts.list`. */
 export const RuleVerdictJobReport = z.object({
   kind: z.enum(['check_rules', 'rewrite_rules']),
@@ -724,6 +740,14 @@ export const ValueChangeJobReport = z.object({
 })
 export type ValueChangeJobReport = z.infer<typeof ValueChangeJobReport>
 
+/** NXT-1's `outside_actions` report (what follows in other systems): counts. The entries are in `specs.outsideActions.get`. */
+export const OutsideActionsJobReport = z.object({
+  kind: z.literal('outside_actions'),
+  listId: Id,
+  counts: z.record(z.string(), z.number().int().min(0)),
+})
+export type OutsideActionsJobReport = z.infer<typeof OutsideActionsJobReport>
+
 /** DPH-5's `check_depth` report (is a page complete): which check, and how many requirements it looks at. What it found is in `specs.depthCheck.get`. */
 export const DepthCheckJobReport = z.object({
   kind: z.literal('check_depth'),
@@ -732,6 +756,13 @@ export const DepthCheckJobReport = z.object({
   counts: z.record(z.string(), z.number().int().min(0)),
 })
 export type DepthCheckJobReport = z.infer<typeof DepthCheckJobReport>
+
+/** NXT-2's `several_answers` report (several models answer and judge each other): how many models. What they said is in `specs.severalAnswers.get`, for the person who asked. */
+export const SeveralAnswersJobReport = z.object({
+  kind: z.literal('several_answers'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+})
+export type SeveralAnswersJobReport = z.infer<typeof SeveralAnswersJobReport>
 
 /** What a report of Draft says of the requirements that its page does not have. */
 export const DRAFT_REPORT_TITLES = { max: 60, chars: 200 } as const
@@ -743,7 +774,7 @@ export const DraftJobReport = z.object({
 })
 export type DraftJobReport = z.infer<typeof DraftJobReport>
 
-export const AgentJobReport = z.union([DraftJobReport, DepthCheckJobReport, DesignUpdateJobReport, RequirementFormJobReport, AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, ReviewQuestionsJobReport, MeetingPointsJobReport, MeetingCasesJobReport, CommentChecksJobReport, FeatureTreeJobReport, RunReportJobReport, ReportChangeJobReport, WordChangeJobReport, ValueChangeJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, PastWorkJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport, ProductReadingJobReport, DifferenceChangesJobReport])
+export const AgentJobReport = z.union([DraftJobReport, DepthCheckJobReport, SeveralAnswersJobReport, DesignUpdateJobReport, RequirementFormJobReport, AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, ReviewQuestionsJobReport, MeetingPointsJobReport, MeetingCasesJobReport, CommentChecksJobReport, FeatureTreeJobReport, RunReportJobReport, ReportChangeJobReport, WordChangeJobReport, ValueChangeJobReport, OutsideActionsJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, PastWorkJobReport, MatchTicketsJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport, ProductReadingJobReport, DifferenceChangesJobReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })
@@ -765,58 +796,6 @@ export const AgentJobList = z.strictObject({
   /** The cursor of the next page (older jobs), null on the last. */
   next: z.string().min(1).max(512).nullable(),
 })
-
-/**
- * ACC-2: why the project's agent cannot work now. `no_default_connection`: the organisation's AI policy names no shared
- * connection as the workspaces' default (or names one that is gone). `connection_not_shared`: the default connection is
- * shared with selected workspaces only, and the project's agent workspace is not one of them (or does not exist yet).
- * `connection_failing`: a workspace reported an error of the default connection that lasts until a person changes it
- * (`AGENT_BLOCKING_CONNECTION_ERRORS`; replacing the key or editing the models clears it). `feature_disabled`: the kill
- * switch `specs.agent_drafting` is off. `guests_off`: the caller is a guest, and the organisation does not let its guests ask
- * the agent (SGN-10).
- */
-export const AGENT_NOT_READY_REASONS = ['no_default_connection', 'connection_not_shared', 'connection_failing', 'feature_disabled', 'guests_off'] as const
-export type AgentNotReadyReason = (typeof AGENT_NOT_READY_REASONS)[number]
-
-/**
- * The connection errors (`AI_CONNECTION_ERROR_CODES`) that stop the agent: a refused or expired key or a model the
- * provider does not offer fails every turn. It stops it for 15 minutes after the newest report, or until a person replaces
- * the key or edits the models, and either clears the error (`docs/cloud/organisation-ai.md`, "What clears it"). The others (a rate limit, an outage, the network, billing
- * or a data policy settled at the provider) may pass without a change of the connection, so they do not stop it.
- */
-export const AGENT_BLOCKING_CONNECTION_ERRORS = ['invalid_api_key', 'invalid_credentials', 'expired_oauth_token', 'token_expired', 'invalid_model', 'model_no_tool_support'] as const
-
-/**
- * `GET …/agent-readiness`: whether the project's agent can work, and who can fix it. `connection` names the default
- * connection when there is one; its `lastError` (the newest error a workspace reported, WEB-17) only for those who may
- * change the connection (`canFix`), as the AI settings page shows it. Only an error of
- * `AGENT_BLOCKING_CONNECTION_ERRORS` stops the agent (`connection_failing`); any other is shown and the agent goes on.
- * Never a key, its last four characters or an address.
- */
-export const AgentReadiness = z.strictObject({
-  ready: z.boolean(),
-  reason: z.enum(AGENT_NOT_READY_REASONS).nullable(),
-  /** The person may set up the organisation's AI connections (`secret.org.manage`: owners and admins). */
-  canFix: z.boolean(),
-  connection: z
-    .strictObject({
-      name: z.string(),
-      lastError: z.strictObject({ code: z.string(), at: Timestamp }).nullable(),
-    })
-    .nullable(),
-  /**
-   * ACC-5: present only while the platform offers Nexgile's model to the organisation
-   * (`docs/adr/0018-hosted-default-model.md`): `in_use` when the agent works on it (no default shared connection; ready),
-   * `turned_off` when an owner turned it off and nothing else is set up, so the card can say so.
-   */
-  hostedModel: z.enum(['in_use', 'turned_off']).optional(),
-  /**
-   * Nobody entered a price for the model that the agent works with (one of a server of the organisation's own): what it does counts as
-   * 0 US dollars, so no estimate says what it costs and no amount stops it. Present only then, and never for a guest.
-   */
-  withoutPrice: z.literal(true).optional(),
-})
-export type AgentReadiness = z.infer<typeof AgentReadiness>
 
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const JobParams = z.strictObject({ orgId: Id, jobId: Id })

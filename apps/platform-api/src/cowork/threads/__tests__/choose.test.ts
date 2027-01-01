@@ -54,7 +54,8 @@ describe('the runner and the platform agree', () => {
   })
 
   test('on what a thread waits for, its modes, its doors, and every refusal of the runner', () => {
-    expect([...shared.OUTSIDE_NEEDS]).toEqual([...COWORK_THREAD_NEEDS])
+    // what the platform adds: the thread is not at the runner yet
+    expect([...shared.OUTSIDE_NEEDS, 'trust']).toEqual([...COWORK_THREAD_NEEDS])
     expect([...shared.OUTSIDE_PERMISSION_MODES]).toEqual([...COWORK_THREAD_PERMISSION_MODES])
     for (const door of COWORK_THREAD_DOORS) {
       expect(door).toMatch(shared.OUTSIDE_DOOR_PATTERN)

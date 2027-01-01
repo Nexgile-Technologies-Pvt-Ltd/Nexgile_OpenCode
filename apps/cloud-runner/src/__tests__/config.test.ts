@@ -96,6 +96,40 @@ describe('dev mode', () => {
   })
 })
 
+describe('SHW-6: other places for what a workspace fetches when somebody asks for it', () => {
+  const places = { NEXGILE_RUNNER_LAYERS_URL: 'https://mirror.example/layers/', NEXGILE_RUNNER_EXTENSION_STORE_URL: 'https://store.example' }
+
+  it('takes https addresses, and none by itself', () => {
+    expect(readRunnerConfig(dev(places))).toMatchObject({ layersUrl: 'https://mirror.example/layers', extensionStoreUrl: 'https://store.example' })
+    const without = readRunnerConfig(dev())
+    expect([without.layersUrl, without.extensionStoreUrl]).toEqual([undefined, undefined])
+  })
+
+  it('takes http only on a machine of a developer', () => {
+    const local = { NEXGILE_RUNNER_LAYERS_URL: 'http://host.docker.internal:4120/_dev/layers' }
+    expect(problems(dev(local))).toEqual([])
+    expect(problems(platform({ HOME: '/data/home', ...local, NEXGILE_ENV: 'production' }))).toContain('NEXGILE_RUNNER_LAYERS_URL must be an https address')
+  })
+})
+
+describe('MCH-8: phones on trial', () => {
+  const madeUp = { NEXGILE_RUNNER_PHONES_ON_TRIAL: 'made-up', NEXGILE_RUNNER_LAYERS_URL: 'http://host.docker.internal:4120/_dev/layers' }
+
+  it('two kinds, and none by itself', () => {
+    expect(readRunnerConfig(dev(madeUp)).phonesOnTrial).toBe('made-up')
+    expect(readRunnerConfig(dev({ NEXGILE_RUNNER_PHONES_ON_TRIAL: 'without-kvm' })).phonesOnTrial).toBe('without-kvm')
+    expect(readRunnerConfig(dev())).not.toHaveProperty('phonesOnTrial')
+  })
+
+  it('refuses another value, made-up phones from nowhere, and both where the runner is deployed', () => {
+    expect(problems(dev({ NEXGILE_RUNNER_PHONES_ON_TRIAL: 'yes' }))).toContain('NEXGILE_RUNNER_PHONES_ON_TRIAL must be made-up or without-kvm')
+    expect(problems(dev({ NEXGILE_RUNNER_PHONES_ON_TRIAL: 'made-up' }))).toContain('NEXGILE_RUNNER_PHONES_ON_TRIAL=made-up needs NEXGILE_RUNNER_LAYERS_URL')
+    for (const environment of ['staging', 'production']) {
+      expect(problems(platform({ HOME: '/data/home', NEXGILE_RUNNER_PHONES_ON_TRIAL: 'without-kvm', NEXGILE_ENV: environment }))).toContain(`NEXGILE_RUNNER_PHONES_ON_TRIAL is refused when NEXGILE_ENV is ${environment}`)
+    }
+  })
+})
+
 describe('platform mode', () => {
   it('reads the platform configuration and derives the JWKS URL', () => {
     const cfg = readRunnerConfig(platform({ NEXGILE_RUNNER_DATA_DIR: '/srv/data', HOME: '/srv/data/home' }))
@@ -212,6 +246,8 @@ describe('every value is checked and never printed', () => {
     [{ NEXGILE_RUNNER_MAX_TURN_MINUTES: '0' }, 'NEXGILE_RUNNER_MAX_TURN_MINUTES must be a whole number from 1 to 1440'],
     [{ NEXGILE_RUNNER_MAX_TURN_MINUTES: '1441' }, 'NEXGILE_RUNNER_MAX_TURN_MINUTES must be a whole number from 1 to 1440'],
     [{ NEXGILE_RUNNER_MAX_TURN_MINUTES: secretish }, 'NEXGILE_RUNNER_MAX_TURN_MINUTES must be a whole number from 1 to 1440'],
+    [{ NEXGILE_RUNNER_LAYERS_URL: secretish }, 'NEXGILE_RUNNER_LAYERS_URL must be an https address'],
+    [{ NEXGILE_RUNNER_EXTENSION_STORE_URL: `ftp://${secretish}.example` }, 'NEXGILE_RUNNER_EXTENSION_STORE_URL must be an https address'],
     [{ NEXGILE_RPC_HOST: `http://${secretish}` }, 'NEXGILE_RPC_HOST must be an address or host name'],
     [{ NEXGILE_RUNNER_ALLOWED_ORIGINS: `https://ok.example,https://${secretish}.example/path` }, 'NEXGILE_RUNNER_ALLOWED_ORIGINS must be a comma-separated list of origins (scheme, host and port; no path)'],
     [{ NEXGILE_CONFIG_DIR: `relative/${secretish}` }, 'NEXGILE_CONFIG_DIR must be an absolute path'],
@@ -396,6 +432,9 @@ describe('AI provider settings (RUN-11)', () => {
 
 it('config.ts imports no engine module (CONFIG_DIR must not be computed before the runner sets it)', () => {
   const source = readFileSync(join(import.meta.dir, '..', 'config.ts'), 'utf8')
-  expect(source).not.toMatch(/from ['"]@nexgile\/(shared|server-core|core)/)
+  // One file of the engine is fine, as long as it imports nothing itself: then nothing else is loaded with it
+  const alone = '@nexgile/shared/sandbox/own-system'
+  expect(readFileSync(Bun.resolveSync(alone, import.meta.dir), 'utf8')).not.toMatch(/\bfrom ['"]|\bimport\s*['"(]|\brequire\(/)
+  expect(source.replace(`'${alone}'`, '')).not.toMatch(/from ['"]@nexgile\/(shared|server-core|core)/)
   expect(source).not.toMatch(/import\(['"]@nexgile\//)
 })

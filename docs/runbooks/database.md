@@ -24,6 +24,8 @@ these numbers are the server's own, the same from every instance:
   instance is connected to a server in recovery (a standby, which cannot write).
 - **Pool waiting** (PLT-02): transactions in one instance have waited for a free connection of its pool for 5 minutes
   (`db_pool_waiting`). After `DATABASE_ACQUIRE_TIMEOUT_MS` (5 s) a wait fails: 503 `unavailable` and `db_pool_timeout`.
+  "No database connection will be free in time" in that line means that the request was sent away at once, because too many waited already: that is how
+  an instance gets over a crowd, such as after an outage, and it ends by itself within a minute or two.
 
 A `db_pool_replaced` line says that the server went silent on connections that were still open, as after a failover
 that never closed them: the instance gave them up 20 s later and took new ones by itself (`pool`: `app`, `system`,
@@ -33,6 +35,14 @@ network between platform-api and the database.
 With `why` `no_changes` the server refuses every change: a failover has made it the standby, and the instance takes new
 connections every 5 s until they lead to the new primary. When these lines go on for minutes, the name of the database still
 leads to the standby, or the provider has stopped all changes because the disk is nearly full.
+
+A `db_plans_anew` line says that a statement of Specs (`query`) took 5 s or more with the plan that its connection had kept, as after a
+first large import into tables that were nearly empty. For three minutes the instance has all of them planned anew, which costs the database
+some computing, and by then autovacuum has counted the new rows. When the line comes again and again, look at `db_slow_query` for the same
+name: either the statement needs another form ([docs/cloud/database.md](../cloud/database.md)), or autovacuum does not get to its tables.
+
+A `db_plan_anew` line is nothing to act on. One statement (`query`) was late with its kept plan (`kept_ms`) and much faster with a plan for its
+values (`anew_ms`), so this instance gives it such plans for an hour. A name that comes every hour is worth another form of the statement.
 
 It does not by itself mean data was lost: whether a failover lost the last transactions depends on the managed
 database's replication (OPS-02's settings); `verify-db` of [docs/cloud/backups.md](../cloud/backups.md) checks the tables.

@@ -4,6 +4,7 @@
  * often: each access key has so many requests in a minute as the settings of its area say.
  */
 import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
+import type { ClassDesk } from '@nexgile/agent-runtime/classes'
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { HidesInName } from '@nexgile/agent-runtime/content-checks'
 import type { ActionGateway, Clock } from '@nexgile/agent-runtime/contracts'
@@ -13,6 +14,7 @@ import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import { StoredJournal } from '@nexgile/agent-runtime/runs'
 import { listAreas, type Store, type WholeRoom } from '@nexgile/agent-runtime/store'
+import { choicesNow } from './area-settings/connection-choices.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { DoorLimit } from './door-limit.ts'
 import { HttpError } from './http/errors.ts'
@@ -24,7 +26,7 @@ import { VERSION } from './version.ts'
 const LOOK_EVERY_MS = 60_000
 
 export interface DoorBase {
-  settings: Pick<Settings, 'encryptionKeys'>
+  settings: Pick<Settings, 'areas' | 'encryptionKeys'>
   areaSettings: AreaSettingsNow
   store: Store
   record: StoredRunRecord
@@ -33,6 +35,7 @@ export interface DoorBase {
   releases: Pick<StoredReleases, 'load'>
   hidesInName: HidesInName
   budgets: BudgetDesk
+  classes: Pick<ClassDesk, 'isOn'>
   room?: WholeRoom | undefined
   clock: Clock
   log: Log
@@ -44,9 +47,9 @@ export interface DoorInProgram {
   part: Part
 }
 
-export function createDoor({ settings, areaSettings, store, record, gateway, approvals, releases, hidesInName, budgets, room, clock, log }: DoorBase): DoorInProgram {
-  const journal = new StoredJournal({ store, record, clock })
-  const stored = createStoredDoor({ store, gateway, approvals, journal, releases, keys: settings.encryptionKeys, hidesInName, budgets, room, clock })
+export function createDoor({ settings, areaSettings, store, record, gateway, approvals, releases, hidesInName, budgets, classes, room, clock, log }: DoorBase): DoorInProgram {
+  const journal = new StoredJournal({ store, record, clock, hasClasses: (areaId) => classes.isOn(areaId) })
+  const stored = createStoredDoor({ store, choices: choicesNow(settings, areaSettings), gateway, approvals, journal, releases, keys: settings.encryptionKeys, hidesInName, budgets, room, clock })
   // the words of an error can hold what a request said: the log gets its name and its words as every other error of the program
   const handler = createDoorHandler(stored.door, { version: VERSION, onError: (err) => log.warn('door_error', errorWords(err)) })
   const limit = new DoorLimit(clock)

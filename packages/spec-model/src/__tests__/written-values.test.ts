@@ -66,7 +66,12 @@ describe('what is another thing, or none', () => {
   test.each([
     'REQ-APR-5000 says it.', 'INV-31 is open.', 'APR-T-12 fails.', 'See 002.1 and 3.1.4.', 'Version v5 and release 12.', 'ISO 27001 holds.', 'https://shop.example/a/5000?n=14', 'mail to a5000@shop.example',
     'Phase 2 and step 3.', 'since 2026', 'PRMDUE14 runs.', 'a 3D view', '#5000', '24/7', '550e8400-e29b-41d4-a716-446655440000', 'a user has one of them'.replace('one of', 'some of'), 'half a million', '+49 30 1234567', '', 'nothing here', 'Seite 14', 'chapitre 3',
+    // the number of an open point, a question or a criterion, also in a row of them
+    'closes it (open point 3).', '(REQ-ADD-001.2; open points 1, 2 and 3)', 'Steps are open: see step 1, 2, 3.', 'offener Punkt 3', 'offene Punkte 2 und 3', 'question ouverte 4', 'see decision 5.', 'criterion 4 or 5',
   ])('no value: %s', (text) => expect(valuesIn(text)).toEqual([]))
+  test.each([
+    ['At this point 3 members wait.', ['3']], ['In phase 2, 5 testers look.', ['5']], ['points: 3', ['3']], ['open points 1, 2 and 14 days', ['14 days']],
+  ])('a number that counts something stays one: %s', (text, written) => expect(valuesIn(text).map((v) => v.written)).toEqual(written))
   test('a very long text, and one of signs only, end', () => {
     const started = performance.now()
     expect(valuesIn('5,'.repeat(20_000)).length).toBeGreaterThan(0)

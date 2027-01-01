@@ -1,8 +1,10 @@
 # Features
 
-A spec is a **change**: it says what to build or fix, it is approved, its work items are done, and then it is
-finished. A **feature document** is the **current truth**: what one feature of the product does today, written so
-that someone who was not in the room could build the feature from that document alone. A project keeps both. Each spec
+**The page of a feature says what it does. A change says what will be different.**
+
+A change (a **spec**) says what to build or fix, it is approved, its work items are done, and then it is
+finished. The page of a feature (a **feature document**) stays: it is written so
+that someone who was not in the room could build the feature from that page alone. A project keeps both. Each spec
 names the features it changes, and when the spec is finished the agent suggests the edits that bring each of those
 features up to date. Nothing changes in a feature until a person accepts the suggestions, so the features stay what
 the team agreed, and the specs stay the record of how they got there.
@@ -13,14 +15,13 @@ The web side is `apps/web/src/specs/features/`; the API is the "Feature document
 ## The Features page
 
 A project's **Features** page (`/o/<org>/specs/<KEY>/features`) shows its feature documents as a tree (see
-[The feature tree](#the-feature-tree)), each with the file it becomes in a repository (`.nexgile/features/<name>.md`)
-and when it last changed. Everyone in the project sees it. People who may create specs (Editors and above) see **New
-feature**, and **Rename** and the move buttons in the bar above the tree; Admins and Owners also see **Delete**. These
-act on the selected feature: the one you last clicked or reached with the arrow keys. A project holds at most 1,000
+[The feature tree](#the-feature-tree)), and what is open in each ([below](#what-there-is-and-what-is-open)). Everyone in the project sees it. People who may
+create specs (Editors and above) see **New feature**, and **Rename** and the move buttons in the **Details** of a feature; Admins and Owners also see
+**Delete**. A project holds at most 1,000
 features ([How much room a project has](#how-much-room-a-project-has)). The tree follows changes made by others
 (another tab, another person) without a reload: a new, renamed, moved or deleted feature shows within a second or two.
 
-**What changed?** above the tree compares the code of every feature with the code its rules were read from, and has the
+**All tools** in the menu has what is done with all features at once. **What changed?** compares the code of every feature with the code its rules were read from, and has the
 agent read only what does something else now: [feature-rechecks.md](feature-rechecks.md). **Second look** in a feature's
 section **Rules** has its code read once more and compares the rules: [second-look.md](second-look.md). **Compare with another system**
 finds the same capability in other projects, and where its rules differ: [compare-systems.md](compare-systems.md). **Forks** says
@@ -32,31 +33,21 @@ gives no name: type one. A name that Windows keeps for a device (`con`, `prn`, `
 repository with such a file cannot be checked out there. A name another feature of the project has, or had until it was deleted in the last 30 days,
 is refused under the name. Create opens the new feature in the editor. A double click creates one feature.
 
-A new feature starts with five sections, each with a line of guidance in italics to replace:
-
-| Section | What goes in it |
-|---|---|
-| Overview | What the feature is for, who uses it and where it starts |
-| Terminology | The words the feature uses, and what each one means here |
-| Requirements | What the feature does today, one requirement a line |
-| Behaviour and rules | How it behaves in each case: limits, errors, who may do what, and what happens at the edges |
-| Out of scope | What it does not do, so nobody assumes it |
-
-In a project that writes its documents in German or French ([Language of documents](templates.md)), the sections and
-their lines are in that language: Überblick, Begriffe, Anforderungen, Verhalten und Regeln, Nicht im Umfang; Vue
-d'ensemble, Terminologie, Exigences, Comportement et règles, Hors périmètre. The lines under **Requirements** and
-**Behaviour and rules** are rules in all three languages, whatever the project's setting is. The agent that brings a
+A new feature starts with the project's own template, which its Owners and Admins change under **Settings**, **Templates**, **Feature**
+([The page of a feature](templates.md#the-page-of-a-feature)). Ours has five sections, each with a line of guidance in italics to replace: Overview, Words,
+Requirements, Rules, and Not part of this. In a project that writes its documents in German or French
+([Language of documents](templates.md)), they are in that language. The lines under **Requirements** and **Rules** are rules in all three
+languages, whatever the project's setting is, and so are those under **Behaviour and rules**, as the section is called on older pages. The agent that brings a
 feature up to date keeps the sections and the language the feature has, also when the spec is in another one.
 
-With the switch `specs.full_depth`, a new feature starts with the project's own template instead, which its Owners and Admins change under
-**Settings**, **Templates**, **Feature**: [The page of a feature](templates.md#the-page-of-a-feature).
+Who may write makes a new feature here also when nothing of it is built yet.
 
 Select a line of guidance and write over it, or press Enter at its end: what you write is
 [plain text](editing.md#lines-of-guidance), not in italics. A line that is all in italics counts as guidance and is no rule.
 
 ### What there is and what is open
 
-With the switch `specs.full_depth` the Features page is a calm list (EAS-1, `apps/web/src/specs/features/in-depth/`). Without it, the page is as described above.
+The Features page is a calm list (EAS-1, `apps/web/src/specs/features/in-depth/`).
 
 ![The Features page of a made-up shop: the sentence "26 features, 20 complete, 7 flags to decide", the views, the button Only with something open and the menus Filter and Show; below them one line for each feature with its letters, name, sentence, requirements and criteria, how far the work is, its flags, how complete it is and when it changed last](assets/features-in-depth.webp)
 
@@ -65,7 +56,7 @@ With the switch `specs.full_depth` the Features page is a calm list (EAS-1, `app
   with others below it stands for all of them, so a closed branch says what is in it. Its work is **being built** as soon as one of them is, **built**
   when all are, and **partly built** in between; a page without a requirement that only holds others together has no work of its own.
 - **The sentence above the list** says how many features there are, how many are complete and how many flags wait for a decision. Each part is a filter.
-- **Only with something open** shows the pages that have a case without an answer. **Filter** has: with flags to decide, not complete, not built yet,
+- **Only with something open**, there as soon as a page has a case without an answer, shows these pages. **Filter** has: with flags to decide, not complete, not built yet,
   without a test, mine (the ones you look after). "Something open", "flags", "built" and "test" ask the page itself, "complete" what its row says. A
   feature that only stands above a hit stays in sight, grey. **Find a feature** also takes the letters of its numbers (`BAS`, `REQ-BAS`).
 - **Views:** Tree, A to Z, Last changed, and **Open first**, the tree with the most open cases and flags first. View, words and filters are in the address.
@@ -98,6 +89,67 @@ running. Viewers and Commenters see the section as everyone else does; it change
 
 The section **Rules** says which rules hold today, which will change and which are gone:
 [Live, planned or retired](#live-planned-or-retired).
+
+## One page for each feature
+
+A feature has one page from its first day (DPH-7). As long as
+nothing of a feature is built and nobody approved its page, the feature is a **draft**: everything that somebody says about it goes straight into that page, and no
+spec stands beside it. Finished work from the past does not end that: the feature is shown as built, and its page can still be written.
+
+| What you want | Where it is written |
+|---|---|
+| A new feature, or something else in one of which nothing is built yet | on its page: you write it, or the agent suggests it there |
+| Something else in a feature that is being built, is built, or has an approved page | in a change of its own, with a name that says what will be different ("Basket for guests"). It stands below the feature in the [tree](spec-folders.md#the-tree-beside-a-document) |
+
+- **Get started and New change follow this.** The first makes one page for each feature of a new product, with all its requirements. The second offers the page
+  of the feature when your words are about one that is a draft, and a change when it is built or approved ([New change](getting-started.md#say-what-you-want-to-build)).
+- **The agent makes no second page.** A spec with the name of a draft is refused before anybody sees a card, and the answer names the page where it belongs. The agent
+  puts requirements only under **Requirements** or **Rules** of the page, because only there they count.
+- **You may make both by hand.** Nobody is stopped from making a spec with the name of a feature. The two are then offered to be joined ([below](#features-with-a-second-page)).
+
+### From the page to the work
+
+The design, the work items and the tests of a draft come from its page:
+
+- **The card at the top of the panel** says what comes next. While there is no work item: **Make the work items**, and **Write the design first** while nobody wrote
+  how the feature works inside. The agent proposes the items, each with the criteria of the page that it is for, and you say which ones stay. When there are items:
+  the first one that can be built, with a button to it, where **Run in cloud** lets Cowork build it. **Not now** closes the card for this step, for you, in this browser.
+- **While the agent writes the design** the card says so, also after a reload, and leads to the design, where you read along. Whoever asked for it, and an Admin, can
+  **Stop** it there: nothing of it is written then. What the agent wrote waits as suggestions in the design, and the card leads there first; the work items come after it.
+- **Without an AI connection** the card stays and says who can set one up. Where the organisation switched the agent off, you write the first work item yourself.
+- **A work item has the criteria of the page.** They are ticked at the item, and the page says of each whether it is done. When the page says something else by now,
+  the item [says so](work-items.md#when-a-requirement-changes).
+- **Work** among the facts of the page says how many work items it has and how many are done.
+- The card is for people who may make work items: Editors and above.
+
+### Features with a second page
+
+A project from before has pairs: a feature that says almost nothing, and a spec of the same name with its requirements. The names count as the same when they differ
+only in capital letters and spaces. Nothing changes in such a project until a person presses. The page **Requirements**, and the list of the features, then show
+a card such as **6 features have a second page with the same name**.
+
+1. Press **Join the pages**. The window lists every pair, with how many requirements, comments, work items and tests go to the page of the feature.
+2. Press **Join all 6 features**, or **Join this one** in a row. They are joined one after the other. **Stop** ends it after the one at hand, and when
+   something goes wrong the ones that are done stay joined. Press again to go on.
+
+| | What happens with it |
+|---|---|
+| The requirements and the other text | They go to the page of the feature, after a [version](versions.md) of the page as it was. A requirement gets a new number only when the feature has that number already |
+| Comments, suggestions that were decided, sources, answered [cases](templates.md#the-cases), files, the history of the spec | They go along |
+| Links from other pages, and the old address | They lead to the same requirement on the page of the feature |
+| Work items and tests | They belong to the page of the feature. A task that is only a line in the task list keeps the two apart until it is a work item or deleted |
+| The design | It becomes the design of the feature |
+| An approval | It does not go along: somebody approves the page of the feature |
+
+**What keeps two pages apart** stands in the row, with what helps: a suggestion that waits for an answer, a work item that is being built, an agent at work, a
+page of the feature that is approved, a signature, a design on both, different readers, or something outside that rests on the spec, such as a release or a published
+page. The other pairs can still be joined.
+
+**Take it back** within 30 days, one or all: in the same window, which the menu of **Requirements** and of the features opens under **Features with a second page**. Both pages are then as they
+were before. What was written on the page of the feature since then stays in its history.
+
+Who may edit the documents of the whole project (Editors and above) may join and take back. Others see no card. Somebody with a role on
+[a part of the project](areas.md) does not either, because the other page may lie outside their part. No agent and no automation joins two pages.
 
 ## Everything connected to a feature
 
@@ -166,7 +218,7 @@ feature the spec did not change gets no suggestion.
 
 #### Its requirements come word for word
 
-With the switch [`specs.full_depth`](../runbooks/kill-switches.md#specsfull_depth) the requirements of a finished spec go into the feature as they
+The requirements of a finished spec go into the feature as they
 are written, each with its title, its story and every criterion with its number, and not as one line that an agent made of them. No AI model writes them,
 so they come also without an AI connection.
 
@@ -260,7 +312,7 @@ knows the words of the form, `feature-rules.ts` reads the page.)
 
 ### Numbers come by themselves
 
-With the switch [`specs.full_depth`](../runbooks/kill-switches.md#specsfull_depth) nobody has to write a number.
+Nobody has to write a number.
 
 - **Insert requirement** (in the menu of the page, and with `/`) writes the parts of a requirement at the end of **Requirements**, in the language of
   the page. Its title gets the number a few seconds after the first words. The same happens to a heading that somebody types, with
@@ -299,7 +351,7 @@ Over the API it is the [agent job](agent-jobs.md#the-new-form-of-a-page) `requir
 
 ## How complete a page is
 
-With the switch `specs.full_depth`, each requirement goes through a [list of cases](templates.md#the-cases). From what was said about them follows how
+Each requirement goes through a [list of cases](templates.md#the-cases). From what was said about them follows how
 complete a page is (EAS-1, DPH-6). The same numbers stand everywhere: on the page, in the tree beside it, in the list of features, on the home of the project, over the API and for the agent.
 
 | Word | What it means |
@@ -315,8 +367,9 @@ complete a page is (EAS-1, DPH-6). The same numbers stand everywhere: on the pag
   again for it.
 - **Open** is not the same as a **flag**. A flag is an open comment that says what is wrong with a text: it contradicts another one, something is missing or
   unclear, it is written twice, or the code differs. An agent or a person sets it, and a person decides it.
-- **How far the work is** follows from the feature's changes: *in work* while an open change has a work item that began, *planned* while it has an open one,
-  *built* when it has a finished one or code is named for it, else *not built*.
+- **How far the work is** follows from the feature's changes: *being built* while an open change has a work item that began, *planned* while it has an open one,
+  *built* when it has a finished one, code is named for it, or [finished work from the past](work-items.md#the-work-that-is-already-done) made it, else
+  *not built*. Somebody with a role on a part of the project reads the same, although the lines of code themselves are not shown to them.
 - **Tests** says whether a test case checks one of its rules, or a criterion of a change of it. Somebody who may not read the project's test cases is not
   told.
 
@@ -331,6 +384,8 @@ of the design map or a work item there is no such line.
 
 - **The panel** (`apps/web/src/specs/depth/`) shows the requirement in which the cursor is, else the one that you read, with its cases in the order of the project's list. An answered one
   names its criteria, and a press goes there; one that is not needed says why and who said so. In a page without a requirement it says how to begin.
+  Before the first requirement it lists those of the page, and a press on one shows its cases; on a phone the panel stays open for them, and the text stands
+  at the requirement once you close it. In a page from before, whose rules have no numbers, it says so and has [**Number the rules**](#numbers-come-by-themselves).
 - **An open case has three answers.** **Let the agent fill it** asks the agent in the chat for the missing criterion, which comes as a suggestion into
   the text. **Not needed** takes one sentence that says why; the agent does not ask again, and **Take back** opens the case again. **Ask somebody**
   writes a comment at the requirement and tells the person whose name is in it; the case stays open until it is answered.
@@ -363,15 +418,37 @@ other: edited together, commented, with a history and an export. (MAP-4, `apps/p
 `apps/web/src/specs/feature-designs/`.)
 
 **Where it is.** The [line under the name](editing.md#what-there-is-to-know-of-a-document-in-one-line) of a feature says how it stands with
-its design; a press opens **How it works inside** with the way to it, and the design names its feature there. In the tree beside a design, on the map of the system and in the lists of the Design page the designs of the features
+its design; a press opens **How it works inside** with the way to it, and the design names its feature there. Both have **Where it lives on the map** there, which opens the map with [the parts of this feature](design-documents.md#the-features-on-the-map). In the tree beside a design, on the map of the system and in the lists of the Design page the designs of the features
 stand together under **By feature**. The map also names the designs of specs there, but no more once a spec is finished and what it decided stands
 in the design of each feature that it changed. **How features work inside**, in the menu (**…**) of the Features page, lists every feature with how new its design is.
 
 **The first time.** On the page of a feature without one, **Let the agent write it** makes the document and has the agent propose its
-text; **Write it myself** opens the form for a new design with the feature chosen. In the list, a mark in front of features chooses up to 20
+text; **Write it myself** opens the form for a new design with the feature chosen, or, where it has a place already, that place. In the list, a mark in front of features chooses up to 20
 at once; those with finished specs and without a text are chosen already. The agent reads the designs of the feature's finished specs, the
 newest 20 in the order in which they were finished, and the code of the project's repositories. Without a finished spec that has a
 design and without a repository there is nothing to write from: the page says so, and no document is made.
+
+What is not settled stands first in this text (DGN-3):
+
+- It begins with **Not settled yet**: each open [flag](comments.md#flags) of the feature with its question, what the code does today and what changes when it is decided the other way. A point that the answer
+  says nothing about stands there too, with the words that nobody has looked at it yet. An update after a finished spec adds the points that came since then, and leaves the paragraphs that are there.
+  A value that was changed in the design ("10 seconds" for "5 seconds") makes no new question of a paragraph, and a decision still finds it.
+- Its sections are those of [the designs that a long run writes](recovery-runs.md#the-designs-of-the-features).
+- The agent reads which feature stands above this one and which are parts of it. The design of a feature with parts says what they share, links each, and tells the way of none.
+- **Without any code**, a feature that somebody has written gets a proposal: each choice with two or three ways, what speaks for and against each, and one that is recommended. Without a word in the
+  feature there is still nothing to write from.
+- When a flag is decided, the design gets a suggestion at its paragraph, also when the decision was made before somebody accepted the text.
+
+**A place from the start.** Every feature has its design in the tree of the designs at once, under the same feature as in the
+tree of the requirements: a page that nobody has written yet is an empty place, which says what belongs there and has **Write it myself** and, once
+somebody wrote something on the page of the feature, **Let the agent draft it**. The page itself is made with the first word, so an empty place
+counts nowhere: not in the 1,000 designs, not in the export, not in the search. (DGN-5, `feature-designs/places.ts`.)
+
+- What is typed stays in its field while the page is made, and goes into the text when its editor is open. Without a connection it waits in the browser's
+  tab, also over a reload. Two people who begin at the same moment write in one page, one after the other's words.
+- A feature that only holds others together (it has features below it and nobody wrote in it) has no design and no place, until somebody writes in it.
+- What is done with the feature is done with its design: it is renamed with it while the design has the feature's name, moves with it in the tree,
+  is retired, deleted and restored with it, and is copied and merged with it.
 
 [Reverse engineering](reverse-engineering.md) writes a design for each feature that it finds in the code. That document is the design of
 the feature from the start: one that is proposed for a piece of the system and called `<feature>-design` or "<feature> design" gets the
@@ -402,6 +479,7 @@ that wait. What a person rejected is not proposed again. The design names the pa
 | The document is there, but it has no text yet | Nobody wrote in it, and no suggestion waits |
 | The agent is working on it | A run is queued or at work |
 | 2 finished specs are not in it yet | A spec with a design was finished, no run read it, and nobody changed the design since |
+| The requirements of the feature were changed after it was written | While nothing of the feature is built: its page has a new rule, or one that says something else. A value that alone changed has [a way of its own](value-changes.md) |
 | 3 suggestions of the agent wait in it | They wait for a person |
 | It is up to date | None of these |
 
@@ -409,9 +487,14 @@ A design that is out of date has a card, **The design is out of date**, which na
 (the reasons are [those of a feature](#not-updated-automatically)). **Bring it up to date** starts a run for all of them. A person who changes
 the text of the design after the finish has brought it up to date by hand.
 
+While nothing of the feature is built, the card names the day on which the requirements were changed. **Bring it up to date** gives the agent
+the lines that are new, that say something else and that are gone, with the design and the page as they are; it reads no code. What it
+suggests stands on the design, and the rest of the design keeps its words. Once the agent has read the page, or somebody has written in the
+design, the card is gone, also when every suggestion was rejected, until the page changes again. Whoever may not start the agent gets
+**Read what changed**, with the page then and now beside each other.
+
 The switches are those of the feature updates: `specs.feature_updates` for the runs after a finish, `specs.agent_drafting` for every run. A
-retired feature keeps its design, and no run changes it. When a feature is deleted, its design stays as a document of the scope Feature without a
-feature.
+retired feature keeps its design, and no run changes it. The design is retired, deleted and restored with its feature.
 
 ## Live, planned or retired
 
@@ -542,24 +625,22 @@ The features a project had before the tree came were put in the order of their t
 
 ### On the page
 
-The Features page and the left side of a feature's page show the same tree (DOC-2.2):
+The Features page and the left side of a feature's page show the same tree (DOC-2.2).
+The page has the [views, the search and the filters of its own](#what-there-is-and-what-is-open): **A to Z**, **Last changed**, **Open first** and **Find a
+feature**; the specs of a feature stand below it once **Changes below each feature** is chosen under **Show**; and the buttons that move a feature, its unread
+comments and its waiting suggestions are under **Details**. Dragging and the keys are the same, and **Space** opens the details.
 
-- **Views.** **Tree** shows the features under their parents. **A-Z** lists every feature at one level by title, and
-  **Recently edited** lists them with the last edited first. Each feature keeps its specs under it in every view.
-- **Filter by title** narrows all three views to the features whose title holds the text, in any case and in any
-  script ("ｗａｌｌｅｔ" finds "Wallet"). In Tree, the features above a match stay so that you can see where it is.
-  The view and the filter are kept in the page's address, so a reload, Back or a shared link keeps them.
-- **Unread comments.** A feature or spec with a comment thread you have not read shows a dot with the number of such
-  threads. It is yours alone: the others see their own. Opening the thread clears it.
-- **Moving a feature** (Editors and above, in the Tree view):
+- **Unread comments.** A feature or spec with a comment thread you have not read shows the number of such
+  threads under **Details**. It is yours alone: the others see their own. Opening the thread clears it.
+- **Moving a feature** (Editors and above, in the tree):
   - drag the feature onto another one: onto its middle to put it under it, onto its top or bottom edge to put it
     before or after it;
   - or select it and press **Alt** with an arrow: Up and Down move it before or after the feature beside it, Right
     puts it last under the feature above it, Left takes it out to just after its parent;
-  - or use the **Up**, **Down**, **In** and **Out** buttons above the tree, which do the same.
-  With a filter on, Up and Down pass over the features the filter hides. Each move shows at once and says where the
-  feature went ("Saved cards moved under Checkout: level 2, 1 of 1."). A move that cannot be made says why under the
-  view and filter, for example "A feature cannot go under itself or one of its own sub-features." If the server
+  - or use the **Up**, **Down**, **In** and **Out** buttons under **Details**, which do the same.
+  With a search or a filter on, Up and Down pass over the features that it hides. Each move shows at once and says where the
+  feature went ("Saved cards moved under Checkout: level 2, 1 of 1."). A move that cannot be made says why in the same
+  place, for example "A feature cannot go under itself or one of its own sub-features." If the server
   refuses a move (someone else changed the tree meanwhile), the feature goes back and the sentence says so.
 - **Keys.** The tree is one stop of the Tab key. Up and Down go through the rows, Home and End to the first and last,
   Right opens a closed feature and then goes to its first row, Left closes an open one and then goes to its parent,
@@ -572,6 +653,9 @@ The Features page and the left side of a feature's page show the same tree (DOC-
 **Rename** changes the title, and the name while the feature has never been exported. **Delete** (Admins and Owners)
 asks first. The specs that changed the feature are kept, the feature drops out of their lists, its sub-features move up, and its name
 stays reserved for 30 days.
+
+The first line of the page follows a new name while it still says the old one, and so does the first line of the feature's design. A first line
+that says something else stays as it is, and so does the text of an approved page.
 
 So long, Admins and Owners can **Restore** it, under **Deleted specs and documents** at the end of the page Requirements: with its text, rules,
 confirmations, sources, comments and versions, and in the lists of its specs. It stands where it was, under its parent while that is there and
@@ -670,13 +754,16 @@ before you approve it when what it proposes does not all fit ([recovery-runs.md]
 
 Two buttons stand beside it:
 
-- **Show what can go** lists features, or designs, that may not be needed any more, each with the reason: nobody wrote in them, their
+- **Show what can go** lists features, or designs, that may not be needed any more, each with the reason: nobody wrote a word of their own in them, their
   feature was retired or deleted (designs), the code that they name is gone, another one has the same title, or nobody changed them for
   a year. Nothing is done there. Open each one and decide.
 - **Divide the project**, for those who may make a project: choose the parts of the product that get a project of their own. Each is
   copied with everything below it and with its designs, as [Copy project](getting-started.md) copies them. Then those who may delete
-  features can press **Delete them here**. What was deleted can be restored for 30 days. Specs, work items and their history stay in the first
-  project. Whoever closes the dialog in between has both, and loses nothing.
+  features can press **Delete them here**. What was deleted can be restored for 30 days. The one design of a
+  feature is deleted and restored with it; the dialog says so when the designs were not copied. Specs, work items and their history
+  stay in the first project. Whoever closes the dialog in between has both, and loses nothing. If the copy stops in the middle, nothing
+  can be deleted here: the home of the new project offers **Copy the rest**, and once everything is there the dialog offers **Delete
+  them here** too.
 
 In a project with more than 200 features the tree opens with its first level only, each row says how many features stand below it, and
 the search stands above the tree from the start.

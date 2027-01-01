@@ -27,7 +27,9 @@ sees its tries. Whoever may change the package starts, answers and stops them.
 3. **Choose models, if you like.** The page offers those that the settings of the Runtime give the area. Those that only make vectors or pictures, or sort what a search found, are not among them, because no agent can answer with one. Up to four run side by side with the
    same input, each in a try of its own.
 4. **Watch.** The first step is on the page within 5 seconds after the start, when the Runtime is there. Each step opens to its input and output, the rule and the row that
-   decided, what an agent looked up, how long it took and what its models cost.
+   decided, what an agent looked up, how long it took and what its models cost. A step that wrote [files](written-files.md) says how many, and
+   lists them by name. The files stay in the Runtime: each name opens its file in the Console, where the settings of the Runtime say
+   [`studio.tellsConsole: true`](connect-studio.md#what-the-administrator-of-the-runtime-decides). Without it, look under **Files** of the run there. Either way you need a role in that area.
 5. **Answer.** An approval and a question stand on the page, with what the action would do. Your answer is marked as one of a test. At a step
    that waits, **Go on now** ends the wait, also one of two days. For an event, say what it brings.
 6. **Stop** ends it at any moment. An action that the Runtime has already sent is not taken back.
@@ -107,6 +109,8 @@ any answer. The result is a [test with `chat`](tests.md#talk-with-an-agent), whi
 same Runtime and up to four models. Nothing is sent before you write something. The link names the package and not the project, so Studio looks among the projects that you may see for the one from
 which it was released last. When there is none, the page says that you cannot open the chat. A role that was just added to the area comes
 with the next message of the Runtime, within a minute, and until then the page says which one is missing.
+
+**One that nobody has to choose.** [Studio proposes a model](models.md#studio-proposes-one) for an agent, with the reason, and runs the tests of the project with three of them beside each other.
 
 "All conversations" shows those of the last 30 days, the newest first, with a search for the first message. Everybody who sees the project can read them. Whoever may change the package writes.
 

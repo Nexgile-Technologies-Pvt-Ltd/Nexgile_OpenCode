@@ -125,8 +125,25 @@ async function scanUncut(page: Page, options: ScanOptions): Promise<AxeViolation
   const isCovered = violations.some(v => v.id === 'target-size') && (await toasts.count()) > 0
   if (isCovered) await expect(toasts).toHaveCount(0, { timeout: 15_000 }).catch(() => {})
   if (!isCovered && !violations.some(v => v.id === 'color-contrast')) return withoutCovered(page, violations)
+  let again = await readSettled(page, options)
+  // Beside other tests of the same person one message leaves while the next one comes: what is found on a message alone is read twice more
+  for (let more = 0; more < 2 && await isOfMessages(page, again); more++) again = await readSettled(page, options)
+  return withoutCovered(page, again)
+}
+
+async function readSettled(page: Page, options: ScanOptions): Promise<AxeViolation[]> {
   await animationsDone(page)
-  return withoutCovered(page, await runAxe(page, options))
+  return runAxe(page, options)
+}
+
+/** Something has too little contrast, and all of it stands on a message in the corner, or was on one that is gone. */
+async function isOfMessages(page: Page, violations: AxeViolation[]): Promise<boolean> {
+  const targets = violations.filter(v => v.id === 'color-contrast').flatMap(v => v.nodes.map(({ target }) => target))
+  if (targets.length === 0) return false
+  return page.evaluate(targets => targets.every((target) => {
+    const element = target.length === 1 ? document.querySelector(target[0]!) : null
+    return !element || element.closest('[data-sonner-toast]') !== null
+  }), targets)
 }
 
 /**

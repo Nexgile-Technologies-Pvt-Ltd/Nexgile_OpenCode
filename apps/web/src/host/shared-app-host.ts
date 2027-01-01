@@ -27,6 +27,8 @@ import { WEB_HOTKEY_DEFAULTS } from './hotkey-defaults'
 export interface SharedAppHostExtras {
   workspaceMenu?: HostWorkspaceMenu
   workspaceAccess?: WorkspaceAccess
+  /** What the organisation's own roles let the person do there (CTL-3, `myRights`); unset: all that the role allows. */
+  workspaceRights?: readonly string[]
   /** The signed-in person's platform user id: the gateway's `sub` for them (WEB-08). */
   memberId?: string
   /** The top bar's right end (WEB-15's notification bell). */
@@ -45,11 +47,44 @@ export interface SharedAppHostExtras {
   useAnswerHandoffs?: AppHost['useAnswerHandoffs']
   /** What starts a scheduled task from outside (AUT-1, `cloud/tasks/host-task-starts.tsx`). */
   taskStarts?: AppHost['taskStarts']
+  /** CTL-12: the person's own use, beside the box and the costs. */
+  ownUse?: AppHost['ownUse']
+  dictation?: AppHost['dictation']
   /** MCH-1: the machines of its threads */
   threadMachines?: AppHost['threadMachines']
+  /** SHW-2: sharing its apps */
+  previews?: AppHost['previews']
+  /** SHW-3: publishing its creations (`cloud/published/host-publishing.ts`) */
+  publishing?: AppHost['publishing']
+  /** CLI-6: its chats go on at the person's computer (`cloud/chat-moves/host-computer.tsx`). */
+  computer?: AppHost['computer']
+  /** SHW-9: a sign-in of its browser holds for the whole organisation (`cloud/browser-sign-ins/host.tsx`). */
+  browserSignIns?: AppHost['browserSignIns']
+  /** SHW-6: the editor in the browser (`cloud/web-editor/`). */
+  webEditor?: AppHost['webEditor']
+  /** CLI-4: the editor on the person's own computer (`cloud/tunnels/`). */
+  computerEditor?: AppHost['computerEditor']
+  /** CTL-7: signing in to its sources with an account of one's own (`cloud/source-sign-ins/host-source-sign-ins.tsx`). */
+  sourceSignIns?: AppHost['sourceSignIns']
+  /** WIS-4: the databases that its chats ask (`cloud/data/host-databases.tsx`). */
+  databases?: AppHost['databases']
+  /** SHW-4: sharing one of its chats (`cloud/shared/host-chat-shares.tsx`). */
+  chatShares?: AppHost['chatShares']
+  /** CTL-6: the rules that hold in it, and what makes them so (`rule-sets/host-rules.tsx`). */
+  rules?: AppHost['rules']
+  /** CLI-7: its person's own computers (`cloud/computers/host-computers.tsx`). */
+  ownComputers?: AppHost['ownComputers']
+  /** CLI-8: the way to the list of all work (`cloud/all-work/waiting.ts`). */
+  allWork?: AppHost['allWork']
+  overviews?: AppHost['overviews']
+  /** EVR-4: a talk with the agent about one of its chats (`talk/host.ts`). */
+  talk?: AppHost['talk']
 }
 
-export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extras: SharedAppHostExtras = {}): AppHost {
+/** Written out, so that the app does not load the reader of guides for it (`../guides/guides.ts`); `starts-guide.test.tsx` holds the two together. */
+export const GOAL_GUIDE = '/guides/automations#a-goal-for-a-workstream'
+
+export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities' | 'uploads'>, extras: SharedAppHostExtras = {}): AppHost {
   const endpointHosts = extras.devEndpointHosts ?? devEndpointHosts()
   return {
     api: host.api,
@@ -60,7 +95,7 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extra
     // WEB-12: keys the browser keeps for itself move to others
     hotkeyDefaults: WEB_HOTKEY_DEFAULTS,
     ...(extras.workspaceMenu ? { workspaceMenu: extras.workspaceMenu } : {}),
-    ...(extras.workspaceAccess ? { workspaceAccess: extras.workspaceAccess, minRoleOf: channelMinRole, ...callbackOf(extras.origin) } : {}),
+    ...(extras.workspaceAccess ? { workspaceAccess: extras.workspaceAccess, ...(extras.workspaceRights && { workspaceRights: extras.workspaceRights }), minRoleOf: channelMinRole, ...callbackOf(extras.origin) } : {}),
     ...(extras.memberId ? { memberId: extras.memberId } : {}),
     ...(extras.topBarEnd ? { topBarEnd: extras.topBarEnd } : {}),
     ...(extras.featureFlags ? { featureFlags: extras.featureFlags } : {}),
@@ -68,7 +103,25 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extra
     ...(extras.PullRequestReview ? { PullRequestReview: extras.PullRequestReview } : {}),
     ...(extras.useAnswerHandoffs ? { useAnswerHandoffs: extras.useAnswerHandoffs } : {}),
     ...(extras.taskStarts ? { taskStarts: extras.taskStarts } : {}),
+    goalGuide: GOAL_GUIDE,
+    ...(extras.ownUse ? { ownUse: extras.ownUse } : {}),
+    ...(extras.dictation ? { dictation: extras.dictation } : {}),
     ...(extras.threadMachines ? { threadMachines: extras.threadMachines } : {}),
+    ...(extras.previews ? { previews: extras.previews } : {}),
+    ...(extras.publishing ? { publishing: extras.publishing } : {}),
+    ...(extras.computer ? { computer: extras.computer } : {}),
+    ...(extras.browserSignIns ? { browserSignIns: extras.browserSignIns } : {}),
+    ...(extras.webEditor ? { webEditor: extras.webEditor } : {}),
+    ...(extras.computerEditor ? { computerEditor: extras.computerEditor } : {}),
+    ...(host.uploads ? { fileUploads: host.uploads } : {}),
+    ...(extras.sourceSignIns ? { sourceSignIns: extras.sourceSignIns } : {}),
+    ...(extras.databases ? { databases: extras.databases } : {}),
+    ...(extras.chatShares ? { chatShares: extras.chatShares } : {}),
+    ...(extras.rules ? { rules: extras.rules } : {}),
+    ...(extras.ownComputers ? { ownComputers: extras.ownComputers } : {}),
+    ...(extras.allWork ? { allWork: extras.allWork } : {}),
+    ...(extras.overviews ? { overviews: extras.overviews } : {}),
+    ...(extras.talk ? { talk: extras.talk } : {}),
     // Development builds only: the fake model's addresses pass the AI connection form's address check (WEB-06)
     ...(endpointHosts.length > 0 ? { devEndpointHosts: endpointHosts } : {}),
   }
@@ -86,10 +139,13 @@ export function workspaceAccessOf(access: Workspace['myAccess'] | undefined): Wo
   return access === 'owner' || access === 'editor' || access === 'viewer' ? access : undefined
 }
 
+/** What the shared app knows of the person's rights, in one text to compare: the role, and what their own roles leave of it. */
+export const standingKey = (workspace: Pick<Workspace, 'myAccess' | 'myRights'> | null | undefined): string => [workspaceAccessOf(workspace?.myAccess) ?? '', ...(workspace?.myRights ? ['only', ...workspace.myRights] : [])].join(' ')
+
 /**
- * Whether the role the shared app runs with is out of date (WEB-05 step 5): the platform's answer after a reconnect
- * names another one. Never before the app ran (`mounted` null), nor while the page has no answer yet (`known` false).
+ * Whether the role or the rights the shared app runs with (`standingKey`) are out of date (WEB-05 step 5): the platform's answer after a
+ * reconnect names others. Never before the app ran (`mounted` null), nor while the page has no answer yet (`known` false).
  */
-export function roleChanged(mounted: WorkspaceAccess | undefined | null, now: WorkspaceAccess | undefined, known: boolean): boolean {
+export function roleChanged(mounted: string | null, now: string, known: boolean): boolean {
   return mounted !== null && known && now !== mounted
 }

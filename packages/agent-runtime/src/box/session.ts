@@ -1,7 +1,7 @@
 /** One box from its first word to its last: the call goes in, and what comes out is believed only as far as it can be counted. */
 import { z } from 'zod'
 import { BadFrame, fileFrames, frameOf, FrameReader } from './frames.ts'
-import type { OpenBox } from './maker.ts'
+import { NoBox, type OpenBox } from './maker.ts'
 import { whyNoName } from './names.ts'
 import { SiteLines, type SitesOptions } from './sites.ts'
 import { BOX_LIMITS, type BoxCall, type BoxFile, type BoxLimit, BROWSER, COMPUTER, WORKBENCH } from '../contracts/index.ts'
@@ -54,8 +54,8 @@ export class BoxSession {
       if (first?.is !== 'ready') return ENDED
       if (first.network === 'open') return 'The walls of the box have a hole. Its network was still open after 30 seconds: the network of this cluster does not keep the rules of pods (NetworkPolicy).'
       return this.box.hasNetwork && first.network !== 'closed' ? 'The box does not say whether its network is closed. Its image is older than this service: take the image of the same release.' : null
-    } catch {
-      return ENDED
+    } catch (error) {
+      return error instanceof NoBox ? error.message : ENDED
     }
   }
 

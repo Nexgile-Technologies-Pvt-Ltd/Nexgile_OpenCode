@@ -24,6 +24,8 @@ export const APP_EDITOR_DEFAULTS = {
   scrollBeyondLastLine: false,
   renderWhitespace: 'selection',
   smoothScrolling: true,
+  // Said here, so that a language where somebody turned it off does not turn it off for the next file of the same editor
+  inlineSuggest: { enabled: true },
   unicodeHighlight: { allowedCharacters: Object.fromEntries([...FULL_WIDTH_PUNCTUATION].map(sign => [sign, true])) },
 } as const
 
@@ -55,6 +57,7 @@ const NESTED: Record<string, [string, string]> = {
   'editor.guides.indentation': ['guides', 'indentation'],
   'editor.unicodeHighlight.ambiguousCharacters': ['unicodeHighlight', 'ambiguousCharacters'],
   'editor.inlayHints.enabled': ['inlayHints', 'enabled'],
+  'editor.inlineSuggest.enabled': ['inlineSuggest', 'enabled'],
   'editor.parameterHints.enabled': ['parameterHints', 'enabled'],
   'editor.hover.enabled': ['hover', 'enabled'],
   'editor.hover.delay': ['hover', 'delay'],
@@ -85,6 +88,7 @@ export function monacoOptionsFor(values: EditorSettingsValues, languageId?: stri
   const editor: Record<string, unknown> = {
     ...APP_EDITOR_DEFAULTS,
     minimap: { ...APP_EDITOR_DEFAULTS.minimap },
+    inlineSuggest: { ...APP_EDITOR_DEFAULTS.inlineSuggest },
     unicodeHighlight: { allowedCharacters: { ...APP_EDITOR_DEFAULTS.unicodeHighlight.allowedCharacters } },
   }
 

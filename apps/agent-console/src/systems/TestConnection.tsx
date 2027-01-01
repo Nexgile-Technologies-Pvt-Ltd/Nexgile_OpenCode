@@ -29,7 +29,7 @@ export interface TestConnectionProps {
   refresh(): Promise<void>
 }
 
-export function TestConnection({ area, connection: { name, ready: { system } }, refresh }: TestConnectionProps) {
+export function TestConnection({ area, connection: { name, ready: { system, way } }, refresh }: TestConnectionProps) {
   const { t } = useTexts()
   const { client } = useConsole()
   const [state, setState] = useState<'idle' | 'asks' | { tested: Tested } | Lost | ApiError>('idle')
@@ -51,7 +51,7 @@ export function TestConnection({ area, connection: { name, ready: { system } }, 
         {t('connections.test')}
       </Button>
       <Said when={state} className="text-label empty:hidden">
-        {state === 'asks' ? t('connections.test.asks', { system }) : tested?.ok ? t(isAccountOpen(tested) ? 'connections.test.answers' : 'connections.test.works', { system }) : null}
+        {state === 'asks' ? t('connections.test.asks', { system }) : tested?.ok ? t(way === 'none' ? 'connections.test.works.none' : isAccountOpen(tested) ? 'connections.test.answers' : 'connections.test.works', { system }) : null}
       </Said>
       <div role="alert" className="empty:hidden">
         {state instanceof Lost && <Notice kind="bad">{t('connections.test.unsure')}</Notice>}

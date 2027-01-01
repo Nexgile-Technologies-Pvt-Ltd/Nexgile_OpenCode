@@ -32,10 +32,8 @@ import {
   AUTOMATION_PERMISSION_MODES,
   AUTOMATION_RUN_ERROR_CODES,
   AGENT_WORKS_LABEL,
-  AUTOMATION_APPROVAL_TRIGGER_TYPES,
   AUTOMATION_LABEL_STARTER_ROLES,
   AUTOMATION_PHASES,
-  AUTOMATION_TESTS_TRIGGER_TYPES,
   AUTOMATION_TRIGGER_TYPES,
   AUTOMATION_WORK_ITEM_STATUSES,
   AutomationAction,
@@ -81,12 +79,13 @@ import {
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
 import { dateTimeFormat, formatDollars, listFormat } from '../../format'
 import { serverNow } from '../../server-clock'
+import { DOCUMENT_KIND_KEYS, TRIGGER_NAMES } from '../../shell/trigger-names'
 import { codeOf, detailNumber, detailString, reasonOf } from '../../shell/errors'
 import { everyPage, pageAt } from '../every-page'
 import { ITEM_TYPE_KEYS, STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
 import { BUG_STATUS_KEYS } from '../tests/bugs-model'
 import { STATUS_KEYS as TEST_CASE_STATUS_KEYS } from '../tests/model'
-import { isDocumentKind, ownDocPath, releasePath, specPath, testBugPath, testCasePath, testRunPath } from '../paths'
+import { feedbackItemPath, isDocumentKind, ownDocPath, releasePath, specPath, testBugPath, testCasePath, testRunPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 export interface Words {
@@ -140,31 +139,8 @@ export const releaseBranchesHostHintKey = (provider: GitProvider | undefined): s
 export const branchesHintKey = (provider: GitProvider | undefined): string =>
   (provider && HOST_HINTS[provider]?.branches) ?? 'specs.automations.editor.branchesHint'
 
-export const TRIGGER_TYPE_KEYS: Readonly<Record<AutomationTriggerType, string>> = {
-  schedule: 'specs.automations.triggerType.schedule',
-  once: 'specs.automations.triggerType.once',
-  code_push: 'specs.automations.triggerType.codePush',
-  document_created: 'specs.automations.triggerType.documentCreated',
-  document_edited: 'specs.automations.triggerType.documentEdited',
-  work_item_created: 'specs.automations.triggerType.workItemCreated',
-  work_item_labeled: 'specs.automations.triggerType.workItemLabeled',
-  work_item_status: 'specs.automations.triggerType.workItemStatus',
-  knowledge_file_added: 'specs.automations.triggerType.knowledgeFileAdded',
-  knowledge_file_changed: 'specs.automations.triggerType.knowledgeFileChanged',
-  feedback_created: 'specs.automations.triggerType.feedbackCreated',
-  test_case_created: 'specs.automations.triggerType.testCaseCreated',
-  test_case_edited: 'specs.automations.triggerType.testCaseEdited',
-  test_run_completed: 'specs.automations.triggerType.testRunCompleted',
-  bug_reported: 'specs.automations.triggerType.bugReported',
-  review_requested: 'specs.automations.triggerType.reviewRequested',
-  phase_approved: 'specs.automations.triggerType.phaseApproved',
-  phase_reopened: 'specs.automations.triggerType.phaseReopened',
-  release_frozen: 'specs.automations.triggerType.releaseFrozen',
-}
-
-/** Whether the editor lists a trigger in a group of its own: a project's Tests (TST-6), and its approvals and releases. */
-export const isGroupedTrigger = (type: AutomationTriggerType): boolean =>
-  (AUTOMATION_TESTS_TRIGGER_TYPES as readonly string[]).includes(type) || (AUTOMATION_APPROVAL_TRIGGER_TYPES as readonly string[]).includes(type)
+/** The names of the triggers that Specs has, out of the one list for both products (AUT-2). */
+export const TRIGGER_TYPE_KEYS: Readonly<Record<AutomationTriggerType, string>> = TRIGGER_NAMES
 
 /** The phases an approval trigger's draft names (`kinds` may hold a kind that another trigger was given before it). */
 export const phasesOf = (kinds: readonly DocumentKind[]) => AUTOMATION_PHASES.filter((p) => kinds.includes(p))
@@ -269,6 +245,7 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   merge_feedback_themes: 'specs.automations.tool.mergeFeedbackThemes',
   // no automation may use these; an answer of the project agent, or a connected program, may wait with them (TRC-9)
   start_next_work_item: 'specs.automations.tool.startNextWorkItem',
+  look_what_follows: 'specs.automations.tool.lookWhatFollows',
   update_work_item_status: 'specs.automations.tool.updateWorkItemStatus',
   create_work_item: 'specs.automations.tool.createWorkItem',
   update_work_item: 'specs.automations.tool.updateWorkItem',
@@ -351,16 +328,7 @@ export const JOB_TARGET_KEYS: Readonly<Record<(typeof JOB_TARGETS)[number], stri
   'steering-structure': 'specs.automations.documentKind.steeringStructure',
 }
 
-export const DOCUMENT_KIND_KEYS: Readonly<Record<DocumentKind, string>> = {
-  requirements: 'specs.automations.documentKind.requirements',
-  bugfix: 'specs.automations.documentKind.bugfix',
-  design: 'specs.automations.documentKind.design',
-  tasks: 'specs.automations.documentKind.tasks',
-  product: 'specs.automations.documentKind.product',
-  steering: 'specs.automations.documentKind.steering',
-  system_design: 'specs.automations.documentKind.systemDesign',
-  feature: 'specs.automations.documentKind.feature',
-}
+export { DOCUMENT_KIND_KEYS }
 
 export const MODE_KEYS: Readonly<Record<AutomationPermissionMode, string>> = {
   safe: 'specs.automations.mode.safe',
@@ -409,6 +377,8 @@ export const RUN_ERROR_KEYS: Readonly<Record<(typeof AUTOMATION_RUN_ERROR_CODES)
   lost: 'specs.automations.runErrors.lost',
   run_error: 'specs.automations.runErrors.runError',
   org_paused: 'specs.automations.runErrors.orgPaused',
+  project_archived: 'specs.automations.runErrors.projectArchived',
+  project_read_only: 'specs.automations.runErrors.projectReadOnly',
   feature_disabled: 'specs.automations.runErrors.featureDisabled',
   approval_expired: 'specs.automations.runErrors.approvalExpired',
   chat_deleted: 'specs.automations.runErrors.chatDeleted',
@@ -433,6 +403,7 @@ const WORK_ERROR_KEYS: Readonly<Record<string, string>> = {
   runner_time_limit: 'specs.agent.errors.runnerTimeLimit',
   plan_limit: 'specs.agent.errors.planLimit',
   budget_ended: 'specs.agent.errors.budgetEnded',
+  mistakes: 'specs.agent.errors.mistakes',
   invalid_target: 'specs.automations.runErrors.invalidTarget',
   refused: 'specs.automations.runErrors.refused',
   // the project's agent has no AI connection it can use (ACC-2's readiness)
@@ -450,6 +421,7 @@ const STATE_KEYS = {
   active: 'specs.automations.state.active',
   disabled: 'specs.automations.state.disabled',
   org_paused: 'specs.automations.state.orgPaused',
+  project_read_only: 'specs.automations.state.projectReadOnly',
   run_as_no_access: 'specs.automations.state.pausedRunAsNoAccess',
   run_as_left: 'specs.automations.state.pausedRunAsLeft',
   failing: 'specs.automations.state.pausedFailing',
@@ -572,7 +544,7 @@ export function triggerWords(trigger: AutomationTrigger, locale: string, t: (key
     case 'test_case_edited':
       return { key: 'specs.automations.trigger.testCaseEdited', values: { minutes: trigger.quietMinutes } }
     case 'test_run_completed':
-      return { key: TRIGGER_TYPE_KEYS.test_run_completed }
+      return { key: trigger.failedOnly ? 'specs.automations.trigger.testRunFailed' : TRIGGER_TYPE_KEYS.test_run_completed }
     case 'bug_reported':
       return { key: TRIGGER_TYPE_KEYS.bug_reported }
     case 'review_requested':
@@ -636,6 +608,7 @@ export function stateWords(a: Pick<Automation, 'state' | 'pausedReason'>): Words
   if (a.state === 'active') return { key: STATE_KEYS.active, tone: 'good' }
   if (a.state === 'disabled') return { key: STATE_KEYS.disabled, tone: 'muted' }
   if (a.state === 'org_paused') return { key: STATE_KEYS.org_paused, tone: 'attention' }
+  if (a.state === 'project_read_only') return { key: STATE_KEYS.project_read_only, tone: 'muted' }
   return { key: STATE_KEYS[a.pausedReason ?? 'failing'], tone: 'attention' }
 }
 
@@ -649,6 +622,7 @@ const AGENT_ANSWER_ERROR_KEYS: Readonly<Record<string, string>> = {
   runner_time_limit: 'specs.agent.errors.runnerTimeLimit',
   plan_limit: 'specs.agent.errors.planLimit',
   budget_ended: 'specs.agent.errors.budgetEnded',
+  mistakes: 'specs.agent.errors.mistakes',
   limit_reached: 'specs.automations.runErrors.agentFailed',
   model_away: 'specs.automations.runErrors.modelAway',
   code_unavailable: 'specs.agent.errors.codeUnavailable',
@@ -758,6 +732,9 @@ export function firedWords(run: Pick<AutomationRun, 'triggerSummary' | 'requeste
   if (type === 'code_push' && typeof s.commit === 'string' && typeof s.branch === 'string') return { key: 'specs.automations.run.firedPushOn', values: { branch: s.branch, commit: s.commit.slice(0, 12) } }
   if (type === 'code_push' && typeof s.commit === 'string') return { key: 'specs.automations.run.firedPush', values: { commit: s.commit.slice(0, 12) } }
   if (type === 'document_edited' && typeof s.lastEditAt === 'string') return { key: 'specs.automations.run.firedEdited', values: { when: dateTime(s.lastEditAt, locale) } }
+  // FB-3: the message of Feedback by its key
+  const feedbackKey = keyOf(s.feedback, 'FB')
+  if (type === 'feedback_created' && feedbackKey) return { key: 'specs.automations.run.firedFeedback', values: { feedback: feedbackKey } }
   // TST-6: the case, run or bug by its key (a run has none)
   const caseKey = keyOf(s.case, 'TC')
   const bugKey = keyOf(s.bug, 'BUG')
@@ -788,14 +765,14 @@ const FIRED_PHASE_KEYS: Readonly<Record<string, string>> = {
 
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0
 
-/** A Tests key of a run's summary (`TC-12`, `BUG-3`), or null for anything else. */
-function keyOf(v: unknown, prefix: 'TC' | 'BUG'): string | null {
+/** A key of a run's summary (`TC-12`, `BUG-3`, `FB-2`), or null for anything else. */
+function keyOf(v: unknown, prefix: 'TC' | 'BUG' | 'FB'): string | null {
   return typeof v === 'string' && new RegExp(`^${prefix}-[1-9][0-9]{0,8}$`).test(v) ? v : null
 }
 
 /**
- * The page of the record a run's trigger names, with its words: the test case, the test run or the bug (TST-6), or the
- * frozen release (null for any other trigger, or a summary without them).
+ * The page of the record a run's trigger names, with its words: the test case, the test run or the bug (TST-6), the message of
+ * Feedback, or the frozen release (null for any other trigger, or a summary without them).
  */
 export function firedRecordLink(run: Pick<AutomationRun, 'triggerSummary'>, orgSlug: string, projectKey: string): { href: string; key: string; values?: Record<string, string> } | null {
   const s = run.triggerSummary
@@ -804,6 +781,8 @@ export function firedRecordLink(run: Pick<AutomationRun, 'triggerSummary'>, orgS
   const bugKey = keyOf(s.bug, 'BUG')
   if ((type === 'test_case_created' || type === 'test_case_edited') && caseKey) return { href: testCasePath(orgSlug, projectKey, Number(caseKey.slice(3))), key: 'specs.automations.run.openCase', values: { case: caseKey } }
   if (type === 'bug_reported' && bugKey) return { href: testBugPath(orgSlug, projectKey, Number(bugKey.slice(4))), key: 'specs.automations.run.openBug', values: { bug: bugKey } }
+  const feedbackKey = keyOf(s.feedback, 'FB')
+  if (type === 'feedback_created' && feedbackKey) return { href: feedbackItemPath(orgSlug, projectKey, feedbackKey), key: 'specs.automations.run.openFeedback', values: { feedback: feedbackKey } }
   if (type === 'test_run_completed' && typeof s.testRunId === 'string' && /^[0-9a-f-]{36}$/i.test(s.testRunId)) return { href: testRunPath(orgSlug, projectKey, s.testRunId), key: 'specs.automations.run.openTestRun' }
   if (type === 'release_frozen' && typeof s.releaseId === 'string' && /^[0-9a-f-]{36}$/i.test(s.releaseId)) return { href: releasePath(orgSlug, projectKey, s.releaseId), key: 'specs.automations.run.openRelease' }
   return null
@@ -976,6 +955,8 @@ export interface TriggerDraft {
   branches: string
   /** SYNC-1.1: a code push trigger runs only for pushes that change a file a document links. */
   linkedFilesOnly: boolean
+  /** AUT-2: a run of tests starts it only when a case failed or was blocked. */
+  failedOnly: boolean
   /** RPO-14: release branches are checked as well: those the project's releases name, and those a pattern matches (one per line). */
   releaseBranches: boolean
   ofReleases: boolean
@@ -1193,6 +1174,7 @@ export function triggerDraftOf(t: AutomationTrigger | undefined, timezone: strin
     repositoryId: t?.type === 'code_push' ? t.repositoryId : '',
     branches: t?.type === 'code_push' ? t.branches.join('\n') : '',
     linkedFilesOnly: t?.type === 'code_push' ? t.linkedFilesOnly === true : false,
+    failedOnly: t?.type === 'test_run_completed' && t.failedOnly === true,
     releaseBranches: t?.type === 'code_push' && t.releaseBranches !== undefined,
     ofReleases: t?.type === 'code_push' ? (t.releaseBranches?.ofReleases ?? true) : true,
     releasePatterns: t?.type === 'code_push' ? (t.releaseBranches?.patterns ?? []).join('\n') : '',
@@ -1337,8 +1319,9 @@ function triggerInput(d: TriggerDraft, builds: boolean): unknown {
       return { type: d.triggerType }
     case 'feedback_created':
       return { type: 'feedback_created', ...(d.themeId ? { themeId: d.themeId } : {}) }
-    case 'test_case_created':
     case 'test_run_completed':
+      return { type: 'test_run_completed', ...(d.failedOnly ? { failedOnly: true } : {}) }
+    case 'test_case_created':
     case 'bug_reported':
       return { type: d.triggerType }
     case 'test_case_edited':
@@ -1936,13 +1919,14 @@ const KNOWLEDGE_FILE_PAGES = 20
 /**
  * SYNC-5: the knowledge files an automation may check against, as its pickers list them: the project's Ready files,
  * then the organisation's, each once. A list that fails (knowledge turned off) leaves the other; null when both fail.
- * `onUnknown`: the server failed and no file was read, so whether there are any is not known.
+ * `onUnknown`: the server failed and no file was read, so whether there are any is not known. `onUnread`: why one of the two could not be read.
  * The server checks the one picked again.
  */
-export async function loadKnowledgeFileOptions(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string, onUnknown?: () => void): Promise<KnowledgeFileOption[] | null> {
+export async function loadKnowledgeFileOptions(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string, onUnknown?: () => void, onUnread?: (error: unknown) => void): Promise<KnowledgeFileOption[] | null> {
   let isUnknown = false
   const missing = (error: unknown) => {
     if (specsProblem(error).retryable) isUnknown = true
+    onUnread?.(error)
     return null
   }
   const [own, org] = await Promise.all([

@@ -55,7 +55,7 @@ export interface PictureModels {
   make(asks: AsksForPictures, asked: PicturesAsked, signal: AbortSignal): Promise<PicturesMade>
 }
 
-export interface PictureModelsParts extends Pick<ModelClientParts, 'settings' | 'secrets' | 'network' | 'refuses' | 'whyNot' | 'stops' | 'clock' | 'google' | 'azure' | 'staysAtItsAddress' | 'states'> {
+export interface PictureModelsParts extends Pick<ModelClientParts, 'settings' | 'secrets' | 'network' | 'classes' | 'refuses' | 'whyNot' | 'stops' | 'clock' | 'google' | 'azure' | 'staysAtItsAddress' | 'states'> {
   /** Whether the area works with files. */
   isOn(areaId: string): boolean
   tell(notice: ModelNotice): Promise<void>
@@ -66,7 +66,7 @@ const LONGEST_WAIT_MS = 20_000
 /** A vendor that says nothing for so long was at work, and a second call would be paid once more. */
 const AT_WORK_MS = 60_000
 const FAILURES: Readonly<Record<Exclude<VectorProblemCode, 'refused'>, ModelFailure>> = {
-  not_there: 'not_set_up', away: 'server_error', not_allowed: 'not_allowed', model_gone: 'model_gone', too_many: 'rate_limited', bad_request: 'bad_request', bad_answer: 'broken_answer',
+  stopped: 'stopped', not_there: 'not_set_up', away: 'server_error', not_allowed: 'not_allowed', model_gone: 'model_gone', too_many: 'rate_limited', bad_request: 'bad_request', bad_answer: 'broken_answer',
 }
 const TOLD: ReadonlySet<ModelFailure> = new Set(['not_set_up', 'not_allowed', 'model_gone'])
 const AWAY: ReadonlySet<ModelFailure> = new Set(['server_error', 'rate_limited'])
@@ -99,7 +99,7 @@ export function createPictureModels(parts: PictureModelsParts): PictureModels {
   async function whyNever({ areaId, labels, releaseDigest }: AsksForPictures, choice: ModelChoice, connection: ConnectionSettings): Promise<string | null> {
     const lacks = lacksLabels(connection, labels)
     if (lacks.length > 0) return `It lacks ${labelsInWords(lacks)}, which the agent asks for.`
-    return parts.whyNot?.(choice, connection, { areaId, name: choice.connection }) ?? (await parts.refuses?.({ areaId, releaseDigest }, [choice.model, ...(choice.knownAs === undefined ? [] : [choice.knownAs])])) ?? null
+    return parts.whyNot?.(choice, connection, { areaId, name: choice.connection }) ?? (await parts.refuses?.({ areaId, releaseDigest }, [choice.model, ...(choice.knownAs === undefined ? [] : [choice.knownAs])])) ?? (await parts.classes?.whyNoModel(areaId, {}, { name: choice.connection, ...(connection.labels && { labels: connection.labels }) })) ?? null
   }
 
   /** One question, and what became of it. */

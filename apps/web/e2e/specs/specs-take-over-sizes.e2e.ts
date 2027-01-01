@@ -220,7 +220,7 @@ test('the pages of a long run: from the run and from the dialog that creates an 
   const { project, home, chat } = await shop(team)
   const { runId } = await runOfPages(team, project.id, chat, ['Ordering', 'Cancel an order', 'Pay for an order'])
   await page.goto(`${home}/recovery?run=${runId}`)
-  await page.locator('[data-recovery-pages="3"]').click()
+  await page.locator('[data-work-read-ready]').click()
   await expect(page.locator('[data-take-over-list="3"]')).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`/take-over\\?run=${runId}$`))
   await expectNoSeriousViolations(page)
@@ -228,6 +228,7 @@ test('the pages of a long run: from the run and from the dialog that creates an 
   await expect(page.locator('[data-page-taken]')).toHaveCount(1)
   await page.goBack()
 
+  await page.locator('[data-work-rest] > summary').click()
   await page.locator('[data-recovery-area-press="create"]').click()
   await expect(page.locator('[data-recovery-made]')).toHaveCount(1)
   await expect(page.locator('dialog[open]')).toContainText(en('specs.recovery.create.textWhole'))

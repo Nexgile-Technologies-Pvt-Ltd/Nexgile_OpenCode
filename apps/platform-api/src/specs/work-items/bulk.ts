@@ -80,7 +80,7 @@ export async function bulkUpdateWorkItems(
   const ids = located.map((l) => l.id)
   const current = await tx.named('specs.work_items.bulk_lock')<{ id: string; version: number; projectKey: string; number: number }>`
     select w.id, w.version, p.key as "projectKey", w.number from work_items w join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
-    where w.org_id = ${tx.orgId} and w.id = any(${uuidArray(ids)}::uuid[]) order by w.id for update of w`
+    where w.org_id = ${tx.orgId} and w.id = any(${uuidArray(ids)}::uuid[]) order by w.id for no key update of w`
   const now = new Map(current.map((r) => [r.id, r]))
   const stale = located.filter((l) => now.get(l.id)?.version !== l.version)
   if (stale.length > 0) {
@@ -155,8 +155,12 @@ async function lockOrder(tx: OrgTx, projectId: string): Promise<void> {
   await tx.named('specs.work_items.order_lock')`select pg_advisory_xact_lock(hashtextextended(${`work_item_order:${projectId}`}, 0))`
 }
 
-/** Give every item of the project a key again, evenly spread, in today's order (no version or history change). */
+/**
+ * Give every item of the project a key again, evenly spread, in today's order (no version or history change). It takes all rows of
+ * the project, by id as every change of several items, so the caller has none of them yet.
+ */
 export async function spreadOrder(tx: OrgTx, projectId: string): Promise<number> {
+  await tx.named('specs.work_items.order_rows')`select 1 from work_items where org_id = ${tx.orgId} and project_id = ${projectId} order by id for no key update`
   const rows = await tx.named('specs.work_items.order_all')<{ id: string }>`
     select id from work_items where org_id = ${tx.orgId} and project_id = ${projectId} order by order_key collate "C" nulls last, number`
   if (rows.length === 0) return 0
@@ -221,31 +225,34 @@ async function itemOfProject(tx: OrgTx, projectId: string, ref: string, itemId: 
  * `phase_gone`) for a phase deleted meanwhile, the item left where it was.
  */
 export async function moveWorkItem(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string, body: MoveWorkItemBody, hooks: ViewChangeHooks = {}): Promise<WorkItemRow> {
+  let key: string | null = null
+  const reorder = Boolean(body.after || body.before)
+  if (reorder) {
+    // the order before the item: two people who each hold an item and wait for the order would wait for each other
+    const seen = await readItem(tx, itemId)
+    if (!seen) throw new ApiError('not_found')
+    const after = body.after ? await itemOfProject(tx, seen.projectId, body.after, seen.id, 'body.after') : null
+    const before = body.before ? await itemOfProject(tx, seen.projectId, body.before, seen.id, 'body.before') : null
+    await lockOrder(tx, seen.projectId)
+    // SGN-7: the order is one for everybody, so the items count that a person with a part of the project is not shown
+    key = await wholeProject(tx, async () => {
+      const between = await keyFor(tx, seen.projectId, seen.id, after, before)
+      if (between !== null) return between
+      await spreadOrder(tx, seen.projectId)
+      return keyFor(tx, seen.projectId, seen.id, after, before)
+    })
+    if (key === null) throw new Error('work_items: no order key after spreading the keys')
+  }
+
   const row = await readItem(tx, itemId, { forUpdate: true })
   if (!row) throw new ApiError('not_found')
   if (row.version !== body.version) {
     hooks.onMoveConflict?.()
     throw new ApiError('version_conflict', undefined, { details: { current: itemJson(row) } })
   }
-  const after = body.after ? await itemOfProject(tx, row.projectId, body.after, row.id, 'body.after') : null
-  const before = body.before ? await itemOfProject(tx, row.projectId, body.before, row.id, 'body.before') : null
   if (body.phaseId) {
     const phase = await tx.named('specs.work_items.move_phase')<{ id: string }>`select id from spec_project_phases where id = ${body.phaseId} and org_id = ${tx.orgId} and project_id = ${row.projectId}`
     if (!phase[0]) throw new ApiError('conflict', 'This phase was deleted; the item stays where it was.', { details: { reason: 'phase_gone' } })
-  }
-
-  let key: string | null = null
-  const reorder = after !== null || before !== null
-  if (reorder) {
-    await lockOrder(tx, row.projectId)
-    // SGN-7: the order is one for everybody, so the items count that a person with a part of the project is not shown
-    key = await wholeProject(tx, async () => {
-      const between = await keyFor(tx, row.projectId, row.id, after, before)
-      if (between !== null) return between
-      await spreadOrder(tx, row.projectId)
-      return keyFor(tx, row.projectId, row.id, after, before)
-    })
-    if (key === null) throw new Error('work_items: no order key after spreading the keys')
   }
 
   // WI-4: a column of the project's own statuses; one deleted meanwhile leaves the item where it was

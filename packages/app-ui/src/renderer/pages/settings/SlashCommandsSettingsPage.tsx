@@ -19,7 +19,6 @@ import { toast } from 'sonner'
 import { useAtomValue } from 'jotai'
 import { Folder, Globe, Pencil, Plus, Trash2, Wrench } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
-import { getAllModes, listedModes } from '@nexgile/shared/modes'
 import { EDITOR_COMMAND_IDS } from '@nexgile/shared/slash-commands/editor-commands'
 import { PROMPT_COMMAND_IDS } from '@nexgile/shared/slash-commands/prompt-commands'
 import {
@@ -42,10 +41,13 @@ import { useAppShellContext } from '@/context/AppShellContext'
 import { activeSessionIdAtom, sessionMetaMapAtom } from '@/atoms/sessions'
 import { openFileFromSettings } from '@/atoms/workbench'
 import { useCustomModes } from '@/hooks/useCustomModes'
+import { useListedModes } from '@/hooks/useListedModes'
 import { routes } from '@/lib/navigate'
 import { useComputerUse } from '@/hooks/useComputerUse'
 import { cn } from '@/lib/utils'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
+import { useSameOpening } from '@/hooks/useTypedOn'
+import { SavingFields } from '@/components/ui/saving-fields'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -235,8 +237,10 @@ function CreateSlashCommandDialog({ open, onOpenChange, hasFolder, files, modes,
     setArgumentHint('')
     setMode(NO_MODE)
     setError(null)
+    setBusy(false)
   }, [open, hasFolder])
 
+  const sameOpening = useSameOpening(open)
   const create = async () => {
     const problem = validateNewCommandName(name, location, files)
     if (problem) {
@@ -245,6 +249,7 @@ function CreateSlashCommandDialog({ open, onOpenChange, hasFolder, files, modes,
       return
     }
     setBusy(true)
+    const isThisOne = sameOpening()
     try {
       const refused = await onCreate({
         name: commandFileName(name),
@@ -253,6 +258,7 @@ function CreateSlashCommandDialog({ open, onOpenChange, hasFolder, files, modes,
         ...(argumentHint.trim() ? { argumentHint: argumentHint.trim() } : {}),
         ...(mode !== NO_MODE ? { mode } : {}),
       })
+      if (!isThisOne()) return
       if (refused) {
         setError(refused)
         nameInput.current?.focus()
@@ -260,7 +266,7 @@ function CreateSlashCommandDialog({ open, onOpenChange, hasFolder, files, modes,
       }
       onOpenChange(false)
     } finally {
-      setBusy(false)
+      if (isThisOne()) setBusy(false)
     }
   }
 
@@ -271,7 +277,7 @@ function CreateSlashCommandDialog({ open, onOpenChange, hasFolder, files, modes,
           <DialogTitle>{t('settings.slashCommands.createDialog.title')}</DialogTitle>
           <DialogDescription className="sr-only">{t('settings.slashCommands.intro')}</DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-4">
+        <SavingFields saving={busy} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1">
             <label htmlFor="command-name" className="text-label-sm font-medium">{t('settings.slashCommands.createDialog.nameLabel')}</label>
             <Input
@@ -333,7 +339,7 @@ function CreateSlashCommandDialog({ open, onOpenChange, hasFolder, files, modes,
             </Select>
             <span className="text-caption text-muted-foreground">{t('settings.slashCommands.createDialog.modeHint')}</span>
           </div>
-        </div>
+        </SavingFields>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>{t('settings.slashCommands.createDialog.cancel')}</Button>
           <Button onClick={() => void create()} disabled={!name || busy} data-testid="create-command-button">{t('settings.slashCommands.createDialog.create')}</Button>
@@ -385,7 +391,8 @@ export default function SlashCommandsSettingsPage() {
   const folderFiles = files.filter(file => file.scope === 'project')
   const globalFiles = files.filter(file => file.scope === 'global')
   const hasFolder = Boolean(view?.folder)
-  const modes = React.useMemo(() => listedModes(getAllModes(customModes)).map(mode => ({ slug: mode.slug, name: mode.name })), [customModes])
+  const listed = useListedModes(customModes)
+  const modes = React.useMemo(() => listed.map(mode => ({ slug: mode.slug, name: mode.name })), [listed])
 
   const setRunSlashCommand = async (enabled: boolean) => {
     setView(current => (current ? { ...current, runSlashCommand: enabled } : current))

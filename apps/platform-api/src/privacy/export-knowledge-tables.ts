@@ -413,6 +413,55 @@ export const KNOWLEDGE_TABLE_FILES: Record<string, TableFile> = {
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },
+  // DOR-7: which tickets start the agent, what it did in them, and which comments are its own. What a webhook said is ids on the way
+  ticket_agent_settings: {
+    columns: ['org_id', 'writes_status', 'writes_questions', 'writes_report', 'version', 'updated_by', 'updated_at'],
+    page: (tx, after) => tx.named('privacy.export_t_ticket_agent_settings')<Row>`
+        select t.org_id, t.writes_status, t.writes_questions, t.writes_report, t.version, t.updated_by, t.updated_at
+        from ticket_agent_settings t where t.org_id = ${tx.orgId} and ${after === null}`,
+  },
+  ticket_agent_projects: {
+    columns: [
+      'org_id', 'tracker_id', 'assigned', 'mentioned', 'started_by', 'repository_id', 'accounts', 'accounts_at', 'problem', 'problem_at', 'version',
+      'updated_by', 'updated_at',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_ticket_agent_projects')<Row>`
+        select t.org_id, t.tracker_id, t.assigned, t.mentioned, t.started_by, t.repository_id, t.accounts, t.accounts_at, t.problem, t.problem_at, t.version,
+          t.updated_by, t.updated_at
+        from ticket_agent_projects t
+        where t.org_id = ${tx.orgId}
+          and exists (select 1 from tracker_projects r join spec_projects p on p.org_id = r.org_id and p.id = r.project_id where r.org_id = t.org_id and r.id = t.tracker_id)
+          and (${afterKey(after, 'tracker_id')}::uuid is null or t.tracker_id > ${afterKey(after, 'tracker_id')}::uuid)
+        order by t.tracker_id limit ${limit}`,
+  },
+  ticket_agent_runs: {
+    columns: [
+      'id', 'org_id', 'tracker_id', 'address', 'ticket_id', 'ticket_key', 'item_id', 'thread_id', 'how', 'asked_by', 'round', 'state', 'ended_as',
+      'ended_by', 'text_told_at', 'text_waits', 'follows_status', 'asides', 'round_at', 'created_at', 'updated_at',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_ticket_agent_runs')<Row>`
+        select t.id, t.org_id, t.tracker_id, t.address, t.ticket_id, t.ticket_key, t.item_id, t.thread_id, t.how, t.asked_by, t.round, t.state, t.ended_as,
+          t.ended_by, t.text_told_at, t.text_waits, t.follows_status, t.asides, t.round_at, t.created_at, t.updated_at
+        from ticket_agent_runs t
+        where t.org_id = ${tx.orgId}
+          and exists (select 1 from tracker_projects r join spec_projects p on p.org_id = r.org_id and p.id = r.project_id where r.org_id = t.org_id and r.id = t.tracker_id)
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  ticket_agent_comments: {
+    columns: [
+      'id', 'org_id', 'tracker_id', 'address', 'ticket_id', 'run_id', 'round', 'kind', 'n', 'account', 'account_name', 'words', 'answered', 'external_id',
+      'state', 'said', 'written_at', 'created_at',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_ticket_agent_comments')<Row>`
+        select t.id, t.org_id, t.tracker_id, t.address, t.ticket_id, t.run_id, t.round, t.kind, t.n, t.account, t.account_name, t.words, t.answered, t.external_id,
+          t.state, t.said, t.written_at, t.created_at
+        from ticket_agent_comments t
+        where t.org_id = ${tx.orgId}
+          and exists (select 1 from tracker_projects r join spec_projects p on p.org_id = r.org_id and p.id = r.project_id where r.org_id = t.org_id and r.id = t.tracker_id)
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
   tracker_people: {
     columns: ['org_id', 'address', 'account_id', 'name', 'user_id', 'confirmed_by', 'confirmed_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_tracker_people')<Row>`

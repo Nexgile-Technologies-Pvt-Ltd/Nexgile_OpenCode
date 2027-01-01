@@ -4,7 +4,8 @@ Status: SAG-07 (#397). The runner side is in `apps/cloud-runner/src/code-index.t
 `packages/server-core/src/services/code-index/`; the platform side in `apps/platform-api/src/code-index/`.
 
 Each cloud workspace keeps a search index of the default branch of every repository it checks out, so that platform
-features (today: agent drafts of a spec's design) and `#codebase` in a cloud session can quote the project's real code.
+features (today: agent drafts of a spec's design) and `#codebase` in a cloud session can quote the project's real code. The platform can
+keep an index of its own that answers without a workspace: [code-index-on-the-platform.md](code-index-on-the-platform.md).
 
 ## What is indexed
 
@@ -709,6 +710,9 @@ RPO-5.2. The agent finds a word in any of the project's repositories, open or no
 ([mcp.md](../specs/mcp.md#search_code_all)). A hit names the repository, the file and the line, and says whether the repository is
 open; the agent then opens it to read the code.
 
+- **The platform first.** Where the platform has an index of its own of a repository
+  ([code-index-on-the-platform.md](code-index-on-the-platform.md#how-questions-are-answered)), it is searched there, and the machine is asked only for the
+  repositories that are open in it and for those the platform cannot answer for. What follows is about these.
 - **The index stays.** A repository's index is kept on the workspace's disk when the repository is closed, and also when its clone is
   removed. An index is far smaller than its repository: 36.5 MB for the 12,435 files of this one, whose files take 207 MB
   and a full clone 365 MB more; 36.3 MB for 8,000 made-up files of 222 MB and a clone of 148 MB. It is as old as the repository's

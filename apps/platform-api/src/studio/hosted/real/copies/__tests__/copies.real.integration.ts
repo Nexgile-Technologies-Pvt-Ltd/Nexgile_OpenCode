@@ -24,7 +24,7 @@ beforeAll(async () => {
   const reaches = `desk.test:${new URL(desk.origin).port}`
   const model = (name: string) => `{ connection: own, model: ${name}, prices: { input: "3.00", output: "15.00" } }`
   all = await refundsWorld({
-    hasCopies: true, invoices: { before: 40, after: 5, open: OPEN, taken: 6 },
+    hasCopies: true, invoices: { before: 40, after: 5, open: OPEN, stopped: 5, taken: 6 },
     more: {
       reaches,
       settings: (text) => `${text.replace('administrator: {', 'employee: { groups: [agents-admins] }\n      administrator: {')}models:
@@ -198,6 +198,65 @@ test('a new version while 200 runs, 20 conversations and people are at work: nob
     expect([messages.length, messages[1]]).toEqual([2, expect.objectContaining({ state: 'answered' })])
     expect(JSON.stringify(messages[1])).toContain('The invoice was paid.')
   }
+}, 420_000)
+
+test('somebody stops the area while a new version is made: it holds there, and after a way back to that time it holds again, and nothing is done twice', async () => {
+  const { signIn, allDone, booked, business, everyInvoice, start, statesOf, address, world: { c, call, config } } = all
+  const { owner, admin } = c.members.A
+  const ada = await signIn(ADA)
+  await business.pause()
+  const runs = await Promise.all(Array.from({ length: 5 }, (_, n) => start(`stopped-${n}`, SMALL, ada)))
+  const [from] = [(await copies()).version]
+  Object.assign(config, { image: 'made-up:1.8.4', version: '1.8.4' })
+  const { update } = await until('it is announced', async () => {
+    const now = await copies()
+    return now.update?.to === '1.8.4' && now
+  })
+  await change('POST', `/updates/${update!.id}/now`, {}, owner)
+  const isOver = until('the update is over', async () => {
+    const now = await copies()
+    return now.update === null && now.lastUpdate?.to === '1.8.4' && now
+  }, 180_000)
+  while (['announced', undefined].includes((await copies()).update?.state)) await Bun.sleep(20)
+  const { stop } = await ada.here('POST', '/stops', { covers: 'area', form: 'pause', reason: 'Somebody pays twice.' })
+  expect((await copies()).update).not.toBeNull()
+  const { lastUpdate } = await isOver
+  expect(lastUpdate).toMatchObject({ state: 'done', from })
+
+  // the finance system is back, and nothing is booked
+  await business.resume()
+  const areHeld = async (at: AtRuntime): Promise<void> => {
+    await until('all of them are held', async () => (await statesOf(runs, at)).every((state) => state === 'paused'))
+    await Bun.sleep(3_000)
+    expect([...new Set(await statesOf(runs, at))]).toEqual(['paused'])
+  }
+  await areHeld(ada)
+  expect(booked('stopped')).toEqual([])
+  await Bun.sleep(1_100)
+  const moment = new Date().toISOString()
+  await Bun.sleep(1_100)
+  await ada.here('DELETE', `/stops/${stop.stopId}`, { reason: 'It was a mistake of ours.' })
+  await allDone(runs, 90_000, ada)
+  expect(booked('stopped')).toEqual(everyInvoice('stopped'))
+
+  // back to when it was stopped
+  await until('it is copied', async () => (await copies()).copiedUntil! > new Date(Date.parse(moment) + 1_000).toISOString())
+  const { restore } = await change('POST', '/restores', { hostedId: all.id, to: { at: moment }, reason: 'A wrong import.' }, owner)
+  await change('POST', `/restores/${restore!.id}/answer`, { yes: true }, admin)
+  await restoreIs(['ready'], 180_000)
+  await all.world.w.t.admin`update user_sessions set authenticated_at = now()`
+  await change('POST', `/restores/${restore!.id}/use`, {}, owner)
+  await restoreIs(['done'], 180_000)
+  expect((await call('GET', '')).body.hosted.address).toBe(address)
+  const now = await signIn(ADA)
+  await areHeld(now)
+  await until('the area can be opened', async () => (await now.here('GET', '/recovery')).otherRuns === 'no')
+  await now.here('POST', '/recovery/open', { reason: 'Compared with the finance system.' })
+  await areHeld(now)
+  await now.here('DELETE', `/stops/${stop.stopId}`, { reason: 'It was a mistake of ours.' })
+  await allDone(runs, 90_000, now)
+  // what was booked after that moment is found in the finance system, and not booked once more
+  expect(booked('stopped')).toEqual(everyInvoice('stopped'))
 }, 420_000)
 
 const AGENTS = resolve(import.meta.dir, '../../../../../../../agent-runtime')

@@ -7,6 +7,7 @@
  * - Each step ends with one transaction that writes what it found, what it cost and the next step. `look`: an agent reads the change. `check`: another one
  *   tries to disprove what the first one says. `write`: the code host gets what is left. A step that is done twice finds what is there (ask.ts, host.ts).
  * - A review whose workspace cannot run now, or whose turn it is not, waits as `queued` and holds nothing of the day's cost.
+ * - What it may cost is said when it begins (room.ts): what the limits of its pull request, and of its repository for the day and the month, have left.
  * - It ends when the pull request has a newer commit, is closed, or the review is switched off: the agent is stopped, and what it cost is kept.
  */
 import type { OrgTx } from '@nexgile/db'
@@ -25,19 +26,26 @@ import { runnerWorkspaceId } from '../specs/agent-jobs/runner-workspace.ts'
 import { ask, NoAnswer, noAnswerOf, NotWanted, REVIEW_AUTOMATION, type Usage } from './ask.ts'
 import { callersOf } from './callers.ts'
 import type { ReviewEnv } from './env.ts'
-import { extractAround, newFindings, settleFinding, type SettledFinding } from './findings.ts'
+import { extractAround, isWanted, newFindings, settleFinding, type SettledFinding } from './findings.ts'
 import { finishReview } from './finish.ts'
-import { HostTrouble, type FindingToWrite, type OwnComment, type PullRequestData, type ReviewHost } from './host.ts'
-import { hostOf } from './hosts.ts'
+import { linesGone, takeAnswers } from './answers.ts'
+import { HostTrouble, type FindingToWrite, type HostCheckout, type OwnComment, type PullRequestData, type ReviewHost } from './host.ts'
+import { hostOf, pullRequestUrl } from './hosts.ts'
+import { learnedFor } from './learning.ts'
+import { matcherOf } from './patterns.ts'
 import { enqueuePullRequestJob } from './pull-request-job.ts'
 import { isNew, NOTHING_TO_READ, readingOf, readingText, type Marks, type Reading } from './reading.ts'
+import { LIMIT_REASON } from './reasons.ts'
+import { lastAnswerUsd, mayCost, spentOf } from './room.ts'
+import { readRules } from './rules-source.ts'
+import { rulesFor } from './rules.ts'
 import { maskWith, secretsIn } from './secrets.ts'
 import {
-  addUsage, enqueueRun, enqueueShow, findingsOf, insertFindings, marksBefore, noteSolvedShown, noteWritten, readReview, reviewRepository, RUN_JOB, RUN_MAX_ATTEMPTS, setFindingStatus, summaryIdOf,
-  type FindingCounts, type FindingRow, type ReviewRepositoryRow, type ReviewRow, type ReviewWork,
+  addUsage, enqueueRun, enqueueShow, findingsOf, insertFindings, marksBefore, noteSolvedShown, noteWorkspace, noteWritten, readReview, reviewRepository, RUN_JOB, RUN_MAX_ATTEMPTS, setFindingStatus, summaryIdOf,
+  type FindingCounts, type FindingRow, type ReviewRepositoryRow, type ReviewRow, type ReviewWork, type RulesSaid,
 } from './store.ts'
 import { summaryOf, wordsOf } from './summary.ts'
-import { fileComment, findingComment, reviewWords, solvedComment } from './texts.ts'
+import { checkState, fileComment, findingComment, reviewWords, solvedComment } from './texts.ts'
 
 /** Of what a review may cost, the first look gets so much; the rest is for the second. */
 const LOOK_SHARE = 0.7
@@ -49,6 +57,8 @@ const MOST_TAKEN_OVER = 5
 const TRIES_AWAY = { runner: 3, host: 9 }
 const AWAY_MS = [10_000, 30_000, 90_000, 180_000, 300_000, 600_000]
 const NOTES_OF_FILES = 100
+/** Closed findings that an agent is told of; all others are taken out of its answer all the same. */
+const CLOSED_SHOWN = 60
 
 interface Pass {
   env: ReviewEnv
@@ -73,7 +83,8 @@ const later = (env: ReviewEnv, ms: number): Date => new Date(env.now() + ms)
 /** Somebody looks at the review again once nobody can hold it any more. The times lie on a grid, so that two who ask are one. */
 async function watchAfter(env: ReviewEnv, tx: OrgTx, reviewId: string, heldUntil: Date): Promise<void> {
   const grid = Math.max(1, Math.round(env.limits.holdMs / 3))
-  const n = Math.floor(heldUntil.getTime() / grid) + 1
+  // never the time of the job that asks now, also when the clocks of two copies differ by some seconds: that one is done in a moment, and nobody would look
+  const n = Math.floor(Math.max(heldUntil.getTime(), env.now() + grid / 2) / grid) + 1
   await enqueueRun(tx, reviewId, `watch:${n}`, new Date(n * grid))
 }
 
@@ -103,7 +114,7 @@ async function take(env: ReviewEnv, orgId: string, reviewId: string, holder: str
       if (!env.enabled(orgId) || !repository?.isOn || repository.isRemoved) return over(finishReview(env, tx, reviewId, { status: 'canceled', reason: 'switched_off' }))
       const isLeft = row.holder !== null
       if (isLeft && row.takenOver >= MOST_TAKEN_OVER) return over(finishReview(env, tx, reviewId, { status: 'failed', reason: 'interrupted' }))
-      if (row.status === 'queued' && !(await mayBegin(env, tx, row))) return null
+      if (row.status === 'queued' && !(await mayBegin(env, tx, row, repository))) return null
       const heldUntil = holdUntil(env)
       await tx.named('review.take')`
         update pull_request_reviews set status = 'running', holder = ${holder}, held_until = ${heldUntil}, waits_until = null, taken_over = taken_over + ${isLeft ? 1 : 0}, started_at = coalesce(started_at, ${new Date(now)}), updated_at = ${new Date(now)}
@@ -123,7 +134,7 @@ const over = async (end: Promise<unknown>): Promise<null> => {
 }
 
 /** Whether it is the turn of a review that waits, and whether the organisation's agents may work now. */
-async function mayBegin(env: ReviewEnv, tx: OrgTx, row: ReviewRow): Promise<boolean> {
+async function mayBegin(env: ReviewEnv, tx: OrgTx, row: ReviewRow, repository: ReviewRepositoryRow): Promise<boolean> {
   const now = env.now()
   if (now - row.createdAt.getTime() > env.limits.waitsMs) {
     await finishReview(env, tx, row.id, { status: 'failed', reason: 'running_limit' })
@@ -147,16 +158,33 @@ async function mayBegin(env: ReviewEnv, tx: OrgTx, row: ReviewRow): Promise<bool
     await finishReview(env, tx, row.id, { status: 'skipped', reason: BUDGET_ENDED })
     return false
   }
-  const { spend } = await askDay(tx, env.orgDailyCostUsd, Math.max(0, row.maxCostUsd - row.costUsd), now)
-  if (spend.allowed) return true
-  // the rest of the day may only be held by work that runs now
-  if (spend.held) await again(tx, row.id, later(env, env.limits.againMs * 3))
-  else await finishReview(env, tx, row.id, { status: 'skipped', reason: 'day_cost_limit' })
-  return false
+  const wait = async (): Promise<false> => {
+    await again(tx, row.id, later(env, env.limits.againMs * 3))
+    return false
+  }
+  const may = mayCost(repository, env.limits.maxCostUsd, await spentOf(tx, { repositoryId: repository.id, prNumber: row.prNumber, reviewId: row.id }, now))
+  if (!may) return wait()
+  if (may.isFull) {
+    await finishReview(env, tx, row.id, { status: 'skipped', reason: LIMIT_REASON[may.room.by] })
+    return false
+  }
+  // an admin may give a pull request more than the organisation has left today, and other agents work today too: beyond what a review usually may take, it
+  // gets half of the rest at most
+  const { spend, roomUsd } = await askDay(tx, env.orgDailyCostUsd, Math.min(may.room.usd, env.limits.maxCostUsd), now)
+  if (!spend.allowed) {
+    // the rest of the day may only be held by work that runs now
+    if (spend.held) return wait()
+    await finishReview(env, tx, row.id, { status: 'skipped', reason: 'day_cost_limit' })
+    return false
+  }
+  await tx.named('review.may_cost')`
+    update pull_request_reviews set max_cost_usd = cost_usd + ${Math.min(may.room.usd, Math.max(env.limits.maxCostUsd, Math.floor(roomUsd * 5_000) / 10_000))}, limited_by = ${may.room.by} where org_id = ${tx.orgId} and id = ${row.id}`
+  return true
 }
 
 export async function runReview(env: ReviewEnv, orgId: string, reviewId: string): Promise<void> {
-  if (passes.has(reviewId)) return
+  // the look at a review that this process holds itself: it goes on, and somebody has to look again, for the case that this process ends
+  if (passes.has(reviewId)) return void (await env.db.withOrg(orgId, (tx) => watchAfter(env, tx, reviewId, holdUntil(env)), { name: 'review.watch' }))
   if (stopping) return void (await env.db.withOrg(orgId, (tx) => again(tx, reviewId, later(env, 1_000)), { name: 'review.not_here' }))
   const holder = Bun.randomUUIDv7()
   const taken = await take(env, orgId, reviewId, holder)
@@ -315,15 +343,15 @@ async function work(p: Pass, first: ReviewRow): Promise<void> {
 async function stillWanted(p: Pass, row: ReviewRow, host: ReviewHost, usage: Usage | null = null): Promise<PullRequestData> {
   const pr = await host.readPullRequest(row.prNumber)
   if (!pr || pr.state !== 'open') return end(p, { status: 'canceled', reason: 'closed' }, usage)
-  if (pr.draft && row.trigger === 'host') return end(p, { status: 'canceled', reason: 'draft' }, usage)
+  if (pr.draft && row.trigger === 'host' && !p.repository.drafts) return end(p, { status: 'canceled', reason: 'draft' }, usage)
   if (pr.headSha === row.headSha) return pr
   // the event of the newer commit may be lost: this one asks for its review too
   await enqueuePullRequestJob(p.env, p.orgId, { repositoryId: row.repositoryId, prNumber: row.prNumber, headSha: pr.headSha, deliveryId: `after:${row.id}`, trigger: 'host', requestedBy: null })
   return end(p, { status: 'canceled', reason: 'newer_commit' }, usage)
 }
 
-/** What people did on the host since: a conversation that they closed means that the finding is none, one that they opened again that it is one. */
-async function takeOverFrom(p: Pass, comments: ReadonlyMap<string, OwnComment>): Promise<FindingRow[]> {
+/** What people did on the host since (answers.ts), and the findings of the pull request as they are then. */
+async function takeOverFrom(p: Pass, comments: ReadonlyMap<string, OwnComment>, isGone: (f: FindingRow) => boolean = () => false): Promise<FindingRow[]> {
   const { env, orgId } = p
   return throughOutage(() =>
     env.db.withOrg(
@@ -331,19 +359,21 @@ async function takeOverFrom(p: Pass, comments: ReadonlyMap<string, OwnComment>):
       async (tx) => {
         const row = await readReview(tx, p.reviewId)
         if (!row) throw new NotWanted()
-        const at = new Date(env.now())
-        for (const f of await findingsOf(tx, row.repositoryId, row.prNumber)) {
-          const comment = comments.get(f.id)
-          if (!comment) continue
-          if (f.status === 'open' && comment.resolved === 'person') await setFindingStatus(tx, f.id, { status: 'closed', by: null }, at)
-          else if (f.status === 'closed' && f.closedBy === null && comment.resolved === 'no') await setFindingStatus(tx, f.id, { status: 'open' }, at)
-          if (f.written === null || f.commentId === null) await noteWritten(tx, f.id, { how: f.written ?? 'line', commentId: comment.commentId })
-        }
-        return findingsOf(tx, row.repositoryId, row.prNumber)
+        return takeAnswers(tx, row, comments, isGone, new Date(env.now()))
       },
       { name: 'review.take_over' },
     ),
   )
+}
+
+/** The English name of a language of the settings. */
+const languageOf = (tag: string | null): string | null => {
+  if (tag === null) return null
+  try {
+    return new Intl.DisplayNames(['en'], { type: 'language' }).of(tag) ?? tag
+  } catch {
+    return tag
+  }
 }
 
 const earlierOf = (findings: readonly FindingRow[]): Array<ReviewEarlierFinding & { finding: FindingRow }> =>
@@ -358,48 +388,62 @@ const NOT_SHOWN: Partial<Record<Reading['notRead'][number]['why'], string>> = { 
 async function look(p: Pass, row: ReviewRow, host: ReviewHost): Promise<ReviewRow> {
   const { env, orgId, repository } = p
   const pr = await stillWanted(p, row, host)
+  const checkout = host.checkoutOf(pr)
+  // pull-request-job.ts leaves such a one out already
+  if (!checkout) return end(p, { status: 'skipped', reason: 'fork_unreadable' })
   const changed = await host.changedFiles(row.prNumber)
   const known = await env.db.withOrg(
     orgId,
     async (tx) => ({ findings: await findingsOf(tx, row.repositoryId, row.prNumber), marks: await marksBefore(tx, row.repositoryId, row.prNumber, row.id) }),
     { name: 'review.known' },
   )
-  const all = known.findings.some((f) => f.written !== null && f.written !== 'summary') ? await takeOverFrom(p, await host.ownComments(row.prNumber)) : known.findings
+  const all = known.findings.some((f) => f.written !== null && f.written !== 'summary') ? await takeOverFrom(p, await host.ownComments(row.prNumber), linesGone(changed.files, !changed.more)) : known.findings
   // what was found and never shown is found again: its lines count as not read
   const shown = all.filter((f) => f.written !== null || f.status !== 'open')
   const open = shown.filter((f) => f.status === 'open')
   const closed = shown.filter((f) => f.status === 'closed')
-  const reading = readingOf(changed.files, row.trigger === 'host' ? known.marks : null)
-  const counts: FindingCounts = { must: 0, should: 0, note: 0, solved: 0, dropped: 0, files: changed.files.length, filesRead: reading.files.length, lines: reading.lines, ...(changed.more ? { moreFiles: true } : {}) }
+  const reading = readingOf(changed.files, row.trigger === 'host' ? known.marks : null, {}, matcherOf(repository.pathsNot))
+  const counts: FindingCounts = { must: 0, should: 0, note: 0, solved: 0, dropped: 0, files: changed.files.length, filesRead: reading.files.length, lines: reading.lines, partly: reading.files.filter((f) => f.hunksLeft > 0).length, ...(changed.more ? { moreFiles: true } : {}) }
   const mask = maskWith(secretsIn(changed.files.map((f) => ({ path: f.path, text: f.patch ?? '' }))))
 
   /** Ends the step. */
-  const next = (work: ReviewWork, says: string | null, usage: Usage | null) =>
+  const next = (work: ReviewWork, says: string | null, usage: Usage | null, rules: RulesSaid | null) =>
     held(p, 'review.looked', row, async (tx) => {
       await addUsage(tx, row.id, usage)
       await tx.named('review.forget_not_shown')`
         delete from pull_request_review_findings where org_id = ${tx.orgId} and repository_id = ${row.repositoryId} and pr_number = ${row.prNumber} and written is null and status = 'open'`
       await tx.named('review.looked')`
         update pull_request_reviews set step = ${work.found.length + work.solved.length > 0 ? 'check' : 'write'}, tries = 0, work = ${work}::jsonb, summary = coalesce(${says}, summary), counts = ${{ ...counts, dropped: work.dropped }}::jsonb,
-          marks = ${reading.marks}::jsonb, not_read = (${{ v: reading.notRead }}::jsonb) -> 'v', updated_at = ${new Date(env.now())}
+          rules = ${rules}::jsonb, marks = ${reading.marks}::jsonb, not_read = (${{ v: reading.notRead }}::jsonb) -> 'v', updated_at = ${new Date(env.now())}
         where org_id = ${tx.orgId} and id = ${row.id}`
     })
 
   if (reading.files.length === 0) {
     // nothing to read; but a commit that took lines away may have solved something
-    return next({ found: [], solved: sameMarks(known.marks, reading.marks) ? [] : open.map((f) => f.id), dropped: 0 }, null, null)
+    return next({ found: [], solved: sameMarks(known.marks, reading.marks) ? [] : open.map((f) => f.id), dropped: 0, checkout }, null, null, null)
   }
+  // before anything costs something: a token that may not write, and a review without the rules of the team, which is not the one that it asked for
+  await host.mayWriteStill?.({ number: row.prNumber, headSha: row.headSha }, checkState({ status: 'running', reason: null, counts: null }, null, host.words), pullRequestUrl(repository, row.prNumber) ?? env.publicUrl)
+  const branch = await readRules(env, orgId, repository, pr.baseRef, reading.files.map((f) => f.path))
+  const rules = rulesFor(branch?.files ?? [], reading.files.map((f) => f.path))
+  const learned = await env.db.withOrg(orgId, (tx) => learnedFor(tx, row.repositoryId, row.prNumber, reading.files.flatMap((f) => (f.previousPath ? [f.path, f.previousPath] : [f.path]))), { name: 'review.learned' })
   const earlier = earlierOf(open)
   const target = await workspaceFor(p, row)
   const callers = await callersOf(env, target, repository.fullName, reading.files)
-  const answer = await question(p, row, target, LOOK_SHARE, buildReviewPrompt({
+  const answer = await question(p, row, checkout, target, LOOK_SHARE, buildReviewPrompt({
     pr: { number: row.prNumber, title: pr.title, body: pr.body },
     difference: readingText(reading),
     onlyNew: reading.files.some((f) => f.fresh !== null),
     notShown: reading.notRead.filter((f) => !NOTHING_TO_READ.has(f.why) || f.why === 'none_new').slice(0, NOTES_OF_FILES).map((f) => `${f.path} (${NOT_SHOWN[f.why] ?? f.why})`),
     callers,
     earlier,
-    closed: closed.map((f) => ({ file: f.path, title: f.title })),
+    closed: [...closed, ...learned.closed].slice(0, CLOSED_SHOWN).map((f) => ({ file: f.path, title: f.title })),
+    rules: rules.files,
+    branch: pr.baseRef,
+    strictness: repository.strictness,
+    language: languageOf(repository.language),
+    knownKinds: learned.known,
+    unwantedKinds: learned.unwanted.map((u) => u.kind),
   }))
   if (answer.commit !== null && answer.commit !== row.headSha) {
     await stillWanted(p, row, host, answer.usage)
@@ -409,29 +453,37 @@ async function look(p: Pass, row: ReviewRow, host: ReviewHost): Promise<ReviewRo
   const said = parseReviewAnswer(answer.reply)
   if (!said) throw new NoAnswer('model', 'unreadable_answer', null, answer.usage)
   const byPath = new Map(reading.files.map((f) => [f.path, f]))
-  const settled = said.findings.map((f) => settleFinding(f, reading.files, mask, (path, line) => isNew(byPath.get(path)!, line)))
-  const { kept, dropped } = newFindings(settled.filter((f): f is SettledFinding => typeof f !== 'string'), open, closed)
+  const settled = said.findings.map((f) => settleFinding(f, reading.files, mask, (path, line) => isNew(byPath.get(path)!, line), rules.files))
+  const { kept, dropped } = newFindings(settled.filter((f): f is SettledFinding => typeof f !== 'string'), open, [...closed, ...learned.closed], { unwanted: learned.unwanted, strictness: repository.strictness })
   const found = kept.map((f) => ({ ...f, extract: f.place ? mask(extractAround(byPath.get(f.path)!.hunks, f.place)) : f.code }))
   const solved = earlier.filter((e) => said.earlier.some((s) => s.id === e.id && s.state === 'solved')).map((e) => e.finding.id)
   env.logger.info('An agent read a change', { event: 'review.looked', org_id: orgId, review_id: row.id, files: reading.files.length, lines: reading.lines, found: found.length, left_out: [...settled.filter((f) => typeof f === 'string'), ...dropped].join(',') || null, solved: solved.length, cost_usd: answer.usage?.costUsd ?? null })
-  return next({ found, solved, dropped: settled.length - kept.length - dropped.length + said.findingsLeft }, said.summary ? mask(said.summary).slice(0, 1_000) : null, answer.usage)
+  return next(
+    { found, solved, dropped: settled.length - kept.length - dropped.length + said.findingsLeft, rules: rules.files, branch: pr.baseRef, checkout },
+    said.summary ? mask(said.summary).slice(0, 1_000) : null,
+    answer.usage,
+    branch && rules.said.length > 0 ? { branch: pr.baseRef, commit: branch.commit, files: rules.said } : null,
+  )
 }
 
 /** The second look: only what it confirms is ever shown to anybody. */
 async function check(p: Pass, row: ReviewRow): Promise<ReviewRow> {
   const { env, orgId } = p
-  const { found, solved, dropped } = row.work ?? { found: [], solved: [], dropped: 0 }
+  // a review that the release before began has no checkout, and is one of GitHub
+  const { found, solved, dropped, rules, branch, checkout = { ref: `refs/pull/${row.prNumber}/head` } } = row.work ?? { found: [], solved: [], dropped: 0 }
   const pr = { number: row.prNumber, title: '' }
   const open = await env.db.withOrg(orgId, (tx) => findingsOf(tx, row.repositoryId, row.prNumber), { name: 'review.open' })
   const earlier = earlierOf(open.filter((f) => f.status === 'open' && solved.includes(f.id)))
   const target = await workspaceFor(p, row)
-  const answer = await question(p, row, target, 1, buildReviewCheckPrompt({
+  const answer = await question(p, row, checkout, target, 1, buildReviewCheckPrompt({
     pr,
     findings: found.map((f, i) => ({
       id: `F${i + 1}`, file: f.path, line: f.place ? (f.place.startLine ?? f.place.line) : f.saidLine, endLine: f.place?.startLine != null ? f.place.line : null, code: f.code, severity: f.severity, category: f.category, certainty: f.certainty,
-      title: f.title, reason: f.reason, failure: f.failure, suggestion: f.suggestion, extract: f.extract,
+      title: f.title, reason: f.reason, failure: f.failure, suggestion: f.suggestion, extract: f.extract, kind: f.kind ?? null, rule: f.rule ?? null,
     })),
     earlier,
+    rules: rules ?? [],
+    branch: branch ?? '',
   }))
   const said = parseReviewCheckAnswer(answer.reply)
   if (!said) throw new NoAnswer('model', 'unreadable_answer', null, answer.usage)
@@ -439,12 +491,14 @@ async function check(p: Pass, row: ReviewRow): Promise<ReviewRow> {
     const v = said.findings.find((x) => x.id === `F${i + 1}`)
     return v?.holds ? [{ ...f, severity: v.severity ?? f.severity, certainty: v.certainty ?? f.certainty, id: Bun.randomUUIDv7() }] : []
   })
+  // the second look may call one smaller than the team wants to read
+  const wanted = holds.filter((f) => isWanted(f.severity, p.repository.strictness))
   const isSolved = earlier.filter((e) => said.earlier.some((s) => s.id === e.id && s.state === 'solved')).map((e) => e.finding.id)
   env.logger.info('Another agent checked what was found', { event: 'review.checked', org_id: orgId, review_id: row.id, found: found.length, holds: holds.length, solved: isSolved.length, cost_usd: answer.usage?.costUsd ?? null })
   return held(p, 'review.checked', row, async (tx, now) => {
     const at = new Date(env.now())
     await addUsage(tx, row.id, answer.usage)
-    await insertFindings(tx, row, holds, at)
+    await insertFindings(tx, row, wanted, at)
     for (const id of isSolved) await setFindingStatus(tx, id, { status: 'solved', sha: row.headSha }, at)
     await tx.named('review.checked')`
       update pull_request_reviews set step = 'write', tries = 0, work = null, counts = ${{ ...now.counts, dropped: dropped + found.length - holds.length }}::jsonb, updated_at = ${at} where org_id = ${tx.orgId} and id = ${row.id}`
@@ -457,11 +511,12 @@ async function write(p: Pass, row: ReviewRow, host: ReviewHost): Promise<void> {
   await stillWanted(p, row, host)
   const comments = await host.ownComments(row.prNumber)
   const findings = await takeOverFrom(p, comments)
+  const { words } = host
   const todo = findings.filter((f) => f.status === 'open' && f.written === null)
   if (todo.length > 0) {
-    const written = await host.writeFindings(row.prNumber, row.headSha, reviewWords(row.headSha, todo.filter((f) => f.line !== null).length), todo.map((f): FindingToWrite => {
-      const words = wordsOf(f)
-      return { id: f.id, path: f.path, place: f.side === null || f.line === null ? null : { side: f.side, line: f.line, startLine: f.startLine }, body: findingComment(words), fileBody: fileComment(words) }
+    const written = await host.writeFindings(row.prNumber, row.headSha, reviewWords(row.headSha, todo.filter((f) => f.line !== null).length, words), todo.map((f): FindingToWrite => {
+      const said = wordsOf(f)
+      return { id: f.id, path: f.path, place: f.side === null || f.line === null ? null : { side: f.side, line: f.line, startLine: f.startLine }, body: findingComment(said, words), fileBody: fileComment(said, words), isTask: f.severity === 'must' && repository.holdsMerge }
     }))
     await held(p, 'review.written', null, async (tx) => {
       for (const [id, how] of written) await noteWritten(tx, id, how)
@@ -470,7 +525,7 @@ async function write(p: Pass, row: ReviewRow, host: ReviewHost): Promise<void> {
   for (const f of findings) {
     if (f.status !== 'solved' || f.solvedShown) continue
     const comment = comments.get(f.id)
-    if (comment) await host.markSolved(row.prNumber, comment, solvedComment(wordsOf(f), f.solvedSha!))
+    if (comment) await host.markSolved(row.prNumber, comment, solvedComment(wordsOf(f), f.solvedSha!, words))
     await held(p, 'review.solved_shown', null, (tx) => noteSolvedShown(tx, f.id))
   }
   const { summary, summaryId } = await env.db.withOrg(orgId, async (tx) => ({ summary: await summaryOf(tx, (await readReview(tx, row.id))!, repository), summaryId: await summaryIdOf(tx, row.repositoryId, row.prNumber) }), { name: 'review.summary' })
@@ -494,7 +549,7 @@ async function workspaceFor(p: Pass, row: ReviewRow): Promise<{ orgId: string; w
   try {
     workspaceId = (await env.runners.createReviewWorkspace(orgId, row.repositoryId)).id
     if (workspaceId !== row.workspaceId) {
-      await held(p, 'review.workspace', null, (tx) => tx.named('review.workspace')`update pull_request_reviews set workspace_id = ${workspaceId} where org_id = ${tx.orgId} and id = ${row.id}`)
+      await held(p, 'review.workspace', null, (tx) => noteWorkspace(tx, row, workspaceId))
     }
     p.place ??= await placeOrRest(
       { db: env.db, now: env.now, logger: env.logger, line: env.runners.line },
@@ -519,9 +574,10 @@ async function workspaceFor(p: Pass, row: ReviewRow): Promise<{ orgId: string; w
   return target
 }
 
-async function question(p: Pass, row: ReviewRow, target: { orgId: string; workspaceId: string }, share: number, prompt: string) {
+async function question(p: Pass, row: ReviewRow, checkout: HostCheckout, target: { orgId: string; workspaceId: string }, share: number, prompt: string) {
   const { env, repository } = p
-  const maxCostUsd = Math.round((row.maxCostUsd - row.costUsd) * share * 10_000) / 10_000
+  const left = row.maxCostUsd - row.costUsd
+  const maxCostUsd = Math.round((share < 1 ? left * share : left - lastAnswerUsd(left)) * 10_000) / 10_000
   if (maxCostUsd < LEAST_USD) throw new NoAnswer('end', 'cost_limit', 'nothing_left')
   return ask(env, {
     target,
@@ -532,7 +588,8 @@ async function question(p: Pass, row: ReviewRow, target: { orgId: string; worksp
     timeoutMs: env.limits.timeoutMs,
     startingMs: env.limits.startingMs,
     repositoryPath: `${REPOSITORY_MOUNT_ROOT}/${repository.fullName}`,
-    ref: `refs/pull/${row.prNumber}/head`,
+    ref: checkout.ref,
+    commit: checkout.commit,
     signal: p.abort.signal,
     stops: () => p.why === 'over',
     began: async () => p.place?.began(),
@@ -559,7 +616,9 @@ async function afterTrouble(p: Pass, row: ReviewRow, err: unknown): Promise<void
       await addUsage(tx, reviewId, trouble.usage)
       if (trouble.kind === 'wait') return letGo(tx, p, 'queued', new Date(Math.max(trouble.until ?? 0, env.now() + env.limits.againMs)))
       const most = trouble.kind === 'model' ? env.limits.tries : trouble.kind === 'end' ? 0 : TRIES_AWAY[trouble.kind]
-      if (now.tries >= most) return finishReview(env, tx, reviewId, { status: 'failed', reason: trouble.reason, ...(trouble.hostError ? { hostError: trouble.hostError } : {}) })
+      // which limit it was: that of the pull request, or what the repository had left for the day or the month
+      const reason = trouble.reason === 'cost_limit' && now.limitedBy !== null ? LIMIT_REASON[now.limitedBy] : trouble.reason
+      if (now.tries >= most) return finishReview(env, tx, reviewId, { status: 'failed', reason, ...(trouble.hostError ? { hostError: trouble.hostError } : {}) })
       // a question that got no use is put anew; one that did not reach the runner is still the same
       await tx.named('review.try_again')`update pull_request_reviews set tries = tries + 1, asked = asked + ${trouble.kind === 'model' ? 1 : 0} where org_id = ${tx.orgId} and id = ${reviewId}`
       const ms = Math.round((AWAY_MS[Math.min(now.tries, AWAY_MS.length - 1)]! * env.limits.againMs) / 20_000)

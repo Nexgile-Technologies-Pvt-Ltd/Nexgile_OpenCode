@@ -1,5 +1,5 @@
 /** The box in which a person writes to the assistant, and gives it written procedures. */
-import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowUp, Paperclip, Square } from 'lucide-react'
 import { STUDIO_ASSISTANT_LIMITS } from '@nexgile/platform-client'
@@ -29,11 +29,13 @@ export interface ComposerProps {
   onRemoveDocument(key: string): void
   onSend(): void
   onStop(): void
+  /** Beside the buttons: how much is left of the person's budget (CTL-12). */
+  sign?: ReactNode
 }
 const hasFiles = ({ dataTransfer }: DragEvent) => dataTransfer.types.includes('Files')
 
 
-export function Composer({ text, onText, isFirst, isWriting, isSending, isStopping, box, documents, onDocuments, onRemoveDocument, onSend, onStop }: ComposerProps) {
+export function Composer({ text, onText, isFirst, isWriting, isSending, isStopping, box, documents, onDocuments, onRemoveDocument, onSend, onStop, sign }: ComposerProps) {
   const { t } = useTranslation()
   const id = useId()
   const [isAsked, setAsked] = useState(false)
@@ -134,6 +136,7 @@ export function Composer({ text, onText, isFirst, isWriting, isSending, isStoppi
           data-assistant-files=""
         />
         <p id={`${id}-hint`} className={`min-w-0 flex-1 basis-40 text-label-sm ${mistake ? 'text-destructive' : 'text-secondary'}`} {...(mistake && { role: 'alert' })}>{mistake ?? hint}</p>
+        {sign}
       </div>
       {isFirst && isEmpty && documents.length === 0 && (
         <section aria-labelledby={`${id}-examples`} className="mt-1 flex min-w-0 flex-col gap-1.5" data-assistant-examples="">

@@ -2,7 +2,7 @@
  * TRC-9: the question before a text that rests on restricted sources goes on, in one place for the whole app.
  *
  * Whatever shares a document, exports it or gives it to a person's own machine is refused first: 409 `confirmation_required` with
- * `details.reason` `restricted_sources` and what the text rests on. The tab's client asks the person then (`RestrictedAskHost`) and
+ * `details.reason` `restricted_sources` and what the text rests on. The tab's client asks the person then (`AskHost`) and
  * sends the same request with their answer, so that no page needs a dialog of its own. After Cancel the page gets the refusal, and
  * says nothing about it (`isHandledBySession`).
  */

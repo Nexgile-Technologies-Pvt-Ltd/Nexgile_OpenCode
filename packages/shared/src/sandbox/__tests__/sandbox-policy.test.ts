@@ -159,6 +159,8 @@ describe('macOS (sandbox-exec)', () => {
     const plan = buildSandboxPlan(input)
     expect(plan.file).toBe('sandbox-exec')
     expect(plan.env.HTTPS_PROXY).toBe('http://127.0.0.1:40123')
+    // where a program in Swift finds room for what its compiler keeps: a folder that may be written
+    expect(plan.env).toMatchObject({ TMPDIR: '/tmp/nxsbx-s/tmp', CLANG_MODULE_CACHE_PATH: '/tmp/nxsbx-s/tmp/clang-modules' })
   })
 
   it('open network adds no network rules', () => {

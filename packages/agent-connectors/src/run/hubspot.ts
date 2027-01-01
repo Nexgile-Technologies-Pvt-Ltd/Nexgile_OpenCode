@@ -12,57 +12,33 @@
  */
 import { BadInput } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
-import { fieldNameOf } from '../names.ts'
-import { asHtml, attemptAt, CLOCKS_MS, isSameText, isText, squeezed } from './common.ts'
-import { type FieldType, noKind, type RecordField, type RecordKind, seenFields, writtenFields } from './fields.ts'
-import type { AppFunction, FieldReader, Prepare, PrepareParts } from './index.ts'
+import { asHtml, attemptAt, CLOCKS_MS, inAnswer, isSameText, isText, squeezed } from './common.ts'
+import type { AppFunction, Prepare, PrepareParts } from './index.ts'
+import type { Show } from './shown.ts'
+import * as around from './hubspot/around.ts'
+import * as joins from './hubspot/joins.ts'
+import * as kinds from './hubspot/kinds.ts'
+import * as many from './hubspot/many.ts'
+import * as marketing from './hubspot/marketing.ts'
+import * as objects from './hubspot/objects.ts'
+import * as offers from './hubspot/offers.ts'
+import * as setup from './hubspot/setup.ts'
+import * as starts from './hubspot/starts.ts'
+import { KINDS } from './hubspot/kinds.ts'
+import { askedFor, CRM, HUBSPOT_MARK, is, type Kind, link, namesOf, numberOf, since, time, usualOf, withOwn, written } from './hubspot/shared.ts'
 
-/** The property with the number of the attempt. An administrator makes it once for each kind of record. */
-export const HUBSPOT_MARK = 'nexgile_attempt'
-const CRM = '/crm/objects/2026-09'
+export { HUBSPOT_MARK } from './hubspot/shared.ts'
+export { FIELDS } from './hubspot/kinds.ts'
+export { CHOICES } from './hubspot/choices.ts'
+
 const TALKS = '/conversations/conversations/2026-09/threads'
-
-interface Kind {
-  one: 'contact' | 'company' | 'deal' | 'ticket'
-  /** As HubSpot calls it in an address. */
-  many: string
-  title: string
-  /** Our names, and those of the properties. */
-  fields: Readonly<Record<string, string>>
-  changed: string
-  /** The kinds that a new one can belong to, with the number of the association (https://developers.hubspot.com/docs/api-reference/latest/crm/associations/associate-records/guide). */
-  belongsTo: Readonly<Record<string, number>>
-  /** The number of the association from a note. */
-  note: number
-}
-const KINDS: readonly Kind[] = [
-  { one: 'contact', many: 'contacts', title: 'Contact', fields: { mail: 'email', firstName: 'firstname', lastName: 'lastname', phone: 'phone', jobTitle: 'jobtitle', stage: 'lifecyclestage', owner: 'hubspot_owner_id' }, changed: 'lastmodifieddate', belongsTo: { company: 1 }, note: 202 },
-  { one: 'company', many: 'companies', title: 'Company', fields: { name: 'name', domain: 'domain', phone: 'phone', city: 'city', country: 'country', about: 'description', owner: 'hubspot_owner_id' }, changed: 'hs_lastmodifieddate', belongsTo: {}, note: 190 },
-  { one: 'deal', many: 'deals', title: 'Deal', fields: { name: 'dealname', amount: 'amount', stage: 'dealstage', pipeline: 'pipeline', closesAt: 'closedate', about: 'description', owner: 'hubspot_owner_id' }, changed: 'hs_lastmodifieddate', belongsTo: { contact: 3, company: 5 }, note: 214 },
-  { one: 'ticket', many: 'tickets', title: 'Ticket', fields: { subject: 'subject', text: 'content', stage: 'hs_pipeline_stage', pipeline: 'hs_pipeline', priority: 'hs_ticket_priority', owner: 'hubspot_owner_id' }, changed: 'hs_lastmodifieddate', belongsTo: { contact: 16, company: 26 }, note: 228 },
-]
-
-function time(value: string): string {
-  const at = Date.parse(value)
-  if (Number.isNaN(at)) throw new BadInput(`"${value.slice(0, 40)}" is no time.`)
-  return String(at)
-}
-/** Our own number of a record. A name or a path would ask for something else. */
-function numberOf(value: Json | undefined, what: string): string {
-  if (typeof value !== 'string' || !/^\d{1,20}$/.test(value)) throw new BadInput(`"${what}" has to be a number of HubSpot, with digits only.`)
-  return value
-}
+/** The number of the association from a note. */
+const NOTE_ON: Readonly<Record<string, number>> = { contact: 202, company: 190, deal: 214, ticket: 228 }
 
 // ── A question ────────────────────────────────────────────────────────────────────────────────
 
-const is = (propertyName: string, value: string): JsonObject => ({ propertyName, operator: 'EQ', value })
-const since = (propertyName: string, at: string): JsonObject => ({ propertyName, operator: 'GTE', value: at })
-
 /** The names of the properties that come back, those of the company that the package wants among them. */
-async function names(kind: Kind, { own, fields }: PrepareParts): Promise<string[]> {
-  const more = own.length === 0 ? [] : seenFields(await fields(kind.many, own), own).map(({ name, key = name }) => key)
-  return [...new Set([...Object.values(kind.fields), ...more])]
-}
+const names = (kind: Kind, parts: PrepareParts): Promise<string[]> => namesOf(kind.many, Object.values(kind.fields), parts)
 
 const question = (kind: Kind): Prepare => async (parts) => {
   const { words, changedSince, madeSince, ...others } = parts.input
@@ -71,17 +47,7 @@ const question = (kind: Kind): Prepare => async (parts) => {
   if (isText(changedSince)) filters.push(since(kind.changed, time(changedSince)))
   if (isText(madeSince)) filters.push(since('createdate', time(madeSince)))
   if (!isText(words) && filters.length === 0) throw new BadInput('Say what to look for: nothing here narrows the search.')
-  // HubSpot finds everything for them
-  if (isText(words) && !/[\p{L}\p{N}]/u.test(words)) throw new BadInput('The words to look for have no letter and no digit.')
-  return {
-    ...(isText(words) && { words: words.trim() }), names: await names(kind, parts), sort: 'createdate',
-    // more than six filters do not fit into one group, and two groups would mean one or the other
-    ...(filters.length > 0 && { groups: [{ filters: atMostSix(filters) }] }),
-  }
-}
-function atMostSix(filters: JsonObject[]): JsonObject[] {
-  if (filters.length > 6) throw new BadInput('HubSpot takes at most six conditions beside the words at once.')
-  return filters
+  return { ...askedFor({ filters, ...(isText(words) && { words }) }), names: await names(kind, parts), sort: 'createdate' }
 }
 
 /** Its search is some moments behind, so what is just before is asked for once more. What came already is known by its name. */
@@ -97,19 +63,7 @@ const news = (kind: Kind, isChange: boolean): Prepare => async (parts) => {
 
 // ── A record ──────────────────────────────────────────────────────────────────────────────────
 
-/** The properties as HubSpot takes them: every value as a text, an empty one for nothing, and a ";" between two choices. */
-async function properties(kind: Kind, { input, fields }: PrepareParts, isNew: boolean): Promise<JsonObject> {
-  const { more } = input
-  const own = typeof more === 'object' && more !== null && !Array.isArray(more) ? more : {}
-  const usual = Object.fromEntries(Object.entries(kind.fields).flatMap(([name, property]): Array<[string, Json]> => (input[name] === undefined ? [] : [[property, input[name]]])))
-  const twice = Object.keys(own).find((name) => Object.hasOwn(usual, name))
-  if (twice !== undefined) throw new BadInput(`"${twice}" stands in the input twice.`)
-  const values = { ...usual, ...own }
-  const there = await fields(kind.many, [...Object.keys(own), ...(isNew ? [HUBSPOT_MARK] : [])])
-  if (isNew && !there.fields.some(({ name }) => name === HUBSPOT_MARK)) throw new BadInput(`HubSpot has no property "${HUBSPOT_MARK}" for ${kind.many} with a value that is there once only. An administrator of HubSpot makes it: docs/agents/customer-systems.md says how.`)
-  const written = writtenFields(there, values, { isNew })
-  return Object.fromEntries(Object.entries(written).map(([name, value]) => [name, value === null ? '' : Array.isArray(value) ? value.join(';') : String(value)]))
-}
+const properties = (kind: Kind, parts: PrepareParts, isNew: boolean): Promise<Record<string, string>> => written(parts, kind.many, withOwn(usualOf(kind, parts.input), parts.input.more), { isNew })
 
 const made = (kind: Kind): Prepare => async (parts) => {
   const { input, run } = parts
@@ -118,8 +72,6 @@ const made = (kind: Kind): Prepare => async (parts) => {
   if (Object.keys(values).length === 0) throw new BadInput(`Say something about the ${kind.one}: the input is empty.`)
   return { properties: { ...values, [HUBSPOT_MARK]: run.attempt! }, ...(belongs.length > 0 && { associations: belongs }) }
 }
-const link = (id: string, associationTypeId: number): JsonObject => ({ to: { id }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId }] })
-
 const changes = async (kind: Kind, parts: PrepareParts): Promise<JsonObject> => {
   const values = await properties(kind, parts, false)
   if (Object.keys(values).length === 0) throw new BadInput(`Say what to change: the input has nothing beside the number of the ${kind.one}.`)
@@ -139,7 +91,7 @@ const changed = (kind: Kind): AppFunction => async (parts) => {
 
 const bare = (html: string): string => html.replace(/<[^>]*>/g, '').replace(/&(amp|lt|gt|quot|nbsp|#39);/g, (_, name: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ', '#39': "'" })[name]!).replace(/\s+/g, '')
 
-const note = (kind: Kind): Prepare => ({ input, run }) => ({ at: attemptAt(run), html: asHtml(String(input.text)), associations: [link(numberOf(input[kind.one], kind.one), kind.note)] })
+const note = (kind: Kind): Prepare => ({ input, run }) => ({ at: attemptAt(run), html: asHtml(String(input.text)), associations: [link(numberOf(input[kind.one], kind.one), NOTE_ON[kind.one]!)] })
 
 const noted = (kind: Kind): AppFunction => async ({ input, run, ask }) => {
   const { value } = await ask({ method: 'GET', path: `${CRM}/${kind.many}/{${kind.one}}`, query: { associations: 'notes', properties: 'hs_object_id' } })
@@ -183,7 +135,7 @@ const SAID = ['MESSAGE', 'COMMENT']
 
 const readConversation: AppFunction = async (parts) => {
   const all: Message[] = []
-  for (const { id } of (await threadsOf(parts)).slice(0, 10)) all.push(...(await messagesOf(parts, id)))
+  for (const { id } of (await threadsOf(parts)).slice(0, 10)) all.push(...(await messagesOf(parts, inAnswer(id, 'the number of a conversation'))))
   return {
     messages: all.filter(({ type }) => SAID.includes(type)).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)).map(({ id, conversationsThreadId, type, createdAt, text = '', direction, senders = [] }) => ({
       id, conversationsThreadId, createdAt, text, name: senders[0]?.name ?? null, isFromCustomer: direction === 'INCOMING', isPublic: type === 'MESSAGE',
@@ -195,7 +147,7 @@ const answerCustomer: AppFunction = async (parts) => {
   const { input, ask } = parts
   const [thread] = await threadsOf(parts)
   if (!thread) throw new BadInput('This ticket has no conversation with a customer in which somebody could answer.')
-  const last = (await messagesOf(parts, thread.id)).find(({ type, direction }) => type === 'MESSAGE' && direction === 'INCOMING')
+  const last = (await messagesOf(parts, inAnswer(thread.id, 'the number of the conversation'))).find(({ type, direction }) => type === 'MESSAGE' && direction === 'INCOMING')
   const to = last?.senders?.[0]
   if (!last || !to?.actorId || !to.deliveryIdentifier) throw new BadInput('The customer has not written in this conversation yet, so nobody knows where an answer would go.')
   const { user } = input
@@ -220,7 +172,7 @@ const answered: AppFunction = async (parts) => {
   const from = Date.parse(attemptAt(parts.run)) - CLOCKS_MS
   const text = squeezed(String(parts.input.text))
   const [thread] = await threadsOf(parts)
-  const messages = thread ? await messagesOf(parts, thread.id, 1) : []
+  const messages = thread ? await messagesOf(parts, inAnswer(thread.id, 'the number of the conversation'), 1) : []
   const [ours] = messages.filter(({ type, direction, createdAt, text: said = '' }) => type === 'MESSAGE' && direction === 'OUTGOING' && Date.parse(createdAt) >= from && squeezed(said) === text)
   return { found: ours ? [{ id: ours.id }] : [] }
 }
@@ -243,52 +195,13 @@ export const PREPARE: Readonly<Record<string, Prepare>> = {
   ...each('change-', (kind): Prepare => async (parts) => ({ properties: await changes(kind, parts) })),
   ...each('note-on-', note),
   ...Object.fromEntries(KINDS.flatMap((kind) => [[`${kind.one}-made`, news(kind, false)], [`${kind.one}-changed`, news(kind, true)]])),
+  ...offers.PREPARE,
 }
 export const RUN: Readonly<Record<string, AppFunction>> = {
+  ...kinds.RUN, ...offers.RUN, ...marketing.RUN, ...many.RUN, ...objects.RUN, ...joins.RUN, ...setup.RUN, ...around.RUN, ...starts.RUN,
   ...each('changed-', changed),
   ...each('noted-on-', noted),
   'list-deal-stages': stages('deals'), 'list-ticket-stages': stages('tickets'),
   'read-conversation': readConversation, 'answer-customer': answerCustomer, answered,
 }
-
-interface Property {
-  name: string
-  label: string
-  type: string
-  fieldType: string
-  description?: string
-  options?: Array<{ label: string; value: string; hidden?: boolean }>
-  hidden?: boolean
-  archived?: boolean
-  calculated?: boolean
-  hubspotDefined?: boolean
-  hasUniqueValue?: boolean
-  modificationMetadata?: { readOnlyValue?: boolean }
-}
-const TYPES: Readonly<Record<string, FieldType>> = { string: 'text', phone_number: 'text', number: 'decimal', bool: 'boolean', date: 'date', datetime: 'date-time', enumeration: 'choice' }
-
-export const FIELDS: FieldReader = {
-  async of(kind, { ask }): Promise<RecordKind> {
-    const found = KINDS.find(({ many }) => many === kind)
-    if (!found) throw noKind('HubSpot', kind)
-    const { value } = await ask({ method: 'GET', path: `/crm/properties/2026-09/${found.many}` })
-    const all = (value as unknown as { results: Property[] }).results.filter(({ name, hidden, archived, hasUniqueValue }) => (name === HUBSPOT_MARK ? hasUniqueValue === true : hidden !== true) && archived !== true)
-    // those of the company come first: hundreds of others are there too
-    return { kind, title: found.title, fields: [...all.filter(({ hubspotDefined }) => hubspotDefined !== true), ...all.filter(({ hubspotDefined }) => hubspotDefined === true)].map(fieldOf) }
-  },
-}
-
-function fieldOf({ name, label, type, fieldType, description, options = [], calculated, modificationMetadata }: Property): RecordField {
-  const choices = options.filter(({ hidden }) => hidden !== true).map(({ value, label: title }) => ({ value, title }))
-  const known = TYPES[type] ?? 'other'
-  // without choices they stand in another place, as the colleagues do
-  const kind: FieldType = known !== 'choice' ? known : choices.length === 0 ? 'text' : fieldType === 'checkbox' ? 'choices' : 'choice'
-  const safe = fieldNameOf(name)
-  return {
-    name: safe, ...(safe !== name && { key: name }), title: label, type: kind,
-    ...((kind === 'choice' || kind === 'choices') && { choices }),
-    ...(kind === 'text' && type === 'string' && { most: 65_536 }),
-    ...((calculated === true || modificationMetadata?.readOnlyValue === true || name === HUBSPOT_MARK) && { isFixed: true as const }),
-    ...(typeof description === 'string' && description !== '' && description !== label && { about: description }),
-  }
-}
+export const SHOW: Readonly<Record<string, Show>> = { ...offers.SHOW, ...marketing.SHOW, ...many.SHOW, ...around.SHOW }

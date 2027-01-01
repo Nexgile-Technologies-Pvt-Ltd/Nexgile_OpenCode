@@ -7,6 +7,7 @@ const all = <Kind extends CloudKind>(vendors: ContentVendors, kind: Kind, path =
 const KEY = { env: 'CLOUD_KEY' }
 const SERVERS: Record<CloudKind, (vendors: ContentVendors) => CloudServer> = {
   'azure-content-safety': (vendors) => ({ ...all(vendors, 'azure-content-safety'), access: { key: KEY }, signInAddress: 'https://login.microsoftonline.com', audience: 'https://cognitiveservices.azure.com', lists: KNOWN.lists, orders: true }),
+  'azure-ai-language': (vendors) => ({ ...all(vendors, 'azure-ai-language'), access: { key: KEY }, signInAddress: 'https://login.microsoftonline.com', audience: 'https://cognitiveservices.azure.com', language: 'auto', categories: [], sure: 0.5 }),
   'bedrock-guardrail': (vendors) => ({ ...all(vendors, 'bedrock-guardrail'), region: KNOWN.region, guardrail: KNOWN.guardrail, version: '3', access: { accessKeyId: { env: 'AWS_ID' }, secretAccessKey: { env: 'AWS_SECRET' } } }),
   'model-armor': (vendors) => ({ ...all(vendors, 'model-armor'), project: KNOWN.project, location: KNOWN.location, template: KNOWN.template, access: 'machine' }),
   'nemo-guardrails': (vendors) => ({ ...all(vendors, 'nemo-guardrails', '/v1/checks'), config: KNOWN.config, model: 'made-up-model', access: { key: KEY } }),

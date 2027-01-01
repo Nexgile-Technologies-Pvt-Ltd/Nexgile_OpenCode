@@ -5,19 +5,22 @@
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STUDIO_PAST_CHARACTERS, STUDIO_PAST_SEPARATORS, STUDIO_TESTS_LIMITS, type StudioPastKept, type StudioPastLook, type StudioPastLooked, type StudioTestSet } from '@nexgile/platform-client'
+import { isSavedSet } from '@nexgile/agent-spec/make-tests'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { formatBytes, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { reasonOf } from '../../shell/errors'
 import { ShellLink } from '../../shell/ShellLink'
+import { allWritten } from '../all-written'
 import { FOCUS, SaidHere } from '../changes/parts'
 import { contentOf } from '../content-of'
 import type { StudioClient } from '../home-store'
 import { usePress, type TakeFocus } from '../meanwhile'
+import { useOnce } from '../once'
 import { useNameInTitle } from '../project/title'
 import { ColumnsForm } from './ColumnsForm'
 import { FileCases } from './FileCases'
-import { FIELD, LABEL, Refused, Section } from './parts'
+import { FIELD, LABEL, NotLooked, Refused, Section } from './parts'
 import { testsProblem } from './problems'
 import type { TestsPlace } from './place'
 import { formOf, readingOf, startPlaces, wrongIn, type ReadingForm } from './reading-form'
@@ -32,12 +35,22 @@ interface FilePageProps {
   testedTitle: string
   model: Parameters<typeof startPlaces>[0]
   onKept(): void
+  /** For a file that was saved from a test set (EVA-6): the page that takes it in goes on with it. Left out while this part is switched off. */
+  onSaved?: ((file: File) => void) | undefined
 }
 
 type Look = Pick<StudioPastLook, 'content' | 'characters' | 'separator'>
 const LARGEST = STUDIO_TESTS_LIMITS.fileBytes
+/** The first lines say it. A file that cannot be read says so where it is opened. */
+const isSaved = async (file: File): Promise<boolean> => {
+  try {
+    return isSavedSet(new Uint8Array(await file.slice(0, 256 * 1024).arrayBuffer()))
+  } catch {
+    return false
+  }
+}
 
-export function FilePage({ client, params, hrefOf, onMove, heading, set, testedTitle, model, onKept }: FilePageProps) {
+export function FilePage({ client, params, hrefOf, onMove, heading, set, testedTitle, model, onKept, onSaved }: FilePageProps) {
   const { t } = useTranslation()
   const id = useId()
   const at = useMemo(() => ({ ...params, setId: set.id }), [params, set.id])
@@ -62,6 +75,7 @@ export function FilePage({ client, params, hrefOf, onMove, heading, set, testedT
   const answer = useRef<HTMLHeadingElement>(null)
   const columns = useRef<HTMLFormElement>(null)
   const press = usePress(testsProblem)
+  const once = useOnce()
   /** Of the press that the last answer is for, until the page shows it. */
   const answered = useRef<TakeFocus | null>(null)
   /** What does not fit is where the person goes on. */
@@ -109,6 +123,10 @@ export function FilePage({ client, params, hrefOf, onMove, heading, set, testedT
     setKept(null)
     setError(null)
     setBusy(null)
+    if (onSaved && await isSaved(chosen)) {
+      if (mine === turn.current) onSaved(chosen)
+      return
+    }
     const problem = chosen.size === 0 ? 'studio.tests.file.empty' : chosen.size > LARGEST ? 'studio.tests.file.tooLarge' : null
     setRefused(problem && t(problem, { name: chosen.name, max: formatBytes(LARGEST) }))
     if (problem) return
@@ -153,7 +171,8 @@ export function FilePage({ client, params, hrefOf, onMove, heading, set, testedT
     setBusy('keep')
     setError(null)
     try {
-      const done = await client.call('studio.tests.keepPast', { params: at, body: { ...file.look, reading, seen: looked.read.seen, leaveOut: [...leaveOut] } })
+      const body = { ...file.look, reading, seen: looked.read.seen, leaveOut: [...leaveOut] }
+      const done = await once(body, (idempotencyKey) => client.call('studio.tests.keepPast', { params: at, body }, { idempotencyKey }))
       answered.current = now.focus
       setKept(done)
       setFile(null)
@@ -215,7 +234,7 @@ export function FilePage({ client, params, hrefOf, onMove, heading, set, testedT
         </div>
         {refused && <Notice>{refused}</Notice>}
         <SaidHere>{busy === 'file' && <p className="text-secondary">{t('studio.tests.file.reading')}</p>}</SaidHere>
-        {!form && <Refused error={error} />}
+        {!form && <NotLooked error={error} onRetry={() => { if (file) void open(file.name, file.bytes, file.look) }} />}
         {file && (looked || error !== null) && (
           <div className="grid min-w-0 gap-3 sm:grid-cols-2">
             <div className="flex min-w-0 flex-col gap-1">
@@ -263,17 +282,18 @@ export function FilePage({ client, params, hrefOf, onMove, heading, set, testedT
   )
 }
 
-function FirstRows({ file }: { file: StudioPastLooked['file'] }) {
+function FirstRows({ file: { rows, ...told } }: { file: StudioPastLooked['file'] }) {
   const { t } = useTranslation()
-  const words = t('studio.tests.file.rows', { count: file.rows, number: formatNumber(file.rows) })
+  const { columns, first } = allWritten(told)
+  const words = t('studio.tests.file.rows', { count: rows, number: formatNumber(rows) })
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <p data-file-rows={file.rows}>{words}</p>
-      {file.first.length > 0 && (
+      <p data-file-rows={rows}>{words}</p>
+      {first.length > 0 && (
         <div role="region" aria-label={t('studio.tests.file.first')} tabIndex={0} className={`max-w-full overflow-x-auto rounded-md border border-border ${FOCUS}`}>
           <table className="min-w-full border-collapse text-label-sm" data-first-rows="">
-            <thead><tr>{file.columns.map((name, index) => <th key={index} scope="col" dir="auto" className="whitespace-nowrap border-b border-border px-2 py-1 text-start font-medium">{name}</th>)}</tr></thead>
-            <tbody>{file.first.map((row, index) => <tr key={index} className="border-b border-border last:border-0">{file.columns.map((_, at) => <td key={at} dir="auto" className="max-w-60 truncate px-2 py-1">{row[at]}</td>)}</tr>)}</tbody>
+            <thead><tr>{columns.map((name, index) => <th key={index} scope="col" dir="auto" className="whitespace-nowrap border-b border-border px-2 py-1 text-start font-medium">{name}</th>)}</tr></thead>
+            <tbody>{first.map((row, index) => <tr key={index} className="border-b border-border last:border-0">{columns.map((_, at) => <td key={at} dir="auto" className="max-w-60 truncate px-2 py-1">{row[at]}</td>)}</tr>)}</tbody>
           </table>
         </div>
       )}

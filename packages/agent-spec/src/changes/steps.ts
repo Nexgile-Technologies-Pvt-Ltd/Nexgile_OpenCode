@@ -72,7 +72,7 @@ function weightOf(steps: readonly Step[], { agents, holding }: Sides, except?: R
     let own: Weight = 'none'
     if (!except?.has(step.id)) {
       if (step.kind === 'action' || step.kind === 'workflow' || (step.kind === 'keep-in-knowledge' && changesBase(step)) || (agentOfStep(step) !== null && agents.some((side) => mayAct(side, agentOfStep(step)!)))) own = 'does'
-      else if (step.kind === 'ask' || step.kind === 'rule' || holding.has(step.id)) own = 'guards'
+      else if (step.kind === 'ask' || step.kind === 'rule' || step.kind === 'protect' || holding.has(step.id)) own = 'guards'
     }
     const inside = listsInside(step)
     for (const { steps, path } of inside) if (path[0] !== 'on_failure') own = together(own, weightOf(steps, { agents, holding }, except))

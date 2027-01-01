@@ -121,7 +121,7 @@ export async function deleteChoice(tx: OrgTx, id: string): Promise<boolean> {
 export async function dropPending(tx: OrgTx, userId: string, choice: Pick<ChoiceRow, 'projectId' | 'connectionId' | 'agreedAt'>): Promise<void> {
   await tx.named('knowledge.meetings.drop_pending')`
     delete from meeting_arrivals where org_id = ${tx.orgId} and user_id = ${userId} and connection_id = ${choice.connectionId} and project_id = ${choice.projectId}
-      and case when ${choice.agreedAt}::timestamptz is null then state = 'asked' else state in ('outside', 'waiting') and agreed_at = ${choice.agreedAt}::timestamptz end`
+      and case when ${choice.agreedAt}::timestamptz is null then state = 'asked' else (state in ('asked', 'outside', 'waiting') or next_try_at is not null) and agreed_at = ${choice.agreedAt}::timestamptz end`
 }
 
 /** What a file that only its person has came of stays with it. */
@@ -168,12 +168,12 @@ const ARRIVAL = (tx: OrgTx) => tx.fragment`a.id, a.project_id as "projectId", a.
   (select f.id from knowledge_files f where a.state = 'taken' and f.org_id = a.org_id and f.status <> 'deleted'
     and case when a.is_private then f.id = a.file_id else f.external_id = a.external_id and f.source_id in (select s.id from ${IN_PROJECT(tx)}) end limit 1) as "fileId"`
 
-export async function insertArrival(tx: OrgTx, userId: string, a: Omit<ArrivalRow, 'id' | 'fileId' | 'reason'> & { nextTryAt: Date | null }): Promise<void> {
+export async function insertArrival(tx: OrgTx, userId: string, a: Omit<ArrivalRow, 'id' | 'fileId'> & { nextTryAt: Date | null }): Promise<void> {
   await tx.named('knowledge.meetings.found')`
-    insert into meeting_arrivals (id, org_id, project_id, connection_id, user_id, external_id, ref, url, name, series_key, series, started_at, ended_at, outside_count, outside_names, state, is_private,
+    insert into meeting_arrivals (id, org_id, project_id, connection_id, user_id, external_id, ref, url, name, series_key, series, started_at, ended_at, outside_count, outside_names, state, reason, is_private,
       agreed_at, outside_agreed_at, next_try_at, found_at, changed_at)
     values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${a.projectId}, ${a.connectionId}, ${userId}, ${a.externalId}, ${a.ref}, ${a.url}, ${a.name}, ${a.seriesKey}, ${a.series}, ${a.startedAt}, ${a.endedAt}, ${a.outsideCount},
-      ${textArray(a.outsideNames)}::text[], ${a.state}, ${a.isPrivate}, ${a.agreedAt}, ${a.outsideAgreedAt}, ${a.nextTryAt}, ${a.foundAt}, ${a.foundAt})
+      ${textArray(a.outsideNames)}::text[], ${a.state}, ${a.reason}, ${a.isPrivate}, ${a.agreedAt}, ${a.outsideAgreedAt}, ${a.nextTryAt}, ${a.foundAt}, ${a.foundAt})
     on conflict (org_id, user_id, connection_id, project_id, external_id) do nothing`
 }
 
@@ -186,11 +186,11 @@ export async function knownArrivals(tx: OrgTx, userId: string, connectionId: str
   return new Set(rows.map((r) => r.key))
 }
 
-/** The meetings whose transcript is waited for and is to be asked for now. */
+/** The meetings whose transcript is waited for and is to be asked for now; also of those that could not be had, when somebody there may have mended it (SWI-3). */
 export async function waitingArrivals(tx: OrgTx, userId: string, connectionId: string, now: Date, limit: number): Promise<ArrivalRow[]> {
   return tx.named('knowledge.meetings.waiting')<ArrivalRow>`
-    select ${ARRIVAL(tx)} from meeting_arrivals a where a.org_id = ${tx.orgId} and a.user_id = ${userId} and a.connection_id = ${connectionId} and a.state = 'waiting' and a.next_try_at <= ${now}
-    order by a.ended_at, a.id limit ${limit}`
+    select ${ARRIVAL(tx)} from meeting_arrivals a where a.org_id = ${tx.orgId} and a.user_id = ${userId} and a.connection_id = ${connectionId} and a.state in ('waiting', 'refused') and a.next_try_at <= ${now}
+    order by a.next_try_at, a.ended_at, a.id limit ${limit}`
 }
 
 export async function lockArrival(tx: OrgTx, userId: string, id: string): Promise<ArrivalRow | null> {
@@ -206,8 +206,13 @@ export async function changeArrival(tx: OrgTx, row: ArrivalRow, set: ArrivalChan
   await tx.named('knowledge.meetings.change')`
     update meeting_arrivals set state = ${state}, reason = ${set.reason ?? null}, is_private = ${set.isPrivate ?? row.isPrivate}, agreed_at = ${set.agreedAt ?? row.agreedAt}, outside_agreed_at = ${set.outsideAgreedAt ?? row.outsideAgreedAt},
       outside_count = ${set.outsideCount === undefined ? row.outsideCount : set.outsideCount}, outside_names = ${textArray(outsideNames)}::text[], file_id = coalesce(${set.fileId ?? null}::uuid, file_id),
-      next_try_at = ${state === 'waiting' ? (set.nextTryAt ?? set.at) : null}, read_at = coalesce(${set.readAt ?? null}::timestamptz, read_at), changed_at = case when state = ${state} then changed_at else ${set.at}::timestamptz end
+      next_try_at = ${state === 'waiting' ? (set.nextTryAt ?? set.at) : state === 'refused' ? (set.nextTryAt ?? null) : null}, read_at = coalesce(${set.readAt ?? null}::timestamptz, read_at), changed_at = case when state = ${state} then changed_at else ${set.at}::timestamptz end
     where org_id = ${tx.orgId} and id = ${row.id}`
+}
+
+/** It was moved there, and comes as the meeting that it is now. */
+export async function forgetArrival(tx: OrgTx, row: Pick<ArrivalRow, 'id'>): Promise<void> {
+  await tx.named('knowledge.meetings.moved')`delete from meeting_arrivals where org_id = ${tx.orgId} and id = ${row.id}`
 }
 
 /** Meetings that the person's choices brought within 24 hours. */
@@ -262,6 +267,8 @@ export async function broughtBy(tx: OrgTx, userId: string, projectId: string): P
 
 export interface PlaceCounts {
   lookedAt: Date | null
+  /** Why the last look did not work: a code. */
+  problem: string | null
   choices: number
   files: number
 }
@@ -269,10 +276,11 @@ export interface PlaceCounts {
 export async function countsOfPlaces(tx: OrgTx, userId: string): Promise<ReadonlyMap<string, PlaceCounts>> {
   const rows = await tx.named('knowledge.meetings.place_counts')<PlaceCounts & { id: string }>`
     select c.id, (select p.looked_at from connected_system_people p where p.org_id = c.org_id and p.connection_id = c.id and p.user_id = ${userId}) as "lookedAt",
+      (select p.look_problem from connected_system_people p where p.org_id = c.org_id and p.connection_id = c.id and p.user_id = ${userId}) as problem,
       (select count(*)::int from meeting_choices m where m.org_id = c.org_id and m.connection_id = c.id and m.user_id = ${userId}) as choices,
       (select count(*)::int from (select ${ARRIVAL(tx)} from meeting_arrivals a where a.org_id = c.org_id and a.connection_id = c.id and a.user_id = ${userId} and a.state = 'taken') x where x."fileId" is not null) as files
     from knowledge_connections c where c.org_id = ${tx.orgId} and c.kind in ('teams_meetings', 'zoom_meetings', 'google_meet')`
-  return new Map(rows.map(({ id, lookedAt, choices, files }) => [id, { lookedAt, choices: Number(choices), files: Number(files) }]))
+  return new Map(rows.map(({ id, lookedAt, problem, choices, files }) => [id, { lookedAt, problem, choices: Number(choices), files: Number(files) }]))
 }
 
 /** The files that came of the person's choices at the place; `shared`: somebody else's choice brought it to the same project too. */

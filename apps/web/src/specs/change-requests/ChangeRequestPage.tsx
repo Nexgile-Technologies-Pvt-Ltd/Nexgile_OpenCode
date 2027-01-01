@@ -13,6 +13,7 @@
  * somebody changes the request.
  */
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { unlessGone } from '../specs-errors'
 import { SPECS_SECTION as BOX } from '../components/specs-styles'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -25,18 +26,19 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, wayFromHere, useWayFromHere } from '../../shell/router'
 import { nameOf } from '../approvals/model'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { dayWords } from '../deputies/model'
+import { withShortReferences } from '../design-docs/code-reference-text'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import type { OwnInBar } from '../components/FrameBar'
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useOneAction } from '../hooks/useOneAction'
 import { useUnsaved } from '../hooks/useUnsaved'
 import { localDay } from '../migration/model'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { changePath, changesPath, specPath } from '../paths'
 import { Fact } from '../releases/parts'
 import { shortened } from '../sources/model'
@@ -125,11 +127,12 @@ async function startOf(client: ChangesClient, { orgId, projectId }: Ids, about: 
     ...(about.documentId ? (await client.call('specs.suggestions.list', { params: { orgId, documentId: about.documentId }, query: { status: 'pending', limit: 200 } })).items : []),
   ].filter((s) => s.status === 'pending' && s.projectId === projectId)
   for (const id of new Set(suggestions.map((s) => s.documentId))) await documentOf(id)
-  form.suggestions = suggestions.filter((s) => documents.has(s.documentId)).map((s) => ({ id: s.id, documentId: s.documentId, before: shortened(s.beforeText, 200), after: shortened(s.afterText, 200) }))
+  form.suggestions = suggestions.filter((s) => documents.has(s.documentId)).map((s) => ({ id: s.id, documentId: s.documentId, before: shortened(withShortReferences(s.beforeText, s.afterText), 200), after: shortened(withShortReferences(s.afterText, s.beforeText), 200) }))
   return { form, documents: [...documents.values()] }
 }
 
 function NewRequest({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: ChangesClient }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const on = useFlag('specs.change_requests', org.orgId)
   const mayWrite = project.allowed.includes('document.edit')
@@ -161,7 +164,7 @@ function NewRequest({ org, project, client }: { org: CurrentOrg; project: SpecPr
       ) : start === null ? (
         <SkeletonRows rows={4} label={t('specs.changes.loading')} />
       ) : (
-        <NewForm ids={ids} client={client} start={start} onMade={(number) => navigateShell(changePath(org.slug, project.key, number), { replace: true })} onCancel={() => navigateShell(changesPath(org.slug, project.key))} />
+        <NewForm ids={ids} client={client} start={start} onMade={(number) => leadOn(changePath(org.slug, project.key, number), { replace: true })} onCancel={() => navigateShell(changesPath(org.slug, project.key))} />
       )}
     </Frame>
   )
@@ -512,8 +515,9 @@ function Request({ org, project, number, client }: { org: CurrentOrg; project: S
   const copyIt = () => {
     const idempotencyKey = createIdempotencyKey()
     void copy.run(async () => {
+      const leadOn = wayFromHere()
       const made = await client.call('specs.changeRequests.copy', { params }, { idempotencyKey })
-      navigateShell(changePath(org.slug, project.key, made.request.number))
+      leadOn(changePath(org.slug, project.key, made.request.number))
     })
   }
   const decide = away ? t('specs.deputies.decide.open', { name: away.name }) : t('specs.changes.decide.open')
@@ -608,8 +612,9 @@ function Request({ org, project, number, client }: { org: CurrentOrg; project: S
           describe={describe}
           onClose={close}
           onConfirm={async () => {
-            await client.call('specs.changeRequests.delete', { params })
-            navigateShell(changesPath(org.slug, project.key), { isGone: true })
+            const leadOn = wayFromHere()
+            await unlessGone(client.call('specs.changeRequests.delete', { params }))
+            leadOn(changesPath(org.slug, project.key), { isGone: true })
           }}
         />
       )}

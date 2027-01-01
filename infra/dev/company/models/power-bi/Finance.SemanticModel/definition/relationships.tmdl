@@ -1,0 +1,23 @@
+relationship 5b0f6a52-3f0e-4a63-9c5e-0d6c2b1e0001
+	fromColumn: Orders.'Customer no'
+	toColumn: Customers.'Customer no'
+
+relationship 5b0f6a52-3f0e-4a63-9c5e-0d6c2b1e0002
+	fromColumn: 'Order lines'.'Order no'
+	toColumn: Orders.'Order no'
+
+relationship 5b0f6a52-3f0e-4a63-9c5e-0d6c2b1e0003
+	fromColumn: 'Order lines'.'Product no'
+	toColumn: Products.'Product no'
+
+relationship 5b0f6a52-3f0e-4a63-9c5e-0d6c2b1e0004
+	fromColumn: Invoices.'Order no'
+	toColumn: Orders.'Order no'
+
+relationship 5b0f6a52-3f0e-4a63-9c5e-0d6c2b1e0005
+	fromColumn: Stock.'Product no'
+	toColumn: Products.'Product no'
+
+relationship 5b0f6a52-3f0e-4a63-9c5e-0d6c2b1e0006
+	fromColumn: Orders.'Ordered on'
+	toColumn: Calendar.Date

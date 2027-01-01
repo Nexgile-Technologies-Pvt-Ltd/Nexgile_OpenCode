@@ -19,6 +19,7 @@
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { AlertTriangle, Eye, FileText, FolderOpen, GitBranch, Library, Pencil, Plus, RefreshCw, Settings2, Store, Trash2, XCircle } from 'lucide-react'
@@ -37,6 +38,7 @@ import {
   type SkillOverrideState,
 } from '@nexgile/shared/skills/overrides'
 import type { OrgSkillsError, OrgSkillsRepositoryState, OrgSkillsState } from '@nexgile/shared/skills/org-skills-types'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import {
   sortSkillRows,
   unusedSkillsToNameOnly,
@@ -63,11 +65,13 @@ import { SkillsPolicyBanner, useSkillsPolicy } from './SkillsPolicyBanner'
 import { LibraryInstallList, libraryOrgId } from './LibraryInstallList'
 import SkillsMarketplacePage from './SkillsMarketplacePage'
 import { useCustomModes } from '@/hooks/useCustomModes'
+import { useListedModes } from '@/hooks/useListedModes'
 import { useModeText } from '@/components/app-shell/input/mode-text'
 import { SKILL_MCP_STATE_LABEL_KEYS } from '@/components/mcp/SkillMcpServers'
-import { getAllModes, listedModes } from '@nexgile/shared/modes'
 import { SettingsPage, SettingsSection, SettingsCard, SettingsToggle } from '@/components/settings'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
+import { unlessTypedOn, useSameOpening } from '@/hooks/useTypedOn'
+import { SavingFields } from '@/components/ui/saving-fields'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -151,7 +155,7 @@ function SkillSuggestions({ view, onSaved }: { view: SkillsSettingsView; onSaved
 
 // ── Skill list size ─────────────────────────────────────────────────────
 
-const DIGIT_GROUP_SEPARATOR = new Intl.NumberFormat().formatToParts(10000).find(part => part.type === 'group')?.value ?? ','
+const digitGroupSeparator = () => new Intl.NumberFormat(shownLocale()).formatToParts(10000).find(part => part.type === 'group')?.value ?? ','
 
 function SkillListSize({ view, onSaved }: { view: SkillsSettingsView; onSaved: () => void }) {
   const { t } = useTranslation()
@@ -160,7 +164,7 @@ function SkillListSize({ view, onSaved }: { view: SkillsSettingsView; onSaved: (
     setText(view.listSize.setting === null ? '' : String(view.listSize.setting))
   }, [view.listSize.setting])
   // The limits are shown with toLocaleString(), so read the same locale's digit grouping back
-  const value = parseSkillListBudgetInput(text, DIGIT_GROUP_SEPARATOR)
+  const value = parseSkillListBudgetInput(text, digitGroupSeparator())
   const invalid = value !== null && !isValidSkillListBudget(value)
   const save = async () => {
     if (invalid || value === view.listSize.setting) return
@@ -194,7 +198,7 @@ function SkillListSize({ view, onSaved }: { view: SkillsSettingsView; onSaved: (
           </div>
           {invalid && (
             <div role="alert" className="text-label-sm text-destructive">
-              {t('settings.skills.listSize.invalid', { min: SKILL_LIST_BUDGET_MIN.toLocaleString(), max: SKILL_LIST_BUDGET_MAX.toLocaleString() })}
+              {t('settings.skills.listSize.invalid', { min: SKILL_LIST_BUDGET_MIN.toLocaleString(shownLocale()), max: SKILL_LIST_BUDGET_MAX.toLocaleString(shownLocale()) })}
             </div>
           )}
           <div className="text-label-sm text-secondary" data-testid="skill-list-counts">
@@ -203,7 +207,7 @@ function SkillListSize({ view, onSaved }: { view: SkillsSettingsView; onSaved: (
               full: summary.full,
               nameOnly: summary.nameOnly,
               notListed: summary.notListed,
-              budget: summary.budget.toLocaleString(),
+              budget: summary.budget.toLocaleString(shownLocale()),
             })}
           </div>
         </div>
@@ -410,7 +414,7 @@ function SkillRow({ row, windowDays, onChange, onDelete, onConfigureModes, modeN
             </span>
           )}
         </div>
-        <div className="mt-0.5 line-clamp-2 text-label-sm text-secondary">{row.description}</div>
+        <div className="mt-0.5 line-clamp-2 text-label-sm text-secondary">{builtIn(row.description)}</div>
         {offeredFor && <div className="mt-0.5 text-label-sm text-tertiary [overflow-wrap:anywhere]" data-skill-paths>{offeredFor}</div>}
         {mcp && <div className="mt-0.5 text-label-sm text-tertiary [overflow-wrap:anywhere]" data-skill-mcp={row.mcp?.state}>{mcp}</div>}
         {row.mcp?.problem && (
@@ -525,7 +529,7 @@ function BuiltinSkills({ rows, replaced, ...rowProps }: { rows: SkillSettingsRow
                     {t('settings.skills.builtin.replaced')}
                   </span>
                 </div>
-                <div className="mt-0.5 line-clamp-2 text-label-sm text-tertiary">{item.skill!.description}</div>
+                <div className="mt-0.5 line-clamp-2 text-label-sm text-tertiary">{builtIn(item.skill!.description)}</div>
                 <div className="mt-0.5 text-label-sm text-tertiary">{t('settings.skills.builtin.replacedTooltip', { name: item.skill!.slug })}</div>
               </div>
               <IconButton
@@ -563,8 +567,8 @@ function OrgRepository({ repo, onRemove, onReload }: { repo: OrgSkillsRepository
   const libraryOrg = library && repo.setBy === 'account' ? libraryOrgId(repo.id) : null
   const synced = repo.sha && repo.syncedAt
     ? library
-      ? t('settings.skills.library.syncedAt', { time: new Date(repo.syncedAt).toLocaleString() })
-      : t('settings.skills.org.syncedAt', { sha: repo.sha.slice(0, 7), time: new Date(repo.syncedAt).toLocaleString() })
+      ? t('settings.skills.library.syncedAt', { time: new Date(repo.syncedAt).toLocaleString(shownLocale()) })
+      : t('settings.skills.org.syncedAt', { sha: repo.sha.slice(0, 7), time: new Date(repo.syncedAt).toLocaleString(shownLocale()) })
     : null
   const status = repo.status === 'ok' ? synced
     : repo.status === 'never' ? t('settings.skills.org.never')
@@ -664,7 +668,8 @@ function OrgSkillsSection({ org, rows, onReload, ...rowProps }: { org: OrgSkills
         ...(requireSigned && allowedSigners.trim() ? { allowedSigners: allowedSigners.trim() } : {}),
       })
       if (result.ok) {
-        setUrl(''); setRef(''); setPath(''); setRequireSigned(false); setAllowedSigners('')
+        setUrl(unlessTypedOn(url, '')); setRef(unlessTypedOn(ref, '')); setPath(unlessTypedOn(path, ''))
+        setRequireSigned(unlessTypedOn(requireSigned, false)); setAllowedSigners(unlessTypedOn(allowedSigners, ''))
       } else {
         setAddError(orgErrorText(t, result.error))
       }
@@ -838,7 +843,7 @@ function SkillModesDialog({ row, modes, onOpenChange, onSave }: {
             {listed.map(mode => (
               <label key={mode.slug} className="flex items-center gap-3 rounded-md p-1 text-label hover:bg-fill-selected">
                 <input type="checkbox" checked={selected.includes(mode.slug)} onChange={event => toggleMode(mode.slug, event.target.checked)} data-skill-mode-option={mode.slug} />
-                {mode.name}
+                <span translate="no">{mode.name}</span>
               </label>
             ))}
           </div>
@@ -858,7 +863,8 @@ function CreateSkillDialog({ open, onOpenChange, hasFolder, onCreated }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   hasFolder: boolean
-  onCreated: (file: string) => void
+  /** `isThisOne`: the dialog that made it is still open. */
+  onCreated: (file: string, isThisOne: boolean) => void
 }) {
   const { t } = useTranslation()
   const { activeWorkspaceId, activeSessionWorkingDirectory } = useAppShellContext()
@@ -872,17 +878,19 @@ function CreateSkillDialog({ open, onOpenChange, hasFolder, onCreated }: {
 
   useEffect(() => {
     if (!open) return
-    setChoice('stub'); setName(''); setDescription(''); setLocation('workspace'); setPurpose(''); setError(null)
+    setChoice('stub'); setName(''); setDescription(''); setLocation('workspace'); setPurpose(''); setError(null); setBusy(false)
   }, [open])
 
+  const sameOpening = useSameOpening(open)
   const create = async () => {
     const problem = validateNewSkill(name, description)
     if (problem) { setError(t(`settings.skills.validation.${problem}`)); return }
     if (!activeWorkspaceId) return
     setBusy(true)
+    const isThisOne = sameOpening()
     try {
       const { file } = await window.electronAPI.createSkill(activeWorkspaceId, { name: name.trim(), description: description.trim(), location, workingDirectory: activeSessionWorkingDirectory })
-      onCreated(file)
+      onCreated(file, isThisOne())
     } catch (e) {
       const code = e instanceof Error ? e.message.replace(/^.*Error invoking remote method '[^']+': (Error: )?/, '') : ''
       setError(code === 'alreadyExists'
@@ -909,7 +917,7 @@ function CreateSkillDialog({ open, onOpenChange, hasFolder, onCreated }: {
           <DialogTitle>{t('settings.skills.createDialog.title')}</DialogTitle>
           <DialogDescription>{t('settings.skills.createDialog.choiceLabel')}</DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-3">
+        <SavingFields saving={busy} className="flex flex-col gap-3">
           <div role="radiogroup" aria-label={t('settings.skills.createDialog.choiceLabel')} className="flex flex-col gap-2">
             {(['stub', 'agent'] as const).map((value) => (
               <label key={value} className="flex cursor-pointer items-start gap-2 rounded-md border border-subtle px-3 py-2">
@@ -950,7 +958,7 @@ function CreateSkillDialog({ open, onOpenChange, hasFolder, onCreated }: {
               <Textarea value={purpose} rows={4} onChange={(e) => setPurpose(e.target.value)} placeholder={t('settings.skills.createDialog.agentPlaceholder')} />
             </label>
           )}
-        </div>
+        </SavingFields>
         <DialogFooter>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
           {choice === 'stub'
@@ -1007,11 +1015,12 @@ export default function SkillsSettingsPage() {
   // The modes a skill can be limited to (SKL-09): built-in and custom, named in the app's language
   const { customModes } = useCustomModes(activeWorkspaceId, activeSessionWorkingDirectory)
   const modeText = useModeText()
+  const listedSkillModes = useListedModes(customModes)
   const modeChoices = useMemo(
-    () => listedModes(getAllModes(customModes)).map(mode => ({ slug: mode.slug, name: modeText.name(mode) })),
+    () => listedSkillModes.map(mode => ({ slug: mode.slug, name: modeText.name(mode) })),
     // modeText is rebuilt each render; its output only changes with the language
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [customModes, t],
+    [listedSkillModes, t],
   )
   const modeName = useCallback((slug: string) => modeChoices.find(mode => mode.slug === slug)?.name ?? slug, [modeChoices])
 
@@ -1124,7 +1133,7 @@ export default function SkillsSettingsPage() {
       description={t('settings.skills.pageDescription')}
       actions={<HeaderMenu route={routes.view.settings('skills')} />}
     >
-      <div className="flex justify-end gap-2 -mt-3">
+      <div className="-mt-3 flex flex-wrap justify-end gap-2">
         <Button variant="secondary" size="md" onClick={() => { void load() }}>
           <RefreshCw className="size-4" />
           {t('settings.skills.refresh')}
@@ -1240,10 +1249,11 @@ export default function SkillsSettingsPage() {
         open={creating}
         onOpenChange={setCreating}
         hasFolder={Boolean(activeSessionWorkingDirectory)}
-        onCreated={(file) => {
-          setCreating(false)
+        onCreated={(file, isThisOne) => {
           toast.success(t('settings.skills.created'))
           void load()
+          if (!isThisOne) return
+          setCreating(false)
           openSkillFile(file)
         }}
       />

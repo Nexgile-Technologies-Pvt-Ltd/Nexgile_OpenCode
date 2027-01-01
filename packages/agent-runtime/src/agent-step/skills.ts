@@ -7,7 +7,7 @@ import { bytesOfWords, isNoText, sizeOfWords } from '@nexgile/agent-spec/files'
 import { type FileBeside, filesInWords, programsAmong, sizeInWords } from '@nexgile/agent-spec/skills'
 import { signsIn } from '../content-checks/signs.ts'
 import { type CodeAnswer, type CodeCall, type CodeDesk, inBytes, LIMIT_WORDS, runCode } from '../code/index.ts'
-import type { BoxFile, BoxLanguage, Json, JsonObject } from '../contracts/index.ts'
+import { type BoxFile, type BoxLanguage, type Json, type JsonObject, KINDS_FOR_AGENTS } from '../contracts/index.ts'
 import { knownValues } from '../interpreter/hidden.ts'
 import { MAX_TOOL_TEXT, markAsData, shorten } from './data-text.ts'
 import type { ToolOutcome } from './tool-step.ts'
@@ -135,7 +135,7 @@ export async function runSkillProgram(desk: CodeDesk | undefined, skills: readon
     files: [...own, ...[...files, ...(input === null ? [] : [{ name: INPUT, text: input }])].map(({ name, text }) => ({ name, bytes: new TextEncoder().encode(text) }))],
   })
   const known = async () => {
-    const { value, hide } = await knownValues(desk.options.content, call.scope, given)
+    const { value, hide } = await knownValues(desk.options.content, call.scope, given, KINDS_FOR_AGENTS)
     return { ...boxOf(value), taken: (made: readonly BoxFile[]) => made, said: (errors: string) => errors, hide: <Made extends Json>(made: Made) => hide(made, 'names too') }
   }
   const answer = await runCode(desk, { ...call, ...boxOf(given), language: program.language, writtenBy: 'people', ...(signsIn(JSON.stringify(given)).length > 0 && { known }) })

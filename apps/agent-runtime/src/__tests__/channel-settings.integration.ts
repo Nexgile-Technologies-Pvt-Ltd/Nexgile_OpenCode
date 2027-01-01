@@ -211,6 +211,21 @@ describe('on the page', () => {
     expect((await channel()).isReady).toBe(false)
   })
 
+  test('its secret is given, or taken away, at the moment in which the channel is taken away: nobody waits for the other one', async () => {
+    await save(TEAMS, { secret: SECRET })
+    for (const [method, body] of [['PUT', { value: SECRET }], ['DELETE', undefined]] as const) {
+      const given = await t.owner.begin(async (tx) => {
+        // the area first, and then what it changes, as a change of the settings does it
+        await tx`select 1 from areas where id = 'finance' for no key update`
+        const answer = ask(method, '/teams/secrets/secret', body)
+        await until('the request waits for the area', async () => (await tx`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length > 0)
+        await tx`select 1 from channel_secrets where area_id = 'finance' for update`
+        return { answer }
+      })
+      expect((await given.answer).status).toBe(204)
+    }
+  })
+
   test('a certificate signs in too, and the page says until when it holds', async () => {
     await save()
     const pem = await certificate()
@@ -430,7 +445,7 @@ describe('in the settings file', () => {
   })
 
   test('without the part "settings", only the file sets up channels', async () => {
-    const own = await createInstallation((text) => settingsOf(text).replace('files, settings]', 'files]'))
+    const own = await createInstallation((text) => settingsOf(text).replace('files, settings]', 'files]'), undefined, { off: ['settings'] })
     try {
       const one = await own.start({ fetch: signIn, parts: ANOTHER })
       const admin = await addPerson(one, 'Ada', { finance: ['administrator'] })

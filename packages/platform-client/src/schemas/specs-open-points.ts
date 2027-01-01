@@ -50,6 +50,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { KnowledgeOriginalPlace } from './knowledge-originals.ts'
+import { TEST_BUG_STATUSES } from './limits-and-names.ts'
 import { FEATURE_RULE_LIMITS } from './specs-feature-rules.ts'
 import { ALIKE_POINTS_MAX, AnsweredToo, OpenPointAlike } from './specs-open-point-alike.ts'
 import { CodeToday, CODE_TODAY_LIMITS } from './specs-code-today.ts'
@@ -59,7 +60,6 @@ import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_STATUSES } from './specs-work-items.ts
 import { CodePath, REQUIREMENT_SOURCE_FILE_STATES, REQUIREMENT_SOURCE_LIMITS, RequirementSourceCode, RequirementSourceComment, WordsTarget } from './specs-sources.ts'
 import { SUGGESTION_SOURCES } from './specs-suggestions.ts'
 import { OPEN_POINT_TESTS_LISTED, OpenPointTest } from './specs-rule-tests.ts'
-import { TEST_BUG_STATUSES } from './specs-tests.ts'
 
 /** What a side can be: a source as TRC-1 names it, or a document of the project. `code` (DBR-7): lines of a test that expects something else than a rule says, which only an agent names. */
 export const OPEN_POINT_SIDE_KINDS = ['knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'document', 'ticket', 'code'] as const

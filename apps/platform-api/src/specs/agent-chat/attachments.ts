@@ -80,6 +80,7 @@ import type { Logger } from '../../observability/logger.ts'
 import type { Counter, MetricsRegistry } from '../../observability/metrics.ts'
 import { storageOriginsOf } from '../../feedback/attachments.ts'
 import { actorOf, traceProject } from '../http.ts'
+import { attachedPage } from './attached-page.ts'
 import { AGENT_CHAT_ATTACHMENT_CLASS, AGENT_CHAT_EXTRACT_JOB, agentChatOwnerRef } from './attachment-class.ts'
 import { ownChat } from './store.ts'
 
@@ -643,6 +644,7 @@ export type ChatAttachmentRoutes =
   | 'specs.agentChats.attachment'
   | 'specs.agentChats.deleteAttachment'
   | 'specs.agentChats.readAttachment'
+  | 'specs.agentChats.attachmentPage'
 
 const isAttachmentType = (type: string): boolean => (AGENT_CHAT_ATTACHMENT_TYPES as readonly string[]).includes(type)
 
@@ -732,6 +734,21 @@ export function chatAttachmentHandlers(deps: AppDeps, resource: (i: { params: { 
         if (a.objectId) await deps.objects.delete(tx, tx.orgId, a.objectId)
         await tx.named('specs.agent_chat.attachments.delete')`delete from spec_agent_chat_attachments where id = ${a.id} and org_id = ${tx.orgId}`
         return undefined
+      },
+    },
+
+    'specs.agentChats.attachmentPage': {
+      // the converter draws it, which takes longer than a transaction may
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource, transaction: 'authz-only' },
+      rateLimit: AGENT_CHAT_ATTACHMENT_READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const userId = actorOf(ctx).userId
+        const file = await deps.db.withOrg(params.orgId, (tx) => ownAttachment(tx, params.chatId, params.attachmentId, userId), { userId, name: 'specs.agent_chat.attachments.page' })
+        if (file.status !== 'ready' || !file.objectId || file.contentType !== 'application/pdf') throw new ApiError('not_found')
+        const picture = await attachedPage(deps, params.orgId, { objectId: file.objectId, sizeBytes: file.sizeBytes }, params.page, ctx.signal)
+        if (!picture || picture === 'cannot_show') throw new ApiError('not_found')
+        return { body: picture.bytes, contentType: picture.info.contentType }
       },
     },
 

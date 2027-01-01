@@ -5,6 +5,7 @@ import type { PackageModel } from '@nexgile/agent-spec/files'
 import { STUDIO_RELEASE_LIMITS, type StudioRelease, type StudioReleasePage, type StudioReleaseState } from '@nexgile/platform-client'
 import { formatBytes } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { useSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, MoreButton, Problem } from '../changes/parts'
 import { useOlder } from '../changes/use-pages'
@@ -14,7 +15,8 @@ import type { StudioClient } from '../home-store'
 import type { TakeFocus } from '../meanwhile'
 import { useOnce } from '../once'
 import { studioProjectPath } from '../paths'
-import { AskCard, AskForm } from './AskCard'
+import { keepUnsent } from '../unsent'
+import { arrivedOf, AskCard, AskForm, askPlace, type Unanswered } from './AskCard'
 import { HowBadOfProject } from '../judges/HowBad'
 import { queryOf } from '../tests/place'
 import { Beside } from './Beside'
@@ -23,7 +25,7 @@ import { Needs, Warnings } from './Needs'
 import { Marks, Part, Refused, SUMMARY, useStep } from './parts'
 import type { ReleasesPlace } from './place'
 import { ProposeFix } from './ProposeFix'
-import { Report } from './Report'
+import { Report, rowHrefOf } from './Report'
 import { TestRuns } from './TestRuns'
 import { nameOf, stateWords } from './words'
 
@@ -48,12 +50,13 @@ export interface ReleasesProps {
 function AddReport({ client, params, onAdded }: Pick<ReleasesProps, 'client' | 'params'> & { onAdded(): void }) {
   const { t } = useTranslation()
   const input = useRef<HTMLInputElement>(null)
-  const [isTooLarge, setTooLarge] = useState(false)
+  const [wrong, setWrong] = useState<'tooLarge' | 'notAReport' | null>(null)
   const once = useOnce()
   const { busy, error, run } = useStep()
   const choose = (file: File) => {
-    setTooLarge(file.size > STUDIO_RELEASE_LIMITS.reportBytes)
-    if (file.size > STUDIO_RELEASE_LIMITS.reportBytes) return
+    const isWrong = file.size > STUDIO_RELEASE_LIMITS.reportBytes ? 'tooLarge' : file.size === 0 ? 'notAReport' : null
+    setWrong(isWrong)
+    if (isWrong) return
     void run('add', async () => {
       const body = { content: await contentOf(file) }
       await once(body, (idempotencyKey) => client.call('studio.releases.addReport', { params, body }, { idempotencyKey }))
@@ -71,7 +74,7 @@ function AddReport({ client, params, onAdded }: Pick<ReleasesProps, 'client' | '
           if (file) choose(file)
         }}
       />
-      {isTooLarge ? <Notice>{t('studio.releases.refused.tooLarge')}</Notice> : <Refused error={error} />}
+      {wrong ? <Notice>{t(wrong === 'tooLarge' ? 'studio.releases.refused.tooLarge' : 'studio.releases.refused.notAReport')}</Notice> : <Refused error={error} />}
       <SecondaryButton onClick={() => input.current?.click()} disabled={busy !== null} className="w-fit">{t(busy ? 'studio.releases.report.adding' : 'studio.releases.report.add')}</SecondaryButton>
     </div>
   )
@@ -131,6 +134,16 @@ export function Overview({ client, params, orgSlug, isPersonal, isOfSome, headin
     onSay(t('studio.releases.done.allowed'))
     onChanged()
   }, [client, params, report, onSay, onChanged, t])
+  // The answer to a request got lost, and the request is there: it opens as if the answer had come
+  const me = useSession().session?.user.id ?? null
+  const [unanswered, setUnanswered] = useState<Unanswered | null>(null)
+  useEffect(() => {
+    const arrived = unanswered && arrivedOf(open, unanswered, me)
+    if (!arrived) return
+    setUnanswered(null)
+    keepUnsent(askPlace(params.projectId, unanswered.forTests), null)
+    onAsked(arrived, unanswered.focus)
+  }, [unanswered, open, me, params, onAsked])
   /** So often somebody pressed "Release all the same". */
   const [wish, setWish] = useState(0)
   const releaseHref = (release: string) => hrefOf({ release })
@@ -159,11 +172,11 @@ export function Overview({ client, params, orgSlug, isPersonal, isOfSome, headin
             <Needs needs={needs} {...shared} places={isPersonal ? undefined : page.places} isOnlyForTests={page.tests.places.length > 0} offersTrial={offersTrial} warnings={<Warnings needs={needs} orgSlug={orgSlug} projectId={params.projectId} />} />
           </section>
         </div>
-        <AskCard client={client} params={params} page={page} missing={missing.length} mayAsk={may.ask} isAsked={waits(false)} onAsked={onAsked} onChanged={onChanged} />
+        <AskCard client={client} params={params} page={page} missing={missing.length} mayAsk={may.ask} isAsked={waits(false)} onAsked={onAsked} onUnanswered={setUnanswered} onChanged={onChanged} />
       </div>
       <Part title={t('studio.releases.report.title')} name="report">
         <TestRuns client={client} params={params} orgSlug={orgSlug} page={page} mayRun={may.addReport} onSay={onSay} onChanged={onChanged} />
-        {report ? <Report orgId={params.orgId} report={report} wish={wish} onAllow={may.allow ? allow : null} fix={may.addReport && <ProposeFix notPassed={report.notPassed} version={version} orgSlug={orgSlug} projectId={params.projectId} isPersonal={isPersonal} />} /> : <p data-no-report="">{t('studio.releases.report.none')}</p>}
+        {report ? <Report orgId={params.orgId} report={report} wish={wish} onAllow={may.allow ? allow : null} fix={may.addReport && <ProposeFix notPassed={report.notPassed} version={version} orgSlug={orgSlug} projectId={params.projectId} isPersonal={isPersonal} />} rowHref={rowHrefOf(orgSlug, params.projectId)} /> : <p data-no-report="">{t('studio.releases.report.none')}</p>}
         {may.addReport && <AddReport client={client} params={params} onAdded={() => { onSay(t('studio.releases.done.reportAdded')); onChanged() }} />}
       </Part>
       {may.askForTests && !waits(true) && (
@@ -174,7 +187,7 @@ export function Overview({ client, params, orgSlug, isPersonal, isOfSome, headin
             <div className="mt-3 flex min-w-0 flex-col gap-3">
               <Needs needs={needsForTests} {...shared} />
               {missingForTests.length === 0
-                ? <AskForm client={client} params={params} page={page} forTests onAsked={onAsked} onChanged={onChanged} />
+                ? <AskForm client={client} params={params} page={page} forTests onAsked={onAsked} onUnanswered={setUnanswered} onChanged={onChanged} />
                 : <p>{t('studio.releases.ask.notYet', { count: missingForTests.length })}</p>}
             </div>
           </details>

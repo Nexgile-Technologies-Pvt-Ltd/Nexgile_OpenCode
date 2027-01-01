@@ -1,5 +1,6 @@
 /** The agent jobs' environment from platform-api's dependencies (main.ts, and an app built without main.ts). */
 import { codeIndexEnvOf } from '../../code-index/env.ts'
+import { projectPassages } from '../../code-index/hosted/search/for-projects.ts'
 import { searchCodeAcross } from '../../code-index/search.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { hostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
@@ -30,8 +31,8 @@ export function agentJobsEnvOf(deps: AppDeps): AgentJobsEnv {
     hostedModel: hostedModelGate(deps),
     usage: deps.usage.recorder,
     runnerCalls: deps.runnerCalls,
-    // SAG-07: design drafts carry code snippets from the agent workspace's index
-    searchCode: (input) => searchCodeAcross(codeIndexEnvOf(deps), input),
+    // SAG-07: design drafts carry code snippets from the agent workspace's index, or from the platform's own (WIS-1)
+    searchCode: (input) => searchCodeAcross(codeIndexEnvOf(deps), input, (names) => projectPassages(deps, { ...input, userId: input.actingFor && 'userId' in input.actingFor ? input.actingFor.userId : null, names })),
     // SAG-02: draft and refine jobs carry knowledge snippets, as the person who asked
     searchKnowledge: createAgentKnowledgeSearch({
       retriever: knowledgeRetrieverOf(deps, 'agent'),

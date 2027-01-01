@@ -12,9 +12,10 @@ import { OpenPage } from '../../shell/OpenPage.tsx'
 import { Dot } from '../../runs/pages/StateMark.tsx'
 import type { Tone } from '../../runs/sentence.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
+import { codeOfAgent, mayUseCode } from '../../ready-code/place.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
-import { Link } from '../../ui/Link.tsx'
+import { Link, LinkButton } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
@@ -48,7 +49,14 @@ export function AgentPage({ area, me, package: name, id }: { area: AreaOfMe; me:
     <Page
       title={agent ? visible(agent.title) : t('agents.one')}
       known={known}
-      actions={agent && maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={targetsOf(texts, area, agent, known.data!.openRuns)} note={noteOf(texts, agent)} stops={stops} onStopped={refresh} />}
+      actions={
+        agent && (
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {mayUseCode(area) && <LinkButton to={codeOfAgent(area.id, agent)}>{t('agents.code')}</LinkButton>}
+            {maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={targetsOf(texts, area, agent, known.data!.openRuns)} note={noteOf(texts, agent)} stops={stops} onStopped={refresh} />}
+          </div>
+        )
+      }
     >
       {agent && (
         <div className="max-w-3xl space-y-6">
@@ -86,7 +94,7 @@ function* namesOf(agent: Agent): Generator<[string, string]> {
 /** The agent itself first, then its parts from the small to the large. Nobody has to type a name. */
 function targetsOf({ t }: ReturnType<typeof useTexts>, area: AreaOfMe, agent: Agent, openRuns: number): [StopTarget, ...StopTarget[]] {
   const target = (covers: StopTarget['covers'], id: string | null, name: string, open: number | null): StopTarget => ({ covers, id, name: t(`agents.stop.covers.${covers}`, { name: visible(name) }), openRuns: open })
-  const connections = new Set(agent.tools.flatMap(({ connection, account }) => (connection === null ? [] : [account ?? connection])))
+  const connections = new Set(agent.tools.flatMap(({ connection, account, also }) => (connection === null ? [] : [{ connection, account }, ...also].map((one) => one.account ?? one.connection))))
   return [
     target('agent', agent.id, agent.title, agent.openRuns),
     ...agent.tools.filter(({ kind }) => kind !== 'rule').map(({ id, title }) => target('tool', id, title, null)),
@@ -110,7 +118,7 @@ function Head({ agent }: { agent: Agent }) {
     ['agents.head.release', `${visible(agent.packageTitle)} ${agent.release.version}${agent.release.isActive ? '' : ` · ${t('agents.release.old')}`}`],
     ['agents.head.level', t(agent.level === 'governed' ? 'agents.level.governed.more' : 'agents.level.native.more')],
     ['agents.head.model', model.name === null ? t('agents.model.none', { role: model.role }) : `${visible(model.name)} (${visible(model.connection ?? '')})`],
-    ['agents.head.step', t('agents.step', { amount: step.money.amount, currency: step.money.currency, calls: step.modelCalls })],
+    ['agents.head.step', t('agents.step', { amount: step.money.amount, currency: step.money.currency, count: step.modelCalls })],
   ]
   return (
     <section aria-label={t('agents.head')}>
@@ -122,7 +130,7 @@ function Head({ agent }: { agent: Agent }) {
         {rows.map(([key, value]) => (
           <div key={key} className="grid gap-x-4 px-4 py-2 sm:grid-cols-[11rem_minmax(0,1fr)]">
             <dt className="text-secondary">{t(key)}</dt>
-            <dd className="break-words">{value}</dd>
+            <dd className="min-w-0 wrap-anywhere">{value}</dd>
           </div>
         ))}
       </dl>
@@ -169,16 +177,16 @@ function Problems({ area, agent }: { area: AreaOfMe; agent: Agent }) {
       <ul className="space-y-2">
         {agent.problems.map((problem) => (
           <li key={problem}>
-            <Notice kind="bad" title={t(`agents.problem.${problem}`)}>
+            <Notice kind="bad" titleId={`problem-${problem}`} title={t(`agents.problem.${problem}`)}>
               <p>{t(`agents.problem.${problem}.more`)}</p>
               {problem === 'base_closed' && <ClosedBases area={area} bases={agent.closedBases ?? []} />}
               {problem === 'unknown_results' && (
-                <Link to={areaPath(area.id, 'inbox', 'unknown')} className="font-medium underline underline-offset-2">
+                <Link to={areaPath(area.id, 'inbox', 'unknown')} aria-describedby={`problem-${problem}`} className="font-medium underline underline-offset-2">
                   {t('agents.problem.unknown_results.go')}
                 </Link>
               )}
               {OF_ACCESS.includes(problem) && mayGiveAccess(area.roles) && (
-                <Link to={accessPath(area.id, { kind: 'agent', package: agent.package, id: agent.id })} className="font-medium underline underline-offset-2">
+                <Link to={accessPath(area.id, { kind: 'agent', package: agent.package, id: agent.id })} aria-describedby={`problem-${problem}`} className="font-medium underline underline-offset-2">
                   {t('agents.problem.goAccess')}
                 </Link>
               )}

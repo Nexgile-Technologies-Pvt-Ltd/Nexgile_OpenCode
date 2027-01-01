@@ -55,7 +55,7 @@ const isRequirementsHeading = (node: ProseMirrorNode) => headingLevel(node) > 1 
 const isCriteriaHeading = (text: string) => /^acceptance\s+criteria\b/i.test(text.trim()) || isTranslatedHeading('criteria', text)
 
 /** The title of a requirement's heading, read with its ID (`7: Quality targets`, `REQ-QT-001: Quality targets`). */
-function requirementOfHeading(node: ProseMirrorNode): { id: string; title: string } | null {
+export function requirementOfHeading(node: ProseMirrorNode): { id: string; title: string } | null {
   const level = headingLevel(node)
   if (level < 2 || level > 4) return null
   const r = parseRequirementsMd(`${'#'.repeat(level)} ${oneLine(node.textContent)}`).requirements[0]

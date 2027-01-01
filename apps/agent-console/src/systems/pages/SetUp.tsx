@@ -5,10 +5,12 @@ import { useId, useState } from 'react'
 import { addPath } from '../../connections/address.ts'
 import { freeName } from '../../connections/names.ts'
 import { mayConnect } from '../../http-services/address.ts'
-import type { AreaOfMe } from '../../pages/index.ts'
+import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
+import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { useTexts } from '../../state/console.tsx'
 import { CopyText } from '../../ui/CopyText.tsx'
 import { LinkButton } from '../../ui/Link.tsx'
+import { ConnectNow } from './ConnectNow.tsx'
 import { OverThere } from './OverThere.tsx'
 
 interface SetUpProps {
@@ -28,10 +30,19 @@ export function SetUp({ area, ...props }: SetUpProps & { area: AreaOfMe }) {
       </h2>
       {mayAdd ? (
         <>
-          <p className="text-label">{t('connect.app.here.more')}</p>
-          <LinkButton look="main" to={addPath(area.id, { kind: 'app', app: props.app.id })}>
-            {t('connect.app.here')}
-          </LinkButton>
+          {props.app.sign_in.none ? (
+            <>
+              <p className="text-label">{t('connections.now.more', { system: props.app.name })}</p>
+              <ConnectNow area={area.id} app={props.app} onDone={(name) => document.getElementById(`account-${name}`)?.focus()} />
+            </>
+          ) : (
+            <>
+              <p className="text-label">{t('connect.app.here.more')}</p>
+              <LinkButton look="main" to={addPath(area.id, { kind: 'app', app: props.app.id })}>
+                {t('connect.app.here')}
+              </LinkButton>
+            </>
+          )}
           <details>
             <summary className="flex min-h-9 items-center text-label font-medium underline underline-offset-2 pointer-coarse:min-h-11">{t('connect.app.file')}</summary>
             <div className="space-y-4 pt-2">
@@ -40,7 +51,14 @@ export function SetUp({ area, ...props }: SetUpProps & { area: AreaOfMe }) {
           </details>
         </>
       ) : (
-        <InFile {...props} />
+        <>
+          {maySee({ needs: 'connections.save' }, area.roles) && (
+            <div className="text-label">
+              <SettingsOff area={area} says="connect.closed.off" />
+            </div>
+          )}
+          <InFile {...props} />
+        </>
       )}
     </section>
   )

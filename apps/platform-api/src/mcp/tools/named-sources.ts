@@ -23,19 +23,29 @@
  * RUL-2: `states` of the same two tools: which rules the agent read and which it concluded, with the reason. A
  * conclusion is kept as a source of its own kind; `read` is nothing to keep, for the lines say it. Kill switch
  * `specs.rule_certainty`.
+ *
+ * DPH-4: in full depth a rule of a feature's page for which nothing is named is kept as concluded too, with the reason that no source was
+ * named (`reasonWithoutSource`), and the answer says so.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
-import { parseFeatureRules, statementsOf } from '@nexgile/spec-model/feature-rules'
-import { checkNamedSources, codeSource, conclusionSource, problemText, SourcesRefused, type CheckedSource, type InsertedSource, type NamedSource, type RefusedSource, type SuggestedSources } from '../../specs/requirement-sources.ts'
+import { parseFeatureRules, statementsOf, type FeatureRule } from '@nexgile/spec-model/feature-rules'
+import { formatStableRequirementId, parseStableCriterionId, parseStableRequirementId } from '@nexgile/spec-model/requirement-ids'
+import { NO_SOURCE_NAMED } from '@nexgile/spec-model/rule-certainty'
+import { fullDepthOn } from '../../specs/full-depth.ts'
+import { checkNamedSources, codeSource, conclusionSource, problemText, SourcesRefused, type CheckedSource, type InsertedSource, type NamedSource, type RefusedSource, type SuggestedSources, type TakenLineRef } from '../../specs/requirement-sources.ts'
 import { checkCodeSources } from '../../specs/rule-evidence/check.ts'
 import { codeCheckEnv } from '../../specs/rule-evidence/env.ts'
+import { projectWritingStandard } from '../../specs/templates.ts'
+import { takenLinesOf, noteWritten } from '../../specs/taken/store.ts'
+import { agentTurnOf } from '../agent-turn.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpToolContext, McpToolDeps } from './define.ts'
 import { requireScope } from './lookup.ts'
 
 /** Refused sources the message names; `details.sources` has them all. */
 const NAMED_IN_TEXT = 5
+const NO_CHAT = '00000000-0000-0000-0000-000000000000'
 /** Characters of a refused quote the message repeats, to say which one it is. */
 const QUOTE_CHARS = 60
 
@@ -63,12 +73,26 @@ export type NamedRuleState = NonNullable<SpecsMcpToolInput<'suggest_spec_change'
 
 /** What a call names for its text: sources first, then evidence, then conclusions, in the order `SuggestedSources.items` has them. */
 export interface NamedForText {
-  sources: ReadonlyArray<Pick<NamedSource, 'anchor' | 'quote' | 'cell'>>
+  sources: ReadonlyArray<Pick<NamedSource, 'anchor' | 'quote' | 'cell'> & { taken?: string | TakenLineRef | undefined }>
   evidence: readonly NamedEvidence[]
   concluded: readonly NamedConclusion[]
 }
 
 export const STATES_OFF_NOTE = ' The states of its rules were not kept: they are turned off for now.'
+
+/** Whether it is kept that a rule was concluded. */
+function conclusionsOn(deps: McpToolDeps, ctx: McpToolContext, orgId: string): boolean {
+  const who = { orgId, userId: ctx.principal.userId }
+  return deps.app.flags.isEnabled('specs.requirement_sources', who) && deps.app.flags.isEnabled('specs.rule_certainty', who)
+}
+
+/**
+ * DPH-4: what stands beside a rule of a feature for which the agent named nothing, or null where nothing is said of it: in full depth no
+ * sentence of an agent reads like something that somebody asked for when nobody is named for it. While evidence is turned off nothing is said
+ * either: the lines that the agent did name are not kept then.
+ */
+export const reasonWithoutSource = async (deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx, projectId: string): Promise<string | null> =>
+  fullDepthOn(deps.app.flags, tx.orgId, ctx.principal.userId) && conclusionsOn(deps, ctx, tx.orgId) && evidenceOn(deps, ctx, tx.orgId) ? NO_SOURCE_NAMED[(await projectWritingStandard(tx, projectId)).language] : null
 
 /**
  * The rules a call says it concluded (`states`); `kept`: whether they are kept, which is never a reason to refuse the
@@ -77,8 +101,7 @@ export const STATES_OFF_NOTE = ' The states of its rules were not kept: they are
 export function namedConclusions(deps: McpToolDeps, ctx: McpToolContext, orgId: string, states: SpecsMcpToolInput<'suggest_spec_change'>['states'], feature: boolean): { concluded: NamedConclusion[]; kept: boolean } {
   if (!states?.length) return { concluded: [], kept: true }
   if (!feature) throw new McpToolFailure('invalid_input', 'states: only the rules of a feature document have one. Leave states out.')
-  const who = { orgId, userId: ctx.principal.userId }
-  const kept = deps.app.flags.isEnabled('specs.requirement_sources', who) && deps.app.flags.isEnabled('specs.rule_certainty', who)
+  const kept = conclusionsOn(deps, ctx, orgId)
   return { concluded: kept ? states.flatMap((s, index) => (s.state === 'concluded' ? [{ rule: s.rule, reason: s.reason!, index }] : [])) : [], kept }
 }
 
@@ -114,7 +137,8 @@ export function sourcesRefusedText(named: NamedForText, refused: readonly Refuse
       return `evidence[${r.index - firstPiece}] (${one(piece.rule, 40)}, ${at}): ${problemText(r)}`
     }
     const source = named.sources[r.index]
-    const words = source?.cell ? `${source.cell.table}, ${source.cell.column}: ${source.cell.value}` : source?.quote
+    const line = typeof source?.taken === 'object' ? source.taken.line : source?.taken
+    const words = line ?? (source?.cell ? `${source.cell.table}, ${source.cell.column}: ${source.cell.value}` : source?.quote)
     const quote = words ? `, “${one(words, QUOTE_CHARS)}”` : ''
     return `sources[${r.index}] (${one(source?.anchor ?? '', 40)}${quote}): ${problemText(r)}`
   })
@@ -128,7 +152,10 @@ export function sourcesRefusedText(named: NamedForText, refused: readonly Refuse
   ].join(' and ')
   const more = refused.length > NAMED_IN_TEXT ? `\nand ${refused.length - NAMED_IN_TEXT} more (${[...(sources > 0 ? ['details.sources'] : []), ...(pieces > 0 ? ['details.evidence'] : []), ...(concluded > 0 ? ['details.states'] : [])].join(' and ')}).` : ''
   const cells = refused.filter((r) => named.sources[r.index]?.cell).length
+  const [asked, statesOf] = [named.sources.map((s) => s.anchor), named.concluded.map((c) => c.rule)]
+  const withoutCriterion = refused.some((r) => r.problem === 'anchor_not_found' && parseStableCriterionId((r.index < firstPiece ? asked[r.index] : r.index < firstConcluded ? named.evidence[r.index - firstPiece]?.rule : statesOf[r.index - firstConcluded]) ?? '') !== null)
   const todo = [
+    ...(withoutCriterion ? [CRITERIA_FORM] : []),
     ...(cells > 0 ? ['Read the table with read_config_tables and name the value, the row and the column as it answers them, or leave the source out'] : []),
     ...(sources > cells ? ['Copy each quote word for word from the text as you read it, name each place as your text writes it, or leave the source out'] : []),
     ...(pieces > 0 ? ['Read the file again at that commit, name the lines that decide the rule and copy them as they are, or leave the evidence out'] : []),
@@ -146,11 +173,24 @@ export function sourcesRefused(named: NamedForText, refused: readonly RefusedSou
 }
 
 /** The files and words of a call's sources, checked as the person; refuses the call when one is not what it says. */
-export async function checkedNamedSources(tx: OrgTx, ctx: McpToolContext, projectId: string, named: readonly NamedSource[]): Promise<CheckedSource[]> {
+export async function checkedNamedSources(tx: OrgTx, ctx: McpToolContext, projectId: string, named: ReadonlyArray<Omit<NamedSource, 'taken'> & { taken?: string | undefined }>): Promise<CheckedSource[]> {
   requireScope(ctx, 'document.read')
-  const { checked, refused } = await checkNamedSources(tx, { userId: ctx.principal.userId }, projectId, named)
+  const reader = { userId: ctx.principal.userId }
+  const chatId = agentTurnOf(ctx)?.chatId
+  // DPH-8: a line is one of the lists of this chat; elsewhere there are none
+  const all = named.map(({ taken, ...s }): NamedSource => (taken === undefined ? s : { ...s, taken: { chatId: chatId ?? NO_CHAT, line: taken } }))
+  const { checked, refused } = await checkNamedSources(tx, reader, projectId, all, takenLinesOf(tx, reader, projectId))
   if (refused.length > 0) throw sourcesRefused({ sources: named, evidence: [], concluded: [] }, refused)
   return checked as CheckedSource[]
+}
+
+/** DPH-8: notes at the lines of the chat's lists that text is written on them now, and says which of the agreed ones nothing rests on yet. */
+export async function noteLinesWritten(tx: OrgTx, chatId: string | undefined, written: ReadonlyArray<{ line: string; anchor: string }>, page: { title: string; documentId: string | null }): Promise<string> {
+  if (!chatId || written.length === 0) return ''
+  const open = await noteWritten(tx, chatId, written.map((w) => ({ ...w, ...page })))
+  if (open.length === 0) return ' Each line that the person agreed to has a criterion now.'
+  const names = open.slice(0, WITHOUT_NAMED).map((l) => `${l.id} (${l.name})`).join(', ')
+  return ` ${open.length} of the lines that the person agreed to ${open.length === 1 ? 'has' : 'have'} no criterion yet: ${names}${open.length > WITHOUT_NAMED ? ` and ${open.length - WITHOUT_NAMED} more` : ''}. Write ${open.length === 1 ? 'it' : 'them'} too, or say why not.`
 }
 
 /**
@@ -178,17 +218,48 @@ export const uncheckedNote = (unchecked: number): string =>
 /** Rules without evidence the answer names. */
 const WITHOUT_NAMED = 10
 
+/** How a requirement's criteria get their ids: an agent that is told only that there is none writes ids by hand, which are then none either. */
+const CRITERIA_FORM = 'The criteria of a requirement are a numbered list under its heading “#### Acceptance Criteria” (“1. WHEN …”), and the number in the list makes the id (AC-BIL-003.1): write no id before one'
+
+/** Lines without an id that a refusal quotes, and the characters of each. */
+const QUOTED_LINES = 5
+const QUOTED_CHARS = 60
+
+/**
+ * The rules that can name nothing because they have no id, by their words, with the page's next id. "4 criteria have no id" of a page
+ * whose criteria all had their number made an agent write the same page five times: the four were lines under Rules. In a product that nobody
+ * built (`isNew`) such a line becomes a criterion, so that it has its cases as the others do.
+ */
+function withoutId(rules: readonly FeatureRule[], isNew = false): string[] {
+  const lines = statementsOf(rules).filter((r) => r.ref === null)
+  if (lines.length === 0) return []
+  const own = rules.flatMap((r) => parseStableRequirementId(parseStableCriterionId(r.ref ?? '')?.requirementId ?? r.ref ?? '') ?? [])
+  const last = own.reduce<(typeof own)[number] | null>((a, b) => (a && a.number >= b.number ? a : b), null)
+  const words = (r: FeatureRule) => `“${r.text.length > QUOTED_CHARS ? `${r.text.slice(0, QUOTED_CHARS).trimEnd()}…` : r.text}”`
+  const one = lines.length === 1
+  const underRules = lines.some((r) => r.section !== 'requirements') || last === null
+  return [
+    `${lines.length} ${one ? 'rule has' : 'rules have'} no id: ${lines.slice(0, QUOTED_LINES).map(words).join(', ')}${lines.length > QUOTED_LINES ? ` and ${lines.length - QUOTED_LINES} more` : ''}.`,
+    ...(underRules
+      ? [
+          `${isNew ? `Leave the heading Rules out, and write ${one ? 'it' : 'each'} as a criterion of the requirement that it belongs to, or as a requirement of its own with its criteria` : `A line under the heading Rules is a rule of its own: begin ${one ? 'it' : 'each'} with the page's next id${last ? `, “- ${formatStableRequirementId(last.prefix, last.number + 1)}: …” and so on` : ''}, so that its lines can be named`}. Take out a line that a criterion or another page says already.`,
+        ]
+      : []),
+    ...(last !== null && lines.some((r) => r.section === 'requirements') ? [`${CRITERIA_FORM}.`] : []),
+  ]
+}
+
 /**
  * What the answer says of the rules of a feature document that go without evidence, once some of its rules have any: a
  * rule nobody found code for is allowed, and one that was forgotten can still be given its lines. `accounted`: the ids
  * of rules with evidence, and of those the agent says it concluded. Of a requirement in full depth each criterion counts, by
- * its number, and not its title.
+ * its number, and not its title. `told`: those of which nothing is said here.
  */
-export function withoutEvidenceNote(markdown: string, accounted: ReadonlySet<string>): string {
+export function withoutEvidenceNote(markdown: string, accounted: ReadonlySet<string>, told: readonly string[] = []): string {
   if (accounted.size === 0) return ''
   const rules = statementsOf(parseFeatureRules(markdown))
   const unnumbered = rules.filter((r) => r.ref === null).length
-  const without = [...new Set(rules.flatMap((r) => r.ref ?? []))].filter((id) => !accounted.has(id))
+  const without = [...new Set(rules.flatMap((r) => r.ref ?? []))].filter((id) => !accounted.has(id) && !told.includes(id))
   const count = without.length + unnumbered
   if (count === 0) return ''
   const named = without.slice(0, WITHOUT_NAMED).join(', ')
@@ -216,15 +287,15 @@ export function noEvidenceAtAll(markdown: string): string | null {
 export function restsOnNothing(markdown: string, accounted: ReadonlySet<string>, told: ReadonlySet<string>): string | null {
   const rules = statementsOf(parseFeatureRules(markdown))
   const without = [...new Set(rules.flatMap((r) => r.ref ?? []))].filter((id) => !accounted.has(id))
-  const unnumbered = rules.filter((r) => r.ref === null).length
-  if (without.length + unnumbered === 0) return null
+  const unnumbered = withoutId(parseFeatureRules(markdown))
+  if (without.length + unnumbered.length === 0) return null
   const names = (ids: readonly string[]) => `${ids.slice(0, WITHOUT_NAMED).join(', ')}${ids.length > WITHOUT_NAMED ? ` and ${ids.length - WITHOUT_NAMED} more` : ''}`
   const [onlyTold, nothing] = [without.filter((id) => told.has(id)), without.filter((id) => !told.has(id))]
   return [
     'evidence: nothing was proposed, for each rule of a run names what it rests on.',
     ...(onlyTold.length > 0 ? [`Only what people wrote says ${names(onlyTold)}. Name the lines of code that do it. When no code does it, take it out and keep it with note_only_on_paper. When it is how people work beside the product, keep it and name it in states as concluded, with a reason such as "said by customer service, not found in the code".`] : []),
     ...(nothing.length > 0 ? [`These rest on nothing: ${names(nothing)}. Name the lines of code (evidence), or say in states that you concluded it, with the reason.`] : []),
-    ...(unnumbered > 0 ? [`${unnumbered} ${unnumbered === 1 ? 'rule has' : 'rules have'} no id: begin its line with one, so that its lines can be named.`] : []),
+    ...unnumbered,
     'Then propose the whole document again.',
   ].join(' ')
 }
@@ -236,14 +307,14 @@ export function restsOnNothing(markdown: string, accounted: ReadonlySet<string>,
 export function askedByNobody(markdown: string, accounted: ReadonlySet<string>): string | null {
   const rules = statementsOf(parseFeatureRules(markdown))
   const without = [...new Set(rules.flatMap((r) => r.ref ?? []))].filter((id) => !accounted.has(id))
-  const unnumbered = rules.filter((r) => r.ref === null).length
-  if (without.length + unnumbered === 0) return null
+  const unnumbered = withoutId(parseFeatureRules(markdown), true)
+  if (without.length + unnumbered.length === 0) return null
   return [
     'sources: nothing was proposed, for each criterion of a new product names who asks for it.',
     ...(without.length > 0
       ? [`These rest on nothing: ${without.slice(0, WITHOUT_NAMED).join(', ')}${without.length > WITHOUT_NAMED ? ` and ${without.length - WITHOUT_NAMED} more` : ''}. Name in sources the words that ask for it: of a file (fileId), of a ticket (ticket), or of the project's description, a product page or the answers (written). When nobody asks for it and the page needs it all the same, name it in states as concluded, with why.`]
       : []),
-    ...(unnumbered > 0 ? [`${unnumbered} ${unnumbered === 1 ? 'criterion has' : 'criteria have'} no id: begin its line with one, so that its source can be named.`] : []),
+    ...unnumbered,
     'Then propose the whole document again.',
   ].join(' ')
 }
@@ -261,13 +332,23 @@ export async function refusingSources<T>(named: NamedForText, write: () => Promi
 /** RUL-2: what an answer says of the rules it called concluded. */
 export const concludedNote = (n: number): string => (n === 0 ? '' : n === 1 ? ' One rule is marked as concluded, with your reason.' : ` ${n} rules are marked as concluded, with your reasons.`)
 
+/** DPH-4: what an answer says of the `count` rules that name no source: they are marked, so the agent need not write the page again for it. `ids`: which they are. */
+export function unnamedNote(count: number, ids: readonly string[] = []): string {
+  if (count === 0) return ''
+  const which = ids.length === 0 ? '' : ` (${ids.slice(0, WITHOUT_NAMED).join(', ')}${ids.length > WITHOUT_NAMED ? ` and ${ids.length - WITHOUT_NAMED} more` : ''})`
+  return count === 1
+    ? ` One rule${which} names no source: it is marked as concluded, so that the person sees that nobody asked for it. Do not write it again for that.`
+    : ` ${count} rules${which} name no source: each is marked as concluded, so that the person sees that nobody asked for them. Do not write them again for that.`
+}
+
 /** What the answer says of the sources, the evidence and the conclusions that went with a suggestion (`made`: in the order of `named`). */
 export function sourcesNote(made: readonly InsertedSource[], named?: NamedForText): string {
   const kept = (list: readonly InsertedSource[]) => list.filter((m) => 'id' in m || m.problem === 'already_there').length
   const [firstPiece, firstConcluded] = named ? [named.sources.length, named.sources.length + named.evidence.length] : [made.length, made.length]
   const keptSources = kept(made.slice(0, firstPiece))
   const keptEvidence = kept(made.slice(firstPiece, firstConcluded))
-  const keptConcluded = kept(made.slice(firstConcluded))
+  const firstUnnamed = firstConcluded + (named?.concluded.length ?? 0)
+  const keptConcluded = kept(made.slice(firstConcluded, firstUnnamed))
   const limit = made.find((m) => 'problem' in m && m.problem === 'limit')
   const gone = made.filter((m) => 'problem' in m && m.problem === 'not_found').length
   const parts: string[] = []
@@ -277,6 +358,7 @@ export function sourcesNote(made: readonly InsertedSource[], named?: NamedForTex
   ].join(' and ')
   if (has) parts.push(` It has ${has}, which ${keptSources + keptEvidence === 1 ? 'counts' : 'count'} once it is accepted.`)
   parts.push(concludedNote(keptConcluded))
+  parts.push(unnamedNote(kept(made.slice(firstUnnamed))))
   if (limit && 'max' in limit) parts.push(` ${made.filter((m) => 'problem' in m && m.problem === 'limit').length} of its sources were not kept: the document or the place has as many as it may (${limit.max}).`)
   if (gone > 0) parts.push(` ${gone} of its sources ${gone === 1 ? 'was' : 'were'} not kept: the file was deleted meanwhile.`)
   return parts.join('')

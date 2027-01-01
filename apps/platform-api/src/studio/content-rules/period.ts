@@ -4,7 +4,7 @@
  * hold, and `PeriodCount` of the package format adds it up. period-json.ts, period-csv.ts, period-pdf.ts and period-zip.ts write it down.
  */
 import {
-  dayAfter, daysBetween, findLawSet, isLawSetId, keeps, type LawRule, type LawSet, type LawSetId, type OrganizationRules, type PeriodArea, PeriodCount, type RuleInPeriod, type SeenOutside, seenOutside, type SetInUse, setsInUse, withSets,
+  dayAfter, daysBetween, findLawSet, isLawSetId, keeps, type LawRule, type LawSet, type LawSetId, type OrganizationRules, type PeriodArea, PeriodCount, REQUEST_LAWS, type RuleInPeriod, type SeenOutside, seenOutside, type SetInUse, setsInUse, withSets,
 } from '@nexgile/agent-spec/content-rules'
 import type { OrgTx } from '@nexgile/db'
 import {
@@ -18,7 +18,7 @@ import { listRuntimes } from '../runtimes/store.ts'
 import { type RulesActor, rulesOf } from './env.ts'
 import { areasSeen, namedIn, projectsSeen } from './rule-sets.ts'
 import { Chain, type Held } from './sets-report.ts'
-import { areasWithDays, proofDays, type ProofDayRow, toldOfAreas, versionsHeld } from './sets-store.ts'
+import { areasWithDays, proofDays, type ProofDayRow, type RequestsFound, requestsOf, toldOfAreas, versionsHeld } from './sets-store.ts'
 import { findVersion, listSigned, organizationAndPeople, signedUntil } from './store.ts'
 
 const HOUR_MS = 3_600_000
@@ -69,6 +69,8 @@ export interface Period {
   madeBy: string
   organization: { id: string; name: string }
   runtime: string | null
+  /** What each connected Runtime is called, by its id. */
+  runtimeNames: ReadonlyMap<string, string>
   /** The one that held at the end. */
   version: Held
   /** Every one that held in this time, the newest first. */
@@ -80,6 +82,8 @@ export interface Period {
   /** Of each area so many days that somebody told as a whole, by its key. */
   told: ReadonlyMap<string, number>
   projects: StudioRuleSetProject[]
+  /** What people asked about their own data. Null: no set of this report is a law that gives them this right. */
+  requests: RequestsFound | null
   nameOf(id: string | null | undefined): string | null
 }
 
@@ -93,8 +97,13 @@ export function checkTime({ from, to }: Pick<StudioRulesPeriodQuery, 'from' | 't
   if (daysBetween(from, to) > L.days) throw wrongField('to', `A report has ${L.days} days at most. Make two.`)
 }
 
-/** `onDays`: gets the same rows, for the file with every day. */
-export async function countPeriod(env: ReleaseEnv, tx: OrgTx, actor: RulesActor, ask: StudioRulesPeriodQuery, onDays?: (rows: readonly ProofDayRow[], areas: ReadonlyMap<string, AreaOfPeriod>) => void): Promise<Period> {
+interface CountOptions {
+  /** Gets the same rows, for the file with every day. */
+  onDays?: ((rows: readonly ProofDayRow[], areas: ReadonlyMap<string, AreaOfPeriod>) => void) | undefined
+  /** So many requests of people are read one by one. */
+  requests?: number
+}
+export async function countPeriod(env: ReleaseEnv, tx: OrgTx, actor: RulesActor, ask: StudioRulesPeriodQuery, { onDays, requests: most = L.requestsShown }: CountOptions = {}): Promise<Period> {
   const now = env.now()
   checkTime(ask, now)
   const { from, to, runtime = null } = ask
@@ -141,10 +150,13 @@ export async function countPeriod(env: ReleaseEnv, tx: OrgTx, actor: RulesActor,
     // the sums of so many days take a moment, and others wait for an answer too
     await Bun.sleep(0)
   }
+  const laws = REQUEST_LAWS.filter((law) => ids.includes(law))
+  const requests = laws.length === 0 ? null : await requestsOf(tx, { from, to, runtime, laws, over: lastWhole ?? dayAfter(from, -1), limit: most })
   const names = await namesOf(tx, [...new Set([...namedIn([version.rules]), actor.userId, ...[...versions, ...counts.map(({ since }) => since)].flatMap(({ row: { approvedBy, writtenBy } }) => [approvedBy, ...writtenBy]).filter((id) => id !== null)])])
   return {
     from, to, lastWhole, now, madeBy: actor.userId, organization: { id: tx.orgId, name: (await organizationAndPeople(tx, [])).organization }, runtime: runtimes.find(({ id }) => id === runtime)?.name ?? null, version, versions, areas, projects, told,
     sets: counts.map(({ id, count, ...set }) => ({ id, set: findLawSet(id), ...set, rules: count.rules() })),
+    requests, runtimeNames: new Map(runtimes.map(({ id, name }) => [id, name])),
     missing: new Map(areas.map(({ key }) => [key, all.missing(key)])),
     nameOf: (id) => (typeof id === 'string' ? (names.get(id) ?? null) : null),
   }

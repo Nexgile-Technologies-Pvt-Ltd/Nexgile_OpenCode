@@ -4,7 +4,7 @@ import { type Bench, expect, test } from './support/bench.ts'
 import { looksRight } from './support/looks-right.ts'
 import { settled } from './support/settled.ts'
 import { signInEnds } from './support/sign-in-ends.ts'
-import { walkTo } from './support/walk.ts'
+import { focusShows, walkTo } from './support/walk.ts'
 
 const main = (page: Page) => page.getByRole('main')
 const form = (page: Page) => main(page).getByRole('region', { name: /^Try it: / })
@@ -135,17 +135,6 @@ test('a report shows its groups and sums as Salesforce counts them', async ({ pa
   await expect(run).toHaveAttribute('data-state', 'done')
   await looksRight(page)
 })
-
-/** The focus can be seen: a line stands around it, and it is not outside the window. What a page gives the focus to by itself, to be read on from there, has none. */
-async function focusShows(page: Page): Promise<void> {
-  const seen = await page.evaluate(() => {
-    const at = document.activeElement
-    if (at === null || at === document.body || at.getAttribute('tabindex') === '-1') return true
-    const [style, box] = [getComputedStyle(at), at.getBoundingClientRect()]
-    return (style.outlineStyle !== 'none' || style.boxShadow !== 'none') && (box.height === 0 || (box.bottom > 0 && box.top < innerHeight))
-  })
-  expect(seen).toBe(true)
-}
 
 test('with the keyboard alone: find the action, fill it in, press twice, read the question and say yes', async ({ page, context, bench }) => {
   const long = `${'Müllerstraße 🖨 <b>x</b> '.repeat(4)}שלום עולם`

@@ -44,7 +44,7 @@ export interface ProgramsBase {
 }
 
 /** A program with a key of this area reads as much: what belongs to one person alone goes to nobody. */
-const readerIn = (area: string): KeyCaller => ({ kind: 'access_key', id: 'webhook', name: 'webhook', area, role: 'operator', worker: null, agent: null, memory: null, guard: null, madeBy: 'webhook' })
+const readerIn = (area: string): KeyCaller => ({ kind: 'access_key', id: 'webhook', name: 'webhook', area, role: 'operator', worker: null, agent: null, memory: null, guard: null, program: null, madeBy: 'webhook' })
 
 export function createPrograms({ settings, areaSettings, newParts, store, record, secrets, network, clock, log, runtime }: ProgramsBase): { part: Part; programs: Programs } {
   const areasWhere = (isIt: (area: string, feature: AreaFeature) => boolean, ...features: AreaFeature[]) => settings.areas.map(({ id }) => id).filter((id) => features.some((feature) => isIt(id, feature)))
@@ -56,7 +56,7 @@ export function createPrograms({ settings, areaSettings, newParts, store, record
   const sending = { fetch: network.fetch, inside: { insideHosts: hostsInside(settings), isOverProxy: network.isOverProxy } }
   const webhooks = new WebhookDesk({ store, clock, keys: settings.encryptionKeys, secrets, sending, plain: settings.development !== null })
   const calls = new WebhookCalls({
-    store, clock, log, get areas() { return called() }, desk: webhooks, sending, record, address: `${origin}${path}`,
+    store, clock, log, get areas() { return called() }, desk: webhooks, sending, record, address: `${origin}${path}`, classes: { whyNotIn: (...asked) => runtime().classes.whyNotIn(...asked) },
     async outputOf({ areaId, runId }, kept) {
       const { events: [told] } = await toldOf(runtime(), { area: areaId, runId }, [kept], readerIn(areaId))
       return told?.values === 'shown' && kept.event.type === 'run.finished' ? { output: kept.event.output } : null

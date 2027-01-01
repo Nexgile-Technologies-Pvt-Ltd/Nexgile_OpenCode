@@ -14,6 +14,8 @@ export interface FilledDocument {
   /** In Markdown. */
   text: string
   changedOn: Date | null
+  /** When it was made first. Left out: nobody knows. */
+  madeOn?: Date
   /** `person:<id>`, `role:hr`. Null: whoever may search in the base. */
   readers: readonly string[] | null
   /** What is known about it beside its text, such as its country. */
@@ -27,9 +29,9 @@ export async function fillBase(tx: AreaTx, { id, documents, until, by, ...settin
   const madeBy = { kind: 'system' as const, id: by }
   await addBase(tx, { ...settings, id, madeBy, settings: null }, at)
   const base = (await getBase(tx, id, { holds: true }))!
-  for (const { name, title, text, changedOn, readers, fields, kept } of documents) {
+  for (const { name, title, text, changedOn, madeOn, readers, fields, kept } of documents) {
     const { parts, notes } = partsOfDocument({ body: text })
-    const about = { address: null, changedAt: changedOn?.toISOString() ?? null, version: '1', notes, noticed: null, isInPart: notes.length > 0, file: null, type: 'text/markdown', bytes: Buffer.byteLength(text), source: null, fields: writable(fields), set: writable(fields), ...(kept && { kept }) }
+    const about = { address: null, changedAt: changedOn?.toISOString() ?? null, ...(madeOn && { madeAt: madeOn.toISOString() }), version: '1', notes, noticed: null, isInPart: notes.length > 0, file: null, type: 'text/markdown', bytes: Buffer.byteLength(text), source: null, fields: writable(fields), set: writable(fields), ...(kept && { kept }) }
     await putDocument(tx, base.shelf, { name, title, about, parts }, at, { fromEdition: null, fields })
     if (readers !== null) await setReaders(tx, base.shelf, name, readers)
   }

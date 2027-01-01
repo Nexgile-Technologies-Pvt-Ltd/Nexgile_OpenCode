@@ -26,10 +26,12 @@ export interface DraftedFact {
   words: string
   /** The part of the text in which the words stand, from 0. */
   part: number
+  /** In percent, how sure the model says that it is. Null: it has not said it. */
+  sure: number | null
 }
 
 const Side = z.union([z.string(), z.object({ name: z.string(), also: z.array(z.string()).default([]) })])
-const Line = z.object({ from: Side, link: z.string(), to: Side, words: z.string() })
+const Line = z.object({ from: Side, link: z.string(), to: Side, words: z.string(), sure: z.unknown().optional() })
 
 /** Control signs, and those that turn the direction of the text around, are never part of a name. */
 const clean = (name: string): string => name.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/gu, ' ').replace(/\s+/gu, ' ').trim()
@@ -110,7 +112,7 @@ function endOf(text: string, from: number): number {
 function factIn(map: Pick<FactMap, 'kinds' | 'links'>, find: (words: string) => number, value: unknown): DraftedFact | null {
   const parsed = Line.safeParse(value)
   if (!parsed.success) return null
-  const { words: said, link: id } = parsed.data
+  const { words: said, link: id, sure } = parsed.data
   const link = linkOf(map, id)
   const words = said.trim()
   if (!link || words === '' || words.length > LONGEST_WORDS) return null
@@ -127,5 +129,11 @@ function factIn(map: Pick<FactMap, 'kinds' | 'links'>, find: (words: string) => 
   }
   const [from, to] = [side(parsed.data.from, link.from), side(parsed.data.to, link.to)]
   if (!from || !to || (from.kind === to.kind && keyOf(from.name) === keyOf(to.name))) return null
-  return { from, link: id, to, words, part }
+  return { from, link: id, to, words, part, sure: percentOf(sure) }
+}
+
+/** A fact with a strange number is still a fact: then nobody knows how sure the model was. */
+function percentOf(written: unknown): number | null {
+  const number = typeof written === 'string' ? Number(written.replace(/\s*%$/, '') || Number.NaN) : written
+  return typeof number === 'number' && number >= 0 && number <= 100 ? Math.round(number) : null
 }

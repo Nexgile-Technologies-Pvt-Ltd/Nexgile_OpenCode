@@ -32,6 +32,7 @@ import { useMedia } from '../hooks/use-media'
 import { doneOf } from '../first-steps/first-steps'
 import { FIRST_STEPS_ID, type FirstSteps } from '../first-steps/use-first-steps'
 import { seesLess } from '../permissions'
+import { useSearchName } from '../search/search-name'
 import { useLetterKeys } from './letter-keys'
 import { useLastTool, useLetterKeysOn, useMenuFolded, usePins } from './menu-choices'
 import { ProjectSwitcher } from './ProjectSwitcher'
@@ -70,6 +71,7 @@ export function ProjectMenu(props: ProjectMenuProps) {
   const isPhone = useIsPhone()
   const { places } = useProjectPlaces(project)
   const counts = useMenuCounts(org.orgId, project.id, page)
+  const searchName = useSearchName(org.orgId)
   const [isKeysOpen, setKeysOpen] = useState(false)
   const [lettersOn, setLettersOn] = useLetterKeysOn(userId)
   useLetterKeys(lettersOn, letter => {
@@ -83,7 +85,7 @@ export function ProjectMenu(props: ProjectMenuProps) {
   return (
     <>
       {isPhone ? <PhoneMenu {...parts} page={page} /> : <SideMenu {...parts} />}
-      {isKeysOpen && <ShortcutsDialog places={places} lettersOn={lettersOn} onLetters={setLettersOn} withAgent={!project.guest || places.some(p => p.id === 'ask')} onClose={() => setKeysOpen(false)} label={t('specs.menu.keys.title')} />}
+      {isKeysOpen && <ShortcutsDialog searchName={searchName} places={places} lettersOn={lettersOn} onLetters={setLettersOn} withAgent={!project.guest || places.some(p => p.id === 'ask')} onClose={() => setKeysOpen(false)} label={t('specs.menu.keys.title')} />}
     </>
   )
 }

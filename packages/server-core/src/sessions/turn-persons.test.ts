@@ -3,11 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { GitTurnPerson } from '@nexgile/shared/git/person-git'
 import type { SendMessageOptions } from '@nexgile/shared/protocol'
 import { personBehind, withAuthor } from '../handlers/message-author'
 import type { Principal } from '../transport/types'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
-import { actsForOf, keepTurnPersonsIn, setWorksFor, turnPersonOf, worksForOf, type KeptTurnPersons } from './session-manager/turn-persons'
+import { actsForOf, gitPersonOf, keepTurnPersonsIn, nobodySince, personsBehind, setWorksFor, spendingOf, throughService, turnPersonOf, worksForOf, type KeptTurnPersons } from './session-manager/turn-persons'
 
 const ana: Principal = { sub: 'ana', orgId: 'org', workspaceId: 'ws', role: 'owner', name: 'Ana', kind: 'person', tokenId: 't1' }
 const ben: Principal = { ...ana, sub: 'ben', role: 'editor', name: 'Ben' }
@@ -56,6 +57,27 @@ describe('for whom the agent works', () => {
   }
   const send = (id: string, options?: SendMessageOptions) => sm.sendMessage(id, 'build SHOP-2', undefined, undefined, options)
 
+  it('everybody behind a turn is named, for what needs a right of theirs: each once, and nobody where nobody known asked (CTL-3)', async () => {
+    const managed = chat('one', { steers: true })
+    const seen: string[][] = []
+    during = () => { seen.push(personsBehind(managed)) }
+    await send('one', from(ana))
+    await send('one', { sender: 'github' })
+    during = async () => {
+      if (seen.length === 2) { await send('one', from(ben)); await send('one', from(ben)) }
+      seen.push(personsBehind(managed).sort())
+    }
+    await send('one', from(ana))
+    expect(seen).toEqual([['ana'], ['ana'], ['ana', 'ben']])
+    const night = chat('two')
+    during = () => { seen.push(personsBehind(night)) }
+    await send('two')
+    expect(seen.at(-1)).toEqual([])
+    // work of a service for somebody is theirs
+    await send('two', from(platform))
+    expect(seen.at(-1)).toEqual(['ana'])
+  })
+
   it('is whoever wrote the message, and stays theirs while the app goes on with it', async () => {
     chat('one')
     await send('one', from(ana))
@@ -97,6 +119,59 @@ describe('for whom the agent works', () => {
     await send('four', { sender: 'coordinator', actsFor: ['ana', 'ben'] })
     expect(worksForOf(managed)).toBeUndefined()
     expect(turns).toEqual(['ana', 'nobody', 'nobody', 'several'])
+  })
+
+  it('reads with the rights of the person for whom a service token asks, and commits in nobody\'s name', async () => {
+    const service = { author: { id: 'ana', name: 'Ana' }, outside: { door: 'api', from: 'build', service: true } } as SendMessageOptions
+    const managed = chat('service')
+    await send('service', service)
+    const now = (): GitTurnPerson[] => [turnPersonOf(managed), gitPersonOf(managed)]
+    expect(now()).toEqual([{ kind: 'person', id: 'ana' }, { kind: 'nobody', start: 'service' }])
+    expect(spendingOf(managed, () => undefined)).toEqual({ payer: 'ana', work: 'chat' })
+    // what it makes and what it tells another chat goes on so, and so it does after a restart
+    const child = chat('child')
+    setWorksFor(child, worksForOf(managed))
+    const told = chat('told')
+    await send('told', { sender: 'thread', actsFor: actsForOf(managed) })
+    const again = chat('service')
+    await send('service', { hidden: true })
+    for (const one of [child, told, again]) {
+      expect(turnPersonOf(one)).toEqual({ kind: 'person', id: 'ana' })
+      expect(gitPersonOf(one)).toEqual({ kind: 'nobody', start: 'service' })
+    }
+    // the same person's own words into that turn: their rights still, and not yet their name
+    during = async () => {
+      during = undefined
+      await send('mixed', from(ana))
+      expect([turnPersonOf(mixed), gitPersonOf(mixed)]).toEqual([{ kind: 'person', id: 'ana' }, { kind: 'several' }])
+      expect(actsForOf(mixed)).toEqual([throughService('ana')])
+    }
+    const mixed = chat('mixed', { steers: true })
+    await send('mixed', service)
+    await send('mixed', from(ana))
+    expect(gitPersonOf(mixed)).toEqual({ kind: 'person', id: 'ana' })
+    expect(turns).toEqual(['ana', 'ana', 'ana', 'ana', 'ana'])
+  })
+
+  it('knows of a chat that nobody asked for what started it, until a person writes to it', async () => {
+    const managed = chat('nightly')
+    setWorksFor(managed, nobodySince('schedule'))
+    await send('nightly')
+    expect(turnPersonOf(managed)).toEqual({ kind: 'nobody' })
+    expect(gitPersonOf(managed)).toEqual({ kind: 'nobody', start: 'schedule' })
+    expect([actsForOf(managed), worksForOf(managed)]).toEqual([[], nobodySince('schedule')])
+    expect(spendingOf(managed, () => undefined).payer).toBeNull()
+    // its sub-task
+    const child = chat('nightly-child')
+    setWorksFor(child, worksForOf(managed))
+    expect(gitPersonOf(child)).toEqual({ kind: 'nobody', start: 'schedule' })
+    await send('nightly', from(ben))
+    expect(gitPersonOf(managed)).toEqual({ kind: 'person', id: 'ben' })
+    // an event goes on with it: no longer in Ben's name
+    await send('nightly', { sender: 'app', actsFor: [nobodySince('event')] })
+    expect(turnPersonOf(managed)).toEqual({ kind: 'nobody' })
+    expect(gitPersonOf(managed)).toEqual({ kind: 'nobody', start: 'event' })
+    expect(turns).toEqual(['nobody', 'ben', 'nobody'])
   })
 
   it('is the person whose request made the chat, until somebody else writes to it', async () => {

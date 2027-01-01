@@ -16,7 +16,7 @@ import { Id, NAME_CURSOR_CHARS, Timestamp } from './common.ts'
 import { RELAY_LIMITS, RELAY_SYSTEM_KINDS } from './relay.ts'
 
 export const NETWORK_LIMITS = {
-  /** Workspaces, and repositories, that one system is open for. */
+  /** Workspaces, repositories, and sets of rules, that one system is open for. */
   openings: 200,
   searchChars: 200,
   /** The use of so many days is summed up in the list. */
@@ -41,7 +41,8 @@ export const NetworkRelay = z.strictObject({
 })
 export type NetworkRelay = z.infer<typeof NetworkRelay>
 
-const Person = z.strictObject({ id: Id, name: z.string().max(200) })
+const Named = z.strictObject({ id: Id, name: z.string().max(200) })
+const Person = Named
 
 export const OPEN_FOR = ['nobody', 'all', 'some'] as const
 export type OpenFor = (typeof OPEN_FOR)[number]
@@ -50,6 +51,8 @@ export const NetworkSystemAccess = z.strictObject({
   workspaces: z.array(z.strictObject({ id: Id, name: z.string().max(200) })).max(NETWORK_LIMITS.openings),
   /** Open for each workspace that has one of these. */
   repositories: z.array(z.strictObject({ id: Id, name: z.string().max(600) })).max(NETWORK_LIMITS.openings),
+  /** Open for each workspace that has one of these sets of rules (rule-sets.ts), itself or through a repository. A set of a group, a task, an automation or a door opens nothing. */
+  ruleSets: z.array(Named).max(NETWORK_LIMITS.openings),
   /** The relay's file changed its address, its names or its port after it was opened: it is closed until somebody opens it again. */
   changed: z.boolean(),
   by: Person.nullable(),
@@ -73,6 +76,8 @@ export const NetworkSystem = z.strictObject({
   /** What the relay found when it looked at it last (relay.ts), or `gone`: its file does not name it any more, or `name_taken`: a name of it is one that a workspace needs for Nexgile itself or for its AI model. */
   problem: z.string().max(60).nullable(),
   access: NetworkSystemAccess,
+  /** Connections to a database that chats ask through it (data-connections.ts). Whoever connected one opened the system for it, whatever `access` says. */
+  databases: z.array(Named).max(1000),
   /** In the last `NETWORK_LIMITS.usedDays` days. */
   used: z.strictObject({ connections: z.number().int(), requests: z.number().int(), bytes: z.number().int() }),
   /** Goes up with each change, here and in the relay's file. */
@@ -96,26 +101,29 @@ const Ids = z.array(Id).max(NETWORK_LIMITS.openings).default([])
 export const SetSystemAccessBody = z
   .strictObject({
     openFor: z.enum(OPEN_FOR),
-    /** With `some`: at least one workspace or repository. */
+    /** With `some`: at least one workspace, repository or set of rules. */
     workspaceIds: Ids,
     repositoryIds: Ids,
+    ruleSetIds: Ids,
     /** The `version` of the system that the person looked at; another one by now: 409 `conflict` with the system of now. */
     version: z.number().int().min(1),
   })
   .superRefine((body, ctx) => {
-    const named = body.workspaceIds.length + body.repositoryIds.length
-    if (body.openFor === 'some' && named === 0) ctx.addIssue({ code: 'custom', path: ['workspaceIds'], message: 'name at least one workspace or repository' })
-    if (body.openFor !== 'some' && named > 0) ctx.addIssue({ code: 'custom', path: ['openFor'], message: 'must be "some" when workspaces or repositories are named' })
+    const named = body.workspaceIds.length + body.repositoryIds.length + body.ruleSetIds.length
+    if (body.openFor === 'some' && named === 0) ctx.addIssue({ code: 'custom', path: ['workspaceIds'], message: 'name at least one workspace, repository or set of rules' })
+    if (body.openFor !== 'some' && named > 0) ctx.addIssue({ code: 'custom', path: ['openFor'], message: 'must be "some" when workspaces, repositories or sets of rules are named' })
   })
 export type SetSystemAccessBody = z.infer<typeof SetSystemAccessBody>
 
-/** What one person, or a workspace by itself, did with a system in one hour. */
+/** What one person, a workspace by itself, or a database that chats ask, did with a system in one hour. */
 export const NetworkSystemUse = z.strictObject({
   /** The begin of the hour. */
   hour: Timestamp,
   firstAt: Timestamp,
   lastAt: Timestamp,
-  workspace: z.strictObject({ id: Id, name: z.string().max(200) }),
+  /** One of the two: a program in this workspace, or Nexgile itself, which asked this database for the chats. */
+  workspace: Named.nullable(),
+  database: Named.nullable(),
   /** Null: nobody, such as a task on a schedule; or a person whose account is gone. */
   person: Person.nullable(),
   connections: z.number().int(),

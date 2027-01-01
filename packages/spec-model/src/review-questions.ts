@@ -116,7 +116,7 @@ export function buildReviewQuestionsPrompt(input: ReviewQuestionsInput): string 
     '5. **`after`**: the numbers of the findings that have to be answered before this one makes sense, because its answers depend on theirs. Mostly there are none.',
     '',
     `One card holds ${REVIEW_CARD_WORDS} words at most: the question, the sentence, and all titles, reasons for and reasons against together. The changes do not count.`,
-    'A sentence that is added inside a paragraph or a criterion starts with a space. A further criterion starts with a line break, goes after the passage, and gets the next free number of its list; the numbers that are there stay.',
+    'A sentence that is added inside a paragraph or a criterion starts with a space. A further criterion starts with a line break, goes after the passage (after the last criterion where the passage is the heading of a requirement), and gets the next free number of its list; the numbers that are there stay.',
     'The offer of the review, where a finding has one, is often one of the answers. A finding that you cannot write two honest answers for is left out: the team then answers it in its own words.',
     `Write in ${language}.`,
     '',

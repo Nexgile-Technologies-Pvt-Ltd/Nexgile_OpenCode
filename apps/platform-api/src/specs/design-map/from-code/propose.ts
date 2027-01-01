@@ -102,11 +102,11 @@ export function boxesOfParts(parts: readonly FoundPart[], map: SystemMap): Map<s
   // what an agent concludes from one place is the same thing, whatever it calls it this time
   pair((p, b) => p.concludedFrom !== undefined && b.block?.kind === 'component' && b.kind === p.kind && (b.block.concludedFrom ?? []).some((at) => isConcludedFrom(p, at)))
 
-  pair((p, b) => b.code.some((at) => p.code.some((c) => c.path !== '' && placeKey(c) === placeKey(at))))
+  pair((p, b) => b.home.some((at) => p.code.some((c) => c.path !== '' && placeKey(c) === placeKey(at))))
   // a service's document links files: the part whose folder is the closest around all of them
   const folders = parts.flatMap((p) => p.code.map((c) => ({ p, c })))
   const around = (b: MapBox): FoundPart | null => {
-    const at = b.code.map((place) => folders.filter(({ c }) => isAround(c, place)).sort((x, y) => y.c.path.length - x.c.path.length)[0]?.p ?? null)
+    const at = b.home.map((place) => folders.filter(({ c }) => isAround(c, place)).sort((x, y) => y.c.path.length - x.c.path.length)[0]?.p ?? null)
     return at.length > 0 && at.every((p) => p !== null && p === at[0]) ? at[0]! : null
   }
   pair((p, b) => b.level === 'part' && !isOutsideWhatRuns(b.kind) && around(b) === p)
@@ -308,7 +308,7 @@ export async function requireOverview(env: Pick<FromCodeEnv, 'check' | 'specs'>,
     if (!(err instanceof SpecsForbidden || err instanceof SpecsNotFound)) throw err
     throw new ApiError('conflict', 'The project has no overview of its system yet, and the parts go there. Ask somebody who may create documents.', { details: { reason: 'no_overview' } })
   }
-  await tx.named('specs.design_map.lock_project')`select id from spec_projects where org_id = ${tx.orgId} and id = ${projectId} for update`
+  await tx.named('specs.design_map.lock_project')`select id from spec_projects where org_id = ${tx.orgId} and id = ${projectId} for no key update`
   const rows = await tx.named('specs.design_map.names')<{ id: string; name: string; title: string; isOverview: boolean }>`
     select id, name, title, (kind = 'system_design' and design_scope = 'overview' and deleted_at is null and retired_at is null and code_release_id is null) as "isOverview"
     from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and name is not null order by created_at, id`

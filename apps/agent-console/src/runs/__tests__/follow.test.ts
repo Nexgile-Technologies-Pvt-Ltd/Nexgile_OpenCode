@@ -13,6 +13,7 @@ class MadeUpRun {
   events: Page['events'] = []
   state: RunStateName = 'running'
   isAwake = true
+  isLeft = false
   fails: Error | null = null
   /** While it is not over, an answer is made and stays on its way. */
   holdAnswer: PromiseWithResolvers<void> | null = null
@@ -20,6 +21,7 @@ class MadeUpRun {
   constructor(size = 500, options: { everyMs?: number; restMs?: number } = FAST) {
     this.follower = new RunFollower({
       isAwake: () => this.isAwake,
+      isLeft: () => this.isLeft,
       ask: async (after) => {
         this.asked.push(after)
         await Promise.resolve()
@@ -48,6 +50,23 @@ class MadeUpRun {
 const numbers = ({ events }: Followed) => events.map(({ number }) => number)
 
 describe('following a run', () => {
+  test('that still goes on is asked for seldom on a page that nobody touches, and at once when somebody is there again', async () => {
+    const run = new MadeUpRun()
+    run.isLeft = true
+    run.write(2)
+    const off = run.follow()
+    await run.until(({ isComplete }) => isComplete)
+    const { length } = run.asked
+    run.write()
+    await Bun.sleep(20)
+    expect(run.asked).toHaveLength(length)
+    run.isLeft = false
+    await run.follower.askNow()
+    expect(numbers(run.follower.get())).toEqual([1, 2, 3])
+    run.write()
+    await run.until(({ events }) => events.length === 4)
+    off()
+  })
   test('that is over is asked for seldom, but soon when somebody has asked while an answer was on its way', async () => {
     const run = new MadeUpRun()
     run.write(2)

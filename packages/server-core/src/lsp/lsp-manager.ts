@@ -265,6 +265,14 @@ export class LspManager {
       server.ask(document, request, await this.looseFiles(server.spec, document, request))))).filter(answer => answer !== null))
   }
 
+  /** The names in sight at a place, from all servers of the file (SHW-7); none when it is not open or its servers still start. */
+  async names(root: string, path: string, place: { line: number; column: number }, limits: { most: number; limitMs: number }): Promise<string[]> {
+    const document = this.documents.get(key(root, path))
+    if (!document) return []
+    const servers = [...document.servers].flatMap(serverKey => this.servers.get(serverKey)?.server ?? [])
+    return [...new Set((await Promise.all(servers.map(server => server.names(document, place, limits)))).flat())].slice(0, limits.most)
+  }
+
   /** For a question about uses in other files: the files that the server would not know of (loose-files.ts). */
   private async looseFiles(spec: LanguageServerSpec, document: OpenDocument, request: LspAskRequest): Promise<OpenDocument[]> {
     if (!spec.projectFiles || (request.feature !== 'references' && request.feature !== 'rename') || !request.line || !request.column) return []

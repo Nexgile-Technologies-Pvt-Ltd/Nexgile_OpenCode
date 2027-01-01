@@ -1,4 +1,5 @@
 import { searchItems } from '@nexgile/shared/search'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { NodeViewWrapper, NodeViewContent, ReactNodeViewRenderer } from '@tiptap/react'
@@ -9,6 +10,7 @@ import { Check, ChevronDown, Copy } from 'lucide-react'
 import { SimpleDropdown, SimpleDropdownItem } from '../ui/SimpleDropdown'
 import { TiptapHoverActions, TiptapHoverActionButton } from './TiptapHoverActions'
 import { cn } from '../../lib/utils'
+import i18n from 'i18next'
 
 interface TiptapCodeBlockViewProps {
   node: ProseMirrorNode
@@ -62,14 +64,14 @@ function buildLanguageOptions(): CodeLanguageOption[] {
   const prioritized = PRIORITY_LANGUAGES.filter((lang) => allSupported.includes(lang))
   const remaining = allSupported
     .filter((lang) => !PRIORITY_LANGUAGES.includes(lang))
-    .sort((a, b) => a.localeCompare(b))
+    .sort((a, b) => a.localeCompare(b, shownLocale()))
 
   const ordered = [...prioritized, ...remaining]
 
   return [
     {
       value: null,
-      label: 'Plain text',
+      label: i18n.t('markdownBlocks.plainText'),
       searchTerms: ['plain', 'text', 'txt'],
     },
     ...ordered.map((value) => ({
@@ -91,7 +93,7 @@ function getLanguageLabel(language: string | null | undefined): string {
   const normalized = normalizeLanguage(language)
   const found = CODE_LANGUAGE_OPTIONS.find((option) => option.value === normalized)
   if (found) return found.label
-  return normalized ?? 'Plain text'
+  return normalized ?? i18n.t('markdownBlocks.plainText')
 }
 
 /**

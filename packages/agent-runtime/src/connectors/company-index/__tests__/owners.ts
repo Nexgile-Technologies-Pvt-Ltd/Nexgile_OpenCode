@@ -260,7 +260,8 @@ export async function singlestore(url: string, { name, parts, size, isNested }: 
       await client.query(`insert into ${name} (id, \`text\`, ${columns.join(', ')}, vector) values ?`, [rows])
     }
     await client.query(`optimize table ${name} flush`)
-    if (parts.length > 0) await until(async () => ((await client.query(`select count(*) as n from ${name} where match(table ${name}) against ('text:days')`)) as any)[0][0].n === parts.length, 'the index over the words of SingleStore')
+    const days = parts.filter(({ text }) => /\bdays\b/i.test(text)).length
+    if (days > 0) await until(async () => ((await client.query(`select count(*) as n from ${name} where match(table ${name}) against ('text:days')`)) as any)[0][0].n === days, 'the index over the words of SingleStore')
   } finally {
     await client.end()
   }

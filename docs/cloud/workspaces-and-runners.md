@@ -41,6 +41,7 @@ stateDiagram-v2
     starting --> stopping: desired stopped
     running --> stopping: desired stopped (api_stop, idle, repository_removed, owner_left, suspended)
     running --> starting: crash_restart
+    starting --> starting: crash_restart (the machine of a thread)
     running --> failed: crash_loop
     note left of failed: on a customer's machine also machine_away, machine_removed
     stopping --> stopped: runner stopped (volume kept)
@@ -64,7 +65,8 @@ stateDiagram-v2
 
 **Crashes.** A `running` runner whose provider status is not `running` is restarted as a new runner instance
 (`crash_restart`) up to `RUNNER_MAX_RESTARTS` times in 10 minutes; the next crash ends `failed` with `crash_loop`
-(audited `runner.failed`). After any other start, such as the owner's press on Start, the count begins anew. A crashed
+(audited `runner.failed`). So is one that was killed while it started, or that found the platform away; one that ended by itself
+for another reason waits for `RUNNER_START_TIMEOUT_SECONDS`. After any other start, such as the owner's press on Start, the count begins anew. A crashed
 runner may leave its volume lease behind (`kill -9`, out of memory, a lost node). Its replacement is told which runners
 have ended (`NEXGILE_RUNNER_ENDED_IDS`) and takes their lease over at once; another runner's lease it takes over only
 when that is 90 s old (RUN-04), so a crash restart has 90 s more than `RUNNER_START_TIMEOUT_SECONDS` before it ends
@@ -99,7 +101,8 @@ credentials and sees the same chats. So:
   unless the owner adds them: they cannot open sessions they were not given.
 - When the owner leaves the organisation, the workspace stops (`owner_left`) and an admin transfers it to one of its
   editors or an organisation editor (`POST …/transfer`), or passes it on with everything else that person looked after
-  ([../specs/handover.md](../specs/handover.md)).
+  ([../specs/handover.md](../specs/handover.md)). Somebody who left and comes back gets it in the same way: until an
+  admin transfers it to them, it stays a workspace whose owner left, and neither a task nor an open page wakes it.
 - **Agent workspaces** (`kind = 'specs_agent'`, created by SAG-01 through `createAgentWorkspace`) give nobody
   `workspace.connect`, not even their owner: platform services reach them through PLT-15's `callRunner` only. They
   have no access list, idle-stop like any workspace, count toward the limit, and appear in the list only for
@@ -122,6 +125,13 @@ credentials and sees the same chats. So:
 | `small` (default) | 1 | 2 GiB | 10 GiB | 1024 |
 | `medium` | 2 | 4 GiB | 20 GiB | 2048 |
 | `large` | 4 | 8 GiB | 40 GiB | 4096 |
+| `gpu` | 4 | 12 GiB | 80 GiB | 4096, and one graphics card |
+
+**`gpu`** (MCH-10) is there only where there are cards, and `GET /api/v1/orgs/{orgId}/workspace-places?size=gpu` names their kind and memory for each place. On
+[machines of the organisation](own-machines.md#graphics-cards) it needs nothing more. In our cloud it takes three things: a provider whose runners have a card
+([Kubernetes](runner-hosting.md#nodes-with-a-graphics-card)), the switch `cloud.gpu_size`, and a plan that names `gpu` in `runner.resource_classes`; a plan without a list has every size but this one. A workspace whose
+size has no card any more keeps running, and does not start again until it gets another size (409 `no_machine` with `problem: "no_card"`). Environments, the machines of threads and the workspaces of
+agents have the first three sizes only.
 
 The sizes are `RESOURCE_CLASSES` in `provider.ts` (OPS-08 measures them). A new class or time zone applies at the next
 start. Limits per organisation come from its plan ([usage-and-quotas.md](usage-and-quotas.md#enforcement)): create
@@ -141,7 +151,7 @@ before it reads the suspension, so a start either sees it or is stopped by it. R
 
 ## The line
 
-Behind `specs.full_depth` (TIM-4, `line/`). When every workspace is busy, a request is not refused: it waits in the line of its
+TIM-4, `line/`. When every workspace is busy, a request is not refused: it waits in the line of its
 organisation and begins by itself. A request is a question to an agent, a job, a part of a run, a run of the test agent, a session with a
 lost program, a question to Studio's assistant, or a start of a workspace in Cowork. Each is one row of `workspace_line`
 from the moment it is asked for until its work is over; its `subject` (`chat:<answer>`, `job:<job>`, `workspace:<workspace>`) makes the
@@ -239,7 +249,7 @@ and the credentials for Git are the workspace's, asked for with its id (`RunnerP
 for the threads too. What a thread's runner reports is stored under the workspace, with the rights of the workspace.
 
 **When it cannot start,** the machine says why (`problem`) and goes on trying where that can help; it never falls back to the workspace's own
-machine. The threads of a workspace on a [machine of the customer](own-machines.md) get none yet (409 `on_own_machine`).
+machine. One that is killed before it is ready starts again by itself, as often as a running one does: nobody stands by it to press Start. The threads of a workspace on a [machine of the customer](own-machines.md) get none yet (409 `on_own_machine`).
 
 | `problem` | What happened | What happens next |
 | --- | --- | --- |
@@ -258,6 +268,46 @@ whose deletion is undone.
 
 **What it costs.** The seconds are recorded for the workspace, as its own are, and once more for each machine
 ([usage](usage-and-quotas.md#the-machines-of-threads)). `RUNNER_HOUR_PRICES_USD` says what an hour of each size costs; without it no cost is shown.
+
+### How a thread works there
+
+MCH-2, behind the same switch. A workstream says where its threads work (**Workstream settings, Threads, Threads work on**), and a person
+says it for one thread before it starts. The code is `packages/server-core/src/threads/far/`; `apps/cloud-runner/src/thread-machine.ts` connects it with the platform.
+
+**The coordinator stays in the workspace, the thread's chat runs on its machine.** That machine has the whole engine, for this one thread. The
+workspace has the thread's record, its chats and its files as the machine told them last, so every page works with the workspace alone, also while the machine sleeps.
+
+| What goes where | When | What it is |
+| --- | --- | --- |
+| Workspace to machine: the kit | at each start of the machine | settings of the workspace and the workstream, memory, instructions, skills, sources and variables, and the thread with its chats. Never another chat, another workstream, or the file with the sign-ins: the machine asks for the sign-ins that this thread may use, and what renews one stays in the workspace |
+| Workspace to machine: notes | when somebody writes, answers, stops, resolves … | each has a number and is on the workspace's disk before it is sent. The machine writes down which one it did last, so each is done once |
+| Machine to workspace: what is now | as it happens, a few times a second at most | the record, the end of each chat, new files. A message that is lost is told again with the next one, and one that comes twice changes nothing |
+| Machine to workspace: the work | after each turn, and before the machine goes | the branch, and what is not committed, as a Git bundle. So nothing goes with the machine, also when the workstream opens no pull request |
+| A page's call that needs the machine | when somebody opens a file, a terminal, the browser, the app | the workspace checks the rights and hands the call on; the machine checks them once more. `far/router.ts` names each call that may go there |
+
+**The line.** Neither has the other's address or a key for it. Each message is a request of its runner to platform-api, which looks up who belongs to whom and calls the other runner:
+
+| Internal route, below `/internal/v1/runner` | Who calls | What it does |
+| --- | --- | --- |
+| `GET /thread-machines` | the workspace | Whether there are machines, in which sizes, how many at once, and those that are there |
+| `POST /thread-machines/start`, `/rest` | the workspace | A machine for a thread; let it sleep, or let it go. In the name of a person, with their role at that moment, or of the workspace itself |
+| `POST /thread-machines/call` | the workspace | A message for the machine, or a page's call for it |
+| `POST /thread-home` | the machine | A message for its workspace; the workspace wakes up for a report, a question and the like |
+
+platform-api keeps none of it: no message, no text of a chat, neither in the database nor in a log.
+
+**What stays the workspace's alone:** notifications, the watch over pull requests and checks, schedules, the memory (what the thread wants to remember is a
+proposal, which a person accepts), Apply to my folder and the merge.
+
+**When something is not there.** Without a place for one more machine the thread waits, and its card says its place in the line. When there can be none (the switch is off, a
+workspace on a machine of the customer), it works in the workspace. When the machine cannot start, a thread that had not begun fails, and its card says why; one that had begun waits, with **Try again**. While the line is
+cut both go on; what was said meanwhile is told when it is back. A machine that is killed starts again and goes on with the last step. A finished thread that nobody uses
+for ten minutes gives its machine back; while its app is [shared](previews.md) it only sleeps.
+
+**Measured.** `bun scripts/thread-machines-eval/run.ts start` takes the time from the request to the first command and the pause of the
+workspace, `kill` kills containers at random places, both on the local stack with real containers. On a machine with 4 processors and a workspace of 2.1 GB in 20,000 files (31 December 2026) 20 threads
+had their first command after 8.5 seconds (median; 95 of 100 within 8.9), and a program of the workspace that writes all the time waited
+0.26 seconds at the most.
 
 **With the switch off** no new machine is started. What is there can be seen, stopped and deleted, and goes at its time.
 
@@ -425,7 +475,9 @@ A copy is made in steps, because the workspace must not write in one of them:
 3. `cut()` ends with the content of this moment fixed. The runner lets the programs go on.
 4. `settled()` waits until the copy can be used.
 
-If the runner had to let go before the cut had ended (`holdMaxMs`), the copy is deleted and made again.
+If the runner had to let go before the cut had ended (`holdMaxMs`), the copy is deleted and made again. From the third try on, a host that copies files leaves out what is
+in the [databases beside the workspace](databases-in-a-workspace.md) (`CopySource.withoutDatabases`, `databases: false` in the log): more of them may change than can be copied in
+that time. The thread's servers are then filled by their file, as at the beginning.
 
 | | Docker | Fly.io | Kubernetes |
 | --- | --- | --- | --- |

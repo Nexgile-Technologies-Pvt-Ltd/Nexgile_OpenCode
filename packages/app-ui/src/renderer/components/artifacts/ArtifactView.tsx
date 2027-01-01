@@ -42,7 +42,7 @@ import { ArtifactExportGateProvider, useArtifactTheme } from '@nexgile/ui/artifa
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useNavigation } from '@/contexts/NavigationContext'
-import { routes } from '@/lib/navigate'
+import { navigateFromHere, routes } from '@/lib/navigate'
 import { onPageLeaving } from '@/lib/settled-save'
 import { useTheme } from '@/hooks/useTheme'
 import { useArtifactPaperTheme } from '@/hooks/useArtifactPaperTheme'
@@ -103,6 +103,7 @@ import { APP_COMMENT_SPLIT_IDS, ArtifactCommentCapture, ArtifactCommentPins, Art
 import { ArtifactEditor } from './ArtifactEditor'
 import { artifactEditorKind, draftAction, editAfterNewVersion, editIsDirty, editStartsByHand, type ArtifactEdit } from './artifact-edit-model'
 import { merge3 } from '@nexgile/shared/artifacts/merge3'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { openArtifactInBrowser } from './artifact-open'
 import { ArtifactBrowserToolbar, type BrowserThemeChoice } from './ArtifactBrowserToolbar'
 import { ArtifactPreviewStage } from './ArtifactPreviewStage'
@@ -515,7 +516,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         if (stale || editRef.current) return
         lastDraft.current = state.draft.content
         lastDraftAt.current = state.draft.savedAt
-        setDraftSavedAt(Date.parse(state.draft.savedAt) || Date.now())
+        setDraftSavedAt(Date.parse(state.draft.savedAt) || hostNow())
         setChosen(null)
         setTab('preview')
         setEdit({ base: state.draft.base, baseText: base.text, baseDigest: base.digest, start: state.draft.content, text: state.draft.content, stamp: Date.now() })
@@ -544,7 +545,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
           const written = await window.electronAPI.saveArtifactDraft(activeWorkspaceId, artifactId, now.base, now.text)
           lastDraft.current = now.text
           lastDraftAt.current = written.savedAt
-          setDraftSavedAt(Date.now())
+          setDraftSavedAt(hostNow())
         }
         return true
       } catch (err) {
@@ -778,7 +779,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
       const base = await readVersionText(merged.current)
       lastDraft.current = merged.text
       lastDraftAt.current = merged.savedAt
-      setDraftSavedAt(Date.now())
+      setDraftSavedAt(hostNow())
       setEdit(e => ({ base: merged.current, baseText: base.text, baseDigest: base.digest, start: merged.text, text: merged.text, stamp: (e?.stamp ?? 0) + 1 }))
       if (merged.conflicts > 0) toast.warning(t('artifacts.edit.mergedConflicts', { count: merged.conflicts }))
       else toast.success(t('artifacts.edit.merged', { n: merged.current }))
@@ -839,14 +840,15 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
 
   const duplicate = React.useCallback(async () => {
     if (!activeWorkspaceId || !config) return
+    const goFromHere = navigateFromHere()
     try {
       const copy = await window.electronAPI.duplicateArtifact(activeWorkspaceId, config.id)
       toast.success(t('artifacts.viewer.duplicated', { name: copy.name }))
-      navigate(routes.view.artifacts(copy.id))
+      goFromHere(routes.view.artifacts(copy.id))
     } catch (err) {
       toast.error(t('artifacts.viewer.duplicateFailed'), { description: err instanceof Error ? err.message : String(err) })
     }
-  }, [activeWorkspaceId, config, navigate, t])
+  }, [activeWorkspaceId, config, t])
 
   // Restore (ART-38): a new version equal to the chosen one, written as the person's
   const [restoring, setRestoring] = React.useState<number | null>(null)

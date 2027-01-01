@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
-import { type Content, type Kind, kindsInWords, PERSONAL, type Rule } from '../kinds.ts'
-import { linesOf } from '../PersonalData.tsx'
+import { BY_CHOICE, type Content, hideable, type Kind, kindsInWords, PERSONAL, type Rule } from '../kinds.ts'
+import { hiddenHow, kindsShown, linesOf } from '../PersonalData.tsx'
 
 const places = (rules: Partial<Record<Kind, Partial<Record<keyof Content['places'], Rule>>>>): Content['places'] => {
-  const at = (place: keyof Content['places']) => Object.fromEntries([...PERSONAL, 'secret' as const].map((kind) => [kind, rules[kind]?.[place] ?? 'let_through'])) as Content['places'][typeof place]
+  const at = (place: keyof Content['places']) => Object.fromEntries([...PERSONAL, ...BY_CHOICE, 'secret' as const].map((kind) => [kind, rules[kind]?.[place] ?? 'let_through'])) as Content['places'][typeof place]
   return { input: at('input'), from_outside: at('from_outside'), to_model: at('to_model'), to_system: at('to_system') }
 }
 const everywhere = (rule: Rule) => ({ input: rule, from_outside: rule, to_model: rule, to_system: rule })
@@ -44,6 +44,26 @@ test('each kind stands in exactly one line, and a key is no personal data', () =
   expect(all.toSorted()).toEqual([...PERSONAL].toSorted())
   expect(all).not.toContain('secret')
   // one more kind in the Runtime does not compile here until the Console shows it
-  const missing: Exclude<Kind, (typeof PERSONAL)[number] | 'secret'>[] = []
+  const missing: Exclude<Kind, (typeof PERSONAL)[number] | (typeof BY_CHOICE)[number] | 'secret'>[] = []
   expect(missing).toEqual([])
+})
+
+test('a kind that an area asks for by name stands there only where it does something with it (GRD-7)', () => {
+  expect(kindsShown(places({ name: { input: 'hide' } }))).toEqual(PERSONAL)
+  const some = places({ date: { to_model: 'hide' }, age: { input: 'note' } })
+  expect(kindsShown(some)).toEqual([...PERSONAL, 'date', 'age'])
+  expect(linesOf(some, new Set()).map(({ kinds, rules }) => [kinds.length, kinds[0], rules[0]!.rule])).toEqual([[1, 'date', 'hide'], [1, 'age', 'note'], [PERSONAL.length, 'name', 'let_through']])
+  expect(kindsInWords(textsOf('de'), ['age', 'date', 'name'])).toBe('Namen von Personen, Datumsangaben und Altersangaben')
+})
+
+test('how a hidden date looks to a model is said where one is hidden', () => {
+  const how = (date: Rule, link: Rule, hiddenAs: Content['hiddenAs']) => hiddenHow({ places: places({ date: { to_model: date }, link: { input: link } }), hiddenAs }).map(({ said }) => said)
+  expect(how('hide', 'refuse', { date: 'moved', link: 'person' })).toEqual(['content.hiddenAs.date.moved.said', 'content.hiddenAs.link.person.said'])
+  expect(how('hide', 'hide', { date: 'year', link: 'whole' })).toEqual(['content.hiddenAs.date.year.said'])
+  expect([how('note', 'let_through', { date: 'moved', link: 'person' }), how('hide', 'hide', { date: 'whole', link: 'whole' })]).toEqual([[], []])
+})
+
+test('a connection can be told to keep them back where the area has the part that finds them', () => {
+  expect(hideable({ features: ['settings'] })).toEqual([...PERSONAL, 'secret'])
+  expect(hideable({ features: ['organization_rules'] })).toEqual([...PERSONAL, ...BY_CHOICE, 'secret'])
 })

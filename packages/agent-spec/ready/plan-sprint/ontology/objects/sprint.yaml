@@ -1,0 +1,13 @@
+id: sprint
+title: Sprint
+description: Some weeks of work of a team, with a goal.
+key: [sprint]
+fields:
+  sprint: { type: string, title: Its number }
+  name: { type: string, title: Name }
+  goal: { type: string, title: What it is for }
+  state: { type: string, title: "Planned, running or closed" }
+state: approved
+source: { kind: document, ref: documents/how-we-plan-sprints.md, place: When it is over, quote: "One sprint of a board runs at a time." }
+owner: role:product-owner
+valid: { from: 2026-01-01, until: null }

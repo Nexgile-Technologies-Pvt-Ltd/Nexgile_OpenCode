@@ -13,8 +13,9 @@ import type { StudioTestRun } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { projectOf } from '../case-tests/store.ts'
 import { holdProject, openProject, type StudioActor, type StudioEnv } from '../projects/service.ts'
+import { keepJudgedRuns } from '../judges/tries.ts'
 import { makeOrder, stopOrder, type OrderKeeper } from '../runtimes/orders.ts'
-import { casesAsTests } from '../tests/service.ts'
+import { casesOfRelease } from '../tests/service.ts'
 import { refuseStep, type ReleaseEnv } from './env.ts'
 import { keepReport } from './service.ts'
 import { findRelease, lastPublished } from './store.ts'
@@ -25,18 +26,18 @@ const FROM_RUNTIME: StudioActor = { userId: null, audit: { type: 'system', id: '
 
 const isOpen = ({ state }: StudioTestRun): boolean => state === 'waiting' || state === 'running'
 
-type TestRunEnv = Pick<ReleaseEnv, 'audit' | 'now' | 'encryptForOrg' | 'decryptForOrg'>
+type TestRunEnv = Pick<ReleaseEnv, 'audit' | 'now' | 'encryptForOrg' | 'decryptForOrg' | 'triesPrograms'>
 
 export async function runTests(env: TestRunEnv, tx: OrgTx, actor: StudioActor, projectId: string, { version, runtimeId, area }: { version: number; runtimeId: string; area: string }, orderId?: string): Promise<StudioTestRun> {
   const project = await holdProject(tx, projectId)
   if (version !== project.version) throw refuseStep('newer_version', 'Somebody changed the project meanwhile. Look at what is new, then start the tests again.', { version: project.version })
   const last = await lastRun(env, tx, projectId)
   if (last && isOpen(last)) throw refuseStep('tests_running', `The tests of version ${last.version} run already. Wait for them, or stop them.`, { testRun: last })
-  const { locked } = await casesAsTests(tx, project)
+  const { locked } = await casesOfRelease(tx, project)
   const published = await lastPublished(tx, projectId)
   const before = published && (await findRelease(tx, published.projectId, published.id))
   const made = await makeOrder(env, tx, actor, {
-    do: 'tests', runtimeId, projectId, version, area, tests: null, times: START_RULES.runs, locked,
+    do: 'tests', runtimeId, projectId, version, area, tests: null, times: START_RULES.runs, locked, ...(env.triesPrograms(tx.orgId) && { judged: true }),
     ...(before && { before: { version: before.version, digest: before.digest, file: { digest: before.fileDigest!, bytes: before.fileBytes! } } }),
   }, orderId).catch((err: unknown) => {
     // the Runtime went away, or its settings were changed, since the person saw the page
@@ -76,14 +77,17 @@ export async function stopTests(env: ReleaseEnv, tx: OrgTx, actor: StudioActor, 
 const noReport = (message: string): StudioLinkAnswer => ({ failed: 'could_not_run', message })
 
 /** Keeps the report that a Runtime sent. The stored answer names it, because a report has up to 10 MB and stands in a table of its own. */
-export const reportKeeper = (env: StudioEnv): OrderKeeper => async (tx, order, answer) => {
+export const reportKeeper = (env: StudioEnv & Pick<ReleaseEnv, 'encryptForOrg'>): OrderKeeper => async (tx, order, answer) => {
   if ('failed' in answer) return answer
-  const tested = StudioLinkTested.safeParse(answer.result)
+  // the report counts, whatever stands beside it
+  const { judged, ...sent } = answer.result as Record<string, unknown>
+  const tested = StudioLinkTested.safeParse(sent)
   if (!tested.success) return noReport('The Runtime ran the tests and sent no report.')
   // the person who started them asked for it, and the Runtime did it
   const actor: StudioActor = { ...FROM_RUNTIME, userId: order.createdBy }
   try {
     const { id } = await keepReport(env, tx, actor, order.projectId, { bytes: new TextEncoder().encode(tested.data.report), source: 'runtime', order: { id: order.id, version: order.version, tokenId: order.tokenId } })
+    if (judged !== undefined) await keepJudgedRuns(env, tx, order, judged)
     return { result: { report: id } }
   } catch (err) {
     if (!(err instanceof ApiError)) throw err

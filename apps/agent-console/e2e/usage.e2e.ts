@@ -136,6 +136,7 @@ test('the file for a spreadsheet is written as the computer of the person takes 
 })
 
 test('who builds agents sees no person, also not by the address; an auditor sees all; whoever has only a role of a package sees nothing', async ({ browser, bench }) => {
+  await bench.asWritten('farthing')
   const area = 'farthing'
   const mia = await newPerson(bench, area, 'Mia Member')
   await bench.tell('used', { area, month: thisMonth(), lines: [{ payer: mia, usd: '3.5' }] })
@@ -169,6 +170,7 @@ test('who builds agents sees no person, also not by the address; an auditor sees
 })
 
 test('the address for a finance program, and a key that opens it and nothing else', async ({ context, bench }) => {
+  await bench.asWritten('florin', 'garden')
   const area = 'florin'
   const { page } = await open(bench, context, area, { asked: '?time=last_month&by=person' })
   await main(page).getByRole('button', { name: 'For programs' }).click()
@@ -249,7 +251,7 @@ test('a limit that is reached stands above the report, and one that is not below
   await expect(main(page).getByRole('button', { name: 'Area Shilling', exact: true })).toHaveAttribute('aria-expanded', 'true')
 })
 
-test('a thousand people are there in less than a second, and one of them is found; a name is shown as somebody typed it', async ({ context, bench }) => {
+test('a thousand people are there in less than a second, and one of them is found; a name is shown as somebody typed it', { tag: '@speed' }, async ({ context, bench }) => {
   const area = 'crown'
   await bench.tell('crowd', { area, people: 1_000 })
   const strange = [`${'Ünal-Straße '.repeat(16)}Ende`.slice(0, 200), 'שלום עולם', '<b>Zoë</b> 👩‍🚀']
@@ -434,6 +436,7 @@ test('the last ninety days by cost centre and then by agent: what adds up does, 
 })
 
 test('any two days, a year ago, by week: what is asked for is said in words, and what is not kept any more too', async ({ context, bench }) => {
+  await bench.asWritten('farthing')
   const area = 'farthing'
   const mia = await newPerson(bench, area, 'Mia Member')
   for (const [day, runs] of [['2025-12-24', 2], ['2026-12-23', 3], ['2026-12-28', 1]] as const) await bench.tell('worked', { area, day, lines: [{ payers: [mia], runs, usd: String(runs) }] })
@@ -441,9 +444,10 @@ test('any two days, a year ago, by week: what is asked for is said in words, and
   // the first day is the first one, whichever somebody names first
   await expect(main(page).getByLabel('First day')).toHaveValue('2026-12-21')
   await expect(main(page).getByLabel('Last day')).toHaveValue('2026-12-28')
-  await expect(main(page).getByText('21 – 28 Dec 2026, beside 21 – 28 Dec 2025')).toBeVisible()
+  // Safari writes a span of days without room around its line
+  await expect(main(page).getByText(/^21\s?–\s?28 Dec 2026, beside 21\s?–\s?28 Dec 2025$/)).toBeVisible()
   await expect(table(page).getByRole('rowheader')).toHaveText(['▶Week 52 · from 21 Dec 2026', 'Wed, 23 Dec 2026', '▶Week 53 · from 28 Dec 2026', 'All together'])
-  await expect(cell(page, 'All together', 'runs')).toHaveText(/^4 \+100% \(2 in 21 – 28 Dec 2025\)$/)
+  await expect(cell(page, 'All together', 'runs')).toHaveText(/^4 \+100% \(2 in 21\s?–\s?28 Dec 2025\)$/)
   await expectAccessible(page)
   await main(page).getByLabel('First day').fill('2026-12-24')
   await main(page).getByRole('button', { name: 'Show', exact: true }).click()
@@ -457,10 +461,15 @@ test('any two days, a year ago, by week: what is asked for is said in words, and
   await expect(main(page).getByLabel('First day')).toHaveValue(dayAgo(1))
 
   await page.goto(`${bench.address}/areas/${area}/cost?time=days&from=2020-01-01&to=2026-12-28&by=month`)
-  await expect(main(page).getByText(/^The report begins on 1 Dec 2024\. This area keeps no sums from before\.$/)).toBeVisible()
+  // sums are kept for 24 months, so this day moves with the month in which the test runs
+  const kept = `${monthsAgo(24)}-01`
+  const begins = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(kept))
+  await expect(main(page).getByText(`The report begins on ${begins}. This area keeps no sums from before.`, { exact: true })).toBeVisible()
   await expect(cell(page, 'December 2025', 'runs')).toHaveText('2')
   await expect(main(page).getByText(/^Nothing stands beside it: this area has not kept or not counted /)).toBeVisible()
-  expect((await saved(page)).name).toBe('use-farthing-2024-12-01-2026-12-28-by-month.csv')
+  expect((await saved(page)).name).toBe(`use-farthing-${kept}-2026-12-28-by-month.csv`)
+  // this month has work of its own, whichever month it is
+  await bench.tell('worked', { area, day: dayAgo(0), lines: [{ payers: [mia], runs: 1, usd: '1' }] })
   await page.goto(`${bench.address}/areas/${area}/cost?month=2020-01`)
   await expect(main(page).getByText('The sums of these days are gone')).toBeVisible()
   await expectAccessible(page)
@@ -471,6 +480,7 @@ test('any two days, a year ago, by week: what is asked for is said in words, and
 })
 
 test('a report that takes a while says so and comes by itself, and its file is made before the browser saves it', async ({ context, bench }) => {
+  await bench.asWritten('centime')
   const area = 'centime'
   await bench.tell('worked', { area, day: dayAgo(3), lines: [{ payers: [await newPerson(bench, area, 'Mia Member')], runs: 7 }] })
   const being = { status: 202, headers: { 'retry-after': '3' }, contentType: 'application/json', body: JSON.stringify({ isBeingMade: true, since: new Date().toISOString(), message: 'It is being made.' }) }

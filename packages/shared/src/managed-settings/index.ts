@@ -10,3 +10,4 @@ export * from './match.ts';
 export * from './sources.ts';
 export * from './runtime.ts';
 export * from './loader.ts';
+export * from './for-person.ts';

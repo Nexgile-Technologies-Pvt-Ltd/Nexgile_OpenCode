@@ -13,7 +13,7 @@ const FIXTURES = join(import.meta.dir, '../../../fixtures/v1')
 const folderOf = (name: string): Map<string, Uint8Array> =>
   new Map(readdirSync(join(FIXTURES, name), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => {
     const path = join(entry.parentPath, entry.name)
-    return [path.slice(join(FIXTURES, name).length + 1), new Uint8Array(readFileSync(path))]
+    return [path.slice(join(FIXTURES, name).length + 1).replaceAll('\\', '/'), new Uint8Array(readFileSync(path))]
   }))
 const texts = (files: ReadonlyMap<string, Uint8Array>) => Object.fromEntries([...files].map(([path, bytes]) => [path, textOf(bytes)]).sort())
 const entriesOf = (files: ReadonlyMap<string, Uint8Array>, folder = ''): Array<{ name: string; content: Uint8Array }> => [...files].map(([path, content]) => ({ name: `${folder}${path}`, content }))

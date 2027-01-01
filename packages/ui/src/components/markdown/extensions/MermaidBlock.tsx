@@ -4,6 +4,7 @@ import * as React from 'react'
 import { MarkdownMermaidBlock } from '../LazyMarkdownMermaidBlock'
 import { RichBlockShell } from '../RichBlockShell'
 import { RICH_BLOCK_EDIT_EVENT } from '../rich-block-events'
+import i18n from 'i18next'
 
 export const MermaidBlock = Node.create({
   name: 'mermaidBlock',
@@ -68,7 +69,7 @@ export const MermaidBlock = Node.create({
             selectNode()
           }}
         >
-          <RichBlockShell onEdit={handleEditClick} editTitle="Edit Mermaid">
+          <RichBlockShell onEdit={handleEditClick} editTitle={i18n.t('markdownBlocks.editMermaid')}>
             <MarkdownMermaidBlock code={(node.attrs.code as string) ?? ''} showExpandButton={false} tapToOpen={false} minHeight={140} />
           </RichBlockShell>
         </NodeViewWrapper>

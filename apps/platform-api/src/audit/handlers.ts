@@ -21,6 +21,7 @@ import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { decodeCursor } from '../modules/orgs/store.ts'
 import { listActivity } from './activity.ts'
 import { startAuditExport } from './export-stream.ts'
+import { noteReader } from './overview/readers.ts'
 import { auditActor } from './route-hook.ts'
 import { auditFilters, followAuditEvents, listAuditEvents } from './search.ts'
 import { auditMetricsFor } from './sink.ts'
@@ -79,6 +80,8 @@ export function auditHandlers(deps: AppDeps): {
         const { tx } = orgScope(ctx)
         await orgQuota('audit.follow', tx.orgId, AUDIT_LIST_PER_ORG_MINUTE, 60)
         const page = await followAuditEvents(tx, query)
+        // so that somebody hears of it when a monitoring system stops asking (SEE-6)
+        if (ctx.principal.kind === 'api_token') await noteReader(tx, ctx.principal.tokenId, new Date(deps.now()))
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return page
       },

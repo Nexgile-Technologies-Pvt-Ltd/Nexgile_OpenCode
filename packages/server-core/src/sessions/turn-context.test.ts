@@ -31,9 +31,9 @@ describe('sendMessage turn context', () => {
       getModel: () => 'claude-sonnet-4-6',
       setAllSources: () => {},
       getSessionId: () => 'sdk-session',
-      chat: async function* (message: string, _attachments?: unknown, options?: { turnContext?: string; onPromptAccepted?: () => void }) {
-        // The host's callback for the agent's reaction (#561) is not turn context: the rest is checked
-        const { onPromptAccepted: _accepted, ...rest } = options ?? {}
+      chat: async function* (message: string, _attachments?: unknown, options?: { turnContext?: string; onPromptAccepted?: () => void; onPromptHeard?: () => void }) {
+        // The host's callbacks (the agent's reaction, #561; that the agent has the message) are not turn context: the rest is checked
+        const { onPromptAccepted: _accepted, onPromptHeard: _heard, ...rest } = options ?? {}
         calls.push({ message, options: Object.keys(rest).length > 0 ? rest : undefined })
         yield { type: 'complete' }
       },

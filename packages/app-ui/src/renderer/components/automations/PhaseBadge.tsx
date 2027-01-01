@@ -5,20 +5,21 @@
  * Derives from getEventCategory() to avoid duplicating event classification.
  */
 
+import { useTranslation } from 'react-i18next'
 import { getEventCategory, type AutomationTrigger, type EventCategory } from './types'
 import { Info_Badge, type BadgeColor } from '@/components/info'
 
 const CATEGORY_BADGE: Record<EventCategory, { label: string; color: BadgeColor }> = {
-  'scheduled':   { label: 'Scheduled', color: 'success' },
-  'agent-pre':   { label: 'Before',    color: 'warning' },
-  'agent-post':  { label: 'After',     color: 'success' },
-  'agent-error': { label: 'On Error',  color: 'destructive' },
-  'label':       { label: 'Event',     color: 'default' },
-  'permission':  { label: 'Event',     color: 'default' },
-  'flag':        { label: 'Event',     color: 'default' },
-  'todo':        { label: 'Event',     color: 'default' },
-  'session':     { label: 'Event',     color: 'default' },
-  'other':       { label: 'Event',     color: 'default' },
+  'scheduled':   { label: 'automations.phase.scheduled', color: 'success' },
+  'agent-pre':   { label: 'automations.phase.before',    color: 'warning' },
+  'agent-post':  { label: 'automations.phase.after',     color: 'success' },
+  'agent-error': { label: 'automations.phase.onError',  color: 'destructive' },
+  'label':       { label: 'automations.phase.event',     color: 'default' },
+  'permission':  { label: 'automations.phase.event',     color: 'default' },
+  'flag':        { label: 'automations.phase.event',     color: 'default' },
+  'todo':        { label: 'automations.phase.event',     color: 'default' },
+  'session':     { label: 'automations.phase.event',     color: 'default' },
+  'other':       { label: 'automations.phase.event',     color: 'default' },
 }
 
 export interface PhaseBadgeProps {
@@ -27,12 +28,13 @@ export interface PhaseBadgeProps {
 }
 
 export function PhaseBadge({ event, className }: PhaseBadgeProps) {
+  const { t } = useTranslation()
   const category = getEventCategory(event)
   const badge = CATEGORY_BADGE[category]
 
   return (
     <Info_Badge color={badge.color} className={className}>
-      {badge.label}
+      {t(badge.label)}
     </Info_Badge>
   )
 }

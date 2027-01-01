@@ -5,10 +5,28 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { nextCronTime } from '@nexgile/shared/automations/cron-next'
-import { isTimezone, NEXT_RUN_MEMO_SIZE, nextRunTime, scheduleProblem } from '../rules.ts'
+import { isTimezone, NEXT_RUN_MEMO_SIZE, nextRunTime, scheduleProblem, shortestPause } from '../rules.ts'
 
 const schedule = (cron: string, timezone = 'UTC') => ({ type: 'schedule' as const, cron, timezone })
 const next = (cron: string, timezone: string, after: string) => nextRunTime(schedule(cron, timezone), new Date(after))?.toISOString() ?? null
+
+describe('shortestPause', () => {
+  const pause = (cron: string, timezone: string, from: string) => shortestPause(schedule(cron, timezone), new Date(from))! / 60_000
+
+  test('the same in the days before the clock changes: no time counts twice', () => {
+    for (const from of ['2027-03-24T12:00:00Z', '2027-03-28T00:20:00Z', '2027-10-31T00:20:00Z', '2027-06-01T00:00:00Z']) {
+      expect(pause('0 * * * *', 'Europe/Berlin', from)).toBe(60)
+      expect(pause('*/30 * * * *', 'Europe/Berlin', from)).toBe(30)
+      expect(pause('0 1-4 * * *', 'Europe/Berlin', from)).toBe(60)
+    }
+    // 02:15 does not exist and runs at 03:15, with the other one
+    expect(pause('15 2,3 * * *', 'Europe/Berlin', '2027-03-27T12:00:00Z')).toBe(60)
+  })
+
+  test('null for what starts once', () => {
+    expect(shortestPause(schedule('0 0 30 2 *'), new Date('2027-01-01T00:00:00Z'))).toBeNull()
+  })
+})
 
 describe('scheduleProblem', () => {
   test('a fine schedule has none', () => {

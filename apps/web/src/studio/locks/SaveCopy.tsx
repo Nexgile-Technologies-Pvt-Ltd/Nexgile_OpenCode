@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { roleAllows, STUDIO_PROJECT_LIMITS as L, type StudioProject, type StudioSave } from '@nexgile/platform-client'
+import { memberAllows, STUDIO_PROJECT_LIMITS as L, type StudioProject, type StudioSave } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -53,7 +53,7 @@ export function LockedSave({ refused, copy }: { refused: unknown; copy: CopyOf }
   return (
     <div className={LINE} data-locked-save={lockedOf(refused)?.lock.path}>
       <p className="min-w-0 flex-1 basis-72 wrap-anywhere"><span className="font-medium text-destructive">{t(problem.key, problem.values)}</span> {t('studio.locks.copy.kept')}</p>
-      {roleAllows(org.role, 'studio.project.create') && <SecondaryButton onClick={() => setIsOpen(true)} data-save-copy="">{t('studio.locks.copy.open')}</SecondaryButton>}
+      {memberAllows(org, 'studio.project.create') && <SecondaryButton onClick={() => setIsOpen(true)} data-save-copy="">{t('studio.locks.copy.open')}</SecondaryButton>}
       {isOpen && <CopyDialog {...copy} orgId={org.orgId} onClose={() => setIsOpen(false)} />}
     </div>
   )

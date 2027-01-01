@@ -1,0 +1,19 @@
+id: find-in-minutes
+title: Find in minutes
+connection: google-workspace
+call: { action: find-in-document, version: "1" }
+input:
+  type: object
+  properties:
+    document: { type: string, title: "The document: its number, or its address", maxLength: 500 }
+    find: { type: string, title: The words, minLength: 1, maxLength: 1000 }
+  required: [document, find]
+output:
+  type: object
+  properties:
+    count: { type: integer, title: How often }
+  required: [count]
+state: approved
+source: { kind: service, ref: google-workspace, place: find-in-document }
+owner: role:service-head
+valid: { from: 2026-12-31, until: null }

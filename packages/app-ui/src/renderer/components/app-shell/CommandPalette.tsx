@@ -17,6 +17,7 @@
  */
 
 import * as React from "react"
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from "react-i18next"
 import { CornerDownLeft, File, Hash, Search, SquareChevronRight, X } from "lucide-react"
 import type { WorkbenchFileList } from "@nexgile/shared/protocol"
@@ -24,6 +25,7 @@ import { cn } from "@/lib/utils"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import { actions, isActionHidden, useAction, useActionRegistry, type ActionId } from "@/actions"
+import { useAllWork } from "@/hooks/useAllWork"
 import { useThreadsEnabled } from "@/hooks/useThreadsSettings"
 import { ACTION_LABEL_KEYS, actionCategoryKey } from "@/actions/labels"
 import { openFileInWorkbench } from "@/atoms/workbench"
@@ -212,6 +214,7 @@ function CommandPaletteBody({ initialQuery, enabled, root, roots, onClose, runAf
   const { onOpenFile } = useAppShellContext()
   // Commands of a feature that is turned off are not listed (the Threads commands, THR-01).
   const threadsEnabled = useThreadsEnabled()
+  const hasAllWork = useAllWork() !== null
   const { execute, getHotkeyKeys } = useActionRegistry()
   const [query, setQuery] = React.useState(initialQuery)
   const deferredQuery = React.useDeferredValue(query)
@@ -236,7 +239,7 @@ function CommandPaletteBody({ initialQuery, enabled, root, roots, onClose, runAf
     if (mode !== "commands") return []
     const rows: (PaletteRow & { kind: "command"; score: number })[] = []
     for (const id of Object.keys(actions) as ActionId[]) {
-      if (isActionHidden(actions[id], { threads: threadsEnabled })) continue
+      if (isActionHidden(actions[id], { threads: threadsEnabled, allWork: hasAllWork })) continue
       const label = t(ACTION_LABEL_KEYS[id])
       const category = t(actionCategoryKey(actions[id].category))
       const match = fuzzyMatch(text, label) ?? (fuzzyMatch(text, `${category} ${label}`) ? { score: -1000, positions: [] } : null)
@@ -250,9 +253,9 @@ function CommandPaletteBody({ initialQuery, enabled, root, roots, onClose, runAf
     return rows.sort((a, b) =>
       Number(b.enabled) - Number(a.enabled)
       || (text ? b.score - a.score : recent(a.id) - recent(b.id))
-      || a.label.localeCompare(b.label),
+      || a.label.localeCompare(b.label, shownLocale()),
     )
-  }, [mode, text, enabled, t, threadsEnabled])
+  }, [mode, text, enabled, t, threadsEnabled, hasAllWork])
 
   const fileQuery = mode === "files" ? splitFileQuery(text) : { name: "" }
   const fileRows = React.useMemo((): PaletteRow[] => {
@@ -350,7 +353,7 @@ function CommandPaletteBody({ initialQuery, enabled, root, roots, onClose, runAf
   let message: string | null = null
   if (mode === "line") {
     if (!editor) message = t("commandPalette.noEditor")
-    else if (!position) message = t("commandPalette.lineHint", { max: editor.getLineCount().toLocaleString() })
+    else if (!position) message = t("commandPalette.lineHint", { max: editor.getLineCount().toLocaleString(shownLocale()) })
   } else if (mode === "files") {
     if (!root) message = t("commandPalette.noFolder")
     else if (!files || files.status === "loading") message = t("commandPalette.loadingFiles")
@@ -419,7 +422,7 @@ function CommandPaletteBody({ initialQuery, enabled, root, roots, onClose, runAf
         </div>
       )}
       {truncated && !message && (
-        <p className="px-5 pb-2 text-label-sm text-tertiary">{t("commandPalette.filesTruncated", { limit: files.list.files.length.toLocaleString() })}</p>
+        <p className="px-5 pb-2 text-label-sm text-tertiary">{t("commandPalette.filesTruncated", { limit: files.list.files.length.toLocaleString(shownLocale()) })}</p>
       )}
 
       {/* Key hints */}

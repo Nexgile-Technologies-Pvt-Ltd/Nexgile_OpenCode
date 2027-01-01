@@ -26,6 +26,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
+import { openToolLink } from './support/feature-tools.ts'
 import { savedPdf, savedWord } from './support/document-files.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -94,8 +95,7 @@ test('RPL-1.2: people start a plan, pair, decide with a second person and undo; 
   const ben = team.people[BEN]!.page
 
   // the way in, and nothing there yet
-  await openShown(ana, team, `${specsPaths.project(team.orgSlug, NEW)}/features`, ana.locator('[data-features-list]'))
-  await ana.locator('[data-parity-link]').focus()
+  await (await openToolLink(ana, team, NEW, 'parity')).focus()
   await ana.keyboard.press('Enter')
   await expect(ana.locator('[data-parity-none]')).toBeVisible()
   await expectNoSeriousViolations(ana, { include: 'main' })

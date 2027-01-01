@@ -20,7 +20,7 @@ export default function DeputiesTab() {
   const orgs = organisationsOf(session.memberships).filter((m) => !m.suspended)
   const me = { userId: session.user.id, displayName: session.user.displayName }
   return (
-    <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(32rem,100%),1fr))] gap-4 sm:gap-5" data-account-deputies={orgs.length}>
+    <div className="grid min-w-0 gap-4 sm:gap-5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(32rem, 100%), 1fr))' }} data-account-deputies={orgs.length}>
       {orgs.length === 0 && (
         <SettingsCard id="account-deputies" icon={UserRoundCheck} title={t('specs.deputies.title')} subtitle={t('specs.deputies.description')}>
           <p className="text-label-sm text-foreground/70">{t('specs.deputies.nobodyElse')}</p>

@@ -23,6 +23,8 @@ let mighty: TestCaller
 /** The same in the area `sales`, and nothing in `finance`. */
 let neighbour: TestCaller
 let neighbourKey: TestCaller
+/** A program of theirs that may use everything that agents remember there. */
+let neighbourMemory: TestCaller
 
 beforeAll(async () => {
   // the neighbour may read what others say in the conversations of their own area
@@ -32,6 +34,7 @@ beforeAll(async () => {
   mighty = await addPerson(program, 'mighty', { finance: [...ROLES] })
   neighbour = await addPerson(program, 'neighbour', { sales: [...ROLES] })
   neighbourKey = await addKey(program, 'sales', 'operator')
+  neighbourMemory = await addKey(program, 'sales', 'memory')
 }, 60_000)
 afterAll(() => t?.drop())
 
@@ -40,14 +43,17 @@ const changing = ROUTES.filter(({ method, id }) => method !== 'GET' && id !== 'c
 
 /**
  * What stands in the tables that a route can change. Two looks are the same when nobody has changed anything. Left out are tables that the
- * program writes by itself all the time; what they are made of, such as events and runs, is looked at.
+ * program writes by itself all the time; what they are made of, such as events and runs, is looked at. So is `refused_requests`, which counts for the
+ * auditor what was refused.
  */
 async function standing(): Promise<string> {
-  const names = (await t.owner`select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name not in ('installation', 'sign_ins', 'tool_looks', 'studio_days', 'unsent_events', 'receivers', 'alert_rounds') order by 1`) as Array<{ name: string }>
+  const names = (await t.owner`select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name not in ('installation', 'sign_ins', 'tool_looks', 'studio_days', 'unsent_events', 'receivers', 'alert_rounds', 'refused_requests') order by 1`) as Array<{ name: string }>
   const sums = await Promise.all(names.map(async ({ name }) => {
     // whoever reads a page was seen: that is written down once a minute, as in `sign_ins`
     const row = name === 'people' ? `(to_jsonb(t) - 'last_seen_at')::text` : 't::text'
-    return ((await t.owner.unsafe(`select md5(coalesce(string_agg(${row}, '|' order by ${row}), '')) as sum from "${name}" t`)) as [{ sum: string }])[0].sum
+    // the row of a file that is gone already goes a minute later
+    const which = name === 'files' ? ` where state <> 'gone'` : ''
+    return ((await t.owner.unsafe(`select md5(coalesce(string_agg(${row}, '|' order by ${row}), '')) as sum from "${name}" t${which}`)) as [{ sum: string }])[0].sum
   }))
   return names.map(({ name }, at) => `${name} ${sums[at]}`).join('\n')
 }
@@ -75,8 +81,9 @@ test('W1 another site sends every change that there is with the cookie of an adm
   const calls = await Promise.all(changing.map(async ({ id, method, who }) => ({ id, method, isForAnyone: who.kind === 'anyone', ...(await ROUTE_FIXTURES[id]!.request(program, ROLES)) })))
   expect(calls.length).toBeGreaterThan(20)
   const before = await standingStill()
+  // all strangers of a route at once: a minute after the preparations the program measures the bases that they have changed, and this is over before
   for (const { id, method, isForAnyone, path, body } of calls) {
-    for (const headers of strangers) {
+    await Promise.all(strangers.map(async (headers) => {
       const { status } = await call(program, { id: '', headers: { cookie, ...headers } }, method, path, body)
       if (!isForAnyone) expect([id, headers, status]).toEqual([id, headers, 403])
       else {
@@ -84,7 +91,7 @@ test('W1 another site sends every change that there is with the cookie of an adm
         expect([id, headers, status]).toEqual([id, headers, (await call(program, { id: '', headers }, method, path, body)).status])
         expect([id, headers, [401, 403, 404].includes(status)]).toEqual([id, headers, true])
       }
-    }
+    }))
   }
   expect(await standing()).toBe(before)
 }, 120_000)
@@ -95,15 +102,15 @@ test('W1 what a form or a picture of another site can send without asking change
   const before = await standingStill()
   for (const { id, method, path, body } of calls) {
     const json = JSON.stringify(body ?? {})
-    for (const type of ['text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data; boundary=x']) {
+    await Promise.all(['text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data; boundary=x'].map(async (type) => {
       const answer = await fetch(`${program.url}${path}`, { method: 'POST', headers: { cookie, 'content-type': type, origin: 'https://evil.example' }, body: json })
       expect([id, type, answer.status >= 400]).toEqual([id, type, true])
-    }
+    }))
     // the address of a picture or a link, with every way to say that another method is meant
-    for (const query of ['', `?_method=${method}`, `?method=${method}`]) {
+    await Promise.all(['', `?_method=${method}`, `?method=${method}`].map(async (query) => {
       const answer = await fetch(`${program.url}${path}${query}`, { headers: { cookie, 'x-http-method-override': method, 'x-method-override': method }, redirect: 'manual' })
       await answer.arrayBuffer()
-    }
+    }))
   }
   expect(await standing()).toBe(before)
 }, 120_000)
@@ -114,26 +121,29 @@ test('W1 no answer lets another site read it or show it in a frame', async () =>
     const answer = await call(program, { id: '', headers: { cookie: mighty.headers.cookie!, origin: 'https://evil.example' } }, 'GET', path)
     const { headers } = answer
     expect([route.id, [...headers.keys()].filter((name) => name.startsWith('access-control-'))]).toEqual([route.id, []])
-    expect([route.id, headers.get('content-security-policy')]).toEqual([route.id, expect.stringContaining("frame-ancestors 'none'")])
+    // a page or a sheet that an agent has made is shown in a frame of the Console itself, and only there: in a sandbox without scripts, forms and connections
+    const frames = ['files.shown', 'conversations.sheet_shown', 'conversations.read_sheet_shown'].includes(route.id) ? /^sandbox; default-src 'none'; .*script-src 'none'; connect-src 'none'; form-action 'none'; .*frame-ancestors 'self'$/ : /frame-ancestors 'none'/
+    expect([route.id, headers.get('content-security-policy')]).toEqual([route.id, expect.stringMatching(frames)])
     expect([route.id, headers.get('x-content-type-options')]).toEqual([route.id, 'nosniff'])
   }
 }, 120_000)
 
 /** A number that nothing has, in the form of this one: a route may refuse another form before it looks for the thing. */
-const missingLike = (thing: string): string => (/^\d+$/.test(thing) ? '987654321' : /^[0-9a-f]{12}$/.test(thing) ? 'ba9876543210' : /^[0-9a-f]{64}$/.test(thing) ? 'b'.repeat(64) : crypto.randomUUID())
+const missingLike = (thing: string): string => (/^\d+$/.test(thing) ? '987654321' : /^[0-9a-f]{12}$/.test(thing) ? 'ba9876543210' : /^[0-9a-f]{16}$/.test(thing) ? 'ba98765432109876' : /^[0-9a-f]{64}$/.test(thing) ? 'b'.repeat(64) : /^call__[a-z0-9]{8}$/.test(thing) ? 'call__nowhere8' : /^memory-[0-9a-f-]{36}\W\d+$/.test(thing) ? thing.replace(/[0-9a-f-]{36}/, crypto.randomUUID()) : crypto.randomUUID())
 
 test('R4 the numbers of things of another area, on every route: they are not there, and nobody learns that they are somewhere else', async () => {
-  // a person and a release in Studio belong to no area
-  const own = new Set(['people.give_role', 'people.take_role', 'people.change_role', 'studio.install'])
+  // a person, a release in Studio and a design of an email belong to no area
+  const own = new Set(['mail_designs.remove', 'people.give_role', 'people.take_role', 'people.change_role', 'studio.install'])
   // a name that the caller chooses, or that every area has: the thing of that name in the area of the neighbour is their own
-  for (const id of ['identities.put', 'connections.save', 'connections.try', 'mcp_servers.save', 'other_agents.save', 'models.save_connection', 'outside_rules.allow_domain', 'outside_rules.forbid_domain', 'channels.get', 'channels.save', 'channels.remove_secret', 'settings.get_change', 'settings.set', 'settings.back', 'alerts.save', 'alerts.test', 'memory.connect_service', 'memory.service_talks', 'models.test_search', 'my_tours.keep']) own.add(id)
+  for (const id of ['identities.put', 'connections.save', 'connections.try', 'mcp_servers.save', 'other_agents.save', 'models.save_connection', 'outside_rules.allow_domain', 'outside_rules.forbid_domain', 'channels.get', 'channels.save', 'channels.remove_secret', 'settings.get_change', 'settings.set', 'settings.back', 'alerts.save', 'alerts.test', 'memory.connect_service', 'memory.service_tools', 'memory.try_service', 'memory.service_talks', 'models.test_search', 'my_tours.keep', 'usage.send_planned', 'new_parts.stops', 'schedules.keep_call', 'schedules.try_call', 'outside_places.try', 'schedules.remove_call']) own.add(id)
   const settingsOfFinance = async () => JSON.stringify(await Promise.all(['area_settings', 'area_setting_proposals', 'outside_domains', 'outside_rules', 'secrets', 'channel_secrets', 'connection_tests', 'area_roles', 'identities'].map((name) => t.owner.unsafe(`select t::text as row from "${name}" t where area_id = 'finance' order by 1`))))
   let tried = 0
-  for (const { id, method, path: form } of ROUTES) {
+  for (const { id, method, path: form, who } of ROUTES) {
     const { path, body } = await ROUTE_FIXTURES[id]!.request(program, ROLES)
     if (!path.includes('/areas/finance')) continue
+    const asker = who.kind === 'memory' ? neighbourMemory : neighbour
     // with the right area in the address, and with the area of the neighbour around the number of a foreign thing
-    for (const caller of [neighbour, neighbourKey]) expect([id, (await call(program, caller, method, path, body)).status]).toEqual([id, 404])
+    for (const caller of [neighbour, neighbourKey, neighbourMemory]) expect([id, (await call(program, caller, method, path, body)).status]).toEqual([id, 404])
     const names = form.split('/').flatMap((part, at) => (part.startsWith(':') && part !== ':area' ? [at] : []))
     if (own.has(id)) {
       const before = await settingsOfFinance()
@@ -149,13 +159,19 @@ test('R4 the numbers of things of another area, on every route: they are not the
     const at = names.findLast((name) => !/^\d+$/.test(parts[name]!)) ?? names.at(-1)!
     const thing = parts[at]!
     const [foreign, missing] = await Promise.all([thing, missingLike(thing)].map(async (name) => {
-      const answer = await call(program, neighbour, method, `${parts.with(at, name).join('/')}${query}`, body)
+      const answer = await call(program, asker, method, `${parts.with(at, name).join('/')}${query}`, body)
       return { status: answer.status, said: JSON.stringify(answer.body).replaceAll(name, '#').replace(/"requestId":"[^"]*"/, '') }
     }))
     expect([id, foreign]).toEqual([id, missing])
-    // four routes have another way to say that there is nothing: an empty list, "somebody else was faster", and a test, or a set of tests, that is not there any more
+    // some routes have another way to say that there is nothing: an empty list, "somebody else was faster", no other value of a secret that waits or goes on,
+    // and a test, or a set of tests, that is not there any more
     if (id === 'case_tests.withdraw') expect([...(await t.owner`select area_id as area from case_tests where id = ${thing}`)]).toEqual([{ area: 'finance' }])
     else if (id === 'case_sets.delete') expect([...(await t.owner`select area_id as area from case_sets where id = ${thing}`)]).toEqual([{ area: 'finance' }])
+    else if (id === 'secrets.drop' || id === 'secrets.end_old') expect([foreign!.status, ...(await t.owner`select area_id as area from named_secrets where name = ${thing}`)]).toEqual([409, { area: 'finance' }])
+    else if (id === 'schedules.remove_call') expect([foreign!.status, ...(await t.owner`select distinct on (area_id) area_id as area, value is null as "isGone" from area_settings where name = ${`schedules.${thing}`} order by area_id, number desc`)]).toEqual([409, { area: 'finance', isGone: false }])
+    else if (id === 'memory.repair') expect([foreign!.status, [...(await t.owner`select state from agent_memory_findings where id = ${thing}`)]]).toEqual([409, [{ state: 'open' }]])
+    // where the part is on and the area of the neighbour has no rules for classes, it says so before it looks for the case
+    else if (['runs.raise_class', 'runs.ask_lower_class'].includes(id) && foreign!.status === 409) expect([id, foreign!.said]).toEqual([id, expect.stringContaining('This area has no rules for classes of information.')])
     else if (id !== 'approvals.alike' && id !== 'troubles.note') expect([id, foreign!.status]).toEqual([id, 404])
   }
   expect(tried).toBeGreaterThan(20)

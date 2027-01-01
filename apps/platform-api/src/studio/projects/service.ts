@@ -14,13 +14,15 @@
  */
 import type { JobQueue, OrgTx } from '@nexgile/db'
 import type { Conflict, TextFiles } from '@nexgile/agent-spec/merge'
-import { STUDIO_PROJECT_LIMITS as L, type StudioConflict, type StudioFileInput, type StudioMadeBy, type StudioProject, type StudioProjectAccessKind, type StudioSaveConflict, type StudioSaved } from '@nexgile/platform-client'
+import { STUDIO_PROJECT_LIMITS as L, type StudioConflict, type StudioFileInput, type StudioMadeBy, type StudioProject, type StudioProjectAccessKind, type StudioProjectUpdate, type StudioSaveConflict, type StudioSaved } from '@nexgile/platform-client'
 import { STUDIO_WRITERS_MAX, type AuditAction, type AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AuditActorType, AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
+import { refuseOverwriting } from '../meanwhile.ts'
 import { insertEntry, newProjectsAre } from '../access/store.ts'
 import { refuseChange, refuseProtected } from '../branches/check.ts'
 import { listBranches, markAllDeleted } from '../branches/store.ts'
+import { holdsCopies } from '../company-map/uses.ts'
 import { askGit } from '../git/links.ts'
 import { refuseLocked, type LocksEnv } from '../locks/check.ts'
 import { packageReading } from '../reading/index.ts'
@@ -136,13 +138,14 @@ export async function createProject(
     version: 1, madeBy: 'person', writtenBy, createdBy: actor.userId, tokenId: tokenIdOf(actor), createdAt: at, message: input.message, basedOn: null, joined: false, restoredFrom: null, fileCount: size.count, sizeBytes: size.sizeBytes, changedCount: size.count,
   })
   await writeFiles(tx, id, 1, [], files)
+  await holdsCopies(tx, { id, branchOf: null }, files.map((file) => file.path), at)
   // what a program began, it may go on with: nobody else has done anything here
   if (tokenIdOf(actor)) await setSentVersion(tx, id, 1)
   await record(env, tx, actor, 'studio.project.created', id, { files: size.count, sizeBytes: size.sizeBytes, ...(copiedFrom && { copiedFrom }), ...(seenBy === 'people' && { access: seenBy }), ...(unit && { unitId: unit }) })
   return projectJson((await findProject(tx, id))!)
 }
 
-export async function updateProject(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string, to: { title?: string; description?: string }): Promise<StudioProject> {
+export async function updateProject(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string, to: StudioProjectUpdate): Promise<StudioProject> {
   const { branchOf } = await openProject(tx, projectId)
   // all branches have the title of their project
   if (branchOf) {
@@ -151,6 +154,7 @@ export async function updateProject(env: StudioEnv, tx: OrgTx, actor: StudioActo
   }
   const project = await holdProject(tx, projectId)
   await refuseChange(env, tx, actor, projectId, 'project')
+  refuseOverwriting({ title: project.title, description: project.description }, to, to.was)
   const next = { title: to.title ?? project.title, description: to.description ?? project.description }
   const changed = (['title', 'description'] as const).filter((field) => next[field] !== project[field])
   if (changed.length > 0) {
@@ -218,8 +222,8 @@ type Sums = Map<string, { sha256: string; sizeBytes: number }>
 
 const sumsOf = async (tx: OrgTx, projectId: string, version: number): Promise<Sums> => new Map((await filesOf(tx, projectId, version, { notes: true })).map((file) => [file.path, file]))
 
-/** `writtenBy`: everybody beside `actor` whose words these files bring in. None of them approves the release (STU-8). */
-export async function saveVersion(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string, change: Change, madeBy: StudioMadeBy = 'person', writtenBy: readonly string[] = []): Promise<StudioSaved> {
+/** `writtenBy`: everybody beside `actor` whose words these files bring in. None of them approves the release (STU-8). Null: somebody nobody knows any more. */
+export async function saveVersion(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string, change: Change, madeBy: StudioMadeBy = 'person', writtenBy: ReadonlyArray<string | null> = []): Promise<StudioSaved> {
   const sent = await readSent(change.files, change.deleted, change.areRead)
   const project = await holdProject(tx, projectId)
   if (change.base > project.version) throw new ApiError('not_found', 'This project has no such version.')
@@ -255,12 +259,14 @@ export async function saveVersion(env: StudioEnv, tx: OrgTx, actor: StudioActor,
   for (const file of write) after.set(file.path, file)
   const version = await nextVersion(env, tx, actor, project, after, { madeBy, writtenBy, createdAt: new Date(env.now()), message: change.message, named: change.named && change.message !== '', basedOn: change.base, joined: older, restoredFrom: null }, [...write.map(({ path }) => path), ...gone], sizeOf(write))
   await writeFiles(tx, projectId, version.version, [...gone, ...write.filter((file) => newest.has(file.path)).map((file) => file.path)], write)
+  await holdsCopies(tx, project, [...gone, ...write.map((file) => file.path)], version.createdAt)
   // what came from Git is written back by the job that read it
   if (madeBy !== 'git') await askGit(env.queue, tx, projectId)
+  const known = writtenBy.filter((id) => id !== null)
   await record(env, tx, actor, 'studio.version.saved', projectId, {
     version: version.version, basedOn: change.base, joined: older, madeBy, changedFiles: version.changedCount,
-    ...(writtenBy.length > 0 && { writtenBy: writtenBy.slice(0, STUDIO_WRITERS_MAX) }),
-    ...(writtenBy.length > STUDIO_WRITERS_MAX && { moreWriters: writtenBy.length - STUDIO_WRITERS_MAX }),
+    ...(known.length > 0 && { writtenBy: known.slice(0, STUDIO_WRITERS_MAX) }),
+    ...(known.length > STUDIO_WRITERS_MAX && { moreWriters: known.length - STUDIO_WRITERS_MAX }),
   })
   return {
     saved: true,
@@ -377,6 +383,7 @@ export async function restoreVersion(env: StudioEnv, tx: OrgTx, actor: StudioAct
   const version = await nextVersion(env, tx, actor, project, old, about, changed, sizeOf(again.map(([, file]) => file)))
   await writeFiles(tx, projectId, version.version, ended, [])
   await takeAgain(tx, projectId, version.version, from, again.map(([path]) => path))
+  await holdsCopies(tx, project, changed, version.createdAt)
   await askGit(env.queue, tx, projectId)
   await record(env, tx, actor, 'studio.version.restored', projectId, { version: version.version, restoredFrom: from, changedFiles: changed.length })
   return { saved: true, version: versionJson(await knownVersion(tx, projectId, version.version)), joined: null }

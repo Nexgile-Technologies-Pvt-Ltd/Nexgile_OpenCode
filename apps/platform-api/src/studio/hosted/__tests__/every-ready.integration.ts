@@ -43,7 +43,7 @@ async function released(id: ReadyId): Promise<{ projectId: string; release: Stud
 }
 /** Where the answers of the made-up model bring a run to a person, and to whom. The others end by themselves. */
 const ASKS: Partial<Record<ReadyId, { about: 'question' | 'approval'; role: string }>> = {
-  'leave-request': { about: 'question', role: 'manager' }, 'it-tickets': { about: 'question', role: 'it-on-call' }, 'late-delivery': { about: 'question', role: 'planner' }, 'maker-reviewer': { about: 'approval', role: 'finance-lead' },
+  'leave-request': { about: 'question', role: 'manager' }, 'it-tickets': { about: 'question', role: 'it-on-call' }, 'late-delivery': { about: 'question', role: 'planner' }, 'set-up-project': { about: 'approval', role: 'project-lead' }, 'maker-reviewer': { about: 'approval', role: 'finance-lead' },
   // for one industry (LIB-4)
   'incoming-claims': { about: 'question', role: 'claims-clerk' },
   'car-claim': { about: 'question', role: 'claims-clerk' }, 'contract-answers': { about: 'question', role: 'service-team' },
@@ -145,17 +145,20 @@ test.each(READY_IDS.filter((id) => id !== 'repair-mistake'))('%s', async (id) =>
 
   if (ASKS[id]?.about !== 'approval') return
   // the content checks hold in a trial as everywhere: the maker of the models gets no bank account, neither that of the letter nor that of the made-up system
-  expect(JSON.stringify(input)).toContain('DE02 1203')
-  expect(JSON.stringify(asked)).toContain('[iban 1 ')
-  expect(JSON.stringify(asked).replaceAll(' ', '')).not.toContain('DE021203')
+  if (id === 'maker-reviewer') {
+    expect(JSON.stringify(input)).toContain('DE02 1203')
+    expect(JSON.stringify(asked)).toContain('[iban 1 ')
+    expect(JSON.stringify(asked).replaceAll(' ', '')).not.toContain('DE021203')
+  }
   // and so does an approval: nothing is changed before a yes, whoever started the case cannot give it, and somebody else can
   const approval = run.waitsFor[0].id
-  expect(await actionsDone(/^change$/)).toBe(0)
+  const step = id === 'maker-reviewer' ? /^change$/ : /^in-(?:asana|trello)-too$/
+  expect(await actionsDone(step)).toBe(0)
   expect(await ask(`/approvals/${approval}/decide`, { answer: 'yes' })).toMatchObject({ outcome: 'refused', problem: { code: 'own' } })
   const other = await inTrial(all.browser(A.owner), '/areas/trial/inbox')
   expect(await other.ask(`/approvals/${approval}/decide`, { answer: 'yes' })).toMatchObject({ outcome: 'taken' })
   expect(await other.settled(runId, true)).toMatchObject({ state: 'done', error: null })
-  expect(await actionsDone(/^change$/)).toBe(1)
+  expect(await actionsDone(step)).toBe(1)
 }, 120_000)
 
 test('each call of a model counts for the limit of the trial', async () => {

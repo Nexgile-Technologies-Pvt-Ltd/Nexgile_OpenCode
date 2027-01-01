@@ -76,12 +76,12 @@ describe.each([...KINDS])('%s', (kind: Kind) => {
     await client.call(request())
     // Amazon's API says nothing of thinking for a model that it does not know
     expect(JSON.stringify(modelRequests()[0]!.body)).toContain(`${kind.startsWith('bedrock') ? '"maxTokens":1000' : '9192'}`)
-    // Never more than the model can write, and never less than was asked for
+    // Never more than the model can write, also when more was asked for: its vendor refuses that
     vendors.reset()
     await make({ thinking: 'high', maxOutputTokens: 2_000 }).client.call(request())
     await make({ thinking: 'high', maxOutputTokens: 500 }).client.call(request())
     const most = modelRequests().map(({ body }) => Number(/"(?:max_tokens|max_completion_tokens|max_output_tokens|maxTokens|maxOutputTokens)":(\d+)/.exec(JSON.stringify(body))![1]))
-    expect(most).toEqual(kind.startsWith('bedrock') ? [1_000, 1_000] : isClaudeKind(kind) ? [2_000, 500] : [2_000, 1_000])
+    expect(most).toEqual(kind.startsWith('bedrock') ? [1_000, 500] : [2_000, 500])
   })
 
   test('a request can say that its answer is needed at once: then the model does not think first, and has no more room than was asked for', async () => {

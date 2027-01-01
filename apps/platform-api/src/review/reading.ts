@@ -7,10 +7,10 @@
  */
 import { lineMark, markMoved, parsePatch, plainLine, type ChangedFile, type DiffLine, type Hunk } from './diff.ts'
 
-/** Why a file is not read. `none_new`: every line of it was read by an earlier review. */
-export type NotReadWhy = 'lock' | 'generated' | 'binary' | 'renamed' | 'moved' | 'removed' | 'no_patch' | 'room' | 'none_new'
+/** Why a file is not read. `none_new`: every line of it was read by an earlier review. `left_out`: the settings of the repository say so. */
+export type NotReadWhy = 'lock' | 'generated' | 'binary' | 'renamed' | 'moved' | 'removed' | 'no_patch' | 'room' | 'none_new' | 'left_out'
 /** These say nothing that a reviewer would miss; the summary counts them and names only the others. */
-export const NOTHING_TO_READ: ReadonlySet<NotReadWhy> = new Set(['lock', 'generated', 'binary', 'renamed', 'moved', 'removed', 'none_new'])
+export const NOTHING_TO_READ: ReadonlySet<NotReadWhy> = new Set(['lock', 'generated', 'binary', 'renamed', 'moved', 'removed', 'none_new', 'left_out'])
 
 /** For each file the marks of the changed lines that were read; the same line twice stands there twice. */
 export type Marks = Readonly<Record<string, readonly string[]>>
@@ -57,9 +57,9 @@ const PICTURE_TEXT = /\.svg$/i
 const saysGenerated = (hunks: readonly Hunk[]): boolean =>
   hunks.some((h) => h.lines.some((l) => l.sign !== '-' && l.newLine !== null && l.newLine <= 8 && GENERATED_MARK.test(l.text)))
 
-const CODE = /\.(?:ts|tsx|js|jsx|mjs|cjs|mts|cts|vue|svelte|py|rb|php|java|kt|kts|scala|groovy|go|rs|c|cc|cpp|cxx|h|hh|hpp|cs|fs|vb|swift|m|mm|dart|ex|exs|erl|clj|hs|ml|lua|pl|pm|r|jl|sh|bash|zsh|ps1|sql|abap|cls|trigger|cob|cbl|sol|zig|nim)$/i
-const RUNS_THINGS = /(?:^|\/)(?:dockerfile[^/]*|containerfile|makefile|jenkinsfile|\.gitlab-ci\.yml|docker-compose[^/]*\.ya?ml|[^/]*\.(?:tf|hcl|bicep|gradle|cmake|nix))$|(?:^|\/)\.github\/workflows\//i
-const TEST = /(?:^|\/)(?:tests?|__tests__|spec|specs|e2e|testdata|fixtures|__mocks__)\/|[._-](?:test|spec|integration)\.[a-z]+$|_test\.(?:go|py|rb|dart|exs)$|(?:^|\/)test_[^/]*\.py$|Tests?\.(?:java|kt|cs|swift)$/
+export const CODE = /\.(?:ts|tsx|js|jsx|mjs|cjs|mts|cts|vue|svelte|py|rb|php|java|kt|kts|scala|groovy|go|rs|c|cc|cpp|cxx|h|hh|hpp|cs|fs|vb|swift|m|mm|dart|ex|exs|erl|clj|hs|ml|lua|pl|pm|r|jl|sh|bash|zsh|ps1|sql|abap|cls|trigger|cob|cbl|sol|zig|nim)$/i
+export const RUNS_THINGS = /(?:^|\/)(?:dockerfile[^/]*|containerfile|makefile|jenkinsfile|\.gitlab-ci\.yml|docker-compose[^/]*\.ya?ml|[^/]*\.(?:tf|hcl|bicep|gradle|cmake|nix))$|(?:^|\/)\.github\/workflows\//i
+export const TEST = /(?:^|\/)(?:tests?|__tests__|spec|specs|e2e|testdata|fixtures|__mocks__)\/|[._-](?:test|spec|integration)\.[a-z]+$|_test\.(?:go|py|rb|dart|exs)$|(?:^|\/)test_[^/]*\.py$|Tests?\.(?:java|kt|cs|swift)$/
 const WORDS = /\.(?:md|mdx|rst|txt|adoc|csv|tsv|json|ya?ml|toml|ini|cfg|conf|xml|html?|css|scss|less|po|properties|strings|resx)$/i
 const CAREFUL = /auth|login|session|token|secret|crypt|password|permission|access|role|polic|security|sign|payment|billing|invoice|checkout|price|migrat|delete|admin|webhook|upload|sanitiz|escape/i
 
@@ -74,7 +74,7 @@ export function weightOf(path: string, changedLines: number): number {
 }
 
 /** Why this file says nothing to a reviewer, or null when it should be read. Its hunks are parsed and its moved lines marked. */
-function nothingIn(file: ChangedFile, hunks: readonly Hunk[]): NotReadWhy | null {
+export function nothingIn(file: ChangedFile, hunks: readonly Hunk[]): NotReadWhy | null {
   const name = file.path.slice(file.path.lastIndexOf('/') + 1).toLowerCase()
   if (LOCK_FILES.has(name)) return 'lock'
   if (BINARY_NAME.test(file.path) || PICTURE_TEXT.test(file.path)) return 'binary'
@@ -98,7 +98,7 @@ const costOf = (hunk: Hunk): number => hunk.heading.length + 24 + hunk.lines.red
  * What this review reads. `readBefore` are the marks of the last finished review of the pull request (null: there is none): hunks in
  * which nothing is new are left out, and only the new lines count.
  */
-export function readingOf(changed: readonly ChangedFile[], readBefore: Marks | null, limits: { maxChars?: number; fileMaxChars?: number } = {}): Reading {
+export function readingOf(changed: readonly ChangedFile[], readBefore: Marks | null, limits: { maxChars?: number; fileMaxChars?: number } = {}, isLeftOut: (path: string) => boolean = () => false): Reading {
   const maxChars = limits.maxChars ?? READING_MAX_CHARS
   const fileMaxChars = Math.min(limits.fileMaxChars ?? READING_FILE_MAX_CHARS, maxChars)
   const parsed = changed.map((file) => ({ file, hunks: file.patch === null ? [] : parsePatch(file.patch) }))
@@ -107,7 +107,7 @@ export function readingOf(changed: readonly ChangedFile[], readBefore: Marks | n
   const notRead: Reading['notRead'] = []
   const candidates: Array<{ file: ChangedFile; hunks: Hunk[]; fresh: ReadonlySet<string> | null; weight: number }> = []
   for (const { file, hunks } of parsed) {
-    const why = nothingIn(file, hunks)
+    const why = isLeftOut(file.path) ? 'left_out' : nothingIn(file, hunks)
     if (why) {
       notRead.push({ path: file.path, why })
       continue

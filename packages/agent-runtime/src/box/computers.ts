@@ -110,7 +110,7 @@ interface Kept {
 }
 
 export interface ComputerKeeperOptions {
-  boxes: Pick<BoxKeeper, 'hold' | 'state'>
+  boxes: Pick<BoxKeeper, 'hold'>
   limits: BoxLimits
   log: { info(event: string, details: Record<string, string | number | boolean | null>): void }
 }
@@ -159,7 +159,7 @@ export class ComputerKeeper {
           next?.(line)
         }
       },
-      ended: over,
+      ended: over, keepSeconds,
     })
     if ('kind' in held) return held
     kept.box = held
@@ -209,6 +209,11 @@ export class ComputerKeeper {
       return UNCLEAR
     }
     return { kind: 'said', line }
+  }
+
+  /** Whether there is one, or one is on its way. */
+  has(id: string): boolean {
+    return this.open_.has(id)
   }
 
   async close(id: string): Promise<void> {

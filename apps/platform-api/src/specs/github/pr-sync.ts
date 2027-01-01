@@ -58,6 +58,7 @@ import { hostFailureOf } from '../repo-sync/host-errors.ts'
 import { hostOn, pullRequestsHost, type PullRequestsHost } from '../repo-sync/hosts.ts'
 import type { WorkItemsContext } from '../work-items/service.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { ofToday } from '../past-work/today.ts'
 import { applyPullRequest, connectedProjects, isOpen, mentionedItems, quotedTextArray, type ApplyResult, type ConnectedProject, type SyncRepository } from './apply.ts'
 import { commentBody, COMMENT_SILENCE_MS, MARKER, writeMarkerComment, type CommentItem } from './comment.ts'
 import { mentionedKeys, requestsTakenBack } from './mentions.ts'
@@ -152,7 +153,6 @@ export interface PrSyncEnv {
 export function prSyncEnv(deps: AppDeps): PrSyncEnv {
   const m = deps.metrics
   const isHostOn = hostOn(deps)
-  let bot: Promise<string | null> | null = null
   return {
     db: deps.db,
     work: {
@@ -169,15 +169,7 @@ export function prSyncEnv(deps: AppDeps): PrSyncEnv {
     github: {
       client: deps.git.client,
       tokens: deps.git.tokens,
-      // read once; a failure (no App, GitHub down) is not kept, so the next comment asks again
-      botLogin: () =>
-        (bot ??= deps.git
-          .botIdentity()
-          .then((b) => b.login)
-          .catch(() => {
-            bot = null
-            return null
-          })),
+      botLogin: async () => deps.git.botLogin,
     },
     publicUrl: deps.config.publicUrl,
     metrics: { deliveries: m.specsPrSyncDeliveries, latency: m.specsPrSyncLatency, graphqlCalls: m.specsPrSyncGraphqlCalls, hostReads: m.specsPrSyncHostReads, corrections: m.specsPrSyncCorrections },
@@ -581,7 +573,7 @@ export async function refreshComment(env: PrSyncEnv, orgId: string, input: { rep
           and lower(l.ref->>'repo') = lower(${repo.fullName}) and coalesce(l.ref->>'provider', 'github') = ${repo.provider} and l.ref->>'number' = ${String(input.number)}
           and l.project_id = any(${uuidArray(projects.map((p) => p.projectId))}::uuid[])
           -- PAS-2: what was merged before the project was planned here gets no comment now
-          and not w.from_past
+          and ${ofToday(tx)}
         order by p.key, w.number`
       return { repo, items }
     },

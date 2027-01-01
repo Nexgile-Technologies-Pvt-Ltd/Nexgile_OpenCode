@@ -20,6 +20,7 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { stack } from '../support/stack.ts'
 import { en } from '../support/session-checks.ts'
+import { expectNoToolLink, openToolLink } from './support/feature-tools.ts'
 import { literal, systemSql } from './support/chat-turns.ts'
 import { clientOf, expect, openShown, reloadShown, type SpecsTeam, specsPaths, test } from './support/specs-fixtures.ts'
 import { editorSpec } from './support/spec-editor.ts'
@@ -103,8 +104,7 @@ test('DBR-10: a person describes the screens of a program without source, tries 
   let programId = ''
 
   await test.step('the way in, and a program that needs a test system', async () => {
-    await openShown(ana, team, `${specsPaths.project(team.orgSlug, KEY)}/features`, ana.locator('[data-lost-programs-link]'))
-    await press(ana.locator('[data-lost-programs-link]'))
+    await press(await openToolLink(ana, team, KEY, 'lostPrograms'))
     await expect(ana.locator('[data-lost-none]')).toContainText(t('none.steps.one'))
     await expectNoSeriousViolations(ana, { include: 'main' })
     await fits(ana, 'the empty page')
@@ -283,8 +283,7 @@ test('DBR-10: a person describes the screens of a program without source, tries 
     }).toPass({ timeout: 60_000 })
     for (const button of ['add-screen', 'change-program', 'wish', 'ask', 'write', 'start', 'do']) await expect(ana.locator(`[data-lost-${button}]`), button).toHaveCount(0)
     await expect(ana.locator('[data-lost-delete-program]')).toBeVisible()
-    await openShown(ana, team, `${specsPaths.project(team.orgSlug, KEY)}/features`, ana.locator('[data-features-view], [data-feature-list], main h1').first())
-    await expect(ana.locator('[data-lost-programs-link]')).toHaveCount(0)
+    await expectNoToolLink(ana, team, KEY, 'lostPrograms')
     await setFlag('specs.lost_programs', '--remove-deny-org', team.orgSlug)
   })
 

@@ -19,7 +19,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
-import { SpecsRoleSchema } from './specs.ts'
+import { SpecsRoleSchema } from './specs-opening.ts'
 
 export const SPECS_COLLAB_ACCESS = ['write', 'read'] as const
 export type SpecsCollabAccess = (typeof SPECS_COLLAB_ACCESS)[number]
@@ -77,6 +77,8 @@ export const SpecsProjectEvent = z.strictObject({
   objectType: z.string().max(63),
   objectId: z.string().max(200),
   documentId: Id.optional(),
+  /** The feature that it belongs to: a page of this one follows it sooner than the pages of all others, when many are open. */
+  specId: Id.optional(),
   at: Timestamp,
   /**
    * How many open pages of the project hear it, when they are more than `SPECS_EVENT_CROWD`: a page then waits a moment, each one
@@ -136,7 +138,7 @@ export const SPECS_COLLAB_ROUTES = {
      * role that the page knows its person has; when it is another one by now, the stream begins with a `member.changed` about them.
      * `readMs`: so many milliseconds ago the page began to read what it shows; a new stream begins with what changed since then.
      */
-    query: z.strictObject({ lastEventId: z.string().regex(/^[0-9]{1,19}$/).optional(), role: SpecsRoleSchema.optional(), readMs: z.coerce.number().int().min(0).max(SPECS_EVENTS_READ_MS_MAX).optional() }),
+    query: z.strictObject({ lastEventId: z.string().regex(/^[0-9]{1,18}$/).optional(), role: SpecsRoleSchema.optional(), readMs: z.coerce.number().int().min(0).max(SPECS_EVENTS_READ_MS_MAX).optional() }),
     response: { kind: 'sse' },
     auth: 'session',
     scope: 'org',

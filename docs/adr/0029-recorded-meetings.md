@@ -24,7 +24,7 @@ Much of what a team decides is said in a meeting and never written. Knowledge re
 | Made-up German meeting, 2 voices, 1.6 minutes | Parakeet | 6.1 %, mostly numbers written as digits | the same |
 | The same | Whisper small / base | 10.3 % / 12.6 % (numbers as written) | the same |
 
-"Numbers as written": "14 days" for "fourteen days" counts as wrong; Parakeet had 3.3 % and 5.7 % when counted so. It takes 1.4 GB of memory. In the first row all 74 turns were there, every word had the right speaker, and no turn began more than a second off.
+"Numbers as written": "14 days" for "fourteen days" counts as wrong; Parakeet had 3.3 % and 5.7 % when counted so. It takes 1.4 GB of memory, and 2.0 to 2.1 GB when the recording is longer than a quarter of an hour (measured again for SWI-3). In the first row all 74 turns were there, every word had the right speaker, and no turn began more than a second off.
 
 Who speaks, in 8 minutes each of two real meetings with four people (AMI corpus, CC-BY-4.0):
 
@@ -32,6 +32,15 @@ Who speaks, in 8 minutes each of two real meetings with four people (AMI corpus,
 |---|---|---|
 | EN2002b | 54 % of the speaking time right, 40 speakers | 92 % right, 5 speakers |
 | IS1009a | 56 % right, 24 speakers | 94.5 % right, 4 speakers |
+
+**Two people who answer each other at once** (SWI-3, December 2026). The model that says who speaks when joins two turns with less than half a second between them. One turn then holds two voices, is like both, and made one person of two: in 30 minutes of a made-up talk everybody was "Speaker 1", and in one of three talks of four minutes. So a turn is also cut where the voice changes after a pause, and its parts are given to the people whom the other turns show. In a noisy room one person sounds like two after a pause, too: the cuts count only where the parts fit the people better by at least 0.1 (cosine, `WORTH_A_CUT`) than when each turn has one person.
+
+| Recording | Speaking time with its person, before | After | How much better the parts fit, in each stretch |
+|---|---|---|---|
+| Made-up talk, 2 voices, 31 minutes | 53 % (1 speaker) | 98 % (2 speakers) | 0.01, then 0.15 five times |
+| Three made-up talks, 2 voices, 4 minutes each | 95 %, 95 %, 53 % (1 speaker) | 95 %, 95 %, 99.5 % | 0.02, 0.02, 0.15 |
+| Three made-up talks with two, three and four other voices, 11 to 13 minutes each | 99 % to 100 % | the same lines as before | 0.00 to 0.01 |
+| Five real meetings (AMI), 10 to 15 minutes each | 92 % to 99 % | the same lines as before | −0.04 to 0.04 |
 
 ## Options
 

@@ -326,6 +326,10 @@ describe('with the switch on', () => {
     const choices = `${AREA}/knowledge-base-choices`
     const { roles, packages } = await good(as('ada', 'GET', choices))
     expect(roles).toContainEqual({ role: 'editors', people: 1 })
+    // the settings of the area name a role before the first of its people has signed in, and somebody chooses it for the first base (#2211)
+    const named = Object.keys(program!.runtime.settings.areas.find(({ id }) => id === 'finance')!.roles)
+    expect(roles.map(({ role }: { role: string }) => role)).toEqual(expect.arrayContaining(named))
+    expect(named.filter((role) => roles.some((one: any) => one.role === role && one.people === 0)).length).toBeGreaterThan(0)
     // named by a base, and nobody has it
     await good(as('ada', 'PATCH', `${BASES}/${base}`, { searchers: ['clerk', 'night-watch'] }))
     expect((await good(as('olga', 'GET', choices))).roles).toContainEqual({ role: 'night-watch', people: 0 })
@@ -365,6 +369,19 @@ describe('with the switch on', () => {
     expect((await as('eddie', 'GET', `${compare}?from=1&to=9`)).status).toBe(404)
   })
 
+  test('an owner refuses what they have looked at, and not what has come since (#2215)', async () => {
+    const base = await newBase({ owner: 'operator', needsApproval: true })
+    await good(send(base, 'limits', 'The refund is 80 euros.'))
+    await good(send(base, 'late', 'A refund is late after 14 days.'))
+    const refuse = (version?: number) => as('olga', 'POST', `${BASES}/${base}/refuse`, { note: 'The amount is wrong.', ...(version && { version }) })
+    expect(await refuse(1)).toMatchObject({ status: 409, body: { error: { reason: 'changed', message: expect.stringContaining('Version 2 waits by now, and you have looked at version 1.') } } })
+    expect(await good(as('ada', 'GET', `${BASES}/${base}`))).toMatchObject({ latest: 2, state: 'waits' })
+    await good(refuse(2))
+    await good(send(base, 'limits', 'The refund is 90 euros.'))
+    // a program that names none refuses whatever waits
+    await good(refuse())
+  })
+
   test('a file that was handed in and is not wanted any more is deleted, by whoever gave it (KBS-3)', async () => {
     const base = await newBase()
     const files = `${BASES}/${base}/files`
@@ -397,6 +414,28 @@ describe('with the switch on', () => {
     const document = `${BASES}/${base}/document?name=limits`
     expect((await good(as('eddie', 'GET', document))).people).toEqual([{ id, name: 'Sven' }, { id: 'nobody', name: null }])
     expect(await good(as('sven', 'GET', document))).not.toHaveProperty('people')
+  })
+
+  test('two people say at the same moment who may read a document: one of them is told, and nobody gets to read it in silence (#2215)', async () => {
+    const base = await newBase()
+    await good(send(base, 'pay', 'The bonus is 500 euros.'))
+    const set = (who: 'eddie' | 'olga', readers: string[] | null, was?: string[] | null) => as(who, 'PUT', `${BASES}/${base}/document/readers?name=pay`, { readers, ...(was !== undefined && { was }) })
+    const now = async () => (await good(as('eddie', 'GET', `${BASES}/${base}/document?name=pay`))).readers ?? null
+    let was: string[] | null = null
+    for (let round = 0; round < 10; round++) {
+      const wishes = { eddie: ['role:editors', `role:hr-${round}`], olga: ['role:editors', `role:finance-${round}`] }
+      const answers: Awaited<ReturnType<typeof set>>[] = await Promise.all([set('eddie', wishes.eddie, was), set('olga', wishes.olga, was)])
+      expect(answers.map(({ status }) => status).toSorted()).toEqual([204, 409])
+      expect(answers.find(({ status }) => status === 409)!.body).toMatchObject({ error: { reason: 'changed', message: expect.stringContaining('Somebody else') } })
+      const first: string[] = Object.values(wishes)[answers.findIndex(({ status }) => status === 204)]!
+      expect(await now()).toEqual(first)
+      // whoever got no answer and sends the same once more is not told that somebody else was there, in whatever order the names stand
+      expect((await set('eddie', first.toReversed(), was)).status).toBe(204)
+      was = first
+    }
+    // a program that says nothing about what it has seen writes as before
+    expect([(await set('eddie', null)).status, await now()]).toEqual([204, null])
+    expect((await set('eddie', null, [])).status).toBe(400)
   })
 
   test('a name with an umlaut is one document, whichever machine wrote it, and so is its text for the search', async () => {
@@ -525,7 +564,7 @@ describe('with the switch off', () => {
     // the one that was active before gets nothing out of the base any more. Its run waits, as for every system that is not there now
     const run = await begin('refund')
     await until('the step has tried it', async () => (await eventsOf(run)).some(({ type }) => type === 'action.refused'))
-    expect((await eventsOf(run)).at(-1).problem.message).toContain('The connection "papers" leads to a knowledge base, and those are switched off in this area.')
+    expect((await eventsOf(run)).at(-1).problem.message).toContain('The connection "papers" leads to knowledge bases, and those are switched off in this area.')
     expect(JSON.stringify(await eventsOf(run))).not.toContain('80 euros')
     // on again, and everything is as it was
     await startWith()

@@ -59,7 +59,7 @@ describe('the six rights', () => {
         return out
       })
       for (const role of ORG_ROLES) {
-        expect([role, answers[role]]).toEqual([role, TABLE[action][role] ? { allow: true, role } : { allow: false, reason: 'role', status: 403 }] as never)
+        expect([role, answers[role]]).toEqual([role, TABLE[action][role] ? { allow: true, standing: { role } } : { allow: false, reason: 'role', status: 403 }] as never)
         expect([role, answers[`B ${role}`]]).toEqual([role, { allow: false, reason: 'not_member', status: 404 }] as never)
       }
     })

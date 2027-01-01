@@ -27,6 +27,7 @@ import {
 } from '@/actions'
 import { ACTION_LABEL_KEYS } from '@/actions/labels'
 import { defaultHotkeyOf } from '@/actions/effective-hotkey'
+import { useAllWork } from '@/hooks/useAllWork'
 import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
 
 export const meta: DetailsPageMeta = {
@@ -61,7 +62,7 @@ function useComponentSpecificSections(): ShortcutSection[] {
       shortcuts: [
         { keys: ['Enter'], description: t('shortcuts.focusChatInput') },
         { keys: ['Right-click'], description: t('shortcuts.openContextMenu') },
-        { keys: [isMac ? '⌥' : 'Alt', 'Click'], description: t('shortcuts.addFilterExcluded') },
+        { keys: [isMac ? '⌥' : 'Alt', t('shortcuts.click')], description: t('shortcuts.addFilterExcluded') },
       ],
     },
     {
@@ -86,7 +87,8 @@ function Keycaps({ keys }: { keys: string[] }) {
   return (
     <KbdGroup>
       {keys.map((key, keyIndex) => (
-        <Kbd key={keyIndex}>{key}</Kbd>
+        // the names that stand on the keys
+        <Kbd key={keyIndex} translate="no">{key}</Kbd>
       ))}
     </KbdGroup>
   )
@@ -267,6 +269,7 @@ export default function ShortcutsPage() {
   const [recordingId, setRecordingId] = React.useState<ActionId | null>(null)
   const stopRecording = React.useCallback(() => setRecordingId(null), [])
   const threadsEnabled = useThreadsEnabled()
+  const hasAllWork = useAllWork() !== null
   const hasOverrides = Object.keys(userOverrides).length > 0
 
   const run = (task: () => Promise<void>, failureKey: string) => async () => {
@@ -312,7 +315,7 @@ export default function ShortcutsPage() {
 
       {/* Registry-driven sections */}
       {Object.entries(actionsByCategory)
-        .map(([category, categoryActions]) => [category, categoryActions.filter(action => !isActionHidden(action, { threads: threadsEnabled }))] as const)
+        .map(([category, categoryActions]) => [category, categoryActions.filter(action => !isActionHidden(action, { threads: threadsEnabled, allWork: hasAllWork }))] as const)
         .filter(([, categoryActions]) => categoryActions.length > 0)
         .map(([category, categoryActions]) => (
         <SettingsSection key={category} title={t(`shortcuts.category.${category.toLowerCase()}`)}>

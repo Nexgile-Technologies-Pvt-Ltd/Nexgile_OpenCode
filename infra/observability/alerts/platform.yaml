@@ -22,6 +22,15 @@ groups:
           summary: 'The platform-api instance {{ $labels.instance }} has answered /readyz with 503 for 5 minutes.'
           description: Its database or object storage check fails; the load balancer sends it no traffic.
           runbook_url: docs/runbooks/platform-tickets.md#readiness
+      # #2287: a promise that failed while nobody waited for it. The service goes on; each one is a fault in the code
+      - alert: PlatformUnhandledRejections
+        expr: sum(increase(unhandled_rejections_total{job="nexgile-platform-api"}[1h])) > 0
+        labels: { severity: ticket, owner: PLT-01, service: nexgile-platform-api }
+        annotations:
+          title: Unhandled rejections in the platform
+          summary: 'A promise failed in platform-api while nobody waited for it.'
+          description: '{{ $value | humanize }} in an hour; the log lines `unhandled_rejection` have their stack traces.'
+          runbook_url: docs/runbooks/platform-tickets.md#unhandled-rejections-in-the-platform
       # PLT-02's job queue depth
       - alert: JobsQueueDeep
         expr: max by (kind) (jobs_queue_depth{job="nexgile-platform-api"}) > 1000

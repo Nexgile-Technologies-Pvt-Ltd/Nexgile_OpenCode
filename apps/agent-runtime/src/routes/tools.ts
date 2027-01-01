@@ -3,16 +3,20 @@
  * other-agents.md). The entry of the package that uses one is refused in every run, until its owner has read the new text beside the old one
  * and confirmed it.
  */
+import { type ConnectionChoices, choicesOf } from '@nexgile/agent-runtime/connection-choices'
 import { namesOf } from '@nexgile/agent-runtime/people'
 import { skillKey } from '@nexgile/agent-spec/a2a'
 import { getOpenToolChange, getPersonInArea, listOpenToolChanges, type AreaTx, type OpenToolChange } from '@nexgile/agent-runtime/store'
 import { confirmTool } from '@nexgile/agent-runtime/watch'
 import { promptText } from '@nexgile/agent-spec/mcp'
 import { z } from 'zod'
+import { choicesNow } from '../area-settings/connection-choices.ts'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { Id, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
+import { RunChoiceToSee } from '../runs/chosen.ts'
+import type { Runtime } from '../runtime.ts'
 import { personOf } from './people.ts'
 
 const MOST = 100
@@ -32,6 +36,8 @@ const Change = z.object({
   seenAt: Time,
   /** Whether the caller is the owner, and there is something to confirm. */
   mayConfirm: z.boolean(),
+  /** Of one of several connections under this name (docs/agents/connection-choices.md): the connection of the area behind it, and the choices that lead there. Only runs with one of these wait. Null: the area has no choices for it. */
+  choice: z.object({ account: z.string(), keys: z.array(RunChoiceToSee.pick({ key: true, title: true })) }).nullable(),
 })
 
 /** What a server says about its tool. All of it comes from outside. */
@@ -57,9 +63,15 @@ async function namesNow(tx: AreaTx, caller: Caller): Promise<string[]> {
   return person?.active ? namesOf(person) : []
 }
 
-function asAnswer({ package: name, entry, kind: what, connection, tool, owner, seenAt }: OpenToolChange, names: readonly string[]): z.input<typeof Change> {
+function choiceOf(all: ConnectionChoices, { package: name, connection, account }: Pick<OpenToolChange, 'package' | 'connection' | 'account'>): z.input<typeof Change>['choice'] {
+  if (account === null) return null
+  const those = Object.entries(choicesOf(all, name).get(connection)?.choices ?? {}).filter(([, one]) => one.connection === account)
+  return { account, keys: those.map(([key, { title }]) => ({ key, title: title ?? null })) }
+}
+
+function asAnswer({ package: name, entry, kind: what, connection, tool, owner, seenAt, account }: OpenToolChange, names: readonly string[], choices: ConnectionChoices): z.input<typeof Change> {
   const at = entry.indexOf('/')
-  return { package: name, entry: { kind: entry.slice(0, at) as 'read' | 'action', id: entry.slice(at + 1) }, what, connection, ...thingOf(tool), owner, seenAt, mayConfirm: what === 'changed' && names.includes(owner) }
+  return { package: name, entry: { kind: entry.slice(0, at) as 'read' | 'action', id: entry.slice(at + 1) }, what, connection, ...thingOf(tool), owner, seenAt, mayConfirm: what === 'changed' && names.includes(owner), choice: choiceOf(choices, { package: name, connection, account }) }
 }
 
 const json = (value: unknown): string | null => (value === null || value === undefined ? null : JSON.stringify(value, null, 2))
@@ -73,6 +85,9 @@ const asText = (definition: Record<string, unknown> | null, isPrompt: boolean): 
   definition && isPrompt ? asPrompt(definition) : definition && { title: text(definition.title), description: text(definition.description), input: json(definition.inputSchema) ?? '{}', output: json(definition.outputSchema), hints: json(definition.hints) }
 
 const params = z.object({ area: z.string(), package: Id, kind: z.enum(['read', 'action']), entry: Id })
+/** `choice.account` of the list. Left out: the package reaches this server without a choice. */
+const account = z.string().min(1).max(63).optional()
+const choicesIn = (runtime: Runtime, area: string): ConnectionChoices => choicesNow(runtime.settings, runtime.areaSettings)(area)
 const NOT_THERE = 'This tool is right, or there is no such entry. Read the list again.'
 
 export const toolRoutes = [
@@ -87,7 +102,7 @@ export const toolRoutes = [
       runtime.store.inArea(area, async (tx) => {
         const names = await namesNow(tx, caller)
         const changes = await listOpenToolChanges(tx, { limit: MOST + 1 })
-        return { changes: changes.slice(0, MOST).map((change) => asAnswer(change, names)), more: changes.length > MOST }
+        return { changes: changes.slice(0, MOST).map((change) => asAnswer(change, names, choicesIn(runtime, area))), more: changes.length > MOST }
       }, 'tools.list_changes'),
   }),
   route({
@@ -97,6 +112,7 @@ export const toolRoutes = [
     who: { kind: 'any_role' },
     summary: 'What the server, or the card of the other agent, said about the approved tool, prompt or skill, and what it says now.',
     params,
+    query: z.object({ account }),
     answer: Change.extend({
       /** Null: this program has never seen the approved tool, and knows only its digest. */
       before: Text.nullable(),
@@ -105,12 +121,12 @@ export const toolRoutes = [
       /** Of the new tool: a confirmation names it, so that nobody confirms a text that they have not read. */
       digest: z.string().nullable(),
     }),
-    handle: ({ runtime, area, params: { package: name, kind, entry }, caller }) =>
+    handle: ({ runtime, area, params: { package: name, kind, entry }, query, caller }) =>
       runtime.store.inArea(area, async (tx) => {
-        const change = await getOpenToolChange(tx, { package: name, entry: `${kind}/${entry}` })
+        const change = await getOpenToolChange(tx, { package: name, entry: `${kind}/${entry}`, account: query.account })
         if (!change) throw new HttpError('not_found', NOT_THERE)
         const isPrompt = isOf('prompt', change.tool)
-        return { ...asAnswer(change, await namesNow(tx, caller)), before: asText(change.before, isPrompt), after: asText(change.after, isPrompt), digest: change.seenDigest }
+        return { ...asAnswer(change, await namesNow(tx, caller), choicesIn(runtime, area)), before: asText(change.before, isPrompt), after: asText(change.after, isPrompt), digest: change.seenDigest }
       }, 'tools.get_change'),
   }),
   route({
@@ -120,12 +136,12 @@ export const toolRoutes = [
     who: { kind: 'any_role', people: true },
     summary: 'The owner of the read or the action takes the new tool, prompt or skill. From then on it is used again. The record of the area names the person.',
     params,
-    body: z.strictObject({ digest: z.string().regex(/^sha256:[0-9a-f]{64}$/, 'is not the digest of a tool') }),
+    body: z.strictObject({ digest: z.string().regex(/^sha256:[0-9a-f]{64}$/, 'is not the digest of a tool'), account }),
     errors: ['conflict'],
     answer: null,
     async handle({ runtime, area, params: { package: name, kind, entry }, body, caller }) {
       const { id: personId } = personOf(caller)
-      const did = await confirmTool(runtime, area, { package: name, entry: `${kind}/${entry}`, digest: body.digest, personId })
+      const did = await confirmTool(runtime, area, { package: name, entry: `${kind}/${entry}`, account: body.account, digest: body.digest, personId })
       if (did === 'not_there') throw new HttpError('not_found', NOT_THERE)
       if (did === 'not_owner') throw new HttpError('forbidden', 'Only the owner of this entry can confirm its new tool.')
       if (did === 'changed_again') throw new HttpError('conflict', 'The server has changed the tool again. Read the new text first.')

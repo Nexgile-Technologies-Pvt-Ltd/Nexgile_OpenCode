@@ -18,6 +18,7 @@ import { failReading, type Finished, finishReading, madeBySource } from './finis
 import { Gates } from './gates.ts'
 import type { BrowsersForPages } from './in-browser.ts'
 import { createPageReader, type PageReader } from './page-reader.ts'
+import { SourceNews } from './news.ts'
 import type { SourceRights } from './rights.ts'
 import { addressesOf, websiteOf } from './settings.ts'
 import type { SiteParts, SiteSignIn } from './site.ts'
@@ -41,7 +42,7 @@ const RIGHTS_WITHIN_MS = 5 * 60_000
 export interface SourceKeeperParts {
   store: Store
   clock: Clock
-  files: Pick<Files, 'begin' | 'receive' | 'drop'>
+  files: Pick<Files, 'begin' | 'receive' | 'drop' | 'mostOf'>
   /** `Network.fetch` of the program: with its proxy and the company's certificates. */
   fetch: Fetch
   /** The hosts of the own network that sources of this area may read. */
@@ -55,7 +56,7 @@ export interface SourceKeeperParts {
   onChange(areaId: string): void
   reader?: PageReader
   /** The document systems from which sources read, and who may read there. Null: there are none. */
-  documents?: Pick<SystemParts, 'systems' | 'rights' | 'sealer' | 'mostFiles'> | null
+  documents?: (Pick<SystemParts, 'systems' | 'rights' | 'sealer' | 'mostFiles'> & { /** Under which address people and systems reach this Runtime. Left out: nobody asks a system whether something is new until the time of the source has come. */ origin?: string }) | null
   /** For websites that show their text only after their scripts have run. Null: there are none. */
   browsers?: BrowsersForPages | null
   /** The line in front of each site, when somebody else asks sites too. */
@@ -81,11 +82,16 @@ export class SourceKeeper {
   /** The readings in which this program has failed. */
   private readonly failed = new Set<string>()
   private renewing: Promise<unknown> | null = null
+  private readonly news: SourceNews | null
+  /** The areas in which somebody asks now whether something is new. */
+  private readonly asking = new Map<string, Promise<unknown>>()
   private bell = Promise.withResolvers<void>()
 
   constructor(private readonly parts: SourceKeeperParts) {
     this.heldMs = parts.heldMs ?? HELD_MS
     this.reader = parts.reader ?? createPageReader()
+    const { store, clock, log, documents } = parts
+    this.news = documents?.origin === undefined ? null : new SourceNews({ store, clock, log, systems: documents.systems, sealer: documents.sealer, origin: documents.origin })
     this.site = parts.site ?? { gates: parts.gates ?? new Gates(parts.clock) }
   }
 
@@ -104,7 +110,7 @@ export class SourceKeeper {
       await Promise.race([this.bell.promise, pause(clock, Math.min(LOOK_EVERY_MS, this.heldMs), AbortSignal.any([signal, over.signal])).catch(() => {})])
       over.abort()
     }
-    await Promise.all([...this.going, this.renewing])
+    await Promise.all([...this.going, this.renewing, ...this.asking.values()])
     for (const areaId of areas()) await store.inArea(areaId, (tx) => letGoReadings(tx, this.holder), 'sources.let_go').catch(() => {})
   }
 
@@ -115,6 +121,10 @@ export class SourceKeeper {
   /** Begins what is due, and takes as many readings as there is room for. The program goes on with them beside this. */
   private async look(areaId: string, signal: AbortSignal): Promise<void> {
     if (await this.parts.isStopped(areaId)) return
+    if (this.news && !this.asking.has(areaId)) {
+      const work = this.news.round(areaId, signal).then((isNew) => void (isNew && this.ring()), (err: unknown) => this.said(areaId, err, signal)).finally(() => this.asking.delete(areaId))
+      this.asking.set(areaId, work)
+    }
     await this.begin(areaId)
     while (this.going.size < AT_ONCE && !signal.aborted) {
       const reading = await this.take(areaId)
@@ -150,6 +160,7 @@ export class SourceKeeper {
   /** All the work that is there for an area now, one reading after the other. For tests, and for whoever has no program that goes on. */
   async round(areaId: string, signal: AbortSignal): Promise<void> {
     if (await this.parts.isStopped(areaId)) return
+    await this.news?.round(areaId, signal)
     await this.begin(areaId)
     while (!signal.aborted && !(await this.parts.isStopped(areaId))) {
       const reading = await this.take(areaId)

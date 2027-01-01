@@ -7,6 +7,7 @@
  * makes targets out of the values (**Suggest targets**), or has the agent ask for the margins. A project without values
  * starts with what is worth measuring for its kind of system, and a file to fill in.
  */
+import { unlessGone } from '../specs-errors'
 import { byTitle } from '../by-name'
 import { SPECS_LINK as LINK } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
@@ -26,7 +27,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { featuresPath, placeHref, sourcesToCheckPath, specPath } from '../paths'
 import { SYSTEM_KEYS } from '../quality/labels'
 import { spreadsheetOf } from '../spreadsheet'
@@ -273,7 +274,7 @@ function MeasurementsOf({ org, project, client }: { org: CurrentOrg; project: Sp
           describe={measurementsProblem}
           onClose={() => setDialog(null)}
           onConfirm={async () => {
-            await client.call('specs.measurements.delete', { params: { ...params, importId: dialog.one.id } })
+            await unlessGone(client.call('specs.measurements.delete', { params: { ...params, importId: dialog.one.id } }))
             done({ text: t('specs.measurements.done.deleted') })
           }}
         />

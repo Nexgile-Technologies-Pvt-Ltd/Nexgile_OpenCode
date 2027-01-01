@@ -7,6 +7,9 @@
  *   `POST /repos/{owner}/{repo}/pulls`). Any other way to open one is refused in words.
  * - **A merge**, and a branch that is deleted after it, has the token that may write to the repository. Whether the agent may merge
  *   is asked before the command runs, as ever.
+ * - **An approval** is refused where an agent never approves (`neverApproves`, PRQ-9), however it is asked for.
+ * - **Where our bot opens pull requests** (`botOpens`: an organisation in which our bot pushes only what the people may push themselves, CTL-5) they go on as they
+ *   came, with the access that reads the files only.
  * - **Everything else** (comments, labels, reviews, checks) has a token that reads the repository's files only, so GitHub itself
  *   refuses a commit that somebody writes through the API.
  *
@@ -27,12 +30,22 @@ export interface PullToOpen {
   draft: boolean
 }
 
+/** Which repository a request is about; `pull`: GitHub's id of its pull request, where the address names none. */
+export interface RepositoryAsked {
+  repository: string | null
+  pull?: string
+}
+
 export interface GitHubApiOptions {
   path: string
   /** `https://api.github.com`, or `<server>/api/v3`. */
   apiBase: string
   /** The bot's token: `merge` may write to the repository, `talk` reads its files only. It throws in words. */
-  token(use: 'talk' | 'merge', repository: string | null): Promise<string>
+  token(use: 'talk' | 'merge', of: RepositoryAsked): Promise<string>
+  /** Our bot opens pull requests for this session now. */
+  botOpens?(): Promise<boolean>
+  /** PRQ-9: why no session approves a pull request, or undefined. */
+  neverApproves?(): string | undefined
   /** Opens it in the name of the person who works in the session. It throws in words. */
   openPull(pull: PullToOpen): Promise<RunnerPersonPull>
   send?: (url: string, init: RequestInit) => Promise<Response>
@@ -58,7 +71,7 @@ const CreateInput = z.object({ repositoryId: Name, headRepositoryId: Name.nullis
 const RestCreate = z.object({ title: Name, body: z.string().max(65_536).nullish(), head: Name, base: Name, draft: z.boolean().nullish(), maintainer_can_modify: z.boolean().nullish() }).strict()
 
 /** `body`: what is sent on in place of what came, so that GitHub reads what was read here. */
-export type Asked = { kind: 'send'; use: 'talk' | 'merge'; repository: string | null; body?: string } | { kind: 'open'; pull: PullToOpen; answer: 'graphql' | 'rest' } | { kind: 'refuse'; text: string }
+export type Asked = ({ kind: 'send'; use: 'talk' | 'merge'; body?: string } & RepositoryAsked) | { kind: 'open'; pull: PullToOpen; answer: 'graphql' | 'rest' } | { kind: 'refuse'; text: string }
 
 const REPOSITORY = /^\/repos\/([\w.-]+)\/([\w.-]+)(\/.*)?$/
 
@@ -73,7 +86,10 @@ export function readRequest(method: string, path: string, body: string): Asked {
     const asked = GraphQl.safeParse(question)
     if (!asked.success) return refuse('The question to the GitHub API could not be read.')
     const { query, variables } = asked.data
-    if (GH_MERGE.test(query)) return { kind: 'send', use: 'merge', repository: null, body: JSON.stringify(question) }
+    if (GH_MERGE.test(query)) {
+      const pull = (variables?.input as { pullRequestId?: unknown } | undefined)?.pullRequestId
+      return { kind: 'send', use: 'merge', repository: null, ...(typeof pull === 'string' ? { pull } : {}), body: JSON.stringify(question) }
+    }
     if (!CREATE.test(query)) return { kind: 'send', use: 'talk', repository: null, body: JSON.stringify(question) }
     const fields = GH_CREATE.exec(query)?.[1]?.split(/[\s,]+/).filter(Boolean)
     const input = CreateInput.safeParse(variables?.input)
@@ -92,6 +108,19 @@ export function readRequest(method: string, path: string, body: string): Asked {
   }
   const isMerge = (method === 'PUT' && /^\/pulls\/\d+\/merge$/i.test(below)) || (method === 'DELETE' && /^\/git\/refs\/heads\/.+$/i.test(below))
   return { kind: 'send', use: isMerge ? 'merge' : 'talk', repository: repositoryIn(plain) }
+}
+
+/** Whether a request approves a pull request, whatever tool wrote it. */
+export function isApproval(method: string, path: string, body: string): boolean {
+  if (method !== 'POST' && method !== 'PUT') return false
+  if (path === '/graphql') {
+    const asked = GraphQl.safeParse(parsed(body))
+    // the word stands in the question itself, or in its variables, in any spelling that JSON allows
+    return asked.success && /\b(?:add|submit)PullRequestReview\b/.test(asked.data.query) && /\bAPPROVE\b/.test(JSON.stringify(asked.data))
+  }
+  if (!/\/pulls\/[^/]+\/reviews(?:\/[^/]+\/events)?\/*$/i.test(path)) return false
+  const said = parsed(body) as { event?: unknown } | null
+  return typeof said?.event === 'string' && said.event.trim().toUpperCase() === 'APPROVE'
 }
 
 function repositoryIn(path: string): string | null {
@@ -137,7 +166,13 @@ export function startGitHubApiSocket(options: GitHubApiOptions): GitHubApiSocket
     if ((request.headers.get('host') ?? '').toLowerCase().startsWith('uploads.')) return no(path, 403, 'Files of a release are not uploaded from here: this organisation puts what goes out in the name of a person.')
     const body = await textOf(request)
     if (body === null) return no(path, 413, 'This is too large for the GitHub API from here.')
-    const asked = readRequest(request.method, path, body)
+    const never = options.neverApproves?.()
+    if (never && isApproval(request.method, path, body)) {
+      logEvent('git.api_request', { method: request.method, asked: 'approve' }, 'warn')
+      return no(path, 403, never)
+    }
+    let asked = readRequest(request.method, path, body)
+    if ((asked.kind === 'open' || (asked.kind === 'refuse' && asked.text === OTHER_WAY)) && (await options.botOpens?.())) asked = { kind: 'send', use: 'talk', repository: repositoryIn(path) }
     logEvent('git.api_request', { method: request.method, asked: asked.kind === 'send' ? asked.use : asked.kind }, asked.kind === 'refuse' ? 'warn' : 'info')
     if (asked.kind === 'refuse') return no(path, 403, asked.text)
     if (asked.kind === 'open') {
@@ -151,7 +186,7 @@ export function startGitHubApiSocket(options: GitHubApiOptions): GitHubApiSocket
       const value = request.headers.get(name)
       if (value !== null) headers.set(name, value)
     }
-    headers.set('authorization', `token ${await options.token(asked.use, asked.repository)}`)
+    headers.set('authorization', `token ${await options.token(asked.use, asked)}`)
     // GraphQL is beside `/api/v3` on a server of one's own
     let target = path === '/graphql' ? `${base.href.replace(/\/+$/, '').replace(/\/v3$/, '')}/graphql` : `${base.href.replace(/\/+$/, '')}${path}${url.search}`
     const init: RequestInit = { method: request.method, headers, redirect: 'manual', signal: AbortSignal.any([request.signal, AbortSignal.timeout(ANSWER_MS)]) }

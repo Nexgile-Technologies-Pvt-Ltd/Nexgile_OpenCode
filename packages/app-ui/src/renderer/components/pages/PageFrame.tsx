@@ -250,7 +250,7 @@ export function PageFrame({ workspaceId, page, lease, content, snapshot, theme, 
         const result: PageActionResult = await window.electronAPI.executePageAction(workspaceId, request)
         postToFrame(buildPageActionResultMessage(result))
       } catch (err) {
-        reject(err instanceof Error ? err.message : 'Action failed')
+        reject(err instanceof Error ? err.message : t('pages.frame.actionFailed'))
       } finally {
         limiter.finish(msg.requestId)
       }

@@ -18,6 +18,7 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { steady } from '../support/waits.ts'
+import { expectNoToolLink, openToolLink } from './support/feature-tools.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -69,8 +70,7 @@ test('RUL-7: a look without changes, after a push, a refused start, rules that a
   }
 
   // from the features, by keyboard; a Viewer reads the same page and has nothing to press
-  await openShown(editor, team, pathOf(team, '/features'), editor.locator('[data-what-changed-link]'))
-  await editor.locator('[data-what-changed-link]').focus()
+  await (await openToolLink(editor, team, KEY, 'whatChanged')).focus()
   await editor.keyboard.press('Enter')
   await expect(editor.locator('[data-recheck-none]')).toContainText(w('noneHow'))
   await openShown(viewer, team, pathOf(team, '/what-changed'), viewer.locator('[data-recheck-none]'))
@@ -150,8 +150,7 @@ test('RUL-7: a look without changes, after a push, a refused start, rules that a
     await openShown(editor, team, pathOf(team, '/what-changed'), editor.locator('[data-recheck-off]'))
     await expect(row(editor, 'gifts')).toBeVisible()
     for (const name of ['look', 'start', 'settle'] as const) await expect(button(editor, name)).toHaveCount(0)
-    await openShown(editor, team, pathOf(team, '/features'), editor.locator('[data-features-list]'))
-    await expect(editor.locator('[data-what-changed-link]')).toHaveCount(0)
+    await expectNoToolLink(editor, team, KEY, 'whatChanged')
   } finally {
     await setFlag('specs.feature_rechecks', '--remove-deny-org', team.orgSlug)
   }

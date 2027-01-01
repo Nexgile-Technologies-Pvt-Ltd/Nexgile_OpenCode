@@ -253,6 +253,8 @@ test('by keyboard: the news of the own change that arrives while the list is rea
   await openTerms(page, team, 'WRN')
 
   // As on a slow computer: the page asks for the list once more for the news, before it has the list it reads after Agree
+  let isPressed = false
+  let before = 0
   let asked = 0
   let askedAgain = () => {}
   const again = new Promise<void>((resolve) => (askedAgain = resolve))
@@ -260,6 +262,10 @@ test('by keyboard: the news of the own change that arrives while the list is rea
   const answered = new Promise<void>((resolve) => (mayAnswerAgain = resolve))
   await page.route(`**/spec-projects/${project.id}/terms`, async (route) => {
     if (route.request().method() !== 'GET') return route.continue()
+    if (!isPressed) {
+      before++
+      return route.continue()
+    }
     asked++
     if (asked === 1) await again
     else {
@@ -268,6 +274,9 @@ test('by keyboard: the news of the own change that arrives while the list is rea
     }
     await route.continue()
   })
+  // the news that the two words are there can come after the page: it would ask first, and the page's own question would be the one that waits
+  await expect(() => holds(async () => before, before, 1_000, 'the questions for the list')).toPass()
+  isPressed = true
   await page.locator('[data-term-agree="basket"]').press('Enter')
   await expect(page.locator('[data-term-agree="courier"]')).toBeFocused()
   await expect(row(page, 'basket')).toHaveAttribute('data-term-state', 'agreed')

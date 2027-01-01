@@ -44,6 +44,8 @@ export interface CurrentOrg {
   studioApprover?: boolean
   /** An administrator lets them read the audit log, whatever their role (`memberAllows`). */
   auditor?: boolean
+  /** What the organisation's own roles let them do on top of `role` (`memberAllows`, never the name of a role). */
+  rights?: readonly string[]
   /** The person's personal space (ADR 0014): theirs alone. Pages show `spaceName()` for it, not `name`. */
   personal: boolean
   /** SGN-10: they are no member but a guest with a role on some of its projects, whose pages are all of it that is theirs. */
@@ -138,7 +140,7 @@ function useLeftOrg(slug: string, org: CurrentOrg | null): string | undefined {
 
 type Switch = { orgId: string; round: number; status: 'switching' | 'done' } | { orgId: string; round: number; status: 'failed'; error: unknown }
 
-const currentOrgOf = (org: Membership): CurrentOrg => ({ orgId: org.orgId, slug: org.slug, name: org.name, role: org.role, studioApprover: org.studioApprover === true, auditor: org.auditor === true, personal: org.personal === true })
+const currentOrgOf = (org: Membership): CurrentOrg => ({ orgId: org.orgId, slug: org.slug, name: org.name, role: org.role, studioApprover: org.studioApprover === true, auditor: org.auditor === true, ...(org.rights ? { rights: org.rights } : {}), personal: org.personal === true })
 
 /** The organisation for a part of its settings that opens in a chat of Cowork: that page is drawn by the shared app, outside `OrgRoute`. Nothing for anybody else. */
 export function WithinOrg({ slug, children }: { slug: string; children: ReactNode }) {
@@ -190,7 +192,7 @@ export function OrgRoute({ slug, children, store = sessionStore }: { slug: strin
   }, [orgId, current, suspended, round, store])
 
   // One value per organisation and role (the session's array is new after every refresh)
-  const orgKey = org ? `${org.orgId}\n${org.slug}\n${org.role}\n${org.name}\n${org.personal === true}\n${org.studioApprover === true}\n${org.auditor === true}` : ''
+  const orgKey = org ? `${org.orgId}\n${org.slug}\n${org.role}\n${org.name}\n${org.personal === true}\n${org.studioApprover === true}\n${org.auditor === true}\n${org.rights?.join() ?? '-'}` : ''
   // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the membership's fields above
   const value = useMemo<CurrentOrg | null>(() => (org ? currentOrgOf(org) : null), [orgKey])
 

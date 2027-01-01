@@ -43,10 +43,12 @@ import { moveFeature } from '../feature-tree.ts'
 import type { WithFlags } from '../flags/stored.ts'
 import { setSpecFeatures, specFeatures } from '../features.ts'
 import { placeAtPath, specNamed } from '../folders/for-agent.ts'
-import { checkNamedSources, codeSource, conclusionSource, sourcesByPart, writtenSource, type CheckedSource, type NamedSource, type SourceOfText } from '../requirement-sources.ts'
+import { checkNamedSources, codeSource, conclusionSource, sourcesByPart, writtenSource, type CheckedSource, type NamedSource, type SourceOfText, type TakenLineRef } from '../requirement-sources.ts'
+import { takenLinesOf } from '../taken/store.ts'
 import { codeRepositories } from '../rule-evidence/check.ts'
 import type { CheckedCode } from '../rule-evidence/rows.ts'
 import { createProjectDoc, deleteProjectDoc, startOfProjectDoc, updateProjectDoc, type CreateProjectDocInput } from '../project-docs.ts'
+import { updateAndName, type RenamedPage } from '../name-in-text.ts'
 import { getSpecBySlug } from '../reads.ts'
 import { createSpec, deleteSpec, getSpecRow, updateSpec, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { wordingKey } from '../rule-certainty.ts'
@@ -56,20 +58,21 @@ import { projectWritingStandard } from '../templates.ts'
 import { createBlockSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
 import { readBug } from '../../testing/bug-store.ts'
 import { linkBugCase } from '../../testing/regression.ts'
-import { changeLineTests, linesOf } from '../../testing/line-tests.ts'
+import { changeLineTests, linesOf, lockWording } from '../../testing/line-tests.ts'
 import { draftableFeature, ruleName } from '../../testing/rule-drafts.ts'
 import { linkDraftedRules } from '../../testing/rules.ts'
 import { createTestCase, linksNow, setCriteriaWords, updateTestCase, type TestsActor, type TestsEnv } from '../../testing/service.ts'
 import { readCase } from '../../testing/store.ts'
 import { bulkUpdateWorkItems } from '../work-items/bulk.ts'
-import { uuidArray } from '../work-items/rules.ts'
+import { newDoneWhen, tooMuchDoneWhen, uuidArray } from '../work-items/rules.ts'
 import { planItems, projectPhases } from '../work-items/planning.ts'
-import { findItem, keyOf, readItem } from '../work-items/records.ts'
+import { findItem, keyOf, lockItems, readItem } from '../work-items/records.ts'
 import { addComment, cancelWorkItem, deleteWorkItem, updateWorkItem, type WorkItemActor, type WorkItemsContext } from '../work-items/service.ts'
+import { createPhase } from '../work-items/views.ts'
 import { criteriaNow, draftedKeys, rewordedSince } from './drafted-from.ts'
 import { isAboutNewChange, openChange, openFeature } from './new-change.ts'
 import { eachSpecOnce, inFolders } from './planned-specs.ts'
-import type { ItemBefore } from './take-back.ts'
+import type { CardUndo, ItemBefore } from './take-back.ts'
 import { readMessage, readMessages, type AgentChatMessageRow } from './store.ts'
 import { pageWithText, partsOfNewText, type PageText, type TakenPage } from './with-text.ts'
 
@@ -82,8 +85,9 @@ export type NewAgentChatProposal = AgentChatProposal extends infer P ? (P extend
  * read that file. It is checked again as the person when they press Create. REG-4: an assumption is kept by its key.
  * DBR-2: a value of a configuration table is kept as it was named, with its table, row and column. WHL-7: words of the project itself are
  * kept with who said them, for the answers of a chat are read by nobody but the person of the chat.
+ * DPH-8: a line of a picture or of notes by its number in the chat.
  */
-export type ProposalSource = ProposalPlace & ({ written: ProposalWritten } | { fileId: string; section?: string; quote: string } | { ticket: string; comment?: number; quote: string } | { point: string } | { cell: CellByName } | { code: ProposalCode } | { concluded: string })
+export type ProposalSource = ProposalPlace & ({ written: ProposalWritten } | { fileId: string; section?: string; quote: string } | { ticket: string; comment?: number; quote: string } | { point: string; decided?: true } | { cell: CellByName } | { code: ProposalCode } | { concluded: string } | { taken: TakenLineRef })
 
 interface ProposalPlace {
   anchor: string
@@ -572,7 +576,7 @@ async function featureOfProposedDesign(tx: OrgTx, projectId: string, design: Pro
 }
 
 /** A design that was created before its feature becomes the design of it; one that is gone, or that a person made something else of, stays as it is. */
-async function becomesDesignOf(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor, designId: string, featureId: string): Promise<void> {
+export async function becomesDesignOf(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor, designId: string, featureId: string): Promise<void> {
   const [design] = await tx.named('specs.agent_chat.early_design')<{ id: string }>`
     select id from spec_documents where org_id = ${tx.orgId} and id = ${designId} and kind = 'system_design' and design_scope = 'module' and deleted_at is null and retired_at is null`
   if (design) await updateProjectDoc(tx, s.specs, person, designId, { scope: 'feature', featureId })
@@ -683,8 +687,8 @@ export type SourceInUse = (source: ProposalSource) => boolean
  */
 export async function sourcesOfProposals(tx: OrgTx, userId: string, projectId: string, proposals: ReadonlyArray<Pick<DocumentProposal, 'sources'>>, isInUse: SourceInUse = () => true): Promise<Array<{ sources: SourceOfText[]; lost: ProposalSource[] }>> {
   const named = proposals.map((p) => (p.sources ?? []).filter(isInUse))
-  const files: NamedSource[] = named.flat().flatMap((s): NamedSource[] => ('code' in s || 'concluded' in s || 'written' in s ? [] : 'point' in s ? [{ anchor: s.anchor, point: s.point }] : 'cell' in s ? [{ anchor: s.anchor, cell: s.cell }] : 'ticket' in s ? [{ anchor: s.anchor, ticket: s.ticket, comment: s.comment, quote: s.quote }] : [{ anchor: s.anchor, fileId: s.fileId, quote: s.quote, ...(s.section ? { section: s.section } : {}) }]))
-  const { checked } = files.length > 0 ? await checkNamedSources(tx, { userId }, projectId, files) : { checked: [] }
+  const files: NamedSource[] = named.flat().flatMap((s): NamedSource[] => ('code' in s || 'concluded' in s || 'written' in s ? [] : 'point' in s ? [{ anchor: s.anchor, point: s.point, decided: s.decided }] : 'cell' in s ? [{ anchor: s.anchor, cell: s.cell }] : 'taken' in s ? [{ anchor: s.anchor, taken: s.taken }] : 'ticket' in s ? [{ anchor: s.anchor, ticket: s.ticket, comment: s.comment, quote: s.quote }] : [{ anchor: s.anchor, fileId: s.fileId, quote: s.quote, ...(s.section ? { section: s.section } : {}) }]))
+  const { checked } = files.length > 0 ? await checkNamedSources(tx, { userId }, projectId, files, takenLinesOf(tx, { userId }, projectId)) : { checked: [] }
   const connected = named.some((list) => list.some((s) => 'code' in s)) ? new Set((await codeRepositories(tx, projectId)).map((r) => r.id)) : new Set<string>()
   let file = 0
   return named.map((list) => {
@@ -735,7 +739,7 @@ export async function suggestSections(
       const out = await createBlockSuggestion(suggestions, actor, orgId, documentId, { place: (doc) => ({ from: doc.content.size, to: doc.content.size, markdown: section }), sources: sources?.of(i) })
       if ('row' in out) {
         ids.push(out.row.id)
-        kept += out.sources.filter((source) => 'id' in source).length
+        kept += out.sources.filter((source) => 'id' in source || source.problem === 'already_there').length
       } else skipped++
     } catch (err) {
       log(err instanceof ApiError ? err.code : 'error')
@@ -770,10 +774,14 @@ export async function refuseChangedTarget(tx: OrgTx, userId: string, projectId: 
 
 /**
  * A `rename`, `move` or `delete` of a spec, project document or work item, as the person, in the caller's transaction
- * (with the proposal's mark). A comment's delete is `deleteProposedComment`'s (its own transaction).
+ * (with the proposal's mark). A comment's delete is `deleteProposedComment`'s (its own transaction). Answers with the
+ * pages that have another name now: their text follows after the transaction (`namesInText`).
  */
-export async function applyTargetChange(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor & SpecsActor, projectId: string, proposal: TargetProposal): Promise<void> {
-  if (isKnowledgeTarget(proposal.target)) return applyKnowledgeMove(tx, s, person, projectId, proposal)
+export async function applyTargetChange(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor & SpecsActor, projectId: string, proposal: TargetProposal): Promise<RenamedPage[]> {
+  if (isKnowledgeTarget(proposal.target)) {
+    await applyKnowledgeMove(tx, s, person, projectId, proposal)
+    return []
+  }
   const right = rightOf(proposal.kind, proposal.target, projectId)
   if (!right) throw new ApiError('conflict', 'This proposal names nothing that can be changed this way.', { details: { reason: 'unsupported_target' } })
   await s.checkSpecs(tx, person, right.action, right.on)
@@ -781,24 +789,25 @@ export async function applyTargetChange(tx: OrgTx, s: ProposalServices, person: 
   await refuseChangedTarget(tx, person.userId, projectId, proposal)
   if (proposal.kind === 'rename') {
     if (target.type === 'spec') await updateSpec(tx, s.specs, person, target.id, { title: proposal.title })
-    else if (target.type === 'document') await updateProjectDoc(tx, s.specs, person, target.id, { title: proposal.title })
+    else if (target.type === 'document') return (await updateAndName(tx, s.specs, person, target.id, { title: proposal.title })).renamed
     else await updateWorkItem(tx, s.workItems, person, await liveItem(tx, target.id, projectId), { title: proposal.title })
-    return
+    return []
   }
   if (proposal.kind === 'move' && target.type === 'document') {
     if (!(await isFeatureDocument(tx, target.id))) throw new ApiError('conflict', 'Only a feature document moves.', { details: { reason: 'unsupported_target' } })
     const body = { parentId: proposal.to?.id ?? null, ...(proposal.before ? { before: proposal.before.id } : {}), ...(proposal.after ? { after: proposal.after.id } : {}) }
     await moveFeature(tx, s.specs, person, target.id, body)
-    return
+    return []
   }
   if (proposal.kind === 'move') {
     const parent = proposal.to ? await liveItem(tx, proposal.to.id, projectId) : null
     await updateWorkItem(tx, s.workItems, person, await liveItem(tx, target.id, projectId), { parent })
-    return
+    return []
   }
   if (target.type === 'spec') await deleteSpec(tx, s.specs, person, target.id)
   else if (target.type === 'document') await deleteProjectDoc(tx, s.specs, person, target.id)
   else if (target.type === 'work_item') await deleteWorkItem(tx, s.workItems, person, await liveItem(tx, target.id, projectId))
+  return []
 }
 
 /**
@@ -886,6 +895,7 @@ async function proposedCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projec
   }
   const specSlug = slug
   // WRK-3: a line of the item that somebody took out or worded anew since: draft again rather than link to other words
+  if (proposal.item) await lockWording(tx, proposal.item.id)
   const itemRow = proposal.item ? await readItem(tx, proposal.item.id) : null
   if (proposal.item && itemRow?.projectId !== projectId) throw new ApiError('not_found', 'The work item this proposal names is gone.')
   const ownLines = new Set(itemRow?.acceptance.map(wordingKey))
@@ -953,6 +963,22 @@ export const mergedIntoNote = (kept: string) => `Canceled as a duplicate of ${ke
 export const mergedFromNote = (duplicate: string) => `${duplicate} was canceled as a duplicate of this item.`
 
 /**
+ * #2231: makes the phases that a plan brings, in its order behind those that are there, and gives its changes their real ids. One that
+ * somebody made since under the same name is the one. They go again with everything else when a change is refused.
+ */
+async function withTheirPhases(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, projectId: string, { changes, newPhases = [] }: ItemChangesProposal): Promise<{ changes: ItemChangesProposal['changes']; phases: NonNullable<CardUndo['phases']> }> {
+  const phases: NonNullable<CardUndo['phases']> = []
+  const real = new Map<string, string>()
+  for (const { id, name } of newPhases) {
+    const there = await phaseNamed(tx, projectId, name)
+    const phase = there ?? (await createPhase(tx, c, actor, projectId, { name }))
+    if (!there) phases.push({ id: phase.id, name: phase.name })
+    real.set(id, phase.id)
+  }
+  return { changes: changes.map((ch) => (ch.phase && real.has(ch.phase.id) ? { ...ch, phase: { ...ch.phase, id: real.get(ch.phase.id)! } } : ch)), phases }
+}
+
+/**
  * WI-2: a `work_item_changes` proposal's changes, as the person in the caller's transaction (with the proposal's mark,
  * so all or none), each item at the version it had when proposed (409 `version_conflict` naming the items changed since,
  * as the bulk edit answers it):
@@ -968,14 +994,20 @@ export const mergedFromNote = (duplicate: string) => `${duplicate} was canceled 
  *   are the person's comments, not limited by the 30 a minute (a proposal holds 100 changes at most); a discussion that
  *   holds the most comments it may keeps its note out.
  *
+ * - WLK-6: lines are added behind the item's Done when as it is now (`updateWorkItem`), without those that stand there. What a person
+ *   wrote stays, so an item that somebody changed since is no reason to refuse.
+ *
  * Answers the items changed, by id and key, in the proposal's order, and what those that are different now had before
  * (`take-back.ts`).
  */
-export async function applyItemChanges(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, projectId: string, proposal: ItemChangesProposal): Promise<{ changed: NonNullable<AgentChatApplied['changed']>; before: ItemBefore[] }> {
+export async function applyItemChanges(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, projectId: string, proposal: ItemChangesProposal): Promise<{ changed: NonNullable<AgentChatApplied['changed']>; before: ItemBefore[]; phases: NonNullable<CardUndo['phases']> }> {
+  const { changes, phases: made } = await withTheirPhases(tx, c, actor, projectId, proposal)
+  // all at once and by id: below they come phase by phase, in which another change of several items would meet them in another order
+  await lockItems(tx, changes.flatMap((ch) => [ch.item.id, ...(ch.duplicateOf ? [ch.duplicateOf.id] : [])]))
   const [items, phases] = await Promise.all([planItems(tx, projectId), projectPhases(tx, projectId)])
   const byId = new Map(items.map((i) => [i.id, i]))
   const phaseIds = new Set(phases.map((p) => p.id))
-  for (const ch of proposal.changes) {
+  for (const ch of changes) {
     if (!byId.has(ch.item.id)) throw new ApiError('not_found', `${ch.item.key} is gone: it was deleted since the proposal, so nothing was changed.`, { details: { item: ch.item.key } })
     if (ch.phase && !phaseIds.has(ch.phase.id)) throw new ApiError('conflict', `The phase ${ch.phase.name} was deleted since the proposal, so nothing was changed.`, { details: { reason: 'phase_gone', item: ch.item.key } })
     if (ch.duplicateOf) {
@@ -987,8 +1019,8 @@ export async function applyItemChanges(tx: OrgTx, c: WorkItemsContext, actor: Wo
   const problems = phaseOrderProblems(
     items,
     phases,
-    proposal.changes.map((ch) => ({ itemId: ch.item.id, ...(ch.phase !== undefined ? { phaseId: ch.phase?.id ?? null } : {}), ...(ch.cancel ? { cancel: true } : {}) })),
-    new Set(proposal.changes.filter((ch) => ch.phase !== undefined).map((ch) => ch.item.id)),
+    changes.map((ch) => ({ itemId: ch.item.id, ...(ch.phase !== undefined ? { phaseId: ch.phase?.id ?? null } : {}), ...(ch.cancel ? { cancel: true } : {}) })),
+    new Set(changes.filter((ch) => ch.phase !== undefined).map((ch) => ch.item.id)),
   )
   if (problems.length > 0) {
     throw new ApiError('conflict', `The phases or dependencies changed since the proposal: ${problems.slice(0, 5).map(phaseOrderProblemText).join('; ')}. Nothing was changed; ask the agent to plan again.`, {
@@ -996,16 +1028,16 @@ export async function applyItemChanges(tx: OrgTx, c: WorkItemsContext, actor: Wo
     })
   }
   // the phases: one bulk edit per phase, all in this transaction
-  const byPhase = new Map<string | null, typeof proposal.changes>()
+  const byPhase = new Map<string | null, typeof changes>()
   const before = new Map<string, ItemBefore>()
   const had = (key: string): ItemBefore => {
     const known = before.get(key)
     if (known) return known
-    const made: ItemBefore = { id: proposal.changes.find((ch) => ch.item.key === key)!.item.id, key }
+    const made: ItemBefore = { id: changes.find((ch) => ch.item.key === key)!.item.id, key }
     before.set(key, made)
     return made
   }
-  for (const ch of proposal.changes) {
+  for (const ch of changes) {
     if (ch.phase === undefined) continue
     const key = ch.phase?.id ?? null
     byPhase.set(key, [...(byPhase.get(key) ?? []), ch])
@@ -1023,18 +1055,33 @@ export async function applyItemChanges(tx: OrgTx, c: WorkItemsContext, actor: Wo
       throw new ApiError('version_conflict', `${first} changed since the proposal, so nothing was changed.`, { details: { ...details, item: first }, cause: err })
     }
   }
+  // the lines for a Done when, behind those that stand there
+  for (const ch of changes) {
+    if (!ch.addDoneWhen) continue
+    const was = await readItem(tx, ch.item.id)
+    if (!was) throw new ApiError('not_found', `${ch.item.key} is gone: it was deleted since the proposal, so nothing was changed.`, { details: { item: ch.item.key } })
+    if (was.status === 'canceled') throw new ApiError('conflict', `${ch.item.key} was canceled since the proposal, so nothing was changed.`, { details: { reason: 'item_canceled', item: ch.item.key } })
+    const acceptance = [...was.acceptance, ...newDoneWhen(was.acceptance, ch.addDoneWhen).map((n) => ch.addDoneWhen![n]!)]
+    if (acceptance.length === was.acceptance.length) continue
+    const problem = tooMuchDoneWhen(acceptance)
+    if (problem) throw new ApiError('conflict', `Somebody wrote more in the meantime: with these lines the Done when of ${ch.item.key} ${problem}, so nothing was changed.`, { details: { reason: 'done_when_full', item: ch.item.key } })
+    try {
+      await updateWorkItem(tx, c, actor, ch.item.id, { description: { acceptance } })
+      had(ch.item.key).doneWhen = was.acceptance
+    } catch (err) {
+      throw namingItem(err, ch.item.key)
+    }
+  }
   // the cancels and merges, one item at a time
   const notes: WorkItemsContext = { ...c, rateLimits: undefined }
-  for (const ch of proposal.changes) {
+  for (const ch of changes) {
     if (!ch.cancel) continue
     const was = await readItem(tx, ch.item.id)
     try {
       await cancelWorkItem(tx, c, actor, ch.item.id, ch.version)
       if (was && was.status !== 'canceled') had(ch.item.key).canceled = { blockedReason: was.status === 'blocked' ? was.blockedReason : null }
     } catch (err) {
-      if (!(err instanceof ApiError)) throw err
-      const details = err.details && typeof err.details === 'object' && !Array.isArray(err.details) ? err.details : {}
-      throw new ApiError(err.code, err.message, { details: { ...details, item: ch.item.key }, headers: err.headers, cause: err })
+      throw namingItem(err, ch.item.key)
     }
     if (!ch.duplicateOf) continue
     for (const [itemId, body] of [
@@ -1050,7 +1097,14 @@ export async function applyItemChanges(tx: OrgTx, c: WorkItemsContext, actor: Wo
       }
     }
   }
-  return { changed: proposal.changes.map((ch) => ({ id: ch.item.id, key: ch.item.key })), before: [...before.values()] }
+  return { changed: changes.map((ch) => ({ id: ch.item.id, key: ch.item.key })), before: [...before.values()], phases: made }
+}
+
+/** The refusal of one item's change, with the item that the person has to look at. */
+function namingItem(err: unknown, item: string): unknown {
+  if (!(err instanceof ApiError)) return err
+  const details = err.details && typeof err.details === 'object' && !Array.isArray(err.details) ? err.details : {}
+  return new ApiError(err.code, err.message, { details: { ...details, item }, headers: err.headers, cause: err })
 }
 
 /** A work item of the project by id, or 404. */

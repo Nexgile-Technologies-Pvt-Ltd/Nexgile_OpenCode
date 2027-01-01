@@ -25,15 +25,15 @@ export function treeTurn(body: Body, title: string): FakeTurn | null {
   return asked.step === 'compare' ? block('product-tree-differs', { compared: asked.features.map((f) => ({ feature: f.code, about: 'What is said of it?', a: f.documents[0], aSays: 'this', b: f.found[0], bSays: 'this', verdict: 'same' })) }) : null
 }
 
-/** What the agent does that writes the branch; null: something else is asked. */
-export function branchTurn(body: Body, project: string, title: string): FakeTurn | null {
+/** What the agent does that writes the branch, with `page` as what it proposes besides its title; null: something else is asked. */
+export function branchTurn(body: Body, project: string, title: string, page: Record<string, unknown> = { markdown: '## Overview\n\nA customer orders a basket.\n' }): FakeTurn | null {
   if (promptOf(body, '## This answer writes one branch of the tree of a long run') === null) return null
   const [readSkill, propose] = [offeredToolName(body, /read_skill$/), offeredToolName(body, /propose_document$/)]
   const step = stepOf(body)
   if (step > 1 || !readSkill || !propose) return { content: 'The documents of this branch are proposed.' }
   // a document is proposed only by who read its writing rules, and a branch without one is tried again minutes later
   if (step === 0) return { toolCalls: [{ name: readSkill, arguments: { project, skill: 'requirements-writing-rules' } }] }
-  return { toolCalls: [{ name: propose, arguments: { type: 'feature', title, summary: 'What a customer does', markdown: '## Overview\n\nA customer orders a basket.\n' } }] }
+  return { toolCalls: [{ name: propose, arguments: { type: 'feature', title, summary: 'What a customer does', ...page } }] }
 }
 
 /** Waits until the product is read, and says yes to its tree, as the person whose client this is. */

@@ -128,7 +128,7 @@ def do_open(values: Values) -> None:
 
 
 def do_start(values: Values) -> Values:
-    more = {name: values[name] for name in ("key", "package", "trigger", "webhook", "headers") if name in values}
+    more = {name: values[name] for name in ("key", "package", "trigger", "webhook", "headers", "connections") if name in values}
     run = kept[values["as"]] = wait(kept[values["on"]].start(values["workflow"], native(values["input"]), **more))
     return {"run": run.id, "isNew": run.is_new}
 
@@ -149,8 +149,14 @@ def do_follow(values: Values) -> list[Values]:
 
 
 def do_send_file(values: Values) -> Values:
-    sent = kept[values["as"]] = wait(kept[values["on"]].send_file(made_up(**values), values["name"]))
-    return {"id": sent.id, "name": sent.info["name"], "state": sent.info["state"]}
+    far: list[int] = []
+    sent = kept[values["as"]] = wait(kept[values["on"]].send_file(made_up(**values), values["name"], on_piece=lambda one: far.append(one.sent), goes_on_with=values.get("goesOnWith")))
+    return {"id": sent.id, "name": sent.info["name"], "state": sent.info["state"], "far": far}
+
+
+def do_link_file(values: Values) -> Values:
+    sent = kept[values["as"]] = wait(kept[values["on"]].link_file(values["place"], values["path"], **limits(**values)))
+    return {"id": sent.id, "name": sent.info["name"], "size": sent.info["size"], "state": sent.info["state"], "linked": sent.info["linked"]}
 
 
 def do_fetch_file(values: Values) -> Values:
@@ -165,8 +171,15 @@ def do_send(values: Values) -> Values:
             files[field] = Path(folder, file["name"])
             files[field].write_bytes(made_up(**file))
         said = values["text"] if "text" in values else native(values["data"])
-        agent = kept[values["on"]].agent(values["agent"])
+        agent = kept[values["on"]].agent(values["agent"], connections=values.get("connections"))
         return task_of(values.get("as"), wait(agent.send(said, files, message_id=values.get("messageId"), context_id=values.get("contextId"), **limits(**values))))
+
+
+def do_stream(values: Values) -> Values:
+    """An answer in pieces: how many came, what they are together, and what counts at the end."""
+    answer = kept[values["of"]].stream(values["text"], **limits(**values))
+    pieces = some(answer)
+    return {"count": len(pieces), "together": "".join(pieces), "text": answer.text, "task": task_of(values.get("as"), answer.task)}
 
 
 def do_task_file(values: Values) -> str:
@@ -213,9 +226,11 @@ DOES: dict[str, Callable[[Values], Any]] = {
     "starts": lambda w: wait(kept[w["on"]].starts()),
     "call": lambda w: wait(kept[w["on"]].call(w["operation"], w.get("values"), native(w.get("body")), w.get("headers"))),
     "sendFile": do_send_file,
+    "linkFile": do_link_file,
     "fetchFile": do_fetch_file,
     "digest": lambda w: hashlib.sha256(made_up(**w)).hexdigest(),
     "send": do_send,
+    "begin": lambda w: task_of(w.get("as"), wait(kept[w["on"]].agent(w["agent"]).begin(w["text"] if "text" in w else native(w["data"]), webhook=w.get("webhook"), context_id=w.get("contextId"), **limits(**w)))),
     "task": lambda w: task_of(w.get("as"), wait(kept[w["on"]].agent(w["agent"]).task(w["id"]))),
     "answer": lambda w: task_of(w.get("as"), wait(kept[w["of"]].answer(w["data"]))),
     "approve": lambda w: task_of(w.get("as"), wait(kept[w["of"]].approve())),
@@ -225,6 +240,7 @@ DOES: dict[str, Callable[[Values], Any]] = {
     "taskFile": do_task_file,
     "talk": lambda w: kept.__setitem__(w["as"], kept[w["on"]].agent(w["agent"]).talk(w.get("contextId"))),
     "say": lambda w: task_of(w.get("as"), wait(kept[w["of"]].say(w["text"], **limits(**w)))),
+    "stream": do_stream,
     "remember": lambda w: wait(kept[w["on"]].memory.put(**native(w["entry"]))),
     "rememberAll": lambda w: wait(kept[w["on"]].memory.put_all(native(w["entries"]))),
     "entries": lambda w: some(kept[w["on"]].memory.entries(w.get("owner"), **w.get("filters", {})), w.get("most")),

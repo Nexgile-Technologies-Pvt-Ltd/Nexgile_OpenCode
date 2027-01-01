@@ -28,7 +28,6 @@ import {
   generateModeSlug,
   getAllModes,
   getGroupName,
-  listedModes,
   modeLengthErrors,
   modeNamedLike,
   modeSchemaErrors,
@@ -54,12 +53,15 @@ import { SpecWorkflowSettings } from './SpecWorkflowSettings'
 import { useAppShellContext, WORKSPACE_SETTINGS_CHANGED_EVENT } from '@/context/AppShellContext'
 import { activeSessionIdAtom, sessionMetaMapAtom } from '@/atoms/sessions'
 import { notifyModesChanged, useCustomModes } from '@/hooks/useCustomModes'
+import { useListedModes } from '@/hooks/useListedModes'
 import { showFirstError } from '@/lib/first-error'
 import { openSettingsFile } from '@/lib/settings-file'
 import { routes } from '@/lib/navigate'
 import { useSharedWorkspace } from '@/host'
 import { cn } from '@/lib/utils'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
+import { useSameOpening, useUnchangedSince } from '@/hooks/useTypedOn'
+import { SavingFields } from '@/components/ui/saving-fields'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -144,7 +146,7 @@ export default function ModesSettingsPage() {
 
   const [selected, setSelected] = React.useState<string>(() => session?.modeSlug || 'code')
   const allModes = React.useMemo(() => getAllModes(customModes), [customModes])
-  const modes = React.useMemo(() => listedModes(allModes), [allModes])
+  const modes = useListedModes(customModes)
   const current = allModes.find(mode => mode.slug === selected) ?? allModes.find(mode => mode.slug === 'code')!
   const customMode = listing?.customModes.find(mode => mode.slug === current.slug)
   const isCustom = !!customMode
@@ -164,6 +166,7 @@ export default function ModesSettingsPage() {
 
   // Dialogs
   const [createOpen, setCreateOpen] = React.useState(false)
+  const [creating, setCreating] = React.useState(false)
   const [form, setForm] = React.useState<NewModeForm | null>(null)
   const [formErrors, setFormErrors] = React.useState<ModeFieldErrors>({})
   const createForm = React.useRef<HTMLFormElement>(null)
@@ -224,6 +227,7 @@ export default function ModesSettingsPage() {
     setRenameError('')
     setRenaming(true)
   }
+  const nameSince = useUnchangedSince(renameValue)
   const saveRename = async () => {
     const name = renameValue.trim()
     if (!customMode || !name) return setRenaming(false)
@@ -233,17 +237,20 @@ export default function ModesSettingsPage() {
     }
     const { name: limit } = modeLengthErrors({ slug: customMode.slug, name })
     if (limit && name !== customMode.name) return setRenameError(t('prompts.modes.tooLong', { max: limit }))
-    if (await saveCustom({ ...customMode, name })) setRenaming(false)
+    const isNameOfThen = nameSince()
+    if (await saveCustom({ ...customMode, name }) && isNameOfThen()) setRenaming(false)
   }
 
   const openCreate = () => {
     const { name, slug } = freshModeName(allModes)
     setForm({ name, slug, source: 'global', roleDefinition: '', description: '', whenToUse: '', customInstructions: '', groups: [...EDITABLE_TOOL_GROUPS] })
     setFormErrors({})
+    setCreating(false)
     setCreateOpen(true)
   }
+  const sameOpening = useSameOpening(createOpen)
   const createMode = async () => {
-    if (!form) return
+    if (!form || creating) return
     const mode: ModeConfig = {
       slug: form.slug,
       name: form.name.trim(),
@@ -263,7 +270,11 @@ export default function ModesSettingsPage() {
     if (tooLong.name) errors.name = t('prompts.modes.tooLong', { max: tooLong.name })
     setFormErrors(errors)
     if (Object.keys(errors).length > 0) return
+    const isThisOne = sameOpening()
+    setCreating(true)
     const ok = await run(() => window.electronAPI.saveCustomMode(workspaceId!, workingDirectory, mode.slug, mode, { isNew: true }))
+    if (!isThisOne()) return
+    setCreating(false)
     if (ok) {
       setSelected(mode.slug)
       setCreateOpen(false)
@@ -472,7 +483,7 @@ export default function ModesSettingsPage() {
                 {/* A combobox is not named by its text: "Mode: Code (Built-in)" */}
                 <PopoverTrigger asChild>
                   <Button variant="secondary" role="combobox" aria-expanded={selectorOpen} aria-label={`${t('prompts.modes.modeLabel')}: ${current.name} (${sourceBadge})`} className="min-w-0 shrink grow justify-between" data-testid="mode-select-trigger">
-                    <span className="truncate">{current.name}</span>
+                    <span className="truncate" translate="no">{current.name}</span>
                     <span className="flex items-center gap-2">
                       <span className="text-caption text-tertiary">{sourceBadge}</span>
                       <ChevronDown className="opacity-50" aria-hidden />
@@ -492,7 +503,7 @@ export default function ModesSettingsPage() {
                       <button key={mode.slug} type="button" role="option" aria-selected={mode.slug === current.slug} data-testid={`mode-option-${mode.slug}`}
                         className={cn('flex w-full items-center justify-between gap-2 rounded-[6px] px-2 py-1.5 text-left text-label hover:bg-foreground/5', mode.slug === current.slug && 'bg-foreground/5')}
                         onClick={() => { setSelected(mode.slug); setSelectorOpen(false); setSearch('') }}>
-                        <span className="min-w-0 flex-[2] truncate">{mode.name}</span>
+                        <span className="min-w-0 flex-[2] truncate" translate="no">{mode.name}</span>
                         <span className="min-w-0 flex-1 truncate text-right text-caption text-tertiary">{mode.slug}</span>
                       </button>
                     ))}
@@ -557,7 +568,7 @@ export default function ModesSettingsPage() {
           {!isCustom && <p className="m-0 mb-2 text-label-sm text-secondary">{t('prompts.tools.builtInModesText')}</p>}
           {toolsEditing && customMode ? (
             <>
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2">
+              <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))' }}>
                 {EDITABLE_TOOL_GROUPS.map(group => (
                   <label key={group} className="flex items-start gap-2 text-label" data-testid={`tool-group-${group}`}>
                     <input type="checkbox" className="mt-0.5" checked={customMode.groups.some(entry => getGroupName(entry) === group)} onChange={event => toggleGroup(group, event.target.checked)} />
@@ -654,6 +665,7 @@ export default function ModesSettingsPage() {
           </DialogHeader>
           {form && (
             <form ref={createForm} className="flex flex-col gap-4" onSubmit={event => { event.preventDefault(); event.stopPropagation(); void createMode() }}>
+              <SavingFields saving={creating} className="contents">
               <div>
                 <label className="mb-1 block text-label font-semibold" htmlFor="new-mode-name">{t('prompts.createModeDialog.name.label')}</label>
                 <Input id="new-mode-name" value={form.name} placeholder={t('prompts.createModeDialog.name.placeholder')}
@@ -714,9 +726,10 @@ export default function ModesSettingsPage() {
                 <p className="m-0 mb-1 text-caption text-tertiary">{t('prompts.createModeDialog.customInstructions.description')}</p>
                 <Textarea id="new-mode-instructions" rows={4} value={form.customInstructions} onChange={event => setForm({ ...form, customInstructions: event.target.value })} />
               </div>
+              </SavingFields>
               <DialogFooter>
                 <Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>{t('prompts.createModeDialog.buttons.cancel')}</Button>
-                <Button type="submit" data-testid="create-mode-submit">{t('prompts.createModeDialog.buttons.create')}</Button>
+                <Button type="submit" disabled={creating} data-testid="create-mode-submit">{t('prompts.createModeDialog.buttons.create')}</Button>
               </DialogFooter>
             </form>
           )}

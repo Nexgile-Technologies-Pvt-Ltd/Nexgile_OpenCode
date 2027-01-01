@@ -1,7 +1,11 @@
-/** Conditions and formulas over rows, and whole questions, on a made-up Redshift (infra/dev/fake-warehouses/redshift.ts). */
+/** Conditions and formulas over rows, whole questions and key rules, on a made-up Redshift (infra/dev/fake-warehouses/redshift.ts). */
 import { openedOver, openRedshiftShop, startWarehouse } from '../../connectors/sql/__tests__/warehouses-world.ts'
 import { askedTests } from './asked-tests.ts'
+import { keyRuleTests } from './key-rules-tests.ts'
+import { keySqlTests } from './key-sql-tests.ts'
 import { type MeaningsServer, meaningTests } from './meanings-tests.ts'
+import { storedReaderTests } from './stored-reader-tests.ts'
+import { partsTests } from './parts-tests.ts'
 
 const place = async (): Promise<MeaningsServer> => {
   const fake = await startWarehouse.redshift()
@@ -12,3 +16,7 @@ const place = async (): Promise<MeaningsServer> => {
 }
 meaningTests('redshift', place)
 askedTests('redshift', place)
+keyRuleTests('redshift', place, null)
+keySqlTests('redshift', place, 500)
+storedReaderTests('redshift', place)
+partsTests('redshift', place, 50)

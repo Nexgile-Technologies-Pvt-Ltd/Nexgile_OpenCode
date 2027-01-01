@@ -15,7 +15,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import type { SpecDocumentContext } from '../editor/registries'
 import { workItemPath } from '../paths'
 import {
-  canTick, codeFiles, codePlaces, countWords, decidedWords, firstTicks, flagIds, inOrder, isAsking, isBusy, otherIds, otherWriting, placeHref, placeName, sentenceParts, stateOf, textPlaces, ticksAfter,
+  canTick, codeFiles, codePlaces, countWords, decidedWords, filePlaces, firstTicks, flagIds, goesOut, inOrder, isAsking, isBusy, otherIds, otherWriting, placeHref, placeName, ruleIs, sentenceParts, stateOf, textPlaces, ticksAfter,
   titleOf, wayWords, withValueChange, type ProjectAt,
 } from './model'
 import { useValueChange, type OpenValueChange, type ValuesClient } from './use-value-changes'
@@ -90,11 +90,14 @@ function Change({ open, change, ctx, at, missed, onUse, onGo }: { open: OpenValu
   const { t } = useTranslation()
   const places = useMemo(() => inOrder(textPlaces(change), ctx.documentId), [change, ctx.documentId])
   const code = codePlaces(change)
+  const files = filePlaces(change)
   /** What the person ticked or cleared stays so; what an agent says meanwhile ticks the others. */
   const [own, setOwn] = useState<{ ticked: ReadonlySet<string>; touched: ReadonlySet<string> }>({ ticked: NOTHING, touched: NOTHING })
   const ticked = useMemo(() => ticksAfter(places, own.ticked, own.touched), [places, own])
-  const tick = (id: string, isOn: boolean) =>
+  const tick = (id: string, isOn: boolean) => {
+    onUse()
     setOwn((was) => ({ ticked: new Set(isOn ? [...was.ticked, id] : [...was.ticked].filter((one) => one !== id)), touched: new Set([...was.touched, id]) }))
+  }
   const { allowed } = change
   const isWriting = isBusy(change)
   const isLocked = isWriting || open.busy !== null
@@ -131,13 +134,16 @@ function Change({ open, change, ctx, at, missed, onUse, onGo }: { open: OpenValu
           {change.documentId !== ctx.documentId && <><bdi>{t('specs.valueChange.changedOn', { name: change.documentTitle })}</bdi>{' '}</>}
           {countWords(change, t).join(' ')}
         </p>
-        {change.kind === 'rule' && <blockquote dir="auto">{change.was}</blockquote>}
+        {change.kind === 'rule' && <Rule change={change} />}
       </header>
       {outcome && <p role="status" className="value-change-outcome" data-tone={outcome.tone}>{outcome.words}</p>}
       {change.meaning === 'silent' && allowed.includes('change') && untold.length > 1 && (
         <SecondaryButton
           className="value-change-tick-all" disabled={isLocked} data-value-tick-all
-          onClick={() => setOwn((was) => ({ ticked: new Set([...was.ticked, ...untold]), touched: new Set([...was.touched, ...untold]) }))}
+          onClick={() => {
+            onUse()
+            setOwn((was) => ({ ticked: new Set([...was.ticked, ...untold]), touched: new Set([...was.touched, ...untold]) }))
+          }}
         >
           {t('specs.valueChange.act.tickAll', { count: tickable.length, number: formatNumber(tickable.length) })}
         </SecondaryButton>
@@ -168,8 +174,21 @@ function Change({ open, change, ctx, at, missed, onUse, onGo }: { open: OpenValu
         )}
       </div>
       {way && allowed.includes('change') && <p className="value-change-note" data-value-way>{way}</p>}
+      {files.length > 0 && <Files change={change} places={files} at={at} />}
       {code.length > 0 && <Code change={change} places={code} at={at} isLocked={isLocked} isMaking={open.busy === 'item'} onMake={() => act('item')} />}
     </>
+  )
+}
+
+/** The words of the rule: as it was and as it is, or the ones that it has. */
+function Rule({ change }: { change: ValueChange }) {
+  const { t } = useTranslation()
+  if (ruleIs(change) !== 'other') return <blockquote dir="auto">{change.was}</blockquote>
+  return (
+    <dl className="value-change-rule">
+      <div data-value-rule="was"><dt>{t('specs.valueChange.ruleWas')}</dt><dd dir="auto">{change.was}</dd></div>
+      <div data-value-rule="now"><dt>{t('specs.valueChange.ruleNow')}</dt><dd dir="auto">{change.now}</dd></div>
+    </dl>
   )
 }
 
@@ -203,7 +222,7 @@ function Place({ place, change, ctx, at, isTicked, isLocked, isMissed, onTick, o
   const id = useId()
   const name = placeName(place, t, change.documentId)
   const { before, written, after } = sentenceParts(place)
-  const now = otherWriting(place)
+  const now = otherWriting(place, change.kind)
   const state = stateOf(place, t, { isJudged: change.meaning !== 'silent' })
   const href = placeHref(place, change.id, at)
   const isOnThisPage = place.documentId === ctx.documentId && place.foundOn === 'page' && place.state !== 'suggested' && place.state !== 'flagged'
@@ -219,6 +238,7 @@ function Place({ place, change, ctx, at, isTicked, isLocked, isMissed, onTick, o
         <label id={`${id}-name`} htmlFor={box ? `${id}-box` : undefined}><bdi>{name}</bdi></label>
         <p id={`${id}-words`} dir="auto">{before}<b>{written}</b>{after}</p>
         {now && <p className="value-change-now">{t('specs.valueChange.becomes')} <bdi>{now}</bdi></p>}
+        {goesOut(place) && <p className="value-change-now">{t('specs.valueChange.goesOut')}</p>}
         <p id={`${id}-state`} className="value-change-state" data-tone={state?.tone}>{isMissed ? t('specs.valueChange.missed') : state?.words}</p>
       </div>
       {href && (
@@ -244,6 +264,31 @@ function Place({ place, change, ctx, at, isTicked, isLocked, isMissed, onTick, o
 }
 
 /** The code is changed by whoever builds: here is where it stands, and the work item for it. */
+/** The files of Knowledge that say what was true before. Nobody changes them: whoever reads the list knows which ones a later reader has to doubt. */
+function Files({ change, places, at }: { change: ValueChange; places: readonly ValueChangePlace[]; at: ProjectAt }) {
+  const { t } = useTranslation()
+  const count = new Set(places.map((p) => p.objectId)).size
+  return (
+    <div className="value-change-code" data-value-files={count}>
+      <p>{t('specs.valueChange.files.still', { count, number: formatNumber(count), value: change.was })}</p>
+      <ul className="value-change-files">
+        {places.map((p) => {
+          const { before, written, after } = sentenceParts(p)
+          const href = placeHref(p, change.id, at)
+          const name = placeName(p, t)
+          return (
+            <li key={p.id}>
+              {href ? <ShellLink href={href} className="text-accent underline"><bdi>{name}</bdi></ShellLink> : <bdi>{name}</bdi>}
+              <p dir="auto">{before}<b>{written}</b>{after}</p>
+              {p.means === 'unsure' && change.meaning !== 'silent' && <p>{t('specs.valueChange.state.unsure')}</p>}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
 function Code({ change, places, at, isLocked, isMaking, onMake }: { change: ValueChange; places: readonly ValueChangePlace[]; at: ProjectAt; isLocked: boolean; isMaking: boolean; onMake(): void }) {
   const { t } = useTranslation()
   const files = codeFiles(places)

@@ -150,10 +150,11 @@ describe('an answer', () => {
   test('hears what a template of Word needs, and nothing of a file that is none', async () => {
     const template = (name: string, bytes: Uint8Array) => ({ path: `templates/${name}`, content: wordsOf(bytes) })
     const letter = wordFile({ body: ['Claim {{order}} of {{supplier.name}}', '{{#lines}}{{part}}: {{missing}}{{/lines}}', '{{free letter}}'].map((line) => p(line)).join('') })
-    const id = await world.project([...REFUND, template('claim.docx', letter), template('broken.docx', letter.slice(0, 400)), template('open.xlsx', letter)])
+    const PAGE = '<!DOCTYPE html>\n<html lang="en"><head><title>Claim {{order}}</title></head><body><h1>Claim {{order}}</h1></body></html>\n'
+    const id = await world.project([...REFUND, template('claim.docx', letter), template('broken.docx', letter.slice(0, 400)), template('open.xlsx', letter), { path: 'templates/page.html', content: PAGE }])
     let said: ToolSaid | undefined
     await world.ask(editor, id, 'Write to the supplier.', async (turn) => {
-      said = await turn.call('read_package', { paths: ['templates/claim.docx', 'templates/broken.docx', 'templates/open.xlsx', 'templates/none.docx'] })
+      said = await turn.call('read_package', { paths: ['templates/claim.docx', 'templates/broken.docx', 'templates/open.xlsx', 'templates/page.html', 'templates/none.docx'] })
       turn.done()
     })
     expect(said!.text).toContain(`templates/claim.docx: a template of Word. Leave the file as it is.
@@ -163,6 +164,9 @@ describe('an answer', () => {
 - lines: for each entry of the list, or only when the value is there, uses part, missing
 A text in Markdown goes into: letter. An agent writes it, or "with" of a step has it.`)
     for (const [name, kind] of [['broken.docx', 'Word'], ['open.xlsx', 'Excel']]) expect(said!.text).toMatch(new RegExp(`templates/${name}: a template of ${kind}\\. Leave the file as it is\\.\nNo file can be written with it before a person repairs it: \\S`))
+    // a page of HTML is a text, so the assistant reads it too and can change it
+    expect(said!.text).toContain(`templates/page.html: a template of HTML.\n"with" of the step or the agent fills:\n- order`)
+    expect(said!.text).toContain(PAGE)
     expect(said!.text).toContain('templates/none.docx: there is no such file.')
     // where a package has a template, the assistant may write steps that fill it, also when Studio does not offer them
     expect(world.requests.at(-1)!.prompt).toContain('is a step of the kind "write-file"')

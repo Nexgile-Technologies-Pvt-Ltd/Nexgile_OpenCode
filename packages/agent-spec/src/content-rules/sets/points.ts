@@ -18,8 +18,8 @@ export interface PointOfSet {
   rules: string[]
 }
 
-/** "A.8.15" is "a-8-15" in the names of texts. */
-export const pointKey = (point: string): string => point.toLowerCase().replaceAll('.', '-')
+/** "A.8.15" is "a-8-15" in the names of texts, and "1798.105(c)" is "1798-105-c". */
+export const pointKey = (point: string): string => point.toLowerCase().replace(/[.()]+/g, '-').replace(/-$/, '')
 /** Under this name stands what somebody wrote about a point that has no rule. No rule begins like it. */
 export const answerOfPoint = (point: string): string => `p-${pointKey(point)}`
 

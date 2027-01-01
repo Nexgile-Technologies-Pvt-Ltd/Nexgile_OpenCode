@@ -46,13 +46,13 @@ export function MarkdownPreviewFileActions({ filePath, content, onRefresh, onEdi
   }, [copied])
   const buttonClass = 'rounded p-1.5 text-secondary hover:bg-fill-hover disabled:opacity-50'
   return <>
-    {onRefresh && <button type="button" aria-label="Refresh" title="Refresh" disabled={disabled} className={buttonClass} onClick={() => void run(onRefresh)}><RefreshCw aria-hidden className="size-4" /></button>}
+    {onRefresh && <button type="button" aria-label={t('markdownReview.refresh')} title={t('markdownReview.refresh')} disabled={disabled} className={buttonClass} onClick={() => void run(onRefresh)}><RefreshCw aria-hidden className="size-4" /></button>}
     {onEdit && <>
-      <button type="button" aria-label="Edit file" title="Edit file" disabled={disabled || content === null} className={buttonClass} onClick={onEdit}><Pencil aria-hidden className="size-4" /></button>
-      <button type="button" aria-label="Open in editor" title="Open in editor" className={buttonClass} onClick={() => openFileInWorkbench(filePath)}><FileCode2 aria-hidden className="size-4" /></button>
+      <button type="button" aria-label={t('markdownReview.editFile')} title={t('markdownReview.editFile')} disabled={disabled || content === null} className={buttonClass} onClick={onEdit}><Pencil aria-hidden className="size-4" /></button>
+      <button type="button" aria-label={t('markdownReview.openInEditor')} title={t('markdownReview.openInEditor')} className={buttonClass} onClick={() => openFileInWorkbench(filePath)}><FileCode2 aria-hidden className="size-4" /></button>
     </>}
-    <button type="button" aria-label={copied ? 'Copied' : 'Copy Markdown'} title={copied ? 'Copied' : 'Copy Markdown'} disabled={content === null} className={buttonClass} onClick={() => void run(async () => { await navigator.clipboard.writeText(content!); setCopied(true) })}><Copy aria-hidden className="size-4" /></button>
-    <button type="button" aria-label="Download Markdown" title="Download Markdown" disabled={content === null} className={buttonClass} onClick={() => void run(() => window.electronAPI.saveTextFile({ defaultFileName: filePath.split(/[\\/]/).pop()!, content: content!, title: 'Export Markdown', filters: [{ name: 'Markdown', extensions: ['md'] }] }))}><Download aria-hidden className="size-4" /></button>
+    <button type="button" aria-label={copied ? t('markdownReview.copied') : t('markdownReview.copyMarkdown')} title={copied ? t('markdownReview.copied') : t('markdownReview.copyMarkdown')} disabled={content === null} className={buttonClass} onClick={() => void run(async () => { await navigator.clipboard.writeText(content!); setCopied(true) })}><Copy aria-hidden className="size-4" /></button>
+    <button type="button" aria-label={t('markdownReview.downloadMarkdown')} title={t('markdownReview.downloadMarkdown')} disabled={content === null} className={buttonClass} onClick={() => void run(() => window.electronAPI.saveTextFile({ defaultFileName: filePath.split(/[\\/]/).pop()!, content: content!, title: t('markdownReview.exportMarkdown'), filters: [{ name: 'Markdown', extensions: ['md'] }] }))}><Download aria-hidden className="size-4" /></button>
   </>
 }
 
@@ -128,7 +128,7 @@ export function MarkdownReview({ filePath, content, sessionId, onOpenUrl, onOpen
     let id = sessionRef.current
     if (!id) {
       if (action !== 'apply') return { canUndo: false, busy: false }
-      if (!activeWorkspaceId) throw new Error('Select a workspace before editing this document.')
+      if (!activeWorkspaceId) throw new Error(t('markdownReview.selectAWorkspaceBeforeEditingThis'))
       const session = await onCreateSession(activeWorkspaceId)
       id = session.id
       sessionRef.current = id
@@ -170,7 +170,7 @@ export function MarkdownReview({ filePath, content, sessionId, onOpenUrl, onOpen
     try {
       let id = sessionRef.current
       if (!id) {
-        if (!activeWorkspaceId) throw new Error('Select a workspace before editing this document.')
+        if (!activeWorkspaceId) throw new Error(t('markdownReview.selectAWorkspaceBeforeEditingThis'))
         const session = await onCreateSession(activeWorkspaceId)
         id = session.id
         sessionRef.current = id
@@ -180,7 +180,7 @@ export function MarkdownReview({ filePath, content, sessionId, onOpenUrl, onOpen
       if (result.content !== undefined) { textRef.current = result.content; setText(result.content) }
       setSourceEdit(null)
       setManualRevision(value => value + 1)
-      setFileNotice('Saved to the same Markdown file.')
+      setFileNotice(t('markdownReview.savedToTheSameMarkdownFile'))
     } catch (error) { setFileError(fileErrorText(t, error, filePath)) }
     finally { setSaving(false) }
   }
@@ -200,24 +200,24 @@ export function MarkdownReview({ filePath, content, sessionId, onOpenUrl, onOpen
         onRemoveComment={id => setAnnotations(current => current.filter(annotation => annotation.id !== id))}
         open={open} onClose={() => setOpen(false)} toolbar={
           <><MarkdownPreviewFileActions filePath={filePath} content={text} disabled={sourceEdit !== null || editBusy} onError={setFileError}
-            onRefresh={async () => { const latest = await window.electronAPI.readFile(filePath); setText(latest); textRef.current = latest; setFileError(''); setFileNotice('Preview refreshed.') }}
+            onRefresh={async () => { const latest = await window.electronAPI.readFile(filePath); setText(latest); textRef.current = latest; setFileError(''); setFileNotice(t('markdownReview.previewRefreshed')) }}
             onEdit={() => { setOpen(false); setFileError(''); setFileNotice(''); setSourceEdit({ before: textRef.current, draft: textRef.current }) }} />
           <button type="button" aria-expanded={open} onClick={() => setOpen(value => !value)} className="flex items-center gap-1 rounded-md bg-accent-solid px-3 py-1.5 text-label font-semibold text-on-accent">
-            Review{pending ? ' (' + pending + ')' : ''}<ChevronDown aria-hidden className="size-3.5" />
+            {t('markdownReview.review')}{pending ? ' (' + pending + ')' : ''}<ChevronDown aria-hidden className="size-3.5" />
           </button>
-          <button type="button" disabled={sourceEdit !== null || editBusy} onClick={() => setFileNotice('This Markdown file has no plan approval to proceed with. Submit review comments to update the document.')} className="rounded-md bg-accent-solid px-3 py-1.5 text-label font-semibold text-on-accent disabled:opacity-50">Proceed</button></>
+          <button type="button" disabled={sourceEdit !== null || editBusy} onClick={() => setFileNotice(t('markdownReview.thisMarkdownFileHasNoPlan'))} className="rounded-md bg-accent-solid px-3 py-1.5 text-label font-semibold text-on-accent disabled:opacity-50">{t('markdownReview.proceed')}</button></>
         } />
     </div>
     {fileError && <p role="alert" className="shrink-0 px-4 py-2 text-label-sm text-destructive">{fileError}</p>}
     {fileNotice && <p role="status" className="shrink-0 px-4 py-2 text-label-sm">{fileNotice}</p>}
     {sourceEdit && <div className="flex min-h-0 flex-1 flex-col gap-2 p-4">
-      <textarea aria-label="Markdown source" autoFocus spellCheck={false} value={sourceEdit.draft} disabled={saving} className="min-h-40 flex-1 resize-none rounded border border-subtle bg-background p-3 font-mono text-sm" onChange={event => setSourceEdit(current => current && { ...current, draft: event.target.value })} onKeyDown={event => {
+      <textarea aria-label={t('markdownReview.markdownSource')} autoFocus spellCheck={false} value={sourceEdit.draft} disabled={saving} className="min-h-40 flex-1 resize-none rounded border border-subtle bg-background p-3 font-mono text-sm" onChange={event => setSourceEdit(current => current && { ...current, draft: event.target.value })} onKeyDown={event => {
         if ((event.ctrlKey || event.metaKey) && event.key === 's') { event.preventDefault(); void saveSource() }
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (!saving) setSourceEdit(null) }
       }} />
-      <div className="flex shrink-0 justify-end gap-2"><button type="button" disabled={saving} onClick={() => setSourceEdit(null)} className="rounded px-3 py-1.5">Cancel edit</button><button type="button" disabled={saving} onClick={() => void saveSource()} className="rounded bg-accent-solid px-3 py-1.5 text-on-accent">{saving ? 'Saving…' : 'Save file'}</button></div>
+      <div className="flex shrink-0 justify-end gap-2"><button type="button" disabled={saving} onClick={() => setSourceEdit(null)} className="rounded px-3 py-1.5">{t('markdownReview.cancelEdit')}</button><button type="button" disabled={saving} onClick={() => void saveSource()} className="rounded bg-accent-solid px-3 py-1.5 text-on-accent">{saving ? t('markdownReview.saving') : t('markdownReview.saveFile')}</button></div>
     </div>}
-    <article aria-label={'Review of ' + filePath.split(/[\\/]/).pop()} className={cn('min-h-0 flex-1 overflow-auto p-6', sourceEdit && 'hidden')} data-markdown-review-document>
+    <article aria-label={t('markdownReview.reviewOf', { name: filePath.split(/[\\/]/).pop() })} className={cn('min-h-0 flex-1 overflow-auto p-6', sourceEdit && 'hidden')} data-markdown-review-document>
       <MarkdownFileScope filePath={filePath} onFileClick={onOpenFile}><AnnotatableMarkdownDocument content={text} messageId={filePath} sessionId={reviewSession ?? undefined}
         annotations={previewAnnotations} commentMode annotationPortal onOpenUrl={onOpenUrl}
         onAddAnnotation={(_id, annotation) => { setAnnotations(current => [...current, annotation]); setOpen(true) }}

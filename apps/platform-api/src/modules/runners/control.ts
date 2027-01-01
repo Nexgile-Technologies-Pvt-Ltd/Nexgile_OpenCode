@@ -33,7 +33,10 @@ import {
   type GitCredentialsResponse,
   type ProtectorKeyResponse,
   type RunnerEventsResponse,
+  type RunnerContainers,
+  type RunnerPhones,
   type RunnerHeartbeatResponse,
+  type RunnerPeopleResponse,
   type RunnerRegisterRequest,
   type RunnerRegisterResponse,
   type RunnerRefreshResponse,
@@ -72,6 +75,11 @@ import {
   type CredentialKind,
   type CredentialRow,
 } from './credentials.ts'
+import { secretsOf } from '../rule-sets/hold.ts'
+import { cloudSignInsVersion } from '../cloud-sign-ins/tokens.ts'
+import { personalSecretsVersion } from '../personal-secrets/delivery.ts'
+import { rulesVersion } from '../rule-sets/runner.ts'
+import { peopleForRunner } from './access.ts'
 import { createRunnerDeliveries, type RunnerDeliveriesOptions } from './deliveries.ts'
 import { RunnerEventSinks, type RunnerEventSink } from './event-sinks.ts'
 import type { Notifier } from '../../notifications/notify.ts'
@@ -161,6 +169,14 @@ export interface RunnerControlOptions {
   auditSink: AuditSink
   /** MCH-12: the systems in the company's network that the workspace reaches; none when left out. */
   systems?: () => { forRunner(tx: OrgTx, workspaceId: string): Promise<{ version: string; open: readonly unknown[]; closed: readonly unknown[] } | null> }
+  /** MCH-5: Docker and system packages (containers/index.ts); undefined while the organisation has none. */
+  containers?: (tx: OrgTx) => Promise<RunnerContainers | undefined>
+  /** MCH-8: whether the organisation accepted the licence of the Android tools. Absent: no phones. */
+  phones?: (tx: OrgTx) => Promise<RunnerPhones | undefined>
+  /** CTL-7: what holds for the sources that people sign in to themselves; nothing does when left out. */
+  personSources?: () => { forRunner(tx: OrgTx, workspaceId: string): Promise<{ version: string } | null> }
+  /** SHW-9: the sign-ins of the browser that hold for the whole organisation; none when left out. */
+  browserSignIns?: () => { forRunner(tx: OrgTx): Promise<string | null> }
   /** What runs the runner's workspace (`RunnerServices.providerOf`): the runner's view of the platform's URLs. */
   providerOf: (ws: Pick<WorkspaceRow, 'orgId' | 'ownMachineId'>) => RunnerProvider | null
   keys: Pick<KeyServices, 'workspaceKeys' | 'secrets' | 'signWithPlatformKey'>
@@ -201,6 +217,8 @@ export interface RunnerControl {
   refresh(p: RunnerPrincipal, meta: RunnerRequestMeta): Promise<RunnerRefreshResponse>
   workspace(p: RunnerPrincipal): Promise<WorkspaceInfo>
   heartbeat(p: RunnerPrincipal, body: RunnerHeartbeat, meta: RunnerRequestMeta): Promise<RunnerHeartbeatResponse>
+  /** CTL-3: who may do what in the workspace now, as the heartbeat says it every half minute. */
+  people(p: RunnerPrincipal): Promise<RunnerPeopleResponse>
   gitCredentials(p: RunnerPrincipal, body: GitCredentialsRequest, meta: RunnerRequestMeta): Promise<GitCredentialsResponse>
   protectorKey(p: RunnerPrincipal, meta: RunnerRequestMeta): Promise<ProtectorKeyResponse>
   secrets(p: RunnerPrincipal, meta: RunnerRequestMeta): Promise<WorkspaceSecretsResponse>
@@ -277,8 +295,8 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
       id: w.id,
       orgId: w.org_id,
       name: w.name,
-      // To a runner, Studio's assistant (STU-3) and the automatic review (PRQ-1) are platform agents like the project's: a workspace that nobody opens.
-      kind: isAgentWorkspace(w.kind) ? 'specs_agent' : w.kind === 'thread' ? 'interactive' : w.kind,
+      // To a runner, Studio's assistant (STU-3), the automatic review (PRQ-1) and the code index (WIS-1) are platform agents like the project's: a workspace that nobody opens.
+      kind: isAgentWorkspace(w.kind) || w.kind === 'code_index' ? 'specs_agent' : w.kind === 'thread' ? 'interactive' : w.kind,
       repositories,
       // absent without one, so that the version of every other workspace stays as it was
       ...(readingRepositories.length > 0 ? { readingRepositories } : {}),
@@ -388,6 +406,11 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
           },
           tx,
         )
+        const containers = await o.containers?.(tx)
+        const phones = await o.phones?.(tx)
+        const rules = await rulesVersion(tx, row.homeWorkspaceId)
+        const cloudSignIns = await cloudSignInsVersion(tx, row.homeWorkspaceId)
+        const personalSecrets = await personalSecretsVersion(tx, row.homeWorkspaceId, o.now())
         const platformUrl = (provider?.runnerPlatformUrl ?? `${o.config.internalTls ? 'https' : 'http'}://${o.config.internalHost}:${o.config.internalPort}`).replace(/\/+$/, '')
         return {
           answer: {
@@ -397,6 +420,11 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
             workspace: ws.info,
             platform: { issuer: o.config.publicUrl, jwksUrl: `${platformUrl}/internal/v1/jwks.json`, audience: `nexgile-runner:${row.workspaceId}` },
             settings: { heartbeatSeconds, idleStopMinutes: ws.idleStopMinutes },
+            ...(containers ? { containers } : {}),
+            ...(phones ? { phones } : {}),
+            ...(rules !== undefined ? { rulesVersion: rules } : {}),
+            ...(cloudSignIns !== undefined ? { cloudSignInsVersion: cloudSignIns } : {}),
+            ...(personalSecrets !== undefined ? { personalSecretsVersion: personalSecrets } : {}),
           },
         }
       },
@@ -455,6 +483,15 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
     return ws.info
   }
 
+  async function people(p: RunnerPrincipal): Promise<RunnerPeopleResponse> {
+    const out = await o.db.withOrg(p.orgId, async (tx) => {
+      const ws = await heartbeatWorkspace(tx, p.workspaceId)
+      return ws && { people: ws.agent ? undefined : await peopleForRunner(tx, p.homeWorkspaceId) }
+    }, { name: 'runners.people' })
+    if (!out) throw new ApiError('not_found')
+    return out.people ? { people: out.people } : {}
+  }
+
   async function heartbeat(p: RunnerPrincipal, body: RunnerHeartbeat, meta: RunnerRequestMeta): Promise<RunnerHeartbeatResponse> {
     const at = new Date(o.now())
     const provider = providerOf(p)
@@ -469,17 +506,29 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         if (ws.agent && !heartbeatActive(body)) await lookAtLine(tx, at)
         const record = await workspaceRecord(tx, p.workspaceId, provider, o.config, new Date(o.now()))
         await storeWatches(tx, { workspaceId: p.workspaceId, runnerInstanceId: p.runnerInstanceId, heartbeat: body, repositories: record?.info.repositories ?? [] }, meta.log)
-        const secretsVersion = await o.keys.secrets.secretsVersion(tx, p.homeWorkspaceId)
+        const secretsVersion = await o.keys.secrets.secretsVersion(tx, p.homeWorkspaceId, await secretsOf(tx, p.homeWorkspaceId))
         const protectorKeyId = await o.keys.workspaceKeys.currentKeyId(tx, p.workspaceId)
         // ACC-5: a Specs agent workspace learns that Nexgile's own model came, went or changed (a new version)
         if (ws.specsAgent && o.hostedModel) await syncHostedDelivery(tx, o.hostedModel, at)
         // WEB-17: the organisation's AI settings version; the runner fetches `ai-settings` again when it differs.
         const aiVersion = await aiSettingsVersion(tx)
         const spend = (await o.budgets?.stateFor(tx)) ?? null
-        // MCH-12: the same for what the workspace reaches in the company's network; nothing is said where nothing is offered
-        const systems = await o.systems?.().forRunner(tx, p.homeWorkspaceId)
+        // MCH-12: the same for what the workspace reaches in the company's network; nothing is said where nothing is offered. A machine of the
+        // customer is in a network of theirs, and its own administrator says what workspaces there reach (MCH-9, `network.reach`): no relay leads around that
+        const systems = p.ownMachineId ? undefined : await o.systems?.().forRunner(tx, p.homeWorkspaceId)
         const systemsVersion = systems && systems.open.length + systems.closed.length > 0 ? systems.version : undefined
-        return { ws, diskWarning, systemsVersion, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
+        const browserSignInsVersion = (await o.browserSignIns?.().forRunner(tx)) ?? undefined
+        const personSourcesVersion = (await o.personSources?.().forRunner(tx, p.homeWorkspaceId))?.version
+        const containers = await o.containers?.(tx)
+        const phones = await o.phones?.(tx)
+        const people = ws.agent ? undefined : await peopleForRunner(tx, p.homeWorkspaceId)
+        // CTL-6: the runner fetches the sets of rules again when it differs
+        const rules = await rulesVersion(tx, p.homeWorkspaceId)
+        // MCH-13: the runner takes its tokens for clouds away, or asks for them again, when it differs
+        const cloudSignIns = await cloudSignInsVersion(tx, p.homeWorkspaceId)
+        // CTL-8: the same for the own secrets of the people who work here
+        const personalSecrets = await personalSecretsVersion(tx, p.homeWorkspaceId, o.now())
+        return { ws, diskWarning, systemsVersion, personSourcesVersion, browserSignInsVersion, rules, cloudSignIns, personalSecrets, containers, phones, people, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
       },
       { name: 'runners.heartbeat' },
     )
@@ -501,6 +550,14 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
       ...features,
       ...(out.spend ? { spend: out.spend } : {}),
       ...(out.systemsVersion !== undefined ? { systemsVersion: out.systemsVersion } : {}),
+      ...(out.browserSignInsVersion !== undefined ? { browserSignInsVersion: out.browserSignInsVersion } : {}),
+      ...(out.personSourcesVersion !== undefined ? { personSourcesVersion: out.personSourcesVersion } : {}),
+      ...(out.rules !== undefined ? { rulesVersion: out.rules } : {}),
+      ...(out.cloudSignIns !== undefined ? { cloudSignInsVersion: out.cloudSignIns } : {}),
+      ...(out.personalSecrets !== undefined ? { personalSecretsVersion: out.personalSecrets } : {}),
+      ...(out.containers ? { containers: out.containers } : {}),
+      ...(out.phones ? { phones: out.phones } : {}),
+      ...(out.people ? { people: out.people } : {}),
     }
   }
 
@@ -510,6 +567,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
     refresh,
     workspace,
     heartbeat,
+    people,
     gitCredentials: deliveries.gitCredentials,
     protectorKey: deliveries.protectorKey,
     secrets: deliveries.secrets,

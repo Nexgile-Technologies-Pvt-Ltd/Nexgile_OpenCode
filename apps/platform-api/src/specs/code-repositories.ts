@@ -132,7 +132,7 @@ export function onDemandView(repo: Named, reading: KeptReading | null): CodeRepo
 const notReadView = (repo: Named, reason: CodeRepositoryNotReadReason): CodeRepositoryView => ({ ...repo, ...EMPTY, place: 'not_read', state: 'not_read', reason })
 
 /** The agent workspace that holds only the repositories of `accessKey` (BRN-4), if a question made it. */
-async function accessWorkspace(tx: OrgTx, projectId: string, accessKey: string): Promise<string | null> {
+export async function accessWorkspace(tx: OrgTx, projectId: string, accessKey: string): Promise<string | null> {
   const [row] = await tx.named('specs.code_repositories.access_workspace')<{ id: string }>`
     select id from workspaces where org_id = ${tx.orgId} and kind = 'specs_agent' and spec_project_id = ${projectId} and spec_access_key = ${accessKey}
       and desired_state <> 'deleted' and state <> 'deleted' order by created_at limit 1`

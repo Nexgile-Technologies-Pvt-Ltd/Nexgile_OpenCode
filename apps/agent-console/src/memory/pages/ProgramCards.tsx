@@ -15,7 +15,8 @@ import { MemoryRights } from './MemoryRights.tsx'
 const MOST_KEYS = 3
 const page = (path: string) => PAGES.find((one) => one.path === path)!
 
-export function ProgramCards({ area }: { area: AreaOfMe }) {
+/** `kinds`: what an entry of the area can be, where the page knows it. */
+export function ProgramCards({ area, kinds }: { area: AreaOfMe; kinds?: readonly string[] | undefined }) {
   const { t } = useTexts()
   const id = useId()
   return (
@@ -24,7 +25,7 @@ export function ProgramCards({ area }: { area: AreaOfMe }) {
         <h2 id={id} className="mb-2 text-label-lg font-semibold">
           {t('memories.program')}
         </h2>
-        <CopyText text={memoryCall()} name={t('memories.program.example')} label={t('memories.program.copy')} copied="memories.program.copied" notCopied="memories.program.notCopied" />
+        <CopyText text={memoryCall(kinds)} name={t('memories.program.example')} label={t('memories.program.copy')} copied="memories.program.copied" notCopied="memories.program.notCopied" />
         <p className="mt-2 text-label">{t('memories.program.twice')}</p>
         {mayOpen(page('programs'), area) && (
           <div className="mt-2">

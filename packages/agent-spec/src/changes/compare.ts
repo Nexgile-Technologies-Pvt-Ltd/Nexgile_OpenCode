@@ -78,7 +78,7 @@ function noteValue(out: Sink, at: At, key: string, rule: RiskRule, before: Json 
 
 /** All fields that a thing of this form has, without those that it shares with other shapes. */
 function fieldsOf(shape: Shape, form: string | undefined): { key: string; name: string; field: Field }[] {
-  const own = (of: Shape) => Object.entries(of.fields).map(([name, field]) => ({ key: keyOf(of, name), name, field }))
+  const own = (of: Shape) => Object.entries(of.fields).map(([name, field]) => ({ key: keyOf(of, name, field), name, field }))
   return form === undefined ? own(shape) : [...own(shape), ...own(shape.forms!.shapes[form]!)]
 }
 /** The fields that make the form: what a rule says when it becomes a table, and not its title. */
@@ -87,12 +87,13 @@ function formOf(shape: Shape, form: string, value: JsonObject): JsonObject {
   return Object.fromEntries(names.filter((name) => value[name] !== undefined).map((name) => [name, value[name]!]))
 }
 
-export function compareFields(out: Sink, at: At, shape: Shape, before: JsonObject, after: JsonObject): void {
+/** `over`: shapes that share the fields of this one. What one of them says about a field counts, so that one change is told once. */
+export function compareFields(out: Sink, at: At, shape: Shape, before: JsonObject, after: JsonObject, over: readonly Shape[] = []): void {
   if (shape === DATA) return compareData(out, at, before, after)
   const [was, is] = [shape.forms?.of(before), shape.forms?.of(after)]
   if (was !== is) note(out, at, `${shape.name}.kind`, 'changed', shape.forms!.risk(before, after, at.around), formOf(shape, was!, before), formOf(shape, is!, after))
-  for (const { key, name, field } of fieldsOf(shape, was === is ? was : undefined)) compareField(out, at, key, name, field, before, after)
-  if (shape.and) compareFields(out, at, shape.and, before, after)
+  for (const { key, name, field } of fieldsOf(shape, was === is ? was : undefined)) if (!over.some(({ fields }) => Object.hasOwn(fields, name))) compareField(out, at, key, name, field, before, after)
+  if (shape.and) compareFields(out, at, shape.and, before, after, [shape, ...over])
 }
 
 function compareField(out: Sink, at: At, key: string, name: string, field: Field, before: JsonObject, after: JsonObject): void {
@@ -195,7 +196,7 @@ export function pairNamed(before: readonly Named[], after: readonly Named[]) {
 
 function compareThings(out: Sink, at: At, field: Extract<Field, { as: 'things' }>, ordered: boolean, before: Json | undefined, after: Json | undefined): void {
   const { shape, one } = field
-  const what = shape.what!
+  const { what } = shape
   const [was, is] = field.by === 'id' ? [byId(before as Json[]), byId(after as Json[])] : [byName(before), byName(after)]
   // two connections often say the same, so another name is another connection there
   const { pairs, renamed, removed, added } = field.by === 'id' ? pairNamed(was, is) : { ...pairBy(was, is, ({ id }) => id), renamed: [] }

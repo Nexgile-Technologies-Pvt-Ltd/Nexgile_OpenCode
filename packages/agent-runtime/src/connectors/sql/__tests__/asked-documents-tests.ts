@@ -13,6 +13,7 @@ import { flatDocuments, grownDocuments } from '../../../testing/figure-documents
 import { FIGURE_TABLES, FIGURES_TODAY, figureMap, figureRows, type FigureTable } from '../../../testing/figures.ts'
 import type { TestMongo } from '../../../testing/mongo.ts'
 import type { AskedOperation } from '../operation.ts'
+import { acrossReadTests, grown, OF_ORDERS, type OrdersWorld } from './across-read-tests.ts'
 import { type MongoShop, openMongoShop } from './mongo-world.ts'
 import { callOf, rows as rowsOf } from './world.ts'
 
@@ -122,6 +123,24 @@ export function askedDocumentsTests(server: () => TestMongo, orders = 300): void
         expect((await done(operationOf('select count(*) from customer'), 'fresh')).notes.join()).not.toContain('looked at')
         await shop.db.collection(of).updateMany({}, { $rename: { segment_before: 'segment', since_before: 'since' } })
       })
+    })
+  }
+  for (const [shape, keep] of [['MongoDB', flatDocuments], ['a MongoDB with the lines inside of their order', grownDocuments]] as const) {
+    acrossReadTests(shape, async (own): Promise<OrdersWorld> => {
+      const { documents, places, indexes } = keep(own)
+      const shop = await openMongoShop(server())
+      for (const name of new Set(OF_ORDERS.map((table) => places[table].of))) {
+        await shop.db.collection(name).drop().catch(() => false)
+        await shop.db.collection<Document>(name).insertMany(documents[name]!)
+        for (const path of indexes[name] ?? []) await shop.db.collection(name).createIndex({ [path]: 1 })
+      }
+      const objects = Object.fromEntries(OF_ORDERS.map((table) => {
+        const { of, list, paths = {} } = places[table]
+        const fields = Object.fromEntries(Object.entries(map.objects[table]!.fields).map(([name, field]) => [name, { ...field, column: paths[name] ?? name }]))
+        return [table, { ...map.objects[table]!, table: list ? `${of}.${list}` : of, fields }]
+      })) as unknown as OrdersWorld['objects']
+      const grow = async (): Promise<unknown> => { const more = keep({ ...own, product: grown(own.product) }); return shop.db.collection<Document>(places.product.of).insertMany(more.documents[places.product.of]!) }
+      return { connector: shop.connector, objects, grow, close: () => shop.close() }
     })
   }
 }

@@ -131,6 +131,18 @@ describe.skipIf(typeof browser === 'string')('what has the focus after "Show mor
     // a page that moves the focus itself is left alone
     expect(await focusedAfter(`more(() => { by('list').append(...lines(20)); by('title').tabIndex = -1; by('title').focus() })`)).toBe('title')
   })
+  test('the button that was the last line of its list, and is gone before the new lines come', async () => {
+    expect(await focusedAfter(`const li = document.createElement('li'); by('list').append(li); li.append(by('more')); more(() => { li.remove(); by('list').append(...lines(3)) })`)).toBe('new0')
+  })
+  test('a line that something else on the page writes beside or below a button that is gone, such as a history', async () => {
+    // the button asks for something, and what it did is written into the history in the next column
+    const history = `const all = lines(3, 'said'); by('below').append(...all.slice(0, 2)); const say = () => by('below').append(all[2])`
+    const beside = `${history}; by('below').style = 'position: absolute; left: 300px; width: 200px; top: 0'; by('more').style = 'display: block; width: 100px'`
+    expect(await focusedAfter(`${beside}; more(() => { by('more').remove(); say() })`)).toBe('title')
+    expect(await focusedAfter(`${beside}; more(() => { by('more').remove(); setTimeout(say, 200) })`)).toBe('title')
+    // in the same column, below it
+    expect(await focusedAfter(`${history}; more(() => { by('more').remove(); say() })`)).toBe('title')
+  })
   test('after its end nothing happens', async () => {
     expect(await focusedAfter(`for (const end of ends) end(); more(() => by('list').append(...lines(20)))`)).toBe('more')
   })

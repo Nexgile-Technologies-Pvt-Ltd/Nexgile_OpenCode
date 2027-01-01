@@ -12,9 +12,8 @@
  * 1 when refused, 2 for usage.
  */
 import { readFileSync } from 'node:fs'
-import { API_TOKEN_EXPIRY_DAYS } from '@nexgile/platform-client'
+import { API_TOKEN_EXPIRY_DAYS, EVERYDAY_TOKEN_SCOPES } from '@nexgile/platform-client'
 import { createAuditSink } from '../src/audit/sink.ts'
-import { SCOPES } from '../src/authz/scopes.ts'
 import { ConfigError, loadConfig } from '../src/config.ts'
 import { connectDatabase } from '../src/database.ts'
 import { ensureFixedDevToken, fixedDevToken } from '../src/modules/api-tokens/dev-token.ts'
@@ -111,7 +110,8 @@ export async function runDevTokensScript(argv: readonly string[], io: DevTokensI
   }
   try {
     const deps = { db, auditSink: createAuditSink({ db, env: config.env, logger }) }
-    const scopes = Object.keys(SCOPES)
+    // what a token has for a day at most is not for one that never changes
+    const scopes = [...EVERYDAY_TOKEN_SCOPES]
     const now = new Date()
     let written = 0
     for (const email of people) {

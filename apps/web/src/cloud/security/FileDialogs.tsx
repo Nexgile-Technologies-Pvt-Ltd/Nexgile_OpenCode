@@ -1,32 +1,21 @@
 /** The list as a file, and a file of another scanner taken into it (SCN-1). */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CODE_FINDING_LIMITS as L, type Repository, type TakenCodeFindingFile } from '@nexgile/platform-client'
+import { CODE_FINDING_LIMITS as L, type TakenCodeFindingFile } from '@nexgile/platform-client'
 import { formatBytes, formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { saveBlobAs } from '../../settings/audit-export'
-import { repositoryChoices } from '../../shell/repository-choices'
 import { spreadsheetQuery } from '../../specs/spreadsheet'
 import { filterOf, type Asked } from './asked'
 import { FIELD, Refused } from './parts'
 import { Labelled } from '../Labelled'
+import { repositoriesOf } from '../repositories'
+import { useNoneWords } from '../repository-rights/my-rights'
+import { RightsNote } from '../repository-rights/RightsNote'
 import { useStep } from '../use-step'
 import { useAnswer } from '../use-answer'
 import type { SecurityClient } from './use-findings'
-
-const REPOSITORY_PAGES = 20
-export type Choice = Pick<Repository, 'id' | 'defaultBranch'> & { name: string }
-export async function repositoriesOf(client: Pick<SecurityClient, 'call'>, orgId: string, signal: AbortSignal): Promise<Choice[]> {
-  const all: Repository[] = []
-  for (let cursor: string | undefined, page = 0; page < REPOSITORY_PAGES; page++) {
-    const { items, nextCursor } = await client.call('repositories.list', { params: { orgId }, query: { limit: 100, ...(cursor && { cursor }) } }, { signal })
-    all.push(...items)
-    if (!nextCursor || nextCursor === cursor) break
-    cursor = nextCursor
-  }
-  return repositoryChoices(all, new Set())
-}
 
 const fileNameOf = (answer: Response, otherwise: string): string => /filename="([^"]+)"/.exec(answer.headers.get('content-disposition') ?? '')?.[1] ?? otherwise
 
@@ -82,7 +71,8 @@ function Taken({ taken }: { taken: TakenCodeFindingFile }) {
 export function TakeFile({ client, orgId, repositoryId, onClose, onTaken }: { client: SecurityClient; orgId: string; repositoryId: string | null; onClose(): void; onTaken(): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const { value: repositories, error: notRead } = useAnswer('repositories', (signal) => repositoriesOf(client, orgId, signal))
+  const forThem = useNoneWords(orgId)
+  const { value: repositories, error: notRead, again: readRepositories } = useAnswer('repositories', (signal) => repositoriesOf(client, orgId, signal))
   const [chosen, setChosen] = useState(repositoryId ?? '')
   const [branch, setBranch] = useState('')
   const [file, setFile] = useState<File | null>(null)
@@ -120,7 +110,8 @@ export function TakeFile({ client, orgId, repositoryId, onClose, onTaken }: { cl
     >
       {taken ? <Taken taken={taken} /> : (
         <>
-          {repositories?.length === 0 ? <Notice tone="info">{t('web.security.take.noRepository')}</Notice> : (
+          <RightsNote orgId={orgId} onLooked={readRepositories} />
+          {repositories?.length === 0 ? <Notice tone="info">{t(forThem?.sentence ?? 'web.security.take.noRepository')}</Notice> : (
             <Labelled id={`${id}-repository`} label={t('web.security.take.repository')} hint={repositories === null && !notRead ? t('web.security.take.reading') : undefined} problem={problems.repository}>
               <select id={`${id}-repository`} value={repository?.id ?? ''} disabled={busy || repositories === null} aria-invalid={problems.repository ? true : undefined} onChange={({ target }) => setChosen(target.value)} className={`${FIELD} h-9 w-full`} data-take-repository="">
                 <option value="">{t('web.security.take.choose')}</option>

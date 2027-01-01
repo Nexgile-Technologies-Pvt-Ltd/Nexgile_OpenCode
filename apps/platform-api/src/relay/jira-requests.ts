@@ -46,6 +46,9 @@ const EXPAND: readonly string[] = ['changelog', 'renderedFields']
 /** What a ticket that is there gets other values in. The project and the type of one are never changed from here. */
 const EDITED: ReadonlySet<string> = new Set(['summary', 'description', 'priority', 'duedate', 'labels', 'assignee'])
 
+/** Jira Service Management: the customer does not see the comment. */
+const TEAM_NOTE = [{ key: 'sd.public.comment', value: { internal: true } }]
+
 type Json = Record<string, unknown>
 const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
 const only = (value: Json, ...keys: string[]) => Object.keys(value).every((key) => keys.includes(key))
@@ -99,7 +102,12 @@ const idOf = (v: unknown): string | null => (isObject(v) && only(v, 'id') && typ
 function changeOf(kind: 'edit' | 'transitions' | 'comment', body: Uint8Array | null): string | null {
   const given = objectOf(body)
   if (!given) return null
-  if (kind === 'comment') return only(given, 'body') && typeof given.body === 'string' ? JSON.stringify({ body: given.body }) : null
+  if (kind === 'comment') {
+    if (!only(given, 'body', 'properties') || typeof given.body !== 'string') return null
+    if (given.properties === undefined) return JSON.stringify({ body: given.body })
+    // DOR-7: that it is a note for the team, and nothing else, is written beside a comment
+    return JSON.stringify(given.properties) === JSON.stringify(TEAM_NOTE) ? JSON.stringify({ body: given.body, properties: TEAM_NOTE }) : null
+  }
   if (kind === 'edit') return only(given, 'fields') && isObject(given.fields) && Object.keys(given.fields).every((key) => EDITED.has(key)) ? JSON.stringify({ fields: given.fields }) : null
   const transition = idOf(given.transition)
   if (!only(given, 'transition', 'fields') || !transition) return null
@@ -147,6 +155,11 @@ export function readJiraRequest(method: string, target: string, body: Uint8Array
   if (method === 'PUT' && what === 'issue' && parts.length === 2 && ISSUE.test(ref) && query === '') {
     const change = changeOf('edit', body)
     return change === null ? null : made({ issue: ref }, '', { changes: true, body: change })
+  }
+  // DOR-7: the comment of an agent changes while it works. Jira lets the account change its own ones, as its rights say
+  if (method === 'PUT' && what === 'issue' && parts.length === 4 && ISSUE.test(ref) && below === 'comment' && NUMBER.test(parts[3]!) && query === '') {
+    const given = objectOf(body)
+    return given && only(given, 'body') && typeof given.body === 'string' ? made({ issue: ref }, '', { changes: true, body: JSON.stringify({ body: given.body }) }) : null
   }
   if (method !== 'GET' || body !== null) return null
 

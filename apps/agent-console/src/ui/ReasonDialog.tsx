@@ -2,7 +2,8 @@
  * A button that asks once more before it does something large: what will happen, a reason, and one confirmation. When it fails, the dialog
  * stays with everything that was written, and says so loudly.
  */
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { serverNow } from '@nexgile/ui/server-clock'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { ApiError } from '../api/client.ts'
 import { useConsole } from '../state/console.tsx'
 import { isHeard } from '../state/lost.ts'
@@ -23,6 +24,8 @@ export interface ReasonDialogProps {
   label: string
   /** Its name for whoever hears the page, where several such buttons stand below each other. It begins with what stands on it. */
   named?: string
+  /** Instead of that, where the line beside it tells it apart: the id of this line, or of several. */
+  of?: string
   look?: Look
   /** The button does nothing for now: the id of the text that says why. It stays, and so do the focus on it and a dialog that is open. */
   offBecause?: string | null
@@ -35,6 +38,8 @@ export interface ReasonDialogProps {
   leave?: string
   /** Null: nobody has to say why. What the person writes then stands in `children`. */
   reasonLabel: string | null
+  /** So many characters the Runtime takes as the reason. */
+  longest?: number
   /** There is something to fill in above the reason, so the keyboard begins there. */
   isForm?: boolean
   /** Asked before it is sent: false when something is missing in `children`, which says so itself. */
@@ -66,34 +71,49 @@ export interface ReasonDialogProps {
   goesAway?: boolean | (() => HTMLElement | null)
 }
 
-export function ReasonDialog({ label, named, look, offBecause = null, confirmLook = look, isAsked = false, mayOpen, onOpen, onClose, ...rest }: ReasonDialogProps) {
-  const [isOpen, setOpen] = useState(isAsked)
+export function ReasonDialog({ label, named, of, look, offBecause = null, confirmLook = look, isAsked = false, mayOpen, onOpen, onClose, ...rest }: ReasonDialogProps) {
+  /** Which one is open, counted from 1. 0: none. */
+  const [opened, setOpened] = useState(isAsked ? 1 : 0)
+  /** A dialog is gone from the screen before the browser tells the page so. Whoever presses the button in between, such as with Escape and Enter at once, gets the next one. */
+  const isNext = useRef(false)
+  const id = useId()
+  // nobody has pressed the button of one that a link opens, and where the focus was before, it goes when the dialog closes
+  useLayoutEffect(() => {
+    if (isAsked) document.getElementById(id)?.focus()
+  }, [])
+  const show = (number: number): void => {
+    onOpen?.()
+    setOpened(number)
+  }
   const close = (): void => {
-    setOpen(false)
     onClose?.()
+    if (!isNext.current) return setOpened(0)
+    isNext.current = false
+    show(opened + 1)
   }
   const open = (): void => {
     if (mayOpen?.() === false) return
-    onOpen?.()
-    setOpen(true)
+    if (opened === 0) show(1)
+    else isNext.current = true
   }
   return (
     <>
-      <Button look={look} aria-label={named} aria-haspopup="dialog" onClick={offBecause === null ? open : undefined} {...(offBecause !== null && { 'aria-disabled': true, 'aria-describedby': offBecause, className: 'cursor-default opacity-50' })}>
+      <Button id={id} look={look} aria-label={named} aria-describedby={of} aria-haspopup="dialog" onClick={offBecause === null ? open : undefined} {...(offBecause !== null && { 'aria-disabled': true, 'aria-describedby': offBecause, className: 'cursor-default opacity-50' })}>
         {label}
       </Button>
-      {isOpen && <Asking look={confirmLook} close={close} {...rest} />}
+      {opened > 0 && <Asking key={opened} look={confirmLook} close={close} {...rest} />}
     </>
   )
 }
 
 /** The dialog alone, for what opens it in another way than with a button that has a name on it. */
-export function Asking({ look, title, confirm, leave, reasonLabel, isForm = false, isReady, children, send, failed, refresh, at, hasArrived, said, onDone, goesAway, close }: Omit<ReasonDialogProps, 'label' | 'named' | 'offBecause' | 'confirmLook' | 'mayOpen' | 'onOpen' | 'onClose'> & { close(): void }) {
+export function Asking({ look, title, confirm, leave, reasonLabel, longest = 2_000, isForm = false, isReady, children, send, failed, refresh, at, hasArrived, said, onDone, goesAway, close }: Omit<ReasonDialogProps, 'label' | 'named' | 'offBecause' | 'confirmLook' | 'mayOpen' | 'onOpen' | 'onClose'> & { close(): void }) {
   const { voice, address, texts: { t } } = useConsole()
   const id = useId()
   const dialog = useRef<HTMLDialogElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const scrolls = useRef<HTMLDivElement>(null)
+  const problem = useRef<HTMLDivElement>(null)
   const [reason, setReason] = useState('')
   const [isMissing, setMissing] = useState(false)
   const [isSending, setSending] = useState(false)
@@ -126,6 +146,10 @@ export function Asking({ look, title, confirm, leave, reasonLabel, isForm = fals
     text.toggleAttribute('tabindex', false)
     if (text.scrollHeight > text.clientHeight && !text.querySelector('input, select, textarea, button, a')) text.tabIndex = 0
   })
+  /** What went wrong stands below everything that was filled in, so in a long form nobody would see it. */
+  useEffect(() => {
+    if (last !== null && !isSending) problem.current?.scrollIntoView({ block: 'nearest' })
+  }, [last, isSending])
   const done = (): void => {
     // Without a dialog, the page was faster than the answer, and has said it. It can still be there for a moment
     if (dialog.current && !isClosed.current) {
@@ -164,7 +188,7 @@ export function Asking({ look, title, confirm, leave, reasonLabel, isForm = fals
       done()
     } catch (error) {
       wasSent.current = !(error instanceof ApiError)
-      setLast({ error: error instanceof ApiError ? error : null, reason: why, since: Date.now() })
+      setLast({ error: error instanceof ApiError ? error : null, reason: why, since: serverNow() })
       refresh()
     } finally {
       isBusy.current = false
@@ -188,7 +212,7 @@ export function Asking({ look, title, confirm, leave, reasonLabel, isForm = fals
                 ref={field}
                 id={`${id}-reason`}
                 rows={2}
-                maxLength={2000}
+                maxLength={longest}
                 value={reason}
                 aria-invalid={isMissing}
                 // what is about to be done: Orca leaves the name of the dialog out in Firefox
@@ -203,7 +227,7 @@ export function Asking({ look, title, confirm, leave, reasonLabel, isForm = fals
               )}
             </div>
           )}
-          <div role="alert" className="empty:hidden">
+          <div ref={problem} role="alert" className="empty:hidden">
             {failure && !isThere && !isSending && failed(failure)}
           </div>
         </div>

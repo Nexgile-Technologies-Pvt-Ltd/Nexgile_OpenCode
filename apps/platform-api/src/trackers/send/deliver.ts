@@ -10,6 +10,7 @@
  */
 import type { WorkItemPriority, WorkItemTicket, WorkItemTicketField, WorkItemTicketProblem } from '@nexgile/platform-client'
 import { lineOf } from '../jira/fields.ts'
+import { wordsOnly } from '../markdown.ts'
 import type { NamedChoice, Refused, TicketEdit, TicketWriter } from '../writer.ts'
 import { priorityThere, PUT_RIGHT, type MeaningsThere, type Plan } from './rules.ts'
 
@@ -30,8 +31,6 @@ export interface KeptHere {
 
 /** Names of a ticket's fields as a comment in Jira has them. */
 const FIELD_WORDS: Readonly<Record<WorkItemTicketField, string>> = { status: 'Status', assignee: 'Assignee', title: 'Title', purpose: 'Description', priority: 'Priority', dueDate: 'Due date', labels: 'Labels', phase: 'Sprint' }
-/** A value as text in Markdown: names of Jira and of people start no form. */
-const asWords = (value: string) => value.replace(/[\\`*_{}[\]<>()#+!|~=&-]/g, '\\$&')
 const DONE_WORDS = /^(?:done|fixed|resolved|completed?|erledigt|fertig|gelöst|behoben|terminé|résolu|hecho|resuelto|完了|已完成)$/i
 
 /**
@@ -41,9 +40,9 @@ const DONE_WORDS = /^(?:done|fixed|resolved|completed?|erledigt|fertig|gelöst|b
 export function putRightComment(plan: Pick<Plan, 'steps'>, took: ReadonlySet<WorkItemTicketField>, item: KeptHere, got: { priority?: string | null; status?: string | null } = {}): string | null {
   const back = plan.steps.filter((s) => s.putsBack && took.has(s.field))
   if (back.length === 0) return null
-  const said = (value: string | null) => (value === null ? 'empty' : `“${asWords(value)}”`)
+  const said = (value: string | null) => (value === null ? 'empty' : `“${wordsOnly(value)}”`)
   const lines = back.map((s) => (s.field === 'purpose' ? `- ${FIELD_WORDS.purpose}: the text of the ${item.what ?? 'work item'} is here again.` : `- ${FIELD_WORDS[s.field]}: it was ${said(s.from)} here and is ${said((s.field === 'priority' || s.field === 'status' ? got[s.field] : null) ?? s.to)} again.`))
-  return `${PUT_RIGHT}, so a change that was made here was put right:\n\n${lines.join('\n')}\n\nChange them in the ${item.what ?? 'work item'} [${item.what ? asWords(item.key) : item.key}](${item.url}).`
+  return `${PUT_RIGHT}, so a change that was made here was put right:\n\n${lines.join('\n')}\n\nChange them in the ${item.what ?? 'work item'} [${item.what ? wordsOnly(item.key) : item.key}](${item.url}).`
 }
 
 export async function deliver(writer: TicketWriter, ticket: { id: string; closed: boolean; statusId: string }, plan: Plan, item: KeptHere, mean: Pick<MeaningsThere, 'priority' | 'dropped'>, may: () => Promise<boolean>): Promise<Delivered> {

@@ -32,6 +32,8 @@ export interface SessionParts {
   signIn: SystemSignIn
   /** Whether a key of the organisation at Atlassian was given. */
   hasOrganisationKey: boolean
+  /** Of a Confluence in the cloud: the address of its gateway, once somebody has asked for it. The id of a site never changes. */
+  gateway: { address: string | null }
   fetch: Fetch
   now(): Date
   /** Of SharePoint: the sites that the settings name, as somebody has found them. */
@@ -52,7 +54,7 @@ const retryAfterOf = ({ headers }: Pick<SystemAnswer, 'headers'>): string | null
 const busy = (message: string, answer: SystemAnswer): BusyProblem<SystemProblemCode> => new BusyProblem<SystemProblemCode>('too_many_requests', message, retryAfterOf(answer))
 const notAllowed = (): SystemProblem => new SystemProblem('address_invalid', 'The system names an address that is none of its own, and the Runtime does not go there.')
 
-export function openSession({ settings, signIn, hasOrganisationKey, fetch, now, places, signal: outer }: SessionParts): SystemSession {
+export function openSession({ settings, signIn, hasOrganisationKey, gateway, fetch, now, places, signal: outer }: SessionParts): SystemSession {
   const { system } = settings
   const { title } = SYSTEMS[system]
   const isConfluence = system === 'confluence' || system === 'confluence_data_center'
@@ -139,15 +141,14 @@ export function openSession({ settings, signIn, hasOrganisationKey, fetch, now, 
   }
   const isAway = ({ status }: SystemAnswer): boolean => status === 429 || status >= 500
 
-  let gateway: string | null = null
   /** The id of a site in the cloud, which anybody may ask the site for. A token with scopes works at the gateway only. */
   async function gatewayOf(): Promise<string> {
-    if (gateway !== null) return gateway
+    if (gateway.address !== null) return gateway.address
     const answer = await send(`${new URL(own!).origin}/_edge/tenant_info`, {}, null)
     if (isAway(answer)) throw away(answer)
     const { cloudId } = jsonIn(answer)
     if (answer.status !== 200 || typeof cloudId !== 'string' || !/^[0-9a-f-]{36}$/i.test(cloudId)) throw new SystemProblem('not_confluence', 'There is no Confluence in the cloud at this address.')
-    return (gateway = `https://${ATLASSIAN_API_HOST}/ex/confluence/${cloudId.toLowerCase()}/wiki`)
+    return (gateway.address = `https://${ATLASSIAN_API_HOST}/ex/confluence/${cloudId.toLowerCase()}/wiki`)
   }
   const base = async (): Promise<string> =>
     system === 'sharepoint' ? `${GRAPH}/v1.0` : system === 'google_drive' ? `https://${GOOGLE_API_HOST}/drive/v3` : system === 'notion' ? `https://${NOTION_API_HOST}` : system === 'confluence' ? gatewayOf() : own!
@@ -210,6 +211,8 @@ export function openSession({ settings, signIn, hasOrganisationKey, fetch, now, 
       let answer = await send(address, init, signature)
       // a token can end before its time: when the secret is changed, or the rights of the app
       if (answer.status === 401 && signIn.isRenewed) answer = await send(address, init, await signIn.header(service, signature))
+      // it says so of our address for its notices, and not of the sign-in
+      if (answer.status === 401 && system === 'google_drive' && googleReasonOf(answer) === 'push.webhookUrlUnauthorized') return answer
       if (answer.status === 401) throw refused(answer)
       const problem = answer.status === 403 ? refusal(answer) : null
       if (problem) throw problem

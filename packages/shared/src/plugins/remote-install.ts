@@ -11,9 +11,11 @@ import { existsSync, renameSync, statSync } from 'fs';
 import { basename, dirname, extname, join } from 'path';
 import { findPluginRoot, findSkillRoot, hasPluginManifest, isPluginArchiveName, unpackPluginArchive } from './archive.ts';
 import { cloneGitPlugin, getRemoteCommit, parseGitPluginUrl, type GitPluginLocation } from './git.ts';
-import { computePluginContentHash, installPluginFromFolder, type InstallPluginOptions } from './install.ts';
+import { computePluginContentHash } from './content.ts';
+import { installPluginFromFolder, type InstallPluginOptions } from './install.ts';
 import { loadInstalledPlugin } from './loader.ts';
 import { getPluginPath, isValidPluginName, toPluginName } from './paths.ts';
+import { placeRefusal } from './rules.ts';
 import { getPluginRecord, readPluginState, updatePluginRecord } from './state.ts';
 import type { PluginInstallResult, PluginUpdateInfo, PluginUpdateStatus } from './types.ts';
 import { installSkillFromFolder, isSkillFolder } from '../skills/install.ts';
@@ -89,6 +91,8 @@ export async function installPluginFromGit(
   } catch (e) {
     return failure(message(e));
   }
+  const refused = placeRefusal(workspaceRoot, location);
+  if (refused) return failure(refused);
 
   let clone;
   try {
@@ -205,6 +209,8 @@ async function checkRecord(workspaceRoot: string, name: string, context: UpdateC
   } catch (e) {
     return { name, checkedAt, status: 'error', error: message(e) };
   }
+  // An administrator takes its new versions over (CTL-14)
+  if (source.type === 'organization') return { name, checkedAt, status: 'up-to-date', current: record.version, latest: record.version };
   // Uploads and plugins built in the workspace have no source to compare with
   return { name, checkedAt, status: 'unknown', current: record.version };
 }
@@ -255,6 +261,8 @@ export async function updatePlugin(
       expectedName: name,
       configDir,
     });
+  } else if (source.type === 'organization') {
+    return failure(`${source.organization} keeps this plugin up to date: an administrator takes its new versions over.`);
   } else {
     return failure('This plugin has no source to update from. Install the new version again.');
   }

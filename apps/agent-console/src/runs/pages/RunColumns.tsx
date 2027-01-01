@@ -6,7 +6,7 @@ import { Button } from '../../ui/Button.tsx'
 import { Icon } from '../../ui/Icon.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
-import { type Column, type ColumnId, columnName, columnsText, type Look, moved, type RowsBy } from '../arranged.ts'
+import { type Column, type ColumnId, columnsText, type Look, moved, nameOfColumn, type RowsBy } from '../arranged.ts'
 
 /** So far a pointer has to go until something is moved, and not only pressed. */
 const DRAG_FROM_PX = 4
@@ -102,7 +102,7 @@ export function RunColumns({ by, columns, look, at, isOfAddress, onKeep, refresh
         <>
           <ol ref={list} aria-label={t('runs.rows.columns.shown')} className="rounded-lg border border-subtle">
             {chosen.map((column, index) => {
-              const name = columnName(texts, column.id)
+              const name = nameOfColumn(texts, column.id, by)
               const mark = drag === null || drag.to !== index || drag.to === drag.from ? '' : drag.to < drag.from ? 'shadow-[inset_0_2px_0_var(--color-accent)]' : 'shadow-[inset_0_-2px_0_var(--color-accent)]'
               return (
                 <li key={column.id} className={`flex items-center gap-2 border-b border-subtle px-2 last:border-b-0 ${mark} ${drag?.from === index ? 'opacity-50' : ''}`}>
@@ -143,7 +143,7 @@ export function RunColumns({ by, columns, look, at, isOfAddress, onKeep, refresh
               <ul className="grid gap-x-4 sm:grid-cols-2">
                 {others.map((id) => (
                   <li key={id}>
-                    <Choice name={columnName(texts, id)} isChosen={false} onChoose={() => {
+                    <Choice name={nameOfColumn(texts, id, by)} isChosen={false} onChoose={() => {
                       focusOn.current = id
                       change([...chosen, { id, width: null }])
                     }} />

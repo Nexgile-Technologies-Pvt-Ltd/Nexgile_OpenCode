@@ -1,6 +1,6 @@
 /** Markdown, as GitHub reads it in a comment, becomes the tree: a new line in it is a new line. */
 import { Lexer, type Token, type Tokens } from 'marked'
-import { type Block, type Inline, joined, type ListItem, type Look, lookOf, PART, plainOf, SEPARATOR } from './tree.ts'
+import { type Block, type Has, type Inline, joined, type ListItem, type Look, lookOf, PART, plainOf, SEPARATOR, type Tone, TONES } from './tree.ts'
 
 /** Marked reads HTML entities as text too, and gives some of them back as they were written. */
 const NAMED: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' }
@@ -16,7 +16,7 @@ const withoutControls = (text: string): string => text.replace(/[\ue000\ue001\u0
 /** A paragraph with more signs for bold and italic than this is a drawing or an attack, and takes marked seconds. It stays as it was typed. */
 const MOST_SIGNS = 400
 
-export function treeOf(markdown: string): Block[] {
+export function treeOf(markdown: string, has: Has = {}): Block[] {
   const lexer = new Lexer({ gfm: true })
   lexer.blockTokens(withoutControls(markdown).replace(/\r\n?/g, '\n'), lexer.tokens)
   const codes: string[] = []
@@ -25,7 +25,7 @@ export function treeOf(markdown: string): Block[] {
     if ((kept.match(/[*_~]+/g)?.length ?? 0) > MOST_SIGNS) tokens.push({ type: 'text', raw: kept, text: kept })
     else lexer.inlineTokens(kept, tokens)
   }
-  return new Reader(codes).blocks(lexer.tokens)
+  return new Reader(codes, has).blocks(lexer.tokens)
 }
 
 /** Two letters that no language has. Between them stands the number of a code, so that marked does not take a "*" or a "\\" in it for a sign. */
@@ -56,8 +56,10 @@ function withoutCodes(src: string, codes: string[]): string {
 
 class Reader {
   private readonly codes: readonly string[]
-  constructor(codes: readonly string[]) {
+  private readonly has: Has
+  constructor(codes: readonly string[], has: Has) {
     this.codes = codes
+    this.has = has
   }
 
   /** With the codes back in their places. */
@@ -65,36 +67,53 @@ class Reader {
     return text.replace(CODE, (_, number: string) => this.codes[Number(number)]!)
   }
 
+  /** What stands between `<details>` and `</details>` is one part that opens. One that nothing closes is what somebody typed. */
   blocks(tokens: readonly Token[]): Block[] {
-    return tokens.flatMap((token): Block[] => {
-      switch (token.type) {
-        case 'space':
-        case 'checkbox': return []
-        // "[Note]: please call" is no address for a link, but what somebody says
-        case 'def': return isAddress((token as Tokens.Def).href) ? [] : paragraphOf(partsIn(this.said(meant(token.raw)), {}))
-        case 'heading': return [{ kind: 'heading', level: (token as Tokens.Heading).depth as 1, inside: withoutBreaks(this.inlines(token.tokens!)) }]
-        case 'code': {
-          const { text, lang } = token as Tokens.Code
-          const language = meant(lang ?? '').trim().split(/\s/)[0]!
-          return [{ kind: 'code', text, language: language === '' ? null : language }]
-        }
-        case 'blockquote': return [{ kind: 'quote', blocks: this.blocks((token as Tokens.Blockquote).tokens) }]
-        case 'hr': return [{ kind: 'line' }]
-        case 'table': {
-          const { header, rows, align } = token as Tokens.Table
-          const cells = (row: Tokens.TableCell[]) => row.map((cell) => joined(this.inlines(cell.tokens)))
-          const head = cells(header)
-          return [{ kind: 'table', sides: align, head: head.every((cell) => cell.length === 0) ? null : head, rows: rows.map(cells) }]
-        }
-        case 'list': {
-          const { items, ordered, start } = token as Tokens.List
-          return [{ kind: 'list', isNumbered: ordered, from: ordered ? Number(start) : 1, items: items.map((item) => this.item(item)) }]
-        }
-        // a line that begins with a tag stays as it was typed
-        case 'html': return paragraphOf(inLines((token as Tokens.HTML).text.replace(/\n+$/, ''), {}))
-        default: return paragraphOf(this.inlines('tokens' in token && token.tokens ? token.tokens : [token]))
+    const all: Block[] = []
+    const folds = this.has.boxes ? foldsIn(tokens) : null
+    for (let at = 0; at < tokens.length; at++) {
+      const fold = folds?.get(at)
+      if (!fold) {
+        for (const block of this.block(tokens[at]!)) all.push(block)
+        continue
       }
-    })
+      all.push({ kind: 'quote', box: { kind: 'fold', title: this.said(meant(fold.title)).trim() }, blocks: this.blocks(tokens.slice(at + 1, fold.end)) })
+      at = fold.end
+    }
+    return all
+  }
+
+  private block(token: Token): Block[] {
+    switch (token.type) {
+      case 'space':
+      case 'checkbox': return []
+      // "[Note]: please call" is no address for a link, but what somebody says
+      case 'def': return isAddress((token as Tokens.Def).href) ? [] : paragraphOf(partsIn(this.said(meant(token.raw)), {}))
+      case 'heading': return [{ kind: 'heading', level: (token as Tokens.Heading).depth as 1, inside: withoutBreaks(this.inlines(token.tokens!)) }]
+      case 'code': {
+        const { text, lang } = token as Tokens.Code
+        const language = meant(lang ?? '').trim().split(/\s/)[0]!
+        return [{ kind: 'code', text, language: language === '' ? null : language }]
+      }
+      case 'blockquote': {
+        const { tokens } = token as Tokens.Blockquote
+        return [quoteOf(this.blocks(tokens), this.has.boxes ? (tokens[0]?.raw ?? '') : '')]
+      }
+      case 'hr': return [{ kind: 'line' }]
+      case 'table': {
+        const { header, rows, align } = token as Tokens.Table
+        const cells = (row: Tokens.TableCell[]) => row.map((cell) => joined(this.inlines(cell.tokens)))
+        const head = cells(header)
+        return [{ kind: 'table', sides: align, head: head.every((cell) => cell.length === 0) ? null : head, rows: rows.map(cells) }]
+      }
+      case 'list': {
+        const { items, ordered, start } = token as Tokens.List
+        return [{ kind: 'list', isNumbered: ordered, from: ordered ? Number(start) : 1, items: items.map((item) => this.item(item)) }]
+      }
+      // a line that begins with a tag stays as it was typed
+      case 'html': return paragraphOf(inLines((token as Tokens.HTML).text.replace(/\n+$/, ''), {}))
+      default: return paragraphOf(this.inlines('tokens' in token && token.tokens ? token.tokens : [token]))
+    }
   }
 
   private item({ tokens, task, checked }: Tokens.ListItem): ListItem {
@@ -142,6 +161,7 @@ class Reader {
 
   private link(token: Tokens.Link | Tokens.Image, look: Look): Inline[] {
     const href = this.said(meant(token.href)).trim()
+    if (token.type === 'image' && this.has.pictures) return [{ kind: 'text', ...lookOf(look), text: this.said(meant(token.text)).trim(), picture: isAddress(href) ? href : unescaped(href) }]
     if (token.type === 'image') {
       const words = this.said(meant(token.text)).trim() || href
       return [{ kind: 'text', ...lookOf(look), text: words, ...(isAddress(href) && look.link === undefined && { link: href }) }]
@@ -162,9 +182,39 @@ function paragraphOf(pieces: readonly Inline[]): Block[] {
 }
 const withoutBreaks = (inside: readonly Inline[]): Inline[] => joined(inside.map((piece) => (piece.kind === 'break' ? { kind: 'text', text: ' ' } : piece)))
 
+/** `[!NOTE] Title` in the first line of a quote makes a box of it. `typed`: that line as it is typed, because "\\[!NOTE]" is a word like others. */
+function quoteOf(blocks: Block[], typed: string): Block {
+  const tone = NOTICE.exec(typed)?.[1]!.toLowerCase() as Tone | undefined
+  const first = blocks[0]
+  if (tone === undefined || first?.kind !== 'paragraph') return { kind: 'quote', blocks }
+  const end = first.inside.findIndex((piece) => piece.kind === 'break')
+  const line = end === -1 ? first.inside : first.inside.slice(0, end)
+  const inside = end === -1 ? [] : joined(first.inside.slice(end + 1))
+  return { kind: 'quote', box: { kind: 'notice', tone, title: plainOf(line).replace(NOTICE, '').trim() || null }, blocks: [...(inside.length === 0 ? [] : [{ kind: 'paragraph' as const, inside }]), ...blocks.slice(1)] }
+}
+const NOTICE = new RegExp(`^\\[!(${TONES.join('|')})\\][ \\t]*`, 'i')
+const FOLD = /^\s*<details>\s*<summary>([^]*?)<\/summary>\s*$/i
+const foldTitle = (token: Token): string | null => (token.type === 'html' ? (FOLD.exec((token as Tokens.HTML).text)?.[1] ?? null) : null)
+/** More of them inside each other than this are a mistake or an attack. */
+const MOST_FOLDS = 20
+/** Where each part begins that opens, and where it ends. */
+function foldsIn(tokens: readonly Token[]): Map<number, { title: string; end: number }> {
+  const all = new Map<number, { title: string; end: number }>()
+  const open: Array<{ at: number; title: string }> = []
+  tokens.forEach((token, at) => {
+    const title = foldTitle(token)
+    if (title !== null) open.push({ at, title })
+    else if (token.type === 'html' && /^\s*<\/details>\s*$/i.test((token as Tokens.HTML).text)) {
+      const from = open.pop()
+      if (from && open.length < MOST_FOLDS) all.set(from.at, { title: from.title, end: at })
+    }
+  })
+  return all
+}
+
 const MENTION = /^mention:([^\s]{1,400})$/
 /** The only places to which a link of a text may lead. Another one, such as "javascript:", stays as words. */
-const isAddress = (href: string): boolean => /^(?:https?:\/\/[^\s]|mailto:[^\s])/i.test(href)
+export const isAddress = (href: string): boolean => /^(?:https?:\/\/[^\s]|mailto:[^\s])/i.test(href)
 /** The few tags that say what Markdown cannot. Every other one is a text, and stands there as it was typed. */
 const TAGS: Readonly<Record<string, 'underlined' | 'sub' | 'sup'>> = { u: 'underlined', sub: 'sub', sup: 'sup' }
 

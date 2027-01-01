@@ -20,8 +20,11 @@ rejects. Nothing is applied by the agent.
 - **`SpecsAgentJobsFailing`**: more than 20% of the jobs that ended in the last 30 minutes (at least 10) ended `failed`
   with `runner_unavailable` (the runner could not be reached after 4 attempts with backoff), `turn_failed` (the runner
   answered with an error, or the model failed) or `lost` (no answer within the job's timeout plus 60 s, or the
-  connection to the runner dropped while waiting). People see "The agent could not be reached. Try again in a few
-  minutes." or "The agent stopped with an error". Their documents are unchanged.
+  connection to the runner dropped a fourth time while waiting). The first three times a job goes back to the queue for a
+  second and joins the same turn, which went on in the runner: its answer is paid once. Each time leaves the line
+  `specs.agent_job.line_cut` in the log; many of them at once say that the platform or the runner is too busy to answer.
+  People see "The agent could not be reached. Try again in a few minutes." or "The agent stopped with an error". Their
+  documents are unchanged.
 - **`SpecsAgentDailyCostReached`**: one instance refused more than 3 organisations at the day's agent cost limit
   (`SPECS_AGENT_ORG_DAILY_COST_USD`, default 25 USD per organisation and UTC day, counting what finished jobs cost plus
   the cap of each job still running) in the last hour. Those people get 402 `quota_exceeded`
@@ -81,7 +84,8 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 - **Runners cannot be reached** (`runner_unavailable`, `lost`): follow PLT-07's and PLT-15's runbooks. Nothing needs to
   be done for the jobs: they end with a clear message, documents are unchanged, and people press Draft again.
 - **A stuck job** (`dispatched` or `running` past `SPECS_AGENT_JOB_TIMEOUT_MS`): the watchdog ends it `lost` 60 s after
-  its timeout. To end one sooner, a project Admin cancels it (`POST /api/v1/orgs/<org>/agent-jobs/<id>/cancel`); the
+  its timeout. A check of depth (`check_depth`) may take 20 minutes more: the time in which its questions wait for the memory of the runner
+  does not count (`did not start: the memory is taken by the turns that work now` in the runner's log). To end one sooner, a project Admin cancels it (`POST /api/v1/orgs/<org>/agent-jobs/<id>/cancel`); the
   runner is told to stop its turn. Only when the API cannot be used, end it in the database as the organisation:
   `begin; set local app.org_id = '<org>'; update agent_jobs set status = 'canceled', error_code = 'canceled',
   instruction = null, selection = null, sources = null, finished_at = now() where id = '<id>' and finished_at is null;

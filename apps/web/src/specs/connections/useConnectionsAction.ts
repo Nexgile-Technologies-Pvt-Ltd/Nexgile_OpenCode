@@ -4,7 +4,7 @@ import { Waypoints } from 'lucide-react'
 import { useSheet } from '../components/sheet-address'
 import type { PageBarAction } from '../components/PageBar'
 import { connectionsPlace } from './connections-address'
-import { openConnections } from './ConnectionsSheet'
+import { openConnections } from './open-connections'
 
 /** `of`: what the page is, as the platform names it (`document:<id>`, `theme:THM-3`). Null: no button. */
 export function useConnectionsAction(of: string | null): PageBarAction | null {

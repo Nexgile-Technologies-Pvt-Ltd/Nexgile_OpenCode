@@ -3,6 +3,7 @@ import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
+import { seen } from './support/opens-in.ts'
 import { become, studioOfModels } from './support/studio-of-models.ts'
 
 const REASON = 'Reason, for the record'
@@ -609,7 +610,8 @@ test.describe('the whole way: a new provider with a key, its test, the role “m
       const answers: string[] = []
       const { page, saved } = await open(bench, context, area)
       page.on('response', async (response) => void (response.url().includes('/api/') && answers.push(await response.text().catch(() => ''))))
-      await main(page).getByRole('button', { name: '+ Add a provider' }).press('Enter')
+      await main(page).getByRole('link', { name: '+ Add a provider' }).press('Enter')
+      await main(page).getByRole('button', { name: 'Fill it in by hand' }).press('Enter')
       await dialog(page).getByLabel('Name', { exact: true }).fill(name)
       await dialog(page).getByLabel('Address', { exact: true }).fill(address)
       await dialog(page).getByRole('radio', { name: 'Key', exact: true }).press('Space')
@@ -723,9 +725,11 @@ test('where this Runtime runs no tests for Studio the page says so; and why the 
 })
 
 test('who may see it and who may change it, asked of the page and of the routes', async ({ context, browser, bench }) => {
+  await bench.asWritten('loom')
   const { page, api } = await open(bench, context, 'loom')
   // the area has the part "models" and not the part "settings"
-  await expect(main(page)).toContainText('whoever looks after the server switches the part “settings” on for this area')
+  await expect(main(page)).toContainText('an administrator turns the part “Changing settings” on, on the page “New parts”.')
+  await expect(main(page).getByRole('link', { name: 'New parts', exact: true })).toBeVisible()
   await expect(page.getByText('To change them here')).toHaveCount(1)
   await expect(handle(page, 1)).toHaveCount(0)
   await expect(role(page)).toContainText(/Temperature\s*0\.2/)
@@ -782,7 +786,7 @@ test('a role that the settings file has locked, one that waits for a second admi
   await expect(row(page, 1)).toContainText('tools work')
 })
 
-test('a thousand roles: the page is there within a second, and one is found by the name of its model', async ({ context, bench }) => {
+test('a thousand roles: the page is there within a second, and one is found by the name of its model', { tag: '@speed' }, async ({ context, bench }) => {
   const { page } = await open(bench, context, 'hammer')
   const times: number[] = []
   for (let n = 0; n < 20; n++) {
@@ -791,7 +795,7 @@ test('a thousand roles: the page is there within a second, and one is found by t
     await expect(main(page)).toContainText('What is looked for in texts')
     const began = performance.now()
     await link.click()
-    await order(page).first().waitFor()
+    await seen(order(page).first())
     times.push(performance.now() - began)
   }
   const p95 = times.toSorted((a, b) => a - b)[18]!

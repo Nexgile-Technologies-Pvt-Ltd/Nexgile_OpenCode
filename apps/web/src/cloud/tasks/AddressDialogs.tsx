@@ -1,4 +1,5 @@
 /** What can be chosen for the address of a task (AUT-1): the fields a run gets, how a repeated message is told, and the signature. */
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
@@ -95,6 +96,7 @@ export function FieldsDialog({ overview, address, busy, problem, onSave, onClose
                 value={typed}
                 maxLength={TASK_START_LIMITS.fieldName + 12}
                 placeholder={t('cloud.taskStarts.fields.addExample')}
+                enterKeyHint="done"
                 onChange={(event) => setTyped(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key !== 'Enter' || !name) return
@@ -185,7 +187,7 @@ export function SignatureDialog({ address, busy, problem, onSave, onClose }: Dia
             hint: t('cloud.taskStarts.signature.theirsHint'),
             more: (
               <>
-                <Input type="password" autoComplete="off" value={secret} aria-label={t('cloud.taskStarts.signature.secret')} onChange={(event) => setSecret(event.target.value)} data-is-secret="" data-task-secret-typed="" />
+                <Input type="password" {...KEY_FIELD} value={secret} aria-label={t('cloud.taskStarts.signature.secret')} onChange={(event) => setSecret(event.target.value)} data-is-secret="" data-task-secret-typed="" />
                 <p className="mt-1 text-label-sm text-secondary">{t('cloud.taskStarts.signature.length', { min: SECRET_MIN, max: SECRET_MAX })}</p>
               </>
             ),

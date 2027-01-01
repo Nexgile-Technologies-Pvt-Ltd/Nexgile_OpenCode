@@ -1,6 +1,5 @@
 /** What the page of a conversation says about an answer, its tools and the people who are asked. */
-import type { ApiError } from '../api/client.ts'
-import { keyNamed, type TextKey, type Texts } from '../i18n/index.ts'
+import { keyNamed, type Texts } from '../i18n/index.ts'
 import { roleName } from '../inbox/words.ts'
 import type { Tone } from '../runs/sentence.ts'
 import { visible } from '../ui/outside.ts'
@@ -40,7 +39,11 @@ export function toolTitle({ t }: Texts, { tool, title }: Pick<Part<'tool'>, 'too
   if (drawsPicture({ tool })) return t('chat.tool.draws')
   // it has its name when it is there
   if (tool.kind === 'sheet') return title === tool.id ? t(tool.id === 'show-sheet' ? 'chat.tool.shows' : 'chat.tool.looksAt') : t(tool.id === 'show-sheet' ? 'chat.tool.showed' : 'chat.tool.looked', { title: visible(title) })
-  if (tool.kind === 'write') return tool.id === 'write-file' ? t('chat.tool.writes') : t('chat.tool.fills', { template: visible(tool.id) })
+  if (tool.kind === 'write') {
+    if (tool.id === 'write-file') return t('chat.tool.writes')
+    // of a file for programs, the package has a shape and no template
+    return /\.jsonl?$/.test(tool.id) ? t('chat.tool.gives', { name: visible(tool.id.replace(/\.jsonl?$/, '')) }) : t('chat.tool.fills', { template: visible(tool.id) })
+  }
   return visible(title)
 }
 
@@ -88,11 +91,4 @@ export function standingOf(texts: Texts, asked: Asked, tool?: Pick<Part<'tool'>,
 export const problemWords = ({ t }: Texts, { code, message }: NonNullable<AnswerMessage['problem']>): string => {
   const key = keyNamed(`chat.problem.${code}`)
   return key ? t(key) : message
-}
-
-/** Why a message was not taken. The area can have words of its own for whoever wrote it. Null: it has nothing to do with conversations. */
-export function refusalWords({ t }: Texts, { say, reason }: Pick<ApiError, 'say' | 'reason'>): string | null {
-  if (say !== null) return visible(say)
-  const key: TextKey | null = reason === null ? null : keyNamed(`chat.refused.${reason}`)
-  return key && t(key)
 }

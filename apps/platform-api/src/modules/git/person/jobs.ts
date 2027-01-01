@@ -6,12 +6,13 @@
  * - `git.person_accounts.sweep`, daily: sign-ins that nobody came back from; accounts that the choice of the organisation has no use
  *   for (a sign-in that ended in the moment of the change); accounts at servers that the organisation has no connection to any more
  *   (GitHub's App was uninstalled at GitHub); and renewals that end within 14 days, so that somebody who was away for months finds
- *   their account as they left it.
+ *   their account as they left it. The commits that are shown with their names go here too (commits.ts).
  */
 import type { AppDeps } from '../../../http/deps.ts'
 import type { JobRegistry } from '../../../jobs/registry.ts'
 import { registerOnUserDisabled } from '../../identity/hooks.ts'
 import { auditActorOf, registerOnMemberLeaving, registerOnOrgDeleted } from '../../orgs/hooks.ts'
+import { dropCommits } from './commits.ts'
 import { HostAway } from './hosts.ts'
 import { RENEW_AHEAD_MS, type PersonGit } from './service.ts'
 import { leaveServers } from './sign-ins.ts'
@@ -54,13 +55,13 @@ export function registerPersonGitJobs(registry: JobRegistry, deps: Pick<AppDeps,
     maxAttempts: 3,
     async handler(_payload, ctx) {
       const now = ctx.now()
-      const { signIns, useless, left, due } = await ctx.db.system(
+      const { signIns, useless, left, due, commits } = await ctx.db.system(
         'git.person_accounts',
         async (tx) => {
           const signIns = await tx.named('git.person.sweep_sign_ins')`delete from person_git_sign_ins where expires_at <= ${now} returning 1`
           const useless = await tx.named('git.person.sweep_useless')<{ orgId: string; to: string }>`
             select distinct a.org_id as "orgId", coalesce(s.commit_identity, 'bot') as to from person_git_accounts a left join org_git_settings s on s.org_id = a.org_id
-            where coalesce(s.commit_identity, 'bot') = 'bot' or (s.commit_identity = 'bot_with_person' and a.state <> 'identity') limit 1000`
+            where coalesce(s.repositories_by, 'list') <> 'person' and (coalesce(s.commit_identity, 'bot') = 'bot' or (s.commit_identity = 'bot_with_person' and a.state <> 'identity')) limit 1000`
           const left = await tx.named('git.person.sweep_left')<{ orgId: string }>`
             select distinct k.org_id as "orgId" from (select org_id, provider, base_url from person_git_accounts union select org_id, provider, base_url from git_person_apps) k
             where not exists (
@@ -70,7 +71,7 @@ export function registerPersonGitJobs(registry: JobRegistry, deps: Pick<AppDeps,
           const due = await tx.named('git.person.sweep_due')<{ orgId: string; userId: string; baseUrl: string }>`
             select org_id as "orgId", user_id as "userId", base_url as "baseUrl" from person_git_accounts
             where state = 'valid' and renews_until < ${new Date(now.getTime() + RENEW_AHEAD_MS)} order by renews_until limit ${RENEWALS}`
-          return { signIns: signIns.length, useless: [...useless], left: [...left], due: [...due] }
+          return { signIns: signIns.length, useless: [...useless], left: [...left], due: [...due], commits: await dropCommits(tx, now) }
         },
         { name: 'git.person.sweep' },
       )
@@ -87,7 +88,7 @@ export function registerPersonGitJobs(registry: JobRegistry, deps: Pick<AppDeps,
           if (!(err instanceof HostAway)) throw err
         }
       }
-      ctx.log.info('Git accounts of people swept', { event: 'git.person_accounts_swept', sign_ins: signIns, organisations: useless.length, left: left.length, due: due.length, renewed })
+      ctx.log.info('Git accounts of people swept', { event: 'git.person_accounts_swept', sign_ins: signIns, organisations: useless.length, left: left.length, due: due.length, renewed, commits })
     },
   })
 }

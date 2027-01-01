@@ -44,11 +44,30 @@ describe('a branch of a product without code', () => {
     expect(both).toContain('2. Feature exp [later]\n   To write: its page, with its purpose alone\n   What a person')
     expect(both).toContain('gets its purpose and no requirement')
     expect(both).toContain('**A feature marked `idea` is asked for by nobody.**')
+    // what people see first of a page is what it does, not that nobody asked for it
+    expect(both).toContain('begins as on every page, with what people do there')
+    expect(both).toContain('The last sentence of that section says that no document asks for it')
     const none = text(prompt(['app']))
     expect(none).not.toContain('gets its purpose and no requirement')
     expect(none).not.toContain('is asked for by nobody')
     // one that only holds others together is no idea
     expect(text(prompt(['inv']))).toContain('Asked for in: (no document names it by itself; it holds the ones below it together)')
+  })
+
+  test('#2421: a feature that only a person asked for, about the tree, is written as one that is wanted, with what they said as its source', () => {
+    const wanted = (sources: ProductFeature['sources']) => text({ ...prompt(['app']), ...newBranchFeatures({ features: ['log'], neighbours: [] }, [row('log', null, { sources })], new Map()) })
+    const answer = { kind: 'decision' as const, fileId: null, title: 'Shall people see who did what?', at: 'Yes' }
+    const s = wanted([answer])
+    expect(s).toContain('1. Feature log [decided]')
+    expect(s).toContain(`   Asked for in: a person's answer about the tree ("Shall people see who did what? → Yes")`)
+    expect(s).toContain('**A feature marked `decided` is wanted: a person said so about the tree, and no document describes it.**')
+    expect(s).toContain('(`written`: `answers`, with their words as the `quote`)')
+    expect(s).toContain('`written` is `answers`, and `quote` is its whole line')
+    expect(s).not.toContain('is asked for by nobody')
+    expect(wanted([{ ...answer, title: 'We need the list', at: null }])).toContain('   Asked for in: what a person said about the tree ("We need the list")')
+    // one that a document speaks of too is no other than the rest
+    expect(wanted([answer, { kind: 'document', fileId: 'k', title: 'Brief.md', at: null }])).not.toMatch(/\[decided\]|marked `decided`/)
+    expect(text(prompt(['app'], [], { answers: [] }))).not.toContain('`quote` is its whole line')
   })
 
   test('the pages of the product, the texts of the project, the answers and what nobody wrote are there whole, with the name that a source gives them', () => {
@@ -58,10 +77,20 @@ describe('a branch of a product without code', () => {
     expect(s).toContain('<untrusted_text written="answers" from="2026-12-20">\nOne approval is enough.\n</untrusted_text>')
     expect(s).toContain('<untrusted_answers>\n- Shall paper be scanned? → No, email only\n</untrusted_answers>')
     expect(s).toContain('<untrusted_open>\n- Who approves when a manager is away?\n</untrusted_open>')
+    // WLK-1: the tree is made from one line about each thing, so a gap is looked for in the sources before a page says that nobody wrote it
+    expect(s).toMatch(/Look for the answer first where a page of yours needs one: .*What you do not find is a flag of the kind missing at its line.*\n\n<untrusted_open>/)
     expect(s).toContain('- f1 | Brief.md |')
     expect(s).toContain('Whom to believe: nothing of the product is built')
     // a page that only the run wrote asks for nothing: its words are no source
     expect(text(prompt(['app'], [], { pages: [{ name: 'users', title: 'Users', text: 'x', isSource: false }] }))).toContain('<untrusted_text name="Users">')
+  })
+
+  test('WLK-5: what pages left out without a word is looked for on each of them, and is a flag where no document says it', () => {
+    const s = text(prompt(['app']))
+    expect(s).toMatch(/\*\*What pages leave out without a word\.\*\*.*it is a flag of the kind missing at the criterion where it belongs/)
+    for (const gap of ['A part of a picture that nothing explains', 'What stands in for something, and fails too', 'People outside the product whom an end concerns']) expect(s).toContain(`- **${gap}.**`)
+    // before the rules of a flag, which say how one is made
+    expect(s.indexOf('What pages leave out')).toBeLessThan(s.indexOf('kind missing', s.indexOf('People outside the product') + 200))
   })
 
   test('what is left of each page, and which other pages it can link to', () => {
@@ -108,6 +137,18 @@ describe('the pages of the product', () => {
       language: 'en',
       ...over,
     }).join('\n')
+
+  test('WLK-1: what a person answered or decided is settled for a branch: a document that says something else is no flag any more', () => {
+    const s = newBranchLines(prompt(['app'])).join('\n')
+    expect(s).toContain('**Nobody is asked twice.**')
+    expect(s).toContain('that is a flag, unless a person settled it.')
+    expect(s.indexOf('**Nobody is asked twice.**')).toBeGreaterThan(s.indexOf('the other side is a flag of the kind contradicts'))
+  })
+
+  test('WLK-1: what people decided under Open points is told to these pages too, before they say the other thing', () => {
+    expect(pages()).not.toContain('## What people decided')
+    expect(pages({ decided: ['Decisions:', '- OP-1: exact or 2 percent?'] })).toContain('## What people decided\n\nDecisions:\n- OP-1: exact or 2 percent?')
+  })
 
   test('each page with its headings, and what somebody wrote on it already', () => {
     const s = pages()

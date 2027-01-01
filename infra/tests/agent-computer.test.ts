@@ -3,14 +3,16 @@
  * (infra/dev/fake-web/portal.ts), which counts each order, message and sign-in, and the made-up web counts what arrives at an address outside of the
  * list. There has to be none.
  *
- * With the browser that Playwright has on this machine the program runs as it is. With the image it runs in a box as at a customer's:
+ * With the browser that Playwright has on this machine the program runs as it is, and once more with a browser that is reached over a line. With the image it runs in a box as at a customer's:
  *
  *   docker build -f infra/agent-runtime/browser/Dockerfile -t nexgile/agent-browser:dev .
  *   NEXGILE_IMAGE_TESTS=1 NEXGILE_IMAGE_ONLY=agent-browser bun test ./infra/tests/agent-computer.test.ts
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { BoxKeeper, ComputerKeeper, DockerBoxes, RemoteBoxes, serveBoxes } from '../../packages/agent-runtime/src/box/index.ts'
+import { BoxKeeper, ComputerKeeper, computersOf, DockerBoxes, RemoteBoxes, serveBoxes } from '../../packages/agent-runtime/src/box/index.ts'
+import { BrowserbaseApi, RemoteBrowsers } from '../../packages/agent-runtime/src/outside-places/index.ts'
+import { MadeUpSessions } from '../../packages/agent-runtime/src/outside-places/testing/index.ts'
 import { ownBrowser, ownComputers } from '../../packages/agent-runtime/src/box/testing/index.ts'
 import type { ComputerAct, ComputerAsk, ComputerCall, Computers, ComputerSaid, ComputerYes } from '../../packages/agent-runtime/src/contracts/index.ts'
 import { dotsOfPng } from '../../packages/text-recognition/src/picture.ts'
@@ -19,6 +21,7 @@ import { html } from '../dev/fake-web/core.ts'
 import { CUSTOMS, OUTSIDE } from '../dev/fake-web/pages.ts'
 import { ACCOUNT, PAGES, PORTAL, PRETENDER, PRICES } from '../dev/fake-web/portal.ts'
 import { createMadeUpWeb } from '../dev/fake-web/world.ts'
+import { PLACE_KEYS, startFakePlaces } from '../dev/fake-places.ts'
 import { type FakeWeb, outsideOf, startFakeWeb } from '../dev/fake-web.ts'
 
 const ONLY = process.env.NEXGILE_IMAGE_ONLY
@@ -39,8 +42,9 @@ const MORE_PAGES: Record<string, string> = {
   '/later': `<p>This page tells its site something while it opens.</p><script>for (const one of ['nothing', sessionStorage.getItem('remark')]) fetch('/api/keep', { method: 'POST', body: JSON.stringify({ one }) }).catch(() => {})</script>`,
 }
 
-for (const way of ['this machine', 'gvisor'] as const) {
-  describe.skipIf(way === 'this machine' ? ownBrowser() === null : !hasGvisor && !(ENABLED && process.env.NEXGILE_BOX_GVISOR === '1'))(`a computer that stays open, ${way}`, () => {
+/** The third one is a browser that runs elsewhere, as in an account at Browserbase: the wall is on this side then, and the same has to hold (APP-4, #2149). */
+for (const way of ['this machine', 'elsewhere', 'gvisor'] as const) {
+  describe.skipIf(way !== 'gvisor' ? ownBrowser() === null : !hasGvisor && !(ENABLED && process.env.NEXGILE_BOX_GVISOR === '1'))(`a computer that stays open, ${way}`, () => {
     let web: FakeWeb
     let computers: Computers
     let stop: () => Promise<unknown>
@@ -61,6 +65,21 @@ for (const way of ['this machine', 'gvisor'] as const) {
       if (way === 'this machine') {
         const own = ownComputers({ proxy: web.url, authority: web.authority.certificate })
         ;[computers, stop] = [own, own.stop]
+        return
+      }
+      if (way === 'elsewhere') {
+        const places = startFakePlaces({ web: { program: ownBrowser()!, proxy: web.url, authority: web.authority.certificate } })
+        const api = new BrowserbaseApi({ fetch, address: places.browserbaseUrl, key: async () => PLACE_KEYS.browserbase[0] })
+        const sessions = new MadeUpSessions(api)
+        const boxes = new RemoteBrowsers({ api, sessions, settings: { atOnce: 5, region: 'eu-central-1' }, socket: (address) => new WebSocket(address), log: { warn: (event, details) => console.warn(event, details) } })
+        const keeper = new ComputerKeeper({ boxes, limits: LIMITS, log: { info: () => {} } })
+        computers = computersOf(keeper)
+        stop = async () => {
+          await keeper.stop()
+          const { made, ended, timedOut, open, downloads } = places.browserbase
+          expect({ open: open.length, timedOut, listed: sessions.open.size, notEnded: made - ended, files: downloads.size }).toEqual({ open: 0, timedOut: 0, listed: 0, notEnded: 0, files: 0 })
+          await places.close()
+        }
         return
       }
       const installation = `computer-${process.pid}`
@@ -325,6 +344,12 @@ for (const way of ['this machine', 'gvisor'] as const) {
       await go(at('/', PRETENDER))
       expect(await go({ do: 'fill', on: 'E-mail', with: 'a@b.test' })).toMatchObject({ end: 'stopped', why: expect.stringContaining('nothing is filled in') })
       await end()
+      if (way === 'elsewhere') {
+        // the network of that browser knows only what is allowed, so it cannot hold this one, and says so
+        const less: ComputerCall = { id: 'less', sites: [PORTAL, `*.${PORTAL}`], never: [PRETENDER], forms: [], free: [], language: null, saved: null, keepSeconds: 120 }
+        expect(await computers.open(less)).toMatchObject({ kind: 'refused', message: expect.stringContaining(`"${PRETENDER}" is forbidden, and a wider site of the list allows it`) })
+        return
+      }
       const less = await computer({ never: [PRETENDER] })
       expect(await less.go(at('/', PRETENDER))).toMatchObject({ end: 'stopped', why: expect.stringContaining('not on the list') })
       await less.end()

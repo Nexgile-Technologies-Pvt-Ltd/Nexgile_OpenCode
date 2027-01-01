@@ -72,6 +72,9 @@ test('the dearest conversations of the week: opened in their place, with columns
 
   await main(page).getByRole('button', { name: /^Columns \d+ of 3\d$/ }).click()
   const dialog = page.getByRole('dialog', { name: 'Columns of the table' })
+  // it calls them what the table calls them
+  await expect(dialog.getByRole('checkbox', { name: 'Last message' })).toBeChecked()
+  await expect(dialog.getByRole('checkbox', { name: 'Newest run' })).toHaveCount(0)
   await dialog.getByRole('checkbox', { name: 'Score' }).uncheck()
   await dialog.getByRole('checkbox', { name: 'Marks of people' }).check()
   await dialog.getByRole('button', { name: 'Move Cost to the left' }).click()
@@ -79,6 +82,12 @@ test('the dearest conversations of the week: opened in their place, with columns
   await dialog.getByRole('button', { name: 'Use these' }).click()
   await expect(dialog).toBeHidden()
   await expect.poll(() => columns(page)).toEqual(['Name', 'Last message', 'Runs', 'Tokens', 'Cost', 'First word', 'Marks of people'])
+
+  // the row stands for 40 runs, and the panel for one of them
+  await rows(page).first().locator('[data-look]').click()
+  await expect(beside(page)).toContainText('This is the newest run of the row. The row adds up 40 runs.')
+  await beside(page).getByRole('button', { name: 'Close' }).click()
+  await expect(beside(page)).toBeHidden()
 
   const view = await saveAs(page, /^This view/)
   await view.getByLabel('Name').fill('My view: slow refunds')
@@ -117,6 +126,11 @@ test('columns are moved and made wider with the mouse and with the keys, and are
   const before = await columns(page)
   const wide = async (name: string): Promise<number> => (await heads(page).filter({ hasText: name }).boundingBox())!.width
   const edge = main(page).getByRole('separator', { name: 'Width of the column “Agent”' })
+  // a screen reader says the head of a column and of a row with each cell: only its own words, without the edge and the buttons beside it
+  await expect(heads(page).first()).toHaveAccessibleName('Name')
+  await expect(heads(page).nth(1)).toHaveAccessibleName('Agent')
+  const firstHead = rows(page).first().getByRole('rowheader')
+  await expect(firstHead).toHaveAccessibleName(plain((await firstHead.getByRole('link').textContent())!))
   const first = await wide('Agent')
   await edge.focus()
   await page.keyboard.press('ArrowRight')
@@ -130,6 +144,14 @@ test('columns are moved and made wider with the mouse and with the keys, and are
   await expect.poll(() => wide('Agent')).toBeCloseTo(first + 92, -1)
   // a press on the edge is no press on the name beside it
   expect(asked(page).sort).toBeUndefined()
+  // whoever lets go in the moment after the last move loses nothing of it
+  const now = (await edge.boundingBox())!
+  const x = now.x + now.width / 2
+  await page.mouse.move(x, now.y + 10)
+  await page.mouse.down()
+  await edge.evaluate((one, clientX) => ['pointermove', 'pointerup'].forEach((kind) => one.dispatchEvent(new PointerEvent(kind, { bubbles: true, clientX }))), x - 40)
+  await page.mouse.up()
+  await expect.poll(() => wide('Agent')).toBeCloseTo(first + 52, -1)
 
   await main(page).getByRole('button', { name: /^Columns / }).click()
   const dialog = page.getByRole('dialog', { name: 'Columns of the table' })
@@ -181,6 +203,7 @@ test('one run stands beside the list, the arrow keys go through the others, and 
   await expect(beside(page).getByRole('heading', { level: 2 })).toHaveText('One run: QUOTE-1')
   await expect(beside(page)).toContainText('I was charged <b>twice</b> for May. 🧾')
   await expect(beside(page)).toContainText('48.9')
+  await expect(beside(page)).not.toContainText('The row adds up')
   await expect(look).toBeFocused()
   await expect(look).toHaveAttribute('aria-expanded', 'true')
   expect(asked(page).open).toBe(id)
@@ -309,6 +332,7 @@ test('several values, all but these, numbers and what must not be there: the lis
 })
 
 test('whoever has only a role of the package finds, sorts and saves nothing by what they do not see', async ({ bench, context, browser }) => {
+  await bench.asWritten('belvedere')
   const { id } = await bench.signInAs(context, 'Lea', { belvedere: ['finance-lead'] })
   await filled(bench, 'belvedere', 60, { person: id, talks: 2 })
   const page = await context.newPage()
@@ -395,7 +419,8 @@ test('an answer that takes long says what makes it faster, and can be stopped; o
   await page.unroute(files)
   await page.route(files, (route) => (route.request().method() === 'POST' ? route.abort() : route.fallback()))
   await place.getByRole('button', { name: 'Save the file' }).click()
-  await expect(place.getByRole('alert')).toContainText('No answer came.')
+  // the page finds out by itself that it was not done, and says so in place of the first sentence
+  await expect(place.getByRole('alert')).toContainText('No answer came, and it was not done.')
   await page.unroute(files)
   // pressed twice it is made once
   const saved = page.waitForEvent('download')

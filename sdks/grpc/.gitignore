@@ -1,0 +1,8 @@
+python/.venv/
+python/nexgile/
+go/bin/
+go/runtimev1/
+java/target/
+csharp/bin/
+csharp/obj/
+__pycache__/

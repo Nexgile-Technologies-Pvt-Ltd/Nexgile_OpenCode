@@ -286,7 +286,7 @@ export function gitServer(config: GitServerConfig, network: Network, now: () => 
     }
     if (request.question === 'bitbucket_user') {
       const answer = account === null ? {} : obj(jsonOf(await ask(`${api}/users?filter=${encodeURIComponent(account)}&limit=100`, signal)))
-      const values = (Array.isArray(answer.values) ? answer.values.map(obj) : []).filter((u) => u.name === account).map(({ id, name: login, displayName, emailAddress, type }) => ({ id, name: login, displayName, emailAddress, type }))
+      const values = (Array.isArray(answer.values) ? answer.values.map(obj) : []).filter((u) => u.name === account).map(({ id, name: login, slug, displayName, emailAddress, type }) => ({ id, name: login, slug, displayName, emailAddress, type }))
       return said({ values, size: values.length, limit: 100, start: 0, isLastPage: true })
     }
     return passedOn(await send(request.path, signal, { headers: { accept: 'application/json' }, stream: true }), RELAY_LIMITS.gitListBytes)

@@ -20,6 +20,7 @@ import { Link } from '../../ui/Link.tsx'
 import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Failed as NotRead } from '../../ui/Page.tsx'
 import { Pill, type PillTone } from '../../ui/Pill.tsx'
 import { useHeard } from '../../ui/Voice.tsx'
 import { amountIn, clockOf, lengthIn } from '../lengths.ts'
@@ -50,7 +51,7 @@ export interface WorkbenchViewProps {
 }
 
 /** Only when its agent waits for a person, and that person can say yes or no right here. */
-const ASKS = { path: 'runs/workbench/asks', load: async () => (await withLateTexts(import('./AsksOnBench.tsx'), 'content.kind', 'inbox.agent', 'inbox.change', 'inbox.data', 'inbox.done', 'inbox.now', 'inbox.problem', 'inbox.when', 'runs.content', 'workbenches')).AsksOnBench }
+const ASKS = { path: 'runs/workbench/asks', load: async () => (await withLateTexts(import('./AsksOnBench.tsx'), 'content.kind', 'inbox.agent', 'inbox.ask', 'inbox.change', 'inbox.changes', 'inbox.data', 'inbox.decide', 'inbox.done', 'inbox.hand', 'inbox.no', 'inbox.now', 'inbox.problem', 'inbox.when', 'inbox.why', 'runs.content', 'workbenches')).AsksOnBench }
 
 /** As often as it does something, about once a second. */
 const WATCHED_MS = 1000
@@ -64,7 +65,7 @@ export function WorkbenchView({ area, run, isGoing, stop, ...rest }: WorkbenchVi
   useEffect(() => {
     if (!isGoing) void known.refresh()
   }, [isGoing])
-  if (known.error && !known.data) return <ErrorNotice error={known.error} />
+  if (known.error && !known.data) return <NotRead error={known.error} />
   if (!known.data) return <p className="text-label text-secondary">{t('workbenches.loads')}</p>
   const { workbenches } = known.data
   // it stands beside what is at work now
@@ -92,7 +93,7 @@ function OneWorkbench({ workbench, area, me, run, question, isGoing, isHeld, tim
   const { t, language } = useTexts()
   const id = useId()
   const now = useNow(1000)
-  const { step, title, image, takenBy, running, approval, mayTake } = workbench
+  const { step, title, image, takenBy, running, place, approval, mayTake } = workbench
   const state = isHeld && workbench.state !== 'over' ? 'held' : workbench.state
   const done = useActs(area.id, run, workbench, at)
   const isMine = state === 'taken' && takenBy?.id === me.id
@@ -131,7 +132,7 @@ function OneWorkbench({ workbench, area, me, run, question, isGoing, isHeld, tim
             <Pill tone="good">{t('workbenches.kernel')}</Pill>
             <Pill>{t(`workbenches.image.${image}`)}</Pill>
           </div>
-          <Shell title={title} acts={done.known?.acts ?? []} running={running} isOpen={state === 'works' || isMine} />
+          <Shell title={title} acts={done.known?.acts ?? []} running={running} isOpen={state === 'works' || isMine} place={place} />
           {isMine && <OwnCommand step={step} area={area.id} run={run} isBusy={running.some(({ by }) => by?.id === me.id)} at={at} refresh={again} />}
           <ul aria-label={t('workbenches.limits')} className="mt-3 flex flex-wrap gap-2 text-label tabular-nums">
             {[
@@ -145,17 +146,17 @@ function OneWorkbench({ workbench, area, me, run, question, isGoing, isHeld, tim
         </div>
         <div className="min-w-0 space-y-4">
           {workbench.repositories.length > 0 && <Repositories repositories={workbench.repositories} isGoing={isGoing && state !== 'over'} />}
-          {action !== null && <OpenPage<AsksOnBenchProps> key={action} page={ASKS} area={area} me={me} approval={action} times={times} refresh={again} hold={(isHeld) => setKept(isHeld ? action : null)} />}
+          {action !== null && <OpenPage<AsksOnBenchProps> key={action} page={ASKS} area={area} me={me} approval={action} repositories={workbench.repositories} times={times} refresh={again} hold={(isHeld) => setKept(isHeld ? action : null)} />}
           {asked !== null && !asked.isAction && (
             <Notice title={t('workbenches.asks')}>
               <p>{t('workbenches.asks.more')}</p>
               <p className="mt-2"><Link to={areaPath(area.id, 'inbox', asked.id)} className="font-medium underline underline-offset-2">{t(workbench.mayDecide ? 'workbenches.asks.decide' : 'workbenches.asks.look')}</Link></p>
             </Notice>
           )}
-          <WorkFolder area={area.id} run={run} workbench={workbench} times={times} />
+          <WorkFolder of={id} area={area.id} run={run} workbench={workbench} times={times} />
         </div>
       </div>
-      <DoneOnIt area={area.id} run={run} files={workbench.files} times={times} {...done} />
+      <DoneOnIt of={id} area={area.id} run={run} files={workbench.files} times={times} {...done} />
     </section>
   )
 }

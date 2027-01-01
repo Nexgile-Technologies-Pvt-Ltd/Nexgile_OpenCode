@@ -1,18 +1,22 @@
 /** What the pages say about budgets, in the words of the reader (docs/agents/budgets.md). The Runtime gives every amount as text, in the unit of its budget. */
 import { decimalOf, isUnclear } from '@nexgile/agent-spec/answers'
 import { decimalIn } from '@nexgile/agent-spec/values'
+import { serverNow } from '@nexgile/ui/server-clock'
 import { dollarsIn } from '../agents/words.ts'
-import { roleTitle } from '../alerts/words.ts'
+import { roleTitle } from '../alerts/shared.ts'
 import type { Answer } from '../api/client.ts'
 import type { Texts } from '../i18n/index.ts'
-import { clockIn, dayOf } from '../ui/time.ts'
+import { clearly, clockIn, dayOf } from '../ui/time.ts'
 import { visible } from '../ui/outside.ts'
+import { type Part, share } from './bar.ts'
+
+export { barOf, type Level, levelOf } from './bar.ts'
 
 export type Budget = Answer<'budgets.list'>['budgets'][number]
 /** One that is a setting of the area, and no budget from Studio. */
 export type OwnBudget = Budget & { for: (typeof FOR)[number] }
 export const isOwn = (budget: Budget): budget is OwnBudget => budget.for !== 'unit'
-export type Part = NonNullable<Budget['all']>
+export type { Part } from './bar.ts'
 export type What = Budget['what']
 
 /** Those that somebody makes here, in the order in which the page shows them. */
@@ -47,18 +51,6 @@ export const subjectName = ({ t }: Pick<Texts, 't'>, { subject }: Pick<Part, 'su
 /** Everybody whose part it is, or the one part of a budget for all. */
 export const partsOf = ({ all, each }: Pick<Budget, 'all' | 'each'>): readonly Part[] => (all === null ? (each?.those ?? []) : [all])
 
-const share = ({ used, limit }: Pick<Part, 'used' | 'limit'>): number => (Number(limit) > 0 ? Number(used) / Number(limit) : 1)
-
-export type Level = 'free' | 'near' | 'full'
-export const levelOf = (part: Pick<Part, 'used' | 'limit' | 'isFull'>): Level => (part.isFull ? 'full' : share(part) >= 0.8 ? 'near' : 'free')
-
-/** How long the bar is, and what of it is only set aside, in per cent. */
-export function barOf({ used, held, limit }: Pick<Part, 'used' | 'held' | 'limit'>): { used: number; held: number } {
-  const [most, spent, aside] = [Number(limit), Number(used), Number(held)]
-  const percent = (value: number): number => (most > 0 ? Math.min(100, Math.max(0, (value / most) * 100)) : 100)
-  return { used: percent(spent), held: percent(spent + aside) - percent(spent) }
-}
-
 /** The part that says how the whole budget stands: of a budget for each of them, that of whoever has used the most of theirs. */
 export const highestOf = (budget: Pick<Budget, 'all' | 'each'>): Part | null => partsOf(budget).reduce<Part | null>((most, part) => (most === null || share(part) > share(most) ? part : most), null)
 
@@ -73,10 +65,10 @@ export const waitingIn = (budget: Budget): number => partsOf(budget).reduce((sum
 export const shortDay = (language: Texts['language'], at: string, timeZone: string): string => new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'de-DE', { day: 'numeric', month: 'short', timeZone }).format(Date.parse(at))
 
 /** `30 Dec, 14:05`, in the time zone of the area. */
-export const momentOfDay = ({ language }: Pick<Texts, 'language'>, at: string, timeZone: string): string => new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone }).format(Date.parse(at))
+export const momentOfDay = ({ language }: Pick<Texts, 'language'>, at: string, timeZone: string): string => clearly(new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone }), Date.parse(at))
 
 /** Until when something that was given on top is there: `18:00` today, `2 Jan, 18:00` on another day. Without a time of its own, it goes with the time that runs. */
-export function whenGivenEnds(texts: Texts, { end }: Pick<Budget, 'end'>, { until }: { until: string | null }, timeZone: string, now = Date.now()): string {
+export function whenGivenEnds(texts: Texts, { end }: Pick<Budget, 'end'>, { until }: { until: string | null }, timeZone: string, now = serverNow()): string {
   const at = until ?? end
   return dayOf(Date.parse(at), timeZone) === dayOf(now, timeZone) ? clockIn(texts.language, Date.parse(at), timeZone) : momentOfDay(texts, at, timeZone)
 }
@@ -91,13 +83,13 @@ export function whenAt({ t, language }: Texts, at: string, isSoon: boolean, time
 }
 
 /** When there is room again by itself: the next hour, day, week or month begins, or enough has left a window that rolls. Of several parts, the first of them. */
-export function whenNext(texts: Texts, { per, end }: Pick<Budget, 'per' | 'end'>, timeZone: string, { parts = [], now = Date.now() }: { parts?: ReadonlyArray<Pick<Part, 'roomAt'>>; now?: number } = {}): string {
+export function whenNext(texts: Texts, { per, end }: Pick<Budget, 'per' | 'end'>, timeZone: string, { parts = [], now = serverNow() }: { parts?: ReadonlyArray<Pick<Part, 'roomAt'>>; now?: number } = {}): string {
   const at = parts.flatMap(({ roomAt }) => (roomAt === null ? [] : [roomAt])).toSorted()[0] ?? end
   return whenAt(texts, at, per === 'day' || (per !== 'week' && per !== 'month' && dayOf(Date.parse(at), timeZone) === dayOf(now, timeZone)), timeZone)
 }
 
 /** Below the bar: `USD 1,230.10 · warned on 26 Dec`, `USD 20.00 · 14 runs wait`, `600 runs · used up, room again at 10:14`. */
-export function stateOf(texts: Texts, budget: Budget, timeZone: string, now = Date.now()): string {
+export function stateOf(texts: Texts, budget: Budget, timeZone: string, now = serverNow()): string {
   const { t, language } = texts
   const amount = (value: string): string => amountIn(texts, budget.what, value)
   const part = highestOf(budget)
@@ -118,7 +110,7 @@ export function stateOf(texts: Texts, budget: Budget, timeZone: string, now = Da
 }
 
 /** What happens now to whoever comes, for the person who may give more (`isYours`) or not. */
-export function stopSentences(texts: Texts, budget: Budget, parts: readonly Part[], timeZone: string, isYours: boolean, now = Date.now()): string[] {
+export function stopSentences(texts: Texts, budget: Budget, parts: readonly Part[], timeZone: string, isYours: boolean, now = serverNow()): string[] {
   const { t } = texts
   const more = t(budget.for === 'unit' ? 'budgets.stop.unit' : isYours ? 'budgets.stop.you' : 'budgets.stop.administrator')
   if (parts.every(isClosed)) return [t('budgets.stop.closed'), t('budgets.stop.closed.until', { more })]

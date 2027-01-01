@@ -8,6 +8,7 @@ import { CompactSourceSelector } from '@/components/ui/CompactSourceSelector'
 import type { LoadedSource } from '../../../../shared/types'
 import { FreeFormInputContextBadge } from './FreeFormInputContextBadge'
 import { openDirectory } from '@/lib/directory-navigation'
+import { ownComputersOfHost } from '@/host'
 
 interface ComposerSourcesChipProps {
   /** Compact/touch layout: bottom-sheet selector instead of the anchored popover */
@@ -68,6 +69,10 @@ export function ComposerSourcesChip({
   const { t } = useTranslation()
   const enabledSources = sources.filter(s => selectedSlugs.includes(s.config.slug))
 
+  // CLI-7: the person's own computers, which only the web host has
+  const OwnComputers = ownComputersOfHost()?.Rows
+  const below = OwnComputers && <OwnComputers isTouch={compact} onLeave={() => setOpen(false)} />
+
   const icon = selectedSlugs.length === 0
     ? <DatabaseZap className="h-4 w-4" />
     : <SourceStack sources={enabledSources} />
@@ -99,6 +104,7 @@ export function ComposerSourcesChip({
           sources={sources}
           selectedSlugs={selectedSlugs}
           onToggleSlug={onToggleSlug}
+          below={below}
         />
       </div>
     )
@@ -140,6 +146,7 @@ export function ComposerSourcesChip({
         selectedSlugs={selectedSlugs}
         onToggleSlug={onToggleSlug}
         onBrowseConnectors={() => openDirectory('connector')}
+        below={below}
       />
     </div>
   )

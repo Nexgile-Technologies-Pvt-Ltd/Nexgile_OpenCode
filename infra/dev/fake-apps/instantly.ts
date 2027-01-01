@@ -44,7 +44,7 @@ interface List { id: string; name: string; made: number }
 type Own = Record<string, string | number | boolean | null>
 interface Lead { id: string; campaign: string | null; list: string | null; status: number; email: string | null; first: string | null; last: string | null; company: string | null; title: string | null; phone: string | null; website: string | null; opening: string | null; own: Own; interest: number | null; made: number; changed: number }
 /** What happened to somebody in a campaign. The numbers of a campaign are counted from it. */
-interface Event { campaign: string; lead: string; kind: 'sent' | 'open' | 'click' | 'reply' | 'auto_reply' | 'bounce' | 'unsubscribe'; at: number; step: number; variant: number }
+interface Event { campaign: string; lead: string; kind: 'sent' | 'open' | 'click' | 'reply' | 'auto_reply' | 'bounce' | 'unsubscribe'; at: number; step: number | null; variant: number }
 interface Mail { id: string; made: number; at: number; subject: string; from: string; to: string[]; cc: string[]; text: string; html: string | null; campaign: string | null; list: string | null; lead: string | null; leadId: string | null; account: string; type: 1 | 2 | 3 | 4; step: string | null; isUnread: boolean; isAutomatic: boolean; thread: string; files: Array<{ filename: string; size: number; type: string; url: string }> | null; isTooLarge?: boolean }
 interface Account { email: string; first: string; last: string; status: 1 | 2 | 3 | -1 | -2 | -3; provider: 1 | 2 | 3 | 4 | 8 | 11; limit: number | null; warmup: 0 | 1 | -1; score: number | null; replyTo: string | null; made: number; problem: string | null; signature: string | null }
 interface Team { key: TeamKey; id: string; name: string; hasPlan: boolean; campaigns: Campaign[]; lists: List[]; leads: Lead[]; mails: Mail[]; events: Event[]; accounts: Account[]; blocked: string[]; checks: Map<string, { result: 'verified' | 'invalid'; takesAll: boolean; readyAt: number }>; credits: number; uploads: number; /** By the key of an upload: which leads it has made, by their place and their address. */ batches: Map<string, Map<string, string>> }
@@ -333,9 +333,11 @@ export function createInstantly(around: Around): AppService {
     const groups = Map.groupBy(events, (one) => `${one.step}/${one.variant}`)
     return {
       status: 200,
-      body: [...groups.values()].filter((all) => all.some(({ kind }) => kind === 'sent')).map((all) => {
+      body: [...groups.values()].filter((all) => all[0]!.step === null || all.some(({ kind }) => kind === 'sent')).map((all) => {
+        // "When null it means we couldn't determine the step number for the event"
         const [of, people] = [(kind: Event['kind']) => all.filter((one) => one.kind === kind).length, (kind: Event['kind']) => new Set(all.filter((one) => one.kind === kind).map(({ lead }) => lead)).size]
-        return { step: String(all[0]!.step), variant: String(all[0]!.variant), sent: of('sent'), opened: of('open'), unique_opened: people('open'), replies: of('reply'), unique_replies: people('reply'), replies_automatic: of('auto_reply'), unique_replies_automatic: people('auto_reply'), clicks: of('click'), unique_clicks: people('click') }
+        const { step, variant } = all[0]!
+        return { step: step === null ? null : String(step), variant: step === null ? null : String(variant), sent: of('sent'), opened: of('open'), unique_opened: people('open'), replies: of('reply'), unique_replies: people('reply'), replies_automatic: of('auto_reply'), unique_replies_automatic: people('auto_reply'), clicks: of('click'), unique_clicks: people('click') }
       }),
     }
   }
@@ -634,9 +636,9 @@ export function createInstantly(around: Around): AppService {
         },
       },
       answer_comes: {
-        takes: '{ "from": "otto@northwind.test", "text": "…", "automatic"?: true, "campaign"?, "team"? } somebody in a campaign writes back',
+        takes: '{ "from": "otto@northwind.test", "text": "…", "automatic"?: true, "toNoMail"?: true, "campaign"?, "team"? } somebody in a campaign writes back, or Instantly cannot say to which mail',
         run(input: Input) {
-          onlyFields(input, 'from', 'text', 'automatic', 'campaign', 'team')
+          onlyFields(input, 'from', 'text', 'automatic', 'toNoMail', 'campaign', 'team')
           const team = named(input)
           const campaign = campaignIn(team, input)
           const lead = leadIn(team, textIn(input, 'from', CUSTOMERS.find(({ key }) => key === 'otto')!.email), campaign)
@@ -644,7 +646,7 @@ export function createInstantly(around: Around): AppService {
           const before = team.mails.find((one) => one.leadId === lead.id)
           const one: Mail = { id: fresh('mail'), made: at(), at: at(), subject: `Re: ${before?.subject.replace(/^Re: /, '') ?? campaign.settings.name}`, from: lead.email!, to: [before?.account ?? campaign.settings.email_list[0]!], cc: [], text: textIn(input, 'text'), html: null, campaign: campaign.id, list: null, lead: lead.email, leadId: lead.id, account: before?.account ?? campaign.settings.email_list[0]!, type: 2, step: null, isUnread: true, isAutomatic, thread: before?.thread ?? instantlyId(`thread/${lead.id}`), files: null }
           team.mails.push(one)
-          team.events.push({ campaign: campaign.id, lead: lead.id, kind: isAutomatic ? 'auto_reply' : 'reply', at: at(), step: 0, variant: 0 })
+          team.events.push({ campaign: campaign.id, lead: lead.id, kind: isAutomatic ? 'auto_reply' : 'reply', at: at(), step: input.toNoMail === true ? null : 0, variant: 0 })
           if (!isAutomatic && campaign.settings.stop_on_reply === true) lead.status = 3
           return { mail: one.id, thread: one.thread }
         },
@@ -680,6 +682,19 @@ export function createInstantly(around: Around): AppService {
         const campaign = campaignIn(team, input)
         if (typeof input.email === 'string') Object.assign(leadIn(team, input.email, campaign), { first: textIn(input, 'first'), changed: at() })
         else { campaign.settings = { ...campaign.settings, name: textIn(input, 'name') }; campaign.changed = at() }
+      } },
+      by_hand: { takes: '{ "campaign"?, "steps"?, "senders"?, "schedules"?, "team"? } somebody has set up a campaign in Instantly itself, with what only Instantly can do', run(input: Input) {
+        onlyFields(input, 'campaign', 'steps', 'senders', 'schedules', 'team')
+        const campaign = campaignIn(named(input), input)
+        const { settings: before } = campaign
+        const now = { ...(input.steps !== undefined && { sequences: [{ steps: input.steps }] }), ...(input.senders !== undefined && { email_list: input.senders }), ...(input.schedules !== undefined && { campaign_schedule: { ...before.campaign_schedule, schedules: input.schedules } }) }
+        try { fieldsOf(now, CAMPAIGN, [], 'body') } catch { throw new BadCommand('steps, senders and schedules look as in a campaign of Instantly') }
+        Object.assign(campaign, { settings: { ...before, ...now }, changed: at() })
+      } },
+      own_label: { takes: '{ "email": "otto@northwind.test", "campaign"?, "team"? } somebody has given a person a label that this workspace has made itself', run(input: Input) {
+        onlyFields(input, 'email', 'campaign', 'team')
+        const team = named(input)
+        Object.assign(leadIn(team, textIn(input, 'email'), campaignIn(team, input)), { interest: 7, changed: at() })
       } },
       no_outcome: { takes: '{ "was_sent": true } the next answer to a mail is refused, because nobody knows whether it went out', run(input: Input) { onlyFields(input, 'was_sent'); if (typeof input.was_sent !== 'boolean') throw new BadCommand('was_sent is true or false'); noOutcome = input.was_sent ? 'sent' : 'not_sent' } },
       bulk_limit: { takes: '{ "is_reached": true } the key has read so many mails that it gets none for half an hour', run(input: Input) { onlyFields(input, 'is_reached'); noMails = input.is_reached === true ? 'Bulk read limit exceeded' : null } },

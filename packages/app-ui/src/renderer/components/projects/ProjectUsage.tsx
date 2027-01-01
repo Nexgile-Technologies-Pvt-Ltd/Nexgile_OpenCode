@@ -28,7 +28,9 @@ import {
 import { Info_Alert, Info_Section } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { ownUseOfHost } from '@/host'
 import { navigate, routes } from '@/lib/navigate'
+import { useInOrder } from '@/hooks/useInOrder'
 
 /** Rows a breakdown shows before "Show all". */
 const FIRST_ROWS = 5
@@ -46,6 +48,7 @@ function cleanError(err: unknown): string {
 
 export function ProjectUsageSection({ workspaceId, project }: ProjectUsageSectionProps) {
   const { t, i18n } = useTranslation()
+  const OwnUsePart = ownUseOfHost()?.Part
   const [usage, setUsage] = React.useState<ProjectUsageSummary | null>(null)
   const [loading, setLoading] = React.useState(true)
   const savedLimit = typeof project.config.costLimitUsd === 'number' ? project.config.costLimitUsd : undefined
@@ -64,15 +67,18 @@ export function ProjectUsageSection({ workspaceId, project }: ProjectUsageSectio
   }, [i18n.resolvedLanguage])
   const count = React.useCallback((value: number) => value.toLocaleString(i18n.resolvedLanguage), [i18n.resolvedLanguage])
 
+  const begin = useInOrder(`${workspaceId}/${project.config.id}`)
   const load = React.useCallback(async () => {
+    const isToShow = begin()
     try {
-      setUsage(await window.electronAPI.getProjectUsage(workspaceId, project.config.id))
+      const next = await window.electronAPI.getProjectUsage(workspaceId, project.config.id)
+      if (isToShow()) setUsage(next)
     } catch (err) {
       console.error('[ProjectUsage] Failed to load usage:', err)
     } finally {
-      setLoading(false)
+      if (isToShow()) setLoading(false)
     }
-  }, [workspaceId, project.config.id])
+  }, [workspaceId, project.config.id, begin])
 
   // Again when the limit changes (the project reloads), and when the window comes back into focus.
   React.useEffect(() => { void load() }, [load, savedLimit])
@@ -175,6 +181,7 @@ export function ProjectUsageSection({ workspaceId, project }: ProjectUsageSectio
                   ? t('projectUsage.spentOfLimit', { cost: usd(usage.spentUsd), limit: usd(usage.limitUsd) })
                   : usd(usage.spentUsd)}
               </div>
+              {OwnUsePart && usage.spentUsd > 0 && <OwnUsePart of={{ runnerProjectId: project.config.slug }} cost={usage.spentUsd} />}
               {usage.turns > 0 && (
                 <div className="text-label-sm text-tertiary tabular-nums">
                   {t('projectUsage.tokens', { count: usage.turns, in: count(usage.inputTokens), out: count(usage.outputTokens) })}

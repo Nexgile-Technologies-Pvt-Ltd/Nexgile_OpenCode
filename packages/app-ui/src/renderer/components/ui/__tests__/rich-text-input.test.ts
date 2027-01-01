@@ -19,6 +19,15 @@ it('allows an explicit caller line-height override', () => {
   expect(html).toContain('line-height:1.5')
 })
 
+it('draws words that are still being understood after the text, not as a part of it, and no placeholder over them (EVR-3)', () => {
+  const draw = (props: { value: string; pending?: string }) => renderToStaticMarkup(createElement(RichTextInput, { onChange: () => {}, placeholder: 'Ask anything', ...props }))
+  expect(draw({ value: 'Draft', pending: ' and more' })).toContain('data-pending=" and more"')
+  // As text; screen readers have it as the name of the box
+  expect(draw({ value: '' })).toContain('>Ask anything<')
+  expect(draw({ value: '', pending: 'and more' })).not.toContain('>Ask anything<')
+  expect(draw({ value: '' })).not.toContain('data-pending')
+})
+
 describe('isEscapeDuringComposition', () => {
   it('returns true for Escape when local composition ref is active', () => {
     expect(isEscapeDuringComposition({ key: 'Escape' }, true)).toBe(true)

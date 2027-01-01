@@ -1,0 +1,22 @@
+services:
+  web:
+    build: web
+    init: true
+    environment:
+      DATABASE_URL: postgres://parcels:example-only@db:5432/parcels
+    ports: ["8080:8080"]
+    depends_on:
+      db: { condition: service_healthy }
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: parcels
+      POSTGRES_PASSWORD: example-only
+    volumes: ["parcels:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "parcels"]
+      interval: 1s
+      retries: 60
+
+volumes:
+  parcels: {}

@@ -108,7 +108,7 @@ export function useAutomations(
     }).then((result) => {
       const actions = result.actions
       if (!actions || actions.length === 0) {
-        setAutomationTestResults(prev => ({ ...prev, [automationId]: { state: 'error', stderr: 'No actions to execute' } }))
+        setAutomationTestResults(prev => ({ ...prev, [automationId]: { state: 'error', stderr: t('automations.when.noActionsToExecute') } }))
         return
       }
       const hasError = actions.some(a => !a.success)

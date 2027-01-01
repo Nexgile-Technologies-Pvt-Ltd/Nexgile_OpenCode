@@ -15,6 +15,8 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { DeletedFeatures, DesignMap, FeatureTree, MayGoList, ROOM_LIMITS, SpecContents, type MayGoReason, type ProjectDocumentSummary } from '@nexgile/platform-client'
 import { MAX_FEATURES_PER_PROJECT, newFeatureMarkdown } from '@nexgile/spec-model/features'
 import { MAX_DESIGN_DOCS_PER_PROJECT } from '@nexgile/spec-model/project-docs'
+import { setFullDepth } from '../../../test/helpers/full-depth.ts'
+import { readAllRules } from '../../../test/helpers/skills-read.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { EMPTY_AFTER_DAYS, QUIET_AFTER_DAYS } from '../may-go.ts'
@@ -55,8 +57,9 @@ afterAll(async () => {
 })
 
 // a new hour for the limits of creates and copies
-beforeEach(() => {
+beforeEach(async () => {
   w.clock.now += 3_601_000
+  await setFullDepth(w, true, A)
 })
 
 // ---- helpers ----
@@ -252,9 +255,8 @@ describe('the agent of a full project', () => {
   async function proposed(projectId: string, args: Record<string, unknown>) {
     const [chatId, messageId] = [crypto.randomUUID(), crypto.randomUUID()]
     await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${projectId}, ${P.editor.userId})`
-    await w.t.admin`
-      insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd, skill_reads)
-      select ${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5, coalesce(jsonb_object_agg(id, revision), '{}'::jsonb) from spec_documents where project_id = ${projectId} and kind = 'skill' and deleted_at is null`
+    await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5)`
+    await readAllRules(w.t.db, A, projectId, { chatId, messageId })
     const { accessToken } = await issueInternalAgentToken(w.t.db, { userId: P.editor.userId, orgId: A, projectId, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId, messageId } })
     const client = new Client({ name: 'nexgile-specs-agent', version: '1' })
     await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => w.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${accessToken}` } } }))
@@ -304,7 +306,13 @@ describe('what can go', () => {
     const own = '\nThe cashier opens the till in the morning.\n'
     const [oldEmpty, oldWritten] = [EMPTY_AFTER_DAYS + 5, EMPTY_AFTER_DAYS + 5]
     await made(projectId, 'nothing-yet', 'Nothing yet', undefined, 3)
+    // it began with the page of today, and one from before with the sections of then
+    await setFullDepth(w, false, A)
+    await made(projectId, 'from-before', 'From before', undefined, oldEmpty + 1)
+    await setFullDepth(w, true, A)
     await made(projectId, 'never-written', 'Never written', undefined, oldEmpty)
+    // begun, with places that are still to fill in: no page that nobody wrote in
+    await written(await made(projectId, 'begun', 'Begun'), own, oldWritten)
     await written(await made(projectId, 'till', 'Till'), own, oldWritten)
     await written(await made(projectId, 'till-again', ' till '), own, oldWritten - 1)
     await written(await made(projectId, 'quiet', 'Quiet'), own, QUIET_AFTER_DAYS + 5)
@@ -314,7 +322,7 @@ describe('what can go', () => {
     // an open spec changes it
     const busy = await made(projectId, 'busy', 'Busy', undefined, QUIET_AFTER_DAYS + 5)
     expect((await w.call(P.editor, 'POST', of(projectId, '/specs'), { name: 'Faster', type: 'feature', features: [busy] })).status).toBe(201)
-    expect(await mayGo(projectId)).toEqual({ count: 3, items: [['Never written', 'empty', null], [' till ', 'same_title', 'Till'], ['Quiet', 'quiet', null]] })
+    expect(await mayGo(projectId)).toEqual({ count: 4, items: [['From before', 'empty', null], ['Never written', 'empty', null], [' till ', 'same_title', 'Till'], ['Quiet', 'quiet', null]] })
 
     // designs: of a feature that is gone, whose code is gone
     const gone = await made(projectId, 'gone', 'Gone')
@@ -387,7 +395,17 @@ describe('a part of the product goes into a second project', () => {
     expect(await names(shop.projectId, 'feature')).toEqual(['billing', 'delivery', 'parcels'])
   })
 
-  test('designs stay when they are not to go, and a feature below one that goes stays with its own place', async () => {
+  test('where features have one page each, their designs go with them and come back with them; what is counted is what went', async () => {
+    const shop = await aShop()
+    const res = await w.call(P.owner, 'POST', of(shop.projectId, '/features/delete'), { ids: [shop.invoices, shop.parcels] })
+    expect(res.body).toEqual({ features: 2, designs: 2 })
+    expect(await names(shop.projectId, 'system_design')).toEqual(['ledger'])
+    expect((await w.call(P.owner, 'POST', of(shop.projectId, `/deleted-documents/${shop.invoices}/restore`))).status).toBeLessThan(300)
+    expect(await names(shop.projectId, 'system_design')).toEqual(['invoices-inside', 'ledger'])
+  })
+
+  test('with specs.full_depth off designs stay when they are not to go, and a feature below one that goes stays with its own place', async () => {
+    await setFullDepth(w, false, A)
     const shop = await aShop()
     const res = await w.call(P.owner, 'POST', of(shop.projectId, '/features/delete'), { ids: [shop.invoices] })
     expect(res.body).toEqual({ features: 1, designs: 0 })

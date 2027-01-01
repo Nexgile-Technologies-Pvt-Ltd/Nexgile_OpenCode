@@ -16,6 +16,9 @@
 import type { ArtifactsPromptContext } from '../prompts/artifacts-section.ts';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import { isModelAllowed, modelNotAllowedMessage } from '../managed-settings/match.ts';
+import { forChat, saidBySets } from '../rule-sets/in-force.ts';
+import { noteRefusedWork } from '../rule-sets/refused-work.ts';
+import { ruledOutSecrets } from './extra-env.ts';
 import { SupervisedReviewGate } from './core/supervised-review.ts';
 import { getDefaultTerminalProfile } from '../terminal/default-profile.ts';
 import type { TerminalProfile } from '../terminal/profiles.ts';
@@ -26,9 +29,10 @@ import { homedir } from 'node:os';
 import type { AgentEvent, SkillCommandsRan } from '@nexgile/core/types';
 import type { FileAttachment } from '../utils/files.ts';
 import { expandPath } from '../utils/paths.ts';
+import { callUnderRules } from '../message-rules/index.ts';
 import { buildTransferredSessionContext } from './conversation-summary.ts';
 import { createdPrUrl } from '../pr-watch/rules.ts';
-import { getSessionReadScope, getSessionScopedToolCallbacks, isSessionKeptApart, isSpecsAgentSession, isVerbatimSession, noteDelegatedModelTurn } from './session-scoped-tool-callback-registry.ts';
+import { getSessionReadScope, getSessionScopedToolCallbacks, isPromptOnlySession, isSessionKeptApart, isSpecsAgentSession, isVerbatimSession, noteDelegatedModelTurn } from './session-scoped-tool-callback-registry.ts';
 import type { ThinkingLevel } from './thinking-levels.ts';
 import type { AgentProfile } from '@nexgile/session-tools-core';
 import { DEFAULT_THINKING_LEVEL, normalizeThinkingLevel } from './thinking-levels.ts';
@@ -84,7 +88,7 @@ import { loadAllSkills, loadNestedSkills } from '../skills/storage.ts';
 import type { LoadedSkill } from '../skills/types.ts';
 import { buildSkillList, fileSkillsToOffer } from '../skills/skill-list-builder.ts';
 import { renderFileSkillOffer, renderSkillGuidance, renderSkillGuidanceUpdate } from '../skills/skill-list.ts';
-import { maskShellCommands, runShellCommands, skillShellActive, unmaskAsWritten, unmaskShellCommands, type SkillShellEntry, type SkillShellHost, type SkillShellSource } from '../skills/skill-shell.ts';
+import { isShellSwitchedOffIn, maskShellCommands, runShellCommands, skillShellActive, unmaskAsWritten, unmaskShellCommands, type SkillShellEntry, type SkillShellHost, type SkillShellSource } from '../skills/skill-shell.ts';
 import type { CommandShellPlan } from '../slash-commands/commands.ts';
 import { createSkillShellHost } from './core/skill-shell-host.ts';
 import { recordSkillUse } from '../skills/usage.ts';
@@ -241,6 +245,8 @@ export const MINI_AGENT_MCP_KEYS = ['session'] as const;
 
 /** How long the post-tool hook waits to pin a PR after `gh pr create` (it verifies the PR on GitHub). */
 const PIN_CREATED_PR_TIMEOUT_MS = 8_000;
+/** The file with a description that a person approved as it is (`specialist-modes.ts`). */
+const APPROVED_PR_BODY_FILE = '.nexgile-gh-pr-body.md';
 
 // ============================================================
 // BaseAgent Abstract Class
@@ -456,7 +462,7 @@ export abstract class BaseAgent implements AgentBackend {
     this._sessionId = config.session?.id || `agent-${Date.now()}`;
     this._model = config.model || defaultModel;
     // Managed settings (issue #79): never keep a utility model the organization does not allow.
-    const managedSettings = getRuntimeManagedSettings();
+    const managedSettings = getRuntimeManagedSettings(sessionId);
     if (managedSettings.allowedModels && config.miniModel && !isModelAllowed(managedSettings, config.miniModel)) {
       config.miniModel = isModelAllowed(managedSettings, this._model) ? this._model : undefined;
     }
@@ -1058,7 +1064,15 @@ export abstract class BaseAgent implements AgentBackend {
   ): Promise<HooksJsonPreToolUseResult> {
     const result = await this.hooksJson.preToolUse(toolName, input, toolUseId, signal);
     if (result.outcome) this.queueHookNotices(result.outcome.notices);
-    return result;
+    if (result.blockReason) return result;
+    // CTL-13: a file that a rule for messages names is not opened, and a sign goes to no command (../message-rules/calls.ts)
+    const refusal = await callUnderRules(this.config.session?.id, { tool: toolName, id: toolUseId ?? crypto.randomUUID(), input: result.updatedInput ?? input }, { cwd: this.callsBeginAt(), signal });
+    return refusal === null ? result : { ...result, blockReason: refusal };
+  }
+
+  /** The folder that the paths of a call begin at. */
+  protected callsBeginAt(): string {
+    return expandPath(this.config.session?.workingDirectory ?? this.workingDirectory);
   }
 
   /**
@@ -1281,12 +1295,12 @@ export abstract class BaseAgent implements AgentBackend {
     if (!skillShellActive(host)) return null;
     const workspaceRoot = this.config.workspace?.rootPath ?? this.workingDirectory;
     // Subfolder skills (SKL-06) are the folder's too
-    const skill = [...loadAllSkills(workspaceRoot, this.config.session?.workingDirectory), ...loadNestedSkills(this.config.session?.workingDirectory).skills]
+    const skill = [...this.skillsOfChat(workspaceRoot, this.config.session?.workingDirectory), ...loadNestedSkills(this.config.session?.workingDirectory).skills]
       .find(item => resolvePath(item.path) === dirname(path));
     if (!skill || this.config.isSkillAllowed?.(skill.slug) === false) return null;
     const raw = readFileSync(path, 'utf-8');
     const masked = maskShellCommands(raw);
-    if (!masked) return null;
+    if (!masked || isShellSwitchedOffIn(raw)) return null;
     const run = await runShellCommands(masked.spans, {
       kind: 'skill',
       name: skill.slug,
@@ -1464,12 +1478,14 @@ export abstract class BaseAgent implements AgentBackend {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const result = await Promise.race([
-        prWatch.bind({ ref: url, skipBranchPr: true }),
+        // a description that the person approved word for word stays as it is
+        prWatch.bind({ ref: url, skipBranchPr: true, opened: !command.includes(APPROVED_PR_BODY_FILE) }),
         new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), PIN_CREATED_PR_TIMEOUT_MS); }),
       ]);
-      if (!result?.ok || result.skipped) return null;
+      const template = result?.underTemplate && `The description of ${url} was put under the headings of the repository's template (${result.underTemplate}), with your words in it. Read it again before you change it.`;
+      if (!result?.ok || result.skipped) return template || null;
       this.debug(`[pr-watch] pinned ${url} after gh pr create`);
-      return `The PR you just opened (${url}) is now pinned to this session's PR carousel; there is no need to call pr_bind.`;
+      return [`The PR you just opened (${url}) is now pinned to this session's PR carousel; there is no need to call pr_bind.`, template].filter(Boolean).join('\n');
     } catch (error) {
       this.debug(`[pr-watch] could not pin ${url}: ${error instanceof Error ? error.message : String(error)}`);
       return null;
@@ -1615,6 +1631,17 @@ export abstract class BaseAgent implements AgentBackend {
     }
     this.debug(`Extra folders updated: ${dirs.length === 0 ? '(none)' : dirs.join(', ')}`);
   }
+
+  /** CTL-6: the names of the secrets that this agent's process started with. */
+  secretsGiven: readonly string[] = [];
+
+  /** Those that a set of rules took away since: a command that starts now begins without them. */
+  secretsTakenAway(): string[] {
+    return ruledOutSecrets(this.secretsGiven, this.config.session?.id);
+  }
+
+  /** The sets of rules say something else now (CTL-6). The checks before each call read them anew; an agent whose process holds a part of them itself tells it. */
+  rulesChanged(): void {}
 
   /** The session's extra folders (multi-root, E2-10). */
   getAdditionalDirectories(): string[] {
@@ -2017,7 +2044,7 @@ ${formattedMessages}
     // Skills switched off for the session's project (PRJ-08) are left as plain text
     const isSkillAllowed = this.config.isSkillAllowed;
     // A subfolder's skill (SKL-06) runs by its full name too: `/apps-web:release-notes`
-    const skills = [...loadAllSkills(workspaceRoot, projectRoot), ...loadNestedSkills(projectRoot).skills]
+    const skills = [...this.skillsOfChat(workspaceRoot, projectRoot), ...loadNestedSkills(projectRoot).skills]
       .filter(s => isSkillAllowed?.(s.slug) ?? true);
     const skillSlugs = skills.map(s => s.slug);
 
@@ -2129,15 +2156,27 @@ ${formattedMessages}
     return { message: resolved.text, context: resolved.context };
   }
 
+  /** How often this agent was stopped, whether a turn ran or was still being prepared. */
+  stops = 0;
+  private stopsAtTurnStart = 0;
+
+  /** Stopped since this turn began. Whatever waits before the model is asked looks here, because the host and the person took the turn for ended. */
+  wasStopped(): boolean {
+    return this.stops !== this.stopsAtTurnStart;
+  }
+
   async *chat(
     message: string,
     attachments?: FileAttachment[],
     options?: ChatOptions
   ): AsyncGenerator<AgentEvent> {
+    this.stopsAtTurnStart = this.stops;
     // Managed settings (issue #79): a model the organization's allow-list excludes is never called.
-    const modelBlocked = modelNotAllowedMessage(getRuntimeManagedSettings(), this._model);
+    const modelBlocked = modelNotAllowedMessage(getRuntimeManagedSettings(this._sessionId), this._model);
     if (modelBlocked) {
-      yield { type: 'error', message: modelBlocked };
+      const sets = saidBySets(this._sessionId, 'models');
+      if (sets) noteRefusedWork({ by: 'rules', what: 'models', sessionId: this._sessionId });
+      yield { type: 'error', message: `${modelBlocked}${sets}` };
       yield { type: 'complete' };
       return;
     }
@@ -2197,6 +2236,8 @@ ${formattedMessages}
     if (transferredSessionContext) {
       this.config.markTransferredSessionSummaryApplied?.();
     }
+    const moveNote = this.config.getMoveNote?.() ?? null;
+    if (moveNote) this.config.markMoveNoteTold?.();
 
     // Prepend read directive to the message so the model reads SKILL.md first. Host context goes
     // around it after mention parsing (session context before, this turn's guidance last), so it
@@ -2265,7 +2306,7 @@ ${formattedMessages}
     // /compact takes no extra text (it would become compaction instructions).
     const ignoreChecker = isCompactCommand ? null : this.getAgentIgnoreChecker();
     const ignoreReminder = ignoreChecker ? buildAgentIgnoreReminder(ignoreChecker) : null;
-    const messageParts = [branchSeedContext, transferredSessionContext, options?.sessionContext, steeringContext, skillListContext, skillMcpContext, directive, specContext, modelMessage, hookContext, options?.turnContext, ignoreReminder].filter(Boolean);
+    const messageParts = [branchSeedContext, transferredSessionContext, moveNote, options?.sessionContext, steeringContext, skillListContext, skillMcpContext, directive, specContext, modelMessage, hookContext, options?.turnContext, ignoreReminder].filter(Boolean);
     const effectiveMessage = messageParts.join('\n\n');
 
     // Capture the raw user message for source-activation auto-retry. `cleanMessage`
@@ -2619,6 +2660,8 @@ ${formattedMessages}
   protected buildSkillListTurnContext(message: string, attachments?: FileAttachment[]): string | null {
     if (this.isMiniAgent()) return null;
     if (/^\/compact(\s|$)/i.test(message.trim())) return null;
+    // it has no tool to read a skill with, and all it needs is in its prompt
+    if (isPromptOnlySession(this.config.session?.id)) return null;
     try {
       const workspaceRoot = this.config.workspace?.rootPath;
       if (!workspaceRoot) return null;
@@ -2626,6 +2669,7 @@ ${formattedMessages}
       const list = buildSkillList({
         workspaceRoot,
         projectRoot: workingDirectory,
+        skills: this.skillsOfChat(workspaceRoot, workingDirectory),
         isSkillAllowed: this.config.isSkillAllowed,
         contextWindow: getModelContextWindow(this._model) ?? this.lastContextUsage?.limitTokens,
         // Skills that wait for a file (SKL-06) are listed once the agent works on one they apply to
@@ -2681,7 +2725,7 @@ ${formattedMessages}
       if (!workspaceRoot || !projectRoot) return null;
       const files = extractToolInputFilePaths(input, projectRoot);
       if (files.length === 0) return null;
-      const offers = fileSkillsToOffer({ workspaceRoot, projectRoot, isSkillAllowed: this.config.isSkillAllowed, files, alreadyOffered: this.fileSkillsOffered });
+      const offers = forChat(this._sessionId, () => fileSkillsToOffer({ workspaceRoot, projectRoot, isSkillAllowed: this.config.isSkillAllowed, files, alreadyOffered: this.fileSkillsOffered }));
       if (offers.length === 0) return null;
       for (const offer of offers) {
         this.fileSkillsOffered.add(offer.name);
@@ -2712,7 +2756,7 @@ ${formattedMessages}
         this.noteSkillUse([slug]);
         // The Skill tool loads it: its MCP servers (MCP-11) start too
         const workspaceRoot = this.config.workspace?.rootPath ?? this.workingDirectory;
-        const skill = loadAllSkills(workspaceRoot, this.config.session?.workingDirectory)
+        const skill = this.skillsOfChat(workspaceRoot, this.config.session?.workingDirectory)
           .find(s => s.slug === slug && (this.config.isSkillAllowed?.(s.slug) ?? true));
         if (skill) this.loadSkillMcp(skill);
         return;
@@ -2777,10 +2821,15 @@ ${formattedMessages}
     }
   }
 
+  /** With the skills of the plugins that the rules of this chat let it have (CTL-14). */
+  private skillsOfChat(workspaceRoot: string, projectRoot: string | undefined): LoadedSkill[] {
+    return forChat(this._sessionId, () => loadAllSkills(workspaceRoot, projectRoot));
+  }
+
   /** The allowed skill whose folder is `skillDir` (subfolders' skills included), if any. */
   private skillInFolder(workspaceRoot: string, skillDir: string, isSkillAllowed?: (slug: string) => boolean): LoadedSkill | undefined {
     const projectRoot = this.config.session?.workingDirectory;
-    const candidates = [...loadAllSkills(workspaceRoot, projectRoot), ...(projectRoot ? loadNestedSkills(projectRoot).skills : [])];
+    const candidates = [...this.skillsOfChat(workspaceRoot, projectRoot), ...(projectRoot ? loadNestedSkills(projectRoot).skills : [])];
     return candidates.find(s => resolvePath(s.path) === skillDir && (isSkillAllowed?.(s.slug) ?? true));
   }
 
@@ -2802,12 +2851,12 @@ ${formattedMessages}
 
   /**
    * The MCP servers whose tools this session may call: its active sources, and the servers
-   * skills it loaded started in its pool (MCP-11) or the app connected by itself (CWK-1), which are no sources.
+   * skills it loaded (MCP-11) or the person's editor (CLI-3) brought to its pool or the app connected by itself (CWK-1), which are no sources.
    */
   activeToolServerSlugs(): string[] {
     const pool = this.config.mcpPool;
-    const others = pool && typeof pool.isSkillServer === 'function'
-      ? pool.getConnectedSlugs().filter(slug => pool.isSkillServer(slug) || pool.isOwnServer?.(slug))
+    const others = pool && typeof pool.isBroughtServer === 'function'
+      ? pool.getConnectedSlugs().filter(slug => pool.isBroughtServer(slug) || pool.isOwnServer?.(slug))
       : [];
     return [...this.sourceManager.getActiveSlugs(), ...others];
   }
@@ -2823,7 +2872,7 @@ ${formattedMessages}
     try {
       const workspaceRoot = this.config.workspace?.rootPath ?? this.workingDirectory;
       const projectRoot = this.config.session?.workingDirectory;
-      const skills = [...loadAllSkills(workspaceRoot, projectRoot), ...loadNestedSkills(projectRoot).skills];
+      const skills = [...this.skillsOfChat(workspaceRoot, projectRoot), ...loadNestedSkills(projectRoot).skills];
       return hiddenSkillMcpServers(claimedSkillMcpServers(skills), this.loadedClaimedServers);
     } catch (error) {
       this.debug(`[skills] claimed MCP servers: ${error instanceof Error ? error.message : String(error)}`);
@@ -3019,7 +3068,7 @@ ${formattedMessages}
    * utility model or the session's model is used when allowed.
    */
   protected applyManagedQueryModel(request: LLMQueryRequest): LLMQueryRequest {
-    const managed = getRuntimeManagedSettings();
+    const managed = getRuntimeManagedSettings(this._sessionId);
     if (!managed.allowedModels) return request;
     if (request.model) {
       if (isModelAllowed(managed, request.model)) return request;
@@ -3032,7 +3081,7 @@ ${formattedMessages}
 
   /** Managed settings (issue #79): false when no allowed model is left for utility completions. */
   protected hasAllowedUtilityModel(): boolean {
-    const managed = getRuntimeManagedSettings();
+    const managed = getRuntimeManagedSettings(this._sessionId);
     if (!managed.allowedModels) return true;
     return [this.config.miniModel, this._model].some(m => !!m && isModelAllowed(managed, m));
   }

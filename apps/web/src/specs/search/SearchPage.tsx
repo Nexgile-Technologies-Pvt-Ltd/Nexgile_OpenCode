@@ -16,10 +16,11 @@ import { useTranslation } from 'react-i18next'
 import { parseSpecsSearchQuery, type SpecsSearchResult } from '@nexgile/platform-client'
 import { Check, ChevronDown, CircleHelp, FileText, Filter, FlaskConical, ListTodo, MessageSquareText, Search, SearchX, X } from 'lucide-react'
 import { SecondaryButton } from '../../pages/page-parts'
-import { useFlag } from '../../shell/flags'
+import { useFlag, useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, onEveryMove } from '../../shell/router'
+import type { ChatClient } from '../agent/chat/store'
 import { CodeTodayNote } from '../components/CodeTodayNote'
 import { KeyBadge, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_PANEL, SpecsScreen } from '../components/SpecsScreen'
@@ -28,6 +29,7 @@ import { feedbackPath, knowledgeSearchPath, searchPath } from '../paths'
 import { cellWords, placeName } from '../places/model'
 import { PlaceOptions } from '../places/parts'
 import { useVersionTimes } from '../versions/parts'
+import { EverywherePage } from './everywhere/EverywherePage'
 import { openSearchResult } from './jump'
 import { FILTER_CHIPS, FILTER_SYNTAX, GROUP_KEYS, groupResults, hasOnlyFilters, onlyProject, PAGE_RESULTS, queryFilters, resultPlace, resultTells, resultTitle, SEARCH_KINDS, searchableQuery, toggleFilter, wordsOf } from './model'
 import { NamedThings } from './NamedThings'
@@ -305,7 +307,13 @@ export function SearchPageView({ orgSlug, value, state, onChange, field, onOpen,
 
 const queryOfAddress = () => (typeof window === 'undefined' ? '' : (new URLSearchParams(window.location.search).get('q') ?? ''))
 
-export default function SearchPage({ client = platform }: { client?: SpecsClient }) {
+/** EAS-5: with `specs.full_depth` one search over everything, with a tab for each kind. */
+export default function SearchPage({ client = platform }: { client?: ChatClient }) {
+  const isFullDepth = useSetFlag('specs.full_depth', useCurrentOrg().orgId)
+  return isFullDepth ? <EverywherePage client={client} /> : <SearchOfText client={client} />
+}
+
+function SearchOfText({ client }: { client: SpecsClient }) {
   const org = useCurrentOrg()
   const [value, setValue] = useState(queryOfAddress)
   const query = searchableQuery(value)

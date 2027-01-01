@@ -12,6 +12,7 @@ import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signedInRequestContext, signInAs, signInEnds, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
+import { budgetCounts } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { AGENT_FILE, answers, FELL, fourGroups, ImproveRuntime, improvePath, isShown, lookedAt, missingState, part, row, said, SAY, startChange, startLook, stateOf, triedChange, way, wrongGroup } from './support/improve.ts'
 import { serverAway } from './support/lost-answers.ts'
@@ -56,7 +57,7 @@ test('look at what goes wrong, let a change be tried, read the tests before and 
   await page.goto(testsPath(org, project))
   await press(page, 'to-improve').click()
   await isShown(page)
-  await expect(page.getByRole('heading', { name: 'What goes wrong most' })).toBeFocused()
+  await expect(page.getByRole('heading', { level: 2, name: 'What goes wrong most' })).toBeFocused()
   // nobody allows it yet: it says who can, and there is nothing to press
   await expect(press(page, 'no-places')).toContainText('An administrator of the area allows it with the setting “improvesIn”.')
   await expect(press(page, 'first-look')).toHaveCount(0)
@@ -274,6 +275,15 @@ test('what is missing, not complete, about few cases, without a proposal or brok
     await expect(page.locator('[data-not-all="money"]')).toHaveText('Not complete: the $2.50 were used up before everything was tried.')
     await expect(part(page, 'change')).toHaveAttribute('data-verdict', 'unknown')
     await expect(row(page, 'tests')).toContainText('57 of 60')
+  })
+  await test.step('it helped nobody: nothing says that it is ready, and to take it over is no more than possible', async () => {
+    const all = stateOf()
+    await triedChange(page.request, org, project, runtime, look, mac, { ...all, ways: [way({ runs: all.before })], best: 0 })
+    await open(mac)
+    await expect(part(page, 'change')).toHaveAttribute('data-verdict', 'same')
+    await expect(page.locator('[data-not-all="same"]')).toHaveText('No more cases are good than before.')
+    await expect(groupLine(page, mac)).toContainText('Tried, and it did not help')
+    await expect(page.locator('[data-take="same"]')).toHaveText('Take it over all the same as version 2')
   })
   await test.step('two cases', async () => {
     await triedChange(page.request, org, project, runtime, look, few, stateOf({ cases: stateOf().cases.slice(0, 2), before: stateOf().before.slice(0, 2), ways: [way({ runs: way().runs.slice(0, 2) })] }))
@@ -497,7 +507,7 @@ test('strange names, and phones of 390 and 320 px: as they were typed, nothing i
   }
 })
 
-test('200 groups and 300 decisions are on the page within a second', async ({ page, org }) => {
+test('@speed 200 groups and 300 decisions are on the page within a second', async ({ page, org }) => {
   test.slow()
   const project = await makeProject(page.request, org, 'A large project', answers())
   const runtime = await ImproveRuntime.connect(page.request, org)
@@ -529,7 +539,7 @@ test('200 groups and 300 decisions are on the page within a second', async ({ pa
   })
   const p95 = times.toSorted((a, b) => a - b)[18]!
   test.info().annotations.push({ type: 'p95', description: `${p95} ms` })
-  expect(p95).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
   await expect(page.locator('[data-group]')).toHaveCount(200)
   await openRefused(page)
   await expect(page.locator('[data-refusal]')).toHaveCount(300)

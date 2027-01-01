@@ -1,0 +1,5 @@
+id: rule-a-half-point
+title: Half a point is a size too
+rule: may-go-in
+input: { isFlagged: false, points: "0.5" }
+expect: { output: ["${output.goes}"] }

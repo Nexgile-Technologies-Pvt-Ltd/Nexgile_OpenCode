@@ -10,7 +10,7 @@
  */
 import { SPECS_MCP_ERROR_CODES, type SpecsMcpErrorCode, type SpecsMcpToolError } from '@nexgile/platform-client/mcp-tools'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
-import { ApiError, unstorableText } from '../http/errors.ts'
+import { ApiError, unstorableValue } from '../http/errors.ts'
 import { SpecsForbidden, specsRolesWith } from '../specs/authz.ts'
 
 /** Thrown inside a tool to answer a tool error with this code. */
@@ -52,6 +52,7 @@ export const TOOL_ERROR_MESSAGES: Readonly<Record<SpecsMcpErrorCode, string>> = 
   source_refused: 'A source is not what it says: its words are not in the file.',
   set_in_tracker: 'The ticket of this work item sets this field. Change it there.',
   kept_by_label: 'The file is not available to the agent because of its label.',
+  conflict: 'This does not fit how things stand now: read them again.',
 }
 
 /** A tool error result. */
@@ -97,8 +98,19 @@ const API_CODES: Partial<Record<string, SpecsMcpErrorCode>> = {
   source_refused: 'source_refused',
   // the organisation's own refusals (OPS-13 suspension, PLT-18 single sign-on)
   org_suspended: 'forbidden',
+  // CTL-9: its own key does not open its data any more
+  own_key_refused: 'forbidden',
   sso_required: 'forbidden',
+  // CTL-4: from an address that the organisation did not list
+  address_refused: 'forbidden',
 }
+
+/** CTL-4: the call came from an address that the organisation `slug` did not list, which is the person's own to change, so an agent can only tell them. */
+export const addressRefusedWords = (slug: string, { address, ask }: { address: string | null; ask: string }): [SpecsMcpErrorCode, string, Record<string, unknown>] => [
+  'forbidden',
+  `${slug} can only be reached from its own network addresses, and this call came from ${address ?? 'an address that is not known'}. Tell the person you work for: they connect to the network of their organisation first.${ask ? ` Whom to ask: ${ask}` : ''}`,
+  { reason: 'address_refused', organisation: slug },
+]
 
 /**
  * Who may do what was refused, and what to do now (#1865). "You do not have permission" left an agent, and the person it works for, to
@@ -143,7 +155,7 @@ export function toolErrorOf(err: unknown): CallToolResult | null {
     if (code === 'not_found') return toolError('not_found')
     if (code) return toolError(code, saidByIssues(err) ?? err.message, Object.keys(details).length > 0 ? details : undefined)
   }
-  const unstorable = unstorableText(err)
+  const unstorable = unstorableValue(err)
   return unstorable && toolError('invalid_input', unstorable.message)
 }
 

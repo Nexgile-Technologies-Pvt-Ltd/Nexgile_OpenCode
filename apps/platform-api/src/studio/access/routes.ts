@@ -3,7 +3,9 @@
  * project sees who else does. Whoever manages it changes that. Owners and Admins look after the groups, and find the projects that are shut to them.
  */
 import type { STUDIO_ACCESS_ROUTES, STUDIO_ONE_PERSON_ROUTES } from '@nexgile/platform-client'
-import { orgScope } from '../../authz/authorize.ts'
+import { auditActor } from '../../audit/route-hook.ts'
+import { isServiceToken, orgScope } from '../../authz/authorize.ts'
+import { actingPerson } from '../../http/acting.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -21,7 +23,13 @@ const SHARE = { action: 'studio.project.share', orgFrom: 'params.orgId' } as con
 const MANAGE = { action: 'studio.people.manage', orgFrom: 'params.orgId' } as const
 const OWN_ROWS = { none: 'writes its own studio.* audit row in the transaction of the change (none when nothing changed)' } as const
 
-const by = (ctx: RequestContext): AccessActor => ({ ...actorOf(ctx), role: orgScope(ctx).role })
+const by = (ctx: RequestContext): AccessActor => ({ ...actorOf(ctx), standing: orgScope(ctx).standing })
+/** The groups are the organisation's own, so a token of the organisation looks after them too (CLI-10). It has its own right; the one who made it is its person. */
+const inCharge = (ctx: RequestContext): AccessActor => {
+  if (!isServiceToken(ctx.principal)) return by(ctx)
+  const { actorType: type, actorId: id } = auditActor(ctx.principal)
+  return { userId: actingPerson(ctx), audit: { type, id }, meta: { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent')?.slice(0, 512) ?? null }, standing: orgScope(ctx).standing }
+}
 /** Who sees a project is said for all its branches at once (BLD-8). One that is not there is refused by whoever opens it. */
 const whole = async (ctx: RequestContext, projectId: string): Promise<string> => (await mainOf(orgScope(ctx).tx, projectId)) ?? projectId
 
@@ -48,22 +56,22 @@ export function studioAccessHandlers(deps: AppDeps): Handlers<typeof STUDIO_ACCE
     'studio.access.person': { authz: MANAGE, rateLimit: READS, audit: null, handle: (ctx, { params }) => personAccess(orgScope(ctx).tx, params.userId) },
     'studio.access.personProjects': { authz: MANAGE, rateLimit: READS, audit: null, handle: (ctx, { params, query }) => personProjects(orgScope(ctx).tx, params.userId, query) },
     'studio.groups.list': { authz: MANAGE, rateLimit: READS, audit: null, handle: (ctx, { query }) => listGroups(orgScope(ctx).tx, query) },
-    'studio.groups.create': { authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { body }) => createGroup(env, orgScope(ctx).tx, by(ctx), body) },
+    'studio.groups.create': { authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { body }) => createGroup(env, orgScope(ctx).tx, inCharge(ctx), body) },
     'studio.groups.get': { authz: MANAGE, rateLimit: READS, audit: null, handle: (ctx, { params, query }) => getGroup(orgScope(ctx).tx, params.groupId, query) },
     'studio.groups.find': { authz: MANAGE, rateLimit: READS, audit: null, handle: (ctx, { params, query }) => findForGroup(orgScope(ctx).tx, params.groupId, query.q) },
-    'studio.groups.update': { authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => updateGroup(env, orgScope(ctx).tx, by(ctx), params.groupId, body) },
+    'studio.groups.update': { authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => updateGroup(env, orgScope(ctx).tx, inCharge(ctx), params.groupId, body) },
     'studio.groups.delete': {
       authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS,
       async handle(ctx, { params, body }) {
-        await deleteGroup(env, orgScope(ctx).tx, by(ctx), params.groupId, body?.reason)
+        await deleteGroup(env, orgScope(ctx).tx, inCharge(ctx), params.groupId, body?.reason)
         return undefined
       },
     },
-    'studio.groups.add': { authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => addPerson(env, orgScope(ctx).tx, by(ctx), params.groupId, params.userId, body?.reason) },
+    'studio.groups.add': { authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => addPerson(env, orgScope(ctx).tx, inCharge(ctx), params.groupId, params.userId, body?.reason) },
     'studio.groups.remove': {
       authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS,
       async handle(ctx, { params, body }) {
-        await removePerson(env, orgScope(ctx).tx, by(ctx), params.groupId, params.userId, body?.reason)
+        await removePerson(env, orgScope(ctx).tx, inCharge(ctx), params.groupId, params.userId, body?.reason)
         return undefined
       },
     },

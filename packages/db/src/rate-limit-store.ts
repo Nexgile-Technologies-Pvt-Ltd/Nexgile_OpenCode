@@ -40,7 +40,7 @@ export class PostgresRateLimitStore {
   async hit(key: string, limit: number, windowSeconds: number): Promise<RateLimitResult> {
     const { startMs, resetAtMs } = fixedWindow(this.now(), windowSeconds)
     const windowKey = `${key}|${windowSeconds}s`
-    const rows = await internals(this.db).appTx(
+    const rows = await internals(this.db).appOne(
       'rate_limit.hit',
       (tx) => tx.sql`
         insert into rate_limit_windows (key, window_start, hits) values (${windowKey}, ${new Date(startMs)}, 1)
@@ -55,7 +55,7 @@ export class PostgresRateLimitStore {
   async peek(key: string, limit: number, windowSeconds: number): Promise<RateLimitResult> {
     const { startMs, resetAtMs } = fixedWindow(this.now(), windowSeconds)
     const windowKey = `${key}|${windowSeconds}s`
-    const rows = await internals(this.db).appTx(
+    const rows = await internals(this.db).appOne(
       'rate_limit.peek',
       (tx) => tx.sql`select hits from rate_limit_windows where key = ${windowKey} and window_start = ${new Date(startMs)}`,
     )

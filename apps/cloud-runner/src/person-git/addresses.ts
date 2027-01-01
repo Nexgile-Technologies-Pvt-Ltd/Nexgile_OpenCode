@@ -14,7 +14,8 @@ import { hostAndPath } from '../gitlab/router.ts'
 /** The SSH port of a Bitbucket Data Center server that nobody changed. */
 export const BITBUCKET_SSH_PORT = 7999
 
-type Server = Pick<RunnerPersonGitServer, 'provider' | 'host' | 'baseUrl'>
+/** `provider`: how the server spells its addresses; one of another kind (`generic`) has the usual ones. */
+type Server = Pick<RunnerPersonGitServer, 'host' | 'baseUrl'> & { provider: string }
 type Repository = RunnerPersonGitServer['repositories'][number]
 type GitHub = Pick<GitHubHost, 'webBase' | 'hostname'>
 

@@ -103,7 +103,7 @@ export function PDFPreviewOverlay({
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Failed to load PDF')
+          setError(err instanceof Error ? err.message : t('preview.pdf.failedToLoadPdf'))
           setTooLarge(fileTooLargeOf(err))
           setIsLoading(false)
         }
@@ -120,7 +120,7 @@ export function PDFPreviewOverlay({
   }, [])
 
   const onDocumentLoadError = useCallback((error: Error) => {
-    setError(`Failed to load PDF: ${error.message}`)
+    setError(t('preview.pdf.failedToLoadPdf2', { message: error.message }))
   }, [])
 
   // Memoize file object to prevent unnecessary re-renders (react-pdf uses === equality)
@@ -129,7 +129,7 @@ export function PDFPreviewOverlay({
     [pdfData]
   )
 
-  const errorBanner = useLoadErrorBanner({ label: 'Load Failed', message: locked ? t('preview.pdfLocked') : error, tooLarge, filePath: activeItem?.src || filePath })
+  const errorBanner = useLoadErrorBanner({ label: t('preview.pdf.loadFailed'), message: locked ? t('preview.pdfLocked') : error, tooLarge, filePath: activeItem?.src || filePath })
 
   // Header actions: item navigation + copy button
   const headerActions = (

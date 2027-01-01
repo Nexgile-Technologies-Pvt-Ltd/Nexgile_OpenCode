@@ -8,7 +8,7 @@ import { BadInput, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { each } from '../asking.ts'
 import { givenIn, numberOf } from '../cells.ts'
-import { isText } from '../common.ts'
+import { inAnswer, isText } from '../common.ts'
 import { bytesOfBase64 } from '../files.ts'
 import type { AppFunction } from '../index.ts'
 import type { Show, ShownBefore } from '../shown.ts'
@@ -30,12 +30,12 @@ const hasAxes = (kind: Json | undefined): boolean => kind !== 'pie' && kind !== 
 const PLACES: Readonly<Record<string, string>> = { top: 'Top', bottom: 'Bottom', left: 'Left', right: 'Right', corner: 'Corner' }
 const CHART = '/worksheets/{sheet}/charts/{chart}'
 /** A name with a stroke would be two parts of the address. */
-const keyOf = ({ id, name }: Chart): string => (/[/\\]/.test(name) ? id : name)
+const keyOf = ({ id, name }: Chart): string => (isText(name) && !/[/\\]/.test(name) ? name : inAnswer(id, 'the number of a chart'))
 const at = ({ sheet, chart }: There): JsonObject => ({ sheet, chart: keyOf(chart) })
 
 // ── Which chart ───────────────────────────────────────────────────────────────────────
 
-const chartsOf = async (book: Asking, sheet: string): Promise<Chart[]> => (await listed<Chart>(book, below(book.place, '/workbook/worksheets/{sheet}/charts'), 1_000, { values: { ...book.place.values, sheet }, query: { $select: 'id,name,top,left,width,height' }, page: null })).all
+const chartsOf = async (book: Asking, sheet: string): Promise<Chart[]> => (await listed<Chart>(book, below(book.place, '/workbook/worksheets/{sheet}/charts'), 1_000, { values: { ...book.place.values, sheet: inAnswer(sheet, 'the name of a sheet') }, query: { $select: 'id,name,top,left,width,height' }, page: null })).all
 async function allCharts(book: Asking, sheet: Json | undefined): Promise<There[]> {
   const sheets = await sheetsOf(book)
   const wanted = isText(sheet) ? [sheetNamed(sheets, sheet)] : sheets

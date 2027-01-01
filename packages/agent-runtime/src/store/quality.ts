@@ -426,6 +426,14 @@ export async function listSaidBeside(tx: AreaTx, runId: string): Promise<SaidBes
     order by at, piece, round, agent, judge`)
 }
 
+/** Which judges of this package look at the work of which of its agents: those of the daily sample since this day, and those of the rounds with this run. */
+export async function listJudgedAgents(tx: AreaTx, { package: name, runId, since }: { package: string; runId: string; since: Date }): Promise<Array<{ judge: string; agent: string }>> {
+  return all(await sqlOf(tx)<{ judge: string; agent: string }>`
+    select substr(judge, 7) as judge, agent from quality_day_scores where area_id = ${tx.area} and package = ${name} and day >= ${since.toISOString().slice(0, 10)}::text::date and judge ^@ 'judge:' and judged > 0
+    union select substr(judge, length(${name}::text) + 8), agent from quality_round_scores where area_id = ${tx.area} and run_id = ${runId} and judge ^@ ('judge:' || ${name}::text || '/') and result is not null
+    order by judge, agent`)
+}
+
 /** The runs of whole conversations up to the message to which each was judged: whoever may read what was said of one may read all of them. */
 export async function listRunsOfTalks(tx: AreaTx, talks: ReadonlyArray<{ id: string; turns: number }>): Promise<Map<string, string[]>> {
   if (talks.length === 0) return new Map()

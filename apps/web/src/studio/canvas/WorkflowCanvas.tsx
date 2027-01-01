@@ -11,7 +11,7 @@ import { ChevronDown, ChevronUp, List, Maximize, Search, StickyNote, Workflow, Z
 import { lookAt, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { arrange, findSteps, fitZoom, nameOfStep, nextZoom, pictureOf, pixel, startZoom, ZOOMS, type Finding, type Picture, type PictureStep, type StepMarks } from '@nexgile/agent-picture'
-import { formatPercent, lowerCase } from '../../format'
+import { formatPercent } from '../../format'
 import { usePrinting } from '../../printing'
 import { SaidHere } from '../changes/parts'
 import { PANEL_BUTTON } from '../edit/panel'
@@ -54,6 +54,9 @@ const STOPPED_TYPING_MS = 250
 
 const TOOL = 'inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-2 text-label-sm font-medium hover:bg-fill-hover aria-disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
+/** A link in the bar, among its tools. */
+export const BAR_LINK = `${TOOL} shrink-0 text-accent`
+
 function Tool({ label, onClick, disabled = false, children, ...rest }: { label: string; onClick(): void; disabled?: boolean; children: ReactNode; [data: `data-${string}`]: string }) {
   return <button type="button" aria-label={label} title={label} {...notNow(disabled, onClick)} className={`${TOOL} min-w-8`} {...rest}>{children}</button>
 }
@@ -91,7 +94,7 @@ export interface CanvasHandle {
 
 /** The page at the side: beside the picture, or above it where there is no room. */
 export function Aside({ label, isAbove = false, children }: { label: string; isAbove?: boolean; children: ReactNode }) {
-  return <aside aria-label={label} className={`min-w-0 border-t border-border bg-raised p-4 min-[50rem]:w-96 min-[80rem]:w-[26rem] min-[50rem]:shrink-0 min-[50rem]:overflow-y-auto min-[50rem]:has-[section[data-thing]]:scroll-pt-28 min-[50rem]:border-s min-[50rem]:border-t-0 ${isAbove ? 'max-[49.99rem]:order-first max-[49.99rem]:border-t-0 max-[49.99rem]:border-b' : ''}`} data-canvas-aside="">{children}</aside>
+  return <aside aria-label={label} className={`min-w-0 border-t border-border bg-raised p-4 min-[50rem]:w-96 min-[80rem]:w-[26rem] min-[50rem]:shrink-0 min-[50rem]:overflow-y-auto min-[50rem]:has-[section[data-sticky-heading]]:scroll-pt-28 min-[50rem]:border-s min-[50rem]:border-t-0 ${isAbove ? 'max-[49.99rem]:order-first max-[49.99rem]:border-t-0 max-[49.99rem]:border-b' : ''}`} data-canvas-aside="">{children}</aside>
 }
 
 export interface WorkflowCanvasProps {
@@ -106,6 +109,8 @@ export interface WorkflowCanvasProps {
   marks?: StepMarks
   /** At the beginning of the bar, such as the choice of the workflow. */
   children?: ReactNode
+  /** Before the choice of the form, for what leads away from the picture. */
+  links?: ReactNode
   editing?: CanvasEditing
   /** What people wrote to each other on it (FLW-8), also for who only reads. */
   notes?: CanvasNotes
@@ -113,7 +118,7 @@ export interface WorkflowCanvasProps {
   others?: OtherTitles
 }
 
-export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(function WorkflowCanvas({ files, model, path, findings, step: wanted, onStep, marks, children, editing, notes, others }, handle) {
+export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(function WorkflowCanvas({ files, model, path, findings, step: wanted, onStep, marks, children, links, editing, notes, others }, handle) {
   const { t } = useTranslation()
   const searchId = useId()
   const content = useMemo(() => lookAt(files, path)?.value, [files, path])
@@ -211,7 +216,7 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
     return said === null ? [] : [[step.key, said] as const]
   })), [picture, marks, context])
   const [query, setQuery] = useState('')
-  const texts = useMemo(() => new Map(picture.steps.map((step) => [step.key, `${searchText(context, step)} ${lowerCase(words.get(step.key) ?? '')}`])), [picture, context, words])
+  const texts = useMemo(() => new Map(picture.steps.map((step) => [step.key, `${searchText(context, step)} ${words.get(step.key) ?? ''}`])), [picture, context, words])
   const found = useMemo(() => findSteps(texts, query), [texts, query])
   const foundSet = useMemo(() => new Set(found), [found])
   const at = active === null ? -1 : found.indexOf(active)
@@ -325,7 +330,7 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
         {children}
         {editing?.tools}
         {notes?.tool}
-        <div role="search" className="relative flex min-w-0 flex-1 basis-56 items-center gap-1 max-sm:order-last max-sm:basis-full">
+        <div role="search" className="relative flex min-w-0 flex-1 basis-44 items-center gap-1 max-sm:order-last max-sm:basis-full">
           <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 size-4 text-secondary" />
           <label htmlFor={searchId} className="sr-only">{t('studio.canvas.search.label')}</label>
           <input
@@ -339,7 +344,7 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
               event.preventDefault()
               goTo(event.shiftKey ? -1 : 1)
             }}
-            className="h-9 w-full sm:max-w-80 min-w-0 rounded-lg border border-border bg-background ps-9 pe-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="h-9 w-full sm:max-w-80 min-w-0 rounded-lg border border-[color:var(--border-control)] bg-background ps-9 pe-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
           />
           <p role="status" className="shrink-0 text-label-sm text-secondary" data-search-count="">
             {!isSearching ? '' : found.length === 0 ? t('studio.canvas.search.none') : at < 0 ? t('studio.canvas.search.found', { count: found.length }) : t('studio.canvas.search.at', { at: at + 1, count: found.length })}
@@ -352,6 +357,7 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
             </>
           )}
         </div>
+        {links}
         <div role="group" aria-label={t('studio.canvas.form.label')} className="flex shrink-0 gap-1 rounded-lg border border-border bg-sunken p-0.5">
           {(['picture', 'list'] as const).map((one) => (
             <button key={one} type="button" aria-pressed={form === one} onClick={() => choose(one)} className={`${TOOL} h-7 ${form === one ? 'bg-raised text-accent shadow-lift-1' : ''}`} data-choose-form={one}>

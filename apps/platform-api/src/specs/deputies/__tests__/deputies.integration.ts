@@ -12,6 +12,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { DEPUTY_LIMITS, ProjectHome, SpecApprovals, SpecDeputies, SpecDeputy, SpecPhaseApprovalResult, type SpecPhase, type SpecsRole } from '@nexgile/platform-client'
+import { oneAfterTheOther } from '../../../../test/helpers/at-once.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { createSpecsNotifier } from '../../../notifications/producers.ts'
@@ -565,6 +566,40 @@ describe('setting one', () => {
     // changing it asks everything again
     expect((await w.call(P.kim, 'PATCH', listPath(`/${set.id}`), { deputyUserId: P.cora.userId })).status).toBe(422)
     expect((await w.call(P.kim, 'PATCH', listPath(`/${set.id}`), { until: dayOf(-1) })).status).toBe(400)
+  })
+})
+
+describe('two changes at once', () => {
+  test('a deputy is changed while one of the two leaves: the change waits for the person, and does not have the entry that goes with them', async () => {
+    for (const leaves of ['person', 'deputy'] as const) {
+      const [person, deputy] = [await newMember('Ina'), await newMember('Jon')]
+      const set = await stand({ deputyUserId: deputy.userId }, person)
+      const gone = leaves === 'person' ? person : deputy
+      const changed = await oneAfterTheOther(
+        w,
+        (tx) => tx`select 1 from memberships where org_id = ${A} and user_id = ${gone.userId} for update`,
+        () => w.call(P.owner, 'PATCH', listPath(`/${set.id}`), { until: dayOf(5) }),
+        async (tx) => {
+          await tx`delete from person_deputies where id = ${set.id}`
+          await tx`delete from memberships where org_id = ${A} and user_id = ${gone.userId}`
+        },
+      )
+      expect([leaves, changed.status]).toEqual([leaves, 404])
+    }
+  })
+
+  test('the entries that are over go when somebody sets a new one, also while somebody has one of them', async () => {
+    const [person, deputy] = [await newMember('Ola'), await newMember('Pia')]
+    const over = [await stand({ deputyUserId: deputy.userId }, person), await stand({ deputyUserId: person.userId }, deputy)]
+    await w.t.admin`update person_deputies set starts_at = ${new Date(noon - 20 * DAY)}, ends_at = ${new Date(noon - 10 * DAY)} where id in (${over[0]!.id}, ${over[1]!.id})`
+    await w.t.admin.begin(async (tx) => {
+      await tx`select 1 from person_deputies where id = ${over[0]!.id} for update`
+      await stand()
+    })
+    const left = async () => ((await w.t.admin`select id from person_deputies where id in (${over[0]!.id}, ${over[1]!.id})`) as Array<{ id: string }>).map((r) => r.id)
+    expect(await left()).toEqual([over[0]!.id])
+    await stand({ deputyUserId: P.lea.userId }, P.dana)
+    expect(await left()).toEqual([])
   })
 })
 

@@ -136,7 +136,7 @@ export class ConnectionProofs {
     const row = await this.parts.store.inArea(areaId, (tx) => getConnectionProof(tx, place), 'connection_proofs.file')
     if (row?.id !== id || row.report === null || row.state === 'open') return null
     const { doing: _doing, waits: _waits, ...report } = row.report as unknown as ProofNow
-    return { name: `nexgile-check-${row.system}-${report.day}.md`, text: proofText({ ...report, left: row.made }, 'real_account') }
+    return { name: `nexgile-check-${row.system}-${report.day}.md`, text: proofText({ ...report, left: row.made }, 'runtime') }
   }
 
   private async does(areaId: string, place: ProofPlace, id: string, work: (tx: AreaTx, row: ConnectionProofRow) => Promise<void>, name: string): Promise<boolean> {

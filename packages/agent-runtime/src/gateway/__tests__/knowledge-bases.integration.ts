@@ -539,3 +539,53 @@ describe('A person who tests a search (KBS-5)', () => {
     expect(await searching.search('finance', OTTO, base, { question: 'lantern', as: 'nobody' })).toMatchObject({ isHeld: false })
   })
 })
+
+describe('An agent in a base whose newer documents count more (KNW-9)', () => {
+  const day = (ago: number): Date => new Date(w.people.clock.now().getTime() - ago * DAY)
+  const lamp = (key: string, euros: number, ago: number, more: Partial<GivenDocument> = {}): GivenDocument => ({ key, text: `A lantern costs ${euros} euros.`, changedOn: day(ago), ...more })
+  /** With what one search of the package says. */
+  const withAge = (age: object | undefined): void => {
+    Object.assign(w.package.reads['ask-rules']!.call, { age })
+    w.restart()
+  }
+  const prices = (result: ActionResult): string[] => textsOf(result).map((text) => /(\d+) euros/.exec(text)![1]!)
+  const said = (result: ActionResult): string[] => (result.kind === 'done' ? (result.notes ?? []).filter((note) => note.startsWith('Newer documents')) : [])
+
+  test('gets the newest first and hears why, by the settings of the base or by the search of the package, which wins', async () => {
+    await make()
+    await put(lamp('a-old', 40, 900, { fields: { 'valid from': [day(5).toISOString().slice(0, 10)] } }), lamp('b-new', 45, 3, { fields: { 'valid from': [day(-60).toISOString().slice(0, 10)] } }))
+    scope = await run()
+    expect([prices(await ask('lantern costs')), said(await ask('lantern costs'))]).toEqual([['40', '45'], []])
+    withAge({ counts: 'much' })
+    scope = await run()
+    const much = await ask('lantern costs')
+    expect([prices(much), said(much)]).toEqual([['45', '40'], [expect.stringContaining('changed')]])
+    // the new price is only valid from a day that is still to come
+    withAge({ half_after_days: 90, field: 'Valid from' })
+    scope = await run()
+    const valid = await ask('lantern costs')
+    expect([prices(valid), said(valid)]).toEqual([['40', '45'], [expect.stringContaining('"Valid from"')]])
+
+    withAge(undefined)
+    await searching.set('finance', CORA, base, { age: { days: 90, floor: 0.3, day: 'changed', field: null } }, {})
+    await keeper.round('finance', new AbortController().signal)
+    scope = await run()
+    expect([prices(await ask('lantern costs')), said(await ask('lantern costs')).length]).toEqual([['45', '40'], 1])
+    withAge({ counts: 'not_at_all' })
+    scope = await run()
+    expect(said(await ask('lantern costs'))).toEqual([])
+    withAge(undefined)
+  })
+
+  test('hears nothing of the day of a document that the person of the run may not see', async () => {
+    await make({ agents: ['*'] })
+    const text = 'A lantern costs 45 euros.'
+    await put({ key: 'theirs', text, changedOn: day(900) }, { key: 'board', text, changedOn: day(1), readers: ['role:finance-head'] }, lamp('other', 40, 60))
+    withAge({ counts: 'much' })
+    scope = await run()
+    const got = await ask('lantern costs')
+    expect(prices(got)).toEqual(['40', '45'])
+    expect(JSON.stringify(got)).not.toContain(day(1).toISOString().slice(0, 10))
+    withAge(undefined)
+  })
+})

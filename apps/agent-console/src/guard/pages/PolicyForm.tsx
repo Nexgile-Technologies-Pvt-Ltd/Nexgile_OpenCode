@@ -3,9 +3,11 @@
  * them. What is in the fields stays while somebody looks at another page.
  */
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
-import { CONTENT_HARMS, CONTENT_SHAPES, HARM_LEVELS } from '@nexgile/agent-spec/content'
+import { CONTENT_HARMS, CONTENT_SHAPES, HARM_LEVELS, HIDDEN_DATES, HIDDEN_LINKS } from '@nexgile/agent-spec/content'
 import type { Answer } from '../../api/client.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
+import { QUESTIONS_OF_SET, SET_NAMES, SETS } from '../../rules/sets.ts'
+import { severitiesWorstFirst } from '../../rules/words.ts'
 import { Refused } from '../../settings/pages/Refused.tsx'
 import type { SettingButtonProps } from '../../settings/pages/SettingButtons.tsx'
 import type { Setting } from '../../settings/words.ts'
@@ -17,8 +19,9 @@ import { Choices, Field } from '../../ui/PageField.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Segments } from '../../ui/Segments.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
+import { useSaw } from '../../ui/use-saw.ts'
 import {
-  asText, CONDITIONS, type Condition, DATA_RULES, type DataRule, FIRST_DRAFT, HARM_RULES, type HarmRule, MAPS, type MapKept, NEW_ALLOWED, NEW_OWN, NEW_TOOL, NEW_TOPIC, openDraft, type PolicyDraft, type Problems, TOOL_RULES, type ToolRule, TOPIC_RULES,
+  asText, CONDITIONS, type Condition, DATA_RULES, type DataRule, FIRST_DRAFT, HARM_RULES, type HarmRule, isHidden, MAPS, type MapKept, NEW_ALLOWED, NEW_OWN, NEW_TOOL, NEW_TOPIC, NEW_WORDED, openDraft, type PolicyDraft, type Problems, TOOL_RULES, type ToolRule, TOPIC_RULES,
   type TopicRule, type Unit, UNITS, valueOf,
 } from '../form.ts'
 import { settingOf } from '../words.ts'
@@ -69,6 +72,8 @@ export function PolicyForm({ of, me, setting, settings, proposals, at, refresh, 
   const toWrong = (): void => focusOn(() => box.current?.querySelector<HTMLElement>('[aria-invalid="true"]:is(input, select, textarea), [aria-invalid="true"] :is(input, select, textarea)'))
   const nameOf = (): string => (isNew ? settingOf(draft.name.trim()) : setting.name)
   const waits = setting && proposals.some(({ name }) => name === setting.name)
+  // of the one with this name: a new one may be there by now
+  const saw = useSaw(settings.find((one) => one.name === nameOf())?.change?.number ?? null)
   return (
     <div ref={box} className="min-w-0 space-y-6">
       {isBehind && <Notice kind="bad" title={t('guard.form.behind')}>{t('guard.form.behind.more')}</Notice>}
@@ -97,12 +102,12 @@ export function PolicyForm({ of, me, setting, settings, proposals, at, refresh, 
             if (!ready) toWrong()
             return ready
           }}
+          onOpen={saw.open}
           send={async (reason) => {
             const read = valueOf(draft, { isNew, taken })
             const name = nameOf()
-            const replaces = settings.find((one) => one.name === name)?.change?.number ?? null
             sent.current = { name, state: 'changed' }
-            sent.current.state = (await client('settings.set', { params: { area: of.id, name }, body: { value: (read as { value: Record<string, unknown> }).value as never, replaces, reason } })).state
+            sent.current.state = (await saw.send((replaces) => client('settings.set', { params: { area: of.id, name }, body: { value: (read as { value: Record<string, unknown> }).value as never, replaces, reason } }))).state
           }}
           failed={(failure) => <Refused failure={failure} />}
           refresh={refresh}
@@ -171,6 +176,8 @@ function PolicyFields({ draft, problems, change }: FieldsProps) {
             <RuleOf key={kind} label={t(`content.kind.${kind}`)} rules={DATA_RULES} chosen={draft.data[kind]} name={(rule) => t(`content.rule.${rule}`)} set={(rule: DataRule) => change({ ...draft, data: { ...draft.data, [kind]: rule } })} />
           ))}
         </div>
+        {isHidden(draft.data.date) && <RuleOf label={t('content.hiddenAs.date')} rules={HIDDEN_DATES} chosen={draft.as.date} name={(as) => t(`content.hiddenAs.date.${as}`)} set={(date) => change({ ...draft, as: { ...draft.as, date } })} />}
+        {isHidden(draft.data.link) && <RuleOf label={t('content.hiddenAs.link')} rules={HIDDEN_LINKS} chosen={draft.as.link} name={(as) => t(`content.hiddenAs.link.${as}`)} set={(link) => change({ ...draft, as: { ...draft.as, link } })} />}
         <div className="space-y-2">
           <Tick label={t('guard.form.orders')} isOn={draft.orders} set={(orders) => change({ ...draft, orders })} />
           <Tick label={t('guard.form.sense')} isOn={draft.sense} set={(sense) => change({ ...draft, sense })} />
@@ -239,6 +246,35 @@ function PolicyFields({ draft, problems, change }: FieldsProps) {
           </div>
         )}
       />
+      <Part title={t('guard.form.sets')} about={t('guard.form.sets.about')}>
+        <div className="grid gap-x-6 gap-y-2 lg:grid-cols-2" data-field="sets">
+          {SETS.map((set) => (
+            <Tick
+              key={set} label={t(SET_NAMES[set])} isOn={draft.sets[set] !== undefined}
+              set={(isOn) => {
+                const { [set]: _, ...others } = draft.sets
+                change({ ...draft, sets: isOn ? { ...others, [set]: QUESTIONS_OF_SET[set] } : others })
+              }}
+            />
+          ))}
+        </div>
+      </Part>
+      <Listed
+        list="worded" draft={draft} change={change} first={NEW_WORDED} title={t('guard.form.worded')} about={t('guard.form.worded.about')} add={t('guard.form.worded.add')}
+        row={(one, at, set) => (
+          <>
+            <div className={GRID}>
+              <Line at={`${at}.name`} label={t('guard.form.nameOf')} value={one.name} most={80} wrong={wrong} set={(name) => set({ name })} />
+              <Select at={`${at}.severity`} label={t('guard.form.worded.severity')} all={severitiesWorstFirst} chosen={one.severity} name={(severity) => t(`severity.${severity}`)} set={(severity) => set({ severity })} />
+            </div>
+            <Line at={`${at}.rule`} label={t('guard.form.worded.rule')} hint={t('guard.form.worded.rule.hint')} value={one.rule} most={500} wrong={wrong} set={(rule) => set({ rule })} />
+            <div className={GRID}>
+              <Lines at={`${at}.against`} label={t('guard.form.worded.against')} hint={t('guard.form.worded.examples')} value={one.against} wrong={wrong} set={(against) => set({ against })} />
+              <Lines at={`${at}.fine`} label={t('guard.form.worded.fine')} hint={t('guard.form.worded.examples')} value={one.fine} wrong={wrong} set={(fine) => set({ fine })} />
+            </div>
+          </>
+        )}
+      />
       <Part title={t('guard.form.map')} about={t('guard.form.map.about')}>
         <Choices field="kept" label={t('guard.form.map.where')} error={null}>
           <Ways all={MAPS} chosen={draft.kept} name={(one) => t(`guard.form.map.${one}`)} set={(one: MapKept) => change({ ...draft, kept: one })} />
@@ -265,7 +301,7 @@ function PolicyFields({ draft, problems, change }: FieldsProps) {
         {line('says', 300)}
         <div className={GRID}>
           {line('perMinute', 7, { inputMode: 'numeric' })}
-          {draft.topics.length + draft.only.length > 0 && line('usdPerDay', 13, { inputMode: 'decimal' })}
+          {draft.topics.length + draft.only.length + draft.worded.length + Object.keys(draft.sets).length > 0 && line('usdPerDay', 13, { inputMode: 'decimal' })}
         </div>
       </Part>
     </>
@@ -285,7 +321,7 @@ function Part({ title, about, children }: { title: string; about?: string; child
   )
 }
 
-type Lists = 'tools' | 'own' | 'topics' | 'only'
+type Lists = 'tools' | 'own' | 'topics' | 'only' | 'worded'
 interface ListedProps<L extends Lists> {
   list: L
   draft: PolicyDraft

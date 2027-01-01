@@ -27,22 +27,23 @@
  * (packages/platform-client/src/gateway.ts).
  */
 import { hostname } from 'node:os'
-import { GATEWAY_RESOURCE_PATH, gatewayCloseInfo, ROUTES } from '@nexgile/platform-client'
-import type { CloudRole } from '@nexgile/shared/protocol/cloud-availability'
+import { GATEWAY_RESOURCE_PATH, gatewayCloseInfo, type PersonPlace, ROUTES, samePlace, writeAddress } from '@nexgile/platform-client'
+import { orgHalted } from '../../authz/halted.ts'
 import { recordActivity } from '../../audit/activity.ts'
 import type { OAuthPrincipal, Principal } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError, toErrorResponse } from '../../http/errors.ts'
 import { requireLegalAcceptance } from '../../legal/acceptance.ts'
-import { deniedError } from '../../authz/authorize.ts'
+import { deniedError, hasToSignInThere } from '../../authz/authorize.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { parseTraceparent } from '../../observability/tracing.ts'
 import type { WebSocketRoute } from '../../server.ts'
+import { type CameFrom, comesFrom, fromRequest, whereFrom } from '../address-lists/came-from.ts'
 import { nextIdleExpiry, sessionState, shouldTouch } from '../identity/session-expiry.ts'
 import { OAUTH_GRANT_REVOKED_CHANNEL } from '../oauth/grants.ts'
 import { SESSION_REVOKED_CHANNEL } from '../identity/store.ts'
 import { MEMBERSHIP_CHANGED_CHANNEL } from '../orgs/store.ts'
-import { WORKSPACE_ACCESS_CHANNEL, workspaceRoleFor } from '../runners/access.ts'
+import { placeFor, WORKSPACE_ACCESS_CHANNEL } from '../runners/access.ts'
 import { RUNNER_WARMUP_MS } from '../runners/call-runner.ts'
 import { WorkspaceUnavailableError } from '../runners/errors.ts'
 import type { RunningRunner } from '../runners/index.ts'
@@ -202,6 +203,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
     upstreamQueueMaxBytes: options.upstreamQueueMaxBytes ?? UPSTREAM_QUEUE_MAX_BYTES,
     shuttingDown: () => shuttingDown,
     signRunnerToken: (subject) => deps.keys.signRunnerToken(subject),
+    runnerRefused: () => void deps.keys.runnerClock.look(),
     tlsCa,
     dialProxy: config.runners.dialProxy,
     async ensureRunner(conn): Promise<RunningRunner | null> {
@@ -253,7 +255,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
     opened(conn) {
       const d = conn.data
       metrics.connects.inc({ result: 'opened' })
-      conn.log.info('Gateway connection opened', { event: 'gateway_connection_opened', runner_instance_id: conn.runnerInstanceId, role: d.role })
+      conn.log.info('Gateway connection opened', { event: 'gateway_connection_opened', runner_instance_id: conn.runnerInstanceId, role: d.place.role })
       const runnerInstanceId = conn.runnerInstanceId
       if (!runnerInstanceId) return
       track(() =>
@@ -267,12 +269,29 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
                 actor: { type: 'user', id: d.userId },
                 target: { type: 'workspace', id: d.workspaceId },
                 outcome: 'success',
-                details: { connection_id: d.connectionId, runner_instance_id: runnerInstanceId, role: d.role },
+                details: { connection_id: d.connectionId, runner_instance_id: runnerInstanceId, role: d.place.role },
                 requestId: typeof conn.ws.data.requestId === 'string' ? conn.ws.data.requestId : null,
               },
               tx,
             ),
           { name: 'gateway.audit_connected' },
+        ),
+      )
+    },
+    notAllowed(conn, { action, reason }) {
+      const d = conn.data
+      track(() =>
+        db.withOrg(
+          d.orgId,
+          (tx) =>
+            deps.auditSink.record(
+              {
+                action: 'authz.denied', orgId: d.orgId, actor: { type: 'user', id: d.userId }, target: { type: 'workspace', id: d.workspaceId }, outcome: 'denied', details: { action, reason },
+                requestId: typeof conn.ws.data.requestId === 'string' ? conn.ws.data.requestId : null, ip: d.from?.address ? writeAddress(d.from.address) : null, userAgent: d.from?.userAgent ?? null,
+              },
+              tx,
+            ),
+          { name: 'gateway.audit_not_allowed' },
         ),
       )
     },
@@ -370,7 +389,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
   }
 
   type Authorized =
-    | { kind: 'ok'; role: CloudRole; displayName: string }
+    | { kind: 'ok'; place: PersonPlace; displayName: string }
     | { kind: 'gone' }
     | { kind: 'failed' }
     | { kind: 'no_access' }
@@ -390,6 +409,14 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
     req: { requestId: string; clientIp: string; userAgent: string | null; log: Logger },
   ): Promise<Authorized> => {
     const g = config.gateway
+    const who = { orgId, userId: principal.userId }
+    // CTL-5: a line is a door of its own, also for a program that never asked for the workspace before. A Git host that does not answer keeps nobody out who was in an hour ago
+    await deps.rights.beforeWorkspace(who, workspaceId)
+    const noPlace = async (): Promise<Authorized> => {
+      const closed = await deps.rights.lineClosed(who, workspaceId)
+      if (!closed?.isRepeat) await recordDenied({ requestId: req.requestId, clientIp: req.clientIp, userAgent: req.userAgent, principal, orgId, workspaceId, status: 403, reason: closed ? 'repository_rights' : 'resource' })
+      return closed ? { kind: 'denied', status: 403, error: closed.error } : { kind: 'no_access' }
+    }
     const result = await deps.authorizer.inOrg(
       principal,
       'workspace.connect',
@@ -400,8 +427,8 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
         const ws = await getWorkspace(tx, workspaceId)
         if (!ws || ws.state === 'deleting' || ws.state === 'deleted' || ws.desiredState === 'deleted') return { kind: 'gone' as const }
         if (ws.state === 'failed') return { kind: 'failed' as const }
-        const role = await workspaceRoleFor(tx, workspaceId, principal.userId)
-        if (!role) return { kind: 'no_access' as const }
+        const place = await placeFor(tx, workspaceId, principal.userId)
+        if (!place) return { kind: 'no_access' as const }
         const [person] = await tx.named('gateway.person')<{ display_name: string | null; primary_email: string | null }>`
           select display_name, primary_email from users where id = ${principal.userId}`
         const reserved = await reserveConnection(
@@ -419,7 +446,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
           now(),
         )
         if (!reserved.ok) return { kind: 'limit' as const, limit: reserved.limit, max: reserved.max }
-        return { kind: 'ok' as const, role, displayName: person?.display_name || person?.primary_email || '' }
+        return { kind: 'ok' as const, place, displayName: person?.display_name || person?.primary_email || '' }
       },
       { name: 'gateway.upgrade' },
     )
@@ -427,17 +454,15 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
       let { status } = result.decision
       if (result.decision.reason === 'sso_required') deps.sso.metrics.enforcementRefusals.inc()
       // A workspace being deleted has no grants (403 from the resolver): it is answered as gone.
-      if (status === 403 && result.decision.reason !== 'sso_required') {
+      if (status === 403 && result.decision.reason !== 'sso_required' && result.decision.reason !== 'address_refused') {
         const ws = await db.withOrg(orgId, (tx) => getWorkspace(tx, workspaceId), { name: 'gateway.workspace_denied' })
         if (!ws || ws.state === 'deleting' || ws.state === 'deleted' || ws.desiredState === 'deleted') status = 404
       }
-      await recordDenied({ requestId: req.requestId, clientIp: req.clientIp, userAgent: req.userAgent, principal, orgId, workspaceId, status, reason: result.decision.reason })
+      if (status === 403 && result.decision.reason === 'resource') return noPlace()
+      if (!result.decision.isRepeat?.()) await recordDenied({ requestId: req.requestId, clientIp: req.clientIp, userAgent: req.userAgent, principal, orgId, workspaceId, status, reason: result.decision.reason })
       return { kind: 'denied', status, error: status === 404 ? new ApiError('not_found') : deniedError(result.decision, 'You were not added to this workspace.') }
     }
-    if (result.value.kind === 'no_access') {
-      await recordDenied({ requestId: req.requestId, clientIp: req.clientIp, userAgent: req.userAgent, principal, orgId, workspaceId, status: 403, reason: 'resource' })
-    }
-    return result.value
+    return result.value.kind === 'no_access' ? noPlace() : result.value
   }
 
   /** A reserved row waits PENDING_OPEN_MS for its socket's `open` (a token connection's socket is open already). */
@@ -467,7 +492,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
   }
 
   /** The data of a socket before its person is known: a token connection until its handshake (`admitToken`). */
-  const tokenSocketData = (connectionId: string, orgId: string, workspaceId: string, traceparent: string | null): GatewayData => ({
+  const tokenSocketData = (connectionId: string, orgId: string, workspaceId: string, traceparent: string | null, from: CameFrom): GatewayData => ({
     connectionId,
     connectionKind: 'token',
     userId: '',
@@ -477,9 +502,11 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
     tokenExpiresAtMs: null,
     orgId,
     workspaceId,
-    role: 'viewer',
+    place: { role: 'viewer', rights: [] },
     displayName: '',
     traceparent,
+    from,
+    caller: null,
   })
 
   /** HND-05: the upgrade of a token connection (`?auth=token`; see the module comment and token.ts). */
@@ -497,7 +524,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
     const limited = await upgradeRateRefusal([['ip', UPGRADES_PER_MINUTE_PER_IP, `ip:${clientIp}`]])
     if (limited) return refuseToken(limited, 'rate_limited')
     metrics.upgrades.inc({ kind: 'token', outcome: 'accepted' })
-    return { data: tokenSocketData(Bun.randomUUIDv7(), orgId.toLowerCase(), workspaceId.toLowerCase(), upgradeTraceparent(req, new URL(req.url))) }
+    return { data: tokenSocketData(Bun.randomUUIDv7(), orgId.toLowerCase(), workspaceId.toLowerCase(), upgradeTraceparent(req, new URL(req.url)), fromRequest(req, clientIp, config.trustProxyHops)) }
   }
 
   const upgrade: WebSocketRoute<GatewayData>['upgrade'] = async (req, _server, meta) => {
@@ -594,9 +621,11 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
           tokenExpiresAtMs: null,
           orgId,
           workspaceId,
-          role: v.role,
+          place: v.place,
           displayName: v.displayName,
           traceparent: upgradeTraceparent(req, url),
+          from: whereFrom(user),
+          caller: user,
         },
       }
     } catch (err) {
@@ -649,7 +678,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
     }
     const checked = await deps.oauth.verifier.check(read.token, `${config.publicUrl.replace(/\/+$/, '')}${GATEWAY_RESOURCE_PATH}`)
     const failure = tokenFailure(checked.outcome, checked.principal?.scopes ?? null)
-    const principal = checked.principal
+    const principal = checked.principal && comesFrom(checked.principal, d.from)
     if (failure || !principal) return endAdmission(a, CLOSE.sessionEnded, failure ?? 'invalid_token', failure ?? 'invalid_token')
     if (a.closed) return
     if (!deps.flags.isEnabled(DESKTOP_WORKSPACES_FLAG, { orgId: d.orgId, userId: principal.userId })) {
@@ -667,6 +696,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
     const v = await authorizeConnection(principal, d.orgId, d.workspaceId, d.connectionId, { requestId, clientIp, userAgent: null, log: requestLog })
     switch (v.kind) {
       case 'denied':
+        return endAdmission(a, CLOSE.sessionEnded, v.error.code === 'address_refused' ? 'address_refused' : 'access_removed')
       case 'no_access':
         return endAdmission(a, CLOSE.sessionEnded, 'access_removed')
       case 'gone':
@@ -690,8 +720,9 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
       grantId: principal.grantId,
       clientId: principal.clientId,
       tokenExpiresAtMs: principal.expiresAt * 1000,
-      role: v.role,
+      place: v.place,
       displayName: v.displayName,
+      caller: principal,
     } satisfies Partial<GatewayData>)
     track(() =>
       db.withOrg(
@@ -810,17 +841,22 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
 
   const recheckRole = async (conn: GatewayConnection): Promise<void> => {
     const d = conn.data
-    const { role, suspended } = await db.withOrg(
+    const { place, halted, hasToSignIn } = await db.withOrg(
       d.orgId,
       async (tx) => {
-        const org = await tx.named('gateway.org_check')<{ suspended: boolean }>`select suspended_at is not null as suspended from organizations where id = ${d.orgId}`
-        return { role: await workspaceRoleFor(tx, d.workspaceId, d.userId), suspended: org[0]?.suspended === true }
+        return {
+          place: await placeFor(tx, d.workspaceId, d.userId),
+          halted: await orgHalted(tx),
+          hasToSignIn: d.caller !== null && (await hasToSignInThere(tx, d.caller, { ssoEnforcementOff: config.sso.enforcementOff })),
+        }
       },
       { userId: d.userId, name: 'gateway.role_check' },
     )
-    // OPS-13: an organisation an operator suspended (its notification may have been missed).
-    if (suspended) conn.close(CLOSE.sessionEnded, 'org_suspended')
-    else if (role !== d.role) conn.close(CLOSE.sessionEnded, role ? 'role_changed' : 'access_removed')
+    // OPS-13, CTL-9: an organisation an operator suspended, or whose own key was taken away (its notification may have been missed).
+    if (halted) conn.close(CLOSE.sessionEnded, halted)
+    else if (!samePlace(place, d.place)) conn.close(CLOSE.sessionEnded, place ? 'role_changed' : 'access_removed')
+    // LST-3: the organisation turned its own sign-in on meanwhile. The page asks again, and hears where to sign in
+    else if (hasToSignIn) conn.close(CLOSE.sessionEnded, 'sso_required')
   }
 
   /**
@@ -956,8 +992,8 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
     const p = parse(payload)
     if (typeof p?.org_id !== 'string') return
     if (p.user_id === null || p.user_id === undefined) {
-      // The organisation was deleted, or suspended by an operator (OPS-13: `reason: 'org_suspended'`).
-      closeWhere((c) => c.data.orgId === p.org_id, CLOSE.sessionEnded, p.reason === 'org_suspended' ? 'org_suspended' : 'org_deleted')
+      // The organisation was deleted, suspended by an operator (OPS-13), or its own key does not open its data any more (CTL-9).
+      closeWhere((c) => c.data.orgId === p.org_id, CLOSE.sessionEnded, p.reason === 'org_suspended' || p.reason === 'own_key_refused' ? p.reason : 'org_deleted')
       return
     }
     const affected = [...conns.values()].filter((c) => c.data.orgId === p.org_id && c.data.userId === p.user_id)
@@ -972,7 +1008,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
       for (const c of affected) c.close(CLOSE.sessionEnded, 'access_removed')
       return
     }
-    // The effective role also depends on the organisation role (an editor who is an organisation viewer is a viewer).
+    // What they may do there also depends on their roles in the organisation (`placeIn`).
     void forEachLimited(affected, recheckRole)
   }
 
@@ -1045,6 +1081,9 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
         listen('workspace_state', onWorkspaceState),
         listen(OAUTH_GRANT_REVOKED_CHANNEL, onGrantRevoked),
       ])
+      // CTL-4: a list that is turned on or changed, and a way back that is over, end what is open already
+      const forget = deps.addressLists.onLook(() => closeWhere(({ data }) => data.caller !== null && deps.addressLists.outside(data.caller, data.orgId), CLOSE.sessionEnded, 'address_refused'))
+      subscriptions.push({ unlisten: async () => forget() })
       if (options.timers !== false) {
         const every = (ms: number, fn: () => unknown) => {
           const t = setInterval(() => void fn(), ms)

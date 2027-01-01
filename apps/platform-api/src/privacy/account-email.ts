@@ -12,7 +12,9 @@ import type { AuditSink } from '../audit/sink.ts'
 import { RetryJobAt, type JobRegistry } from '../jobs/registry.ts'
 import { EmailPermanentError, EmailTransientError, type EmailProvider } from '../notifications/email/provider.ts'
 import { suppressIn, suppressionOf } from '../notifications/email/suppressions.ts'
-import { emailTranslator, renderBody, type RenderedEmail } from '../notifications/email/templates/layout.ts'
+import { inLanguage, renderBody, type RenderedEmail } from '../notifications/email/templates/layout.ts'
+import type { AppLanguageCode } from '@nexgile/platform-client'
+import { languageToWrite, type Speaks, type StoredLanguages } from '../languages/index.ts'
 import type { Logger } from '../observability/logger.ts'
 import type { DeletionRequest } from './requests.ts'
 
@@ -32,10 +34,10 @@ export async function enqueueAccountDeletedEmail(db: Db, request: DeletionReques
   await db.system('email.send', (tx) => createJobQueue(db).enqueue(job, tx), { name: 'privacy.account_deleted_email_enqueue' })
 }
 
-const day = (at: Date) => `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(at)} (UTC)`
+const day = (at: Date, language: AppLanguageCode) => `${new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : language, { dateStyle: 'long', timeZone: 'UTC' }).format(at)} (UTC)`
 
-export function renderAccountDeleted(times: { requestedAt: Date; hardDeleteAfter: Date }, publicUrl: string): RenderedEmail {
-  const params = { date: day(times.requestedAt), until: day(times.hardDeleteAfter) }
+export function renderAccountDeleted(times: { requestedAt: Date; hardDeleteAfter: Date }, publicUrl: string, language: AppLanguageCode = 'en'): RenderedEmail {
+  const params = { date: day(times.requestedAt, language), until: day(times.hardDeleteAfter, language) }
   return renderBody(
     {
       subject: { key: 'web.privacy.deletedEmail.subject' },
@@ -47,7 +49,7 @@ export function renderAccountDeleted(times: { requestedAt: Date; hardDeleteAfter
       action: null,
       reason: { key: 'web.privacy.deletedEmail.reason' },
     },
-    { t: emailTranslator(), publicUrl, orgName: '', orgSlug: '', personal: false, detail: 'full', preferencesPath: null, unsubscribeUrl: null, unsubscribeAllUrl: null },
+    { ...inLanguage(language), publicUrl, orgName: '', orgSlug: '', personal: false, detail: 'full', preferencesPath: null, unsubscribeUrl: null, unsubscribeAllUrl: null },
   )
 }
 
@@ -58,9 +60,11 @@ export interface AccountEmailOptions {
   replyTo: string | null
   /** PLATFORM_PUBLIC_URL. */
   publicUrl: string
+  /** EVR-5: whether the app speaks other languages for somebody. */
+  speaks?: Speaks
 }
 
-type Loaded = { skip: 'gone' | 'suppressed' } | { email: string; requestedAt: Date; hardDeleteAfter: Date }
+type Loaded = { skip: 'gone' | 'suppressed' } | { email: string; language: AppLanguageCode; requestedAt: Date; hardDeleteAfter: Date }
 
 /** One job. A request whose person is gone already (a job that waited out the 7 days) sends nothing. */
 export async function sendAccountDeletedEmail(o: AccountEmailOptions, payload: Record<string, unknown>, ctx: { db: Db; jobId: string; log: Logger; signal?: AbortSignal; now(): Date }): Promise<void> {
@@ -73,19 +77,19 @@ export async function sendAccountDeletedEmail(o: AccountEmailOptions, payload: R
   const loaded = await ctx.db.system(
     'email.send',
     async (tx): Promise<Loaded> => {
-      const [row] = await tx.named('privacy.account_deleted_email')<{ email: string; requested_at: Date; hard_delete_after: Date }>`
-        select u.primary_email::text as email, r.requested_at, r.hard_delete_after from deletion_requests r join users u on u.id = r.subject_id
+      const [row] = await tx.named('privacy.account_deleted_email')<{ id: string; email: string; requested_at: Date; hard_delete_after: Date } & StoredLanguages>`
+        select u.id, u.primary_email::text as email, u.language, u.browser_language, r.requested_at, r.hard_delete_after from deletion_requests r join users u on u.id = r.subject_id
         where r.id = ${requestId} and r.subject_type = 'user'`
       if (!row) return { skip: 'gone' }
       const suppressed = await suppressionOf(tx, row.email)
       if (suppressed && suppressed !== 'unsubscribed_all') return { skip: 'suppressed' }
-      return { email: row.email, requestedAt: new Date(row.requested_at), hardDeleteAfter: new Date(row.hard_delete_after) }
+      return { email: row.email, language: languageToWrite(o.speaks, { userId: row.id }, row), requestedAt: new Date(row.requested_at), hardDeleteAfter: new Date(row.hard_delete_after) }
     },
     { name: 'privacy.account_deleted_email' },
   )
   if ('skip' in loaded) return log('skipped', { reason: loaded.skip })
 
-  const email = renderAccountDeleted(loaded, o.publicUrl)
+  const email = renderAccountDeleted(loaded, o.publicUrl, loaded.language)
   const timeout = AbortSignal.timeout(SEND_TIMEOUT_MS)
   try {
     await o.provider.send(

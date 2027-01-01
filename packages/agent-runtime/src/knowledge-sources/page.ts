@@ -24,7 +24,7 @@ export interface PageOrder {
   withRoutes?: boolean
 }
 
-export interface ReadPage extends Pick<WebPage, 'isClosed' | 'isEnd' | 'changedOn' | 'asksForPassword' | 'needsScripts' | 'comesEmpty' | 'hasAwaited' | 'hasPictures'> {
+export interface ReadPage extends Pick<WebPage, 'isClosed' | 'isEnd' | 'changedOn' | 'madeOn' | 'asksForPassword' | 'needsScripts' | 'comesEmpty' | 'hasAwaited' | 'hasPictures'> {
   title: string | null
   /** In Markdown. Empty: there is nothing to read. */
   text: string
@@ -77,7 +77,7 @@ export function readPage(bytes: Uint8Array, { address, charset, leavesOut = null
     links: [...new Set(page.links.flatMap((link) => ((withRoutes ? /^\s*(?:#(?!!?\/.)|$)/ : /^\s*(?:#|$)/).test(link) ? [] : (full(link) ?? []))))].slice(0, MOST_LINKS),
     canonical: full(page.canonical), goesTo: full(page.goesTo),
     marks: [...(read.orders > 0 || isHiddenOrder ? ['speaks_to_model' as const] : []), ...(isHiddenOrder ? ['unseen_text' as const] : []), ...(read.invisible.length > 0 ? ['invisible_characters' as const] : []), ...(read.coded > 0 ? ['coded_part' as const] : [])],
-    isClosed: page.isClosed, isEnd: page.isEnd, changedOn: page.changedOn, asksForPassword: page.asksForPassword, needsScripts: page.needsScripts, comesEmpty: page.comesEmpty, hasAwaited: page.hasAwaited, hasPictures: page.hasPictures,
+    isClosed: page.isClosed, isEnd: page.isEnd, changedOn: page.changedOn, madeOn: page.madeOn, asksForPassword: page.asksForPassword, needsScripts: page.needsScripts, comesEmpty: page.comesEmpty, hasAwaited: page.hasAwaited, hasPictures: page.hasPictures,
   }
 }
 

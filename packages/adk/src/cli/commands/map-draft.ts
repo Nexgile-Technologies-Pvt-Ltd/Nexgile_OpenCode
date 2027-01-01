@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { ENTRY_KINDS, type EntryKind } from '@nexgile/agent-ontology'
+import { FILE_KINDS, type EntryKind } from '@nexgile/agent-ontology'
 import { byRisk, contentText, keyOf, mergeDrafts, withKnown, type EntryContent, type MapEntry, type MergeReport, type OpenPoint } from '@nexgile/agent-ontology/entry'
 import { draftFromOpenApi, nameOfFile, operationsIn, sayTaken, textOfFile, type LeftOut } from '@nexgile/agent-ontology/from-openapi'
 import { draftFromDatabase, placeDrafts, placeOf, TooManyObjects, type DraftStep } from '@nexgile/agent-ontology/from-sql'
@@ -174,7 +174,7 @@ export const mapDraft: Command = {
     const sum = (field: 'added' | 'updated' | 'proposed' | 'unchanged' | 'stayRemoved') => reports.flatMap((report) => report[field])
     const [added, updated, unchanged, stayRemoved] = [sum('added'), sum('updated'), sum('unchanged'), sum('stayRemoved')]
     const entries = switches.has('keep-mine') ? drafted.disk.map.entries.map(({ proposals: _, ...entry }): MapEntry => entry) : drafted.disk.map.entries
-    for (const kind of ENTRY_KINDS) {
+    for (const kind of FILE_KINDS) {
       const all = entries.filter((entry) => entry.kind === kind).length
       if (all > PACKAGE_LIMITS.entries) throw tooManyOf(kind, all)
     }

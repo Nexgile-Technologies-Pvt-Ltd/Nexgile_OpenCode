@@ -13,12 +13,12 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { sqlState } from '@nexgile/db'
-import { CLOUD_RUN_STEP_LIMITS } from '@nexgile/platform-client'
+import { CLOUD_RUN_STEP_LIMITS, mayThere } from '@nexgile/platform-client'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { handoffConfigOf } from '../agent-limits/limits.ts'
 import { ApiError } from '../http/errors.ts'
 import { enforceText } from '../knowledge/personal-data/texts.ts'
-import { workspaceRoleFor } from '../modules/runners/access.ts'
+import { placeFor } from '../modules/runners/access.ts'
 import type { SpecsRequestMeta } from '../specs/activity.ts'
 import { readItemsByIds } from '../specs/work-items/records.ts'
 import { lockOrgHandoff, noRoomFor } from './limits.ts'
@@ -45,8 +45,7 @@ const CLOSED = new Set(['done', 'canceled'])
 /** Whether `userId`, who may change the item, can ask for a change now. The route says why when they cannot. */
 export async function mayAskForChange(tx: OrgTx, run: RunRow, userId: string): Promise<boolean> {
   if (!isFinal(run.status) || changeRefusal(run) !== null || (run.moreItems.length === 0 && CLOSED.has(run.itemStatus ?? 'done'))) return false
-  const role = await workspaceRoleFor(tx, run.workspaceId, userId)
-  return role === 'owner' || role === 'editor'
+  return mayThere(await placeFor(tx, run.workspaceId, userId), 'cowork.threads.start')
 }
 
 const REFUSED: Readonly<Record<ChangeRefusal, string>> = {

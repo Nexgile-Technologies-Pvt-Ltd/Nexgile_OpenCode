@@ -112,7 +112,8 @@ test('what starts while the home is open is there within five seconds, changes i
   await expect(line(page, 'chat_answer')).toContainText(w('answering'), LIVE)
   // two more kinds that need a runner
   await agentsDo(o, [['aRecoveryRun', { areas: ['done', 'running', 'waiting'] }], ['aJob', {}]])
-  await expect(line(page, 'recovery_run')).toContainText(w('areas_other', { done: 1, total: 3 }), LIVE)
+  // where Specs is in full depth it counts the features that have their page (WHL-4), as this one has none
+  await expect(line(page, 'recovery_run')).toContainText(new RegExp(`${w('areas_other', { done: 1, total: 3 })}|(?<!\\d)${w('written_other', { total: 0 })}`), LIVE)
   await expect(line(page, 'document_job')).toBeVisible(LIVE)
   await expect(read(page, 5)).toBeVisible()
 
@@ -310,8 +311,10 @@ test('a run that failed says why in one sentence and offers to try again to who 
   expect(why).toMatch(/^[A-Z][^\n]{10,160}Try again$/)
   expect(await box(page).innerText()).not.toMatch(/xylophone|internal|next_year|\bat \w+ \(/)
   await failed.locator('[data-work-again]').click()
-  await expect(page).toHaveURL(/\/items\/FAIL-\d+\?/)
-  await expect(page.getByRole('dialog').or(page.locator('main'))).not.toHaveCount(0)
+  // the item's page with its dialog open; the page takes the question for it out of its address at once, so the address is not looked at for it
+  await expect(page).toHaveURL(/\/items\/FAIL-\d+(\?|$)/)
+  const key = /FAIL-\d+/.exec(page.url())![0]
+  await expect(page.getByRole('dialog', { name: en('specs.cloudRun.dialog.title', { key }) })).toBeVisible()
 
   // the same for who may only read: the sentence, and nothing to press again
   const viewer = team.people[VIEWER]!.page

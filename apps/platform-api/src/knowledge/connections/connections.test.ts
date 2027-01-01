@@ -131,7 +131,8 @@ test('no right that is asked for lets us write', () => {
   // `vso.project` and `vso.work` are Azure DevOps' names for "read": its rights to write end in _write or _manage. Slack's `commands` puts
   // our action into the menu of a message; its rights to write end in :write. GitHub says the access after the permission, and `read_api` is GitLab's
   // The meetings of a person: Microsoft names what a right reads, `offline_access` keeps them signed in, and Zoom puts the kind of thing in front
-  for (const right of asked) expect(right).toMatch(/^read:|^[a-z_]+:read$|^Sites\.Selected$|\/auth\/drive\.readonly$|^Read content$|^vso\.(project|work)$|^(channels|groups):history$|^users:read\.email$|^commands$|^(Metadata|Issues): Read-only$|^read_api$|^Channel(Message|Member|Settings)\.Read\.Group$|^Calendars\.ReadBasic$|^OnlineMeetings\.Read$|^OnlineMeetingTranscript\.Read\.All$|^offline_access$|^(cloud_recording|meeting):read:list_(user_recordings|past_participants)$|\/auth\/(meetings\.space|calendar\.events\.owned)\.readonly$/)
+  // `read` is Linear's; its others are `write`, `issues:create`, `comments:create` and `admin`
+  for (const right of asked) expect(right).toMatch(/^read$|^read:|^[a-z_]+:read$|^Sites\.Selected$|\/auth\/drive\.readonly$|^Read content$|^vso\.(project|work)$|^(channels|groups):history$|^users:read\.email$|^commands$|^(Metadata|Issues): Read-only$|^read_api$|^Channel(Message|Member|Settings)\.Read\.Group$|^Calendars\.ReadBasic$|^OnlineMeetings\.Read$|^OnlineMeetingTranscript\.Read\.All$|^offline_access$|^(cloud_recording|meeting):read:list_(user_recordings|past_participants)$|\/auth\/(meetings\.space|calendar\.events\.owned)\.readonly$/)
 })
 
 test('the name we call with has our version and nothing that a header cannot hold', () => {

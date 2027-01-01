@@ -14,7 +14,13 @@ import { Said } from '../../ui/Voice.tsx'
 type Check = Answer<'runs.check'>
 type Checked = { kind: 'none' } | { kind: 'asking' } | { kind: 'done'; check: Check } | { kind: 'refused'; error: ApiError } | { kind: 'away' }
 
-export function Proof({ area, run, isPrint }: { area: string; run: string; isPrint: boolean }) {
+export interface ProofProps {
+  area: string
+  run: string
+  isPrint: boolean
+}
+
+export function Proof({ area, run, isPrint }: ProofProps) {
   const { t, language } = useTexts()
   const { client, address } = useConsole()
   const [checked, setChecked] = useState<Checked>({ kind: 'none' })

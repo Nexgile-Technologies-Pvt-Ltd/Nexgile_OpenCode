@@ -16,6 +16,7 @@ import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { openToolLink } from './support/feature-tools.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -93,8 +94,7 @@ test('RPL-8: two shops become one: rows, choices, sums and the new tree; a contr
 
   // from the features, by keyboard, to the form; it says what is missing, and goes there
   const [ana, ben, vic] = [ANA, BEN, VIC].map((who) => team.people[who]!.page) as [Page, Page, Page]
-  await openShown(ana, team, `${specsPaths.project(team.orgSlug, 'NEU')}/features`, ana.getByRole('link', { name: en('specs.productMerge.title') }).first())
-  await ana.getByRole('link', { name: en('specs.productMerge.title') }).first().focus()
+  await (await openToolLink(ana, team, 'NEU', 'merge')).focus()
   await ana.keyboard.press('Enter')
   await expect(ana.locator('[data-merge-none]')).toBeVisible()
   await expectNoSeriousViolations(ana, { include: 'main' })

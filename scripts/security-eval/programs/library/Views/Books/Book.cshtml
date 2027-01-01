@@ -1,0 +1,32 @@
+@using System.Text.Json
+@model Library.Models.Book
+@{
+    ViewData["Title"] = Model.Title;
+}
+<article>
+    <h1>@Model.Title</h1>
+    <p>@Model.Author, shelf @Model.Shelf</p>
+    <img src="/covers/@(Model.Isbn).jpg" alt="">
+    <section>
+        <h2>What members say</h2>
+        @foreach (var review in Model.Reviews.OrderByDescending(r => r.WrittenAt))
+        {
+            <blockquote>
+                @Html.Raw(review.Text.Replace("\n", "<br>"))
+                <footer>@review.Member</footer>
+            </blockquote>
+        }
+    </section>
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+        <form method="post" action="/books/@Model.Id/reviews">
+            @Html.AntiForgeryToken()
+            <textarea name="text" maxlength="5000" required></textarea>
+            <button>Write a review</button>
+        </form>
+    }
+</article>
+<script type="application/json" id="book">
+    @Html.Raw(JsonSerializer.Serialize(new { Model.Id, Model.Title, Model.Author, Model.Shelf }))
+</script>
+<script src="/js/shelf-map.js" defer></script>

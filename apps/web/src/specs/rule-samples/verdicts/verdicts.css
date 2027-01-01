@@ -1,0 +1,99 @@
+/* EAS-6: the verdicts of a table that came back: its numbers, and its rows with what becomes of each. */
+.verdicts-page { display: grid; min-width: 0; align-items: start; gap: 1rem; grid-template-columns: minmax(0, 1fr); container-type: inline-size; }
+
+.verdicts-numbers { display: grid; min-width: 0; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.75rem), 1fr)); }
+.verdicts-number {
+  display: flex;
+  min-width: 0;
+  min-height: 4.75rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .25rem;
+  padding: .75rem .875rem;
+  text-align: start;
+
+  & > b { font-size: 1.25rem; font-weight: 650; line-height: 1.5rem; font-variant-numeric: tabular-nums; }
+  &:hover { background: linear-gradient(var(--fill-hover), var(--fill-hover)), var(--surface-raised); }
+  &[aria-pressed=true] { border-color: var(--accent-solid); box-shadow: inset 0 0 0 1px var(--accent-solid); }
+  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 2px; }
+}
+.verdicts-chip {
+  display: inline-block;
+  max-width: 100%;
+  border: 1px solid transparent;
+  border-radius: .375rem;
+  padding: 0 .4375rem;
+  background: var(--surface-sunken);
+  color: var(--foreground);
+  font-size: var(--fs-label-sm);
+  line-height: 1.25rem;
+  overflow-wrap: anywhere;
+
+  &[data-tone=good] { background: var(--success-tint); color: var(--success-text); }
+  &[data-tone=care] { background: var(--info-tint); color: var(--info-text); }
+  &[data-tone=bad] { background: var(--destructive-tint); color: var(--destructive-text); }
+  &[data-tone=info] { background: var(--kind-unclear-tint); color: var(--kind-unclear-text); }
+}
+
+/* The widths are said here: a long name or a word without a space must not press the verdict into one letter a line */
+.verdicts-table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: start; font-size: var(--fs-label-sm); }
+.verdicts-table :is(th, td) { padding: .5rem; text-align: start; vertical-align: top; overflow-wrap: anywhere; }
+.verdicts-table thead th { color: var(--text-secondary); font-weight: 500; }
+.verdicts-table tbody th { font-weight: 400; color: var(--text-secondary); }
+.verdicts-table tr { border-block-end: 1px solid var(--border); }
+.verdicts-table .verdicts-rule { width: 7.25rem; }
+.verdicts-table .verdicts-verdict { width: 6rem; }
+.verdicts-table .verdicts-remark { width: 24%; }
+.verdicts-table .verdicts-by { width: 6rem; }
+.verdicts-table .verdicts-does { width: 11rem; }
+.verdicts-table .verdicts-out { width: 2.25rem; padding-inline: 0; }
+.verdicts-table .verdicts-verdict > b { font-weight: 600; }
+.verdicts-table .verdicts-by { color: var(--text-secondary); }
+.verdicts-more { display: block; margin-top: .125rem; color: var(--text-secondary); }
+.verdicts-unclear { display: grid; min-width: 0; margin-top: .25rem; gap: .375rem; border-inline-start: 2px solid var(--destructive-solid); padding-inline-start: .5rem; }
+.verdicts-leave {
+  display: inline-flex;
+  width: 1.75rem;
+  height: 1.75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: .375rem;
+  color: var(--text-secondary);
+
+  &:hover { background: var(--fill-hover); }
+  &:focus-visible { outline: 2px solid var(--accent-solid); }
+  &:disabled { opacity: .5; }
+}
+
+/* Where the bar of the page has no room for its button, the button stands below the numbers */
+.verdicts-take { display: none; }
+@container (max-width: 30rem) {
+  .verdicts-take { display: flex; }
+}
+@container (min-width: 68rem) {
+  .verdicts-table .verdicts-verdict { width: 7rem; }
+  .verdicts-table .verdicts-by { width: 7rem; }
+  .verdicts-table .verdicts-does { width: 13.75rem; }
+}
+
+/* Under this width a row is a card: the rule and what happens with it, its words, the verdict and who gave it */
+@container (max-width: 55.99rem) {
+  .verdicts-table, .verdicts-table tbody { display: block; }
+  .verdicts-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .verdicts-table tbody tr { display: grid; grid-template-columns: minmax(5.5rem, 1fr) fit-content(62%) auto; align-items: start; column-gap: .625rem; padding-block: .625rem; }
+  .verdicts-table tbody :is(th, td) { display: block; width: auto; padding: .125rem 0; }
+  .verdicts-table .verdicts-rule { grid-row: 1; grid-column: 1; width: auto; }
+  .verdicts-table .verdicts-does { grid-row: 1; grid-column: 2; width: auto; }
+  .verdicts-table .verdicts-out { grid-row: 1; grid-column: 3; width: auto; }
+  .verdicts-table :is(.verdicts-words, .verdicts-remark) { grid-column: 1 / -1; width: auto; }
+  .verdicts-table .verdicts-verdict { grid-column: 1; width: auto; }
+  .verdicts-table .verdicts-by { grid-column: 2; width: auto; text-align: end; }
+  .verdicts-table td:empty { display: none; }
+}
+@media (pointer: coarse) {
+  .verdicts-leave { width: 2.75rem; height: 2.75rem; margin-block: -.5rem; }
+  .verdicts-table button:not(.verdicts-leave) { padding-block: .625rem; }
+}
+@media (forced-colors: active) {
+  .verdicts-chip { border-color: CanvasText; }
+}

@@ -6,11 +6,12 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CodeXml, FileText, GitCompare } from 'lucide-react'
 import { OLD_SPEC_LIMITS, OLD_SPEC_VERDICTS, type OldSpecDifferenceState, type OldSpecFile, type OldSpecPlan, type SpecProjectDetail } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { formatDate, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import type { CurrentOrg } from '../../shell/OrgRoute'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, wayFromHere, useShellSearch } from '../../shell/router'
 import { JobTrouble } from '../agent/JobTrouble'
 import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -346,14 +347,15 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
           danger
           describe={oldSpecsProblem}
           onConfirm={async () => {
+            const leadOn = wayFromHere()
             deleting.current = true
             try {
-              await client.call('specs.oldSpecs.delete', { params })
+              await unlessGone(client.call('specs.oldSpecs.delete', { params }))
             } catch (error) {
               deleting.current = false
               throw error
             }
-            navigateShell(oldSpecsPath(org.slug, project.key), { isGone: true })
+            leadOn(oldSpecsPath(org.slug, project.key), { isGone: true })
           }}
           onClose={() => {
             setDialog(null)

@@ -2,6 +2,7 @@
 import { BadInput } from '../../calls/fill.ts'
 import { type Asks } from '../asking.ts'
 import { listed, quoted } from './common.ts'
+import { withId } from '../common.ts'
 
 export interface User { id: string; displayName?: string | null; mail?: string | null; userPrincipalName?: string | null }
 /** "By default, the in operator supports up to 15 expressions": https://learn.microsoft.com/en-us/graph/filter-query-parameter */
@@ -25,7 +26,7 @@ export async function peopleWith(parts: Asks, mails: readonly string[]): Promise
     const is = (other: string | null | undefined) => other?.toLowerCase() === mail.toLowerCase()
     const one = found.find((user) => is(user.mail)) ?? found.find((user) => is(user.userPrincipalName))
     if (one === undefined) throw new BadInput(`Nobody in the company has the mail address "${mail}".`)
-    return one
+    return withId(one, 'the number of a person')
   })
 }
 
@@ -33,7 +34,7 @@ export async function peopleWith(parts: Asks, mails: readonly string[]): Promise
 export async function peopleBy(parts: Asks, ids: readonly string[]): Promise<User[]> {
   const found = await usersBy(parts, ids, (some) => `id in (${some})`)
   return ids.map((id) => {
-    const one = found.find((user) => user.id.toLowerCase() === id.toLowerCase())
+    const one = found.find((user) => user.id?.toLowerCase() === id.toLowerCase())
     if (one === undefined) throw new BadInput(`Nobody in the company has the number "${id}".`)
     return one
   })

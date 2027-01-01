@@ -90,6 +90,7 @@ Write what you want to get done. The button changes with your words:
 - Something to build or to change ("customers should …") starts in **Specs**.
 - An old system that somebody wants to understand ("we took over an old billing system …") starts in **Specs** too, which
   offers there to [read its code](../specs/old-systems.md) instead of beginning a page.
+- A question for a number ("how many customers do we have?") goes to [**Ask**](company-map-ask.md), where there is a database that you may ask (behind the switch `cloud.company_map`).
 - A question or a task with a result at the end starts in **Cowork**, and so does everything else.
 
 The words are read in your browser and sent nowhere for this. The three cards below the box take the same words to another
@@ -134,6 +135,42 @@ greatest length for one reply ends with a line that says so; **Go on** asks for 
 They include the text of attached documents. Clearing site data removes them. They do not sync to other
 devices. **Open previous workspace chats** takes you to conversations stored in your private workspace.
 
+### Ask about your code
+
+> Behind the switch `cloud.platform_code_index`, off by default ([how the owner turns it on](../runbooks/kill-switches.md#cloudplatform_code_index)).
+
+The chat can read the code of your connected repositories, without a workspace and without waiting for a machine. Ask in your own words: "Where do we send
+mails to customers?" The answer names the lines, such as `mail-worker/src/send.ts:21`. Select one, and the code opens beside the chat as it was at the commit that
+was read, with **Open at GitHub** (or your Git host) for the same line there. **Copy with links** takes the answer into a mail or a ticket.
+
+Above the chat stands where and how it looks:
+
+- **Looks in**: every repository in [the index of your code](code-index-on-the-platform.md) that you may open. With up to four they stand there by name, and a cross takes one away. **+ Repository** opens a
+  list that can be searched, for at most 50 of them. The choice stays with this chat; a new chat looks in all.
+- **Quick** takes a few steps and answers in seconds. **Thorough** takes more steps from several sides and says what it looks at; an answer takes up to some minutes and
+  costs more. The browser keeps what you chose last.
+
+Below each answer you read how many pieces of how many repositories it read, how long that took and what it cost. **What it looked at** lists its steps. When something
+is missing, a line says so:
+
+| It says | What to do |
+| --- | --- |
+| a repository could not be searched, because its index is being made, failed or is not wanted | wait, or look under **Settings**, **Git**, **Index of your code** |
+| the index of a repository was made some time ago and newer changes are not in it | ask again after the next build, or go on in a workspace |
+| some repositories were left out until you link your own account | your organisation lets the Git host decide who reads what: link it under **Account**, **Git accounts** |
+| the answer names a line that is not in the code | the model named it twice although it is not there. It is shown with **(not found)** and is no link |
+| it stopped after the most steps, the longest time or because the model can read no more | choose **Thorough**, or ask about a smaller part |
+| a rule for messages kept files from the model | [Rules for messages](message-rules.md#in-the-quick-chat) hold for code too |
+
+**It only reads.** Neither you nor a file can make this chat change something: it has no tool that writes, sends or opens an address, and what a file says is read as text and
+never followed. It sees the default branch as it is in the index, not the history of a file, a branch or a pull request.
+
+**Go on in a workspace** when something should change. It chooses the repository that the answer names most, and you say what to change. The workspace gets the end of this
+chat with the lines that were found. Nothing starts before you send, and you can choose another repository first.
+
+Where nothing is in the index yet, the chat says so and answers everything else as before. A question with a repository chosen below the box, or with a model that only a
+workspace reaches, goes to the workspace as before.
+
 ### Run a task
 
 Choose **Run in workspace** to execute a command or work with files. Cowork can suggest this action.
@@ -150,7 +187,7 @@ the runner starts. If the workspace needs a model, Cowork saves the message as a
 
 ### When all workspaces are busy
 
-With the rollout switch `specs.full_depth` on, a workspace that finds no free place waits in line and starts by itself. Its page shows the place, about how
+A workspace that finds no free place waits in line and starts by itself. Its page shows the place, about how
 long it takes, **Who is busy?** and **Take it out of the line**. A first message that waits goes with it: keep that tab open until then, because the
 message is only there. [How the line works](../specs/ask-the-agent.md#when-all-workspaces-are-busy).
 
@@ -294,6 +331,13 @@ before you have checked every rule and a second person has approved a release.
 - Direct chat uses `cloud/agents/DirectChat.tsx` with the shared renderer’s composer and suggestions. The signed-in
   API serves permitted models at `ai.cowork.models` and streams replies at `ai.cowork`. Deploy the API and web app
   together with `cloud.cowork.direct` enabled. The model and key come from the organisation’s AI settings.
+- A question about code is `code` in the body of `ai.cowork` (`depth`, and `repositoryIds` for some of them). `apps/platform-api/src/cowork/code-questions` asks the
+  model in rounds with six tools that only read the index (`tools.ts`), up to 6 rounds and 12 calls for Quick, 18 and 60 for Thorough. Before each round it asks again
+  whether the person is signed in and may do this, holds and counts the money, and applies the rules for messages and [sets of rules](rule-sets.md). `references.ts` looks up every
+  place that the answer names. The stream has a line `step` for each thing it does, and `code` in its last line. The page is `cloud/agents/code-chat/`.
+  Tests: `apps/platform-api/test/cowork-code-questions.integration.ts`, `apps/web/e2e/cowork-code-questions.e2e.ts`, and with a real model
+  `apps/platform-api/test/cowork-code-questions-deepseek.integration.ts`: 40 questions over three made-up repositories. On 31 December 2026 a small model named the right file in
+  40 of 40, in 3.5 seconds and for 0.0012 US dollars each.
 - A workspace task uses `cloud/agents/chat-start.ts` (the steps and their problems), `chat-workspace.ts` (which workspace) and
   `first-message.ts` (the files and the message). The limit is `costLimitUsd` of a session: the engine checks it in
   `packages/server-core/src/sessions/session-manager/chat-cost-limit.ts` before a message and after each answer of the

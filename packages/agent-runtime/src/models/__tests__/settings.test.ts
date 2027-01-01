@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { areaConnection, connectionsIn, dollarsFor, keysIn, ofArea, readModelSettings, writtenOf } from '../settings.ts'
+import { areaConnection, connectionsIn, dollarsFor, keysIn, makerFor, ofArea, readModelSettings, writtenOf } from '../settings.ts'
 
 const key = { env: 'KEY' }
 const problems = (value: unknown): string[] => {
@@ -22,6 +22,32 @@ describe('settings of the models', () => {
     if (!reading.ok) throw new Error(JSON.stringify(reading.problems))
     expect(reading.settings.connections.own).toMatchObject({ api: 'chat', firstAnswerWithin: 120, nextPieceWithin: 120 })
     expect(reading.settings.areas.finance!.main).toMatchObject({ thinking: 'off' })
+  })
+
+  test('a maker that is ready to choose needs its key alone, and what somebody writes beside it wins (BLD-1)', () => {
+    const connections = {
+      gemini: { kind: 'google-gemini', key }, deepseek: { kind: 'openai-compatible', maker: 'deepseek', key }, xai: { kind: 'openai-compatible', maker: 'xai', key }, chat: { kind: 'openai-compatible', maker: 'xai', api: 'chat', address: 'https://us.api.grok.com/v1', key },
+      behind: { kind: 'openai-compatible', maker: 'groq', address: 'https://models.example.test/groq', key }, typed: { kind: 'openai-compatible', address: 'https://api.mistral.ai/v1', key },
+    }
+    const reading = readModelSettings({ connections, areas: {} })
+    if (!reading.ok) throw new Error(JSON.stringify(reading.problems))
+    const read = reading.settings.connections
+    expect(read.gemini).toMatchObject({ address: 'https://generativelanguage.googleapis.com/v1beta' })
+    expect(read.deepseek).toMatchObject({ address: 'https://api.deepseek.com', api: 'chat' })
+    expect(read.xai).toMatchObject({ address: 'https://api.grok.com/v1', api: 'responses' })
+    expect(read.chat).toMatchObject({ address: 'https://us.api.grok.com/v1', api: 'chat' })
+    // an address says whose it is, and only where nobody knows it counts what stands beside it
+    expect(Object.fromEntries(Object.entries(read).map(([name, connection]) => [name, makerFor(connection)]))).toEqual({ gemini: 'google-gemini', deepseek: 'deepseek', xai: 'xai', chat: 'xai', behind: 'groq', typed: 'mistral' })
+    // settings of before have no word more than they had
+    expect(read.typed).not.toHaveProperty('maker')
+  })
+
+  test('a maker with the address of another one, or one that nobody knows, is a mistake that is said', () => {
+    expect(withConnection({ kind: 'openai-compatible', maker: 'groq', address: 'https://api.deepseek.com', key })).toEqual(['models.connections.c.maker: is "groq", and the address is that of DeepSeek'])
+    expect(withConnection({ kind: 'openai-compatible', maker: 'google-gemini', key })).toEqual(['models.connections.c.maker: has a kind of its own: write kind: google-gemini'])
+    expect(withConnection({ kind: 'openai-compatible', maker: 'somebody', key })[0]).toStartWith('models.connections.c.maker: use one of deepseek, groq, ')
+    expect(withConnection({ kind: 'openai-compatible', key })).toEqual(['models.connections.c.address: is missing: write the address of the server, or "maker" for one of the makers that are ready to choose'])
+    expect(withConnection({ kind: 'google-gemini', key: 'none' })[0]).toStartWith('models.connections.c.key')
   })
 
   test('all problems come at once, each with its field', () => {

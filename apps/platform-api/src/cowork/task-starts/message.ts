@@ -14,7 +14,8 @@ import { TASK_START_FIELD_MAX, TASK_START_FIELD_NAME_MAX, TASK_START_FIELDS_MAX,
 import { SECRET_HIDDEN, SECRET_KEY } from '../../feedback/alarms/hide.ts'
 import { mediaType } from '../../http/middleware/content-type.ts'
 
-export type Content = { kind: 'json' | 'form'; value: unknown } | { kind: 'text'; value: string } | { kind: 'empty'; value: null }
+/** `mark` (AUT-3): which event of GitHub it is, so that a task that also sees it by itself runs for it once. */
+export type Content = { kind: 'json' | 'form'; value: unknown; mark?: string } | { kind: 'text'; value: string } | { kind: 'empty'; value: null }
 /** Why a message was not taken: the status and the sentence for whoever sent it. */
 export type Unread = { ok: false; code: 'bad_request' | 'unsupported_media_type' | 'message_refused'; problem: string }
 export type Read = { ok: true; content: Content } | Unread

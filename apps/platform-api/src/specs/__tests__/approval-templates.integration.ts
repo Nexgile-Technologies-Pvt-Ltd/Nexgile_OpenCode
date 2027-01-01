@@ -6,6 +6,7 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { ApprovalTemplate, ApprovalTemplateList, APPROVAL_TEMPLATE_LIMITS, DEFAULT_APPROVAL_POLICY, SpecApprovals, type ApprovalPolicy } from '@nexgile/platform-client'
+import { oneAfterTheOther } from '../../../test/helpers/at-once.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { APPROVAL_STEPS_FLAG } from '../approval-policy.ts'
 import { createApprovalTemplate, putApprovalDefault } from '../approval-templates.ts'
@@ -230,6 +231,26 @@ describe('a project’s new specs', () => {
       const [row] = (await w.t.admin`select settings ->> 'approvalTemplateId' as id from spec_projects where id = ${projectId}`) as Array<{ id: string | null }>
       expect(row!.id).toBeNull()
     }
+  })
+
+  test('a template is deleted while it is chosen for a project that has it already: the choice waits for the template and has nothing that the deletion asks for next', async () => {
+    const [projectId, id, other] = [await newProject(), await made(), await made()]
+    expect((await choose(P.owner, projectId, id)).status).toBe(200)
+    for (const [wanted, status] of [[id, 400], [other, 200]] as const) {
+      const chose = await oneAfterTheOther(
+        w,
+        (tx) => tx`select 1 from approval_policy_templates where id = ${wanted} for update`,
+        () => choose(P.owner, projectId, wanted),
+        async (tx) => {
+          await tx`select 1 from spec_projects where id = ${projectId} for no key update`
+          if (wanted !== id) return
+          await tx`update spec_projects set settings = settings - 'approvalTemplateId' where id = ${projectId}`
+          await tx`delete from approval_policy_templates where id = ${id}`
+        },
+      )
+      expect(chose.status).toBe(status)
+    }
+    expect(await chosen(projectId)).toBe(other)
   })
 
   test('a person who leaves the organisation is named in no template of it', async () => {

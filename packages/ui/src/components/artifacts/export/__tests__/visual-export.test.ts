@@ -13,10 +13,10 @@ const FIXTURES = join(import.meta.dir, '../../../../../../../apps/electron/e2e/f
 const fixture = (file: string) => readFileSync(join(FIXTURES, file), 'utf8')
 
 function fakeHost() {
-  const calls: { rasterize: Array<{ width: number; height: number; scale: number; svg: string }>; print: Array<{ html: string; cssPageSize: boolean }>; mermaid: string[] } = { rasterize: [], print: [], mermaid: [] }
+  const calls: { rasterize: Array<{ width: number; height: number; scale: number; svg: string; within?: number }>; print: Array<{ html: string; cssPageSize: boolean }>; mermaid: string[] } = { rasterize: [], print: [], mermaid: [] }
   const host: VisualExportHost = {
-    async rasterize(svg, width, height, scale) {
-      calls.rasterize.push({ svg, width, height, scale })
+    async rasterize(svg, width, height, scale, within) {
+      calls.rasterize.push({ svg, width, height, scale, ...(within !== undefined && { within }) })
       // A PNG header with the size drawn
       const bytes = new Uint8Array(24)
       bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
@@ -37,6 +37,30 @@ function fakeHost() {
 }
 
 describe('buildVisualExport', () => {
+  it('slides for one page: each gets its share of the bytes, and brings its words; what the host drew says its type', async () => {
+    const { host, calls } = fakeHost()
+    const content = JSON.stringify({ slides: [
+      { title: 'Orders  this week', bullets: ['Monday', 'Tuesday'], notes: 'Say hello first' },
+      { layout: 'table', title: 'Table', columns: ['Day', 'Orders'], rows: [['Mon', '12']] },
+      { layout: 'chart', title: 'Chart', chart: { type: 'bar', labels: ['Mon', 'Tue'], series: [{ name: 'Orders', values: [12, 14] }] } },
+    ] })
+    const drawn = await buildVisualExport({ type: 'slides', name: 'Week', content, format: 'png', pictureBytes: 3_000 }, host)
+    expect(calls.rasterize.map(({ within }) => within)).toEqual([1_000, 1_000, 1_000])
+    expect(drawn.map(({ mime }) => mime)).toEqual(['image/png', 'image/png', 'image/png'])
+    expect(drawn[0]!.words).toContain('Orders this week')
+    expect(drawn[0]!.words).toContain('Tuesday')
+    expect(drawn[0]!.words).not.toContain('hello')
+    expect(drawn[1]!.words).toContain('Mon, 12')
+    expect(drawn[2]!.words).toContain('Orders: Mon 12, Tue 14')
+    const webp = await buildVisualExport({ type: 'slides', name: 'Week', content, format: 'png', pictureBytes: 3_000 }, { ...host, rasterize: async () => new TextEncoder().encode('RIFF....WEBP') })
+    expect(webp.map(({ mime }) => mime)).toEqual(['image/webp', 'image/webp', 'image/webp'])
+    // Without it nothing is different
+    calls.rasterize = []
+    const [plain] = await buildVisualExport({ type: 'slides', name: 'Week', content, format: 'png' }, host)
+    expect(Object.keys(plain!).sort()).toEqual(['bytes', 'mime', 'name'])
+    expect('within' in calls.rasterize[0]!).toBe(false)
+  })
+
   it('slides: a PPTX with a slide per slide, a PDF a page each, a PNG per slide', async () => {
     const content = fixture('deck.json')
     const slides = (JSON.parse(content) as { slides: unknown[] }).slides.length

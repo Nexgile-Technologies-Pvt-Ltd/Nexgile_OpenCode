@@ -49,6 +49,7 @@ export interface StoredConfig {
   spellCheck?: boolean;  // Enable spell check in input (default: false)
   agentReactions?: boolean;  // Settings → Input → Agent reacts to your messages: the agent reacts to the person's message with one emoji its utility model picks, or none (default: true, unset)
   promptSuggestions?: boolean;  // Settings → Input → Suggest next message: after a reply the empty message box shows a guess at the next message (default: true, unset)
+  promptHints?: boolean;  // Settings → Input → Hints for a first message: a line under the box when it leaves out something important (EVR-6; default: false, unset)
   // Power settings
   keepAwakeWhileRunning?: boolean;  // Prevent screen sleep while sessions are running (default: false)
   // Background running (tray / menu bar)
@@ -71,6 +72,7 @@ export interface StoredConfig {
   lastSessionChoice?: { llmConnection?: string; model?: string; thinkingLevel?: ThinkingLevel; efforts?: Record<string, ThinkingLevel> };  // COW-04: the model and effort last chosen (and the effort per model)
   subagentModel?: SubagentModel;  // Claude: model for subagents whose call names none (never above the session's model). Unset: same as the session
   hookModel?: HookModel;  // Model of prompt and verifier hooks (MSH-13): the connection's fast model (unset) or the session's
+  codeCompletion?: { isOn?: boolean; connection?: string; model?: string; dayUsd?: number; inComments?: boolean };  // Settings → AI → Suggestions while you type (SHW-7). Unset: what the host says, the small model, US$1 a day
   hookProfile?: string;  // Profile (LLM connection slug) prompt and verifier hooks ask (MSH-17). Unset: the task's own
   hooksEnabled?: boolean;  // Settings → Hooks → Enable hooks (MSH-17). Unset: on; false stops every hook
   hooksVerboseLogging?: boolean;  // Settings → Hooks → Log full hook output to the Output panel (MSH-17). Default: off

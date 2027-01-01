@@ -14,6 +14,14 @@ describe('the tables of an answer', () => {
     expect(rest).toEqual({ sheet: 'January' })
     expect(tables).toEqual([{ title: 'Cells', schema: CELL as never, entries: cells, columns: ['cell', 'before', 'now'], same: ['beforeKind'] }])
   })
+  test('what the schema names after a table stands below it, unless nothing would stand above: then all lines do', () => {
+    const properties = { moved: { type: 'integer' }, cells: { type: 'array', items: CELL }, name: { type: 'string' }, goal: { type: 'string' } }
+    const cells = [cell('B2', '1', '2')]
+    const sprint = { type: 'object', properties } as unknown as DataSchema
+    expect(tablesIn(sprint, { moved: 2, cells, name: 'Sprint 21', goal: null, more: true })).toMatchObject({ tables: [{ entries: cells }], rest: { moved: 2 }, after: { name: 'Sprint 21', goal: null, more: true } })
+    expect(tablesIn(sprint, { cells, name: 'Sprint 21', goal: null })).toMatchObject({ rest: { name: 'Sprint 21', goal: null }, after: null })
+    expect(tablesIn(sprint, { moved: 2, cells: [], name: 'Sprint 21' })).toEqual({ tables: [], rest: { moved: 2, cells: [], name: 'Sprint 21' }, after: null })
+  })
   test('one that differs in it brings its column back, and one entry alone has nothing in common with others', () => {
     expect(tablesIn(CHANGED, { cells: [cell('B2', '1', '2'), cell('B3', '', '3', 'empty')] }).tables[0]).toMatchObject({ columns: ['cell', 'before', 'beforeKind', 'now'], same: [] })
     expect(tablesIn(CHANGED, { cells: [cell('B2', '1', '2')] })).toMatchObject({ tables: [{ columns: ['cell', 'before', 'beforeKind', 'now'], same: [] }], rest: null })
@@ -49,7 +57,7 @@ describe('the tables of an answer', () => {
     ['no group at all', 'B2'],
     ['nothing', null],
   ])('%s stays in lines', (_, value) => {
-    expect(tablesIn(CHANGED, value)).toEqual({ tables: [], rest: value })
+    expect(tablesIn(CHANGED, value)).toEqual({ tables: [], rest: value, after: null })
   })
 })
 

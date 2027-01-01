@@ -24,7 +24,7 @@ function problemOf(files: string): string {
 test('nobody looks for viruses unless the settings name who does, and a file that no run begins with stays for a day', () => {
   expect(parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.files).toEqual(USUAL_FILES)
   for (const nothing of ['{}', '', 'null', '{ viruses: null }', '{ keepUnusedHours: 24 }']) expect([nothing, read(nothing)]).toEqual([nothing, USUAL_FILES])
-  expect(USUAL_FILES).toEqual({ from: [], keepUnusedHours: 24, spaceGb: null, viruses: null, linkMinutes: null, look: {}, pictures: { languages: { codes: ['eng', 'deu'], folder: null }, toModels: 'off' } })
+  expect(USUAL_FILES).toEqual({ from: [], keepUnusedHours: 24, spaceGb: null, viruses: null, linkMinutes: null, look: {}, pictures: { languages: { codes: ['eng', 'deu'], folder: null }, toModels: 'off', readerFolder: null, services: null } })
   expect(rulesOf(USUAL_FILES)).toEqual({ keepUnusedMs: 86_400_000, scanner: null, whenAway: 'wait' })
 })
 
@@ -81,9 +81,9 @@ test('the languages of scans and photos: English and German come with the progra
   const folder = mkdtempSync(join(tmpdir(), 'languages-'))
   try {
     writeFileSync(join(folder, 'fra.traineddata'), 'made up')
-    expect(read('{ pictures: { languages: [deu] } }').pictures).toEqual({ languages: { codes: ['deu'], folder: null }, toModels: 'off' })
+    expect(read('{ pictures: { languages: [deu] } }').pictures).toEqual({ languages: { codes: ['deu'], folder: null }, toModels: 'off', readerFolder: null, services: null })
     expect(read('{ pictures: { languageFolder: null } }').pictures).toEqual(USUAL_FILES.pictures)
-    expect(read(`{ pictures: { languages: [fra, eng], languageFolder: "${folder}" } }`).pictures).toEqual({ languages: { codes: ['fra', 'eng'], folder }, toModels: 'off' })
+    expect(read(`{ pictures: { languages: [fra, eng], languageFolder: "${folder}" } }`).pictures).toEqual({ languages: { codes: ['fra', 'eng'], folder }, toModels: 'off', readerFolder: null, services: null })
     expect(read('{ pictures: { toModels: checked } }').pictures).toEqual({ ...USUAL_FILES.pictures, toModels: 'checked' })
     expect(read('{ pictures: { toModels: off } }').pictures).toEqual(USUAL_FILES.pictures)
     expect(problemOf('{ pictures: { toModels: true } }')).toBe('files.pictures.toModels is "off", "checked" or "all"')

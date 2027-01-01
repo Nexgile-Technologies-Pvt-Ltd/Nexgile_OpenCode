@@ -28,8 +28,8 @@ export interface LetterAbout {
 
 type By = PlannedReport['what']['by']
 const BY: Record<CsvLanguage, Record<By, string>> = {
-  en: { agent: 'agent', workflow: 'workflow', package: 'package', release: 'release', model: 'model', person: 'person', cost_centre: 'cost centre', day: 'day', week: 'week', month: 'month' },
-  de: { agent: 'Agent', workflow: 'Workflow', package: 'Paket', release: 'Release', model: 'Modell', person: 'Person', cost_centre: 'Kostenstelle', day: 'Tag', week: 'Woche', month: 'Monat' },
+  en: { agent: 'agent', workflow: 'workflow', package: 'package', release: 'release', model: 'model', person: 'person', cost_centre: 'cost centre', choice: 'choice of a connection', day: 'day', week: 'week', month: 'month' },
+  de: { agent: 'Agent', workflow: 'Workflow', package: 'Paket', release: 'Release', model: 'Modell', person: 'Person', cost_centre: 'Kostenstelle', choice: 'Auswahl einer Verbindung', day: 'Tag', week: 'Woche', month: 'Monat' },
 }
 const LOCALE: Record<CsvLanguage, string> = { en: 'en-GB', de: 'de-DE' }
 

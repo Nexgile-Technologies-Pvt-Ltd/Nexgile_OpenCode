@@ -8,13 +8,13 @@
 import { dayAfter, dayOf } from '@nexgile/agent-runtime/ledger'
 import { sum } from '@nexgile/agent-runtime/models'
 import {
-  acrossTools, averageOf, costOfJudging, DAYS_LOOKED_AT, fileOfJudge, HIGHEST, howOfJudge, isTogether, judgesFor, keyOfJudge, kindsOfAgent, LONGEST_WHY, lotFor, type LotOfSetting, lotsOf, LOWEST, markRun, marksWithWords, notFor, type QualityWarning, type ReadMark, reasonsOf, round1, scaleOfJudge, toolsOfAgent, warningsOfLot, weekOf,
+  acrossTools, averageOf, costOfJudging, DAYS_LOOKED_AT, fileOfJudge, HIGHEST, howOfJudge, isTogether, type JudgeChoice, judgesFor, keyOfJudge, kindsOfAgent, LONGEST_WHY, lotFor, type LotOfSetting, lotsOf, LOWEST, markRun, marksWithWords, notFor, type QualityWarning, type ReadMark, reasonsOf, round1, scaleOfJudge, toolsOfAgent, warningsOfLot, weekOf,
 } from '@nexgile/agent-runtime/quality'
 import {
   type AgentOfPackage, compareMarks, countRunsOfAgents, getArea, findConversationOfRun, getConversation, type JudgedRunRow, type KindDayRow, listActivations, listEventsOfFamily, type JudgedPieceRow, listJudgedPieces, listJudgedRuns, listJudgesOfDays, listJudgesOfTools, listJudgingCosts, listJudgingCostsOfKinds, listKindDays, listQualityDays, listReasons, listRuns, listRunsOfTalks, listVersionsOfDays, namesOfIds, pageOf, type QualityDayRow, type RunSummary, WRONG_ANSWERS,
 } from '@nexgile/agent-runtime/store'
 import { PROPOSAL_REASONS, PROPOSAL_STATES } from '@nexgile/agent-spec/judges'
-import { type JudgeSeverity, SEVERITIES } from '@nexgile/agent-spec/schema'
+import { type JudgeSeverity, SCRIPT_LANGUAGES, SEVERITIES } from '@nexgile/agent-spec/schema'
 import { WORK_KINDS, type WorkKind } from '@nexgile/agent-spec/work-kinds'
 import { z } from 'zod'
 import { agentsInUse, type AgentInUse } from '../agents/in-use.ts'
@@ -78,11 +78,17 @@ export const Severity = z.enum(SEVERITIES).nullable()
 /** What a result can be, on the scale of the judge. Good from `goodFrom` on. */
 export const Scale = z.object({ least: z.int(), most: z.int(), goodFrom: z.int() })
 export const upTo = (severity: JudgeSeverity | null | undefined): z.input<typeof UpTo> | null => (severity ? Object.fromEntries(Object.entries(severity).filter(([, result]) => result !== undefined)) : null)
+/** The own values of a judge that is a program, with their names (EVA-5): a text, a whole number, true or false, or a list of texts. */
+export const OwnValues = z.record(z.string(), z.union([z.string(), z.int(), z.boolean(), z.array(z.string())]))
+export const OfProgram = z.object({ language: z.enum(SCRIPT_LANGUAGES), values: OwnValues })
+export const shownProgram = (program: JudgeChoice['program']): z.input<typeof OfProgram> | null => program && { language: program.language, values: { ...program.values } as z.input<typeof OwnValues> }
 const JudgeOfSample = JudgeNamed.extend({
   /** What the setting says about how bad a result is, and what the file of the package says. The worse one counts. Null: nothing. */
   severity: UpTo.nullable(), ofPackage: UpTo.nullable(),
   /** Null: the release in use has no such judge any more. */
   scale: Scale.nullable(),
+  /** What the setting has for the own values of a program, and the program as its file has it. Null: nothing, or it is none. */
+  values: OwnValues.nullable(), program: OfProgram.nullable(),
 })
 const Setting = z.object({
   judges: z.array(JudgeOfSample),
@@ -351,8 +357,9 @@ export const qualityRoutes = [
           const one = agentOf(of)
           const pkg = one?.pkg ?? titles.all.find(({ release }) => release.package === of.package)?.pkg
           const judgesOf = ({ judges }: LotOfSetting): Array<z.input<typeof JudgeOfSample>> => judges.map((judge) => {
-            const [file, how] = [fileOfJudge(pkg ?? { judges: {} }, judge), howOfJudge(pkg ?? { judges: {} }, judge)]
-            return { id: keyOfJudge(judge), title: file?.title ?? judge.judge ?? judge.ready!, severity: upTo(judge.severity), ofPackage: upTo(judge.judge === undefined ? null : file?.severity), scale: how && scaleOfJudge(how) }
+            const { values, ...named } = judge
+            const [file, how] = [fileOfJudge(pkg ?? { judges: {} }, named), howOfJudge(pkg ?? { judges: {} }, named)]
+            return { id: keyOfJudge(judge), title: file?.title ?? judge.judge ?? judge.ready!, severity: upTo(judge.severity), ofPackage: upTo(judge.judge === undefined ? null : file?.severity), scale: how && scaleOfJudge(how), values: values ? ({ ...values } as z.input<typeof OwnValues>) : null, program: shownProgram(how?.kind === 'code' ? how : null) }
           })
           const spentOf = (kinds: readonly WorkKind[]) => sum(costsOfKinds.filter((row) => isIts(row) && kinds.includes(row.kind)).map(({ usd }) => usd))
           return {
@@ -496,6 +503,12 @@ export const qualityRoutes = [
           role: z.string().nullable(),
           /** Nobody has set up a model for this role in the area. */
           isMissing: z.boolean(),
+          /** Of a judge that is a program: its language, and its own values as its file has them. Null: it is none. */
+          program: OfProgram.nullable(),
+          /** It is a program, and this area has no sealed box or nobody has allowed code here: it would judge nothing. */
+          hasNoBox: z.boolean(),
+          /** Which of the two. `not_here`: it has no box. `not_allowed`: an administrator has not allowed code yet. */
+          whyNoBox: z.enum(['not_here', 'not_allowed']).nullable(),
           /** Of one run, in US dollars. Null: nobody knows the price of the model. */
           costUsd: z.number().nullable(),
           /** The same for a whole conversation, which is longer, and for one call. Null too when it does not look at them. */
@@ -519,6 +532,7 @@ export const qualityRoutes = [
         store.inArea(area, async (tx) => countRunsOfAgents(tx, dayAfter(dayOf(clock.now(), (await getArea(tx))!.timeZone), -7)), 'quality.choices'),
       ])
       const prices = judgingPrices(areaSettings, area)
+      const whyNoBox = (await runtime.code.whyOff(area))?.code ?? null
       return {
         agents: await Promise.all(all.map(async ({ agent, pkg, release, workflows }) => {
           const [of, ids] = [{ package: release.package, agent: agent.id }, workflows.map(({ id }) => id)]
@@ -526,10 +540,10 @@ export const qualityRoutes = [
           return {
             package: of.package, packageTitle: pkg.manifest.title, agent: agent.id, agentTitle: agent.title, runsADay: round1(week.runs / 7), does: kindsOfAgent(pkg, agent.id, ids), tools: toolsOfAgent(pkg.agents[agent.id]).length,
             aDay: { run: round1((week.runs - week.answers) / 7), answer: round1(week.answers / 7), talk: round1(week.talks / 7), call: round1(week.calls / 7) },
-            judges: await Promise.all(judgesFor(pkg, agent.id, ids).map(async ({ judge, kinds, title, about, role, scale, severity, proposed, fits }) => {
+            judges: await Promise.all(judgesFor(pkg, agent.id, ids).map(async ({ judge, kinds, title, about, role, program, scale, severity, proposed, fits }) => {
               const costOf = async (kind: WorkKind) => (!kinds.includes(kind) ? null : role === null ? 0 : await costOfJudging(pkg, agent.id, ids, judge, prices, kind))
               return {
-                judge, kinds, id: keyOfJudge(judge), title, about, role, scale, severity: upTo(severity), proposed: upTo(proposed), fits, isMissing: role !== null && !Object.hasOwn(models, role),
+                judge, kinds, id: keyOfJudge(judge), title, about, role, scale, severity: upTo(severity), proposed: upTo(proposed), fits, isMissing: role !== null && !Object.hasOwn(models, role), program: shownProgram(program), hasNoBox: program !== null && whyNoBox !== null, whyNoBox: program === null ? null : whyNoBox,
                 costUsd: role === null ? 0 : await costOfJudging(pkg, agent.id, ids, judge, prices), costOf: { talk: await costOf('talk'), call: await costOf('call') },
               }
             })),

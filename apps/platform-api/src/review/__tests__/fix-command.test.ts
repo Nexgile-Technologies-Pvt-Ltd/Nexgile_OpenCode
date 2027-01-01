@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { GITHUB_WORDS as H } from '../hosts/words.ts'
 import { fixCommandOf, parseFixCommand } from '../fix-command.ts'
 import { fixAnswer, fixRefusal } from '../texts.ts'
 
@@ -38,22 +39,22 @@ describe('our answer', () => {
   const pr = { url: 'https://github.test/a/b/pull/9', number: 9, state: 'open' as const, checks: 'none' as const }
 
   test('says how the thread stands, with the way to it, and can be found again', () => {
-    const first = (t: Parameters<typeof fixAnswer>[1]) => fixAnswer(5, t).split('\n')[0]
+    const first = (t: Parameters<typeof fixAnswer>[1]) => fixAnswer(5, t, H).split('\n')[0]
     expect(first(thread)).toBe('An agent works on it. [Open the thread](https://app.test/o/a/agents/w/1?thread=2)')
     expect(first({ ...thread, link: null })).toBe('An agent works on it.')
     expect(first({ ...thread, state: 'finished', pullRequest: pr })).toStartWith('**Finished.** The repair is in [#9](https://github.test/a/b/pull/9)')
     expect(first({ ...thread, state: 'finished' })).toStartWith('**Finished,** without a change')
     expect(first({ ...thread, state: 'needs_you' })).toStartWith('**The agent needs a person.**')
     expect(first({ ...thread, state: 'stopped' })).toStartWith('**Stopped.**')
-    expect(fixAnswer(5, thread)).toEndWith('<!-- nexgile-review:fix:5 -->')
+    expect(fixAnswer(5, thread, H)).toEndWith('<!-- nexgile-review:fix:5 -->')
   })
 
   test('what a thread or an address says is only text on the page', () => {
-    const said = fixAnswer(5, { ...thread, link: null, state: 'failed', error: { code: 'thread_failed', message: 'See [this](https://evil.test) @somebody <!-- x -->' } })
+    const said = fixAnswer(5, { ...thread, link: null, state: 'failed', error: { code: 'thread_failed', message: 'See [this](https://evil.test) @somebody <!-- x -->' } }, H)
     expect(said).not.toContain('](https://evil.test)')
     expect(said).not.toContain('@somebody')
     expect(said).not.toContain('<!-- x')
-    expect(fixAnswer(5, { ...thread, state: 'finished', pullRequest: { ...pr, url: 'javascript:alert(1)' } })).not.toContain('javascript')
-    expect(fixRefusal(5, 'No @one may')).not.toContain('@one')
+    expect(fixAnswer(5, { ...thread, state: 'finished', pullRequest: { ...pr, url: 'javascript:alert(1)' } }, H)).not.toContain('javascript')
+    expect(fixRefusal(5, 'No @one may', H)).not.toContain('@one')
   })
 })

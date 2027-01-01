@@ -44,13 +44,13 @@ export function handoverHandlers(deps: AppDeps): Handlers<typeof HANDOVER_ROUTES
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        const { tx, role } = orgScope(ctx)
+        const { tx } = orgScope(ctx)
         return passOn(tx, context(ctx), actorOf(ctx), {
           from: personOf(params.from),
           left: body.left,
           scope: { projectId: null },
           groups: lower(body.groups),
-          org: { callerRole: role, remove: body.remove ? new OrgStore(deps.db, deps.now, deps.config.orgs, deps.auditSink) : null },
+          org: { caller: orgScope(ctx).standing, remove: body.remove ? new OrgStore(deps.db, deps.now, deps.config.orgs, deps.auditSink) : null },
         })
       },
     },

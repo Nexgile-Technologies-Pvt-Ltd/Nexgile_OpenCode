@@ -29,7 +29,7 @@ import type { SpecsProblem } from '../specs-errors'
 import { TRACKERS_REFRESH_MS, TRACKERS_WORKING_MS } from './model'
 import { SyncForm, SyncOwners } from './SyncForm'
 import './sync.css'
-import { bodyOf, differs, draftOf, labelsProblem, savedKey, syncProblem, type Member, type SyncDraft } from './sync-model'
+import { asksForSecret, bodyOf, differs, draftOf, labelsProblem, savedKey, syncProblem, type Member, type SyncDraft } from './sync-model'
 import { StartSendingDialog, SyncSending } from './SyncSending'
 import { SyncWebhook } from './SyncWebhook'
 import { useTrackerWords } from './words'
@@ -161,7 +161,12 @@ export function SyncPage({ orgId, orgSlug, project, trackerId, tracker, client, 
       const made = await client.call('specs.trackerSync.makeWebhook', { params: { orgId, trackerId }, body: { by } })
       show(made.sync)
       setSecret(made.secret)
-      return t(by === 'nexgile' ? 'specs.trackers.sync.webhook.made' : 'specs.trackers.sync.webhook.ready')
+      return t(by === 'nexgile' ? 'specs.trackers.sync.webhook.made' : asksForSecret(made.sync) ? 'specs.trackers.sync.webhook.readyAddress' : 'specs.trackers.sync.webhook.ready')
+    })
+  const bringSecret = (told: string) =>
+    run('webhook', async () => {
+      show((await client.call('specs.trackerSync.makeWebhook', { params: { orgId, trackerId }, body: { by: 'person', secret: told } })).sync)
+      return t('specs.trackers.sync.webhook.secretSaved')
     })
   const unmake = () =>
     run('webhook', async () => {
@@ -259,7 +264,7 @@ export function SyncPage({ orgId, orgSlug, project, trackerId, tracker, client, 
                 </form>
               )}
 
-              <SyncWebhook view={view} secret={secret} busy={busy !== null} locale={locale} now={now} onMake={(by) => void make(by)} onRemove={() => setAskingToEnd('webhook')} />
+              <SyncWebhook view={view} secret={secret} busy={busy !== null} locale={locale} now={now} onMake={(by) => void make(by)} onSecret={(told) => void bringSecret(told)} onRemove={() => setAskingToEnd('webhook')} />
               {said('webhook')}
             </div>
           </div>

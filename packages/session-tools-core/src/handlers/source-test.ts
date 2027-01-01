@@ -1004,6 +1004,10 @@ async function checkAuthStatus(
   const lines: string[] = [];
   let hasWarning = false;
 
+  if (ctx.ownSignIns?.has(source)) {
+    return { lines: ['ℹ Each person signs in to this source with their own account. An administrator chose this, and the workspace needs no sign-in of its own.'], hasWarning };
+  }
+
   if (source.isAuthenticated) {
     // In Codex context (no validateMcpConnection), MCP source credentials are delivered
     // via config.toml headers, not the credential cache. Skip token verification to avoid

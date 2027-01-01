@@ -9,6 +9,7 @@ import { addTestRun, addTestRelease } from '@nexgile/agent-runtime/store/testing
 import type { AskedCall, CallInput } from '@nexgile/agent-runtime/workers'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
+import { ALL_ON } from './all-parts.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until as comesTrue } from './test-runs.ts'
 
@@ -78,6 +79,8 @@ describe('the connection of a worker in the settings', () => {
     expect(listed.connections.find(({ name }: { name: string }) => name === 'probe')).toEqual({
       name: 'probe', kind: 'worker', pausedAt: null, isOfPeople: false, secret: null,
       functionSecrets: [{ name: 'table', source: 'environment', kept: null, named: null }, { name: 'bank', source: 'file', kept: null, named: null }, { name: 'lost', source: 'environment', kept: null, named: null }],
+      // what "connections" says of it besides
+      ...(ALL_ON ? { from: 'file', system: null, test: false, usedBy: [], lastTest: null, waiting: 0 } : {}),
     })
     expect(listed.unused).toEqual([])
     // each function has its own, and where the file says that they lie, a page puts none

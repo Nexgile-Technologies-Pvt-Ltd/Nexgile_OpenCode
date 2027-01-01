@@ -1,0 +1,5 @@
+id: rule-the-planned-one
+title: The sprint that was planned already is used
+rule: which-sprint
+input: { there: "21" }
+expect: { output: ["${output.sprint} == '21'"] }

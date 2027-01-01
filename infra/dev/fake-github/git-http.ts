@@ -4,6 +4,7 @@
  * checks the Basic credentials first.
  */
 import { spawn } from 'node:child_process'
+import { join } from 'node:path'
 import { gitEnv } from './repos.ts'
 
 /** `/<owner>/<repo>.git/<rest>` (also under the `/git/` alias): the repository and the CGI path. */
@@ -19,7 +20,8 @@ export function isPushRequest(pathname: string, search: URLSearchParams): boolea
   return pathname.endsWith('/git-receive-pack') || (pathname.endsWith('/info/refs') && search.get('service') === 'git-receive-pack')
 }
 
-export async function gitHttpBackend(req: Request, opts: { gitRoot: string; pathInfo: string; remoteUser: string }): Promise<Response> {
+/** `protectedBranches`: a push to one of them is refused, as on GitHub. */
+export async function gitHttpBackend(req: Request, opts: { gitRoot: string; pathInfo: string; remoteUser: string; protectedBranches?: readonly string[] }): Promise<Response> {
   const url = new URL(req.url)
   const body = req.method === 'GET' || req.method === 'HEAD' ? new Uint8Array() : new Uint8Array(await req.arrayBuffer())
   const env = gitEnv({
@@ -34,6 +36,9 @@ export async function gitHttpBackend(req: Request, opts: { gitRoot: string; path
     REMOTE_ADDR: '127.0.0.1',
     SERVER_PROTOCOL: 'HTTP/1.1',
     ...(req.headers.get('git-protocol') ? { GIT_PROTOCOL: req.headers.get('git-protocol')! } : {}),
+    ...(opts.protectedBranches?.length
+      ? { FAKE_GITHUB_PROTECTED: opts.protectedBranches.join('\n'), GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.hooksPath', GIT_CONFIG_VALUE_0: join(import.meta.dir, 'hooks') }
+      : {}),
     ...(req.headers.get('content-encoding') ? { HTTP_CONTENT_ENCODING: req.headers.get('content-encoding')! } : {}),
   })
   const child = spawn('git', ['http-backend'], { env, stdio: ['pipe', 'pipe', 'pipe'] })

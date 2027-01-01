@@ -7,6 +7,8 @@
  * This enables writing tool handlers once and running them in both environments.
  */
 
+import type { ReportIncidentToolInput } from './incident-report.ts';
+import type { MeasureToolInput } from './measure.ts';
 import type {
   AuthRequest,
   ToolResult,
@@ -299,6 +301,12 @@ export interface SessionToolContext {
    */
   addMcpSecrets?(source: SourceConfig, mcp: McpSourceConfig): Promise<McpSourceConfig>;
 
+  /**
+   * Sources that each person signs in to with their own account (CTL-7), where an administrator chose that. `ask` shows the person whom
+   * the session works for a card, and answers what the agent hears; null: the source has one sign-in, as ever.
+   */
+  ownSignIns?: { has(source: SourceConfig): boolean; ask(source: SourceConfig): Promise<string | null> };
+
   // ============================================================
   // API Testing (for source_test)
   // ============================================================
@@ -426,10 +434,32 @@ export interface SessionToolContext {
   repositoryWiki?(args: Record<string, unknown>): Promise<string>;
 
   /**
+   * What the databases of the organisation answer (`database_list`, `database_describe`, `database_estimate`, `database_ask`, `database_notes`, `database_propose_note`,
+   * `database_answer`), also with the company map (`company_map_search`, `company_map_read`, `data_ask`). Gives the
+   * text for the model, also when it refuses. Injected by backend (SessionManager).
+   */
+  databases?(tool: string, args: Record<string, unknown>): Promise<string>;
+
+  /**
+   * What the person's own computer answers (`computer_folders`, `computer_list`, `computer_read`, `computer_search`, `computer_write`, `computer_run`). Gives the
+   * text for the model, also when it refuses. Injected by backend (SessionManager).
+   */
+  computers?(tool: string, args: Record<string, unknown>): Promise<string>;
+
+  /**
    * Put the content of a file kept in Git LFS in the place of its pointer (`fetch_large_file`). Gives the text for the
    * model, also when the file is not fetched. Injected by backend (SessionManager).
    */
   fetchLargeFile?(path: string): Promise<string>;
+
+  /** The person's editor saves a file as they typed it (`save_in_editor`). Gives the text for the model. Injected by backend (SessionManager). */
+  saveInEditor?(path: string): Promise<string>;
+
+  /** Pictures of a 3D model from the sides asked for (`look_at_3d_model`), or why there are none. Injected by backend (SessionManager). */
+  lookAt3dModel?(args: import('./handlers/look-at-3d-model.ts').LookAt3dModelToolArgs): Promise<ToolPictures>;
+
+  /** Uses the phones of a cloud workspace (`phone_tool`, MCH-8). Injected by backend (SessionManager). */
+  usePhone?(args: import('./handlers/phone.ts').PhoneToolArgs): Promise<ToolPictures>;
 
   /**
    * LIV-3: run helpers for parts of an Ask the agent answer (`ask_helpers`), and give what they found as the text for the
@@ -1148,6 +1178,9 @@ export interface ArtifactRowsToolReadResult {
 // ============================================================
 
 /** What `start_thread` is asked (the Coding Agent's `startThreadRequestSchema`, the fields used here). */
+/** MCH-2: the machine of a thread as the coordinator names it. */
+export type ThreadMachineChoice = 'workspace' | 'small' | 'medium' | 'large';
+
 export interface StartThreadToolInput {
   title: string;
   task: string;
@@ -1161,6 +1194,8 @@ export interface StartThreadToolInput {
   waits_for?: string[];
   /** THR-10: its budget in USD ("$5" or 5): at it, it stops and asks the person. */
   budget?: number | string;
+  /** MCH-2: where it works, when the person said so: on the workspace's machine, or on one of its own of this size. */
+  machine?: ThreadMachineChoice;
   /** THR-13: more of the project's repositories it works in (a worktree and linked PR in each). */
   repositories?: string[];
   /** The thread that asked the coordinator for this work: it is told which thread took it. */
@@ -1262,6 +1297,7 @@ export interface CardThreadToolInput {
   mode?: string;
   /** Its budget in USD, when the person gave one ("$5" or 5). */
   budget?: number | string;
+  machine?: ThreadMachineChoice;
 }
 
 /** THR-08: what `propose_threads` is asked: post a Suggested threads card, or start its rows the person named in words. */
@@ -1282,6 +1318,43 @@ export interface PlanThreadsToolInput {
   threads?: CardThreadToolInput[];
   message_id?: string;
   card_id?: string;
+}
+
+/** PRQ-10: one part of a stack, as `stack_threads` is given it. */
+export interface StackPartToolInput {
+  key: string;
+  title: string;
+  task: string;
+  done_when?: string[] | null;
+  budget?: number | string | null;
+  /** Of a branch that is taken apart: what is this part's. */
+  files?: string[] | null;
+}
+
+/** PRQ-10: what `stack_threads` is asked: look at a large branch, post the card of a stack, start it on the person's words, or add one thread to a stack. */
+export interface StackThreadsToolInput {
+  operation: 'look' | 'post' | 'start' | 'add';
+  /** look, post: the large branch that is taken apart. */
+  branch?: string | null;
+  /** look, post: the branch that it goes into, when that is not the workstream's. */
+  base?: string | null;
+  /** The repository, in a workstream with several. */
+  repositories?: string[] | null;
+  /** look: files of which the single changes are shown. */
+  files?: string[] | null;
+  /** post */
+  summary?: string | null;
+  parts?: StackPartToolInput[] | null;
+  /** add, and post for a stack that goes on from there: the thread that the (first) new part stands on. */
+  on?: string | null;
+  /** add */
+  title?: string | null;
+  task?: string | null;
+  done_when?: string[] | null;
+  budget?: number | string | null;
+  /** post, add: the person's message it answers. start: the person's message that said go. */
+  message_id?: string | null;
+  card_id?: string | null;
 }
 
 /**
@@ -1399,6 +1472,8 @@ export interface ThreadsToolCallbacks {
   /** THR-08 */
   proposeThreads?(input: ProposeThreadsToolInput): Promise<CardToolResult>;
   planThreads?(input: PlanThreadsToolInput): Promise<CardToolResult>;
+  /** PRQ-10 */
+  stackThreads?(input: StackThreadsToolInput): Promise<CardToolResult>;
   askPerson?(input: AskPersonToolInput): Promise<CardToolResult>;
   /** THR-24 */
   recommendSetup?(input: RecommendSetupToolInput): Promise<CardToolResult>;
@@ -1453,6 +1528,10 @@ export interface ThreadReportToolCallbacks {
   progress?(input: DoneWhenProgressToolInput): Promise<{ message: string }>;
   /** CWK-2: `report_step`: a step of the thread's cloud run is over. Absent: its run has no steps. */
   step?(input: ReportStepToolInput): Promise<{ message: string }>;
+  /** AUT-6: `report_incident`: what the thread found out about its alarm. Absent: it looks into none. */
+  incident?(input: ReportIncidentToolInput): Promise<{ message: string }>;
+  /** SCN-5: `measure`: a number of the thread's repair, before it or after it. Absent: it repairs nothing that is measured. */
+  measure?(input: MeasureToolInput): Promise<{ message: string }>;
   /** CWK-4: `try_it_out`: another agent tries the thread's change out in the running application. Absent: nothing can be tried here. */
   tryOut?(input: TryItOutToolInput): Promise<{ message: string }>;
   /** PRQ-8: `failed_checks`: why the checks of one of the thread's pull requests failed. Absent: its Git host cannot say. */
@@ -1811,6 +1890,8 @@ export interface PrBindToolResult {
   boundCount?: number;
   /** Not pinned (with `skipBranchPr`): it is the folder's own branch PR */
   skipped?: 'branch-pr';
+  /** PRQ-11 (with `opened`): the app put its description under the repository's template: this one */
+  underTemplate?: string;
 }
 
 export interface PrUnbindToolResult {
@@ -1838,9 +1919,9 @@ export interface PrWatchToolCallbacks {
   /**
    * Pin a PR to the current session by URL or number (verifies before persisting). `skipBranchPr`
    * (the post-tool hook after `gh pr create`) leaves out the folder's own branch PR, which the
-   * carousel shows anyway.
+   * carousel shows anyway. `opened`: the session's agent opened it just now, in its own words.
    */
-  bind(input: { ref: string; skipBranchPr?: boolean }): Promise<PrBindToolResult>;
+  bind(input: { ref: string; skipBranchPr?: boolean; opened?: boolean }): Promise<PrBindToolResult>;
   /** Remove a pinned PR from the current session. */
   unbind(input: { ref: string }): Promise<PrUnbindToolResult>;
   /** Enable/disable GitHub auto-merge on one of the current session's PRs. */
@@ -2087,15 +2168,21 @@ export type SecurityScanToolResult =
   | { ok: true; text: string }
   | { ok: false; error: string };
 
-/** What `runJourneys` gave: the grid (and pictures of passing journeys, for the Tester), or why nothing could run. */
-export type RunJourneysToolResult =
+/** What a tool that shows pictures gave, or why it could not. */
+export type ToolPictures =
   | { ok: true; text: string; images?: Array<{ data: string; mimeType: string }> }
   | { ok: false; error: string };
+
+/** What `runJourneys` gave: the grid (and pictures of passing journeys, for the Tester), or why nothing could run. */
+export type RunJourneysToolResult = ToolPictures;
 
 /** A suggested answer to a follow-up question; picking one that names a mode switches the chat to it. */
 export interface UserQuestionSuggestion {
   answer: string;
   mode?: string;
+  /** What a word can mean (`word` of the question): its name, and what sets it apart. */
+  title?: string;
+  about?: string;
 }
 
 /** One question of an `ask_questions` set. */
@@ -2110,7 +2197,7 @@ export interface UserQuestionPrompt {
 
 /** What the agent asks the user (`ask_followup_question` or `ask_questions`). */
 export type UserQuestion =
-  | { kind: 'followup'; question: string; suggestions: UserQuestionSuggestion[]; approval?: boolean; spec?: SpecCheckpointCardData }
+  | { kind: 'followup'; question: string; suggestions: UserQuestionSuggestion[]; approval?: boolean; spec?: SpecCheckpointCardData; /** The program asks what this word of theirs means (company map), and the app writes the question in the person's language. */ word?: string }
   | { kind: 'questions'; questions: UserQuestionPrompt[] };
 
 /** What a `spec_checkpoint` card shows above its answers (the spec, its counts and warnings). */
@@ -2140,8 +2227,10 @@ export interface UserQuestionAnswer {
   text?: string;
   mode?: string;
   answers?: string[][];
-  /** What the app adds after the answer for the agent (a spec created for the workflow picked) */
+  /** What the app adds after the answer for the agent (a spec created for the workflow picked, who else answered) */
   note?: string;
+  /** Who answered, by the connection it came over. Not there on the desktop, and for an answer from outside. */
+  by?: string;
 }
 
 /** What `switchMode` did: the mode's display name, or why it refused. */

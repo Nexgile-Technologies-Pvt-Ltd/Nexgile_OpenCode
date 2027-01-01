@@ -84,9 +84,9 @@ describe('reading', () => {
     expect(await w.ask('read-file', { file: w.idOf('Invoices/2026') })).toMatchObject({ kind: 'refused' })
     w.onTheWay(async ([, url], send) => {
       const answer = await send()
-      return url.pathname.includes('/files/') ? Response.json({ ...((await answer.json()) as object), size: 60 * 1024 * 1024 }) : answer
+      return url.pathname.includes('/files/') ? Response.json({ ...((await answer.json()) as object), size: 120 * 1024 * 1024 }) : answer
     })
-    expect(await w.ask('read-file', { file: w.idOf('Invoices/2026/4712.pdf') })).toMatchObject(refused('60 MB'))
+    expect(await w.ask('read-file', { file: w.idOf('Invoices/2026/4712.pdf') })).toMatchObject(refused('has 120 MB, and a case takes at most 100 MB'))
   })
   test('says who can open it: some people, the company, or everybody', async () => {
     const file = w.idOf('Invoices/2026/4711.pdf')

@@ -75,7 +75,7 @@ describe('the bar of one automation', () => {
     expect(said({ ...once, triggers: [once.trigger!, { type: 'document_edited' }] as Automation['triggers'] })).toBeNull()
     expect(said({ trigger: { type: 'document_edited' } as Automation['trigger'], nextRunAt: null })).toBeNull()
     // what is off, or paused by the organisation or by its own failures, does not run at the time that is still written down
-    for (const state of ['disabled', 'org_paused', 'paused'] as const) expect(said({ state })).toBeNull()
+    for (const state of ['disabled', 'org_paused', 'project_read_only', 'paused'] as const) expect(said({ state })).toBeNull()
   })
 })
 

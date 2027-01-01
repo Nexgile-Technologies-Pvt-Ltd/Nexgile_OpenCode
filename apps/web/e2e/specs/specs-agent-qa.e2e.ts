@@ -23,6 +23,7 @@ import { signInAs } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { documentActions, expectDocumentAction, expectFocusAt, expectNoDocumentAction, focusDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { finishWithCard } from './support/chat-turns.ts'
+import { questionOf } from './support/question-card.ts'
 import { editorSpec, openDocument, seedDocument, SPEC_NAME } from './support/spec-editor.ts'
 import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { leaveAgent } from './support/side-panel.ts'
@@ -155,7 +156,7 @@ test('GRN-3.2: Ask me questions opens the agent with the request and the Quick Q
   await finishWithCard(chats[0]!.id, 'I read the design and its requirements. One decision is open that changes how it is built.', DECISIONS)
   const card = drawer(editor).locator('[data-chat-questions]')
   await expect(card).toHaveAttribute('data-questions-state', 'open', { timeout: 15_000 })
-  await expect(card.locator('[data-question="q1"] legend')).toContainText('where is the choice kept?')
+  await expect(questionOf(card, 'q1')).toContainText('where is the choice kept?')
   await expectNoSeriousViolations(editor, { include: '[data-agent-drawer]' })
   // closed (the drawer stays open across pages otherwise, and at 320 px it covers the page)
   await leaveAgent(editor)

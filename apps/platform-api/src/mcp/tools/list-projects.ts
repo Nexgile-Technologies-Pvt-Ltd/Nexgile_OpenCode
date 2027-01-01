@@ -37,7 +37,7 @@ export const listProjectsTool = defineSpecsTool('list_projects', async (deps, in
     if (room <= 0) break
     try {
       const { page, parts, connected, off } = await inOrg(deps, ctx, org, 'list_projects', async (tx) => {
-        const page = await listViewableProjects(tx, ctx.principal.userId, org.role, { limit: room }, { programmes: true })
+        const page = await listViewableProjects(tx, ctx.principal.userId, org.standing, { limit: room }, { programmes: true })
         const parts = new Map<string, string[]>()
         for (const p of page.items) if (p.isPart) parts.set(p.project.id, (await areasOf(tx, p.project.id, ctx.principal.userId)).map((a) => a.title.slice(0, 200)))
         if (!input.repositories) return { page, parts, connected: null, off: false }

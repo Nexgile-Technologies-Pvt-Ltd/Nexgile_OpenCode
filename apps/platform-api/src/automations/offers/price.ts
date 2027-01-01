@@ -20,9 +20,9 @@ import { paceOf, perMonth } from './facts.ts'
 
 /** Tokens of one run, counted as tokens that are read (a written one counts as four); `page`: more for each page beyond the first. */
 export const RUN_TOKENS: Readonly<Record<AutomationOfferId, { run: number; page: number }>> = {
-  sort: { run: 50_000, page: 0 },
-  design: { run: 85_000, page: 0 },
-  compare: { run: 80_000, page: 30_000 },
+  sort: { run: 65_000, page: 0 },
+  design: { run: 150_000, page: 0 },
+  compare: { run: 220_000, page: 60_000 },
 }
 
 /** Runs of a usual month, while the project has no weeks to count, and the pages that a push touches then. */

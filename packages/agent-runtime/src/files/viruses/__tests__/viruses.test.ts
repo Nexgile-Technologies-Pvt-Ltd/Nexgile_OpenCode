@@ -147,6 +147,11 @@ describe('nobody takes silence or nonsense for "clean"', () => {
     expect(await problem(new Clamd({ host: '127.0.0.1', port }, QUICK).look(file(noise(100))))).toBe(`ScannerAway: ${why}`)
   })
 
+  test.each(['Heuristics.Limits.Exceeded.MaxFileSize', 'Heuristics.Limits.Exceeded.MaxScanSize', 'Heuristics.Limits.Exceeded.MaxScanTime', 'Heuristics.Limits.Exceeded'])('ClamAV has not looked at all of a file (%s): it is no virus, and not taken', async (said) => {
+    const port = await saying(`stream: ${said} FOUND\0`)
+    expect(await new Clamd({ host: '127.0.0.1', port }).look(file(noise(100)))).toEqual({ kind: 'refused', reason: expect.stringContaining('MaxFileSize') })
+  })
+
   test('ClamAV closes a file that is larger than its settings allow, while it still arrives', async () => {
     const port = await saying('INSTREAM size limit exceeded. ERROR\0')
     expect(await new Clamd({ host: '127.0.0.1', port }).look(file(noise(8_000_000)))).toEqual({ kind: 'refused', reason: expect.stringContaining('StreamMaxLength') })

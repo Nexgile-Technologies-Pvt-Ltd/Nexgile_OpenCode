@@ -1,7 +1,7 @@
 /** What a judge of a package asks and how it counts, wherever its words stand: in the file, or in the program for a ready one. */
 import { agentsAtWork, helpersOf } from '../one-agent/at-work.ts'
 import { canJudge } from '../places/index.ts'
-import { type Agent, type AgentPackage, goodFromOf, type JudgeCheck, type JudgeExample, type JudgeScale, type JudgeSees, type JudgeSeverity, type Judged, type PackageJudge, type PackageTest, rangeOfScale, testedBy } from '../schema/index.ts'
+import { type Agent, type AgentPackage, goodFromOf, type JudgeCheck, type JudgeCode, type JudgeExample, type JudgeScale, type JudgeSees, type JudgeSeverity, type Judged, type PackageJudge, type PackageTest, rangeOfScale, type ScriptLimits, testedBy, USUAL_SCRIPT_LIMITS } from '../schema/index.ts'
 import { isReadyCheck, type JudgeNeeds, readyJudge } from './ready.ts'
 import { type JudgeNames, seesWork } from './seen.ts'
 import { hasFor } from './fits.ts'
@@ -48,13 +48,35 @@ export interface ProgramJudge {
   needs?: JudgeNeeds
   severity?: JudgeSeverity
 }
-export type AnyJudge = ModelJudge | ProgramJudge
+/** A program of the package (EVA-5): it sees what a model would see, counts on a scale of its own, and asks no model. */
+export interface CodeJudge {
+  kind: 'code'
+  id: string
+  title: string
+  version: number | null
+  language: JudgeCode['language']
+  /** Its file in `scripts/`. */
+  script: string
+  values: NonNullable<JudgeCode['values']>
+  limits: Required<ScriptLimits>
+  scale: JudgeScale
+  goodFrom: number
+  sees: readonly JudgeSees[]
+  needs?: JudgeNeeds
+  severity?: JudgeSeverity
+}
+export type AnyJudge = ModelJudge | ProgramJudge | CodeJudge
 
 /** Null: the program does not know this version of a ready judge. A newer program does. */
 export function judgeOf(judge: PackageJudge): AnyJudge | null {
   const { id, title, version = null } = judge
   const bad = judge.severity && { severity: judge.severity }
   if (judge.check) return { kind: 'program', id, title, version, check: judge.check, ...bad }
+  if (judge.code) {
+    const { language, script, values = {}, limits } = judge.code
+    const scale = judge.scale ?? 'yes_no'
+    return { kind: 'code', id, title, version, language, script, values, limits: { ...USUAL_SCRIPT_LIMITS, ...limits }, scale, goodFrom: goodFromOf(scale, judge.good_from), sees: judge.sees ?? ['input'], ...bad }
+  }
   const own = { kind: 'model' as const, id, title, version, role: judge.model ?? JUDGE_ROLE, judges: (judge.judges ?? 1) as 1 | 2, mayBeWriter: judge.own_model === 'allowed', ...bad }
   if (judge.ready === undefined) {
     const scale = judge.scale!

@@ -9,14 +9,16 @@
  * Every browser message counts against the connection's limits first (limits.ts), the handshake included.
  */
 import type { ServerWebSocket } from 'bun'
+import type { PersonPlace } from '@nexgile/platform-client'
 import type { RunnerTokenSubject } from '@nexgile/platform-client/internal'
-import type { CloudRole } from '@nexgile/shared/protocol/cloud-availability'
 import type { GatewayConfig } from '../../config.ts'
+import type { Principal } from '../../http/context.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { RequestSpan } from '../../observability/tracing.ts'
 import type { WebSocketData } from '../../server.ts'
+import type { CameFrom } from '../address-lists/came-from.ts'
 import type { RunningRunner } from '../runners/index.ts'
-import type { ChannelTable } from './channel-policy.ts'
+import type { ChannelTable, NotAllowed } from './channel-policy.ts'
 import { ABNORMAL_CLOSE, CLOSE, GOING_AWAY, INTERNAL_ERROR, NORMAL_CLOSE } from './close-codes.ts'
 import { checkClientHandshake, filterHandshakeAck, parseEnvelope, rewriteHandshake, type Envelope } from './handshake.ts'
 import { ConnectionLimits, rateLimitedEnvelope, type TokenBucket } from './limits.ts'
@@ -42,14 +44,17 @@ export interface GatewayData extends Record<string, unknown> {
   tokenExpiresAtMs: number | null
   orgId: string
   workspaceId: string
-  /** The person's workspace role (PLT-07's grant): the runner token's `role` and the channel policy's role. */
-  role: CloudRole
+  /** What the person is in the workspace and may do there (`placeFor`): the runner token's `role` and rights, and the channel policy's. */
+  place: PersonPlace
   displayName: string
   /**
    * OPS-04: the W3C `traceparent` the upgrade carried (the header, or the web app's `traceparent` query parameter),
    * validated; the connection's span continues it and the runner connection carries the span on. Absent: a new trace.
    */
   traceparent?: string | null
+  /** From where they came (CTL-4), and who they are: null until the handshake of a token connection. A list that is changed later ends the connection. */
+  from: CameFrom | undefined
+  caller: Principal | null
 }
 
 export type GatewaySocket = ServerWebSocket<WebSocketData<GatewayData>>
@@ -117,6 +122,8 @@ export interface ConnectionContext {
   /** The runner of the workspace, woken when needed; null after the connection was closed (4101, 4102) meanwhile. */
   ensureRunner(conn: GatewayConnection): Promise<RunningRunner | null>
   signRunnerToken(subject: RunnerTokenSubject): Promise<string>
+  /** A runner took no token: the time in it may have been wrong, and the person's page connects again in a moment. */
+  runnerRefused(): void
   /** RUNNER_TLS_CA_FILE's text (throws `tls_ca_unreadable`). */
   tlsCa(): string | null
   /** RUNNER_DIAL_PROXY, or null. */
@@ -125,6 +132,8 @@ export interface ConnectionContext {
   codeAfterRunnerLoss(conn: GatewayConnection): Promise<number>
   /** Called once the runner accepted the handshake (audit `workspace.connected`, log). */
   opened(conn: GatewayConnection): void
+  /** They asked for something here that they may not do. Called once for each thing: a page that tries again tells nothing new. */
+  notAllowed(conn: GatewayConnection, what: NotAllowed): void
   /** Called once with the socket's close (row, activity, metrics, log). */
   closed(conn: GatewayConnection, code: number, reason: string): void
 }
@@ -181,6 +190,8 @@ export class GatewayConnection {
   private handshakeTimer: ReturnType<typeof setTimeout> | null
   private ackTimer: ReturnType<typeof setTimeout> | null = null
   private sample = 0
+  /** What they asked for and may not do, each written down once (`notAllowed`). */
+  private readonly refusedFor = new Set<string>()
   private ackStarted = 0
 
   constructor(
@@ -286,6 +297,10 @@ export class GatewayConnection {
         this.ctx.metrics.refusedChannels.inc({ code: v.code })
         this.ctx.metrics.messages.inc({ direction: 'to_browser', type: 'refusal' })
         if (v.flag) this.log.info('Call refused: a feature flag is off', { event: 'feature_disabled', flag: v.flag })
+        if (v.lacks && !this.refusedFor.has(v.lacks.action)) {
+          this.refusedFor.add(v.lacks.action)
+          this.ctx.notAllowed(this, v.lacks)
+        }
         this.sendBrowser(v.reply)
         return
       case 'drop':
@@ -474,7 +489,8 @@ export class GatewayConnection {
         org: this.data.orgId,
         ws: this.data.workspaceId,
         rid: running.runnerInstanceId,
-        role: this.data.role,
+        role: this.data.place.role,
+        rights: this.data.place.rights,
         name: this.data.displayName.slice(0, 200),
         cid: this.data.connectionId,
       })
@@ -514,7 +530,7 @@ export class GatewayConnection {
     const { orgId, userId } = this.data
     const disabledBy = this.ctx.disabledBy
     this.relay = new Relay({
-      role: this.data.role,
+      place: this.data.place,
       capabilities: rewritten.capabilities,
       table: this.ctx.table,
       ...(disabledBy ? { disabledBy: (channel: string) => disabledBy(channel, orgId, userId) } : {}),
@@ -545,7 +561,7 @@ export class GatewayConnection {
         this.state = 'open'
         this.reachedOpen = true
         this.ackAtMs = Date.now()
-        if (!this.sendBrowser(filterHandshakeAck(env, { id: this.data.userId, role: this.data.role }, this.ctx.config.maxMessageBytes, this.ctx.table))) return
+        if (!this.sendBrowser(filterHandshakeAck(env, { id: this.data.userId, ...this.data.place }, this.ctx.config.maxMessageBytes, this.ctx.table))) return
         this.ctx.metrics.messages.inc({ direction: 'to_browser', type: 'handshake_ack' })
         this.ctx.opened(this)
         const queued = this.queue
@@ -558,6 +574,7 @@ export class GatewayConnection {
       }
       if (env.type === 'error') {
         const code = (env.error as { code?: unknown } | undefined)?.code
+        this.ctx.runnerRefused()
         this.upstreamFailed('handshake_refused', null, undefined, typeof code === 'string' && /^[A-Z_]{1,40}$/.test(code) ? code : undefined)
       }
       // anything else before the ack is not for the browser

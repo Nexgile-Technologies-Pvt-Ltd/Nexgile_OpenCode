@@ -1,9 +1,11 @@
 /** One request to a memory service: its limits, and what its answers mean, the same for each of them. */
+import { networkFailure } from '../../connectors/failure.ts'
 import type { Fetch } from '../../http/index.ts'
 import type { SignIn } from './identities.ts'
 import { NoRoomThere, ServiceProblem } from './service.ts'
 
-const MOST_BYTES = 8_000_000
+/** So large an answer of a memory service may be. */
+export const MOST_BYTES = 8_000_000
 /** A service whose quota is used up is given nothing new before. */
 const NO_ROOM_MS = 10 * 60_000
 
@@ -32,20 +34,23 @@ export async function askService(fetch: Fetch, { method, url, headers, body }: S
   const signed = await signIn?.(sent)
   try {
     // the key goes to this address and to no other one
-    const answer = await fetch(url, { method, headers: { accept: 'application/json', ...headers, ...(sent !== null && { 'content-type': 'application/json' }), ...signed }, redirect: 'error', signal, ...(sent !== null && { body: sent }) })
+    const answer = await fetch(url, { method, headers: { accept: 'application/json', ...(sent !== null && { 'content-type': 'application/json' }), ...headers, ...signed }, redirect: 'error', signal, ...(sent !== null && { body: sent }) })
     const text = await textOf(answer)
     const json = parsed(text)
     return { status: answer.status, headers: answer.headers, json: isObject(json) ? json : null, isEmpty: text === '' }
   } catch (error) {
     if (error instanceof ServiceProblem) throw error
-    throw new ServiceProblem('away', signal.aborted ? 'It did not answer in time.' : 'It cannot be reached.')
+    if (signal.aborted) throw new ServiceProblem('away', 'It did not answer in time.')
+    // a certificate that nobody here trusts, or a proxy that lets nobody through, is repaired elsewhere than an address where nobody is
+    const { code, message } = networkFailure(error, 'this address')
+    throw new ServiceProblem('away', code === 'not_trusted' || /proxy/i.test(message) ? message : 'It cannot be reached.')
   }
 }
 
 /** The same for a cloud, whose tokens end: one that was refused is asked for once more. */
 export async function askCloud(fetch: Fetch, signIn: SignIn, request: ServiceRequest, signal: AbortSignal): Promise<ServiceAnswer> {
   // the same one both times: by it whoever signs in knows which token was refused
-  const asked = { method: request.method, url: request.url, body: null as string | null }
+  const asked = { method: request.method, url: request.url, body: null as string | null, ...(request.headers && { headers: request.headers }) }
   const ask = (isAgain: boolean) => askService(fetch, request, signal, (body) => signIn(Object.assign(asked, { body }), { signal, isAgain }))
   const answer = await ask(false)
   return answer.status === 401 ? ask(true) : answer

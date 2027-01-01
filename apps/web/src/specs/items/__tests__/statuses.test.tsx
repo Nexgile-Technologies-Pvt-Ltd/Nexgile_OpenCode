@@ -279,6 +279,8 @@ describe('the settings draft', () => {
     expect(draftProblem(renameStatus(base, qa, 'مراجعة الجودة'))).toBeNull()
     expect(draftProblem(renameStatus(base, qa, 'QA \u202Eenod'))).toEqual({ kind: 'turned', key: qa })
     expect(draftProblem(renameStatus(base, qa, 'ready for RELEASE'))).toEqual({ kind: 'repeated', key: rowOf(base, 'Ready for release').key })
+    // with a blank out of a web page, and with a sign that nobody sees
+    for (const twin of ['Ready\u00a0for release', 'Ready for\u200b  release']) expect(draftProblem(renameStatus(base, qa, twin))?.kind).toBe('repeated')
     let many = base
     while (many.rows.length < WORK_ITEM_STATUS_LIMITS.statusesPerProject) many = addStatus(many, 'ready', freshName(many, 'Extra'))
     expect(draftProblem(many)).toBeNull()

@@ -74,6 +74,11 @@ import { createZendesk } from './fake-apps/zendesk.ts'
 import { createX } from './fake-apps/x.ts'
 import { createInstagram } from './fake-apps/instagram.ts'
 import { createInstantly } from './fake-apps/instantly.ts'
+import { createArxiv } from './fake-apps/arxiv.ts'
+import { createHackerNews } from './fake-apps/hacker-news.ts'
+import { createN8n } from './fake-apps/n8n.ts'
+import { createAlgolia } from './fake-apps/algolia.ts'
+import { createContentful } from './fake-apps/contentful.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 
 export { BadCommand, BadOrder, FAULT_KINDS, FAULTS, madeUpAddress, PEOPLE, SERVICE_NAMES, type Entry, type FaultKind, type FaultOrder, type ServiceName } from './fake-apps/core.ts'
@@ -101,6 +106,9 @@ export { DEV_LINEAR, linearKey, linearSignature } from './fake-apps/linear.ts'
 export { DEV_FRESHDESK } from './fake-apps/freshdesk.ts'
 export { DEV_GOOGLE_MAPS, googleMapsKey, idOfPlace } from './fake-apps/google-maps.ts'
 export { APOLLO_PATHS, apolloId, apolloKey } from './fake-apps/apollo.ts'
+export { algoliaKey, DEV_ALGOLIA } from './fake-apps/algolia.ts'
+export { contentfulId, contentfulToken, DEV_CONTENTFUL } from './fake-apps/contentful.ts'
+export { DEV_N8N, n8nKey, n8nPassphrase, n8nWorkflow } from './fake-apps/n8n.ts'
 export { DEV_LINKEDIN, linkedInPage, linkedInPerson, linkedInToken } from './fake-apps/linkedin.ts'
 export { DEV_HUBSPOT, hubspotSignature } from './fake-apps/hubspot.ts'
 export { DEV_SHOPIFY, SHOPIFY_SCOPES, shopifySignature, shopifyToken } from './fake-apps/shopify.ts'
@@ -122,7 +130,7 @@ const LARGEST_BODY = 256 * 1024 * 1024
 const LARGEST_ANSWER = 1024 * 1024
 export const MOST_WORLDS = 1000
 
-const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, discord: createDiscord, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom, salesforce: createSalesforce, sap: createSap, stripe: createStripe, shopify: createShopify, workday: createWorkday, successfactors: createSuccessfactors, dynamics: createDynamics, jira: createJira, jira_data_center: createJiraDataCenter, confluence: createConfluence, confluence_data_center: createConfluenceDataCenter, github: createGithub, github_enterprise_server: createGithubServer, linear: createLinear, asana: createAsana, trello: createTrello, clickup: createClickup, notion: createNotion, calendly: createCalendly, box: createBox, dropbox: createDropbox, docusign: createDocusign, google_maps: createGoogleMaps, linkedin: createLinkedIn, apollo: createApollo, x: createX, instagram: createInstagram, instantly: createInstantly }
+const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, discord: createDiscord, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom, salesforce: createSalesforce, sap: createSap, stripe: createStripe, shopify: createShopify, workday: createWorkday, successfactors: createSuccessfactors, dynamics: createDynamics, jira: createJira, jira_data_center: createJiraDataCenter, confluence: createConfluence, confluence_data_center: createConfluenceDataCenter, github: createGithub, github_enterprise_server: createGithubServer, linear: createLinear, asana: createAsana, trello: createTrello, clickup: createClickup, notion: createNotion, calendly: createCalendly, box: createBox, dropbox: createDropbox, docusign: createDocusign, google_maps: createGoogleMaps, linkedin: createLinkedIn, apollo: createApollo, x: createX, instagram: createInstagram, instantly: createInstantly, arxiv: createArxiv, hacker_news: createHackerNews, n8n: createN8n, contentful: createContentful, algolia: createAlgolia }
 
 /** What a test does with the services in its own process. */
 export interface Apps {
@@ -174,6 +182,8 @@ export interface FakeAppsOptions {
   log?: (line: string) => void
   /** With what a service of a new world begins when nobody says it: the records that a company keeps in its system for tests. */
   worldsBegin?: Record<string, unknown>
+  /** The same for the services outside of every world, whose addresses stay the same after the next start. */
+  begin?: Record<string, unknown>
 }
 
 async function bodyOf(request: IncomingMessage): Promise<Uint8Array | null> {
@@ -659,17 +669,22 @@ export async function startFakeApps(options: FakeAppsOptions = {}): Promise<Fake
   const main = createSet(options, () => origin, WORLD_COMMANDS)
   const worlds = new Map<string, { world: World; set: ReturnType<typeof createSet> }>()
 
+  function beginWith({ services }: ReturnType<typeof createSet>, start: Record<string, unknown>): void {
+    for (const [name, value] of Object.entries(start)) {
+      const service = services.get(name as ServiceName)
+      if (!service) throw new BadCommand(`there is no service ${JSON.stringify(name.slice(0, 40))}: there are ${[...services.keys()].join(', ')}`)
+      if (service.begin) service.begin(value)
+      else hasDone(service, value)
+    }
+  }
+  beginWith(main, options.begin ?? {})
+
   function openWorld(start: Record<string, unknown> = {}): World {
     if (worlds.size >= MOST_WORLDS) throw new BadCommand(`there are ${MOST_WORLDS} worlds already: DELETE /_dev/worlds/<id> takes one away`)
     const id = crypto.randomUUID()
     const url = `${origin}/_worlds/${id}`
     const set = createSet(options, () => url)
-    for (const [name, value] of Object.entries({ ...options.worldsBegin, ...start })) {
-      const service = set.services.get(name as ServiceName)
-      if (!service) throw new BadCommand(`there is no service ${JSON.stringify(name.slice(0, 40))}: there are ${[...set.services.keys()].join(', ')}`)
-      if (service.begin) service.begin(value)
-      else hasDone(service, value)
-    }
+    beginWith(set, { ...options.worldsBegin, ...start })
     const world: World = {
       ...set.apps,
       id,

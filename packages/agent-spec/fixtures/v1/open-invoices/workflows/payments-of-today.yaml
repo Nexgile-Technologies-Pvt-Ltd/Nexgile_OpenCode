@@ -1,0 +1,27 @@
+id: payments-of-today
+title: The payments of today
+time_zone: Europe/Berlin
+case: { key: "${input.day}", keep: 30d }
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    day: { type: string, format: date }
+  required: [day]
+steps:
+  - id: plan
+    title: Which invoices are paid today
+    kind: agent
+    agent: payment-planner
+    with: { day: "${input.day}" }
+  # another program reads the same list in the short form
+  - id: list
+    title: The list for the bank program
+    kind: data
+    results:
+      table: to_short_table(${steps.plan.output.payments})
+output:
+  payments: ${steps.plan.output.payments}
+  table: ${steps.list.output.table}
+deadline: 1d

@@ -61,7 +61,7 @@ export async function bestParts(question: string, { title, parts }: ReadDocument
  * `documents` in the order of the search. `most`: the most parts in the answer. `isForDecision`: each document gets a part before one gets a
  * second one, so that none hides another that says something else.
  */
-export async function answerOf(question: string, documents: readonly Document[], most: number, schema: DataSchema | null, { isForDecision = false, signal }: { isForDecision?: boolean; signal: AbortSignal }): Promise<Found> {
+export async function answerOf(question: string, documents: readonly Document[], most: number, schema: DataSchema | null, { isForDecision = false, weighs, signal }: { isForDecision?: boolean; /** How much each document counts, from 0 to 1. */ weighs?: (document: Document) => number; signal: AbortSignal }): Promise<Found> {
   const read: Array<ReadDocument & { alsoAt: string[] }> = []
   for (const document of documents) {
     if (!('parts' in document)) continue
@@ -74,7 +74,7 @@ export async function answerOf(question: string, documents: readonly Document[],
   // an agent has to see that something was not read, and it still needs the texts
   const shown = read.length === 0 ? unread.slice(0, most) : unread.slice(0, most === 1 ? 0 : Math.max(1, Math.floor(most / 3)))
   const room = most - shown.length
-  const { chosen, more } = await chooseParts(question, read.map((document) => ({ of: document, parts: document.parts })), room, { isFromEach: isForDecision, signal })
+  const { chosen, more } = await chooseParts(question, read.map((document) => ({ of: document, parts: document.parts })), room, { isFromEach: isForDecision, ...(weighs && { weighs }), signal })
 
   const entries = entriesOf(chosen.map(({ of, place, text }) => ({ of, alsoAt: of.alsoAt, place, text })))
   const left = unread.slice(shown.length)

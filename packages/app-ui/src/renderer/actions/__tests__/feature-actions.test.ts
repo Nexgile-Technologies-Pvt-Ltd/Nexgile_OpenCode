@@ -1,6 +1,7 @@
 /**
  * THR-01 (#142), THR-24 (#165): the Threads commands (the Coding Agent's eight, plus OpenCode's
  * three that open a project tab) are hidden while Threads is turned off; nothing else is.
+ * CLI-8 (#2377): the same for the two commands of the list of all work, while no organisation of the person has it.
  */
 
 import { describe, expect, it } from 'bun:test'
@@ -27,8 +28,18 @@ describe('feature actions', () => {
   })
 
   it('hides them, and only them, while Threads is off', () => {
-    const hiddenOff = ids.filter(id => isActionHidden(actions[id], { threads: false }))
+    const hiddenOff = ids.filter(id => isActionHidden(actions[id], { threads: false, allWork: true }))
     expect(hiddenOff).toEqual(THREADS_COMMANDS)
-    expect(ids.filter(id => isActionHidden(actions[id], { threads: true }))).toEqual([])
+    expect(ids.filter(id => isActionHidden(actions[id], { threads: true, allWork: true }))).toEqual([])
+  })
+
+  it('hides the commands of the list of all work, and only them, while no organisation has it', () => {
+    const own: ActionId[] = ['work.open', 'work.next']
+    expect(ids.filter(id => isActionHidden(actions[id], { threads: true, allWork: false }))).toEqual(own)
+    for (const id of own) expect(ACTION_LABEL_KEYS[id]).toMatch(/^allWork\./)
+  })
+
+  it('no other action has the key for the next one that waits', () => {
+    expect(ids.filter(id => actions[id].defaultHotkey === actions['work.next'].defaultHotkey)).toEqual(['work.next'])
   })
 })

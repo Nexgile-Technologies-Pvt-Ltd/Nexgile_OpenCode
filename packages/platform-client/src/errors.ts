@@ -52,6 +52,19 @@ export const ERROR_CODES = {
    * (PLT-18 enforcement): `details.signInUrl` starts a sign-in through the organisation's provider.
    */
   sso_required: { status: 403, i18nKey: 'cloud.errors.ssoRequired' },
+  /** The organisation is reached only from its own addresses, and this is none of them (CTL-4): `AddressRefusedDetails`, nothing of the list. */
+  address_refused: { status: 403, i18nKey: 'cloud.errors.addressRefused' },
+  /**
+   * The data of the organisation lies under its own key, and that key refuses or does not answer (CTL-9): `OwnKeyRefusedDetails`. Every route of it answers
+   * this but the ones of the key, and nothing of it runs.
+   */
+  own_key_refused: { status: 403, i18nKey: 'cloud.errors.ownKeyRefused' },
+  /**
+   * The installation runs for one customer only (CTL-10, `PLATFORM_SINGLE_ORG`): a second organisation and a personal
+   * space cannot be made. The one organisation is set up when the installation is built, and members join it by
+   * invitation.
+   */
+  single_org: { status: 403, i18nKey: 'cloud.errors.singleOrg' },
   /**
    * The person has not accepted the current terms, acceptable use policy or privacy notice (OPS-14): every route but
    * `legal.required`, `legal.accept` and sign-out answers this, with `details.required` (`LegalNotAcceptedDetails`).
@@ -506,6 +519,9 @@ export interface PlatformApiErrorInit {
   method?: string
 }
 
+/** `details.reason` of `network`, when a page came in the place of an answer: it did not reach the service, and something on the way says why in its own words. */
+export const ANSWERED_ON_THE_WAY = 'answered_on_the_way'
+
 /**
  * Every failure of a client call. Branch on `code`, never on `message` (English text for developers; people see the
  * words of `ERROR_CODES[code].i18nKey`).
@@ -535,6 +551,12 @@ export class PlatformApiError extends Error {
   get reason(): string | undefined {
     const d = this.details as { reason?: unknown } | undefined
     return typeof d?.reason === 'string' ? d.reason : undefined
+  }
+
+  /** The message for a person: without the name of the route, which stands in front of it for a log. */
+  get sentence(): string {
+    const name = `${this.routeId}: `
+    return this.message.startsWith(name) ? this.message.slice(name.length) : this.message
   }
 }
 

@@ -11,7 +11,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { codeOf } from '../../shell/errors'
 import { SpecsProblemNotice } from '../components/parts'
-import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { specsProblem, unlessGone, type SpecsProblem } from '../specs-errors'
 import { dayOf } from './history-model'
 import { useVersionTimes } from './parts'
 import { itemLines, programOf, splitWork, whenKey } from './program-work-model'
@@ -27,12 +27,14 @@ interface TakeBackWorkProps {
   onClose(): void
   /** It is taken back: what went back and what stayed. */
   onTaken(work: ProgramWork): void
+  /** Somebody else took it back a moment before. */
+  onGone(): void
 }
 
 const problemOf = (error: unknown): SpecsProblem =>
   codeOf(error) === 'conflict' ? { key: 'specs.workItems.programWork.tooOld', values: { days: PROGRAM_WORK_LIMITS.days } } : specsProblem(error)
 
-export function TakeBackWork({ client, orgId, projectId, entryId, nameOf, onClose, onTaken }: TakeBackWorkProps) {
+export function TakeBackWork({ client, orgId, projectId, entryId, nameOf, onClose, onTaken, onGone }: TakeBackWorkProps) {
   const { t, i18n } = useTranslation()
   const { time, day } = useVersionTimes()
   const [work, setWork] = useState<ProgramWork | null>(null)
@@ -60,7 +62,9 @@ export function TakeBackWork({ client, orgId, projectId, entryId, nameOf, onClos
     setBusy(true)
     setProblem(null)
     try {
-      onTaken(await client.call('specs.programWork.takeBack', { params, body: { until: work.until } }))
+      const taken = await unlessGone(client.call('specs.programWork.takeBack', { params, body: { until: work.until } }))
+      if (taken) onTaken(taken)
+      else onGone()
     } catch (error) {
       setProblem(problemOf(error))
       setBusy(false)

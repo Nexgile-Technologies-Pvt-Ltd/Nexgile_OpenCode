@@ -1,0 +1,44 @@
+# Every kind of field, and names that are words of a language.
+id: order
+title: Größe „Ü“ bestellen
+time_zone: Europe/Berlin
+case: { key: "${run.id}" }
+triggers:
+  - { id: by-program, title: By a program, kind: api }
+input:
+  type: object
+  properties:
+    customerName: { type: string, title: Kunde, minLength: 3, maxLength: 60 }
+    orderId: { type: string, maxLength: 60 }
+    day: { type: string, format: date }
+    from: { type: string, format: date-time }
+    at: { type: string, format: time }
+    class: { type: string, enum: ["it's \"special\"", plain] }
+    amount: { type: string, format: decimal, minimum: "10.00", maximum: "90.00", currency_field: money }
+    money: { type: string, minLength: 3, maxLength: 3 }
+    mail: { type: string, format: email }
+    page: { type: string, format: uri }
+    is_new: { type: boolean }
+    BigNumber: { type: integer, minimum: 3000000000 }
+    lines:
+      type: array
+      minItems: 1
+      items:
+        type: object
+        properties: { Article: { type: string, maxLength: 60 }, count: { type: integer, minimum: 2 }, note: { type: string, maxLength: 60 } }
+        required: [Article, count]
+    sender:
+      type: object
+      properties: { city: { type: string, maxLength: 60 }, phone: { type: string, maxLength: 60 } }
+      required: [city]
+    words: { type: array, items: { type: string, maxLength: 60 }, maxItems: 3 }
+    note: { type: string, maxLength: 200 }
+  required: [customerName, orderId, day, from, at, class, amount, money, mail, page, is_new, BigNumber, lines, sender]
+output:
+  customerName: "${input.customerName}"
+  class: "${input.class}"
+  BigNumber: "${input.BigNumber}"
+  amount: "${input.amount}"
+steps:
+  - { id: over, title: Over, kind: end, result: ordered }
+deadline: 1d

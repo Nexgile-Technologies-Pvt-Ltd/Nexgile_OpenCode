@@ -9,7 +9,7 @@ import { Problem, Reading } from '../changes/parts'
 import { useOnce } from '../once'
 import { useNameInTitle } from '../project/title'
 import { isPassing } from '../studio-errors'
-import { useKept } from '../tests/use-kept'
+import { useKeptFresh } from '../tests/use-kept'
 import { isText, isTyped, keepUnsent, unsentOf } from '../unsent'
 import type { ReleasesProps } from './Overview'
 import { FIELD, LABEL, Part, Refused, SUMMARY, useStep } from './parts'
@@ -96,7 +96,7 @@ function SetKey({ client, params, now, onSet, onChanged }: OfOrg & { now: Studio
           <p id={`${id}-public-hint`} className="text-label-sm text-secondary">{t('studio.releases.key.publicKeyHint')}</p>
           <textarea
             id={`${id}-public`} rows={4} dir="ltr" spellCheck={false} autoComplete="off" value={publicKey} maxLength={1_000} disabled={busy !== null} aria-invalid={noKey || isPrivate || undefined} aria-describedby={`${id}-public-hint${noKey ? ` ${id}-public-missing` : ''}`}
-            onChange={(event) => write({ publicKey: event.target.value })} className={`${FIELD} w-full py-1.5 font-mono`} data-public-key=""
+            onChange={(event) => write({ publicKey: event.target.value })} className={`${FIELD} w-full py-1.5 font-mono`} data-public-key="" data-is-secret={mayStay(publicKey) ? undefined : ''}
           />
           {noKey && <p id={`${id}-public-missing`} className="text-label-sm text-destructive">{t('studio.releases.key.publicKeyMissing')}</p>}
           {isPrivate && <Notice>{t('studio.releases.refused.privateKeyHere')}</Notice>}
@@ -135,7 +135,7 @@ export function KeyPage({ client, params, heading, onArrived, onSay }: ReleasesP
   const { t } = useTranslation()
   useNameInTitle(t('studio.releases.key.title'))
   const read = useCallback((signal: AbortSignal) => client.call('studio.signing.get', { params: { orgId: params.orgId } }, { signal }), [client, params.orgId])
-  const { value, error, again } = useKept(read)
+  const { value, error, again } = useKeptFresh(read)
   const isThere = value !== null
   useEffect(() => {
     if (isThere) onArrived()

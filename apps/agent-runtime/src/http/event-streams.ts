@@ -46,7 +46,7 @@ export interface EventStreamTimes {
 
 const TIMES: EventStreamTimes = { signEveryMs: 15_000, lookEveryMs: 60_000, longestMs: 10 * 60_000 }
 /** So many in this program: of one person about as many as they have pages open. Programs have places of their own, so that they take none from people. */
-const MOST = { person: { ofOne: 20, ofAll: 2_000 }, access_key: { ofOne: 500, ofAll: 2_000 } }
+const MOST = { person: { ofOne: 20, ofAll: 2_000 }, access_key: { ofOne: 500, ofAll: 2_000 }, visitor: { ofOne: 5, ofAll: 5_000 } }
 /** What one that does not read leaves lying here, at most. */
 const MOST_WAITING_BYTES = 1_048_576
 /** Whoever can wait writes the next piece when less than this lies here. */
@@ -61,7 +61,13 @@ const HEADERS = {
 
 const UTF8 = new TextEncoder()
 
-type StreamCaller = Pick<PersonCaller, 'kind' | 'id' | 'signInId'> | Pick<KeyCaller, 'kind' | 'id'>
+/** Somebody without an account who follows the answer of an opened agent (#2177). `agent`: its number. */
+export interface VisitorCaller {
+  kind: 'visitor'
+  id: string
+  agent: string
+}
+type StreamCaller = Pick<PersonCaller, 'kind' | 'id' | 'signInId'> | Pick<KeyCaller, 'kind' | 'id'> | VisitorCaller
 
 interface Open {
   caller: StreamCaller
@@ -97,7 +103,7 @@ export class EventStreams {
    * Begins one. `begin` starts what writes to it, and says how that is ended; null: there is nothing here for this person, and this gives null
    * too, before the first byte.
    */
-  async answer(request: Request, caller: PersonCaller | KeyCaller, begin: (out: StreamOut) => Promise<{ close(): void } | null>, { isPlain = false, longestMs = this.times.longestMs, isOn = () => true }: Partial<StreamKind> = {}): Promise<Response | null> {
+  async answer(request: Request, caller: PersonCaller | KeyCaller | VisitorCaller, begin: (out: StreamOut) => Promise<{ close(): void } | null>, { isPlain = false, longestMs = this.times.longestMs, isOn = () => true }: Partial<StreamKind> = {}): Promise<Response | null> {
     this.assertRoom(caller)
     const now = performance.now()
     let source: { close(): void } | null = null
@@ -168,6 +174,11 @@ export class EventStreams {
     for (const { isOn, out } of this.open) if (!isOn()) out.end()
   }
 
+  /** Nobody talks with this agent any more. */
+  endOfAgent(agent: string): void {
+    for (const { caller, out } of this.open) if (caller.kind === 'visitor' && caller.agent === agent) out.end()
+  }
+
   private assertRoom({ kind, id }: StreamCaller): void {
     const most = MOST[kind]
     let [ofOne, ofAll] = [0, 0]
@@ -179,6 +190,7 @@ export class EventStreams {
     const isTheirs = ofOne >= most.ofOne
     if (!isTheirs && ofAll < most.ofAll) return
     const words = !isTheirs ? 'Too many answers are open here that say what happens. Try again in a moment.'
+      : kind === 'visitor' ? 'This talk is open in too many windows. Close one of them.'
       : kind === 'person' ? `You have ${most.ofOne} pages open that hear what happens. Close one of them.`
         : `This access key has ${most.ofOne} answers open that say what happens. Follow all its runs with one: GET /api/v1/areas/<area>/events.`
     throw new HttpError('too_many', words, { reason: 'too_many_streams', headers: { 'retry-after': '10' } })
@@ -205,7 +217,9 @@ export class EventStreams {
     this.isLooking = true
     this.lookedAt = performance.now()
     const { store, clock, log } = this.base
-    const asked = [...this.open]
+    // whoever has no account is signed in nowhere. Theirs end when the agent is closed, and after some minutes
+    const asked = [...this.open].filter(({ caller }) => caller.kind !== 'visitor')
+    if (asked.length === 0) return void (this.isLooking = false)
     try {
       const logins = (kind: StreamCaller['kind']): string[] => [...new Set(asked.filter(({ caller }) => caller.kind === kind).map(({ caller }) => loginOf(caller)))]
       const [people, keys] = [logins('person'), logins('access_key')]

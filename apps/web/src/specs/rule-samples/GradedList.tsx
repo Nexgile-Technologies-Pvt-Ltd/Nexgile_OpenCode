@@ -11,8 +11,9 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { SPECS_LINK, SPECS_PANEL } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { ProjectParams } from '../old-system/useOldSystem'
-import { featurePath } from '../paths'
+import { featurePath, verdictFilePath } from '../paths'
 import { GRADED_KEYS, myAnswerNow, SHOW_KEYS, sampleProblem } from './model'
+import { SURE_KEYS } from './verdicts/model'
 
 const NONE_KEYS = {
   mine: 'specs.ruleSamples.list.mineNone',
@@ -22,14 +23,17 @@ const NONE_KEYS = {
   all: 'specs.ruleSamples.list.allNone',
 } as const satisfies Record<RuleSampleShow, string>
 
-function Answer({ answer, isMine }: { answer: RuleGraded; isMine: boolean }) {
+function Answer({ answer, isMine, fileHref }: { answer: RuleGraded; isMine: boolean; /** The page of the table that an answer stood in (EAS-6). */ fileHref(fileId: string): string }) {
   const { t, i18n } = useTranslation()
-  const words = { answer: t(GRADED_KEYS[answer.answer]), date: formatDateTime(answer.at, { locale: i18n.language || 'en' }), name: answer.by?.name ?? t('specs.ruleChecks.somebody') }
+  const words = { answer: t(GRADED_KEYS[answer.answer]), date: formatDateTime(answer.at, { locale: i18n.language || 'en' }), name: answer.expert?.name ?? answer.by?.name ?? t('specs.ruleChecks.somebody') }
   return (
     <li className={`min-w-0 wrap-anywhere ${answer.replacedAt === null ? '' : 'text-foreground/70'}`} data-graded-answer={answer.answer} data-graded-counts={answer.counts ? '' : undefined} data-graded-replaced={answer.replacedAt === null ? undefined : ''}>
       {t(isMine ? 'specs.ruleSamples.list.you' : 'specs.ruleSamples.list.by', words)}
+      {answer.sure !== null && answer.sure !== 'sure' && <> · {t(SURE_KEYS[answer.sure])}</>}
       {answer.replacedAt !== null && <> · {t('specs.ruleSamples.list.replaced')}</>}
+      {answer.expert && <> · <ShellLink href={fileHref(answer.expert.fileId)} className={SPECS_LINK} data-graded-file=""><span {...nameProps(answer.expert.file, 60)} /></ShellLink></>}
       {answer.right !== null && <span className="mt-0.5 block border-s-2 border-border ps-2" dir="auto">{ruleWords(answer.right)}</span>}
+      {answer.remark !== null && <span className="mt-0.5 block text-foreground/70" dir="auto" data-graded-remark="">{answer.remark}</span>}
     </li>
   )
 }
@@ -87,7 +91,7 @@ export function GradedList({ client, params, sample, show, shows, me, at, seq, o
                   <div className="flex min-w-0 flex-col gap-1">
                     <p className="min-w-0 text-label font-medium wrap-anywhere" dir="auto">{words}</p>
                     <ul role="list" className="flex min-w-0 flex-col gap-1">
-                      {rule.answers.map((a, i) => <Answer key={i} answer={a} isMine={a.by?.id === me} />)}
+                      {rule.answers.map((a, i) => <Answer key={i} answer={a} isMine={a.by?.id === me} fileHref={(fileId) => verdictFilePath(at.orgSlug, at.projectKey, sample.id, fileId)} />)}
                     </ul>
                     {rule.now !== 'same' && <p className="text-foreground/70" data-graded-now={rule.now}>{t(NOW_KEYS[rule.now])}</p>}
                     <p className="min-w-0 text-foreground/70 wrap-anywhere">

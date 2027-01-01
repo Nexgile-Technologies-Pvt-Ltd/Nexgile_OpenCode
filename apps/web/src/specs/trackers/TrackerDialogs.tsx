@@ -17,13 +17,14 @@ import { formatNumber } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { saveSettings } from '../../settings/merge-settings'
+import { useSetFlag } from '../../shell/flags'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { connectionsPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { commentReadingKeys, commentReadings, FIELD_KIND_KEYS, namesIn, namesProblem, trackerProblem } from './model'
-import { TRACKER_HOMES } from './where-model'
+import { homesToChoose } from './where-model'
 import { useTrackerWords } from './words'
 
 /** After the last key, before the projects are searched. */
@@ -45,6 +46,7 @@ export interface AddTrackersDialogProps {
 }
 
 export function AddTrackersDialog({ orgId, orgSlug, projectId, trackers, client, of, onAdded, onClose }: AddTrackersDialogProps) {
+  const linear = useSetFlag('cloud.ticket_agents', orgId)
   const { t } = useTranslation()
   const id = useId()
   const [connections, setConnections] = useState<KnowledgeConnection[] | SpecsProblem | null>(null)
@@ -134,7 +136,7 @@ export function AddTrackersDialog({ orgId, orgSlug, projectId, trackers, client,
         <Notice tone="info">
           <span className="flex flex-wrap gap-x-4 gap-y-1">
             {t('specs.trackers.add.noConnection')}
-            {TRACKER_HOMES.map((home) => <ShellLink key={home.kind} href={connectionsPath(orgSlug, home.connects)} className="underline underline-offset-2" data-tracker-connect={home.kind}>{t(home.name)}</ShellLink>)}
+            {homesToChoose(linear).map((home) => <ShellLink key={home.kind} href={connectionsPath(orgSlug, home.connects)} className="underline underline-offset-2" data-tracker-connect={home.kind}>{t(home.name)}</ShellLink>)}
           </span>
         </Notice>
       )}

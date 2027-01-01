@@ -593,7 +593,7 @@ test('nothing of a tour comes from the address, and another area has its own pag
   await expect(card(page)).toContainText(en['tour.knowledge.first']!)
 })
 
-test('500 knowledge bases, more than which an area cannot have: the tour is there within a second after the page', async ({ context, bench }) => {
+test('500 knowledge bases, more than which an area cannot have: the tour is there within a second after the page', { tag: '@speed' }, async ({ context, bench }) => {
   await bench.tell('bases', { area: 'quadrant', count: 500 })
   const { page } = await open(bench, context, 'quadrant', { path: 'knowledge-bases' })
   await expect(baseCards(page).first()).toBeVisible()
@@ -607,6 +607,7 @@ test('500 knowledge bases, more than which an area cannot have: the tour is ther
 })
 
 test('without the part there is no Help, no card, and nothing is asked', async ({ context, bench }) => {
+  await bench.asWritten('scriptorium')
   const asked: string[] = []
   context.on('request', (request) => void (/my-tours|Tours/.test(request.url()) && asked.push(request.url())))
   const { page } = await open(bench, context, 'scriptorium', { path: 'knowledge-bases' })

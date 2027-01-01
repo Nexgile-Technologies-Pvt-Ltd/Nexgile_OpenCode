@@ -105,31 +105,44 @@ async function logOf(host: JobsHost, cwd: string, pr: PrAddress, job: HostJob, l
   return `${head}\n${jobLogText(name, log, CHECK_LOG_MAX_CHARS - head.length - 1)}`
 }
 
-/** Which failed job of a request's card a person opened: its name and address as the card has them (`ThreadPr.failing`). */
-export interface CardJob {
+/** The card that a person looks at. */
+export interface CardPr {
   /** The request's number. */
   number: number
-  name: string
-  url?: string
   /** The folder of another repository of the thread, for the card of its request. */
   folder?: string
 }
 
+/** Which failed job of a request's card a person opened: its name and address as the card has them (`ThreadPr.failing`). */
+export interface CardJob extends CardPr {
+  name: string
+  url?: string
+}
+
+export const CARD_IS_OLD = 'That pull request is no longer on this card. Look at the card again.'
+
+const isText = (v: unknown, max: number): v is string => typeof v === 'string' && v.trim() !== '' && v.length <= max
+
+export function readCardPr(value: unknown): CardPr {
+  const { number, folder } = (value ?? {}) as Record<string, unknown>
+  if (!Number.isSafeInteger(number) || (number as number) < 1) throw new Error('"number" is the number of the pull request')
+  if (folder !== undefined && !isText(folder, 4_096)) throw new Error('"folder" is the folder of a repository of the thread')
+  return { number: number as number, ...(folder ? { folder } : {}) }
+}
+
 /** What a page sent, checked. */
 export function readCardJob(value: unknown): CardJob {
-  const { number, name, url, folder } = (value ?? {}) as Record<string, unknown>
-  const isText = (v: unknown, max: number): v is string => typeof v === 'string' && v.trim() !== '' && v.length <= max
-  if (!Number.isSafeInteger(number) || (number as number) < 1) throw new Error('"number" is the number of the pull request')
+  const { name, url } = (value ?? {}) as Record<string, unknown>
+  const pr = readCardPr(value)
   if (!isText(name, 1_000)) throw new Error('"name" is the name of the failed job, as the card has it')
   if (url !== undefined && !isText(url, 2_000)) throw new Error('"url" is the address of the failed job')
-  if (folder !== undefined && !isText(folder, 4_096)) throw new Error('"folder" is the folder of a repository of the thread')
-  return { number: number as number, name, ...(url ? { url } : {}), ...(folder ? { folder } : {}) }
+  return { ...pr, name, ...(url ? { url } : {}) }
 }
 
 /** The part of a failed job's log that a card shows. The job must be one of the newest checks of the thread's own request. */
 export async function cardJobLog(host: JobsHost, own: readonly OwnRequest[], asked: CardJob & { repo: string }): Promise<ShownJobLog> {
   const mine = own.find(o => o.pr.number === asked.number && o.pr.repo === asked.repo)
-  if (!mine || !host.prJobs || !host.prJobLog) throw new Error('That pull request is no longer on this card. Look at the card again.')
+  if (!mine || !host.prJobs || !host.prJobLog) throw new Error(CARD_IS_OLD)
   const { name } = wordsOf(mine.pr.url)
   const { jobs, lacks } = await host.prJobs(mine.cwd, mine.pr)
   if (lacks) return { lacks }

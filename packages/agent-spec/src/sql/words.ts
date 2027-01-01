@@ -2,9 +2,9 @@
  * The words of each kind of database that no name of a table, of a column or of an alias may be without quotes, as the databases themselves answer it: each
  * word was asked of PostgreSQL 16, SQL Server 2022, MySQL 8.4, MariaDB 11.8 and Oracle 23ai (`select a from <word>`).
  */
-export const SQL_DATABASES = ['postgres', 'sqlserver', 'mysql', 'mariadb', 'oracle'] as const
-export type SqlDatabase = (typeof SQL_DATABASES)[number]
-export const SQL_DATABASE_NAMES: Readonly<Record<SqlDatabase, string>> = { postgres: 'PostgreSQL', sqlserver: 'SQL Server', mysql: 'MySQL', mariadb: 'MariaDB', oracle: 'Oracle' }
+import type { SqlDatabase } from './names.ts'
+
+export { SQL_DATABASE_NAMES, SQL_DATABASES, type SqlDatabase } from './names.ts'
 
 const words = (text: string): ReadonlySet<string> => new Set(text.trim().split(/\s+/))
 

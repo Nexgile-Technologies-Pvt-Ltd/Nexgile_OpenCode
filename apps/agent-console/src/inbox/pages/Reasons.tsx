@@ -1,10 +1,16 @@
 /** Why a person is asked for a yes, what was read before, and whether it can be undone: on the page of the approval and in a conversation. */
+import { useId } from 'react'
+import { checkIn } from '@nexgile/agent-spec/content'
 import { replacedText } from '../../runs/replaced.ts'
 import type { Times } from '../../runs/times.ts'
+import { AGAINST_RULE } from '../../rules/against.ts'
+import type { AgainstRuleProps } from '../../rules/pages/AgainstRule.tsx'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { byQuestion, type Before, type Seen as SeenData } from '../earlier.ts'
-import { askerOf, type Now, toolName, type Approval } from '../words.ts'
+import { askerOf } from '../asker.ts'
+import { type Now, toolName, type Approval } from '../words.ts'
 import { NowOfOne } from './Now.tsx'
 import { Section } from './parts.tsx'
 import { ProgramSeen } from './ProgramSeen.tsx'
@@ -28,7 +34,7 @@ export function WhyAsked({ view }: { view: Approval }) {
   return (
     <Section title={t('inbox.why')}>
       {/* what stands in a file says it better than that something was found */}
-      {!(view.askedBy === 'content-check' && view.inFiles.length > 0) && !(view.askedBy === 'system-check' && view.asksFirst.length > 0) && <p className="break-words">{askerOf(texts, view.askedBy, view.names)}</p>}
+      {!(view.askedBy === 'content-check' && (view.inFiles.length > 0 || view.checks.some(({ judged }) => judged !== null))) && !(view.askedBy === 'system-check' && view.asksFirst.length > 0) && <p className="break-words">{askerOf(texts, view.askedBy, view.names)}</p>}
       {view.asksFirst.map((reason) => (
         <p key={reason} className="mt-1 break-words first:mt-0">{t(`inbox.why.first.${reason}`)}</p>
       ))}
@@ -38,9 +44,7 @@ export function WhyAsked({ view }: { view: Approval }) {
       {view.inFiles.map((file) => (
         <InFile key={file.id} file={file} />
       ))}
-      {view.checks.map((check) => (
-        <CompanyCheck key={check.name} {...check} />
-      ))}
+      {view.checks.map(({ judged, ...check }, at) => (judged === null ? <CompanyCheck key={check.name} {...check} /> : <OpenPage<AgainstRuleProps> key={at} page={AGAINST_RULE} {...judged} name={check.name} reason={check.reason} />))}
       {view.because && (
         <p className="mt-1 text-label break-words">
           {t('inbox.why.when')} <code className="font-mono text-mono-ui">{visible(view.because)}</code>
@@ -58,9 +62,11 @@ function InFile({ file: { name, found, isUnread } }: { file: Approval['inFiles']
   return <p className="mt-1 break-words">{isUnread ? t('inbox.why.file.unread', about) : what === null ? t('inbox.why.file.holds', about) : t('inbox.why.file.found', { ...about, what })}</p>
 }
 
-/** What a server of the company said, in its words. They come from outside of the Runtime. */
-function CompanyCheck({ name, reason, isAway }: Approval['checks'][number]) {
-  const { t } = useTexts()
+/** What a server of the company said, in its words. They come from outside of the Runtime, but for those of our own check. */
+function CompanyCheck({ name: by, reason: said, isAway }: Omit<Approval['checks'][number], 'judged'>) {
+  const { t, language } = useTexts()
+  const { name, reason, isOurs } = checkIn(language, by, said)
+  if (isOurs && reason !== null) return <p className="mt-1 break-words">{reason}</p>
   if (reason === null) return <p className="mt-1 text-label break-words">{t(isAway ? 'inbox.why.company.away' : 'inbox.why.company.silent', { name: visible(name) })}</p>
   return (
     <div className="mt-2">
@@ -98,16 +104,17 @@ function OnBench({ view: { seenOnBench } }: { view: Approval }) {
 
 function Seen({ seen, before, view, times, now }: { seen: SeenData; before: Before[]; view: Approval; times: Times; now: Now | undefined }) {
   const { t } = useTexts()
+  const captionId = useId()
   const { source, at, forPerson, values, question } = seen
   const isCode = source.kind === 'code'
   const name = isCode ? t('inbox.data.code') : source.kind === 'unknown' ? t('inbox.data.unknown') : toolName(view.names, source.kind, source.id)
   const note = [at && !isCode && t('inbox.data.at', { at: times.moment(at) }), forPerson && t('inbox.data.for', { person: visible(forPerson) }), values === 'shown' && t('inbox.fromOutside')].filter(Boolean).join(' · ')
   return (
-    <OutsideBox source={name} note={note}>
+    <OutsideBox source={name} note={note} captionId={captionId}>
       <NowOfOne now={now} receipt={seen.receipt} fields={seen.fields} times={times} />
       {values === 'shown' && !isCode && question !== null && question !== undefined && (
         <details className="mb-2">
-          <summary className="min-h-6 cursor-pointer text-secondary pointer-coarse:min-h-11">{t('inbox.data.question')}</summary>
+          <summary aria-describedby={captionId} className="min-h-6 cursor-pointer text-secondary pointer-coarse:min-h-11">{t('inbox.data.question')}</summary>
           <Values value={question} fields={seen.questionFields} times={times} />
         </details>
       )}

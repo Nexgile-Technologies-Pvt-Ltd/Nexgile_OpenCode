@@ -20,7 +20,7 @@
  * - **Logs** say what a build did, never a path, a question or code (`log`; the host adds the repository's name).
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import {
   BUILD_FAILURES,
   ENGINE_ID,
@@ -33,7 +33,7 @@ import {
 import { graphEndings } from '@nexgile/shared/codebase-index/file-rules'
 import type { CommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
 import { storeName } from './folders.ts'
-import { GraphReader, runBuild, type BuildHandle, type BuildOutcome } from './helper.ts'
+import { GraphReader, runBuild, runPack, type BuildHandle, type BuildOutcome, type PackOutcome } from './helper.ts'
 import { usualBuildMb, type BuildLimits } from './limits.ts'
 import type { CodeGraphRuntime } from './runtime.ts'
 
@@ -149,6 +149,7 @@ const FIRST_DELETE_RETRY_MS = 50
 const LOOK_TIMEOUT_MS = 20 * 60_000
 /** Looks are rare, and the memory of their process is needed for other work. */
 const LOOKER_IDLE_MS = 10_000
+const PACK_TIMEOUT_MS = 20 * 60_000
 const LAST_DELETE_RETRY_MS = 15_000
 const FIRST_RETRY_MS = 10 * 60_000
 /** `follow` keeps a graph up to date for this long after the last question. */
@@ -292,6 +293,38 @@ export class CodeGraphs {
       return fits ? 0 : failure.at + 7 * DAY
     }
     return failure.at + Math.min(DAY, FIRST_RETRY_MS * 2 ** Math.max(0, failure.attempts - 1))
+  }
+
+  /**
+   * WIS-1: writes the portable form of the graph at `root.commit` to `out`, making that graph first. `hiddenOf` says which of its files the
+   * agent may not see. Resolves with the commit that the file is of, or with why there is none.
+   */
+  async pack(root: CodeGraphRoot & { commit: string }, out: string, hiddenOf: (files: readonly string[], database: string) => readonly string[]): Promise<Extract<PackOutcome, { ok: true }> & { commit: string } | { ok: false; code: CodeGraphFailure; detail: string }> {
+    this.request(root)
+    const graph = this.graph(root)
+    while (graph.progress && !this.disposed) await this.finished(graph, 60_000)
+    const list = `${out}.hidden`
+    // Twice: a newer graph may take the place of the one whose files were listed
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const manifest = readGraphManifest(graph.store)
+      // One that is older than the commit asked for is no answer: the last build failed
+      if (!manifest || (graph.failure && manifest.commit !== root.commit)) return { ok: false, code: graph.failure?.code ?? 'not_started', detail: '' }
+      const files = await this.files(root, root.path, manifest)
+      if (!files) continue
+      this.touch(graph)
+      writeFileSync(list, JSON.stringify(hiddenOf(files, manifest.file)), { mode: 0o600 })
+      try {
+        const made = await runPack(
+          { runtime: this.options.runtime, ...(this.options.launcher !== undefined ? { launcher: this.options.launcher } : {}) },
+          { database: graphDatabase(graph.store, manifest), out, hidden: list }, { store: graph.store, out: dirname(out) }, PACK_TIMEOUT_MS,
+        )
+        if (made.ok) return { ...made, commit: manifest.commit ?? root.commit }
+        if (attempt === 1 || readGraphManifest(graph.store)?.file === manifest.file) return { ok: false, code: made.code, detail: made.detail }
+      } finally {
+        rmSync(list, { force: true })
+      }
+    }
+    return { ok: false, code: 'engine_error', detail: 'the graph changed twice' }
   }
 
   /**

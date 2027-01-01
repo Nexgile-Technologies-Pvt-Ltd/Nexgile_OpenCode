@@ -37,6 +37,8 @@ export interface CardPlace {
   url: string
   area: string
   signIns: CardSignIns
+  /** A key that somebody made for one example speaks for them, so with it a program reaches also what only people start (TLK-3). */
+  hasKeysOfPeople: boolean
   canCallBack: boolean
 }
 
@@ -95,7 +97,7 @@ export function fieldForText(input: ObjectData): string | null {
 }
 
 /** The card without its signature. `isLong`: for whoever may ask. */
-export function cardOf({ url, area, signIns, canCallBack }: CardPlace, offered: Offered, { isLong }: { isLong: boolean }): JsonObject {
+export function cardOf({ url, area, signIns, hasKeysOfPeople, canCallBack }: CardPlace, offered: Offered, { isLong }: { isLong: boolean }): JsonObject {
   const { pkg, id } = offered
   const isAgent = offered.kind === 'agent'
   const { title, description } = isAgent ? pkg.agents[id]! : pkg.workflows[id]!
@@ -106,7 +108,7 @@ export function cardOf({ url, area, signIns, canCallBack }: CardPlace, offered: 
   // each way names something: a list that is empty is signed in one way by the document and in another one by the kits
   const requirements: JsonObject[] = []
   const openTo = openToOf(offered)
-  if (openTo.programs) {
+  if (openTo.programs || (openTo.people && hasKeysOfPeople)) {
     schemes.key = { httpAuthSecurityScheme: { scheme: 'Bearer', description: 'An access key that an administrator of this Runtime has made for you.' } }
     requirements.push({ schemes: { key: { list: ['ask'] } } })
   }

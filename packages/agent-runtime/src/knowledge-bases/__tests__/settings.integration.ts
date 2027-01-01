@@ -1,10 +1,10 @@
 /** How a knowledge base is searched (KBS-4): each setting with documents that are made for it, a new index beside the one that answers, and who changes it. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import type { SortingModel, VectorProblemCode } from '../../search/index.ts'
+import type { OutsideIndex, SortingModel, VectorProblemCode } from '../../search/index.ts'
 import { EARLIER_SETTINGS, USUAL_SETTINGS, VectorProblem } from '../../search/index.ts'
 import { addBase, type SearchSettings } from '../../store/index.ts'
 import { madeUpModels, madeUpVectorModel } from '../../testing/index.ts'
-import { type Asker, BaseRefused, type GivenDocument } from '../index.ts'
+import { type Asker, BaseRefused, BaseSearching, type GivenDocument } from '../index.ts'
 import { ADA, AREA, type BasesWorld, basesWorld, BRITTA, EDDIE, NILS, OLGA, RULES, SVEN } from './world.ts'
 
 let w: BasesWorld
@@ -62,6 +62,13 @@ describe('Each setting', () => {
 
     await w.t.store.inArea(AREA, (tx) => addBase(tx, { ...RULES, id: `${base}-old`, madeBy: { kind: 'person', id: 'ada' }, settings: null }, w.clock.now()))
     expect(await w.searching.get(AREA, EDDIE, `${base}-old`)).toMatchObject({ settings: EARLIER_SETTINGS, isEarlier: true })
+  })
+
+  test('an area without a model for the meaning says so, but not when the store of the index compares it itself', async () => {
+    await make()
+    const without = (comparesItself: boolean | null) =>
+      new BaseSearching({ store: w.t.store, clock: w.clock, search: w.search, modelsOf: () => ({ meaning: null, sorts: false, drafts: false }), ring: () => {}, outside: { of: () => (comparesItself === null ? null : ({ comparesItself } as OutsideIndex)) } }).get(AREA, EDDIE, base)
+    expect((await Promise.all([null, false, true].map(without))).map(({ models }) => models)).toEqual([false, false, true].map((meaning) => ({ meaning, sorts: false, drafts: false })))
   })
 
   test('the way: words find the word, the meaning finds what says the same', async () => {

@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DOCX_CONTENT_TYPE, DOTX_CONTENT_TYPE, WORD_TEMPLATE_LIMITS, withoutBidiControls, type PlatformClient, type WordTemplate, type WordTemplateRefusal } from '@nexgile/platform-client'
+import { DOCX_CONTENT_TYPE, DOTX_CONTENT_TYPE, memberAllows, type MemberStanding, type PlatformClient, withoutBidiControls, WORD_TEMPLATE_LIMITS, type WordTemplate, type WordTemplateRefusal } from '@nexgile/platform-client'
 import { formatDate, formatList } from '../../format'
 import { DangerButton, Notice, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
@@ -17,7 +17,7 @@ import { bytesOf } from '../../host/files/file-gone'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION } from '../components/ProjectSettingsParts'
 import { DOCUMENT_FILES_FLAG } from '../doc-files/model'
-import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { specsProblem, unlessGone, type SpecsProblem } from '../specs-errors'
 
 const REFUSAL_KEYS: Record<WordTemplateRefusal, string> = {
   not_word: 'specs.docFiles.template.refused.notWord',
@@ -64,11 +64,11 @@ export function WordTemplateFacts({ template }: { template: WordTemplate }) {
   )
 }
 
-export function WordTemplateSettings({ org, client }: { org: Pick<CurrentOrg, 'orgId' | 'role'>; client: Pick<PlatformClient, 'call'> }) {
+export function WordTemplateSettings({ org, client }: { org: MemberStanding & Pick<CurrentOrg, 'orgId'>; client: Pick<PlatformClient, 'call'> }) {
   const { t } = useTranslation()
   const id = useId()
   const on = useFlag(DOCUMENT_FILES_FLAG, org.orgId)
-  const editable = org.role === 'owner' || org.role === 'admin'
+  const editable = memberAllows(org, 'specs.manage')
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
   const [busy, setBusy] = useState<'upload' | 'remove' | null>(null)
   const [confirming, setConfirming] = useState(false)
@@ -155,7 +155,7 @@ export function WordTemplateSettings({ org, client }: { org: Pick<CurrentOrg, 'o
                   autoFocus
                   onClick={() =>
                     void change('remove', async () => {
-                      await client.call('specs.wordTemplate.delete', { params: { orgId: org.orgId } })
+                      await unlessGone(client.call('specs.wordTemplate.delete', { params: { orgId: org.orgId } }))
                       return null
                     })
                   }

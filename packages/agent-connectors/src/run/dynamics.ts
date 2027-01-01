@@ -20,7 +20,7 @@ import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { BadInput } from '../calls/fill.ts'
 import { asText } from '../calls/html.ts'
 import type { Json, JsonObject } from '../json.ts'
-import { asHtml, isSameText, isText } from './common.ts'
+import { asHtml, filled, inAnswer, isSameText, isText } from './common.ts'
 import { type FieldType, noKind, type RecordField, type RecordKind, writtenFields } from './fields.ts'
 import { base64Of, bytesOfBase64, wholeOf } from './files.ts'
 import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
@@ -229,7 +229,7 @@ async function withMail(parts: FunctionParts, mail: string): Promise<{ people: s
   const of = async (set: string): Promise<string[]> => {
     const there = await parts.fields(set)
     const filter = condition(fieldIn(there, 'emailaddress1', 'mail'), { field: 'mail', is: 'same', value: mail })
-    return (await rowsOf(parts, { set, select: there.number!, filter }, MOST_WITH_ONE_MAIL)).map((row) => String(row[there.number!]))
+    return (await rowsOf(parts, { set, select: there.number!, filter }, MOST_WITH_ONE_MAIL)).map((row) => String(inAnswer(row[there.number!], 'the number of a customer')))
   }
   const [people, companies] = [await of(PERSON), await of(COMPANY)]
   if (people.length > MOST_WITH_ONE_MAIL || companies.length > MOST_WITH_ONE_MAIL) throw new BadInput(`More than ${MOST_WITH_ONE_MAIL} contacts or companies have this mail address. Ask with the number of the customer.`)
@@ -275,7 +275,7 @@ async function question(kind: Kind, parts: FunctionParts): Promise<Question | nu
   filter.push(...conditions.map((one) => condition(fieldIn(there, one.field), one)))
   if (filter.length === 0 && kind.set !== null) throw new BadInput('Say what to look for: nothing here narrows the search.')
   const by = isText(input.sortBy) ? fieldIn(there, kind.fields[input.sortBy] ?? kind.ways[input.sortBy]?.by ?? input.sortBy, input.sortBy) : there.fields.find(({ name }) => name === TIMES.madeAt)
-  const order = [...(by ? [`${columnOf(by)} ${input.descending === false ? 'asc' : 'desc'}`] : []), `${there.number} asc`].join(',')
+  const order = [...(by ? [`${columnOf(by)} ${input.descending === false ? 'asc' : 'desc'}`] : []), `${String(inAnswer(there.number, 'the name of the column with the number'))} asc`].join(',')
   return checkedQuestion({ set, ...(await columnsOf(kind, parts, there)), filter: filter.length === 0 ? null : filter.join(' and '), order })
 }
 
@@ -532,7 +532,7 @@ async function queueFor(parts: FunctionParts, id: string): Promise<string> {
   const queues = to.length === 0 ? [] : await rowsOf(parts, { set: 'queues', select: 'queueid,emailaddress', filter: to.map((one) => `emailaddress eq ${quoted(one)}`).join(' or ') }, 20)
   const found = to.map((one) => queues.find(({ emailaddress: own }) => isText(own) && own.toLowerCase() === one.toLowerCase())).find((one) => one !== undefined)
   if (!found) throw new BadInput('Nobody can say from which queue this answer goes: the customer has not written to one of your queues in this case. Name it in "from". "list-queues" gives those that there are.')
-  return String(found.queueid)
+  return String(inAnswer(found.queueid, 'the number of the queue'))
 }
 const [DRAFT, CANNOT_REPEAT] = [1, ['0x80040237', '0x80060892']] as const
 /**
@@ -613,12 +613,12 @@ const listFiles: AppFunction = async (parts) => {
   const notes = await rowsOf(parts, { set: 'annotations', select: 'annotationid,filename,mimetype,filesize,createdon', filter: `_objectid_value eq ${id} and isdocument eq true`, order: 'createdon desc' }, parts.limit)
   const mails = await rowsOf(parts, { set: 'emails', select: 'activityid,createdon', filter: `${REGARDING} eq ${id} and attachmentcount gt 0`, order: 'createdon desc' }, MOST_MAILS)
   if (mails.length > MOST_MAILS) parts.note(`This record has very many mails: only the files of the newest ${MOST_MAILS} with one are here.`)
-  const at = new Map(mails.slice(0, MOST_MAILS).map((one) => [one.activityid, one.createdon!]))
+  const at = new Map(mails.slice(0, MOST_MAILS).map((one) => [inAnswer(one.activityid, 'the number of a mail') as Json, one.createdon!]))
   const came = at.size === 0 ? [] : await rowsOf(parts, { set: 'activitymimeattachments', select: 'activitymimeattachmentid,filename,mimetype,filesize,_objectid_value', filter: `Microsoft.Dynamics.CRM.In(PropertyName='objectid',PropertyValues=[${[...at.keys()].map((one) => `"${String(one)}"`).join(',')}])` }, parts.limit)
   if (notes.length + came.length === 0) await parts.ask({ method: 'GET', path: '/{set}({id})', query: { $select: 'createdon' } }, { set: kind, id })
   const files = [
-    ...notes.map((one) => ({ file: `note/${String(one.annotationid)}`, name: one.filename ?? null, type: one.mimetype ?? null, size: one.filesize ?? null, isFromMail: false, at: one.createdon! })),
-    ...came.map((one) => ({ file: `mail/${String(one.activitymimeattachmentid)}`, name: one.filename ?? null, type: one.mimetype ?? null, size: one.filesize ?? null, isFromMail: true, at: at.get(one._objectid_value ?? null)! })),
+    ...notes.map((one) => ({ file: filled`note/${one.annotationid}`, name: one.filename ?? null, type: one.mimetype ?? null, size: one.filesize ?? null, isFromMail: false, at: one.createdon! })),
+    ...came.map((one) => ({ file: filled`mail/${one.activitymimeattachmentid}`, name: one.filename ?? null, type: one.mimetype ?? null, size: one.filesize ?? null, isFromMail: true, at: at.get(one._objectid_value ?? null)! })),
   ]
   return { files: files.sort((a, b) => String(b.at).localeCompare(String(a.at))) }
 }
@@ -647,7 +647,7 @@ const addFile: AppFunction = async (parts) => {
   const { annotationid } = await madeOnce(parts, 'annotations', {
     subject: isText(input.title) ? input.title : given.name, isdocument: true, filename: given.name, mimetype: given.type ?? mediaTypeOf(given.name), documentbody: base64Of(await wholeOf(given, MOST_FILE_BYTES)), [key]: place,
   }, { number: 'annotationid' })
-  return { file: `note/${String(annotationid)}` }
+  return { file: filled`note/${annotationid}` }
 }
 
 // ── What there is to choose ─────────────────────────────────────────────────────────────────
@@ -769,7 +769,7 @@ interface SecuredRight { AttributeId: string; CanRead: number; CanCreate: number
 /** An empty value is all that Dynamics says of a column that it hides. So it is asked who may see which. */
 async function securedRights(ask: PrepareParts['ask']): Promise<Map<string, SecuredRight>> {
   const { UserId: user } = (await ask({ method: 'GET', path: '/WhoAmI' })).value as { UserId: string }
-  const { value } = await ask({ method: 'GET', path: '/systemusers({user})/Microsoft.Dynamics.CRM.RetrievePrincipalAttributePrivileges()' }, { user })
+  const { value } = await ask({ method: 'GET', path: '/systemusers({user})/Microsoft.Dynamics.CRM.RetrievePrincipalAttributePrivileges()' }, { user: inAnswer(user, 'the number of our own account') })
   return new Map((value as unknown as { AttributePrivileges: SecuredRight[] }).AttributePrivileges.map((one) => [one.AttributeId, one]))
 }
 /** A task can be about records of more than a hundred tables, and the address of a question has an end. */
@@ -780,7 +780,7 @@ async function setsOf(ask: PrepareParts['ask'], columns: readonly Column[]): Pro
   const all = new Map<string, string>()
   for (let at = 0; at < names.length; at += TABLES_AT_ONCE) {
     const some = names.slice(at, at + TABLES_AT_ONCE)
-    for (const { LogicalName: name, EntitySetName: set } of await tablesOf(ask, { Criteria: criteria('Or', some.map((name): Criterion => ['LogicalName', 'String', name])), Properties: properties(['LogicalName', 'EntitySetName']) })) all.set(name, set)
+    for (const { LogicalName: name, EntitySetName: set } of await tablesOf(ask, { Criteria: criteria('Or', some.map((name): Criterion => ['LogicalName', 'String', name])), Properties: properties(['LogicalName', 'EntitySetName']) })) if (isText(set)) all.set(name, set)
   }
   return all
 }

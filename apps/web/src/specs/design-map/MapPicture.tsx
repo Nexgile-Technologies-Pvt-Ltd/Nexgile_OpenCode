@@ -6,16 +6,19 @@
  * - Every box is a button in the order in which the map is read. Tab, and the arrow keys, go from one to the next; right and left to the nearest
  *   beside. A box that gets the focus comes into view.
  * - The sign of the work on a box is a link beside it: Tab leads from the box to it, the arrow keys from there to the next box.
+ * - The features on a box (DGN-4) are buttons beside it. While the person looks at one, its boxes and the arrows between them stay strong and the rest
+ *   fades. A mouse can carry one to another box; the list of its parts does the same with keys and with a finger.
  * - When a part opens or closes, the box that was pressed stays where it was, unless the picture fits, which it then does again.
  */
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Maximize, Minus, Plus } from 'lucide-react'
 import { swallowClick } from '../components/swallow-click'
 import { textScale } from '../components/text-scale'
 import { writtenSpot, ZOOM, type MapSpot } from './map-address'
-import { ArrowDrawing, BoxButton, WorkMark, type WorkSign } from './MapDrawing'
-import { isMapKey, nextBox, type Scene } from './map-scene'
+import { ArrowDrawing, BoxButton, ChipButton, StepMark, WorkMark, type ChipButtonProps, type WorkSign } from './MapDrawing'
+import { arrowKey, type FeatureLook } from './map-features'
+import { isMapKey, nextBox, type Scene, type SceneChip } from './map-scene'
 
 const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
@@ -71,9 +74,19 @@ export interface MapPictureProps {
   /** The box that gets the focus: the person comes back from its page, or found it in the tree. */
   focus: { box: string; round: number } | null
   onPress(id: string, from: Element): void
+  features?: PictureFeatures | undefined
 }
 
-export function MapPicture({ scene, label, spot, onSpot, saysOf, workOf, isOpen, current, focus, onPress }: MapPictureProps) {
+/** What the picture does with the features on its boxes. */
+export interface PictureFeatures {
+  /** The one that the person looks at. */
+  look: FeatureLook | null
+  saysOf(chip: SceneChip, box: string): string
+  onPress: ChipButtonProps['onPress']
+  onGrab: ChipButtonProps['onGrab']
+}
+
+export function MapPicture({ scene, label, spot, onSpot, saysOf, workOf, isOpen, current, focus, onPress, features }: MapPictureProps) {
   const { t } = useTranslation()
   const id = useId()
   const svg = useRef<SVGSVGElement>(null)
@@ -233,8 +246,8 @@ export function MapPicture({ scene, label, spot, onSpot, saysOf, workOf, isOpen,
   }
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
-    const { mapBox, mapSign } = (event.target as Element).closest<SVGElement>('[data-map-box], [data-map-sign]')?.dataset ?? {}
-    const box = mapBox ?? mapSign
+    const { mapBox, mapSign, mapFeatureOf } = (event.target as Element).closest<SVGElement>('[data-map-box], [data-map-sign], [data-map-feature-of]')?.dataset ?? {}
+    const box = mapBox ?? mapSign ?? mapFeatureOf
     if (event.key === '+' || event.key === '=') larger(STEP)
     else if (event.key === '-') larger(1 / STEP)
     else if (event.key === '0') fitAgain()
@@ -255,18 +268,26 @@ export function MapPicture({ scene, label, spot, onSpot, saysOf, workOf, isOpen,
     if (box !== null && svg.current?.querySelector(':focus-visible')?.getAttribute('data-map-box') === box) reveal(box)
   }, [reveal])
 
+  const look = features?.look ?? null
   const boxes = useMemo(() => scene.boxes.map((box) => {
     const work = workOf(box.id)
+    const steps = look?.steps.get(box.id)
     return (
       <Fragment key={box.id}>
-        <BoxButton box={box} label={saysOf(box.id)} isOpen={isOpen(box.id)} isCurrent={current === box.id} onPress={press} onNear={onNear} />
+        <BoxButton box={box} label={saysOf(box.id)} isOpen={isOpen(box.id)} isCurrent={current === box.id} isStrong={look ? look.strong.has(box.id) : undefined} onPress={press} onNear={onNear} />
+        {features && box.chips.length > 0 && (
+          <g transform={`translate(${box.x} ${box.y})`}>
+            {box.chips.map((chip): ReactNode => <ChipButton key={chip.id ?? 'more'} box={box} chip={chip} label={features.saysOf(chip, box.id)} isPressed={chip.id === null ? null : look?.id === chip.id} isBack={look ? !look.strong.has(box.id) : false} onPress={features.onPress} onGrab={features.onGrab} />)}
+          </g>
+        )}
         {work && <WorkMark box={box} sign={work} />}
+        {steps && <StepMark box={box} steps={steps} />}
       </Fragment>
     )
-  }), [scene, saysOf, workOf, isOpen, current, press, onNear])
-  const arrows = useMemo(() => scene.arrows.map((arrow) => <ArrowDrawing key={`${arrow.from}>${arrow.to}`} arrow={arrow} isNear={near === arrow.from || near === arrow.to} />), [scene, near])
+  }), [scene, saysOf, workOf, isOpen, current, press, onNear, features, look])
+  const arrows = useMemo(() => scene.arrows.map((arrow) => <ArrowDrawing key={`${arrow.from}>${arrow.to}`} arrow={arrow} isNear={near === arrow.from || near === arrow.to} isStrong={look ? look.arrows.has(arrowKey(arrow)) : undefined} />), [scene, near, look])
   return (
-    <div className="map-picture" role="group" aria-label={label} aria-describedby={`${id}-keys`} onKeyDown={onKeyDown} data-design-map="" data-map-zoom={zoom} data-print-hide="">
+    <div className="map-picture" role="group" aria-label={label} aria-describedby={`${id}-keys`} onKeyDown={onKeyDown} data-design-map="" data-map-look={look?.id} data-map-zoom={zoom} data-print-hide="">
       <p id={`${id}-keys`} className="sr-only">{t('specs.designMap.keys')}</p>
       <svg
         ref={svg}

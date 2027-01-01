@@ -7,7 +7,7 @@
  */
 
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync, type Dirent } from 'node:fs';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { matchesAnyGlob, normalizeGlobPath } from '../utils/glob-match.ts';
 import { getAgentIgnoreChecker } from '../ignore/loader.ts';
 import { mainCheckoutFolder } from '../mcp-config/project-files.ts';
@@ -92,7 +92,24 @@ function absoluteIn(root: string, path: string): string {
   const absolute = resolve(root, path);
   if (inside(root, absolute)) return absolute;
   const main = mainCheckoutFolder(root);
-  return main && inside(main, absolute) ? resolve(root, relative(main, absolute)) : absolute;
+  for (const place of [absolute, realPlace(absolute)]) {
+    if (inside(root, place)) return place;
+    if (main && inside(main, place)) return resolve(root, relative(main, place));
+  }
+  return absolute;
+}
+
+/** A path without the links on the way to it, as `/tmp` and `/var` are on a Mac. What is not there stays as written. */
+function realPlace(path: string): string {
+  let rest = '';
+  for (let at = path; ; at = dirname(at)) {
+    try {
+      return join(realpathSync(at), rest);
+    } catch {
+      if (dirname(at) === at) return path;
+      rest = join(basename(at), rest);
+    }
+  }
 }
 
 /** The file a tool may open, or the reason it may not. */

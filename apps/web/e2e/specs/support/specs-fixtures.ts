@@ -36,10 +36,11 @@
  */
 import type { APIRequestContext, Browser, BrowserContext, Locator, Page, Request } from '@playwright/test'
 import type { ApiTokenScope, CreateSpecProjectRequest, CreateSpecRequest, PlatformClient, Spec, SpecProjectDetail, SpecProjectMember, SpecsRole } from '@nexgile/platform-client'
+import { setFlag } from '../../support/admin.ts'
 import { expect, pageEnds, test as base, type FakeGithubHelpers, type TestOrg } from '../../support/fixtures.ts'
 import { ConsoleGuard } from '../../support/guards.ts'
 import { CUT_IMPORT, loadUntilShown, NETWORK_CHANGED, rescueCutLoads } from '../../support/load.ts'
-import { signedInRequestContext, signInAs } from '../../support/people.ts'
+import { orgsGoneElsewhere, signedInRequestContext, signInAs } from '../../support/people.ts'
 import { platformClient } from '../../support/platform.ts'
 import { en } from '../../support/session-checks.ts'
 import { buildBigProject, type BigProject, type BigProjectOptions } from './big-project.ts'
@@ -134,7 +135,7 @@ export const test = base.extend<{ specsTeam: SpecsTeamBuilder; specsPrs: SpecsPr
         const userId = await addMember(org, member.email, member.orgRole)
         const context = await browser.newContext()
         const memberPage = await context.newPage()
-        const consoleGuard = new ConsoleGuard().attach(memberPage)
+        const consoleGuard = new ConsoleGuard(orgsGoneElsewhere).attach(memberPage)
         rescueCutLoads(memberPage, { guard: consoleGuard })
         const person: SpecsPerson = { email: member.email, userId, orgRole: member.orgRole, context, page: memberPage, consoleGuard }
         opened.push(person)
@@ -156,6 +157,17 @@ export const test = base.extend<{ specsTeam: SpecsTeamBuilder; specsPrs: SpecsPr
     for (const person of opened) await pageEnds(person.page)
     for (const person of opened) await person.context.close().catch(() => {})
     for (const person of opened) person.consoleGuard.check()
+  },
+})
+
+/**
+ * For the tests of a page as it was before "Specs in full depth": their organisation is without `specs.full_depth`, which everybody has. They go with
+ * the code of before; what took the place of such a page has tests of its own.
+ */
+export const testBefore = test.extend({
+  org: async ({ org }, use) => {
+    await setFlag('specs.full_depth', '--deny-org', org.slug)
+    await use(org)
   },
 })
 
@@ -299,7 +311,12 @@ export async function openSpec(page: Page, team: Pick<SpecsTeam, 'orgSlug'> & Gu
   await commentsBeside(page)
 }
 
-/** The search over the tree. The tree of a document is folded in a narrow window: then the keys open it. */
+/** Whether `specs.full_depth` is on for the organisation of the test: a few places of the pages of before are elsewhere then. */
+export async function isInDepth(team: SpecsTeam): Promise<boolean> {
+  return (await clientOf(team).call('flags.org', { params: { orgId: team.orgId } })).flags['specs.full_depth'] === true
+}
+
+/** The search in the header of the window, or over the tree. The tree of a document is folded in a narrow window: then the keys open it. */
 export async function searchBox(page: Page): Promise<Locator> {
   const box = page.locator('[data-search-input]')
   if (!(await box.isVisible())) await page.keyboard.press('Control+Shift+F')

@@ -6,9 +6,10 @@
  * is in view, the proposal is open in its panel.
  */
 import { dateInTimeZone } from '@nexgile/platform-client'
-import type { FindingKind, HomePageAlert, ProjectWait, ProjectWaitAction, ProjectWaitKind, SkillProposalKind } from '@nexgile/platform-client'
+import type { FindingKind, HomePageAlert, LongRunNeed, PastWorkNeed, ProjectWait, ProjectWaitAction, ProjectWaitKind, SkillProposalKind } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { browserTimeZone, formatDateTime, formatNumber, startSentence } from '../../format'
+import { shortText } from '../../short-text'
 import { memberQuestionsPath } from '../../guest/paths'
 import { apart } from '../../shell/display'
 import { documentPath } from '../agent/chat/answer-changes'
@@ -17,7 +18,7 @@ import { sawWords } from '../automations/proposals-model'
 import { DELIVERY_KEYS, demandsHref, todayOf } from '../demands/model'
 import { STEP_KEYS } from '../old-system/model'
 import { NO_FILTERS, POINT_KIND_KEYS, pointFiltersSearch } from '../open-points/model'
-import { alertHref, askedApprovalPath, askPath, assignBugPath, assignItemPath, automationRunPath, differencePath, feedbackConnectPath, lateItemsPath, meetingPath, oldSystemStepPath, openPointPath, openPointsPath, projectPath, reviewWalkHref, ruleChecksPath, rulesFirstPath, skillProposalPath, statusProposalPath, suggestionHref, testBugPath, threadHref, urgentFixPath, waitingTextsPath, workItemPath } from '../paths'
+import { alertHref, askedApprovalPath, askPath, assignBugPath, assignItemPath, automationRunPath, differencePath, feedbackConnectPath, lateItemsPath, meetingPath, oldSystemStepPath, openPointPath, openPointsPath, pastWorkPath, projectPath, recoveryPath, reviewWalkHref, ruleChecksPath, rulesFirstPath, runReportPath, skillProposalPath, statusProposalPath, suggestionHref, takeOverPath, testBugPath, threadHref, urgentFixPath, waitingTextsPath, workItemPath } from '../paths'
 import { dayWords } from '../urgent/model'
 import { homeDocumentLabel, PHASE_DOCUMENT_KEYS, type HomePlace } from './home-model'
 
@@ -47,6 +48,7 @@ export const CHIP_KEYS: Readonly<Record<Exclude<ProjectWaitKind, 'page_alert'> |
   blocked_item: 'specs.project.waits.chip.blockedItem',
   automation_call: 'specs.project.waits.chip.automationCall',
   question_set: 'specs.project.waits.chip.questionSet',
+  sent_page: 'specs.project.waits.chip.sentPage',
   rule_check: 'specs.project.waits.chip.ruleCheck',
   rule_sample: 'specs.project.waits.chip.ruleCheck',
   expert_question: 'specs.project.waits.chip.expertQuestion',
@@ -61,6 +63,9 @@ export const CHIP_KEYS: Readonly<Record<Exclude<ProjectWaitKind, 'page_alert'> |
   chat_question: 'specs.project.waits.chip.chatQuestion',
   meeting: 'specs.project.waits.chip.meeting',
   old_system: 'specs.project.waits.chip.oldSystem',
+  long_run: 'specs.project.waits.chip.longRun',
+  past_work: 'specs.project.waits.chip.pastWork',
+  written_page: 'specs.project.waits.chip.sentPage',
   suggestion: 'specs.project.waits.chip.suggestion',
   proposed_point: 'specs.project.waits.chip.openPoint',
   status_proposal: 'specs.project.waits.chip.statusProposal',
@@ -87,6 +92,7 @@ export const KIND_KEYS: Readonly<Record<ProjectWaitKind, string>> = {
   blocked_item: 'specs.project.waits.kind.blockedItem',
   automation_call: 'specs.project.waits.kind.automationCall',
   question_set: 'specs.project.waits.kind.questionSet',
+  sent_page: 'specs.project.waits.kind.sentPage',
   rule_check: 'specs.project.waits.kind.ruleCheck',
   rule_sample: 'specs.project.waits.kind.ruleSample',
   expert_question: 'specs.project.waits.kind.expertQuestion',
@@ -101,6 +107,9 @@ export const KIND_KEYS: Readonly<Record<ProjectWaitKind, string>> = {
   meeting: 'specs.project.waits.kind.meeting',
   page_alert: 'specs.project.waits.kind.pageAlert',
   old_system: 'specs.project.waits.kind.oldSystem',
+  long_run: 'specs.project.waits.kind.longRun',
+  past_work: 'specs.project.waits.kind.pastWork',
+  written_page: 'specs.project.waits.kind.writtenPage',
   suggestion: 'specs.project.waits.kind.suggestion',
   proposed_point: 'specs.project.waits.kind.proposedPoint',
   status_proposal: 'specs.project.waits.kind.statusProposal',
@@ -111,7 +120,7 @@ export type ChipTone = 'urgent' | 'approve' | 'differs' | 'proposed' | 'plain'
 /** What a line's chip shows: what is wrong with a passage has the look it has everywhere (UIK-3). */
 export type WaitChip = { finding: FindingKind } | { key: string; tone: ChipTone }
 
-const TONES: Readonly<Partial<Record<ProjectWaitKind, ChipTone>>> = { urgent_fix: 'urgent', late_items: 'urgent', blocked_item: 'urgent', refused_feedback: 'urgent', approval: 'approve', difference: 'differs', wrong_code: 'differs', reworded_item: 'differs', meeting: 'proposed', suggestion: 'proposed', proposed_point: 'proposed', status_proposal: 'proposed', skill_proposal: 'proposed' }
+const TONES: Readonly<Partial<Record<ProjectWaitKind, ChipTone>>> = { urgent_fix: 'urgent', late_items: 'urgent', blocked_item: 'urgent', refused_feedback: 'urgent', approval: 'approve', difference: 'differs', wrong_code: 'differs', reworded_item: 'differs', meeting: 'proposed', written_page: 'proposed', suggestion: 'proposed', proposed_point: 'proposed', status_proposal: 'proposed', skill_proposal: 'proposed' }
 
 export function chipOf(wait: ProjectWait): WaitChip {
   if (wait.kind === 'comment' && wait.finding) return { finding: wait.finding }
@@ -140,6 +149,8 @@ export function waitHref(wait: ProjectWait, place: HomePlace): string {
       return automationRunPath(orgSlug, projectKey, wait.runId)
     case 'question_set':
       return memberQuestionsPath(orgSlug, wait.setId)
+    case 'sent_page':
+      return takeOverPath(orgSlug, projectKey, { sent: true })
     case 'rule_check':
       return rulesFirstPath(orgSlug, projectKey)
     case 'rule_sample':
@@ -162,12 +173,18 @@ export function waitHref(wait: ProjectWait, place: HomePlace): string {
       return wait.place === 'item' ? (wait.action === 'assign' ? assignItemPath(orgSlug, projectKey, wait.key) : workItemPath(orgSlug, projectKey, wait.key)) : (wait.action === 'assign' ? assignBugPath : testBugPath)(orgSlug, projectKey, Number(wait.key.slice(wait.key.indexOf('-') + 1)))
     case 'chat_question':
       return askPath(orgSlug, projectKey, wait.chatId)
+    case 'written_page':
+      return takeOverPath(orgSlug, projectKey, { chat: wait.chatId })
     case 'meeting':
       return meetingPath(orgSlug, projectKey, wait.fileId)
     case 'page_alert':
       return alertHref(pathOf(wait.document), wait.alert)
     case 'old_system':
       return oldSystemStepPath(orgSlug, projectKey, wait.systemId, wait.step)
+    case 'long_run':
+      return wait.needs === 'pages' ? takeOverPath(orgSlug, projectKey, { run: wait.runId }) : wait.needs === 'decisions' ? runReportPath(orgSlug, projectKey, wait.runId) : recoveryPath(orgSlug, projectKey)
+    case 'past_work':
+      return pastWorkPath(orgSlug, projectKey)
     case 'suggestion':
       return suggestionHref(pathOf(wait.document), wait.suggestionId)
     case 'status_proposal':
@@ -205,8 +222,13 @@ export function waitTitle(wait: ProjectWait, t: Translate): string {
       return [wait.key, apart(wait.title ?? '')].filter(Boolean).join(' ')
     case 'contract_clause':
       return [wait.number, apart(wait.title ?? wait.listName ?? '')].filter(Boolean).join(' ')
+    case 'sent_page':
+      return t('specs.project.waits.sentPages', { count: wait.waiting, n: formatNumber(wait.waiting) })
     case 'rule_check':
       return t('specs.project.attention.rulesWaiting', { count: wait.waiting })
+    // a chat is called what somebody typed first, which can be a long order to the agent
+    case 'written_page':
+      return t('specs.project.waits.writtenPages', { count: wait.waiting, n: formatNumber(wait.waiting) })
     case 'rule_sample':
       return t(wait.size !== undefined && wait.size > wait.waiting ? 'specs.ruleSamples.waiting.rulesOf' : 'specs.ruleSamples.waiting.rules', { count: wait.waiting, number: formatNumber(wait.waiting), size: formatNumber(wait.size ?? 0) })
     case 'expert_question':
@@ -230,7 +252,25 @@ export function waitTitle(wait: ProjectWait, t: Translate): string {
     case 'meeting':
     case 'old_system':
       return wait.title ?? t(CHIP_KEYS[wait.kind])
+    case 'long_run':
+      return t(RUN_KEYS[wait.needs].title)
+    case 'past_work':
+      return t(PAST_KEYS[wait.needs].title)
   }
+}
+
+/** WLK-1: a long run that writes the product, and what it needs of its person. The pages of one that is over, and what stands open in them, are said with their number. */
+const RUN_KEYS: Readonly<Record<LongRunNeed, { title: string; why: string }>> = {
+  tree: { title: 'specs.project.waits.longRun.tree', why: 'specs.project.waits.longRun.treeWhy' },
+  go_on: { title: 'specs.project.waits.longRun.goOn', why: 'specs.project.waits.longRun.goOnWhy' },
+  pages: { title: 'specs.project.waits.longRun.pages', why: 'specs.project.waits.writtenPages' },
+  decisions: { title: 'specs.project.waits.longRun.decisions', why: 'specs.project.waits.longRun.decisionsWhy' },
+}
+
+/** PAS-2: the finished work of the past. How many items there are says its page, to whoever may see them. */
+const PAST_KEYS: Readonly<Record<PastWorkNeed, { title: string; why: string }>> = {
+  go_on: { title: 'specs.project.waits.pastWork.goOn', why: 'specs.project.waits.longRun.goOnWhy' },
+  items: { title: 'specs.project.waits.pastWork.items', why: 'specs.project.waits.pastWork.itemsWhy' },
 }
 
 const LEARNED_KEYS: Readonly<Record<SkillProposalKind, string>> = {
@@ -286,11 +326,14 @@ export function waitDetails(wait: ProjectWait, t: Translate, now: number, locale
       return [{ text: t('specs.project.waits.reworded', { count: wait.count, ids: wait.criteria.slice(0, 3).join(', ') + (wait.count > 3 ? ', …' : '') }) }, { text: when }, ...due]
     case 'automation_call':
       return [
+        ...(wait.about ? [{ text: t('specs.project.waits.aboutRecord', { name: [wait.about.key, apart(wait.about.title)].filter(Boolean).join(' ') }) }] : []),
         { text: t(wait.test ? 'specs.project.attention.automationCallTest' : 'specs.project.attention.automationCall', { action: toolWords(wait.tool, (k) => t(k)), when }) },
         ...(wait.weight === 'urgent' ? [{ text: t('specs.project.waits.until', { date: formatDateTime(wait.expiresAt, { locale }) }), late: true }] : []),
       ]
     case 'question_set':
       return [asked, { text: t('specs.project.waits.questions', { count: wait.waiting }) }, ...due]
+    case 'sent_page':
+      return [{ text: name ? t('specs.project.waits.sentPagesBy', { name, when }) : when }]
     case 'rule_check':
       return [asked, { text: t('specs.project.waits.rules', { count: wait.waiting }) }]
     case 'rule_sample':
@@ -330,6 +373,12 @@ export function waitDetails(wait: ProjectWait, t: Translate, now: number, locale
       return [{ text: t('specs.project.waits.decisions', { count: wait.waiting }) }, name ? asked : { text: t('specs.project.waits.meetingRead', { when }) }]
     case 'chat_question':
       return [{ text: t('specs.project.waits.agentAsks', { count: wait.waiting }) }, { text: when }]
+    case 'written_page':
+      return [...(wait.title ? [{ text: t('specs.project.waits.inChat', { title: shortText(wait.title, 60) }) }] : []), { text: when }]
+    case 'long_run':
+      return [{ text: t(RUN_KEYS[wait.needs].why, { count: wait.waiting, n: formatNumber(wait.waiting) }) }, { text: when }]
+    case 'past_work':
+      return [{ text: t(PAST_KEYS[wait.needs].why) }, { text: when }]
     case 'page_alert':
       return [{ text: t(ALERT_KEYS[wait.alert].why, { count: wait.count }) }, { text: when }]
     case 'old_system':

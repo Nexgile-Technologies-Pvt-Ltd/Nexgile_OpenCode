@@ -35,6 +35,15 @@ describe('the lines of a branch', () => {
     expect(left({ page: 'nothing', design: 'nothing' })).toContain('nothing: its page and its design are there')
   })
 
+  test('an answer that goes on is told by their numbers which pages are left, and nothing when all are or none is', () => {
+    const later = { design: 'later' as const }
+    const of = (a: Partial<PromptPage>, b: Partial<PromptPage>, c: Partial<PromptPage>) => text({ features: ['a', 'b', 'c'], neighbours: [] }, ROWS, { a: page({ ...later, ...a }), b: page({ ...later, ...b }), c: page({ ...later, ...c }) })
+    expect(of({}, {}, { page: 'nothing' })).toContain('Still to write: numbers 1 and 2. Nobody has written them yet, also when an earlier answer of this chat said that nothing is left. This answer is complete only when it has proposed all 2.')
+    expect(of({ page: 'nothing' }, { page: { missing: ['Limits'] } }, { page: 'nothing' })).toContain('Still to write: number 2.')
+    expect(of({}, {}, {})).not.toContain('Still to write')
+    expect(of({ page: 'nothing' }, { page: 'nothing' }, { page: 'nothing' })).not.toContain('Still to write')
+  })
+
   test('it has the settled titles, and those of all other pages for its links, but no page twice', () => {
     const s = text({ features: ['b'], neighbours: ['a'] }, ROWS, { a: page({ title: 'Settings (Shop)' }), b: page({ title: 'Settings (Account)' }) })
     expect(s).toContain('1. Settings (Account)')

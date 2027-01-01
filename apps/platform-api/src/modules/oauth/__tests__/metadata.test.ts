@@ -45,6 +45,19 @@ describe('the documents', () => {
   })
 })
 
+test('the scopes of Cowork (DOR-3) are named for /mcp and by the server while they are on for anybody, and for nothing else', () => {
+  const all = ['specs:read', 'specs:write', 'cowork:read', 'cowork:write'] as const
+  expect(protectedResourceMetadata(PUBLIC, '/mcp', true).scopes_supported).toEqual([...all])
+  expect(authorizationServerMetadata(PUBLIC, true).scopes_supported).toEqual([...all])
+  expect(protectedResourceMetadata(PUBLIC, '/api', true)).toEqual(protectedResourceMetadata(PUBLIC, '/api'))
+  expect(protectedResourceMetadata(PUBLIC, '/gateway', true)).toEqual(protectedResourceMetadata(PUBLIC, '/gateway'))
+  // CLI-2: for our own programs those of the terminal, while it is on too; the word to approve is named nowhere else
+  expect(protectedResourceMetadata(PUBLIC, '/api', true, true).scopes_supported).toEqual([...all, 'cowork:approve'])
+  expect(protectedResourceMetadata(PUBLIC, '/api', false, true)).toEqual(protectedResourceMetadata(PUBLIC, '/api'))
+  expect(protectedResourceMetadata(PUBLIC, '/mcp', true, true).scopes_supported).toEqual([...all])
+  expect(protectedResourceMetadata(PUBLIC, '/gateway', true, true)).toEqual(protectedResourceMetadata(PUBLIC, '/gateway'))
+})
+
 describe('through the app', () => {
   const app = buildTestApp({ config: { publicUrl: PUBLIC, publicOrigin: PUBLIC } })
 

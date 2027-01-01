@@ -14,7 +14,8 @@ import { NewLimit } from '../budgets/pages/NewLimit.tsx'
 import { amountIn, onlyNow, partsOf, stoppedParts, subjectName, waitingIn, whenGivenEnds } from '../budgets/words.ts'
 import { useSettings } from '../settings/pages/state.ts'
 import { areaPath } from '../state/address.ts'
-import { type Shown, useAnswer, useConsole, useNow, usePlace, useTexts } from '../state/console.tsx'
+import { type Shown, useAnswer, useConsole, useNow, usePlace, useTexts, useWayOn } from '../state/console.tsx'
+import { AreaClock } from '../ui/AreaClock.tsx'
 import { Link, LinkButton } from '../ui/Link.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { Page } from '../ui/Page.tsx'
@@ -36,13 +37,15 @@ export function Limits({ area, me }: ConsolePageProps) {
 /** Whoever changes a limit has to name its newest change. */
 function Changeable({ known, ...props }: Props & { known: Known }) {
   const { known: ofSettings, settings, shared } = useSettings(props.area, props.me, () => void known.refresh())
-  return <All {...props} known={known} settings={ofSettings.data ? { ...shared, settings: settings.filter(({ name }) => name.startsWith('budgets.')), proposals: shared.proposals.filter(({ name }) => name.startsWith('budgets.')) } : null} />
+  return <All {...props} known={known} settings={ofSettings.data ? { ...shared, settings: settings.filter(({ name }) => name.startsWith('budgets.')), proposals: shared.proposals.filter(({ name }) => name.startsWith('budgets.')) } : null} waits={!ofSettings.data} />
 }
 
-function All({ area, me, known, settings }: Props & { known: Known; settings: BudgetSettings | null }) {
+/** `waits`: this person may make one, and what stands in the settings has not come. */
+function All({ area, me, known, settings, waits = false }: Props & { known: Known; settings: BudgetSettings | null; waits?: boolean }) {
   const texts = useTexts()
   const { t } = texts
   const { address } = useConsole()
+  const leadOn = useWayOn()
   const now = useNow()
   const asked = askedOf(address.query())
   const [picked, setPicked] = useState<{ budget: string; subject: string } | null>(null)
@@ -130,7 +133,7 @@ function All({ area, me, known, settings }: Props & { known: Known; settings: Bu
             )}
             {budgets.length === 0 ? (
               <Notice title={t('budgets.none')} data-tour-at="no-budgets">
-                <p>{t(mayMake ? 'budgets.none.you' : 'budgets.none.other')}</p>
+                {!waits && <p>{t(mayMake ? 'budgets.none.you' : 'budgets.none.other')}</p>}
               </Notice>
             ) : (
               <BudgetList area={area} budgets={budgets} timeZone={data.timeZone} wanted={asked.open} settings={settings} onPick={mayGive ? (budget, subject) => setPicked({ budget, subject }) : null} />
@@ -145,7 +148,7 @@ function All({ area, me, known, settings }: Props & { known: Known; settings: Bu
                 close={budgets.length === 0 ? null : () => address.go(areaPath(area.id, 'limits'))}
                 onKept={(id) => {
                   setSaid(t(id === null ? 'changes.said.waits' : 'budgets.new.done'))
-                  address.go(id === null ? areaPath(area.id, 'limits') : pathToLimit(area.id, id))
+                  leadOn(id === null ? areaPath(area.id, 'limits') : pathToLimit(area.id, id))
                 }}
               />
             )}
@@ -156,6 +159,7 @@ function All({ area, me, known, settings }: Props & { known: Known; settings: Bu
           </div>
         </div>
       )}
+      {budgets.length > 0 && <AreaClock timeZone={data?.timeZone} />}
     </Page>
   )
 }

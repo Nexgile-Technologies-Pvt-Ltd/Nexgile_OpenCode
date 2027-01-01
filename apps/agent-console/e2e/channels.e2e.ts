@@ -1,5 +1,6 @@
 /** The page "Channels" (CHN-1): where people talk with the agents of an area outside the Console, and who is who there. */
 import type { Page } from '@playwright/test'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import { momentIn } from '../src/ui/time.ts'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
@@ -149,7 +150,7 @@ test('an auditor sees everything and changes nothing', async ({ page, context, b
   await expect(region(page, ALL).getByRole('button')).toHaveCount(0)
 })
 
-test('among a thousand people, somebody is found by name and by state, in less than a second', async ({ page, context, bench }) => {
+test('among a thousand people, somebody is found by name and by state, in less than a second', { tag: '@speed' }, async ({ page, context, bench }) => {
   await bench.tell('crowd', { area: 'atoll', people: 60 })
   await bench.tell('channelCrowd', { area: 'atoll', kind: 'teams', count: 1000, linked: 60 })
   await bench.signInAs(context, 'Adam Admin', { atoll: ['administrator'] })
@@ -197,9 +198,9 @@ test('names of 200 letters, with signs of another direction and of HTML, stand t
   await bench.signInAs(context, 'Adam Admin', { lagoon: ['administrator'] })
   await page.goto(`${bench.address}/areas/lagoon/channels?who=${id}`)
   await expect(rows(page, WHO)).toHaveCount(4)
-  for (const name of names.slice(0, 3)) await expect(region(page, WHO).getByText(name, { exact: true }).first()).toBeVisible()
+  for (const name of names.slice(0, 3)) await expect(region(page, WHO).getByText(inItsPlace(name), { exact: true }).first()).toBeVisible()
   await expect(region(page, WHO)).toContainText('[U+202E]gnp.exe')
-  for (const width of [1280, 640, 320]) {
+  for (const width of [1280, 1024, 700, 640, 320]) {
     await page.setViewportSize({ width, height: 900 })
     await fits(page)
     expect(await rows(page, WHO).evaluateAll((all) => all.filter((one) => one.scrollWidth > one.clientWidth).length)).toBe(0)
@@ -207,6 +208,7 @@ test('names of 200 letters, with signs of another direction and of HTML, stand t
 })
 
 test('without a channel the page says what one is for, and where channels are off there is no page', async ({ page, context, bench }) => {
+  await bench.asWritten('finance')
   await bench.signInAs(context, 'Adam Admin', { geyser: ['administrator'], finance: ['administrator'] })
   await page.goto(`${bench.address}/areas/geyser/channels`)
   await expect(region(page, ALL)).toContainText('This area has no channel yet.')

@@ -70,7 +70,7 @@ export async function mapWorld(name: string, repositories: Record<string, Record
       }
     },
     async fullDepth(on) {
-      await changeFlag(x.w.t.db, 'specs.full_depth', () => (on ? { enabled: true, allowOrgs: [x.A] } : { enabled: true }), { audit: x.w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'DGN-1 test' })
+      await changeFlag(x.w.t.db, 'specs.full_depth', () => ({ enabled: true, ...(on ? { allowOrgs: [x.A] } : { denyOrgs: [x.A] }) }), { audit: x.w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'DGN-1 test' })
       await x.w.deps.flags.refresh()
     },
     async stop() {

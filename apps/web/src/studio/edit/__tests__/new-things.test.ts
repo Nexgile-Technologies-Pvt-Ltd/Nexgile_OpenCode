@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { edit } from '@nexgile/agent-spec/edit'
 import { lookAt, readPackage } from '@nexgile/agent-spec/files'
 import { formAt, type FormField } from '@nexgile/agent-spec/forms'
-import { GROUP_OF_PART } from '@nexgile/agent-spec/new-parts'
+import { GROUP_OF_PART, type NewPartsGroup } from '@nexgile/agent-spec/new-parts'
 import { readScript } from '@nexgile/agent-spec/scripts'
 import { filePath, PART_NAMES, STEP_KINDS } from '@nexgile/agent-spec/schema'
 import type { StudioGapsGroup } from '@nexgile/platform-client'
@@ -50,8 +50,8 @@ describe('a new step with code', () => {
 })
 
 describe('the kinds that a project lists', () => {
-  const ALL = new Set<StudioGapsGroup>(Object.values(GROUP_OF_PART))
-  const WITHOUT = new Set<StudioGapsGroup>()
+  const ALL = new Set<NewPartsGroup>(Object.values(GROUP_OF_PART))
+  const WITHOUT = new Set<NewPartsGroup>()
 
   test('with every switch off they are those of before, and a new kind of the format names its group', () => {
     expect(partsListed(example('refund'), WITHOUT)).toEqual(['manifest', 'agents', 'workflows', 'objects', 'links', 'reads', 'rules', 'actions', 'policies', 'connections', 'models', 'skills', 'documents', 'facts', 'tests'])
@@ -59,8 +59,8 @@ describe('the kinds that a project lists', () => {
   })
   test('each switch brings the kinds of its group', () => {
     expect(partsListed(example('refund'), ALL)).toEqual([...LISTED_PARTS])
-    const more = (group: StudioGapsGroup) => partsListed(example('refund'), new Set([group])).filter((part) => !partsListed(example('refund'), WITHOUT).includes(part))
-    expect({ dat: more('dat'), fil: more('fil'), qua: more('qua'), sbx: more('sbx') }).toEqual({ dat: ['numbers', 'examples', 'tables'], fil: ['templates'], qua: ['judges', 'personas', 'wishes'], sbx: ['python', 'javascript'] })
+    const more = (group: NewPartsGroup) => partsListed(example('refund'), new Set([group])).filter((part) => !partsListed(example('refund'), WITHOUT).includes(part))
+    expect({ dat: more('dat'), fil: more('fil'), qua: more('qua'), sbx: more('sbx'), map: more('map') }).toEqual({ dat: ['numbers', 'examples', 'tables'], fil: ['templates'], qua: ['judges', 'personas', 'wishes'], sbx: ['python', 'javascript'], map: ['things', 'words'] })
     expect(takesSkillFiles(example('refund'), new Set(['lib']))).toBe(true)
   })
   test('a project that has a thing of a kind goes on with it while its switch is off', () => {

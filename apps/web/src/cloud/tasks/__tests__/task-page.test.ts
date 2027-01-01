@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test'
 import type { TaskOverview } from '@nexgile/platform-client'
 import { TaskPageStore, taskPageStore, forgetTaskPages, type TasksClient } from '../task-page'
-import { address, AT, message, overview, PLACE } from './fixtures'
+import { address, AT, message, overview, shownTrigger, PLACE } from './fixtures'
 
 class Client {
   asked = 0
@@ -89,6 +89,19 @@ describe('a page of a task', () => {
       await wait(4_000)
       await wait(4_000)
       expect([made, came, client.asked]).toEqual([made, came, asked])
+      close()
+    }
+  })
+  test('AUT-2: and in the first minutes after a trigger was added, however old the address is', async () => {
+    const at = (minutes: number) => new Date(Date.parse(AT) + 3_600_000 - minutes * 60_000).toISOString()
+    for (const [added, asked] of [[1, 3], [30, 1]] as const) {
+      const client = new Client()
+      client.last = async () => overview({ address: address({ madeAt: at(50) }), triggers: [shownTrigger({ madeAt: at(40) }), shownTrigger({ madeAt: at(added) })] })
+      const close = new TaskPageStore(client, PLACE).subscribe(() => {})
+      await settle()
+      await wait(4_000)
+      await wait(4_000)
+      expect([added, client.asked]).toEqual([added, asked])
       close()
     }
   })

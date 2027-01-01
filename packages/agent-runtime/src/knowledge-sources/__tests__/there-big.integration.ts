@@ -5,10 +5,49 @@
 import { expect, test } from 'bun:test'
 import { createSealer } from '../../content-checks/seal.ts'
 import { KEYS } from '../../knowledge-bases/__tests__/world.ts'
-import { AREA, BASE, EDDIE, OLGA, SVEN, thereWorld } from './there-world.ts'
+import type { SourceReader } from '@nexgile/document-systems/connector'
+import type { OpensSystems } from '../document-system.ts'
+import { AREA, BASE, EDDIE, OLGA, SVEN, type ThereWorld, thereWorld } from './there-world.ts'
 
 const DOCUMENTS = Number(process.env.DOCUMENTS ?? 600)
 const FILES = Number(process.env.FILES ?? 3_000)
+
+/** One page with this text, and beside it an object of so many megabytes that no page shows. */
+function largePdf(text: string, megabytes: number): Uint8Array {
+  const page = `BT /F 14 Tf 60 700 Td (${text}) Tj ET`
+  const objects: Buffer[] = [
+    '<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>', `<< /Length ${page.length} >>\nstream\n${page}\nendstream`,
+  ].map((body) => Buffer.from(body))
+  const size = megabytes * 1024 * 1024
+  objects.push(Buffer.concat([Buffer.from(`<< /Length ${size} >>\nstream\n`), Buffer.alloc(size, 'plan of a hall '), Buffer.from('\nendstream')]))
+  const out = [Buffer.from('%PDF-1.4\n')]
+  let at = out[0]!.length
+  const starts = objects.map((body, i) => {
+    const [start, object] = [at, Buffer.concat([Buffer.from(`${i + 1} 0 obj\n`), body, Buffer.from('\nendobj\n')])]
+    out.push(object)
+    at += object.length
+    return `${String(start).padStart(10, '0')} 00000 n \n`
+  })
+  out.push(Buffer.from(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${starts.join('')}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${at}\n%%EOF\n`))
+  return Buffer.concat(out)
+}
+const kept = (w: ThereWorld) => w.sql<Array<{ name: string; size: number; state: string }>>`select name, size::int, state from files where name like '%.pdf' order by id`
+/** As one that gives no version of a file. */
+const sayingNoVersion = (systems: OpensSystems): OpensSystems => ({
+  open: async (...given) => {
+    const system = await systems.open(...given)
+    return Object.assign(Object.create(system), {
+      reader: (...asked: Parameters<typeof system.reader>): SourceReader => {
+        const reader = system.reader(...asked)
+        return Object.assign(Object.create(reader), {
+          read: async (...how: Parameters<SourceReader['read']>) => ({ ...(await reader.read(...how)), version: null }),
+        })
+      },
+    })
+  },
+})
 
 test(`10 changes in ${DOCUMENTS} documents: under 60 seconds and under 100 requests`, async () => {
   const w = await thereWorld()
@@ -85,3 +124,51 @@ test(`a folder with ${FILES} files, most of them pictures, and one with more tha
     await w.drop()
   }
 }, 900_000)
+
+test('a file of 30 MB goes into the store while it comes, with the limit of the area, and is brought once', async () => {
+  const w = await thereWorld()
+  const limitOf = (megabytes: number) => void (w.rules.now = { ...w.rules.now, sizes: { ...w.rules.now.sizes, file: megabytes * 1024 * 1024 } })
+  try {
+    const site = w.site()
+    site.siteGroup('IT Service Visitors', [w.people.olga, w.people.sven])
+    const library = site.library('Documents')
+    const plan = (text: string) => largePdf(text, 30)
+    library.addFile('Plans.pdf', plan('The zeppelin has 212 rooms.'))
+    library.addFile('Small.md', '# Small\n\nThe laptop.\n')
+    limitOf(25)
+    const source = await w.add('microsoft', ['IT Service', 'Documents'], { repeats: null })
+    await w.round()
+    expect(await w.source(source.id)).toMatchObject({ documents: 1, last: { state: 'done', counts: { new: 1, unreadable: 1 } } })
+    expect(Object.values(await w.report(source.id)).flat()).toContain('Plans.pdf too_large')
+
+    // an administrator allows more, and the next reading brings it
+    limitOf(100)
+    const again = async (counts: Record<string, number>, reads = w.reads) => {
+      await w.sources.read(AREA, EDDIE, BASE, source.id)
+      await reads.round(AREA, new AbortController().signal)
+      await w.read()
+      expect((await w.source(source.id)).last).toMatchObject({ state: 'done', counts })
+    }
+    await again({ new: 1, same: 1 })
+    expect(await w.finds(SVEN, 'zeppelin rooms')).toEqual(['Plans.pdf'])
+    expect(await kept(w)).toEqual([{ name: 'Plans.pdf', size: plan('The zeppelin has 212 rooms.').length, state: 'ready' }])
+    await again({ same: 2 })
+
+    // the system says no version, so only the bytes say whether it is another one: the copy that was taken for that goes again
+    const withoutVersion = w.reader({ documents: { systems: sayingNoVersion(w.systems), rights: w.rights, sealer: createSealer(KEYS) } })
+    library.change('Plans.pdf', plan('The zeppelin has 480 rooms.'))
+    await again({ changed: 1, same: 1 }, withoutVersion)
+    library.change('Plans.pdf', plan('The zeppelin has 480 rooms.'))
+    await again({ same: 2 }, withoutVersion)
+    expect((await kept(w)).filter(({ state }) => state !== 'gone')).toHaveLength(2)
+
+    // it says less than it sends: what is over the limit is not taken, and nothing of it stays
+    limitOf(25)
+    library.addFile('Told small.pdf', { size: 1_000, bytes: () => plan('The airship.') })
+    await again({ same: 1 })
+    expect(Object.values(await w.report(source.id)).flat()).toContain('Told small.pdf too_large')
+    expect((await kept(w)).filter(({ name }) => name === 'Told small.pdf')).toEqual([])
+  } finally {
+    await w.drop()
+  }
+}, 120_000)

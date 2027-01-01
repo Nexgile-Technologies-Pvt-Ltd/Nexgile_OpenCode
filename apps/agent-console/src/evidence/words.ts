@@ -10,6 +10,7 @@ import type { Changed, Exception } from './asked.ts'
 const FACTS: Readonly<Record<string, TextKey>> = {
   record_days: 'evidence.fact.record_days', session_hours: 'evidence.fact.session_hours', idle_minutes: 'evidence.fact.idle_minutes', plain_lines: 'evidence.fact.plain_lines', record_copies: 'evidence.fact.record_copies',
   record_stream: 'evidence.fact.record_stream', alerts_on: 'evidence.fact.alerts_on', budgets_on: 'evidence.fact.budgets_on', files_unscanned: 'evidence.fact.files_unscanned', network_limited: 'evidence.fact.network_limited',
+  class_rules: 'evidence.fact.class_rules',
 }
 /** What a check could not look at, in the words that a run has for it. */
 const GAPS: Readonly<Record<string, TextKey>> = {
@@ -52,6 +53,7 @@ export function changeWords(texts: Texts, { kind, about, more }: Pick<Changed, '
     case 'rules_ended': return t('evidence.change.rules_ended')
     case 'role_given': return t('evidence.change.role_given', { who: name, role })
     case 'role_taken': return t('evidence.change.role_taken', { who: name, role })
+    case 'person_back': return t('evidence.change.person_back', { who: name })
     case 'key_made': return t('evidence.change.key_made', { name, role })
     case 'key_ended': return t('evidence.change.key_ended', { name })
     case 'secret_given': return t('evidence.change.secret_given', { name })

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { PROJECT_FIRST_STEPS, type ProjectFirstStep, type ProjectFirstSteps, type SpecProjectDetail } from '@nexgile/platform-client'
 import { ALLOWED, en, render, textOf } from '../../__tests__/fixtures'
 import { FirstStepsView, type FirstStepsViewProps } from '../FirstStepsDrawer'
-import { doneOf, FIRST_STEP_GROUPS, FIRST_STEP_WORDS, firstStepTitle, hasFirstSteps, isAllDone, newlyDone, nextOf, stepPlace, waysOn } from '../first-steps'
+import { doneOf, FIRST_STEP_GROUPS, FIRST_STEP_WORDS, firstStepTitle, hasFirstSteps, isAllDone, isNewProduct, newlyDone, nextOf, stepPlace, waysOn } from '../first-steps'
 import type { FirstSteps } from '../use-first-steps'
 
 const with_ = (...done: ProjectFirstStep[]): ProjectFirstSteps['steps'] => PROJECT_FIRST_STEPS.map((step) => ({ step, done: done.includes(step) }))
@@ -38,6 +38,29 @@ describe('the steps', () => {
     expect(nextOf(with_('code', 'requirement', 'design', 'work_items', 'build'))).toBe('documents')
   })
 
+  test('WLK-1: of a product that is new the code comes when it is built, not before anything is specified', () => {
+    expect(nextOf(with_(), true)).toBe('documents')
+    expect(nextOf(with_('documents'), true)).toBe('requirement')
+    expect(nextOf(with_('documents', 'requirement', 'design'), true)).toBe('work_items')
+    expect(nextOf(with_('documents', 'requirement', 'design', 'work_items'), true)).toBe('code')
+    expect(nextOf(with_('documents', 'code', 'requirement', 'design', 'work_items'), true)).toBe('build')
+    expect(nextOf(with_(...PROJECT_FIRST_STEPS), true)).toBeNull()
+  })
+
+  test('WLK-1: a product is new while the agent offers to plan it or has begun; whoever writes the first page alone ends the offer at once', () => {
+    const [offered, begun, over] = [{ offer: true, run: null }, { offer: false, run: { step: 'features' } }, { offer: false, run: null }]
+    const isNew = (done: ProjectFirstStep[], plan: Parameters<typeof isNewProduct>[1], next: Partial<ProjectFirstSteps['next']> = {}) => isNewProduct(answer(done, { next: { ...NOTHING, ...next } }), plan)
+    expect(isNew([], offered)).toBe(true)
+    expect(isNew(['documents'], offered)).toBe(true)
+    // read before somebody began a page: the offer still stands in this window, and the steps know better
+    expect(isNew(['documents'], offered, { requirement: { slug: 'basket', title: 'Basket', begins: 'requirements' } })).toBe(false)
+    expect(isNew(['documents', 'requirement'], offered)).toBe(false)
+    // a run that is under way writes the pages itself
+    expect(isNew(['documents', 'requirement', 'design'], begun)).toBe(true)
+    expect(isNew(['documents', 'code'], begun)).toBe(false)
+    expect([isNew([], over), isNew([], null), isNewProduct(answer([], { steps: [] }), offered)]).toEqual([false, false, false])
+  })
+
   test('all six are done, not five and not an empty list', () => {
     expect(isAllDone(with_(...PROJECT_FIRST_STEPS))).toBe(true)
     expect(isAllDone(with_('documents', 'code', 'requirement', 'design', 'work_items'))).toBe(false)
@@ -68,6 +91,13 @@ describe('where a step leads', () => {
     expect(to('design')).toEqual({ href: '/o/acme/specs/SHOP/design', controls: ['[data-map-empty] [data-piece-action="main"]', '[data-map-add-button]'] })
     expect(to('work_items')).toEqual({ href: '/o/acme/specs/SHOP/items', controls: ['[data-place-empty] [data-piece-action="main"]'] })
     expect(to('build')).toEqual({ href: '/o/acme/specs/SHOP/items', controls: ['[data-next-item]', '[data-next-way]', '[data-place-empty] [data-piece-action="main"]'] })
+  })
+
+  test('WLK-1: the first requirement of a product that the agent can plan comes from the plan; one that is begun goes on where it is', () => {
+    const place = { orgSlug: 'acme', projectKey: 'SHOP', mayConnect: true, plansProduct: true }
+    expect(stepPlace('requirement', NOTHING, place)).toEqual({ href: '/o/acme/specs/SHOP', controls: ['[data-get-started]'] })
+    expect(stepPlace('requirement', { ...NOTHING, requirement: { slug: 'saved-basket', title: 'Saved basket', begins: 'requirements' } }, place)?.href).toStartWith('/o/acme/specs/SHOP/s/saved-basket')
+    expect(stepPlace('code', NOTHING, place)?.href).toBe('/o/acme/specs/SHOP/settings/repositories')
   })
 
   test('without an agent: to the text itself, for there is nobody to ask', () => {
@@ -116,7 +146,7 @@ describe('where a step leads', () => {
 })
 
 describe('the drawer', () => {
-  const steps = (over: Partial<FirstSteps>): FirstSteps => ({ now: answer([]), isFailed: false, hasEntry: true, isShown: true, retry() {}, open() {}, close() {}, leave() {}, goOn() {}, ...over })
+  const steps = (over: Partial<FirstSteps>): FirstSteps => ({ now: answer([]), isFailed: false, hasEntry: true, isShown: true, isNew: false, retry() {}, open() {}, close() {}, leave() {}, goOn() {}, ...over })
   const view = (over: Partial<FirstSteps>, props: Partial<FirstStepsViewProps> = {}) =>
     render(<FirstStepsView steps={steps(over)} mayConnect takesRecordings={false} ways={waysOn({ orgSlug: 'acme', projectKey: 'SHOP', mayAddPeople: true })} oldSystemHref="/o/acme/specs/SHOP/recovery" code={null} {...props} />)
   const count = (html: string, what: string) => html.split(what).length - 1
@@ -155,6 +185,14 @@ describe('the drawer', () => {
       expect(html).not.toContain(': Connect your code"')
       expect(html).toContain('aria-label="Open: Write a requirement"')
     }
+  })
+
+  test('WLK-1: until it is known whether the product is new it waits: no step is called the next one and then loses it', () => {
+    const early = view({ now: answer(['documents']), isNew: null })
+    expect(early).toContain('data-first-steps-waiting')
+    expect(early).not.toContain('aria-current="step"')
+    expect(view({ now: answer(['documents']), isNew: true })).toMatch(/aria-current="step"[^>]*data-first-step="requirement"|data-first-step="requirement"[^>]*aria-current="step"/)
+    expect(view({ now: answer(['documents']), isNew: false })).toMatch(/aria-current="step"[^>]*data-first-step="code"|data-first-step="code"[^>]*aria-current="step"/)
   })
 
   test('before the first answer it waits; when that fails it says so in one line; when a later one fails the steps stay', () => {

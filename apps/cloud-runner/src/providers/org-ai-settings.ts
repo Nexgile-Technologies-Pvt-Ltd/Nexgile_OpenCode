@@ -35,8 +35,9 @@ import { AI_SETTINGS_ROUTE, RunnerAiSettingsResponse, type RunnerAiConnection, t
 import { enteredTokenPrices, type TokenPrices } from '@nexgile/shared/config/model-prices'
 import { isOrgConnectionSlug } from '@nexgile/shared/config/org-ai-connections'
 import { getCatalogProvider } from '@nexgile/shared/config/provider-catalog'
-import { API_KEY_PRESETS, OPENAI_COMPAT_CUSTOM_URL_PRESETS } from '@nexgile/shared/config/provider-presets'
+import { OPENAI_COMPAT_CUSTOM_URL_PRESETS, ORG_PRESETS } from '@nexgile/shared/config/provider-presets'
 import type { LlmConnection } from '@nexgile/shared/config'
+import { ANY_DICTATION_PLACE, type DictationPlace } from '@nexgile/shared/dictation'
 import type { ModelDefinition } from '@nexgile/shared/config/models'
 import type { CloudProviderPolicy } from '@nexgile/shared/config/provider-availability'
 import { atomicWriteJson } from '../atomic-json.ts'
@@ -120,6 +121,10 @@ export interface OrgAiSettings {
   readonly version: number | null
   /** RUN-11's policy answer's WEB-17 fields. */
   providerPolicy(): Pick<CloudProviderPolicy, 'allowWorkspaceConnections' | 'orgConnectionSlugs' | 'aiSettingsVersion'>
+  /** EVR-3: where the organisation lets speech be turned into text. */
+  dictationPlace(): DictationPlace
+  /** WIS-6: whether chats may be looked back at. */
+  allowsLookBack(): boolean
   /** Writes the policy file from what the last run applied (start, before the first fetch). */
   restore(): void
   /** Fetches and applies once; throws on a failure (what was applied stays). */
@@ -193,7 +198,7 @@ function contractPrices(entry: RunnerAiConnection, provider: string | undefined)
 
 /**
  * A shared connection as the engine keeps it, the way the setup screen saves its preset (server-core's
- * `SETUP_LLM_CONNECTION`): a custom address or Manifest / OpenCode Go as `pi_compat` with its protocol, a catalog
+ * `SETUP_LLM_CONNECTION`): a custom address or Manifest / OpenCode Go / Cohere as `pi_compat` with its protocol, a catalog
  * provider through the catalog's own routing, Anthropic at its own address as `anthropic`, every other preset as its
  * Pi provider with `pi/` model ids. Listed models are the organisation's choice (`userDefined3Tier`); a Pi provider
  * without listed models follows the provider's list (`automaticallySyncedFromProvider`). Throws when the preset
@@ -215,7 +220,7 @@ function connectionOf(entry: RunnerAiConnection, engine: OrgConnectionEngine, cr
   const branded = OPENAI_COMPAT_CUSTOM_URL_PRESETS.has(entry.presetId)
   const customAddress = entry.presetId === 'custom' || branded || (entry.presetId === 'anthropic' && !!entry.baseUrl)
   if (customAddress) {
-    const baseUrl = entry.baseUrl ?? API_KEY_PRESETS.find(p => p.key === entry.presetId)?.url
+    const baseUrl = entry.baseUrl ?? ORG_PRESETS.find(p => p.key === entry.presetId)?.url
     if (!baseUrl) throw new Error(`${entry.presetId} needs a base URL`)
     if (!chosenDefault) throw new Error(`${entry.presetId} needs a model`)
     const api = !branded && (entry.providerType === 'anthropic' || entry.presetId === 'anthropic') ? 'anthropic-messages' as const : 'openai-completions' as const
@@ -458,6 +463,8 @@ export function createOrgAiSettings(opts: OrgAiSettingsOptions): OrgAiSettings {
       orgConnectionSlugs: opts.store.list().map(c => c.slug).filter(isOrgConnectionSlug).sort(),
       aiSettingsVersion: applied?.version ?? 0,
     }),
+    dictationPlace: () => applied?.policy.dictation ?? ANY_DICTATION_PLACE,
+    allowsLookBack: () => applied?.policy.allowLookBack !== false,
     restore() {
       const kept = readApplied(opts.stateFile)
       if (kept) {

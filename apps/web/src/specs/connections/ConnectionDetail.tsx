@@ -4,12 +4,13 @@
  */
 import { useEffect, useRef, type ReactNode } from 'react'
 import { ArrowLeft, ExternalLink, FileText, Workflow } from 'lucide-react'
-import { CONNECTION_STARTS, type ConnectionWords, type Connections, type OpenConnectionNode, type SpecProjectDetail } from '@nexgile/platform-client'
+import { CONNECTION_STARTS, type ConnectionWords, type Connections, type OpenConnectionNode, type SpecProjectDetail, type ThemeReport } from '@nexgile/platform-client'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { SecondaryButton } from '../../pages/page-parts'
 import { CommentMarkdown } from '../comments/markdown'
 import { ShellLink } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { feedbackItemPath } from '../paths'
 import { CodePlaces, LastRun, SaidWords, useCodePlaces } from './ConnectionProof'
 import { hrefOfNode, idOfRef, isUnproved, lineWords, relationsOf, titleOf, wholeKey, wholeTitle, type Relation, type WordsAt } from './connections-model'
 import { KIND_ICONS } from './kind-icons'
@@ -61,7 +62,7 @@ export function ConnectionDetail({ org, project, client, answer, node, words, on
         </blockquote>
       ))}
       {node.kind === 'test' && node.key !== null && <LastRun at={at} node={node} words={words} />}
-      <InShort org={org} client={client} node={node} words={words} />
+      <InShort org={org} project={project} client={client} node={node} words={words} />
       {node.kind === 'code' && <CodePlaces reading={code} />}
       <div className="flex flex-wrap gap-2 empty:hidden" data-print-hide="">
         {/* lines have their own way to the repository, at the commit they were read from */}
@@ -141,7 +142,10 @@ export function BackRow({ words, onBack }: { words: WordsAt; onBack(): void }) {
 
 // ── what it says, in short ──────────────────────────────────────────────────
 
-type Short = { purpose?: string; lines?: { words: string; then?: string }[]; heading?: string }
+type Short = { purpose?: string; lines?: { words: string; then?: string }[]; heading?: string; said?: ThemeReport[] }
+
+/** So many messages of a theme stand here; all of them are on its page. */
+const SAID_HERE = 3
 
 /** What a work item, a test and a theme say. The others are their title, or are read on their page. */
 async function readShort(client: SpecsClient, orgId: string, node: OpenConnectionNode): Promise<Short | null> {
@@ -155,8 +159,9 @@ async function readShort(client: SpecsClient, orgId: string, node: OpenConnectio
       return { purpose: testCase.description, heading: 'specs.connections.detail.steps', lines: testCase.steps.map(({ action, expected }) => ({ words: action, then: expected })) }
     }
     case 'theme': {
-      const { theme } = await client.call('specs.themes.get', { params: { orgId, themeId: idOfRef(node.ref) } })
-      return { purpose: theme.description ?? '' }
+      const params = { orgId, themeId: idOfRef(node.ref) }
+      const [{ theme }, { items }] = await Promise.all([client.call('specs.themes.get', { params }), client.call('specs.themeAnswers.reports', { params, query: { limit: SAID_HERE } })])
+      return { purpose: theme.description ?? '', said: items }
     }
     default:
       return null
@@ -164,7 +169,28 @@ async function readShort(client: SpecsClient, orgId: string, node: OpenConnectio
 }
 const HAS_SHORT = new Set<OpenConnectionNode['kind']>(['work_item', 'test', 'theme'])
 
-function InShort({ org, client, node, words: { t } }: { org: CurrentOrg; client: SpecsClient; node: OpenConnectionNode; words: WordsAt }): ReactNode {
+/** What people wrote, in their own words: from a requirement it is one step to who asked for it, and to the message. */
+function Said({ reports, hrefOf, t }: { reports: readonly ThemeReport[]; hrefOf(key: string): string; t: WordsAt['t'] }) {
+  return (
+    <section className="flex min-w-0 flex-col gap-1.5" data-detail-messages="">
+      <h4 className="font-semibold">{t('specs.feedback.desk.said.title')}</h4>
+      <ul className="flex flex-col gap-3">
+        {reports.map((report) => (
+          <li key={report.id} className="flex min-w-0 flex-col items-start gap-0.5">
+            {(report.words.length > 0 ? report.words : [report.title]).map((words, i) => (
+              <blockquote key={report.quoteIds[i] ?? i} className="line-clamp-6 max-w-full border-s-2 border-accent ps-3 whitespace-pre-line wrap-anywhere" dir="auto">
+                {t(!report.quoted && report.cut ? 'specs.feedback.desk.said.cut' : 'specs.feedback.desk.said.quote', { words })}
+              </blockquote>
+            ))}
+            <ShellLink href={hrefOf(report.key)} className="ps-3 font-mono text-label-sm text-secondary underline underline-offset-2">{report.key}</ShellLink>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function InShort({ org, project, client, node, words: { t } }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; node: OpenConnectionNode; words: WordsAt }): ReactNode {
   const has = HAS_SHORT.has(node.kind) && node.key !== null
   // The ref says which thing it is; another title of it changes nothing here
   const reading = useRead(has ? node.ref : null, () => readShort(client, org.orgId, node))
@@ -172,10 +198,11 @@ function InShort({ org, client, node, words: { t } }: { org: CurrentOrg; client:
   return (
     <WhenRead reading={reading}>
       {(short) => {
-        const { purpose, lines = [], heading } = short ?? {}
+        const { purpose, lines = [], heading, said = [] } = short ?? {}
         return (
           <div className="flex min-w-0 flex-col gap-3 empty:hidden" data-detail-short="">
             {purpose && <CommentMarkdown body={purpose} mentionLabel={(name) => name} />}
+            {said.length > 0 && <Said reports={said} hrefOf={(key) => feedbackItemPath(org.slug, project.key, key)} t={t} />}
             {lines.length > 0 && heading && (
               <section className="flex min-w-0 flex-col gap-1.5">
                 <h4 className="font-semibold">{t(heading)}</h4>

@@ -53,17 +53,17 @@ describe('one person', () => {
 
 describe('what the case knows already', () => {
   test('goes on where it was, also when the names are gone', () => {
-    expect(new People([{ number: numberOfPerson(4, 2), name: 'Petra Klein' }], 4).numberFor('Klein')).toEqual({ number: numberOfPerson(4, 3), last: 4 })
+    expect(new People([{ number: numberOfPerson(4, 2), value: 'Petra Klein' }], 4).numberFor('Klein')).toEqual({ number: numberOfPerson(4, 3), last: 4 })
     expect(new People([], 7).numberFor('Klein')).toEqual({ number: numberOfPerson(8, 1), last: 8 })
   })
 
   test('nobody is taken for a person whose name cannot be read here', () => {
-    const people = new People([{ number: numberOfPerson(1, 1), name: null }, { number: numberOfPerson(1, 2), name: 'Petra Klein' }], 1)
+    const people = new People([{ number: numberOfPerson(1, 1), value: null }, { number: numberOfPerson(1, 2), value: 'Petra Klein' }], 1)
     expect(people.numberFor('Klein')).toEqual({ number: numberOfPerson(2, 1), last: 2 })
   })
 
   test('a person has at most a thousand spellings', () => {
-    const people = new People([{ number: numberOfPerson(1, 1000), name: 'Petra Klein' }], 1)
+    const people = new People([{ number: numberOfPerson(1, 1000), value: 'Petra Klein' }], 1)
     expect(people.numberFor('Klein')).toEqual({ number: numberOfPerson(2, 1), last: 2 })
     expect(personOf(numberOfPerson(1, 1000))).toEqual({ person: 1, spelling: 1000 })
   })

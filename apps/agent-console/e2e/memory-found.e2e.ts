@@ -135,7 +135,7 @@ test('strange texts break nothing on a phone, a sentence in German is not cut, a
   expect(cut).toEqual([])
 })
 
-test('with a thousand entries what fits is there within a second', async ({ context, bench }) => {
+test('with a thousand entries what fits is there within a second', { tag: '@speed' }, async ({ context, bench }) => {
   test.setTimeout(120_000)
   await remembered(bench, context, 'letter-reader', Object.fromEntries(Array.from({ length: 5 }, (_, n) => [`C-${n}`, Array.from({ length: 200 }, (_, at) => `${['Refund', 'Holiday', 'Outage', 'Price', 'Delivery'][at % 5]} number ${n}.${at}`)])), 'legends')
   const page = await open(bench, context, { area: 'legends', query: { search: 'Erstattung' } })

@@ -43,6 +43,7 @@ const SlashCommandsSettingsPage = lazyPage(() => import('./SlashCommandsSettings
 const ModesSettingsPage = lazyPage(() => import('./ModesSettingsPage'))
 const AgentsSettingsPage = lazyPage(() => import('./AgentsSettingsPage'))
 const HooksSettingsPage = lazyPage(() => import('./HooksSettingsPage'))
+const BringSetupPage = lazyPage(() => import('./BringSetupPage'))
 const DirectorySettingsPage = lazyPage(() => import('./DirectorySettingsPage'))
 const McpServersSettingsPage = lazyPage(() => import('./McpServersSettingsPage'))
 const McpMarketplacePage = lazyPage(() => import('./McpMarketplacePage'))
@@ -76,6 +77,7 @@ export const SETTINGS_PAGE_COMPONENTS: Record<SettingsSubpage, ComponentType> = 
   modes: ModesSettingsPage,
   agents: AgentsSettingsPage,
   hooks: HooksSettingsPage,
+  'bring-setup': BringSetupPage,
   skills: SkillsSettingsPage,
   'slash-commands': SlashCommandsSettingsPage,
   plugins: PluginsSettingsPage,

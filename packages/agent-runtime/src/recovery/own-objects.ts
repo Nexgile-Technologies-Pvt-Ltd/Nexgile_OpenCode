@@ -35,9 +35,9 @@ export class OwnObjects implements ObjectStore {
     this.seenAt = this.now()
   }
 
-  async put(key: string, bytes: Uint8Array): Promise<void> {
+  async put(key: string, bytes: Uint8Array, digest?: string): Promise<void> {
     if (this.now() - this.seenAt > SEEN_MS[this.kind]) await this.look()
-    await this.objects.put(key, bytes)
+    await this.objects.put(key, bytes, digest)
   }
 
   async get(key: string): Promise<Uint8Array | null> {

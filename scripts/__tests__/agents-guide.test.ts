@@ -6,6 +6,10 @@
 import { expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { APPS } from '@nexgile/agent-connectors/all'
+import SUMMARIES from '../../packages/agent-connectors/src/catalogue/files/summaries.ts'
+import { GUIDE_AREA_PARTS, GUIDE_GROUPS } from '../../infra/acceptance/first-week-parts.ts'
+import { AREA_PARTS, STUDIO_GROUPS } from '../../packages/agent-spec/src/parts/index.ts'
 import { z } from 'zod'
 
 const ROOT = join(import.meta.dir, '../..')
@@ -17,11 +21,15 @@ const GUIDE = pagesIn(join(DOCS, 'guide'))
 const form = (text: string) => text.replaceAll(/\{\{[^}]+\}\}|\d+(?:[.,]\d+)*/g, '…').trim().toLowerCase()
 const wordsOf = (path: string) => Object.values(JSON.parse(readFileSync(join(ROOT, path), 'utf8')) as Record<string, string>).map(form)
 const all = new Set(['packages/shared/src/i18n/locales/en.json', 'apps/agent-console/src/i18n/locales/en.json'].flatMap(wordsOf))
+/** The names of the new parts, and of what the ready connections do. Studio and the Console show both from their own lists, not from their texts. */
+for (const { title } of Object.values(AREA_PARTS)) all.add(form(title.en))
+for (const { title } of Object.values(STUDIO_GROUPS)) all.add(form(title))
+for (const app of SUMMARIES) for (const { title } of app.actions) all.add(form(title.en))
 /** What stands on it, also when it says a size or a number in brackets behind that. */
 const isInTheProduct = (name: string) => all.has(form(name)) || all.has(`${form(name)} (…)`)
 
 /** What the bot says in Slack, Teams and Telegram, with its cards and its page. */
-const ofTheBot = new Set(['packages/agent-runtime/src/channels/words.ts', 'apps/agent-runtime/src/inbox/cards/words.ts', 'apps/agent-runtime/src/sign-in/channel-pages.ts']
+const ofTheBot = new Set(['packages/agent-runtime/src/channels/words.ts', 'packages/agent-runtime/src/chat/words.ts', 'apps/agent-runtime/src/inbox/cards/words.ts', 'apps/agent-runtime/src/sign-in/channel-pages.ts']
   .flatMap((path) => [...readFileSync(join(ROOT, path), 'utf8').matchAll(/'([^'\n]+)'/g)].map(([, text]) => text!)))
 /** Names with a value, such as "Make the app in {{channel}}". Without enough words of its own, one would fit everything. */
 const withValues = [...all].filter((text) => text.includes('…') && text.replaceAll(/[^a-z]/g, '').length >= 8)
@@ -34,12 +42,19 @@ const isThere = (name: string) => name.split(' → ').every((one) => isInTheProd
 /** On the pages of other companies, where one of their systems is connected, and in the made-up projects. */
 const OF_OTHERS = new Set([
   'Accounts in this organizational directory only', 'Add New Webhook', 'Admin SDK API', 'API permissions', 'App Manifest', 'App registrations', 'App Tenant ID', 'Apps', 'Artifacts',
-  'Authorized client applications', 'Bot', 'Built for your org', 'C#', 'Certificates & secrets', 'Change a delivery day', 'Copy Channel ID', 'Create a resource',
-  'Create New App', 'Domain-wide delegation', 'Expose an API', 'External', 'Find a shipment', 'From a manifest', 'From Text/CSV', 'Google Drive API', 'Grant admin consent',
-  'Include HMAC Signature', 'Incoming Webhooks', 'Indexed columns', 'Install App', 'Instagram app secret', 'List settings', 'Manage apps', 'Manifest', 'OAuth & Permissions', 'OAuth 2.0',
+  'Authorized client applications', 'Bot', 'Built for your org', 'C#', 'Certificates & secrets', 'Change a delivery day', 'Cognitive Services Language Reader', 'Copy Channel ID',
+  'Copy Role ID', 'Copy Server ID', 'Copy User ID', 'Create a resource', 'Create New App', 'Domain-wide delegation', 'Expose an API', 'External', 'Find a shipment', 'From a manifest', 'From Text/CSV', 'Google Drive API', 'Grant admin consent',
+  'Include HMAC Signature', 'Incoming Webhooks', 'Indexed columns', 'Install App', 'Instagram app secret', 'JWT Auth', 'List settings', 'Manage apps', 'Manifest', 'OAuth & Permissions', 'OAuth 2.0',
   'Orders', 'Re-run failed jobs', 'Read Message History', 'Scoped access', 'Send on behalf', 'Sharing and permissions', 'Single Tenant', 'Teams apps', 'Turnover', 'Upload file',
   'Upload new app', 'YouTube Analytics API', 'YouTube Data API v3',
 ])
+
+test('"Your first week" says to turn on exactly the parts that the walk of company G works with', () => {
+  const { text } = GUIDE.find(({ name }) => name === 'first-week.md')!
+  const namesIn = (begin: string) => [...text.split('\n').find((line) => line.startsWith(`| ${begin}`))!.split('|')[1]!.matchAll(/\*\*([^*]+)\*\*/g)].map(([, name]) => name!).sort()
+  expect(namesIn('Five new parts of Studio')).toEqual(GUIDE_GROUPS.map((group) => STUDIO_GROUPS[group].title).sort())
+  expect(namesIn('In the area for real work')).toEqual(GUIDE_AREA_PARTS.map((part) => AREA_PARTS[part].title.en).sort())
+})
 
 /** As GitHub makes the address of a heading. */
 const anchors = (markdown: string) => new Set([...markdown.matchAll(/^#+ (.+)$/gm)].map(([, title]) => title!.toLowerCase().replaceAll(/[^\p{L}\p{N} _-]/gu, '').replaceAll(' ', '-')))
@@ -147,6 +162,17 @@ function wrongIn(call: string): string[] {
   }
   return wrong
 }
+
+/** A system whose guide says what cannot be taken back, and why. */
+const NO_WAY_BACK = '### What has no way back, and why'
+const parted = pagesIn(DOCS).flatMap(({ name, text }) => text.split(/^## /m).filter((part) => part.includes(NO_WAY_BACK)).map((part) => ({ name, system: part.split('\n')[0]!, table: part.split(NO_WAY_BACK)[1]!.split(/^#/m)[0]! })))
+test('the systems with many ways to change something say which of them cannot be taken back', () => expect(parted.map(({ system }) => system)).toEqual(expect.arrayContaining(['Asana', 'Jira', 'Trello'])))
+test.each(parted)('$name: $system names each action that cannot be taken back, and no other one', ({ system, table }) => {
+  const app = Object.values(APPS).find((one) => one.name === system)!
+  const titles = Object.values(app.actions).filter(({ changes, undo }) => changes && undo === null).map(({ title }) => title.en)
+  const named = [...table.matchAll(/^\| ([^|]+) \|/gm)].slice(1).map(([, cell]) => cell!).filter((cell) => !cell.startsWith('---')).flatMap((cell) => cell.split(/, (?=\p{Lu})/u))
+  expect(named.toSorted()).toEqual(titles.toSorted())
+})
 
 test('what is wrong with a call is found', () => {
   const mark = 'https://agents.example.com/api/v1/areas/finance/runs/$RUN/mark'

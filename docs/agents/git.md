@@ -80,7 +80,7 @@ Where a program cannot decide, nothing is written on either side. The connection
 | `history_rewritten` | A forced push took commits away that had been taken over, and the files are others | Take Studio or Git. With the same files (a rebase) nothing is asked |
 | `not_readable` | A file is no text in UTF-8, a link, over 1 MB, or no program can read it | Repair it in Git, or take Studio |
 | `locked` | Somebody [locked](project-locks.md) the project, or files that the commit changes | Nothing: the commit is taken when somebody unlocks or the time of the lock is over. Or ask to unlock |
-| `protected_here` | The branch is [protected](branches.md#protected-and-may-be-released) in Studio, and nobody who may release the project pushed the commit | Whoever may release it takes Git, for this commit alone, or takes Studio. When the protection is taken away, the commit comes in by itself |
+| `protected_here` | The branch is [protected](branches.md#protected-and-may-be-released) in Studio, and nobody who may release the project pushed the commit. Or a [branch that was brought into it](bring-into.md#as-a-pull-request) was merged at the host without the yes or the tests that it needs | Whoever may release it takes Git, for this commit alone, or takes Studio. When the protection is taken away, the commit comes in by itself |
 | `limit` | The package or the project would be too large | Repair it in Git, or take Studio |
 | `request_closed` | The pull request was closed without a merge | Take Studio (another request) or Git. A new version opens another request too |
 | `secret` | The newest version has a secret in it | Take it out and save |

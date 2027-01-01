@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, BookOpen, CalendarClock, ChevronDown, ChevronRight, CodeXml, FileText, Lightbulb, Mic, NotebookText, Pencil, SquareCheckBig, MessageSquare, Text, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, BookOpen, CalendarClock, ChevronDown, ChevronRight, CodeXml, FileText, Lightbulb, Mic, NotebookText, Pencil, Scale, SquareCheckBig, MessageSquare, Text, type LucideIcon } from 'lucide-react'
 import type { KnowledgeFile, RecoveryDifferenceKind, RecoveryFeature, RecoveryPlaceError, RecoverySourceKind, RecoveryTreePlace, RecoveryTreePlaceView, RecoveryTreeSource } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -29,7 +29,7 @@ export const FEATURE_SHEET = 'feature'
 export const featureSheet = (id: string): SheetRef => ({ kind: FEATURE_SHEET, id })
 
 const KINDS: Record<RecoveryDifferenceKind, FindingKind> = { contradicts: 'contradicts', missing: 'missing', unclear: 'unclear', written_twice: 'twice', differs: 'differs' }
-const SOURCE_ICONS: Record<RecoverySourceKind, LucideIcon> = { repository: CodeXml, document: FileText, recording: Mic, tickets: SquareCheckBig, message: MessageSquare, page: NotebookText, description: Text, answers: MessageSquare, other: BookOpen }
+const SOURCE_ICONS: Record<RecoverySourceKind, LucideIcon> = { repository: CodeXml, document: FileText, recording: Mic, tickets: SquareCheckBig, message: MessageSquare, page: NotebookText, description: Text, answers: MessageSquare, decision: Scale, other: BookOpen }
 const ERROR_KEYS = {
   not_yours: 'specs.recovery.tree.place.notYours',
   hidden: 'specs.recovery.tree.place.hidden',
@@ -81,10 +81,11 @@ export function FeatureSheet({ sheet, feature: f, isReading, isNew, built, above
         {f.differences.length > 0 && (
           <Section title={t('specs.recovery.tree.sheet.differs')}>
             <ul className="flex min-w-0 flex-col gap-2">
-              {f.differences.map((d, i) => (
+              {f.differences.toSorted((a, b) => Number(a.known ?? false) - Number(b.known ?? false)).map((d, i) => (
                 <li key={i} className="flex min-w-0 flex-col items-start gap-1.5 rounded-lg border border-border bg-sunken p-3" data-tree-difference={d.kind}>
                   <KindChip kind={d.notBuilt ? 'missing' : KINDS[d.kind]} />
                   <p dir="auto" className="max-w-full whitespace-pre-line wrap-anywhere">{d.text}</p>
+                  {d.known && <p className="text-secondary" data-tree-difference-known="">{t('specs.recovery.tree.sheet.known')}</p>}
                 </li>
               ))}
             </ul>

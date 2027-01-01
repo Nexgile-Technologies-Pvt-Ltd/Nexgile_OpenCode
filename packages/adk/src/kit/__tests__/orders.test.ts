@@ -118,9 +118,11 @@ describe('the step data', () => {
   test('the rows of a file are written as in YAML, also with a file that nobody knows the kind of', () => {
     expect(resultsOf((w) => w.data('order', (data) => {
       const lines = data.rows('lines', w.input.order, { part: {}, pieces: { heading: 'Pieces', type: 'whole', optional: true } }, { sheet: 'Order', header: 3, language: 'de' })
-      return { lines, same: data.rows('same', '${input.order}', { part: { column: 'AB' } }), parts: lines.pick('part') }
+      const prices = data.rows('prices', w.input.order, { part: {}, price: { type: 'decimal' } }, { sheet: 2, where: { part: lines.pick('part'), price: '12.50' } })
+      return { lines, prices, same: data.rows('same', '${input.order}', { part: { column: 'AB' } }), parts: lines.pick('part') }
     }))).toEqual({
       lines: { rows_of: '${input.order}', sheet: 'Order', header: 3, language: 'de', columns: { part: {}, pieces: { heading: 'Pieces', type: 'whole', optional: true } } },
+      prices: { rows_of: '${input.order}', sheet: 2, columns: { part: {}, price: { type: 'decimal' } }, where: { part: 'pick(${steps.order.output.lines}, "part")', price: '12.50' } },
       same: { rows_of: '${input.order}', columns: { part: { column: 'AB' } } },
       parts: 'pick(${steps.order.output.lines}, "part")',
     })

@@ -28,7 +28,7 @@ export const CLOSE_MS = 60_000
 export const TELL_MS = 60_000
 /** How long a call waits for a platform that does not answer, or for others who hold what is left. */
 export const PATIENCE_MS = 10 * 60_000
-/** An answer that a budget is at its end holds for this long: twenty calls that wait ask once. */
+/** An answer that a budget is at its end holds for this long: twenty calls that wait ask once. A budget that changes ends it, and so does whoever asks to go on. */
 const END_KEPT_MS = 3_000
 /** The answer of a model whose longest answer nobody knows. */
 const SOME_OUTPUT = 32_000
@@ -137,6 +137,8 @@ export class SpendGate {
   setState(spend: RunnerSpendState | undefined): void {
     const wasOff = this.known && this.state === null
     this.known = true
+    // The end that a purse heard of may be over: what waits asks again now, and hears nothing of the next change if it asked too early
+    if (spend?.version !== this.state?.version) for (const purse of this.purses.values()) purse.end = null
     this.state = spend ?? null
     if (spend) this.o.book.keepState(spend)
     else if (!wasOff) {
@@ -198,13 +200,18 @@ export class SpendGate {
     return most(last.length >= KNOWN_CALLS ? Math.min(all, Math.max(1, TIMES_DEAREST * Math.max(...last))) : all)
   }
 
-  /** Before a turn: whether a budget is at its end for whoever it works for. Null: it may start. */
-  async before(agent: string, price: KnownPrice | null, signal?: AbortSignal): Promise<BudgetEnd | null> {
+  /**
+   * Before a turn: whether a budget is at its end for whoever it works for. Null: it may start. `isAskedAgain`: a person says that there is more now, and what
+   * was heard a moment ago does not count.
+   */
+  async before(agent: string, price: KnownPrice | null, signal?: AbortSignal, isAskedAgain = false): Promise<BudgetEnd | null> {
     await this.whenKnown(signal)
     // What a turn before it used, and that no report took, was for whoever that one worked for
     if (this.state) this.reportLeftOver({ agent })
     if (!this.state?.budgets || price?.isFree) return null
-    const got = await this.room(this.purseFor(this.o.whoOf(agent)), 1, signal)
+    const purse = this.purseFor(this.o.whoOf(agent))
+    if (isAskedAgain) purse.end = null
+    const got = await this.room(purse, 1, signal)
     return got.state === 'ended' ? got.end : null
   }
 
@@ -289,11 +296,16 @@ export class SpendGate {
     return next
   }
 
+  /** A platform that knows budgets of groups hears that this runner does too; one of a release before would refuse the word. */
+  private ask(purses: RunnerSpendPurse[]): Promise<RunnerSpendResponse> {
+    return this.o.ask({ purses, ...(this.state?.groups ? { groups: true as const } : {}) })
+  }
+
   /** 'go', the end of a budget, 'failed', or how long to wait. */
   private async askFor(purse: Purse, need: number): Promise<'go' | BudgetEnd | 'failed' | number> {
     let response: RunnerSpendResponse
     try {
-      response = await this.o.ask({ purses: [this.say(purse, need)] })
+      response = await this.ask([this.say(purse, need)])
     } catch {
       return 'failed'
     }
@@ -307,6 +319,8 @@ export class SpendGate {
       purse.end = null
       return 'go'
     }
+    // An answer from before the last change of the budgets: asked once more
+    if (answer.state === 'ended' && this.state && response.version < this.state.version) return 50
     if (answer.state === 'ended' && answer.end) {
       purse.end = { end: answer.end, until: this.now() + END_KEPT_MS }
       return answer.end
@@ -361,7 +375,7 @@ export class SpendGate {
     if (!this.state?.budgets || purses.length === 0) return false
     const asked = purses.slice(0, SPEND_PURSES_MAX)
     try {
-      const response = await this.o.ask({ purses: asked.map((purse) => this.say(purse, 0, done.has(purse))) })
+      const response = await this.ask(asked.map((purse) => this.say(purse, 0, done.has(purse))))
       for (const purse of asked) {
         const answer = response.purses.find(({ id }) => id === purse.id)
         if (answer) purse.granted = answer.grantedMicrousd

@@ -3,6 +3,7 @@ import { useRef } from 'react'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
+import { NobodyElse } from '../../people/NobodyElse.tsx'
 import type { Times } from '../../runs/times.ts'
 import { nameInQuotes, personName, type Proposal, type Setting, settingName } from '../words.ts'
 import { Differences } from './Differences.tsx'
@@ -74,6 +75,7 @@ function One({ proposal, area, me, settingsNow, times, mayChange, at, refresh }:
           {!isMine && (
             <ReasonDialog
               label={t('changes.agree')}
+              of={`wait-${id}`}
               look="main"
               title={t('changes.agree.title', { name: nameInQuotes(texts, name) })}
               confirm={t('changes.agree.now')}
@@ -89,6 +91,7 @@ function One({ proposal, area, me, settingsNow, times, mayChange, at, refresh }:
           )}
           <ReasonDialog
             label={t(isMine ? 'changes.withdraw' : 'changes.refuse')}
+            of={`wait-${id}`}
             title={t(isMine ? 'changes.withdraw.title' : 'changes.refuse.title', { name: nameInQuotes(texts, name) })}
             confirm={t(isMine ? 'changes.withdraw.now' : 'changes.refuse.now')}
             confirmLook="main"
@@ -101,7 +104,12 @@ function One({ proposal, area, me, settingsNow, times, mayChange, at, refresh }:
           </ReasonDialog>
         </div>
       )}
-      {isMine && <p className="mt-2 text-label text-secondary">{t('changes.waiting.notYou')}</p>}
+      {isMine && (
+        <div className="mt-2 space-y-2">
+          <p className="text-label text-secondary">{t('changes.waiting.notYou')}</p>
+          <NobodyElse area={area} role="administrator" />
+        </div>
+      )}
     </>
   )
 }

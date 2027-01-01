@@ -164,7 +164,7 @@ test('rules are tried on past cases, in the same call or alone', async () => {
   expect(stateOf('ontology/rules/small.yaml')).toBe('tested')
 
   // a database says nothing about a rule
-  expect(await check(...STOCKLY, '--entry', 'object/product', '--entry', 'rule/small')).toEqual({ exit: 2, out: '', error: 'rule/small cannot be checked with this: a database is for objects, links and numbers, --cases is for rules, and reads and actions are checked in a Runtime.\n' })
+  expect(await check(...STOCKLY, '--entry', 'object/product', '--entry', 'rule/small')).toEqual({ exit: 2, out: '', error: 'rule/small cannot be checked with this: a database is for objects, links, numbers and things, --cases is for rules, and reads and actions are checked in a Runtime.\n' })
 
   rule('smaller', '200')
   const both = await check('--cases', cases, ...STOCKLY)
@@ -237,4 +237,71 @@ test('a number with one meaning: its known answer is compared with what the data
 
   rmSync(join(command.folder, 'ontology/numbers'), { recursive: true })
   writeFileSync(join(command.folder, path), table)
+})
+
+test('a customer that lies in three databases: no rule, a wrong one, the right one', async () => {
+  const places = { crm: 'accounts', erp: 'kna1', support: 'clients' }
+  const databases = Object.fromEntries(await Promise.all(Object.keys(places).map(async (name) => [name, await createTestDatabase({ migrate: false, report: false })] as const)))
+  const map = await buildMapCommand()
+  try {
+    const fill = async (name: string, statement: string) => { const sql = new SQL(databases[name]!.url, { max: 1 }); await sql.unsafe(statement).simple(); await sql.close() }
+    await Promise.all([
+      fill('crm', "create table accounts (account_no text primary key, country text); insert into accounts select 'C-' || lpad(n::text, 6, '0'), 'AT' from generate_series(4700, 4799) n"),
+      fill('erp', "create table kna1 (kunnr text primary key, land1 text); insert into kna1 select lpad(n::text, 10, '0'), 'AT' from generate_series(4710, 4809) n"),
+      fill('support', "create table clients (ref text primary key, happy int); insert into clients select (array['c', 'C ', '#'])[n % 3 + 1] || n, 3 from generate_series(4750, 4790) n; insert into clients values ('47 50', 1), ('unknown', 2)"),
+    ])
+    const env = { CRM: databases.crm!.url, ERP: databases.erp!.url, SUPPORT: databases.support!.url }
+    for (const [name, table] of Object.entries(places)) expect((await map.call(['map', 'draft', map.folder, '--from-sql', name.toUpperCase(), '--name', name, '--choose', `public.${table}`], env)).exit).toBe(0)
+    const objects = Object.fromEntries(Object.entries(map.files()).flatMap(([path, text]) => { const table = /^table: public\.(\w+)$/m.exec(text)?.[1]; return table ? [[table, /objects\/(.*)\.yaml/.exec(path)![1]!]] : [] }))
+    mkdirSync(join(map.folder, 'ontology/things'), { recursive: true })
+    const write = (crm: string, erp: string, support: string) => writeFileSync(join(map.folder, 'ontology/things/customer.yaml'), `id: customer
+title: Customer
+description: A company that buys from us.
+in:
+  crm: { object: ${objects.accounts}, key: account_no${crm} }
+  erp: { object: ${objects.kna1}, key: kunnr${erp} }
+  support: { object: ${objects.clients}, key: ref${support} }
+leading: crm
+state: draft
+source: { kind: person, ref: person:mia@acme.test }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }
+`)
+    const all = ['--from-sql', 'crm=CRM', '--from-sql', 'erp=ERP', '--from-sql', 'support=SUPPORT']
+    const look = (...args: string[]) => map.call(['map', 'check', map.folder, '--entry', 'thing/customer', ...args], env)
+    const state = () => /^state: (\w+)$/m.exec(map.files()['ontology/things/customer.yaml']!)?.[1]
+
+    write('', '', '')
+    const none = await look(...all)
+    expect([none.exit, state()]).toEqual([1, 'draft'])
+    expect(none.out).toContain('100 of 100 keys (100%) of "erp" are not in "crm", such as "0000004710"')
+    expect(none.out).toContain('Not one key is the same, so the rule or the key is the wrong one.')
+
+    write(', strip: "C-", zeros: none', ', zeros: none', ', only: digits, after: "#"')
+    const right = await look(...all)
+    expect([right.exit, state()]).toEqual([0, 'tested'])
+    expect(right.out).toContain('10 of 100 keys (10%) of "erp" are not in "crm", such as "4800"')
+    expect(right.out).toContain('"47 50" and "C 4750" both become "4750"')
+    expect(right.out).toContain('the rule leaves nothing of 1 of 43 keys, such as "unknown"')
+
+    // the file of the results is for others: how many, and no key
+    const quiet = await look(...all, '--results', 'results.json')
+    expect(quiet.exit).toBe(0)
+    const results = readFileSync(join(map.folder, '..', 'results.json'), 'utf8')
+    expect(results).toContain('10 of 100 keys')
+    expect(results).not.toMatch(/48\d\d|4750|unknown/)
+
+    // one of the three databases is not there today: nobody knows, and it is a draft again
+    const part = await look(...all.slice(0, 4))
+    expect([part.exit, state()]).toEqual([0, 'draft'])
+    expect(part.out).toContain('"support": Nobody said where its database is.')
+    // or it does not answer: the others are looked at all the same, and the command says why nobody looked at this one
+    const away = await map.call(['map', 'check', map.folder, ...all, '--entry', 'thing/customer'], { ...env, SUPPORT: 'postgres://nobody@127.0.0.1:1/none' })
+    expect([away.exit, state()]).toEqual([0, 'draft'])
+    expect(away.out).toContain('10 of 100 keys (10%) of "erp" are not in "crm"')
+    expect(away.error).toMatch(/support: Cannot reach the database: .+ \(ECONNREFUSED\)\./)
+  } finally {
+    map.remove()
+    await Promise.all(Object.values(databases).map((one) => one!.drop()))
+  }
 })

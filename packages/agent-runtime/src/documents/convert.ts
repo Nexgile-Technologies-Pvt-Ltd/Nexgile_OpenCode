@@ -9,7 +9,7 @@ export const FORMS = ['pdf', 'docx', 'html', 'markdown', 'table', 'text'] as con
 export type Form = (typeof FORMS)[number]
 
 const BY_ENDING: Readonly<Record<string, Form>> = {
-  pdf: 'pdf', docx: 'docx', docm: 'docx', dotx: 'docx', html: 'html', htm: 'html', md: 'markdown', markdown: 'markdown', csv: 'table', tsv: 'table', txt: 'text', text: 'text', log: 'text', json: 'text', xml: 'text', yaml: 'text', yml: 'text',
+  pdf: 'pdf', docx: 'docx', docm: 'docx', dotx: 'docx', html: 'html', htm: 'html', md: 'markdown', markdown: 'markdown', csv: 'table', tsv: 'table', txt: 'text', text: 'text', log: 'text', json: 'text', jsonl: 'text', xml: 'text', yaml: 'text', yml: 'text',
 }
 
 /** The form by the name of a file, or null for a kind that is not read here. */

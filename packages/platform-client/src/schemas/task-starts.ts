@@ -10,6 +10,7 @@
  * GET    /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/messages                    tasks.messages.list   workspace.tasks.read
  * GET    /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/messages/:messageId         tasks.messages.read   workspace.tasks.read
  * POST   /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/messages/:messageId/again   tasks.messages.again  workspace.tasks.run
+ * POST   /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/messages/:messageId/decide  tasks.messages.decide workspace.tasks.run (a message that asks a person, AUT-4)
  * POST   /api/v1/starts/:secret                                                                starts.receive        the secret in the address
  *
  * - The tasks themselves live in the workspace. The platform knows of each its name, whether it is on, and which fields its instructions
@@ -21,6 +22,8 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { TaskCheck, TaskMessageCheck } from './task-checks.ts'
+import { ShownTaskTrigger, TASK_TRIGGER_LIMITS, TaskMessageTrigger } from './task-triggers.ts'
 
 export const TASK_START_LIMITS = {
   /** A message at most: 413 beyond. */
@@ -40,6 +43,10 @@ export const TASK_START_LIMITS = {
   days: 30,
   /** Refused messages (a wrong signature, a task that was off) that the list keeps. */
   refused: 20,
+  /** Hours that a message which asks a person waits for the answer (AUT-4). */
+  askingHours: 7 * 24,
+  /** Messages that a limit of the task skipped (AUT-5) that the list keeps. */
+  skipped: 100,
   /** Fields that a person picks for a task at most. */
   fields: 100,
   fieldName: 200,
@@ -55,21 +62,40 @@ export const TASK_RUN_KINDS = ['thread', 'continue', 'chat'] as const
 /** How a run stands. As `@nexgile/shared/threads/task-starts`. */
 export const TASK_RUN_STATES = ['queued', 'working', 'needs_you', 'finished', 'blocked', 'failed', 'stopped'] as const
 /**
- * How a message stands: `waiting` for its workspace; then how its run stands; or `skipped` (the task wanted no run now), `refused` (it was
- * not taken, or the workspace could not start it) and `expired` (the workspace did not come back in a day).
+ * How a message stands: `checking`: the check of the task is asked about it (AUT-4); `asking`: a person has to say whether it runs; `waiting` for its
+ * workspace; then how its run stands; or `skipped` (the task wanted no run now), `refused` (it was not taken, or the workspace could not start it) and
+ * `expired` (the workspace did not come back in a day, or nobody answered in a week).
  */
-export const TASK_MESSAGE_STATES = ['waiting', ...TASK_RUN_STATES, 'skipped', 'refused', 'expired'] as const
+export const TASK_MESSAGE_STATES = ['checking', 'asking', 'waiting', ...TASK_RUN_STATES, 'skipped', 'refused', 'expired'] as const
 export type TaskMessageState = (typeof TASK_MESSAGE_STATES)[number]
-/** Why a message is `refused`, `skipped` or `expired`. `not_readable` and `other`: `detail` says it in words. */
-export const TASK_MESSAGE_REASONS = ['signature_missing', 'signature_wrong', 'signature_old', 'not_readable', 'task_off', 'task_gone', 'waited_too_long', 'rights', 'other'] as const
+/**
+ * AUT-5: the limit of a task that a start met: what a run may cost, runs in an hour or a day, the money of a month, runs at once; `unknown`: what
+ * the task used so far cannot be read. As `TASK_LIMIT_NAMES` of `@nexgile/shared/automations/task-limits`.
+ */
+export const TASK_LIMITED_BY = ['run', 'hour', 'day', 'month', 'at_once', 'unknown'] as const
+export type TaskLimitedBy = (typeof TASK_LIMITED_BY)[number]
+/** The same as people hear of it: `zero` is a limit that somebody set to 0. */
+export const TASK_FULL_BY = ['hour', 'day', 'month', 'at_once', 'zero', 'unknown'] as const
+export type TaskFullBy = (typeof TASK_FULL_BY)[number]
+/**
+ * Why a message is `refused`, `skipped` or `expired`. `limit_…`: a limit of the task skipped it, `limit_zero` one that somebody set to 0.
+ * `not_readable` and `other`: `detail` says it in words. `loop_guard` (AUT-2): what happened came from a run of the task itself, from a chain of tasks
+ * and automations that is too long, or from the same thing again and again. `check_no`, `check_unsure`, `check_failed` (AUT-4): what the check of the task
+ * said; `person_no`: a person who was asked said no; `questions_full`: too many questions wait for a person already; `nobody_answered`: a question waited for a week; `no_check`: no model could be asked for a day.
+ */
+export const TASK_MESSAGE_REASONS = [
+  'signature_missing', 'signature_wrong', 'signature_old', 'not_readable', 'task_off', 'task_gone', 'waited_too_long', 'rights',
+  'limit_hour', 'limit_day', 'limit_month', 'limit_zero', 'limit_unknown', 'loop_guard', 'no_write_access',
+  'check_no', 'check_unsure', 'check_failed', 'person_no', 'questions_full', 'nobody_answered', 'no_check', 'other',
+] as const
 export type TaskMessageReason = (typeof TASK_MESSAGE_REASONS)[number]
 /**
  * Why the messages of a workspace wait: it wakes up (`waking`), all workspaces of the plan are busy (`line`), its minutes are used up
  * (`quota`), a budget in money is used up (`budget`), it is stopped by the operator or the organisation (`off`), the person who made the address may not start tasks here any more
  * (`rights`), nobody owns the workspace (`owner_left`), it does not answer (`unreachable`), or it runs a version that knows no starts
- * (`old_version`).
+ * (`old_version`), or a limit of the task lets nothing start before the next hour or day, or before one of its runs ends (`limit`).
  */
-export const TASK_WAIT_REASONS = ['waking', 'line', 'quota', 'budget', 'off', 'rights', 'owner_left', 'unreachable', 'old_version'] as const
+export const TASK_WAIT_REASONS = ['waking', 'line', 'quota', 'budget', 'off', 'rights', 'owner_left', 'unreachable', 'old_version', 'limit'] as const
 export type TaskWaitReason = (typeof TASK_WAIT_REASONS)[number]
 
 const TaskId = z.string().min(1).max(100)
@@ -123,6 +149,8 @@ export const TaskMessage = z.strictObject({
   lastCameAt: Timestamp.nullable(),
   /** Its first words. */
   title: z.string().max(200).nullable(),
+  /** AUT-2: the trigger that it came through and why it matched; null for a message to the address. */
+  trigger: TaskMessageTrigger.nullable(),
   state: z.enum(TASK_MESSAGE_STATES),
   reason: z.enum(TASK_MESSAGE_REASONS).nullable(),
   /** The reason in the words of the workspace. */
@@ -133,6 +161,8 @@ export const TaskMessage = z.strictObject({
     .strictObject({ projectSlug: z.string().max(100).nullable(), threadId: z.string().max(200).nullable(), sessionId: z.string().max(200).nullable() })
     .nullable(),
   spentUsd: z.number().min(0).nullable(),
+  /** AUT-4: what the check of the task said of it; null when it was not asked. */
+  check: TaskMessageCheck.nullable(),
   /** The message it was started again from, and who did that. */
   againOf: z.int().min(1).nullable(),
   againBy: z.strictObject({ id: Id, name: Name }).nullable(),
@@ -144,8 +174,14 @@ export type TaskMessage = z.infer<typeof TaskMessage>
 export const TaskOverview = z.strictObject({
   task: CoworkTask,
   address: TaskAddress.nullable(),
+  /** AUT-2: what else starts it, in the order in which it was added. */
+  triggers: z.array(ShownTaskTrigger).max(TASK_TRIGGER_LIMITS.perTask),
+  /** AUT-4: "Only when …"; null: everything that comes in starts it. */
+  check: TaskCheck.nullable(),
   /** Messages that wait, and why; null when none does. */
   waiting: z.strictObject({ count: z.int().min(1), reason: z.enum(TASK_WAIT_REASONS), since: Timestamp, nextTryAt: Timestamp.nullable() }).nullable(),
+  /** Messages that were skipped here because a limit of the task was reached, since it began: the workspace hears of them when it is up. */
+  skipped: Count,
   /** The latest messages, the newest first. */
   messages: z.array(TaskMessage).max(TASK_START_LIMITS.contents),
   more: z.boolean(),
@@ -187,8 +223,8 @@ export const TaskList = z.strictObject({ tasks: z.array(CoworkTask).max(100), ne
 export const TaskMessageList = z.strictObject({ messages: z.array(TaskMessage).max(100), nextCursor: z.string().max(200).nullable() })
 export type TaskMessageList = z.infer<typeof TaskMessageList>
 
-/** `number`: of the message at this task. `repeated`: it came before, and starts nothing again. */
-export const TaskMessageReceived = z.strictObject({ number: z.int().min(1), repeated: z.boolean() })
+/** `number`: of the message at this task. `repeated`: it came before, and starts nothing again. `skipped`: a limit of the task was reached, and it starts nothing. */
+export const TaskMessageReceived = z.strictObject({ number: z.int().min(1), repeated: z.boolean(), skipped: z.literal(true).optional() })
 export type TaskMessageReceived = z.infer<typeof TaskMessageReceived>
 
 const WorkspaceParams = z.strictObject({ orgId: Id, workspaceId: Id })
@@ -226,6 +262,16 @@ export const TASK_START_ROUTES = {
     body: z.strictObject({}),
     response: z.strictObject({ message: TaskMessage }),
     status: 202,
+    idempotency: 'supported',
+    ...write,
+  }),
+  'tasks.messages.decide': defineRoute({
+    id: 'tasks.messages.decide',
+    method: 'POST',
+    path: `${PATH}/:taskId/messages/:messageId/decide`,
+    params: MessageParams,
+    body: z.strictObject({ run: z.boolean() }),
+    response: z.strictObject({ message: TaskMessage }),
     idempotency: 'supported',
     ...write,
   }),

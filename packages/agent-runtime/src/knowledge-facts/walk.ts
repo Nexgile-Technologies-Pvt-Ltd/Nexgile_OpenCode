@@ -13,9 +13,11 @@ const MOST_CONTRADICTING = 50
 
 /** What an administrator lets people see of a node or a relation, by the name that it has there. */
 export type Shown = Record<string, string>
-export interface FactOnTheWay extends Omit<FactRow, 'document'> {
+export interface FactOnTheWay extends Omit<FactRow, 'document' | 'foundAt'> {
   /** Null: it stands in no document, but in a graph of the customer. */
   document: FactRow['document'] | null
+  /** Null for the same reason: it is looked up there each time. */
+  foundAt: Date | null
   /** Where such a graph is, and what it says beside the fact. */
   graph?: { title: string; from: Shown; to: Shown; link: Shown }
   /** Which link of the path it is, from 1. Null: it lies on no way, and says something that cannot be true beside one that does. */

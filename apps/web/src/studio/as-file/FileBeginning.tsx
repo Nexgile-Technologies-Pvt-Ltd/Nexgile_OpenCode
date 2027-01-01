@@ -23,12 +23,13 @@ export interface FileToBeginWith {
   made(projectId: string): Promise<ProjectView | undefined>
 }
 
-export function FileBeginning({ disabled, onReady }: { disabled: boolean; /** Null: nothing that a project can begin with. */ onReady(ready: FileToBeginWith | null): void }) {
+export function FileBeginning({ disabled, onReady }: { disabled: boolean; /** Null: nothing that a project can begin with, or not yet while `isReading`. */ onReady(ready: FileToBeginWith | null, isReading: boolean): void }) {
   const { t } = useTranslation()
   const { orgId } = useCurrentOrg()
   const userId = useKnownSession().session?.user.id ?? ''
   const taking = useTakeIn(null)
-  const { found, after, judged } = taking
+  const { found, after, judged, isStopped } = taking
+  const isReading = found.is === 'being_read' || (after !== null && judged === null && !isStopped)
   const ready = useMemo((): FileToBeginWith | null => {
     if (found.is === 'tables' && found.found.ok && found.found.tables.length > 0) {
       const { name, found: { tables } } = found
@@ -47,6 +48,6 @@ export function FileBeginning({ disabled, onReady }: { disabled: boolean; /** Nu
   }, [found, after, judged, userId, orgId, t])
   const tell = useRef(onReady)
   tell.current = onReady
-  useEffect(() => tell.current(ready), [ready])
+  useEffect(() => tell.current(ready, isReading), [ready, isReading])
   return <TakeInFile of={taking} disabled={disabled} />
 }

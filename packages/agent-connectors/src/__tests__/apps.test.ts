@@ -10,7 +10,7 @@ import { modulesOf, schemaFile, versionProblems, versionsOf } from '../../script
 import { accountIn, ask, dayFrom, entryFrom, entryInEvent, eventsIn, isChosen, isMeant, listIn, loadApp, loadExamples, nameOfEntry, nextPage, ownFieldsIn, refusalIn, requestOf, shownExamples, startIn, SUMMARIES, timeOfEntry, valueAt, withCodes, withMade, withSettings } from '../index.ts'
 import ALL from '../catalogue/files/all.ts'
 import type { Json, JsonObject } from '../json.ts'
-import { CHOICE_READERS } from '../run/index.ts'
+import { CHOICE_READERS, PLACE_READERS } from '../run/index.ts'
 import { type ActionDescription, type ActionExample, entryOf, type Examples, GROUPS, isList } from '../schema/index.ts'
 import { asSent, attemptOf, difference, withRun } from '../testing/index.ts'
 
@@ -46,6 +46,11 @@ describe.each(appIds())('%s', (id) => {
     expect(Object.keys(examples.actions).sort()).toEqual(Object.keys(app.actions).sort())
     expect(Object.keys(examples.starts ?? {}).sort()).toEqual(Object.keys(app.starts ?? {}).sort())
     for (const [name, { event }] of Object.entries(app.starts ?? {})) if (event) expect(examples.starts![name]!.some((one) => one.event !== undefined)).toBeTrue()
+  })
+
+  test('has a function that says in what a value lies, for each bound that needs one, and for nothing else', () => {
+    const named = Object.values(app.actions).flatMap(({ bounds = {} }) => Object.values(bounds).flatMap(({ within }) => (within === undefined ? [] : [within])))
+    expect(Object.keys(PLACE_READERS[id] ?? {}).sort()).toEqual([...new Set(named)].sort())
   })
 
   test('has a function and an example for each of its choices, and for nothing else', () => {
@@ -126,8 +131,13 @@ describe.each(appIds())('%s', (id) => {
 
   test('the test of a connection reads whose account it is', () => {
     expect(difference(requestOf(app, app.account.request, { input: {}, run: RUN, settings: examples.settings ?? {} }), examples.account.request)).toBeNull()
-    const { name, id, is_setting: setting } = app.account
-    const read = (place: typeof name) => String(setting !== undefined && valueAt(examples.account.answer, place) !== undefined ? examples.settings![setting] : valueAt(examples.account.answer, place))
+    const { name, id, is_setting: setting, as_xml: isXml } = app.account
+    if (app.sign_in.none) {
+      // the answer proves only that it is this system. What a text of XML has in it, the tests of the Runtime read
+      expect([name, examples.account.name, examples.account.id, isXml ? null : valueAt(examples.account.answer, id) == null]).toEqual([undefined, undefined, undefined, isXml ? null : false])
+      return
+    }
+    const read = (place: typeof name) => place === undefined ? undefined : String(setting !== undefined && valueAt(examples.account.answer, place) !== undefined ? examples.settings![setting] : valueAt(examples.account.answer, place))
     expect([read(name), read(id)]).toEqual([examples.account.name, examples.account.id])
   })
 
@@ -171,6 +181,15 @@ test('the guide of a system has the table of its rights, and it is of today', ()
   expect(guideOf(appOf('google-maps'))).toBeNull()
 })
 
+test('each action that changes something names what takes it back, or why nothing does', () => {
+  for (const app of appIds().map(appOf)) {
+    const wayBack = new Set(Object.values(app.actions).map(({ undo }) => undo))
+    for (const [name, { changes, undo, no_way_back: why }] of Object.entries(app.actions)) {
+      expect({ of: `${app.id}/${name}`, says: !changes || typeof undo === 'string' ? why === undefined : why !== undefined }).toEqual({ of: `${app.id}/${name}`, says: true })
+      if (why === 'takes_back') expect({ name, takesBack: wayBack.has(name) }).toEqual({ name, takesBack: true })
+    }
+  }
+})
 test('the guide of SharePoint says why a change has no way back, and names no other', () => {
   const guide = readFileSync(join(import.meta.dir, '../../../../docs/agents/microsoft-sharepoint.md'), 'utf8')
   const table = guide.split('## What has no way back, and why')[1]!.split('\n## ')[0]!.split('\n').filter((line) => line.startsWith('| `'))

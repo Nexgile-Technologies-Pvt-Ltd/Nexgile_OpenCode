@@ -6,7 +6,7 @@
 import { TRACKER_SYNC_LIMITS, type SPECS_TRACKER_SYNC_ROUTES } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import { orgScope, type ResourceRef } from '../../authz/authorize.ts'
-import { roleAllows } from '../../authz/policy.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -15,6 +15,7 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import type { ConnectionCaller } from '../../knowledge/connections/service.ts'
 import { specsCheckOf } from '../../specs/authz.ts'
 import { actorOf, READS, traceProject } from '../../specs/http.ts'
+import { ticketAgentsOn } from '../../automations/ticket-starts/switch.ts'
 import { commentsOnOf } from '../comments.ts'
 import { TRACKERS_FLAG } from '../read.ts'
 import { TRACKER_SENDING_FLAG } from '../send/send.ts'
@@ -61,7 +62,7 @@ export function trackerSyncHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKE
     async handle(ctx: RequestContext, { params, bodyStream }: { params: { hookId: string }; bodyStream?: ReadableStream<Uint8Array> | undefined }) {
       const { hookId } = params
       const result = await receiveWebhook(
-        { db: deps.db, decryptForOrg: deps.knowledgeConnections.decryptForOrg, auditSink: deps.auditSink, now: deps.now, enabled: (orgId) => syncEnabled(deps, orgId), webhooks: deps.metrics.trackerWebhooks },
+        { db: deps.db, decryptForOrg: deps.knowledgeConnections.decryptForOrg, auditSink: deps.auditSink, now: deps.now, enabled: (orgId) => syncEnabled(deps, orgId), agents: (orgId) => ticketAgentsOn(deps, orgId), webhooks: deps.metrics.trackerWebhooks },
         {
           from,
           hookId,
@@ -84,8 +85,8 @@ export function trackerSyncHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKE
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
-        const { tx, role } = orgScope(ctx)
-        return { sync: await view(tx, params.orgId, params.trackerId, roleAllows(role, 'knowledge.connect')) }
+        const { tx, standing } = orgScope(ctx)
+        return { sync: await view(tx, params.orgId, params.trackerId, memberAllows(standing, 'knowledge.connect')) }
       },
     },
 
@@ -108,7 +109,7 @@ export function trackerSyncHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKE
       rateLimit: WEBHOOKS_MADE,
       audit: { none: OWN_ROWS },
       async handle(ctx, { params, body }) {
-        const secret = await makeWebhook(hooks, callerOf(ctx, params.orgId), params.trackerId, body.by, sees(ctx))
+        const secret = await makeWebhook(hooks, callerOf(ctx, params.orgId), params.trackerId, body, sees(ctx))
         return { sync: await deps.db.withOrg(params.orgId, (tx) => view(tx, params.orgId, params.trackerId, true), { name: 'trackers.sync' }), secret }
       },
     },
@@ -127,5 +128,6 @@ export function trackerSyncHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKE
     'webhooks.azure_boards': received('azure_devops'),
     'webhooks.github_issues': received('github_issues'),
     'webhooks.gitlab_issues': received('gitlab_issues'),
+    'webhooks.linear': received('linear'),
   }
 }

@@ -4,7 +4,7 @@
  * `service`: what people and programs do. `hub`: how a machine is reached. `doors`: the connections that this copy holds. `runners`: the workspaces there,
  * for the runners module (./runners.ts, runners/providers/own-machines.ts).
  */
-import { createJobQueue, type Db } from '@nexgile/db'
+import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { PlatformConfig } from '../../config.ts'
 import type { RateLimitStore } from '../../http/middleware/rate-limit.ts'
@@ -18,6 +18,7 @@ import { createInward, type InwardApps } from './inward.ts'
 import { LoopbackBridge } from './loopback.ts'
 import { peerAddress, Peers } from './peers.ts'
 import { MachineReleases } from './releases.ts'
+import { Placement, type CloudPlace } from './placement.ts'
 import { OwnMachineRunners } from './runners.ts'
 import { OWN_MACHINES_FLAG, OwnMachines, type SignedIn } from './service.ts'
 
@@ -69,11 +70,13 @@ export class OwnMachineServices {
   readonly releases: MachineReleases
   readonly doors: MachineDoors
   readonly runners: OwnMachineRunners
+  /** Which machine a workspace gets. */
+  readonly placement: Placement
   readonly metrics: OwnMachinesMetrics
   private apps: InwardApps | null = null
   private port: number
-  /** Whether workspaces can run in our cloud too; deps.ts says so once the provider is known. */
-  hasCloud: () => boolean = () => true
+  /** Our cloud as this organisation finds it; null: workspaces cannot run in it. deps.ts says so once the provider is known. */
+  cloudFor: (tx: OrgTx) => Promise<CloudPlace | null> = async () => ({ card: null })
 
   constructor(readonly o: OwnMachinesOptions) {
     const { db, logger, config, now } = o
@@ -96,7 +99,12 @@ export class OwnMachineServices {
     this.peers = new Peers({ config, keys: o.keys, hub: this.hub, logger, now })
     this.hub.peers = this.peers
     this.bridge = new LoopbackBridge(this.hub)
+    const requireOn = (orgId: string) => this.service.requireOn(orgId)
+    this.placement = new Placement({ now, enabled: o.enabled, requireOn })
     this.runners = new OwnMachineRunners({
+      placement: this.placement,
+      enabled: o.enabled,
+      requireOn,
       db,
       logger,
       now,

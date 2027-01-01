@@ -53,4 +53,22 @@ describe.skipIf(fixture.isMissing)('the focus in a tree', () => {
       await page.getByRole('menuitem', { name: 'Rename' }).waitFor()
     }, { viewport: { width: 600, height: 1_600 } })
   }, 60_000)
+  test('no file looks out below the line that says how many are being read', async () => {
+    await fixture.open(async (page) => {
+      await page.addStyleTag({ path: join(import.meta.dir, '../../editor/document-frame.css') })
+      const seen = await page.evaluate(() => {
+        const rows = Array.from({ length: 40 }, (_, n) => `<li>File ${n}</li>`).join('')
+        document.body.innerHTML = `<div class="frame-tree-body" style="height:300px;width:200px"><div><ul>${rows}</ul><p class="tree-reading">3 files are being read</p></div></div>`
+        const column = document.querySelector('.frame-tree-body')!
+        const below = () => { const { left, bottom } = column.getBoundingClientRect(); return document.elementFromPoint(left + 40, bottom - 2)?.className }
+        const first = below()
+        column.scrollTop = column.scrollHeight
+        const line = document.querySelector('.tree-reading')!.getBoundingClientRect()
+        return { first, gap: Math.round(line.top - document.querySelector('li:last-child')!.getBoundingClientRect().bottom) }
+      })
+      expect(seen.first).toBe('tree-reading')
+      // and at the end it covers no file
+      expect(seen.gap).toBeGreaterThanOrEqual(0)
+    })
+  }, 60_000)
 })

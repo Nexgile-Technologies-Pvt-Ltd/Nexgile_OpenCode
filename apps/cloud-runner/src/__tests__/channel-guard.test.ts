@@ -74,6 +74,22 @@ describe('channel guard: each refusal', () => {
     expect(await codeOf(raw.call('LLM_Connection:save', ctx(person('viewer')), {}))).toBe('FORBIDDEN_ROLE')
   })
 
+  it('answers FORBIDDEN_ROLE to somebody without a right that the call needs, also by its arguments (CTL-3)', async () => {
+    const server = createChannelGuard(TABLE)
+    const raw = fakeServer()
+    const guarded = server.wrap(raw)
+    for (const channel of ['sessions:sendMessage', 'sessions:get', 'threads:prAction']) guarded.handle(channel, () => 'done')
+    const mia = (...rights: string[]) => ctx({ ...person('editor'), rights })
+    expect(await raw.call('sessions:sendMessage', mia('cowork.threads.start'), 's1', 'hi')).toBe('done')
+    expect(await codeOf(raw.call('sessions:sendMessage', mia('cowork.approve'), 's1', 'hi'))).toBe('FORBIDDEN_ROLE')
+    expect(await raw.call('sessions:get', mia())).toBe('done')
+    expect(await raw.call('threads:prAction', mia('cowork.threads.start'), 'w', 'p', 't', 'fix_checks')).toBe('done')
+    expect(await codeOf(raw.call('threads:prAction', mia('cowork.threads.start'), 'w', 'p', 't', 'merge_it'))).toBe('FORBIDDEN_ROLE')
+    expect(await raw.call('threads:prAction', mia('cowork.threads.start', 'cowork.merge'), 'w', 'p', 't', 'merge_it')).toBe('done')
+    // a token without the rights: the place alone decides, as before
+    expect(await raw.call('threads:prAction', ctx(person('editor')), 'w', 'p', 't', 'merge_it')).toBe('done')
+  })
+
   it('answers FORBIDDEN_ROLE for a role it does not know', async () => {
     expect(await codeOf(raw.call('sessions:get', ctx({ ...person(), role: 'admin' as never })))).toBe('FORBIDDEN_ROLE')
   })
@@ -111,6 +127,39 @@ describe('channel guard: each refusal', () => {
       expect((error as Error).message).not.toContain('secret')
     }
     expect(lines.join('\n')).not.toContain('secret')
+  })
+})
+
+describe('channel guard: somebody with whom one chat was shared (SHW-4)', () => {
+  const CHAT = '261231-quiet-lake'
+  const guest = (name = 'shared-chats'): Principal => ({ ...service(name), actingFor: { sub: 'user-1', chat: CHAT } })
+  const raw = fakeServer()
+  // every service may do everything here, so that only the one chat holds
+  const all = Object.keys(TABLE)
+  const guard = createChannelGuard(TABLE, { services: { 'shared-chats': { channels: all, pushes: all } } })
+  const server = guard.wrap(raw)
+  for (const channel of all) server.handle(channel, () => 'done')
+
+  it('opens two calls of the whole table, for that chat', async () => {
+    const open: string[] = []
+    for (const channel of all) {
+      for (const args of [[], [CHAT], [{ chatId: CHAT }], ['w', CHAT]]) {
+        const code = await codeOf(raw.call(channel, ctx(guest()), ...args))
+        if (code === null) open.push(channel)
+        else expect(code).toBe(['sharedChats:say', 'sharedChats:answer'].includes(channel) ? 'FORBIDDEN_ROLE' : 'NOT_OFFERED_IN_CLOUD')
+      }
+    }
+    expect(open.sort()).toEqual(['sharedChats:answer', 'sharedChats:say'])
+  })
+
+  it('refuses another chat, and gives such a caller no push', async () => {
+    expect(await codeOf(raw.call('sharedChats:say', ctx(guest()), { chatId: '261231-other-lake' }))).toBe('FORBIDDEN_ROLE')
+    expect(all.filter(channel => guard.canReceivePush(guest(), channel))).toEqual([])
+  })
+
+  it('refuses what is on their list to a caller whose token names no chat', async () => {
+    expect(await codeOf(raw.call('sharedChats:say', ctx(service('shared-chats')), { chatId: CHAT }))).toBe('FORBIDDEN_ROLE')
+    expect(await codeOf(raw.call('sharedChats:look', ctx(service('shared-chats')), { chatId: CHAT }))).toBeNull()
   })
 })
 
@@ -258,5 +307,44 @@ describe('channel guard: cost', () => {
     const perCallMs = (guarded - base) / n
     expect(perCallMs).toBeLessThan(0.1)
     console.log(`guard: ${(perCallMs * 1000).toFixed(2)} µs per call over ${n} calls`)
+  })
+})
+
+describe('threads on machines of their own (MCH-2)', () => {
+  const raw = fakeServer()
+  const pushed: unknown[][] = []
+  const routed: string[] = []
+  const guard = createChannelGuard(TABLE, {
+    route: (channel, here) => (c, ...args) => {
+      if (args[0] !== 'elsewhere') return here(c, ...args) as unknown
+      routed.push(channel)
+      return 'from there'
+    },
+    onPush: (...args) => { pushed.push(args) },
+  })
+  const server = guard.wrap(raw, { 'sessions:get': fn => (c, ...args) => ['overridden', fn(c, ...args)] })
+  server.handle('sessions:get', () => 'here')
+  server.handle('sessions:cancel', () => 'here')
+
+  it('a call goes elsewhere only after its rights were checked here', async () => {
+    expect(await codeOf(raw.call('sessions:cancel', ctx(person('viewer')), 'elsewhere'))).toBe('FORBIDDEN_ROLE')
+    expect(await codeOf(raw.call('sessions:cancel', ctx(), 'elsewhere'))).toBe('AUTH_FAILED')
+    expect(routed).toEqual([])
+    expect(await raw.call('sessions:cancel', ctx(person('editor')), 'elsewhere')).toBe('from there')
+    expect(await raw.call('sessions:get', ctx(person('viewer')))).toEqual(['overridden', 'here'])
+  })
+
+  it('a call that comes over the line has the same checks and the same handler', async () => {
+    expect(await guard.call(ctx(person('viewer')), 'sessions:get', [])).toEqual(['overridden', 'here'])
+    expect(await codeOf(guard.call(ctx(person('viewer')), 'sessions:cancel', ['x']))).toBe('FORBIDDEN_ROLE')
+    expect(await codeOf(guard.call(ctx(), 'sessions:cancel', ['x']))).toBe('AUTH_FAILED')
+    expect(await codeOf(guard.call(ctx(person('owner')), 'not:here', []))).toBe('CHANNEL_NOT_FOUND')
+    expect(guard.handlerOf('sessions:cancel')!(ctx(), 'elsewhere')).toBe('here')
+    expect(guard.handlerOf('not:here')).toBeUndefined()
+  })
+
+  it('what is sent to the pages is heard beside them', () => {
+    server.push('session:event', { to: 'client', clientId: 'c1' }, { a: 1 })
+    expect(pushed).toEqual([['session:event', { to: 'client', clientId: 'c1' }, [{ a: 1 }]]])
   })
 })

@@ -63,20 +63,27 @@ const DOES: Record<string, (w: Values, waiting: { signal: AbortSignal; limitMs?:
   },
   starts: ({ on }) => of<Area>(on).starts(),
   call: ({ on, operation, values, body, headers }, waiting) => of<Area>(on).call(operation, values, { ...waiting, body, headers }),
-  async sendFile({ on, as, name, ...what }, waiting) {
-    const sent = await of<Area>(on).sendFile(madeUp(what), name, waiting)
+  async sendFile({ on, as, name, goesOnWith, ...what }, waiting) {
+    const far: number[] = []
+    const sent = await of<Area>(on).sendFile(madeUp(what), name, { ...waiting, goesOnWith, onPiece: (one) => far.push(one.sent) })
     kept.set(as, sent)
-    return { id: sent.id, name: sent.info.name, state: sent.info.state }
+    return { id: sent.id, name: sent.info.name, state: sent.info.state, far }
+  },
+  async linkFile({ on, as, place, path }, waiting) {
+    const sent = await of<Area>(on).linkFile(place, path, waiting)
+    kept.set(as, sent)
+    return { id: sent.id, name: sent.info.name, size: sent.info.size, state: sent.info.state, linked: sent.info.linked }
   },
   async fetchFile({ on, file, id }, waiting) {
     const bytes = await of<Area>(on).fetchFile(id ?? of<SentFile>(file), waiting)
     return { size: bytes.length, digest: await digestOf(bytes) }
   },
   digest: async (what) => await digestOf(madeUp(what)),
-  async send({ on, agent, as, data, text, files = {}, messageId, contextId }, waiting) {
+  async send({ on, agent, connections, as, data, text, files = {}, messageId, contextId }, waiting) {
     const sent = Object.fromEntries(Object.entries(files as Values).map(([field, { name, ...what }]) => [field, new File([madeUp(what) as Uint8Array<ArrayBuffer>], name)]))
-    return taskOf(as, await of<Area>(on).agent(agent).send(text ?? native(data), { files: sent, messageId, contextId, ...waiting }))
+    return taskOf(as, await of<Area>(on).agent(agent, { connections }).send(text ?? native(data), { files: sent, messageId, contextId, ...waiting }))
   },
+  begin: async ({ on, agent, as, data, text, webhook, contextId }, waiting) => taskOf(as, await of<Area>(on).agent(agent).begin(text ?? native(data), { webhook, contextId, ...waiting })),
   task: async ({ on, agent, as, id }) => taskOf(as, await of<Area>(on).agent(agent).task(id)),
   answer: async ({ of: task, as, data }, waiting) => taskOf(as, await of<Task>(task).answer(data, waiting)),
   approve: async ({ of: task, as }, waiting) => taskOf(as, await of<Task>(task).approve(waiting)),
@@ -88,6 +95,12 @@ const DOES: Record<string, (w: Values, waiting: { signal: AbortSignal; limitMs?:
   },
   talk: async ({ on, agent, as, contextId }) => void kept.set(as, of<Area>(on).agent(agent).talk(contextId)),
   say: async ({ of: talk, as, text }, waiting) => taskOf(as, await of<Talk>(talk).say(text, waiting)),
+  /** An answer in pieces: how many came, what they are together, and what counts at the end. */
+  async stream({ of: talk, as, text }, waiting) {
+    const [answer, pieces] = [of<Talk>(talk).stream(text, waiting), [] as string[]]
+    for await (const piece of answer) pieces.push(piece)
+    return { count: pieces.length, together: pieces.join(''), text: answer.text, task: taskOf(as, answer.task!) }
+  },
   remember: ({ on, entry }, waiting) => of<Area>(on).memory.put(native(entry), waiting),
   rememberAll: ({ on, entries }, waiting) => of<Area>(on).memory.putAll(native(entries), waiting),
   async entries({ on, owner, filters, most }, waiting) {

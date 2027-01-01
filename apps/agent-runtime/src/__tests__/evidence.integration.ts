@@ -133,7 +133,7 @@ describe('who changed what', () => {
 describe('the archive', () => {
   test('has each file with its digest, and says what happened, by whom and where the run is', async () => {
     const all = await files('from=2027-01-01&to=2027-02-28')
-    expect(Object.keys(all).sort()).toEqual(['README.txt', 'SHA256SUMS', 'changes.csv', 'counts.csv', 'days.csv', 'exceptions.csv', 'keys.csv', 'roles.csv'])
+    expect(Object.keys(all).sort()).toEqual(['README.txt', 'SHA256SUMS', 'changes.csv', 'counts.csv', 'days.csv', 'exceptions.csv', 'keys.csv', 'requests.csv', 'roles.csv'])
     expect(all['README.txt']).toContain('From 2027-01-01 to 2027-02-28, in the time zone Europe/Berlin.')
     expect(all['README.txt']).toContain('by Max Bauer')
     expect(all['README.txt']).toContain('record check --area finance')
@@ -154,7 +154,7 @@ describe('the archive', () => {
     const all = await files('from=2026-06-01&to=2026-06-30&language=de&separator=semicolon')
     expect(all['README.txt']).toContain('Von 2026-06-01 bis 2026-06-30, in der Zeitzone Europe/Berlin.')
     expect(all['counts.csv']).toContain('\ufeffArt;Wie oft;Ausnahmen\r\n')
-    for (const name of ['exceptions.csv', 'changes.csv', 'keys.csv']) expect(all[name]!.trim().split('\r\n'), name).toHaveLength(1)
+    for (const name of ['exceptions.csv', 'changes.csv', 'keys.csv', 'requests.csv']) expect(all[name]!.trim().split('\r\n'), name).toHaveLength(1)
     expect((await ask('/files?language=fr')).status).toBe(400)
   })
 
@@ -177,6 +177,6 @@ test('only administrators and auditors read it, and it is nowhere without the sw
   for (const path of ['', '/exceptions', '/changes', '/files']) expect((await ask(path, lea)).status, path).toBe(403)
   // what stands in one area is not in another
   expect((await ask('/changes?from=2027-01-01', lea, '/api/v1/areas/sales/evidence')).body).toEqual({ changes: [], next: null })
-  const off = await t.start({ clock, parts: () => [] }, t.settings((text) => text.replace(/^ +features: .*\n/gm, '')))
+  const off = await t.start({ clock, parts: () => [] }, t.settings((text) => text.replace(/^ +features: .*\n/gm, ''), 'as-written'))
   expect((await call(off, ada, 'GET', PATH)).status).toBe(404)
 }, 60_000)

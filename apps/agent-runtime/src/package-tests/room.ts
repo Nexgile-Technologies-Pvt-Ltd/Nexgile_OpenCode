@@ -1,6 +1,7 @@
 /** One area of a running program for one test: it starts what the test names, says when nothing is at work, and reads what happened. */
-import type { ActionResult, Json, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { answerIn, type AskedForm, type Evidence, evidenceOf, eventsOf, filesOpened, type GivenFiles, lineOfStep, type Look, numberOfMessage, type OpenAsk, type OpenWait, type OtherAnswers, type RecordedSystems, type Room, type RunFacts, type SaidInTalk, type SeenRun, seenTalk, type SentInTalk, shownIn, type TestSystem } from '@nexgile/agent-runtime/evals'
+import { judgeInBox, type JudgedByProgram, type ProgramToJudge } from '@nexgile/agent-runtime/code'
+import { type ActionResult, type Json, type JsonObject, KINDS_FOR_WORK, type RunEvent } from '@nexgile/agent-runtime/contracts'
+import { type AskedForm, type Evidence, evidenceOf, eventsOf, filesOpened, type GivenFiles, lineOfStep, type Look, numberOfMessage, type OpenAsk, type OpenWait, type OtherAnswers, type RecordedSystems, type Room, type RunFacts, type SaidInTalk, type SeenRun, seenTalk, type SentInTalk, shownIn, type TestSystem } from '@nexgile/agent-runtime/evals'
 import { type KeptAnswer, type MessageView, TalkTexts } from '@nexgile/agent-runtime/conversations'
 import { readCaseKey } from '@nexgile/agent-runtime/record'
 import { sum } from '@nexgile/agent-runtime/models'
@@ -10,9 +11,10 @@ import { type InboxClockwork, personIn, StoredCaseFiles } from '@nexgile/agent-r
 import { type AskedKept, type KeptAtTheEnd, keptAtTheEnd } from '@nexgile/agent-runtime/kept-values'
 import { eventSignal, lookAtEvent } from '@nexgile/agent-runtime/interpreter'
 import { innerRunId } from '@nexgile/agent-runtime/runs'
-import { type ApprovalRow, type AreaTx, countLevels, doWaitForBases, type EventWaitRow, FINAL_RUN_STATES, getApproval, getPersonInArea, getQuestion, getRun, getTurnOfRun, giveFilesToRun, type Kept, listAskedRuns, listAttempts, listEventWaitsOf, listLiveApprovals, listOpenCalls, listOpenQuestions, listOpenTalks, listOutside, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
+import { type ApprovalRow, type AreaTx, countLevels, doWaitForBases, type EventWaitRow, FINAL_RUN_STATES, getApproval, getPersonInArea, getQuestion, getRun, getTurnOfRun, giveFilesToRun, type Kept, listAskedRuns, listAttempts, listEventWaitsOf, listLiveApprovals, listOpenCalls, listOpenQuestions, listOpenTalks, listOutside, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, releaseOfRun, type RunSummary } from '@nexgile/agent-runtime/store'
 import { CHAT_STEP, chatAgentOf } from '@nexgile/agent-spec/chats'
 import { withoutSigns } from '@nexgile/agent-runtime/agent-step'
+import { answerIn } from '@nexgile/agent-spec/judges'
 import { type AgentPackage, agentOfStep, CASE_OF_TEST, mediaTypeOf, type ObjectData, readPart, type TestFile, TestFileSchema, walkSteps, withFilesAs } from '@nexgile/agent-spec/schema'
 import type { Runtime } from '../runtime.ts'
 import type { SharedTime } from './clock.ts'
@@ -409,8 +411,8 @@ export class ProgramRoom implements Room {
     }, 'tests.facts')
     const load = async (kept: Kept | undefined): Promise<Json> => (kept === undefined ? null : await store.load(areaId, kept))
     const failed = (some: typeof steps) => some.filter(({ state }) => state === 'failed').map(({ key, error }) => ({ step: key, problem: error && { code: error.code, message: error.message } }))
-    // a test names the true value, and the area hides it from the ledger and from the steps
-    const known = async (caseId: string, value: Json): Promise<Json> => (await content.reveal({ areaId, caseId, value })).value
+    // a test names the true value, and the area hides it from the ledger and from the steps. What a step has decrypted is made up here, as its key is
+    const known = async (caseId: string, value: Json): Promise<Json> => (await content.reveal({ areaId, caseId, value, kinds: KINDS_FOR_WORK })).value
     const talk = this.conversation === null ? null : await this.said({ signs: true })
     const shown = talk ? shownIn(talk) : { input: await load(run.input), output: outputOf(await load(run.output)) }
     const end = steps.findLast(({ kind, state }) => kind === 'end' && state === 'done')
@@ -434,6 +436,12 @@ export class ProgramRoom implements Room {
     const { runtime, areaId } = this.parts
     const run = asked.some(({ key }) => key === CASE_OF_TEST) ? await runtime.store.inArea(areaId, (tx) => getRun(tx, runId), 'test.case') : null
     return keptAtTheEnd({ ...runtime, keys: runtime.settings.encryptionKeys }, areaId, run ? asked.map((one) => (one.key === CASE_OF_TEST ? { ...one, key: run.caseId } : one)) : asked)
+  }
+
+  async judgeByProgram(runId: string, asked: ProgramToJudge, signal: AbortSignal): Promise<JudgedByProgram> {
+    const { runtime: { store, code }, areaId } = this.parts
+    const { run, digest } = await store.inArea(areaId, async (tx) => ({ run: (await getRun(tx, runId))!, digest: (await releaseOfRun(tx, runId))! }), 'test.judge')
+    return judgeInBox(code, asked, { scope: { areaId, runId, caseId: run.caseId, releaseDigest: digest }, workflowId: run.workflow, key: `judge:${asked.how.id}` }, signal)
   }
 
   async evidence(runId: string): Promise<Evidence> {

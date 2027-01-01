@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto'
 import type { Browser, BrowserContext, Page } from '@playwright/test'
 import type { TestOrg } from '../../support/fixtures.ts'
 import { ConsoleGuard } from '../../support/guards.ts'
-import { signInNew } from '../../support/people.ts'
+import { orgsGoneElsewhere, signInNew } from '../../support/people.ts'
 import { platformClient } from '../../support/platform.ts'
 import { stack } from '../../support/stack.ts'
 import { expect } from './specs-fixtures.ts'
@@ -28,7 +28,7 @@ const opened: Guest[] = []
 export async function newGuest(browser: Browser, email: string, options: { width?: number } = {}): Promise<Guest> {
   const context = await browser.newContext(options.width ? { viewport: { width: options.width, height: 640 } } : {})
   const page = await context.newPage()
-  const guest: Guest = { email, context, page, consoleGuard: new ConsoleGuard().attach(page), refused: [] }
+  const guest: Guest = { email, context, page, consoleGuard: new ConsoleGuard(orgsGoneElsewhere).attach(page), refused: [] }
   context.on('response', response => {
     if (response.status() >= 400) guest.refused.push(`${response.status()} ${response.request().method()} ${new URL(response.url()).pathname} on ${new URL(page.url()).pathname}`)
   })
@@ -59,7 +59,8 @@ export async function letInProject(browser: Browser, owner: Page, org: Pick<Test
   await guest.page.goto(invited.acceptUrl)
   signedInNow(guest)
   await guest.page.locator('[data-guest-open]').click()
-  await expect(guest.page).not.toHaveURL(invited.acceptUrl)
+  // the page takes the secret out of its address at once; it is left when the invitation was accepted
+  await expect(guest.page.locator('[data-guest-open]')).toHaveCount(0, { timeout: 30_000 })
   await guest.page.goto(path)
   return guest
 }

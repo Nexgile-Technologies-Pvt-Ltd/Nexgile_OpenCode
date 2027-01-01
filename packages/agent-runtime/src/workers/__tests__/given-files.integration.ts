@@ -38,7 +38,7 @@ function filesWith({ rules = 'nothing', answer = {}, texts = ['Dear all'], isOn 
   const written: Array<{ key?: string | undefined; event: RunEvent }> = []
   const checked: unknown[] = []
   const files = new WorkerFiles({
-    exchange, isOn: () => isOn, cameAlong: { take },
+    exchange, isOn: () => isOn, cameAlong: { take, mostIn: () => 50 * 1024 * 1024 },
     filesToSend: { of: async (_, ids) => new Map(ids.filter((one) => one !== FOREIGN).map((one) => [one, sent(one)])), textsOf: async () => texts, rulesFor: async () => rules },
     content: { check: async ({ value }: { value: unknown }) => (checked.push(value), { ...PASS, ...answer }) } as unknown as WorkerFilesDeps['content'],
     record: { append: async ({ eventKey, event }: { eventKey?: string; event: RunEvent }) => void written.push({ key: eventKey, event }) } as unknown as WorkerFilesDeps['record'],

@@ -8,6 +8,7 @@
  */
 import { askedAbout } from '@nexgile/agent-spec/own-questions'
 import type { ComputerStep } from '@nexgile/agent-spec/schema'
+import { markAsData } from '../agent-step/data-text.ts'
 import type { WroteFile } from '../agent-step/write-step.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import { notPutBack } from '../content-checks/signs.ts'
@@ -15,25 +16,23 @@ import type { CameAlongFiles, FilesToSend } from '../gateway/parts.ts'
 import { checkedFile, foundIn } from '../gateway/in-files.ts'
 import { startersOf } from '../gateway/facts.ts'
 import { type WebRules, webRulesOf } from '../gateway/web-rules.ts'
-import type {
-  Actor, ApprovalRequest, Approvals, AskedPeople, ComputerAct, ComputerAnswer, ComputerAsks, ComputerCall, ComputerEnd, ComputerHand, ComputerPage, ComputerPicture, ComputerReason, Computers, ComputerSaid, ContentChecks, DurableEngine, FoundInFile, JsonObject,
-  Problem, Questions, RunEvent, RunScope, Stops,
-} from '../contracts/index.ts'
+import { type Actor, type ApprovalRequest, type Approvals, type AskedPeople, type ComputerAct, type ComputerAnswer, type ComputerAsks, type ComputerCall, type ComputerEnd, type ComputerHand, type ComputerOpened, type ComputerPage, type ComputerPicture, type ComputerReason, type Computers, type ComputerSaid, type ContentChecks, type DurableEngine, type FoundInFile, isHiddenFromAgents, type JsonObject, type Problem, type Questions, type RunEvent, type RunScope, type Stops, type WhyNotTo } from '../contracts/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
 import { canonicalJson } from '../ledger/key.ts'
-import { approvalDigest, mayDecide, type RecordInTx, whoOf } from '../people/index.ts'
+import { approvalDigest, mayDecide, type RecordInTx, whoOf, whyNotGiven } from '../people/index.ts'
 import { personIn } from '../people/testers.ts'
 import { digestOf } from '../record/digest.ts'
 import { CannotDecrypt, decrypt, encrypt, openCaseKey, readCaseKey, type RuntimeKeys } from '../record/index.ts'
 import type { OperatorsWord, Recoveries } from '../recovery/index.ts'
 import { SecretUnreadable } from '../secrets/index.ts'
 import {
-  type AreaTx, beginComputer, type ComputerQuestion, type ComputerRow, filesOfComputer, FINAL_RUN_STATES, getApproval, getComputer, getConnection, getFile, getQuestion, getRecoveryOfRun, getRun, holdRun, isRunMarked, listComputers, type ObjectStore, saveComputer, type Store,
+  type AreaTx, beginComputer, type ComputerQuestion, type ComputerRow, filesOfComputer, FINAL_RUN_STATES, getApproval, getComputer, getConnection, getFile, getQuestion, getRecoveryOfRun, getRun, holdRun, isRunMarked, listComputers, noteRefusedSite, type ObjectStore, saveComputer, type Store,
   type ComputerState, stateOfComputer,
 } from '../store/index.ts'
+import type { BrowserPlace, PlaceName } from '../outside-places/index.ts'
 import type { PageShower } from '../recognition/index.ts'
 import { coversOf, keepPicture, openPicture, wordsInSight } from './pictures.ts'
-import { HAND_DETAILS, HAND_FORM, type HandAnswer, pageForModel, titleOfAsk, type Wanted } from './words.ts'
+import { browserForModel, HAND_DETAILS, HAND_FORM, type HandAnswer, pageForModel, titleOfAsk, type Wanted } from './words.ts'
 
 /** What the package says of a computer. It stands in its row, because a person who takes over needs it too. */
 export interface WorkOfPackage {
@@ -55,6 +54,8 @@ export interface SiteSignIn { name: string; password: string }
 
 export interface ComputersOptions {
   store: Store
+  /** Why nothing of this run may go to a system of that name: the class of its case (GRD-3). Without it, it may. */
+  whyNotTo?: WhyNotTo
   objects: ObjectStore
   clock: { now(): Date }
   keys: RuntimeKeys
@@ -69,6 +70,8 @@ export interface ComputersOptions {
   filesToSend: FilesToSend
   /** The service that makes the boxes. Null: the settings name none. */
   computers: Computers | null
+  /** Where browsers of an area may run beside it, in an account of the customer (APP-4). Without it, nowhere. */
+  outside?: { browserOf(areaId: string): BrowserPlace | null } | undefined
   /** The operators, after a restore from a backup. */
   operators: Pick<Recoveries, 'ask'>
   /** Whether the settings turn this part on in an area. */
@@ -171,11 +174,13 @@ export const fieldOfComputer = (step: string): string => `computer:${step}`
 
 const PRESSES = ['press', 'enter'] as const
 const SENDS_NOTHING = 'This would send, buy, delete or accept something, and in this step nobody may be asked for a yes. So it was not done.'
+const NOT_FOR_AGENTS = 'A step of the workflow has opened this file with a key of the area, and the package lets no agent read it. So it was not attached.'
 const NOT_LET_IN = 'What stands on this page holds something that the rules of the area do not let in, so you do not get to read it.'
 /** Who asks for a yes to what needs none, because the run has read orders to a model. */
 const CONTENT_CHECK = 'content-check'
 const LEFT = 'The database came back from a backup, and an operator said that this is not to be done.'
 const BEGUN_ANEW = 'The browser had ended, and another one was begun with what the sites remember of the visitor. What you filled in there is gone. This is where it is now: look first, and go on from here.'
+const BEGUN_SIGNED_OUT = 'The browser had ended, and another one was begun in an account outside of this network. The sign-in did not go there, so the site can ask for it again. What you filled in there is gone. This is where it is now: look first, and go on from here.'
 const WAS_TAKEN = 'A person has worked on the computer in between, so what you wanted to do was not done just now. This is where it is now: look first what is done already.'
 
 export class StoredComputers {
@@ -185,11 +190,42 @@ export class StoredComputers {
 
   /** Why no agent can work on such a computer in this area now. Null: nothing is in the way. */
   async whyNot(scope: Pick<RunScope, 'areaId' | 'runId'>, browser: ComputerStep['browser']): Promise<string | null> {
-    const { computers, isHere } = this.options
+    const { isHere } = this.options
     if (!isHere(scope.areaId)) return 'This area has no computers for agents: its settings do not turn them on.'
-    if (computers === null) return 'This Runtime has no service that makes sealed boxes, and an agent gets no computer without one.'
+    if (this.placesOf(scope.areaId).length === 0) return 'This Runtime has no service that makes sealed boxes, and an agent gets no computer without one.'
     const web = await this.webOf(scope, browser)
-    return 'problem' in web ? web.problem : null
+    if ('problem' in web) return web.problem
+    const { places, why } = await this.placesFor(scope)
+    return places.length === 0 ? why : null
+  }
+
+  /** Where a browser of this area may run now: the next one takes what the one before cannot. Empty: nowhere. `place`: null is the own box. */
+  private placesOf(areaId: string): ComputersAt[] {
+    const { computers, outside } = this.options
+    const own: ComputersAt[] = computers ? [{ place: null, computers }] : []
+    const there = outside?.browserOf(areaId)
+    if (!there) return own
+    const at: ComputersAt = { place: there.name, computers: there.computers, isOpen: (id) => there.computers.isOpen(id) }
+    return there.uses === 'first' ? [at, ...own] : [...own, at]
+  }
+
+  /** Those of them that may see the texts of this run: a place outside is one of the systems that a rule for a class of information names (GRD-3). `why`: what such a rule says of one that may not. */
+  private async placesFor({ areaId, runId }: Pick<RunScope, 'areaId' | 'runId'>): Promise<{ places: ComputersAt[]; why: string | null }> {
+    const places: ComputersAt[] = []
+    let why: string | null = null
+    for (const one of this.placesOf(areaId)) {
+      const says = one.place === null ? null : ((await this.options.whyNotTo?.(areaId, { runId }, one.place)) ?? null)
+      if (says === null) places.push(one)
+      else why = says
+    }
+    return { places, why }
+  }
+
+  /** Ends the browser of a step, wherever it is, and one that is only on its way. One in a place that the settings do not name any more has been ended with them. */
+  private async closes(at: ComputerPlaceInRun, { rules, place }: Pick<ComputerRow, 'rules' | 'place'>): Promise<void> {
+    if (rules === null) return
+    const id = idOf(at, rules)
+    await Promise.all(this.placesOf(at.areaId).map((one) => (one.place === place ? one.computers.close(id) : one.computers.close(id).catch(() => {}))))
   }
 
   async begin(scope: RunScope, step: string, { title, mostMs, mostUsd, work, forPerson }: { title: string; mostMs: number; mostUsd: string | null; work: WorkOfPackage; forPerson: string | null }): Promise<void> {
@@ -200,13 +236,12 @@ export class StoredComputers {
 
   /** The step is over: the box goes with everything in it. `keeps`: a person can let the step go again, and then the sites still know the visitor. */
   async end(scope: RunScope, step: string, keeps: boolean): Promise<void> {
-    const { store, clock, computers } = this.options
+    const { store, clock } = this.options
     const at = { ...scope, step }
     const before = await store.inArea(scope.areaId, (tx) => getComputer(tx, scope.runId, step), 'computers.end')
     if (before === null || before.endedAt !== null) return
     // also one that is only on its way yet
-    const close = async ({ rules }: Pick<ComputerRow, 'rules'>) => void (rules !== null && (await computers?.close(idOf(at, rules))))
-    await close(before)
+    await this.closes(at, before)
     const over = await this.change(at, async (tx, row) => {
       if (row.endedAt !== null) return
       if (row.takenBy !== null) await this.gives(tx, scope, row, 'over')
@@ -215,7 +250,7 @@ export class StoredComputers {
       Object.assign(row, { endedAt: clock.now(), approvalId: null, questionId: null, questionFor: null, ...(!keeps && { saved: null }) })
     })
     // somebody can have asked for it a moment ago, and from now on nobody does
-    if (before.times === 0) await close(over)
+    if (before.times === 0) await this.closes(at, over)
   }
 
   /** The files that came to the case with this step, or that its agent wrote. `keys`: under which it worked. */
@@ -264,10 +299,10 @@ export class StoredComputers {
     const opened = await this.opened(at, scope, web, signal)
     if ('is' in opened) return { ...opened, ms: ms() }
     row = opened.row
-    const doing: Doing = { call, work, web, row, caseKey: opened.caseKey, id: opened.id, box: call.approvalId === undefined ? `${call.key}#${call.round}` : `${call.key}#yes-${call.approvalId}`, seen: this.seenIn(at, opened.caseKey, row), ms, signal }
+    const doing: Doing = { call, work, web, row, caseKey: opened.caseKey, id: opened.id, computers: opened.computers, box: call.approvalId === undefined ? `${call.key}#${call.round}` : `${call.key}#yes-${call.approvalId}`, seen: this.seenIn(at, opened.caseKey, row), ms, signal }
 
     try {
-      const done = await this.done(doing, opened.isBegunAnew)
+      const done = await this.done(doing, opened.begunAnew)
       return 'is' in done ? done : await this.finish(doing, done.said, done)
     } catch (error) {
       // the place of a password does not answer now
@@ -277,12 +312,13 @@ export class StoredComputers {
   }
 
   /** Does it, as far as the rules and people let it be done. */
-  private async done(doing: Doing, isBegunAnew: boolean): Promise<Acted | Finished> {
+  private async done(doing: Doing, begunAnew: string | null): Promise<Acted | Finished> {
     const { call, work, id, box, seen, signal } = doing
-    const { computers, approvals } = this.options
+    const { approvals } = this.options
+    const { computers } = doing
     const { scope: { areaId, runId }, wanted, approvalId, question } = call
     const looks = async (more: Omit<Finished, 'said'>): Promise<Acted | Finished> => {
-      const said = await computers!.act(id, `${box}-look`, { do: 'look', by: 'agent' }, signal)
+      const said = await computers.act(id, `${box}-look`, { do: 'look', by: 'agent' }, signal)
       return said.kind === 'said' ? { said, ...more } : this.lost(doing, said)
     }
     if (approvalId !== undefined) {
@@ -294,28 +330,28 @@ export class StoredComputers {
         if (word?.kind === 'leave_it' || word?.kind === 'it_happened') {
           const isDone = word.kind === 'it_happened'
           await approvals.notDone({ areaId, approvalId, runId, requestKey: call.key, reason: isDone ? 'An operator has found that it was done before the database came back from a backup.' : LEFT })
-          return looks({ does: wanted, end: isDone ? 'done' : 'refused', why: isDone ? `This was done already, before the database came back from a backup. An operator has looked, and wrote: ${word.where}` : LEFT, approvalId, asks: seen.asks?.for ?? null })
+          return looks({ does: wanted, end: isDone ? 'done' : 'refused', why: isDone ? 'This was done already, before the database came back from a backup. An operator has looked.' : LEFT, ...(isDone && { wrote: word.where }), approvalId, asks: seen.asks?.for ?? null })
         }
       }
       // a no says why, wherever the page is by now, and else the agent would ask for the same once more
       const isNo = given?.state === 'refused' || given?.state === 'over' || given?.state === 'withdrawn'
-      if ((call.wasTaken || isBegunAnew) && !isNo) {
+      if ((call.wasTaken || begunAnew !== null) && !isNo) {
         // an earlier program may have pressed it, and then the browser ended
         if (given?.state === 'used') return { is: 'unknown', message: UNKNOWN, ms: doing.ms() }
         await approvals.notDone({ areaId, approvalId, runId, requestKey: call.key, reason: call.wasTaken ? 'A person has taken the computer over.' : 'The browser had ended, so the page was not there any more.' })
-        return looks({ does: wanted, end: 'refused', why: call.wasTaken ? WAS_TAKEN : BEGUN_ANEW })
+        return looks({ does: wanted, end: 'refused', why: call.wasTaken ? WAS_TAKEN : begunAnew! })
       }
       return this.withYes(doing, approvalId, given?.request ?? null, looks)
     }
     if (question) {
       const { answer } = question
       if (answer === null) return looks({ does: wanted, end: 'refused', why: 'Nobody was there in time to do this. Without it, this page cannot be reached.' })
-      if (answer.answer === 'cannot') return looks({ does: wanted, end: 'refused', why: `A person says that this cannot be done.${answer.words ? ` They wrote: ${answer.words}` : ''}` })
-      return looks({ does: wanted, end: 'done', why: `A person has done it.${answer.words ? ` They wrote: ${answer.words}` : ''} This is where it is now.` })
+      if (answer.answer === 'cannot') return looks({ does: wanted, end: 'refused', why: 'A person says that this cannot be done.', wrote: answer.words ?? null })
+      return looks({ does: wanted, end: 'done', why: 'A person has done it. This is where it is now.', wrote: answer.words ?? null })
     }
     if (call.wasTaken) return looks({ does: wanted, end: 'refused', why: WAS_TAKEN })
     const goes = 'act' in wanted && wanted.act.do === 'open'
-    if (isBegunAnew && !goes) return looks({ does: wanted, end: 'refused', why: BEGUN_ANEW })
+    if (begunAnew !== null && !goes) return looks({ does: wanted, end: 'refused', why: begunAnew })
 
     const ready = await this.ready(doing)
     if ('refusal' in ready) return looks({ does: wanted, end: 'refused', why: ready.refusal, notes: ready.notes })
@@ -325,7 +361,7 @@ export class StoredComputers {
     const isFree = act.do === 'press' && (work.browser.without_asking ?? []).includes(act.on)
     let before: ComputerPicture | null = null
     if ((PRESSES as readonly string[]).includes(act.do)) {
-      const aim = await computers!.act(id, `${box}-aim`, { ...act, by: 'agent', aim: true } as Parameters<Computers['act']>[2], signal)
+      const aim = await computers.act(id, `${box}-aim`, { ...act, by: 'agent', aim: true } as Parameters<Computers['act']>[2], signal)
       if (aim.kind !== 'said') return this.lost(doing, aim)
       if (aim.end === 'stopped') return { said: aim, does: wanted, shown, notes }
       if (aim.asks) return this.askYes(doing, aim, aim.asks, { shown, notes })
@@ -335,7 +371,7 @@ export class StoredComputers {
       before = looked.picture
       await this.shows(doing, aim, looked, null)
     }
-    const said = await computers!.act(id, box, { ...act, by: 'agent' } as Parameters<Computers['act']>[2], signal)
+    const said = await computers.act(id, box, { ...act, by: 'agent' } as Parameters<Computers['act']>[2], signal)
     if (said.kind !== 'said') return this.lost(doing, said)
     if (said.asks) return this.askYes(doing, said, said.asks, { shown, notes, before })
     if (said.end === 'code' && work.ask !== null) return this.askPerson(doing, 'code', said)
@@ -345,7 +381,8 @@ export class StoredComputers {
   /** A person has said something to what the page would do. */
   private async withYes(doing: Doing, approvalId: string, asked: ApprovalRequest | null, looks: (more: Omit<Finished, 'said'>) => Promise<Acted | Finished>): Promise<Acted | Finished> {
     const { call, id, box, seen, signal } = doing
-    const { computers, approvals } = this.options
+    const { approvals } = this.options
+    const { computers } = doing
     const { scope: { areaId, runId }, wanted } = call
     const why = { approvalId, asks: seen.asks?.for ?? null }
     if (asked === null || seen.yes === null) return looks({ does: wanted, end: 'refused', why: 'Nobody knows any more what was asked. Begin again with this.', ...why })
@@ -353,8 +390,11 @@ export class StoredComputers {
     if (!('act' in ready)) return looks({ does: wanted, end: 'refused', why: 'refusal' in ready ? ready.refusal : BEGUN_ANEW, ...why })
     const used = await approvals.use({ areaId, approvalId, runId, requestKey: call.key, digest: asked.digest })
     if (used.kind === 'open') return { is: 'asks', approvalId, ms: doing.ms() }
-    if (used.kind === 'refused') return looks({ does: wanted, end: 'refused', why: `${used.problem.message.replace(/(?<![.\s])[.\s]*$/, '')}. So it was not done.`, ...why })
-    const said = await computers!.act(id, box, { ...ready.act, by: 'agent', ...(seen.yes.seal !== FREE && { yes: seen.yes }) } as Parameters<Computers['act']>[2], signal)
+    if (used.kind === 'refused') {
+      const { says, wrote } = whyNotGiven(used.problem)
+      return looks({ does: wanted, end: 'refused', why: `${says} So it was not done.`, wrote, ...why })
+    }
+    const said = await computers.act(id, box, { ...ready.act, by: 'agent', ...(seen.yes.seal !== FREE && { yes: seen.yes }) } as Parameters<Computers['act']>[2], signal)
     // it was sent for sure, and nobody has heard what the site made of it
     if (said.kind === 'gone') return { is: 'unknown', message: UNKNOWN, ms: doing.ms() }
     if (said.kind === 'away') return this.lost(doing, said)
@@ -407,9 +447,10 @@ export class StoredComputers {
   /** Somebody has to do it with their own hands: to sign in, or to enter a code that only they get. */
   private async askPerson(doing: Doing, what: ComputerQuestion, said: ComputerSaid | null): Promise<Acted | Finished> {
     const { call, work, row, seen, id, box, signal } = doing
-    const { questions, clock, computers } = this.options
+    const { questions, clock } = this.options
+    const { computers } = doing
     const { scope, wanted } = call
-    const page = said ?? (await computers!.act(id, `${box}-look`, { do: 'look', by: 'agent' }, signal))
+    const page = said ?? (await computers.act(id, `${box}-look`, { do: 'look', by: 'agent' }, signal))
     if (page.kind !== 'said') return this.lost(doing, page)
     if (work.ask === null) return { said: page, does: wanted, end: 'refused', why: 'Only a person can do this, and in this step nobody is asked.' }
     const site = hostOf(page.page.address) ?? work.browser.sites[0]!
@@ -432,7 +473,7 @@ export class StoredComputers {
   // --- What goes out ------------------------------------------------------------------------------------------------------------------------
 
   /** The act with the true values, as the rules of the area and of the connection let them go. */
-  private async ready({ call, work, web, seen, signal }: Doing): Promise<{ act: ComputerAct; shown: Shown; notes: ContentNote[]; inFiles?: FoundInFile } | { refusal: string; notes: ContentNote[] } | { person: ComputerQuestion }> {
+  private async ready({ call, work, row, web, seen, signal }: Doing): Promise<{ act: ComputerAct; shown: Shown; notes: ContentNote[]; inFiles?: FoundInFile } | { refusal: string; notes: ContentNote[] } | { person: ComputerQuestion }> {
     const { content, filesToSend } = this.options
     const { scope, wanted } = call
     const about = { run: scope.runId, workflow: work.workflowId, agent: work.agentId }
@@ -442,12 +483,15 @@ export class StoredComputers {
       const site = hostOf(seen.address)
       const signIn = site === null ? null : await this.options.signInOf(scope.areaId, work.browser.connection, site)
       if (site === null || signIn === null) return { refusal: `There is no sign-in for ${site ?? 'this page'} in the vault of the area.`, notes: [] }
+      // a password of the vault goes into no browser outside of this network, so a person writes it there
+      if (row.place !== null) return { person: 'sign_in' }
       return { act: { do: 'sign_in', site, ...signIn }, shown: { on: site, with: null }, notes: [] }
     }
     if ('attach' in wanted) {
       const { on, file: number } = wanted.attach
       const file = (await filesToSend.of(scope, [number])).get(number)
-      if (!file) return { refusal: `There is no file with the number ${number.slice(0, 100)} in this case.`, notes: [] }
+      if (!file) return { refusal: (await filesToSend.elsewhere?.(scope, [number])) ?? `There is no file with the number ${number.slice(0, 100)} in this case.`, notes: [] }
+      if (isHiddenFromAgents(file)) return { refusal: NOT_FOR_AGENTS, notes: [] }
       const checked = await checkedFile({ content, filesToSend }, scope, { field: 'file', file, isOpened: true, rules: await filesToSend.rulesFor(scope) }, about, signal)
       if (checked.verdict === 'refuse') return { refusal: 'This file holds something that the rules of the area do not let out.', notes: [checked] }
       const name = await this.revealed(where, on)
@@ -528,20 +572,21 @@ export class StoredComputers {
   }
 
   /** Writes down what came of it, and says it to the agent. */
-  private async finish(doing: Doing, said: ComputerSaid, { does, shown, end = said.end, why, asks = null, approvalId = null, notes = [], before = null, looked }: Omit<Finished, 'said'>, waitsFor: Partial<Pick<ComputerRow, 'approvalId' | 'questionId' | 'questionFor'>> & { yes?: SeenPage['yes'] } = {}): Promise<Acted> {
+  private async finish(doing: Doing, said: ComputerSaid, { does, shown, end = said.end, why, wrote = null, asks = null, approvalId = null, notes = [], before = null, looked }: Omit<Finished, 'said'>, waitsFor: Partial<Pick<ComputerRow, 'approvalId' | 'questionId' | 'questionFor'>> & { yes?: SeenPage['yes'] } = {}): Promise<Acted> {
     const { call, box, seen } = doing
     const seenNow = looked ?? (await this.looked(doing, said))
     const file = said.file && (await this.kept(doing, said.file))
     const { page } = seenNow
-    const [says, others] = [why ?? seenNow.says, seenNow.notes]
+    const byPerson = wrote ? [`They wrote: ${wrote}`] : []
     const { yes = null, ...waiting } = waitsFor
     const isWaiting = waiting.approvalId !== undefined || waiting.questionId !== undefined
     const isAim = end === 'asks'
     await this.written(doing, { key: box, actor: call.actor, notes: [...notes, seenNow.note], isWaiting, waiting, seen: this.seenOf(said, seenNow, { yes, inFiles: seen.inFiles }, seen), saved: said.saved, event: {
-      act: 'act' in does ? does.act.do : 'attach' in does ? 'attach' : 'sign_in', on: shown?.on ?? onOf(does), with: shown?.with ?? null, why: does.why, end, says: [says, ...others, file?.says].filter((one) => one).join(' ') || null, asks, approvalId,
+      act: 'act' in does ? does.act.do : 'attach' in does ? 'attach' : 'sign_in', on: shown?.on ?? onOf(does), with: shown?.with ?? null, why: does.why, end, says: [why ?? seenNow.says, ...byPerson, ...seenNow.notes, file?.says].filter((one) => one).join(' ') || null, asks, approvalId,
       page: page && (page.title !== '' || page.text !== '') ? { address: page.address, title: page.title, text: page.text } : null, before: isAim ? null : before, picture: seenNow.picture, refused: [...said.refused], file: file?.id ?? null, ms: doing.ms(),
     } })
-    const told = [says, ...others, file?.says, ...(said.refused.length > 0 ? [`The page wanted something from sites that are not on the list, and did not get it: ${said.refused.slice(0, 10).join(', ')}.`] : []), seenNow.isHeld ? NOT_LET_IN : pageForModel(page!)]
+    const byBrowser = [why ? null : seenNow.says, ...seenNow.notes, file?.says, ...(said.refused.length > 0 ? [`The page wanted something from sites that are not on the list, and did not get it: ${said.refused.slice(0, 10).join(', ')}.`] : [])].filter((one) => one) as string[]
+    const told = [why, wrote ? `They wrote:\n${markAsData('the person', wrote)}` : null, byBrowser.length > 0 ? browserForModel(byBrowser) : null, seenNow.isHeld ? NOT_LET_IN : pageForModel(page!)]
     return { is: 'over', text: told.filter((one) => one).join('\n'), isError: end !== 'done', files: file?.files ?? [], ms: doing.ms() }
   }
 
@@ -573,6 +618,8 @@ export class StoredComputers {
       }
       await this.write(tx, scope, `computer.acted:${key}:${event.end}`, actor, { type: 'computer.acted', v: 1, step, number: row.acts + 1, ...event })
       if (row.done !== `${key}:${event.end}`) Object.assign(row, { acts: row.acts + 1, done: `${key}:${event.end}` })
+      const refusedSite = event.refused.at(-1)
+      if (row.place !== null && refusedSite !== undefined) await noteRefusedSite(tx, { runId: at.runId, step, site: refusedSite, at: now })
       row.seen = closed(at, 'seen', caseKey, JSON.stringify(seen))
       if (saved !== null) row.saved = closed(at, 'saved', caseKey, saved)
       if (isHand) return void (row.handAt = now)
@@ -588,6 +635,8 @@ export class StoredComputers {
     const { row, run } = await this.options.store.inArea(areaId, async (tx) => ({ row: await getConnection(tx, connection), run: await getRun(tx, runId) }), 'computers.connection')
     if (row?.kind !== 'web') return { problem: `This area has no connection "${connection}" of the kind "web".` }
     if (run?.isTry && !row.forTests) return { problem: notForTests(connection) }
+    const ofClass = await this.options.whyNotTo?.(areaId, { runId }, connection)
+    if (ofClass) return { problem: ofClass }
     const rules = webRulesOf(row.settings, sites)
     if (rules === null) return { problem: `The connection "${connection}" opens no pages in a browser: its settings do not say "browser: true".` }
     if (rules.sites.length === 0) return { problem: `The connection "${connection}" does not let anybody open ${sites.join(', ')}.` }
@@ -595,42 +644,65 @@ export class StoredComputers {
   }
 
   /** The browser, begun or found again. */
-  private async opened(at: ComputerPlaceInRun, scope: RunScope, { sites, never, forms, language }: WebRules, signal: AbortSignal): Promise<{ id: string; row: ComputerRow; caseKey: Uint8Array | null; isBegunAnew: boolean } | WithoutMs<Acted>> {
-    const { store, clock, keys, computers } = this.options
+  private async opened(at: ComputerPlaceInRun, scope: RunScope, { sites, never, forms, language }: WebRules, signal: AbortSignal): Promise<Opened | WithoutMs<Acted>> {
+    const { store, clock, keys } = this.options
     const { row, caseKey, restore } = await store.inArea(scope.areaId, async (tx) => ({
       caseKey: await openCaseKey(keys, tx, scope), row: (await getComputer(tx, at.runId, at.step))!, restore: await getRecoveryOfRun(tx, at.runId),
     }), 'computers.open')
     if (caseKey === null) return { is: 'failed', code: 'data_deleted', message: 'The data of this case is deleted, so nobody works on it any more.' }
-    if (computers === null) return { is: 'failed', code: 'no_computer', message: 'This Runtime has no service that makes sealed boxes any more.' }
+    const { places, why } = await this.placesFor(at)
+    if (places.length === 0) {
+      await this.closes(at, row)
+      return { is: 'failed', code: 'no_computer', message: why ?? 'This Runtime has no service that makes sealed boxes any more.' }
+    }
     const work = row.work as unknown as WorkOfPackage
     const rules = { sites, never, forms, free: work.reads || work.ask === null ? [] : [...(work.browser.without_asking ?? [])], language, keepSeconds: Math.min(86_400, Math.max(60, Math.ceil(row.mostMs / 1000))) } satisfies Omit<ComputerCall, 'id' | 'of' | 'saved'>
     // a browser that went on while the database went back is on a page that the agent does not know, and has answers to other acts of the same names
     const digest = digestOf(new TextEncoder().encode(canonicalJson(restore?.isOlder ? { ...rules, restore: restore.id } : rules)))
     const id = idOf(at, digest)
-    if (row.rules !== null && row.rules !== digest) await computers.close(idOf(at, row.rules))
+    // the case can have a class since the last act that its browser out there must not see
+    if (row.rules !== digest || (row.times > 0 && !places.some(({ place }) => place === row.place))) await this.closes(at, row)
+    // one that is there stays where it is. A new one begins in the first place that takes it
+    const known = row.times > 0 && row.rules === digest ? places.find(({ place }) => place === row.place) : undefined
+    const stays = known && (known.isOpen === undefined || (await known.isOpen(id))) ? known : undefined
     // written down before it is there: whoever ends the step meanwhile knows what to close
     if (row.rules !== digest) await this.change(at, (_tx, held) => void (held.rules = digest))
-    const opened = await computers.open({ id, of: { areaId: at.areaId, connection: work.browser.connection }, ...rules, saved: opened_(at, 'saved', caseKey, row.saved) }, signal).catch(async (error: unknown) => {
-      const now = await store.inArea(scope.areaId, (tx) => getComputer(tx, at.runId, at.step), 'computers.row').catch(() => null)
-      if (now !== null && now.endedAt !== null) await computers.close(id)
-      throw error
-    })
-    if (opened.kind === 'refused') {
-      const why = opened.code === 'busy' ? 'busy' : opened.code === 'no_box' ? 'away' : null
-      if (why === null) return { is: 'failed', code: 'no_computer', message: opened.message }
-      // nobody works on it meanwhile, and the clock stands still
-      await this.change(at, async (_tx, held) => waits(held, clock.now()))
-      return { is: 'later', why, message: opened.message }
+    const saved = opened_(at, 'saved', caseKey, row.saved)
+    // what a site remembers after a sign-in from the vault is as good as the password, and that never leaves this network
+    const isSecret = work.browser.sign_in === 'vault' && row.place === null
+    const no: Array<Extract<ComputerOpened, { kind: 'refused' }>> = []
+    for (const { place, computers } of stays ? [stays, ...places.filter((one) => one !== stays)] : places) {
+      const signedOut = place !== null && isSecret ? withoutSignIn(saved) : undefined
+      const opened = await computers.open({ id, of: { areaId: at.areaId, connection: work.browser.connection }, ...rules, saved: signedOut === undefined ? saved : signedOut }, signal).catch(async (error: unknown) => {
+        const now = await store.inArea(scope.areaId, (tx) => getComputer(tx, at.runId, at.step), 'computers.row').catch(() => null)
+        if (now !== null && now.endedAt !== null) await computers.close(id)
+        throw error
+      })
+      if (opened.kind === 'refused') no.push(opened)
+      else return this.begun(at, scope, { row, caseKey, id, digest, place, computers, opened, signedOut, sites, never, forms })
     }
-    const isBegunAnew = opened.isNew && row.times > 0
-    const isNew = opened.isNew || row.times === 0
+    // as long as one of them may take it later, the step waits for that
+    const later = no.find(({ code }) => code === 'busy') ?? no.find(({ code }) => code === 'no_box')
+    const message = [...new Set((later ? no : no.slice(-1)).map((one) => one.message))].join(' ')
+    if (!later) return { is: 'failed', code: 'no_computer', message }
+    // nobody works on it meanwhile, and the clock stands still
+    await this.change(at, async (_tx, held) => waits(held, clock.now()))
+    return { is: 'later', why: later.code === 'busy' ? 'busy' : 'away', message }
+  }
+
+  /** There is a browser, and the record says so when it is a new one. */
+  private async begun(at: ComputerPlaceInRun, scope: RunScope, { row, caseKey, id, digest, place, computers, opened, signedOut, sites, never, forms }: Pick<Opened, 'row' | 'caseKey' | 'id' | 'computers'> & Pick<WebRules, 'sites' | 'never' | 'forms'> & { digest: string; place: PlaceName | null; opened: Extract<ComputerOpened, { kind: 'open' }>; signedOut: string | null | undefined }): Promise<Opened | WithoutMs<Acted>> {
+    const { clock } = this.options
+    // one that a Runtime opened in another place, and that nobody wrote down because it ended just then, is a new one too
+    const isAnew = row.times > 0 && (opened.isNew || row.place !== place)
+    const isNew = opened.isNew || row.times === 0 || row.place !== place
     const now = await this.change(at, async (tx, held) => {
       if (held.endedAt !== null) return
       if (isNew) {
         // the time until a browser was there is no work
         waits(held, new Date(clock.now().getTime() - opened.startMs))
-        Object.assign(held, { times: held.times + 1, rules: digest })
-        await this.write(tx, scope, `computer.opened:${at.step}:${held.times}`, { kind: 'system' }, { type: 'computer.opened', v: 1, step: at.step, times: held.times, sites, never, forms, ms: opened.startMs })
+        Object.assign(held, { times: held.times + 1, rules: digest, place, ...(signedOut !== undefined && { saved: signedOut === null ? null : closed(at, 'saved', caseKey, signedOut) }) })
+        await this.write(tx, scope, `computer.opened:${at.step}:${held.times}`, { kind: 'system' }, { type: 'computer.opened', v: 1, step: at.step, times: held.times, sites, never, forms, ms: opened.startMs, ...(place !== null && { place }) })
       }
       // what a person does with their own hands is no work of the agent
       if (held.takenBy === null) held.workingSince ??= clock.now()
@@ -640,7 +712,7 @@ export class StoredComputers {
       await computers.close(id)
       return { is: 'failed', code: 'no_computer', message: ENDED }
     }
-    return { id, row: now, caseKey, isBegunAnew }
+    return { id, row: now, caseKey, begunAnew: !isAnew ? null : signedOut === undefined ? BEGUN_ANEW : BEGUN_SIGNED_OUT, computers }
   }
 
   // --- What people do -----------------------------------------------------------------------------------------------------------------------
@@ -745,12 +817,12 @@ export class StoredComputers {
     if ('is' in opened) return no(opened.is === 'later' ? 'away' : 'gone', 'message' in opened ? opened.message : '')
     const box = `hand:${key}`
     // whoever may not approve it cannot press it either: it is their own run
-    const said = await this.options.computers!.act(opened.id, box, opened.isBegunAnew ? { do: 'look', by: 'person' } : { ...act, by: isOwn ? 'self' : 'person' }, signal)
+    const said = await opened.computers.act(opened.id, box, opened.begunAnew !== null ? { do: 'look', by: 'person' } : { ...act, by: isOwn ? 'self' : 'person' }, signal)
     if (said.kind !== 'said') return no(said.kind === 'gone' ? 'gone' : 'away', said.why)
     const place = { call: { scope, step, key: box }, work, caseKey: opened.caseKey, box, signal }
     const looked = await this.looked(place, said)
     const file = said.file && (await this.kept(place, said.file))
-    const refusal = isOwn && said.asks ? 'You started this run or it happens in your name, so somebody else has to press this.' : opened.isBegunAnew ? 'The browser had ended, and another one was begun. Look first where it is now.' : null
+    const refusal = isOwn && said.asks ? 'You started this run or it happens in your name, so somebody else has to press this.' : opened.begunAnew !== null ? 'The browser had ended, and another one was begun. Look first where it is now.' : null
     const seen = this.seenOf(said, { ...looked, says: refusal ?? looked.says }, { yes: this.seenIn(at, opened.caseKey, row).yes, inFiles: [] })
     const { page } = looked
     await this.written(place, {
@@ -827,6 +899,8 @@ export class StoredComputers {
 const forPeople = ({ at, address, title, picture, says, focus, tabs, asks }: SeenPage): ComputerNow['seen'] => (at === '' ? null : { at: new Date(at), address, title, picture, says, focus, tabs, asks })
 
 /** What one act belongs to, whoever does it. `box`: the name of the act in the box. */
+interface ComputersAt { place: PlaceName | null; computers: Computers; /** Left out: nobody knows before they open it. */ isOpen?(id: string): Promise<boolean> }
+interface Opened { id: string; row: ComputerRow; caseKey: Uint8Array | null; /** What an agent hears when this one was begun because the one before had ended. */ begunAnew: string | null; /** Of the place in which it is. */ computers: Computers }
 interface Place {
   call: Pick<ActCall, 'scope' | 'step' | 'key'>
   work: WorkOfPackage
@@ -840,6 +914,7 @@ interface Doing extends Place {
   row: ComputerRow
   /** Of the box. */
   id: string
+  computers: Computers
   /** The page as it was before. */
   seen: SeenPage
   ms(): number
@@ -862,7 +937,10 @@ interface Finished {
   does: Wanted
   shown?: Shown
   end?: ComputerEnd
+  /** In our words. Without it, those of the browser count. */
   why?: string | null
+  /** What a person wrote about it. */
+  wrote?: string | null
   asks?: ComputerReason | null
   approvalId?: string | null
   /** Of the values that went out. */
@@ -897,6 +975,16 @@ function waits(row: ComputerRow, now: Date): void {
 
 const placeOf = ({ areaId, runId, step }: ComputerPlaceInRun, what: 'seen' | 'saved'): string => `computer ${canonicalJson([areaId, runId, step, what])}`
 const closed = (at: ComputerPlaceInRun, what: 'seen' | 'saved', key: Uint8Array | null, text: string): Uint8Array | null => (key === null ? null : encrypt(key, placeOf(at, what), new TextEncoder().encode(text)))
+/** Where a browser was, without anything that a site remembers after a sign-in: this may go into an account outside. An address can have such a thing behind its path. */
+function withoutSignIn(saved: string | null): string | null {
+  try {
+    const { tabs, here } = JSON.parse(saved ?? 'null') as { tabs: Array<{ address: string }>; here: number }
+    const plain = (address: string): string => (address.startsWith('https:') ? `${new URL(address).origin}${new URL(address).pathname.replace(/;.*$/, '')}` : 'about:blank')
+    return JSON.stringify({ v: 1, state: { cookies: [], origins: [] }, tabs: tabs.map(({ address }) => ({ address: plain(address), session: {}, filled: [] })), here })
+  } catch {
+    return null
+  }
+}
 function opened_(at: ComputerPlaceInRun, what: 'seen' | 'saved', key: Uint8Array | null, bytes: Uint8Array | null): string | null {
   if (key === null || bytes === null) return null
   try {

@@ -71,7 +71,9 @@ import { documentAtPath, documentLeft, rebuildDocumentLinks } from './design-doc
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, SPEC_CREATES, specsContext, traceProject, WRITES } from './http.ts'
 import { freeRulePrefix } from './rule-prefixes.ts'
 import { DEFAULT_STEERING_ROOT, DOCUMENT_COLUMNS, getProject, insertFirstVersion, limitReached, liveDocumentCount, touchProject, type SpecsChangeActor, type SpecsContext, type WrittenText } from './store.ts'
-import { fullDepthOn } from './full-depth.ts'
+import { freeDesignNames, isNamedAfter } from './feature-designs/names.ts'
+import { fullDepthOf, fullDepthOn } from './full-depth.ts'
+import { readOnce } from './kept-readings.ts'
 import { featureTemplateOf, projectTemplateText, projectTemplateTexts, projectWritingStandard } from './templates.ts'
 import { refuseProtectedSkill } from './writing-rules.ts'
 
@@ -119,27 +121,21 @@ const INCLUSION_LINE = /^inclusion:[ \t]*["']?(always|fileMatch|manual|auto)["']
 /** Characters of a title as PostgreSQL's `length()` counts them. */
 const chars = (text: string) => [...text].length
 
-/** What the list answers for a document: its fields as the desktop reads them, never its text. */
-export function projectDocSummary(d: ProjectDocRow): ProjectDocumentSummary {
-  const raw = frontMatterOfMarkdown(d.markdown)
+/** What a summary says of the text itself. */
+const summaryOfText = readOnce((markdown): Pick<ProjectDocumentSummary, 'frontMatter' | 'promptChars'> => {
+  const raw = frontMatterOfMarkdown(markdown)
   const problem = frontMatterProblem(raw)
-  let frontMatter: { inclusion: 'always' | 'fileMatch' | 'manual' | 'auto'; fileMatchPattern: string[] | null; description: string | null; name: string | null; complex: boolean }
-  let body: string
   if (problem === 'too_large') {
     // Not parsed here: a summary must stay cheap whatever the text holds
-    frontMatter = { inclusion: (raw!.match(INCLUSION_LINE)?.[1] as 'always') ?? 'always', fileMatchPattern: null, description: null, name: null, complex: true }
-    body = bodyOfMarkdown(d.markdown)
-  } else {
-    const parsed = parseSteeringContent(d.markdown)
-    frontMatter = {
-      inclusion: parsed.inclusion,
-      fileMatchPattern: parsed.fileMatchPattern ?? null,
-      description: parsed.description ?? null,
-      name: parsed.name ?? null,
-      complex: problem === 'too_complex',
-    }
-    body = parsed.body
+    const inclusion = (raw!.match(INCLUSION_LINE)?.[1] as 'always') ?? 'always'
+    return { frontMatter: { inclusion, fileMatchPattern: null, description: null, name: null, complex: true }, promptChars: steeringPromptChars(bodyOfMarkdown(markdown)) }
   }
+  const { inclusion, fileMatchPattern = null, description = null, name = null, body } = parseSteeringContent(markdown)
+  return { frontMatter: { inclusion, fileMatchPattern, description, name, complex: problem === 'too_complex' }, promptChars: steeringPromptChars(body) }
+})
+
+/** What the list answers for a document: its fields as the desktop reads them, never its text. */
+export function projectDocSummary(d: ProjectDocRow): ProjectDocumentSummary {
   return {
     id: d.id,
     projectId: d.projectId,
@@ -148,8 +144,7 @@ export function projectDocSummary(d: ProjectDocRow): ProjectDocumentSummary {
     title: d.title,
     revision: d.revision,
     sizeBytes: d.sizeBytes,
-    promptChars: steeringPromptChars(body),
-    frontMatter,
+    ...summaryOfText(d.markdown),
     lock: d.lock,
     design:
       d.kind === 'system_design'
@@ -165,12 +160,13 @@ export function projectDocSummary(d: ProjectDocRow): ProjectDocumentSummary {
 // ---- reads ----
 
 /** The product and steering documents of a project, or the documents of one kind (`system_design` too); retired features only when asked for. */
-export async function listProjectDocs(tx: OrgTx, projectId: string, kind?: ProjectLevelDocKind, opts: { retired?: boolean } = {}): Promise<ProjectDocRow[]> {
+export async function listProjectDocs(tx: OrgTx, projectId: string, kind?: ProjectLevelDocKind, opts: { retired?: boolean; called?: string; shown?: string } = {}): Promise<ProjectDocRow[]> {
   const kinds = kind ? [kind] : [...PROJECT_DOC_KIND_LIST]
   return tx.named('specs.project_docs.list')<ProjectDocRow>`
     select ${PROJECT_DOC_COLUMNS(tx)} from spec_documents
     where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and deleted_at is null and kind = any(${`{${kinds.join(',')}}`}::text[])
       ${opts.retired ? tx.fragment`` : tx.fragment`and retired_at is null`}
+      ${opts.called === undefined ? tx.fragment`` : tx.fragment`and (name = ${opts.called} or ${opts.called} = any(former_names) ${opts.shown === undefined ? tx.fragment`` : tx.fragment`or id = ${opts.shown}`})`}
     order by case kind when 'steering' then 0 else 1 end, name`
 }
 
@@ -239,7 +235,7 @@ interface DocumentCounts {
 export async function documentCounts(tx: OrgTx, projectId: string): Promise<DocumentCounts> {
   const [counts] = await tx.named('specs.project_docs.counts')<DocumentCounts>`
     select (select count(*)::int from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind in ('product', 'steering') and deleted_at is null) as "projectDocs",
-           (select count(*)::int from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind = 'system_design' and deleted_at is null) as "designDocs",
+           (select count(*)::int from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind = 'system_design' and deleted_at is null and retired_at is null) as "designDocs",
            (select count(*)::int from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind = 'skill' and deleted_at is null) as skills,
            (select count(*)::int from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind = 'feature' and deleted_at is null and retired_at is null) as features,
            (${liveDocumentCount(tx, projectId)}) as documents`
@@ -706,13 +702,33 @@ export async function updateProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
     await documentAtPath(tx, doc.projectId, place.exportPath, documentId)
     await rebuildDocumentLinks(tx, documentId, { force: true })
   }
+  if (doc.kind === 'feature' && fullDepthOf(tx.orgId)) await renameItsDesign(tx, ctx, actor, doc, next)
   await touchProject(tx, doc.projectId, at)
   return rows[0] as ProjectDocRow
+}
+
+/** The live design of a feature. */
+export async function designOf(tx: OrgTx, featureId: string): Promise<Pick<ProjectDocRow, 'id' | 'name' | 'title'> | null> {
+  const [design] = await tx.named('specs.project_docs.design_of')<Pick<ProjectDocRow, 'id' | 'name' | 'title'>>`
+    select id, name, title from spec_documents where org_id = ${tx.orgId} and design_feature_id = ${featureId} and deleted_at is null`
+  return design ?? null
+}
+
+/** DGN-5: the design of a feature is called as the feature is, until somebody gives it a name of its own. The name of a file that was exported stays. */
+async function renameItsDesign(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, was: ProjectDocRow, now: Pick<ProjectDocRow, 'name' | 'title'>): Promise<void> {
+  const design = await designOf(tx, was.id)
+  if (!design) return
+  const isNamed = now.name !== was.name && isNamedAfter(design.name, was.name) && !(await documentWasExported(tx, design.id))
+  const name = isNamed ? (await freeDesignNames(tx, was.projectId, now.name!, design.id))[0] : undefined
+  const title = now.title !== was.title && design.title === was.title ? now.title : undefined
+  if (name === undefined && title === undefined) return
+  await updateProjectDoc(tx, ctx, actor, design.id, { ...(name === undefined ? {} : { name }), ...(title === undefined ? {} : { title }) })
 }
 
 /**
  * Soft-delete a document: it answers 404 from then on, its name stays taken, and `specs.purge` removes it after 30 days. Until then
  * `deleted-documents.ts` lists it and brings it back.
+ * DGN-5: the design of a feature goes with it, at the same moment, by which `restoreDocument` knows it again.
  * `skillOf` (SSK-1's delete route): only a skill of that project is deleted; any other document answers 404. A
  * project's writing-rules skill (SSK-2) is never deleted: 409 `skill_protected`.
  */
@@ -726,6 +742,8 @@ export async function deleteProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   if (doc.kind === 'feature') await liftChildren(tx, documentId, { remember: true })
   // SCP-1: the demands its rules answer are open again
   if (doc.kind === 'feature') await followDeletedDocuments(tx, ctx, eventActor(actor), { documentId }, true)
+  const itsDesign = doc.kind === 'feature' && fullDepthOf(tx.orgId) ? await designOf(tx, documentId) : null
+  if (itsDesign) await deleteProjectDoc(tx, { ...ctx, now: () => at.getTime() }, actor, itsDesign.id)
   const design = doc.kind === 'system_design'
   await recordSpecsEvent(tx, ctx, {
     projectId: doc.projectId,
@@ -773,8 +791,8 @@ export async function undeleteSkill(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
 
 // ---- handlers ----
 
-/** What is done with a deleted document is in deleted-documents.ts. */
-type R = Omit<typeof SPECS_PROJECT_DOCS_ROUTES, 'specs.projectDocs.listDeleted' | 'specs.projectDocs.restore'>
+/** What is done with a deleted document is in deleted-documents.ts, a change of a document's name and fields in name-in-text.ts. */
+type R = Omit<typeof SPECS_PROJECT_DOCS_ROUTES, 'specs.projectDocs.listDeleted' | 'specs.projectDocs.restore' | 'specs.projectDocs.update'>
 
 function logCreated(ctx: RequestContext, doc: SpecDocumentRow, template: boolean): void {
   if (doc.kind === 'system_design') ctx.log.info('System design document created', { event: 'specs.design_document.created', project_id: doc.projectId, document_id: doc.id })
@@ -788,7 +806,7 @@ export function projectDocHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {
-        const rows = await listProjectDocs(orgScope(ctx).tx, params.projectId, query.kind, { retired: query.retired === 'include' })
+        const rows = await listProjectDocs(orgScope(ctx).tx, params.projectId, query.kind, { retired: query.retired === 'include', called: query.called, shown: query.shown })
         return { items: rows.map(projectDocSummary) }
       },
     },
@@ -814,17 +832,6 @@ export function projectDocHandlers(deps: AppDeps): Handlers<R> {
         const created = await createStarterSet(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.projectId)
         if (created.length > 0) ctx.log.info('Starter product documents created', { event: 'specs.project_document.created', project_id: params.projectId, count: created.length, from_template: true })
         return { created: created as never }
-      },
-    },
-
-    'specs.projectDocs.update': {
-      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: documentResource },
-      rateLimit: WRITES,
-      audit: { none: OWN_AUDIT },
-      async handle(ctx, { params, body }) {
-        const doc = await updateProjectDoc(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.documentId, body)
-        traceProject(ctx, doc.projectId)
-        return projectDocSummary(doc)
       },
     },
 

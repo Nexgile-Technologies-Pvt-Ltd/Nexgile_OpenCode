@@ -4,8 +4,9 @@
  * of what they see and read as if it were the project's.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { RESULT_LIMITS, type OrgResults, type OrgRole, type ProjectResults, type ResultNumberName, type ResultPeriodOf, type ResultsQuery } from '@nexgile/platform-client'
+import { RESULT_LIMITS, type OrgResults, type ProjectResults, type ResultNumberName, type ResultPeriodOf, type ResultsQuery } from '@nexgile/platform-client'
 import { resultPeriodAt, resultPeriodFrom, resultPeriodStep, resultPoints, type ResultPeriod } from '@nexgile/shared/specs/project-results'
+import type { Who } from '../../authz/own-roles.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { allowedSpecsActions, findLiveProject, wholeProjectCondition, type SpecsActor } from '../authz.ts'
@@ -137,7 +138,7 @@ export async function projectResults(env: ResultsEnv, orgId: string, actor: Pick
   return { name: project.name, results: { period: periodJson(period, now), madeAt: new Date(now).toISOString(), since: day(project.createdAt), numbers } }
 }
 
-export async function orgResults(env: ResultsEnv, orgId: string, userId: string, orgRole: OrgRole, query: Pick<ResultsQuery, 'period' | 'from'>): Promise<OrgResults> {
+export async function orgResults(env: ResultsEnv, orgId: string, userId: string, who: Who, query: Pick<ResultsQuery, 'period' | 'from'>): Promise<OrgResults> {
   const as = { userId, name: 'specs.results.org' }
   const now = env.now()
   const period = askedPeriod(query, now)
@@ -145,7 +146,7 @@ export async function orgResults(env: ResultsEnv, orgId: string, userId: string,
     orgId,
     (tx) => tx.named('specs.results.projects')<ProjectRow>`
       select p.id, p.key, left(p.name, 200) as name, p.created_at as "createdAt" from spec_projects p left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
-      where p.org_id = ${tx.orgId} and p.archived_at is null and p.kind = 'project' and ${wholeProjectCondition(tx, orgRole)}
+      where p.org_id = ${tx.orgId} and p.archived_at is null and p.kind = 'project' and ${wholeProjectCondition(tx, who)}
       order by lower(p.name), p.id`,
     as,
   )

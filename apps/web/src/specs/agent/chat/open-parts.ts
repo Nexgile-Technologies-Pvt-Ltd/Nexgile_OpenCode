@@ -13,10 +13,10 @@ export const ANSWERS_REMEMBERED = 100
 
 /**
  * `answer`: what a finished answer did; `steps`: the list under the line that sums up; `done`: the finished lines of a long to-do
- * list; `helpers`: the cards of helpers that have all ended, and `h1` to `h8` the card of one.
+ * list; `helpers`: the cards of helpers that have all ended, and `h1` to `h8` the card of one; `model`: which model it was.
  */
-export type AnswerPart = 'answer' | 'steps' | 'done' | 'helpers' | `h${number}`
-const PARTS: readonly AnswerPart[] = ['answer', 'steps', 'done', 'helpers', ...Array.from({ length: AGENT_CHAT_HELPER_LIMITS.perAnswer }, (_, i) => `h${i + 1}` as const)]
+export type AnswerPart = 'answer' | 'steps' | 'done' | 'helpers' | 'model' | `h${number}`
+const PARTS: readonly AnswerPart[] = ['answer', 'steps', 'done', 'helpers', 'model', ...Array.from({ length: AGENT_CHAT_HELPER_LIMITS.perAnswer }, (_, i) => `h${i + 1}` as const)]
 
 type OpenParts = Record<string, AnswerPart[]>
 

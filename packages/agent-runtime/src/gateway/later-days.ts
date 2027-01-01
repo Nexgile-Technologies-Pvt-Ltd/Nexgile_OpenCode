@@ -5,7 +5,7 @@
  * nothing about it is different but its days: then somebody has said yes to just this, for longer.
  */
 import { isDeepStrictEqual } from 'node:util'
-import { type Action, type AgentPackage, type BusinessObject, holdsOn, type Link, type PackageNumber, type Read, type Rule, type Validity, whyNotInUse } from '@nexgile/agent-spec/schema'
+import { type Action, type AgentPackage, type BusinessObject, holdsOn, type Link, type MapThing, type PackageNumber, type Read, type Rule, type Validity, whyNotInUse } from '@nexgile/agent-spec/schema'
 
 /** Where the release is that new runs of a package take. */
 export interface ActivePackages {
@@ -13,10 +13,10 @@ export interface ActivePackages {
   active(areaId: string, packageName: string): Promise<AgentPackage | null>
 }
 
-const PARTS = { object: 'objects', link: 'links', number: 'numbers', read: 'reads', rule: 'rules', action: 'actions' } as const
+const PARTS = { object: 'objects', link: 'links', number: 'numbers', thing: 'things', read: 'reads', rule: 'rules', action: 'actions' } as const
 type Kind = keyof typeof PARTS
 type Entries = Pick<AgentPackage, (typeof PARTS)[Kind]>
-type MapEntry = Action | BusinessObject | Link | PackageNumber | Read | Rule
+type MapEntry = Action | BusinessObject | Link | MapThing | PackageNumber | Read | Rule
 
 /** Whether `active` says that this approved entry of `own` can be used on this day. `entry`: its kind and its name, such as `rule/refund-allowed`. */
 export function holdsByActive(own: Entries, active: Entries, entry: string, day: string): boolean {
@@ -47,4 +47,10 @@ function entryOf(pkg: Entries, entry: string): MapEntry | null {
 }
 
 /** All but who has approved it, for how long, whose it is and where it was read. The words stay in: a person and a model decide by them. */
-const whatItDoes = ({ state: _state, approved: _approved, valid: _valid, owner: _owner, source: _source, ...does }: MapEntry) => does
+const whatItDoes = ({ state: _state, approved: _approved, valid: _valid, owner: _owner, source: _source, ...does }: MapEntry) => {
+  const table = 'table' in does && typeof does.table === 'object' ? does.table : undefined
+  if (!table?.variants) return does
+  // a variant has all of this of its own, and whether somebody has approved it is asked when it decides
+  const of = table.variants.of.map(({ state: _is, approved: _by, owner: _whose, source: _from, ...variant }) => variant)
+  return { ...does, table: { ...table, variants: { ...table.variants, of } } }
+}

@@ -55,6 +55,7 @@ output: { type: object, properties: { answer: { type: string, maxLength: 2000 } 
 budget: { money: { amount: "0.50", currency: EUR } }
 max_model_calls: 3
 `
+/** What it gives has another name than what its agent writes: whoever judges the agent looks at the agent. */
 const LETTER = `id: letter
 title: Answer a letter
 time_zone: Europe/Berlin
@@ -64,7 +65,7 @@ input: { type: object, properties: { number: { type: string, maxLength: 100 }, l
 steps:
   - { id: write, title: Write the answer, kind: agent, agent: writer, with: { letter: "\${input.letter}" } }
   - { id: done, title: Done, kind: end, result: answered }
-output: { answer: "\${steps.write.output.answer}" }
+output: { letter: "\${steps.write.output.answer}" }
 deadline: 1d
 `
 const DAY_JUDGE = `id: says-the-day
@@ -74,7 +75,7 @@ scale: { levels: [Nothing of it., Little of it., Half of it., Most of it., All o
 good_from: 4
 of: "\${output.answer}"
 `
-const THANKS = 'id: thanks\ntitle: Thanks for a letter\nworkflow: letter\ninput: { number: "1", letter: Hello }\nexpect: { result: answered, output: [ "contains(\${output.answer}, \'Thank you\')" ] }\n'
+const THANKS = 'id: thanks\ntitle: Thanks for a letter\nworkflow: letter\ninput: { number: "1", letter: Hello }\nexpect: { result: answered, output: [ "contains(\${output.letter}, \'Thank you\')" ] }\n'
 
 const BOOKER = `id: refund-booker
 title: Books refunds

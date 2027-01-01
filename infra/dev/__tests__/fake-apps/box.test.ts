@@ -178,6 +178,60 @@ it('refuses what Box refuses', async () => {
     ['a folder that is just being moved', () => folder('New', year), 409, 'operation_blocked_temporary'],
   ])).toEqual([])
 })
+it('takes a large file in parts, and refuses each that is not as the session wants it', async () => {
+  const MB = 1024 * 1024
+  const bytes = new Uint8Array(20 * MB).map((_, at) => at % 251)
+  const sum = (data: Uint8Array) => `sha=${createHash('sha1').update(data).digest('base64')}`
+  const at = `${apps.at('upload.box.com')}/api/2.0/files`
+  const begin = (body: object, path = '/upload_sessions') => ask(`${at}${path}`, 'POST', body, bearer(boxToken('mia')))
+  const whole = { folder_id: idOf('Contracts'), file_size: bytes.length, file_name: 'Plans.zip' }
+  expect(await notRefused([
+    ['a small file', () => begin({ ...whole, file_size: 20 * MB - 1 }), 400, 'file_size_too_small'],
+    ['no size', () => begin({ ...whole, file_size: undefined }), 400, 'missing_file_size'],
+    ['a size that is none', () => begin({ ...whole, file_size: '1' }), 400, 'invalid_file_size'],
+    ['no name', () => begin({ ...whole, file_name: undefined }), 400, 'missing_file_name'],
+    ['no folder', () => begin({ ...whole, folder_id: undefined }), 400, 'missing_destination'],
+    ['a folder that is no number', () => begin({ ...whole, folder_id: 7 }), 400, 'invalid_folder_id'],
+    ['a name that is there', () => begin({ ...whole, file_name: 'kunde gmbh.TXT' }), 409, 'item_name_in_use'],
+    ['more than 50 MB in one request', () => upload('/files/content', [about('Large.bin'), ['file', 'x'.repeat(50 * MB + 1)]]), 403, 'file_size_limit_exceeded'],
+  ])).toEqual([])
+  const { status, body: session } = await begin(whole)
+  expect([status, session.part_size, session.total_parts]).toEqual([201, 8 * MB, 3])
+  const part = (from: number, to: number, data = bytes.subarray(from, to), more: Record<string, string> = {}, token = boxToken('mia')) =>
+    ask(`${at}/upload_sessions/${session.id}`, 'PUT', data, { ...bearer(token), 'content-type': 'application/octet-stream', digest: sum(data), 'content-range': `bytes ${from}-${to - 1}/${bytes.length}`, ...more })
+  const commit = (parts: unknown, digest = sum(bytes)) => ask(`${at}/upload_sessions/${session.id}/commit`, 'POST', { parts }, { ...bearer(boxToken('mia')), digest })
+  const first = (await part(0, 8 * MB)).body.part
+  expect(first).toMatchObject({ offset: 0, size: 8 * MB })
+  // the same part once more is the one that is there
+  expect((await part(0, 8 * MB)).body.part).toEqual(first)
+  expect(await notRefused([
+    ['a part that is too small', () => part(8 * MB, 9 * MB), 416, 'range_not_satisfiable'],
+    ['a part at a place where none begins', () => part(MB, 9 * MB), 416, 'range_not_satisfiable'],
+    ['fewer bytes than it says', () => part(8 * MB, 16 * MB, bytes.subarray(0, 5)), 416, 'range_not_satisfiable'],
+    ['the sum of something else', () => part(8 * MB, 16 * MB, undefined, { digest: sum(new Uint8Array(1)) }), 412, 'precondition_failed'],
+    ['no sum', () => part(8 * MB, 16 * MB, undefined, { digest: '' }), 400, 'digest'],
+    ['another type', () => part(8 * MB, 16 * MB, undefined, { 'content-type': 'application/zip' }), 415, 'unsupported_media_type'],
+    ['another part at a place that has one', () => part(0, 8 * MB, new Uint8Array(8 * MB)), 409, 'conflict'],
+    ['a part of somebody else', () => part(8 * MB, 16 * MB, undefined, {}, boxToken('olivia')), 404, 'not_found'],
+    ['an end before all parts are there', () => commit([first]), 400, 'Not all parts'],
+  ])).toEqual([])
+  const parts = [first, (await part(8 * MB, 16 * MB)).body.part, (await part(16 * MB, 20 * MB)).body.part]
+  expect(await notRefused([
+    ['an end that names not all parts', () => commit(parts.slice(1)), 400, 'not the ones'],
+    ['an end with the sum of something else', () => commit(parts, sum(new Uint8Array(1))), 412, 'precondition_failed'],
+  ])).toEqual([])
+  expect(items().some(({ name }) => name === 'Plans.zip')).toBeFalse()
+  await apps.do('box', 'assembling', { times: 1 })
+  const late = await commit(parts)
+  expect([late.status, late.headers.get('retry-after')]).toEqual([202, '1'])
+  const { status: made, body } = await commit(parts)
+  expect([made, body.entries[0].name, body.entries[0].sha1]).toEqual([201, 'Plans.zip', createHash('sha1').update(bytes).digest('hex')])
+  expect((await commit(parts)).status).toBe(404)
+  time = new Date(START.getTime() + 60_000)
+  const { body: old } = await begin({ ...whole, file_name: 'Later.zip' })
+  time = new Date(START.getTime() + 8 * 86_400_000)
+  expect((await ask(`${at}/upload_sessions/${old.id}`, 'PUT', bytes.subarray(0, 8 * MB), { ...bearer(boxToken('mia')), 'content-type': 'application/octet-stream', digest: sum(bytes.subarray(0, 8 * MB)), 'content-range': `bytes 0-${8 * MB - 1}/${bytes.length}` })).status).toBe(404)
+})
 it('takes 1,000 requests, 240 uploads and 60 searches a minute', async () => {
   const until = async (call: () => ReturnType<typeof ask>, most: number) => {
     for (let count = 0; count <= most; count++) {

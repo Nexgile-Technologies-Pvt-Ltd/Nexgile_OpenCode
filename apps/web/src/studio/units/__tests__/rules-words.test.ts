@@ -5,7 +5,7 @@ import { PlatformApiError, type StudioUnitContent } from '@nexgile/platform-clie
 import { CONTENT_PLACES, CONTENT_SHAPES, STRICTER_RULES } from '@nexgile/agent-spec/content'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
-import { appName, FIELDS, nextContent, NOTHING, ruleProblem, rowOf, rulesFor, setOf } from '../rules-words'
+import { appName, FIELDS, isSaidIn, kindsFor, nextContent, NOTHING, ruleProblem, rowOf, rulesFor, setOf } from '../rules-words'
 import { EUROPE, FINANCE, NOTHING_HOLDS, rulesOf } from './made-up'
 
 setupI18n()
@@ -79,6 +79,10 @@ describe('writing', () => {
     const all: StudioUnitContent[] = []
     for (let next = nextContent(all, []); next; next = nextContent(all, [])) all.push(next)
     expect(all).toHaveLength(CONTENT_SHAPES.length * CONTENT_PLACES.length)
+    // the kinds of GRD-7 come with their group, and one that is written already can stay
+    expect(kindsFor(true)).toEqual(CONTENT_SHAPES)
+    expect(kindsFor(false)).toEqual(CONTENT_SHAPES.filter((kind) => !['link', 'date', 'time', 'age', 'device_number', 'town', 'country', 'region', 'organisation', 'job'].includes(kind)))
+    expect(kindsFor(false, 'date').filter((kind) => !kindsFor(false).includes(kind))).toEqual(['date'])
     expect(new Set(all.map(({ kind, place }) => `${kind} ${place}`)).size).toBe(all.length)
   })
   test('looser than above: which names, or how much', () => {
@@ -91,5 +95,24 @@ describe('writing', () => {
     expect(said('rules.monthUsd', ['4000'])).toStartWith('The budget above is 4,000 USD a month')
     expect(said('rules.content', [])).toStartWith('The rules above are stricter')
     expect(ruleProblem(t, new PlatformApiError({ status: 409, code: 'conflict', message: 'x', details: { reason: 'changed_meanwhile' } })).key).toBe('studio.unit.refused.meanwhile')
+  })
+})
+
+describe('whether a set says what somebody wrote', () => {
+  const limit = { per: 'hour', what: 'money', amount: '20', atEnd: 'slow', timeZone: null } as const
+  test('in any order, and however the amount was typed', () => {
+    const rules = { ...NOTHING, models: ['a', 'b'], monthUsd: '4000.5', limits: [limit, { ...limit, per: 'day' as const, timeZone: 'UTC' }] }
+    expect(isSaidIn(rules, { models: ['b', 'a'] })).toBe(true)
+    expect(isSaidIn(rules, { monthUsd: '4000.50' })).toBe(true)
+    expect(isSaidIn(rules, { limits: [{ ...limit, per: 'day', timeZone: 'UTC' }, { ...limit, amount: '20.00' }] })).toBe(true)
+  })
+  test('anything else is somebody else’s', () => {
+    const rules = { ...NOTHING, models: ['a', 'b'], monthUsd: '4000', limits: [limit] }
+    expect(isSaidIn(rules, { models: ['a'] })).toBe(false)
+    expect(isSaidIn(rules, { models: null })).toBe(false)
+    expect(isSaidIn(rules, { monthUsd: '400' })).toBe(false)
+    expect(isSaidIn(rules, { limits: [limit, { ...limit, per: 'day', timeZone: 'UTC' }] })).toBe(false)
+    expect(isSaidIn(rules, { limits: [{ ...limit, atEnd: 'warn' }] })).toBe(false)
+    expect(isSaidIn(rules, { monthUsd: '4000', limits: [] })).toBe(false)
   })
 })

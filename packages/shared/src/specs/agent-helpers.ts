@@ -2,7 +2,7 @@
  * LIV-3: the helpers of an Ask the agent answer, between platform-api, the project's agent runner and the model.
  *
  * - The agent calls the session tool `ask_helpers` with 1 to 4 tasks. The runner gives each a session of its own (fresh
- *   memory, the same model and folder), at most `atOnce` at the same time, and answers the call with what each one found.
+ *   memory, the same folder, and the answer's model or a smaller one that the platform names (TIM-2)), at most `atOnce` at the same time, and answers the call with what each one found.
  *   The runner's side is `packages/server-core/src/handlers/rpc/agent-helpers.ts`; the platform's is
  *   `apps/platform-api/src/specs/agent-chat/helpers.ts`.
  * - A helper only reads. The platform gives it a token of its own, for which its MCP server lists and answers
@@ -113,7 +113,13 @@ export interface SpecAgentChatHelpers {
   token: string;
   /** What a helper is told before its task. */
   prompt: string;
+  /** TIM-2: the connection and the model that they work with, when it is another than the answer's: both or none. */
+  llmConnection?: string;
+  model?: string;
 }
+
+/** TIM-2: whether a runner refused a request because its helpers have a model of their own: it is sent again without. */
+export const isOlderThanHelperModels = (message: string): boolean => /helpers has an unknown field: (?:llmConnection|model)\b/.test(message);
 
 const TOKEN = /^[\x21-\x7e]{16,512}$/;
 
@@ -121,18 +127,25 @@ const TOKEN = /^[\x21-\x7e]{16,512}$/;
 // eslint-disable-next-line no-control-regex
 const whole = (s: string): string => s.replace(/\u0000/g, '').replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '');
 
+const HELPERS_KNOW = new Set(['atOnce', 'token', 'prompt', 'llmConnection', 'model']);
+
 /** The field after checking it; throws a `TypeError` naming what is wrong (never its value). */
 export function checkSpecAgentChatHelpers(value: unknown): SpecAgentChatHelpers {
   const v = value as Record<string, unknown> | null;
   if (!v || typeof v !== 'object' || Array.isArray(v)) throw new TypeError('helpers must be an object');
-  const extra = Object.keys(v).find((k) => k !== 'atOnce' && k !== 'token' && k !== 'prompt');
+  const extra = Object.keys(v).find((k) => !HELPERS_KNOW.has(k));
   if (extra) throw new TypeError(`helpers has an unknown field: ${extra.slice(0, 40)}`);
   if (!Number.isInteger(v.atOnce) || (v.atOnce as number) < 1 || (v.atOnce as number) > SPEC_AGENT_HELPERS_AT_ONCE_MAX) throw new TypeError(`helpers.atOnce must be a whole number from 1 to ${SPEC_AGENT_HELPERS_AT_ONCE_MAX}`);
   if (typeof v.token !== 'string' || !TOKEN.test(v.token)) throw new TypeError('helpers.token must be a token');
   if (typeof v.prompt !== 'string' || !v.prompt.trim() || v.prompt.length > SPEC_AGENT_HELPER_PROMPT_MAX_CHARS) {
     throw new TypeError(`helpers.prompt must be 1 to ${SPEC_AGENT_HELPER_PROMPT_MAX_CHARS.toLocaleString('en-US')} characters`);
   }
-  return { atOnce: v.atOnce as number, token: v.token, prompt: v.prompt };
+  if ((v.llmConnection === undefined) !== (v.model === undefined)) throw new TypeError('helpers.llmConnection and helpers.model go together');
+  for (const name of ['llmConnection', 'model'] as const) {
+    const value = v[name];
+    if (value !== undefined && (typeof value !== 'string' || !value || value.length > 200)) throw new TypeError(`helpers.${name} must be 1 to 200 characters`);
+  }
+  return { atOnce: v.atOnce as number, token: v.token, prompt: v.prompt, ...(v.model !== undefined ? { llmConnection: v.llmConnection as string, model: v.model as string } : {}) };
 }
 
 // ── the tool's tasks ────────────────────────────────────────────────────────

@@ -36,6 +36,8 @@ export interface PageCount {
   changed: number
   /** Suggestions of this meeting that wait there for a yes. */
   waits: number
+  /** What the next press takes there. */
+  takes: number
 }
 
 const keyOf = (place: MeetingPlace | null): string | null => (place?.type === 'page' ? place.documentId : place?.type === 'new' ? ['new', ...place.folder, place.title].join('/') : null)
@@ -49,11 +51,12 @@ export function pageCounts({ points, pages }: Pick<MeetingPoints, 'points' | 'pa
     if (key === null || !place || place.type === 'phase') return
     // a page that this meeting made is a new one until its first statement was accepted
     const now = place.type === 'page' && !(what.kind === 'page' && !has.get(place.documentId)) ? (has.get(place.documentId) ?? 0) : null
-    const one = counts.get(key) ?? { key, title: place.title, href: pageHref(at, place), now, after: now ?? 0, changed: 0, waits: 0 }
+    const one = counts.get(key) ?? { key, title: place.title, href: pageHref(at, place), now, after: now ?? 0, changed: 0, waits: 0, takes: 0 }
     if (what.text !== '' && !what.isOutside && (what.kind === 'add' || what.kind === 'page')) one.after++
     if (what.kind === 'remove') one.after = Math.max(0, one.after - 1)
     if (what.kind === 'change') one.changed++
     if (what.result?.status === 'pending') one.waits++
+    else one.takes++
     counts.set(key, one)
   }
   const isWaiting = (x: Pick<MeetingPoint, 'state' | 'result'>) => x.state === 'done' && x.result?.status === 'pending'

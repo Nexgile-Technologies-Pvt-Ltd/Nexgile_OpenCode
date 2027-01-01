@@ -23,7 +23,7 @@ import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, wayFromHere, useShellSearch } from '../../shell/router'
 import type { RowAction } from '../components/ListRow'
 import { ProjectFrame, ProjectNotes } from '../components/ProjectFrame'
 import { useConnectionsAction } from '../connections/useConnectionsAction'
@@ -37,11 +37,11 @@ import { TABS_WITHOUT_DOCUMENT } from '../editor/document-frame'
 import { uncoverText } from '../editor/document-frame'
 import { useUnsentHold } from '../editor/unsent-hold'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { addingFilesPath, asksForMeeting, drawingPath, drawingsPath, knowledgeAddressOf, knowledgeConnectPath, knowledgeFilePath, knowledgeFolderPath, knowledgePath, knowledgePlaceOf, knowledgeSearchPath, meetingQuestionOf, privateFolderPath, type KnowledgeAddress, type KnowledgePlace } from '../paths'
 import { projectAllows, seesLess } from '../permissions'
 import { saveDownload } from '../restricted/DownloadLink'
-import type { SpecsProblem } from '../specs-errors'
+import { unlessGone, type SpecsProblem } from '../specs-errors'
 import { useAnnouncement } from './announcements'
 import { AddingList } from './adding/AddingList'
 import { AddingPage } from './adding/AddingPage'
@@ -59,12 +59,13 @@ import { KnowledgeWindows, type KnowledgeWindow } from './KnowledgeWindows'
 import { canManageKnowledge, knowledgeProblem } from './model'
 import { KNOWLEDGE_OWNERS_FLAG } from './owner-model'
 import { PagesBelow } from './PagesBelow'
+import { PlanFromFiles } from './PlanFromFiles'
 import { countOf, countsWords, downloadProblem, standsIn, takesPage, treeProblem, withoutItself, wouldOpen } from './pages-model'
 import { usePrivate } from './private/usePrivate'
 import { canEraseKnowledge } from './removal-model'
 import { useCopies } from './SimilarFiles'
 import { canDecideKnowledge } from './sources-model'
-import { itemOf, keepsSomething, levelKey, ONLY_YOU, openAt, placeHere, placeInTree, refOf, rulesOf, type KnowledgeRow, type NewPlace } from './tree-model'
+import { itemOf, keepsSomething, knowsSomething, levelKey, ONLY_YOU, openAt, placeHere, placeInTree, refOf, rulesOf, type KnowledgeRow, type NewPlace } from './tree-model'
 import { useArrivals } from './use-arrivals'
 import { useCanAskForSources, useCanConnectPlaces } from './use-can-connect'
 import { useFileActions } from './useFileActions'
@@ -106,7 +107,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   // SGN-7: with a role on a part, its files are read; adding and changing them is for people of the whole project
   const isPart = seesLess(project)
   const canManage = canManageKnowledge({ projectRole: project.myRole }) && !isPart
-  const canErase = canEraseKnowledge(org.role)
+  const canErase = canEraseKnowledge(org)
   const canConnect = useCanConnectPlaces(org) && !isPart
   const canAsk = useCanAskForSources(org, project.myRole)
   // the agent compares them
@@ -118,7 +119,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   const where: KnowledgeWhere = {
     client, orgId, orgSlug, projectId, projectKey, canManage, canConnect, canAsk, isGuest,
     canDecide: canDecideKnowledge({ projectRole: project.myRole }),
-    canApprove: canConnectPlaces(org.role),
+    canApprove: canConnectPlaces(org),
     headingRef,
   }
 
@@ -397,6 +398,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   const treePlace = async (isPrivate: boolean) => ({ orgId, placeId: isPrivate ? await store.openArea() : projectId })
   const copy = (item: KnowledgeTreeItem, { isPrivate, folderId: from }: NewPlace) =>
     work({ words: t('specs.knowledge.pages.copying', { name: item.name }), id: item.fileId ?? item.folderId! }, async () => {
+      const leadOn = wayFromHere()
       const made = await client.call('specs.knowledge.tree.copy', { params: await treePlace(isPrivate), body: { item: refOf(item), under: from === null ? null : { folderId: from }, after: refOf(item) } })
       const below = withoutItself(made.item, made.counts)
       const left = made.hidden + made.leftOut
@@ -407,7 +409,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
         ].join(' '),
       })
       refresh()
-      navigateShell(pathOf(made.item, isPrivate))
+      leadOn(pathOf(made.item, isPrivate))
     })
   const download = () =>
     void work(
@@ -417,13 +419,20 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     )
   const write = (folder: string, isPrivate: boolean) =>
     work({ words: t('specs.knowledge.folders.saving'), id: folder }, async () => {
+      const leadOn = wayFromHere()
       const { file: page } = await client.call('specs.knowledge.tree.write', { params: { ...(await treePlace(isPrivate)), folderId: folder }, body: {} })
       focusNext()
       refresh()
-      navigateShell(hrefOf(page.id), { replace: true })
+      leadOn(hrefOf(page.id), { replace: true })
     })
   const bringBack = async (deletion: KnowledgeDeletion, isPrivate: boolean, openToAll: boolean) => {
-    const { item, movedToTop, renamed } = await client.call('specs.knowledge.tree.restore', { params: { ...(await treePlace(isPrivate)), deletionId: deletion.id }, body: { openToAll } })
+    const back = await unlessGone(client.call('specs.knowledge.tree.restore', { params: { ...(await treePlace(isPrivate)), deletionId: deletion.id }, body: { openToAll } }))
+    // a colleague brought it back or deleted it for good: the list shows which
+    if (!back) {
+      refresh()
+      return tell({ words: t('specs.measurements.errors.gone') })
+    }
+    const { item, movedToTop, renamed } = back
     tell({ words: [t('specs.knowledge.pages.restored', { name: item.name }), ...(movedToTop ? [t('specs.knowledge.pages.restoredToTop')] : []), ...(renamed > 0 ? [t('specs.knowledge.pages.restoredNames', { count: renamed })] : [])].join(' ') })
     refresh()
     goAfterWindow(pathOf(item, isPrivate))
@@ -793,6 +802,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
                 focusHere()
               }}
             />
+            {(isStart || isListOpen) && knowsSomething(data) && <PlanFromFiles org={org} project={project} client={client} />}
             {movedTo === null && middle()}
           </DocumentFrame>
           {(canManage || mayKeep) && uploads.field}

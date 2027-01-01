@@ -17,25 +17,28 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BookA } from 'lucide-react'
-import { SPEC_TERM_LIMITS, type CreateSpecTermBody, type SpecProjectDetail, type SpecProjectMember, type SpecTerm, type SpecTermList } from '@nexgile/platform-client'
+import { type CreateSpecTermBody, memberAllows, type MemberStanding, SPEC_TERM_LIMITS, type SpecProjectDetail, type SpecTerm, type SpecTermList } from '@nexgile/platform-client'
 import { compareWords } from '@nexgile/spec-model/terms'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { useFlag } from '../../shell/flags'
+import { OnMap } from '../../shell/on-company-map'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { chatStoreFor } from '../agent/chat/store'
 import { openForQuestion } from '../agent/setup-wanted'
 import { loadStandard, standardOf } from '../checks/id-style'
+import { useChoices } from '../components/choices'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { everyPage, pageAt } from '../every-page'
 import { toldApart } from '../people-order'
 import { projectAllows } from '../permissions'
-import { specsProblem } from '../specs-errors'
+import { specsProblem, unlessGone } from '../specs-errors'
 import { Submitter } from '../submission'
 import { draftWith } from '../tests/draft-with-agent'
 import { forgetProjectTerms } from './project-terms'
@@ -46,21 +49,10 @@ import { bodyOf, EMPTY_TERM, sameList, shownTerms, TERM_LANGUAGE_KEYS, termProbl
 /** Pages of 100 members read for the "Ask" choice. */
 const PEOPLE_PAGES_MAX = 10
 
-/** Whom a term can name: the project's members (empty when they cannot be read; the choice then stays as it is). */
+/** Whom a term can name: the project's members. */
 async function readPeople(client: SpecsClient, orgId: string, projectId: string, unnamed: string): Promise<TermPerson[]> {
-  const members: SpecProjectMember[] = []
-  let cursor: string | undefined
-  try {
-    for (let page = 0; page < PEOPLE_PAGES_MAX; page++) {
-      const answer = await client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
-      members.push(...answer.items.filter((member) => !member.accountDeleted))
-      if (!answer.nextCursor || answer.nextCursor === cursor) break
-      cursor = answer.nextCursor
-    }
-  } catch {
-    // the choices stay as read
-  }
-  return toldApart(members).map((member): TermPerson => ({ id: member.userId, name: member.displayName ?? unnamed })).sort((a, b) => compareWords(a.name, b.name))
+  const members = await everyPage((cursor) => client.call('specs.members.list', { params: { orgId, projectId }, query: pageAt(cursor) }), PEOPLE_PAGES_MAX)
+  return toldApart(members.filter((member) => !member.accountDeleted)).map((member): TermPerson => ({ id: member.userId, name: member.displayName ?? unnamed })).sort((a, b) => compareWords(a.name, b.name))
 }
 
 type Loaded = { status: 'loading' } | { status: 'ready'; list: SpecTermList } | { status: 'error'; error: unknown }
@@ -72,8 +64,8 @@ type RowAction = 'agree' | 'edit'
 const buttonOf = (action: RowAction, term: SpecTerm) => `[data-term-id="${term.id}"] [data-term-${action}]`
 
 /** Whether the person may change the terms of a scope. */
-export function canEditTerms(scope: TermsScope, org: Pick<CurrentOrg, 'role'>, project: Pick<SpecProjectDetail, 'allowed'>): boolean {
-  return scope === 'organisation' ? org.role === 'owner' || org.role === 'admin' : projectAllows(project, 'document.edit')
+export function canEditTerms(scope: TermsScope, org: MemberStanding, project: Pick<SpecProjectDetail, 'allowed'>): boolean {
+  return scope === 'organisation' ? memberAllows(org, 'specs.manage') : projectAllows(project, 'document.edit')
 }
 
 export function TermsSettings({ org, project, client, onNotAllowed }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed(): void }) {
@@ -83,7 +75,7 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
   const projectId = project.id
   const [scope, setScope] = useState<TermsScope>('project')
   const [state, setState] = useState<Loaded>({ status: 'loading' })
-  const [people, setPeople] = useState<readonly TermPerson[]>([])
+  const people = useChoices('people', useCallback(() => readPeople(client, orgId, projectId, t('specs.members.unnamed')), [client, orgId, projectId, t]))
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState<Open | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -127,13 +119,6 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
     setState({ status: 'loading' })
     void load()
   }, [load])
-  useEffect(() => {
-    let live = true
-    void readPeople(client, orgId, projectId, t('specs.members.unnamed')).then((read) => live && setPeople(read))
-    return () => {
-      live = false
-    }
-  }, [client, orgId, projectId, t])
   useEffect(() => {
     void loadStandard(orgId, projectId, client)
   }, [client, orgId, projectId])
@@ -339,7 +324,7 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
           {open?.kind === 'add' && editable && (
             <section aria-labelledby={`${id}-add`} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-4`}>
               <h3 id={`${id}-add`} ref={formHeading} tabIndex={-1} className="text-label font-semibold outline-none">{open.title ?? t('specs.terms.addTitle')}</h3>
-              <TermForm key={`${open.title}:${open.values.term}`} name="add" initial={open.values} people={people} busy={busy === 'add'} problem={problem} submitLabel={t('specs.terms.save')} onSubmit={(values) => void save(open, values)} onCancel={() => close(open)} />
+              <TermForm key={`${open.title}:${open.values.term}`} name="add" initial={open.values} org={org} people={people} busy={busy === 'add'} problem={problem} submitLabel={t('specs.terms.save')} onSubmit={(values) => void save(open, values)} onCancel={() => close(open)} />
             </section>
           )}
 
@@ -353,10 +338,11 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
               {rows.map((row) => (
                 <li key={row.term.id} className="flex min-w-0 flex-col gap-3 p-4" data-term-id={row.term.id} data-term-row={row.term.term} data-term-scope={row.term.scope} data-term-state={row.term.state}>
                   {open?.kind === 'edit' && open.from.id === row.term.id && editable ? (
-                    <TermForm name={row.term.term} initial={open.values} people={people} busy={busy === row.term.id} problem={problem} submitLabel={t('specs.terms.save')} onSubmit={(values) => void save(open, values)} onCancel={() => close(open)} />
+                    <TermForm name={row.term.term} initial={open.values} map={open.from.map} org={org} people={people} busy={busy === row.term.id} problem={problem} submitLabel={t('specs.terms.save')} onSubmit={(values) => void save(open, values)} onCancel={() => close(open)} />
                   ) : (
                     <TermRow
                       row={row}
+                      orgSlug={org.slug}
                       scope={scope}
                       editable={editable}
                       busy={busy !== null}
@@ -402,13 +388,9 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
           }}
           onClose={() => setDeleting(null)}
           onConfirm={async () => {
-            try {
-              if (deleting.scope === 'organisation') await client.call('specs.orgTerms.delete', { params: { orgId, termId: deleting.id } })
-              else await client.call('specs.terms.delete', { params: { orgId, projectId, termId: deleting.id } })
-            } catch (error) {
-              // already gone: the list is read again
-              if (!specsProblem(error).gone) throw error
-            }
+            await unlessGone(deleting.scope === 'organisation'
+              ? client.call('specs.orgTerms.delete', { params: { orgId, termId: deleting.id } })
+              : client.call('specs.terms.delete', { params: { orgId, projectId, termId: deleting.id } }))
             setDeleting(null)
             await changed(t('specs.terms.deleted', { term: deleting.term }))
             setFocusOn(buttonsAfter(deleting, 'edit'))
@@ -421,6 +403,7 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
 
 interface TermRowProps {
   row: ShownTerm
+  orgSlug: string
   scope: TermsScope
   editable: boolean
   busy: boolean
@@ -431,7 +414,7 @@ interface TermRowProps {
   onDefineHere(): void
 }
 
-function TermRow({ row, scope, editable, busy, problem, onAgree, onEdit, onDelete, onDefineHere }: TermRowProps) {
+function TermRow({ row, orgSlug, scope, editable, busy, problem, onAgree, onEdit, onDelete, onDefineHere }: TermRowProps) {
   const { t } = useTranslation()
   const { term, replaced, overrides } = row
   const changeable = editable && term.scope === scope
@@ -461,6 +444,7 @@ function TermRow({ row, scope, editable, busy, problem, onAgree, onEdit, onDelet
           {term.codeName && words(t('specs.terms.row.codeName'), [term.codeName])}
           {term.ownerName && words(t('specs.terms.row.owner'), [term.ownerName])}
         </dl>
+        {term.map && <OnMap map={term.map} orgSlug={orgSlug} />}
         {replaced && scope === 'project' && <p className="text-label-sm text-foreground/70">{t('specs.terms.replacedHere')}</p>}
       </div>
       {problem && <SpecsProblemNotice problem={problem} />}

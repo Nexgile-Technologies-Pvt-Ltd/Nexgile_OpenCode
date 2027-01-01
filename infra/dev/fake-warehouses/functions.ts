@@ -5,21 +5,29 @@ import type { Vendor } from './tokens.ts'
 const EVERYWHERE = 'count sum min max avg coalesce nullif upper lower trim ltrim rtrim abs round floor ceil sign mod power sqrt concat replace left right greatest least row_number rank dense_rank lag lead first_value last_value ntile extract substring reverse lpad rpad exists stddev variance'
 
 export const NATIVE: Readonly<Record<Vendor, ReadonlySet<string>>> = {
-  snowflake: new Set(`${EVERYWHERE} length to_char split_part regexp_instr regexp_replace substr repeat`.split(' ')),
-  databricks: new Set(`${EVERYWHERE} length char_length split_part regexp_replace substr repeat`.split(' ')),
+  snowflake: new Set(`${EVERYWHERE} length to_char split_part regexp_instr substr repeat md5 chr`.split(' ')),
+  databricks: new Set(`${EVERYWHERE} length char_length split_part substr repeat md5 chr`.split(' ')),
   bigquery: new Set(`${EVERYWHERE} length char_length strpos substr repeat`.split(' ')),
-  redshift: new Set(`${EVERYWHERE} length char_length strpos split_part to_char to_date to_timestamp regexp_replace substr btrim md5 repeat initcap chr ascii trunc random date_trunc date_part quote_ident quote_literal pg_backend_pid pg_get_constraintdef pg_get_userbyid obj_description array_to_string current_schema`.split(' ')),
+  redshift: new Set(`${EVERYWHERE} length char_length strpos split_part to_char to_date to_timestamp substr btrim translate md5 repeat initcap chr ascii trunc random date_trunc date_part quote_ident quote_literal pg_backend_pid pg_get_constraintdef pg_get_userbyid obj_description array_to_string current_schema`.split(' ')),
 }
 
 const PARTS = `case lower(part) when 'second' then '1 second'::interval when 'minute' then '1 minute' when 'hour' then '1 hour' when 'day' then '1 day' when 'week' then '7 days' when 'month' then '1 month' when 'year' then '1 year' end`
 
+/** They replace each place that fits. PostgreSQL stops after the first one. */
+const REPLACES_ALL = `
+    create function $s.regexp_replace(a text, b text, c text) returns text immutable language sql as $$ select pg_catalog.regexp_replace(a, b, c, 'g') $$;`
+
 /** `$s`: the schema. The context of the session stands in settings of the transaction. */
 export const FUNCTIONS: Readonly<Record<Vendor, string>> = {
-  snowflake: `
+  // https://docs.snowflake.com/en/sql-reference/functions/translate: a second list that is longer than the first one is refused
+  snowflake: `${REPLACES_ALL}
+    create function $s.translate(a text, b text, c text) returns text immutable language plpgsql as $$ begin
+      if length(c) > length(b) then raise exception 'String ''%'' is too long and would be truncated.', c; end if; return pg_catalog.translate(a, b, c); end $$;
     create function $s.startswith(a text, b text) returns boolean immutable language sql as $$ select starts_with(a, b) $$;
     create function $s.charindex(a text, b text) returns integer immutable language sql as $$ select strpos(b, a) $$;
     create function $s.collate(a text, spec text) returns text immutable language sql as $$ select a $$;
     create function $s.to_varchar(a anyelement) returns text stable language sql as $$ select a::text $$;
+    create function $s.to_varchar(a date, form text) returns text immutable language sql as $$ select to_char(a, form) $$;
     create function $s.to_json(a jsonb) returns text immutable language sql as $$ select replace(replace(pg_catalog.to_json(a)::text, '": ', '":'), ', "', ',"') $$;
     create function $s.parse_json(a text) returns jsonb immutable language sql as $$ select a::jsonb $$;
     create function $s.to_binary(a text, format text) returns bytea immutable language sql as $$ select decode(a, lower(format)) $$;
@@ -43,7 +51,13 @@ export const FUNCTIONS: Readonly<Record<Vendor, string>> = {
     create function wh.text_of(a jsonb) returns text immutable language sql as $$ select a #>> '{}' $$;
     create cast (jsonb as text) with function wh.text_of(jsonb);
     create function $s.system$wait(n integer) returns text volatile language sql as $$ select 'waited ' || n || ' seconds' from pg_sleep(n) $$;`,
-  databricks: `
+  // the signs to take off stand in front: https://docs.databricks.com/aws/en/sql/language-manual/functions/ltrim
+  databricks: `${REPLACES_ALL}
+    create function $s.translate(a text, b text, c text) returns text immutable language sql as $$ select pg_catalog.translate(a, b, c) $$;
+    create function $s.ltrim(a text) returns text immutable language sql as $$ select pg_catalog.ltrim(a) $$;
+    create function $s.ltrim(signs text, a text) returns text immutable language sql as $$ select pg_catalog.ltrim(a, signs) $$;
+    create function $s.rtrim(a text) returns text immutable language sql as $$ select pg_catalog.rtrim(a) $$;
+    create function $s.rtrim(signs text, a text) returns text immutable language sql as $$ select pg_catalog.rtrim(a, signs) $$;
     create function $s.startswith(a text, b text) returns boolean immutable language sql as $$ select starts_with(a, b) $$;
     create function $s.collate(a text, spec text) returns text immutable language sql as $$ select a $$;
     create function $s.locate(a text, b text) returns integer immutable language sql as $$ select strpos(b, a) $$;
@@ -66,9 +80,14 @@ export const FUNCTIONS: Readonly<Record<Vendor, string>> = {
     create function $s.current_schema() returns text stable language sql as $$ select current_setting('wh.schema') $$;
     create function $s.current_timezone() returns text stable language sql as $$ select 'Etc/UTC' $$;
     create function $s.is_account_group_member(name text) returns boolean stable language sql as $$ select name = any(string_to_array(current_setting('wh.groups'), ',')) $$;`,
-  bigquery: `
+  // https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions#translate: a sign that stands twice in the first list is refused
+  bigquery: `${REPLACES_ALL}
+    create function $s.translate(a text, b text, c text) returns text immutable language plpgsql as $$ begin
+      if (select count(*) <> count(distinct one) from regexp_split_to_table(b, '') one) then raise exception 'Duplicate character in TRANSLATE source characters'; end if; return pg_catalog.translate(a, b, c); end $$;
+    create function $s.code_points_to_string(a jsonb) returns text immutable language sql as $$ select string_agg(chr(one::int), '' order by at) from jsonb_array_elements_text(a) with ordinality as u(one, at) $$;
     create function $s.parse_json(a text) returns jsonb immutable language sql as $$ select a::jsonb $$;
     create function $s.from_hex(a text) returns bytea immutable language sql as $$ select decode(a, 'hex') $$;
+    create function $s.md5(a text) returns bytea immutable language sql as $$ select decode(pg_catalog.md5(a), 'hex') $$;
     create function $s.starts_with(a text, b text) returns boolean immutable language sql as $$ select pg_catalog.starts_with(a, b) $$;
     create function $s.collate(a text, spec text) returns text immutable language sql as $$ select a $$;
     create function $s.to_json_string(a jsonb) returns text immutable language sql as $$ select replace(replace(a::text, '": ', '":'), ', "', ',"') $$;
@@ -82,7 +101,7 @@ export const FUNCTIONS: Readonly<Record<Vendor, string>> = {
     create function $s.date_diff(b date, a date, part text) returns bigint immutable language sql as $$ select case part when 'day' then b - a end $$;
     create function $s.ifnull(a anyelement, b anyelement) returns anyelement immutable language sql as $$ select coalesce(a, b) $$;
     create function $s.session_user() returns text stable language sql as $$ select current_setting('wh.user') $$;`,
-  redshift: `
+  redshift: `${REPLACES_ALL}
     ${(['=', '<>', '<', '<=', '>', '>='] as const).map((sign, at) => `
     -- blanks at the end of a text say nothing when it is compared
     create function wh.text_${at}(a text, b text) returns boolean immutable language sql as $$ select rtrim(a, ' ') operator(pg_catalog.${sign}) rtrim(b, ' ') $$;

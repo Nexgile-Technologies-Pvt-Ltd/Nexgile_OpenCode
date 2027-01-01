@@ -43,6 +43,7 @@ import { S3Client as BunS3 } from 'bun'
 import { createHash } from 'node:crypto'
 import {
   assertKey,
+  awayOf,
   assertPart,
   assertPartSize,
   assertPrefix,
@@ -59,6 +60,7 @@ import {
   type ObjectStore,
   type PutResult,
 } from './object-store.ts'
+import { sdkWay } from '../installation/way-out.ts'
 import { GET_RANGE_BYTES, fetchReasonOf, guardedBody, emptyStream, partBytes, readWhole, readWithin } from './store-http.ts'
 
 export { GET_RANGE_BYTES } from './store-http.ts'
@@ -134,6 +136,7 @@ export function createS3Store(config: S3StoreConfig): ObjectStore {
       ...(credentials ? { credentials } : {}),
       requestChecksumCalculation: 'WHEN_REQUIRED',
       responseChecksumValidation: 'WHEN_REQUIRED',
+      ...sdkWay(),
     })
   const aws = awsFor(config.endpoint)
   const signer = awsFor(config.publicEndpoint ?? config.endpoint)
@@ -468,7 +471,7 @@ export function createS3Store(config: S3StoreConfig): ObjectStore {
         const code = res.ok ? 'ok' : await errorCodeOf(res)
         await res.body?.cancel().catch(() => undefined)
         if (res.ok || code === 'NoSuchKey') return { ok: true }
-        return { ok: false, problem: `the ${bucket} bucket "${name(bucket)}" ${code === 'NoSuchBucket' ? 'does not exist' : `is not reachable (${code})`}` }
+        return { ok: false, problem: `the ${bucket} bucket "${name(bucket)}" ${code === 'NoSuchBucket' ? 'does not exist' : `is not reachable (${code})`}`, ...awayOf(res.status) }
       } catch (err) {
         return { ok: false, problem: `the ${bucket} bucket "${name(bucket)}" is not reachable (${err instanceof ObjectStoreUnavailableError ? err.reason : 'error'})` }
       }

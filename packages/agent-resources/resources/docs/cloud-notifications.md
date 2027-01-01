@@ -26,6 +26,7 @@ A notification only says that something happened and links to it. It never holds
 | The agent needs you in a thread, or stopped with an error | everyone who can open the workspace | on | on |
 | The agent finished a thread, or the coordinator posted | everyone who can open the workspace | on | off |
 | A workspace failed to start | its owner, and owners and admins | on | on |
+| A limit of a scheduled task skipped starts, once a day for each task, or the task switched itself off | the workspace's owner | on | on |
 | A workspace has not been opened for 60 and 83 days | its owner | on | always |
 | A limit of the plan is at 80% or 100% | owners and admins | on | on |
 | An API token expires in 7 days | its owner (for a service token, its creator and the owners and admins) | on | always |

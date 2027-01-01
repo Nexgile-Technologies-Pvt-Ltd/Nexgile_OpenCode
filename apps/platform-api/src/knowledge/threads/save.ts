@@ -45,7 +45,7 @@ export async function offerTo(tx: OrgTx, kind: ChatConnectionKind, address: stri
   const projects: OfferedProject[] = []
   let cursor: string | null = null
   do {
-    const page: Awaited<ReturnType<typeof listViewableProjects>> = await listViewableProjects(tx, member.userId, member.role, { limit: 100, ...(cursor ? { cursor } : {}) })
+    const page: Awaited<ReturnType<typeof listViewableProjects>> = await listViewableProjects(tx, member.userId, member.who, { limit: 100, ...(cursor ? { cursor } : {}) })
     for (const { project, myRole } of page.items) if (knowledgeActionsIn({ kind: 'project', role: myRole })?.has('knowledge.manage')) projects.push({ id: project.id, name: project.name, key: project.key })
     cursor = page.nextCursor
   } while (cursor && projects.length <= PROJECTS_OFFERED)
@@ -88,7 +88,7 @@ export async function saveThread(tx: OrgTx, ctx: KnowledgeContext, thread: Threa
   const [source] = await tx.named('knowledge.threads.source')<{ id: string; state: string; threads: number; known: boolean }>`
     select s.id, s.state, (select count(*)::int from knowledge_threads t where t.org_id = s.org_id and t.source_id = s.id) as threads,
       exists (select 1 from knowledge_threads t where t.org_id = s.org_id and t.source_id = s.id and t.external_id = ${externalId}) as known
-    from knowledge_sources s where s.org_id = ${tx.orgId} and s.connection_id = ${connectionId} and s.project_id = ${projectId} and s.kind = ${thread.kind} order by s.id limit 1 for update of s`
+    from knowledge_sources s where s.org_id = ${tx.orgId} and s.connection_id = ${connectionId} and s.project_id = ${projectId} and s.kind = ${thread.kind} order by s.id limit 1 for no key update of s`
   if ((await neverCopiedFrom(tx, () => ({ kind: thread.kind, system: connection.system }), [externalId])).size > 0) return { refused: 'deleted_for_good' }
   const [today] = await tx.named('knowledge.threads.today')<{ n: number }>`
     select count(*)::int as n from knowledge_threads where org_id = ${tx.orgId} and saved_by = ${member.userId} and saved_at > ${new Date(now.getTime() - DAY_MS)}`

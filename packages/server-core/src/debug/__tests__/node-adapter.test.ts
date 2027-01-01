@@ -24,6 +24,7 @@ class FakeCdp implements CdpLike {
   calls: Array<{ method: string; params: Record<string, unknown> }> = []
   handlers: Record<string, (params: Record<string, unknown>) => unknown> = {}
   private eventListener: ((method: string, params: unknown) => void) | null = null
+  private closeListener: (() => void) | null = null
   closed = false
   async send<T>(method: string, params: object = {}): Promise<T> {
     this.calls.push({ method, params: params as Record<string, unknown> })
@@ -31,8 +32,10 @@ class FakeCdp implements CdpLike {
     return (handler ? handler(params as Record<string, unknown>) : {}) as T
   }
   onEvent(listener: (method: string, params: unknown) => void) { this.eventListener = listener }
-  onClose() {}
+  onClose(listener: () => void) { this.closeListener = listener }
   close() { this.closed = true }
+  /** The program took the inspector with it: what was asked gets no answer */
+  drop(): never { this.closeListener?.(); throw new Error('The inspector connection closed') }
   emit(method: string, params: Record<string, unknown>) { this.eventListener?.(method, params) }
   methods() { return this.calls.map(c => c.method) }
 }
@@ -329,6 +332,25 @@ describe('NodeDebugAdapter', () => {
     expect(t.events('output').map(e => (e.body as { output: string }).output).join('')).toContain('done\n')
     // Requests after the end fail cleanly.
     expect((await t.request('next', { threadId: 1 })).success).toBe(false)
+  })
+
+  it('a program that ends before the inspector has answered did run: its output and its exit code are told', async () => {
+    const t = await launched()
+    t.cdp.handlers['Runtime.runIfWaitingForDebugger'] = () => t.cdp.drop()
+    expect((await t.request('configurationDone')).success).toBe(true)
+    t.child.stderr.write("Error: Cannot find module '/work/app.js'\n")
+    await new Promise(r => setTimeout(r, 5))
+    t.child.exit(1)
+    expect(t.child.killed).toBe(false)
+    expect(t.events('output').map(e => (e.body as { output: string }).output).join('')).toContain('Cannot find module')
+    expect(t.events('exited')[0]!.body).toEqual({ exitCode: 1 })
+    expect(t.events('terminated')).toHaveLength(1)
+  })
+
+  it('an inspector that answers with a mistake while the program waits is told as one', async () => {
+    const t = await launched()
+    t.cdp.handlers['Runtime.runIfWaitingForDebugger'] = () => { throw new Error('Inspector error') }
+    expect(await t.request('configurationDone')).toMatchObject({ success: false, message: 'Inspector error' })
   })
 
   it('kills the program on disconnect', async () => {

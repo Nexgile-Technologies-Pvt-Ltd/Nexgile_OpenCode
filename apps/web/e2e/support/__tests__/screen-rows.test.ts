@@ -1,6 +1,6 @@
 /** UIK-5: what `specs-screen-measures.e2e.ts` calls worse, and what it lets through. */
 import { describe, expect, test } from 'bun:test'
-import { pagesOfRun, problemsOf, TARGET, type Measured, type Row } from '../../specs/support/screen-rows.ts'
+import { pagesOfRun, problemsOf, rowInDepth, TARGET, type Measured, type Row } from '../../specs/support/screen-rows.ts'
 
 const ROW: Row = {
   path: '/s/basket', content: '[data-text]', today: { wide: [591, 63], phone: [700, 40] },
@@ -85,4 +85,29 @@ test('a run measures every page, or those it was asked for; a wrong name is an e
   expect(pagesOfRun(all, ' ')).toEqual(all)
   expect(pagesOfRun(all, 'spec, specs')).toEqual(['specs', 'spec'])
   expect(() => pagesOfRun(all, 'specs, wiki')).toThrow('No page is called wiki. There are: specs, work items, spec')
+})
+
+describe('a page where specs.full_depth is on', () => {
+  const reached: Row = { ...ROW, reached: ['first', 'controls', 'rows', 'shown'], target: { wide: [172, 18] } }
+
+  test('may have the search of the header, and not one control more than that', () => {
+    const first = 160
+    expect(problemsOf(rowInDepth(reached), measured({ first, controls: controls(19) }))).toEqual([])
+    expect(problemsOf(rowInDepth(reached), measured({ first, controls: controls(20) }))[0]).toStartWith('spec, 1440×900: 20 controls above "Requirements Document", at most 19')
+    // a size without numbers of its own keeps to those of every page
+    expect(problemsOf(rowInDepth(reached), measured({ size: 'phone', first, controls: controls(TARGET[1] + 1) }))).toEqual([])
+    expect(problemsOf(rowInDepth(reached), measured({ size: 'phone', first, controls: controls(TARGET[1] + 2) }))).toHaveLength(1)
+    expect(problemsOf(rowInDepth(reached), measured({ size: 'phone', first: TARGET[0] + 2, controls: [] }))).toHaveLength(1)
+    expect(problemsOf(rowInDepth(reached), measured({ first, controls: [], rows: 20, shown: 35 }))).toEqual([])
+    expect(problemsOf(rowInDepth(reached), measured({ first, controls: [], rows: 19, shown: 36 }))).toHaveLength(2)
+    expect(problemsOf(rowInDepth(ROW), measured({ controls: controls(64) }))).toEqual([])
+    expect(problemsOf(rowInDepth(ROW), measured({ controls: controls(65) }))).toHaveLength(1)
+  })
+
+  test('keeps the numbers of the plan where it made another page of it, at the sizes that it names', () => {
+    const row = rowInDepth({ ...reached, depth: { target: { wide: [227, 24] } } })
+    expect(problemsOf(row, measured({ first: 227, controls: controls(24) }))).toEqual([])
+    expect(problemsOf(row, measured({ first: 229, controls: controls(25) }))).toHaveLength(2)
+    expect(problemsOf(row, measured({ size: 'phone', first: 160, controls: controls(17) }))).toHaveLength(1)
+  })
 })

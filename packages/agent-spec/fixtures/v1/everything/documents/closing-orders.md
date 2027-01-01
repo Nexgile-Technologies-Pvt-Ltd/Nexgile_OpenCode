@@ -3,6 +3,7 @@ id: closing-orders
 title: Closing orders
 source: closing-orders.pdf
 date: 2026-11-02
+class: official
 ---
 
 # Closing orders

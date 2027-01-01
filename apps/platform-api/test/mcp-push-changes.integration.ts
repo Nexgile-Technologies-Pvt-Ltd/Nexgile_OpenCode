@@ -92,7 +92,8 @@ let w: OrgsWorld
 let c: TwoOrgContext
 let app: WorldApp
 let flags: FlagService
-const flagRows = staticFlagSource()
+// the offer of RPO-13 is the one of before: in full depth the home makes it with the others (SWI-1, automations/offers)
+const flagRows = staticFlagSource(new Map([['specs.full_depth', { enabled: false }]]))
 let queue: JobQueue
 let sctx: SpecsContext
 let stopLinks: () => void = () => undefined

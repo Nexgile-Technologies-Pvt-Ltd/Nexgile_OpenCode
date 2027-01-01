@@ -15,12 +15,15 @@ export const SESSION_GIT_ENV = 'NEXGILE_SANDBOX_SESSION_GIT';
 /** Where the credential helper and `gh` find the socket (`infra/runner/bin/`). */
 export const CREDENTIAL_SOCKET_ENV = 'NEXGILE_GIT_CREDENTIAL_SOCKET';
 
-export const SESSION_GIT_FILES = { credentials: 'credentials.sock', gitHub: 'github.sock', gitHubConfig: 'gh', global: 'gitconfig', command: 'command' } as const;
+export const SESSION_GIT_FILES = { credentials: 'credentials.sock', gitHub: 'github.sock', signing: 'signing.sock', gitHubConfig: 'gh', global: 'gitconfig', command: 'command' } as const;
 
 /** For commands of no session, once sessions have folders of their own. */
 export const OTHER_COMMANDS = 'other commands';
+const SHELL_OF = 'shell of ';
 /** For the shell of a session, where a person types: what they do is theirs, not that of whoever the session works for. */
-export const shellOf = (sessionId: string): string => `shell of ${sessionId}`;
+export const shellOf = (sessionId: string): string => `${SHELL_OF}${sessionId}`;
+/** The session of such a shell; undefined: it is none. */
+export const sessionOfShell = (id: string): string | undefined => (id.startsWith(SHELL_OF) ? id.slice(SHELL_OF.length) : undefined);
 
 /** A name of one length without a character of the id: the path of a Unix socket has at most about 100. */
 export const sessionGitName = (id: string): string => createHash('sha256').update(id).digest('hex').slice(0, 20);
@@ -50,16 +53,18 @@ export const sessionGitPlaces = (folder: string): Record<string, string> => ({
 });
 
 /**
- * Those, and the folder's settings as settings of the command: they count more than what a checkout has in its own file. `env` is what
- * the command has so far (a thread's hooks are such a setting, too).
+ * The folder's settings as settings of the command: they count more than what a checkout has in its own file. `env` is what the command
+ * has so far (a thread's hooks are such a setting, too).
  */
-export function sessionGitEnv(folder: string, env: Readonly<Record<string, string | undefined>> = {}): Record<string, string> {
+export function gitSettingsEnv(folder: string, env: Readonly<Record<string, string | undefined>> = {}): Record<string, string> {
   const count = Number.parseInt(env.GIT_CONFIG_COUNT ?? '', 10);
   const index = Number.isInteger(count) && count > 0 ? count : 0;
   return {
-    ...sessionGitPlaces(folder),
     GIT_CONFIG_COUNT: String(index + 1),
     [`GIT_CONFIG_KEY_${index}`]: 'include.path',
     [`GIT_CONFIG_VALUE_${index}`]: posix.join(folder, SESSION_GIT_FILES.command),
   };
 }
+
+/** Those, and the places that hold for every command in the folder's sandbox. */
+export const sessionGitEnv = (folder: string, env: Readonly<Record<string, string | undefined>> = {}): Record<string, string> => ({ ...sessionGitPlaces(folder), ...gitSettingsEnv(folder, env) });

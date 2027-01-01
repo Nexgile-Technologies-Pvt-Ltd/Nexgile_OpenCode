@@ -5,7 +5,7 @@
  */
 import { chatWorkflowId, withChats } from '@nexgile/agent-spec/chats'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues, type ContentPolicy } from '../../content-checks/index.ts'
+import { createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues, type ContentPolicy, type MeaningFinder } from '../../content-checks/index.ts'
 import type { ActionRequest, ActionResult, JsonObject, PolicyAnswer, PolicyQuestion, RunEvent, RunScope, Stop, StopQuestion, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { PostgresLedger } from '../../ledger/index.ts'
 import { StoredObservations } from '../../observations/index.ts'
@@ -156,7 +156,7 @@ export interface GatewayWorld {
 export const STOP: Stop = { stopId: 'stop-1', covers: 'area', id: 'finance', form: 'pause', allowsReserve: false, reason: 'Something is wrong with the refunds.', by: 'otto', at: '2027-01-04T08:00:00.000Z' }
 const YES: PolicyAnswer = { allowed: true, decidedBy: [{ id: 'refunds-may', file: 'policies/refund.cedar' }], errors: [] }
 
-export async function gatewayWorld(options: { countsTrips?: boolean } = {}): Promise<GatewayWorld> {
+export async function gatewayWorld(options: { countsTrips?: boolean; meanings?: MeaningFinder } = {}): Promise<GatewayWorld> {
   const people = await peopleWorld(options)
   const { t, sql, deps } = people
   // the days and minutes that people take are moved by a test; the seconds of the ledger pass at once
@@ -247,7 +247,7 @@ export async function gatewayWorld(options: { countsTrips?: boolean } = {}): Pro
     }),
     stops: watched('stops', { covering: async (question: StopQuestion) => world.stop(question) }),
     policy: watched('policy', { decide: async (question: PolicyQuestion) => world.policy(question) }),
-    content: watched('content', createContentChecks({ values: storedHiddenValues({ store: t.store, keys }), policyOf: () => world.content })),
+    content: watched('content', createContentChecks({ values: storedHiddenValues({ store: t.store, keys }), policyOf: () => world.content, ...(options.meanings && { meanings: options.meanings }) })),
     observations: watched('observations', new StoredObservations({ store: t.store, keys })),
     approvals: watched('approvals', people.approvals),
     ledger: watched('ledger', ledger),

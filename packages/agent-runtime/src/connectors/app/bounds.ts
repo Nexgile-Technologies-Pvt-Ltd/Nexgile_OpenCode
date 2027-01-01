@@ -24,9 +24,20 @@ function liesIn(path: string, folder: string): boolean {
   return steps !== null && above !== null && above.length <= steps.length && above.every((step, at) => step === steps[at])
 }
 
-/** Why this input may not go, for a person and for an agent, or null. It names the field and not the value. */
-export function boundProblem({ bounds = {} }: Pick<ActionDescription, 'bounds'>, only: Readonly<Record<string, readonly string[]>>, input: JsonObject, connection: string): string | null {
+type Only = Readonly<Record<string, readonly string[]>>
+
+/** The fields whose value is not on the list, and may lie in something that is. */
+export function mayLieWithin({ bounds = {} }: Pick<ActionDescription, 'bounds'>, only: Only, input: JsonObject): Array<{ field: string; name: string; value: string; allowed: readonly string[] }> {
+  return Object.entries(bounds).flatMap(([field, { within: name }]) => {
+    const [allowed, value] = [Object.hasOwn(only, field) ? only[field]! : [], Object.hasOwn(input, field) ? input[field] : null]
+    return name !== undefined && allowed.length > 0 && typeof value === 'string' && value !== '' && !allowed.includes(value) ? [{ field, name, value, allowed }] : []
+  })
+}
+
+/** Why this input may not go, for a person and for an agent, or null. It names the field and not the value. `within`: the fields whose value lies in one of the list. */
+export function boundProblem({ bounds = {} }: Pick<ActionDescription, 'bounds'>, only: Only, input: JsonObject, connection: string, within: ReadonlySet<string> = new Set()): string | null {
   for (const [field, { of, needed = false }] of Object.entries(bounds)) {
+    if (within.has(field)) continue
     const allowed = Object.hasOwn(only, field) ? only[field]! : null
     const value = Object.hasOwn(input, field) ? input[field]! : null
     const isEmpty = value === null || value === '' || (Array.isArray(value) && value.length === 0)

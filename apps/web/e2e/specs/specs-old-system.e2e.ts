@@ -29,9 +29,11 @@ import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { steady } from '../support/waits.ts'
 import { literal, shareConnection, systemSql } from './support/chat-turns.ts'
+import { pageTurn } from './support/design-page-agent.ts'
 import { promptOf, ruleAnswer } from './support/rule-verdicts.ts'
+import type { Body } from './support/scripted-prompt.ts'
 import { editorContent, storedMarkdown, untilStored } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, isInDepth, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -510,6 +512,10 @@ test.describe('To "Check", with runner containers', () => {
     const model = await scriptedModel((body) => {
       const messages = body?.messages ?? []
       const text = messages.map((m: { content?: unknown }) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? ''))).join('\n').replaceAll('\\"', '"')
+      // where Specs is in full depth a run also draws the map of the system, and writes a page for each part and the design of each feature
+      if (text.includes('This answer completes the map of the system')) return { content: 'Looked.\n\n```json\n{ "parts": [] }\n```' }
+      const design = pageTurn(body as Body, KEY)
+      if (design) return design
       if (text.includes('This answer works on one area of a long run')) {
         const step = messages.filter((m: { role?: string; tool_calls?: unknown[] }) => m.role === 'assistant' && (m.tool_calls?.length ?? 0) > 0).length
         const [readSkill, propose] = [offeredToolName(body, /read_skill$/), offeredToolName(body, /propose_document$/)]
@@ -599,6 +605,24 @@ test.describe('To "Check", with runner containers', () => {
     await editor.locator('[data-piece] > button').first().click()
     await editor.locator('[data-piece-open] [data-decide="mixed"]').click()
     await expect(editor.locator('[data-pieces] [data-pieces-said]')).toContainText(en('specs.codeSort.kind.mixed'))
+    // two people look at one piece: who presses second reads what the first one said, and says otherwise with another press
+    await openShown(owner, team, `${url}?step=sort&pieces=business`, owner.locator('[data-piece]').first())
+    const both = owner.locator('[data-piece]').first()
+    const name = (await both.getAttribute('data-piece'))!
+    await both.locator('button').first().click()
+    await expect(both.locator('[data-piece-code="shown"]')).toBeVisible()
+    const reads = /\/code-sorts\/[^/]+\/pieces\?/
+    team.owner.consoleGuard.allow(/ERR_FAILED/)
+    await owner.route(reads, (route) => route.abort())
+    const { pieces } = await clientOf(team).call('specs.codeSorts.pieces', { params: { ...params, sortId: sort!.id }, query: { kind: 'business' } })
+    await clientOf(team, team.people[EDITOR]!).call('specs.codeSorts.decide', { params: { ...params, sortId: sort!.id }, body: { kind: 'technical', pieceIds: [pieces.find((p) => p.name === name)!.id] } })
+    await both.locator('[data-decide="mixed"]').click()
+    const said = owner.locator('[data-pieces] [data-pieces-said]')
+    await expect(said).toHaveText(en('specs.codeSort.decided.meanwhile', { who: 'Eddie Editor', name, kind: en('specs.codeSort.kind.technical') }))
+    await expect(both.locator('[data-decide="technical"]')).toHaveAttribute('aria-pressed', 'true')
+    await both.locator('[data-decide="mixed"]').click()
+    await expect(said).toHaveText(en('specs.codeSort.decided.one', { name, kind: en('specs.codeSort.kind.mixed') }))
+    await owner.unroute(reads)
 
     // write: the owner says what the run may cost, the editor starts it
     await expect(next(editor, 'write start')).toContainText(w('next.amountFirst'), { timeout: 30_000 })
@@ -630,6 +654,8 @@ test.describe('To "Check", with runner containers', () => {
     await editor.locator('[data-recovery-save]').click()
     await expect(card(editor, 'write')).toHaveAttribute('data-state', 'going', { timeout: 15_000 })
     await expect(card(editor, 'write')).toHaveAttribute('data-state', 'needs_you', { timeout: 420_000 })
+    // in full depth a page is made with its text, and no text waits to be accepted: `specs-old-system-walk.e2e.ts` goes on from here
+    if (await isInDepth(team)) return
     await expect(next(editor, 'write waits')).toContainText('3')
     await expect(work(editor, 'write')).toBeVisible()
     // OLD-3: its rule was read beside the code, and the proposal has the right words
@@ -783,4 +809,30 @@ test.describe('To "Check", with runner containers', () => {
     await expect(card(owner, 'check')).toHaveAttribute('data-state', 'done', { timeout: 240_000 })
     await expect(owner.locator('[data-old-auto="on"]')).toContainText('No step is left to start by itself now')
   })
+})
+
+test('the answer to "Read it" gets lost: the page behind already counts the repository as taken, and the same press once more ends it, with one system', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [...PEOPLE])
+  team.people[EDITOR]!.consoleGuard.allow(/ERR_FAILED/)
+  const { params, url } = await aProject(team)
+  await connect(team, params, fakeGithub, ['policy-demo'])
+  const editor = team.people[EDITOR]!.page
+  let isLost = true
+  await editor.route(/\/spec-projects\/[^/]+\/old-system$/, async (route) => {
+    if (route.request().method() !== 'POST' || !isLost) return route.fallback()
+    await route.fetch()
+    await route.abort()
+  })
+  await openShown(editor, team, url, editor.locator('[data-empty-ways]'))
+  await editor.locator('[data-empty-ways]').getByRole('button').click()
+  await dialog(editor).locator('[data-old-system-save]').click()
+  // it was made, and the page behind the dialog shows it
+  await expect(editor.locator('[data-old-system-name]')).toHaveText('Policy administration', { timeout: 30_000 })
+  await expect(dialog(editor)).toContainText(en('specs.project.errors.offline'))
+  await expect(dialog(editor).getByRole('checkbox')).toBeChecked()
+  isLost = false
+  await dialog(editor).locator('[data-old-system-save]').click()
+  await expect(dialog(editor)).toHaveCount(0)
+  expect((await clientOf(team).call('specs.oldSystem.get', { params, query: {} })).systems).toHaveLength(1)
 })

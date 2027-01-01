@@ -160,6 +160,11 @@ test('in the step "Rules" of a project: what is changed counts in the talk at on
   expect(await say(page, NONSENSE)).toEqual([expect.stringMatching(/^stopped 0\.\d\d: random letters$/)])
   await say(page, 'Is your computer switched on?', 'agent')
   expect(await say(page, 'yes')).toEqual(['answer to a question of the agent: fine'])
+  // How good the search by meaning is stands only below an answer of it. A stack without it says so
+  const nobodyKnows = (await say(page, 'Write me a poem about the sea')).includes(en('studio.contentRules.fit.chip.unknown'))
+  const below = card(page, 'talk-to-try').locator('[data-try-by-meaning]')
+  await expect(below).toHaveAttribute('data-try-by-meaning', String(!nobodyKnows))
+  await expect(below).toContainText(nobodyKnows ? en('studio.map.content.noMeaning') : /It was right in \d+ of \d+ examples/)
   await expectAccessible(page)
   await shot(page, 'project')
 

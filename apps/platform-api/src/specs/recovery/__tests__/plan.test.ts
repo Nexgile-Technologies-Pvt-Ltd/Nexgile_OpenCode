@@ -407,6 +407,18 @@ describe('how long a run will take (RPO-7.3)', () => {
     expect(of([...done, ...left(1)])).toEqual({ lowMinutes: 8, highMinutes: 12, areas: 3, dailyLimitUsd: null })
   })
 
+  test('rules that wait for their check: beside the areas, and after the last of them', () => {
+    const of = (areas: TimedArea[], minutes: number) => timeLeftOf({ now: NOON, areas, checksMs: minutes * 60_000, money: cheap })
+    // half of the 8 to 12 minutes goes on beside the checks, which take 0.8 to 1.5 of what they took until now
+    expect(of([...done, ...left(1)], 10)).toMatchObject({ lowMinutes: 12, highMinutes: 21 })
+    expect(of([...done, ...left(1)], 1)).toMatchObject({ lowMinutes: 8, highMinutes: 12 })
+    // all of it is written
+    expect(of(done, 10)).toEqual({ lowMinutes: 8, highMinutes: 15, areas: 3, dailyLimitUsd: null })
+    expect(of([a('failed', 3)], 0)).toBeNull()
+    // too early to say
+    expect(of([a('done', 10), ...left(5)], 10)).toBeNull()
+  })
+
   test('one repository is worked on by one at a time, several by two', () => {
     const of = (areas: TimedArea[]) => timeLeftOf({ now: NOON, areas: [...done, ...areas], money: cheap })
     expect(of(left(10))).toMatchObject({ lowMinutes: 80, highMinutes: 120 })

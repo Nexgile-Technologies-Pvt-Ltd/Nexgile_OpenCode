@@ -100,6 +100,14 @@ describe('getTransportBannerCopy for a cloud workspace', () => {
     expect(copy.tone).toBe('error')
   })
 
+  it("says that the machine is away when the workspace is on a customer's machine without a connection", () => {
+    const copy = cloud({ status: 'reconnecting', lastClose: { code: GATEWAY_CLOSE.unavailable, reason: 'workspace_machine_away' } })
+    expect(copy.title).toBe('The machine of this workspace is away')
+    expect(copy.description).toContain('connects again by itself')
+    expect(copy).toMatchObject({ showRetry: true, tone: 'warning' })
+    expect(cloud({ status: 'reconnecting', lastClose: { code: GATEWAY_CLOSE.unavailable, reason: 'workspace_machine' } }).title).toBe('Workspace unavailable')
+  })
+
   it('asks to wait on 4105', () => {
     expect(cloud({ status: 'reconnecting', lastClose: { code: GATEWAY_CLOSE.rateLimited, reason: 'rate_limited' } }).title).toBe('Too many connections')
   })

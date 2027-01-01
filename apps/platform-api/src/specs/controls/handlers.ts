@@ -5,15 +5,16 @@
  */
 import type { SPECS_CONTROL_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
+import { memberStanding } from '../../authz/own-roles.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { managesProjects } from '../authz.ts'
 import { DEMANDS_FLAG, demandsOn, SOURCE_READS } from '../demands/handlers.ts'
 import { listJson, requireList } from '../demands/store.ts'
 import type { ConnectedReader } from '../feature-connected.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from '../http.ts'
-import { orgRoleOf } from '../programmes/store.ts'
 import { dayOf } from './chain.ts'
 import { createOrgList, deleteOrgList, leaveList, orgControlPage, orgLists, takeUpList } from './org-lists.ts'
 import { askBeforeShowing, askEnv } from '../restricted/ways-out.ts'
@@ -133,8 +134,8 @@ export function controlHandlers(deps: AppDeps): Handlers<typeof SPECS_CONTROL_RO
       async handle(ctx, { params }) {
         const { tx } = orgScope(ctx)
         const { userId } = actorOf(ctx)
-        const role = await orgRoleOf(tx, userId)
-        return { enabled: isOn(params.orgId, userId), mayEdit: role === 'owner' || role === 'admin', ...(await orgLists(tx, userId, role)) }
+        const who = await memberStanding(tx, userId)
+        return { enabled: isOn(params.orgId, userId), mayEdit: managesProjects(who), ...(await orgLists(tx, userId, who)) }
       },
     },
 
@@ -175,7 +176,7 @@ export function controlHandlers(deps: AppDeps): Handlers<typeof SPECS_CONTROL_RO
       async handle(ctx, { params, query }) {
         const { tx } = orgScope(ctx)
         const { userId } = actorOf(ctx)
-        return orgControlPage(tx, userId, await orgRoleOf(tx, userId), params.listId, query, today())
+        return orgControlPage(tx, userId, await memberStanding(tx, userId), params.listId, query, today())
       },
     },
   }

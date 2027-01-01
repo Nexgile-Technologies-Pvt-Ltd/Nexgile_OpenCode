@@ -339,7 +339,10 @@ test('somebody answers a comment in the text: it stays on the new words and says
   await expect.poll(() => highlightText(asker), soon()).toBe('15 minutes')
   await expect(note).toHaveCount(0)
   await caretAtEndOf(editor, WORDS)
-  await editor.keyboard.press('ControlOrMeta+Shift+ArrowUp')
+  // the whole criterion, word by word past the comment's own marker: with the key for a paragraph Safari takes one line of it
+  const chosen = () => editor.evaluate(() => getSelection()!.toString())
+  for (let word = 0; word < 20 && !(await chosen()).startsWith('WHEN'); word++) await editor.keyboard.press('ControlOrMeta+Shift+ArrowLeft')
+  await expect.poll(chosen).toBe(`WHEN five sign-ins fail THEN the system SHALL ${WORDS}`)
   await editor.keyboard.press('ControlOrMeta+x')
   await expect(highlighted(editor)).toHaveCount(0)
   await caretAtEndOf(editor, 'refuse it')
@@ -357,6 +360,37 @@ test('somebody answers a comment in the text: it stays on the new words and says
   await expect.poll(() => highlightText(asker), soon(20_000)).toBe('one day')
   await expect(asker.locator(`[data-comment-thread-item="${made.id}"] [data-comment-text-changed]`)).toHaveText(en('specs.comments.panel.textChanged'))
   expect((await threads(team, documentId))[0]).toMatchObject({ orphanedAt: null, anchor: { quote: { exact: '15 minutes' } } })
+})
+
+test('the commented words stand in another sentence too: deleted, the comment does not go there, and with an undo it is at its own place again, for everybody', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: COMMENTER, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [EDITOR]: 'editor', [COMMENTER]: 'commenter' })
+  await seedDocument(team, documentId, `${REQUIREMENTS}3. WHERE a team has rules of its own THE system SHALL not ${WORDS}\n`)
+  const [editor, asker] = [team.people[EDITOR]!.page, team.people[COMMENTER]!.page]
+  const criterion = (page: Page) => editorContent(page).locator('li').filter({ hasText: 'five sign-ins fail' })
+  const isAtItsPlace = (page: Page) => expect.poll(() => criterion(page).locator('.spec-comment-range').allTextContents().then((texts) => texts.join('')), soon(20_000)).toBe(WORDS)
+  await openDocument(asker, team, target, 'requirements')
+  // the first one of them
+  await selectText(asker, WORDS)
+  await asker.keyboard.press('Control+Alt+KeyM')
+  await asker.locator('[data-new-comment] [data-comment-input]').fill('Why so long?')
+  await asker.locator('[data-new-comment] [data-comment-send]').click()
+  await isAtItsPlace(asker)
+
+  await openDocument(editor, team, target, 'requirements')
+  await isAtItsPlace(editor)
+  await selectText(editor, WORDS)
+  await editor.keyboard.press('Backspace')
+  await expect.poll(async () => (await threads(team, documentId))[0]!.orphanedAt !== null, { timeout: 40_000, intervals: [500] }).toBe(true)
+  for (const page of [editor, asker]) await expect(highlighted(page)).toHaveCount(0)
+  await expect(threadView(asker).locator('[data-comment-orphaned-note]')).toContainText(en('specs.comments.thread.orphaned'))
+
+  await editor.keyboard.press('ControlOrMeta+z')
+  for (const page of [editor, asker]) await isAtItsPlace(page)
+  await expect.poll(async () => (await threads(team, documentId))[0]!.orphanedAt, { timeout: 40_000, intervals: [500] }).toBeNull()
+  await asker.reload()
+  await isAtItsPlace(asker)
+  await expect(highlighted(asker)).toHaveCount(1)
 })
 
 test('a long discussion opens with its first and its newest answers; a notice leads to what is new in the open document, and says nothing of what the person has before them', async ({ browser, specsTeam }) => {
@@ -401,6 +435,12 @@ test('a long discussion opens with its first and its newest answers; a notice le
   await expect.poll(async () => (await threads(team, documentId))[0]!.unread, soon()).toBe(false)
   await answer(editor, 'New one')
   await answer(asker, 'New two')
+  // both are here before the thread opens; one that comes to an open thread stands there beside the others
+  await expect(line).toContainText('14')
+  // notices lie on each other, and one of another test can be in front: with the mouse on them each has a place of its own
+  await expect(toasts).not.toHaveCount(0)
+  await page.locator('[data-sonner-toast][data-front="true"]').hover()
+  await expect(toasts.first()).toHaveAttribute('data-expanded', 'true')
   await toasts.getByRole('button', { name: en('web.notifications.toast.view') }).first().click()
   await expect(news).toHaveText(en('specs.comments.thread.newSince'))
   await expect(comments.filter({ has: page.locator('[data-comment-new-from]') })).toContainText('New one')

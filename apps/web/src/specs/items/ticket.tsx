@@ -41,10 +41,10 @@ const SENT_KEYS: Partial<Record<WorkItemTicketProblem, string>> = { text_left_ou
 /** The same without a value: the tracker did not say why, or the assignee has no name (somebody who left the organisation has none). */
 const EMPTY_KEYS: Partial<Record<WorkItemTicketProblem, string>> = { refused: 'specs.workItems.ticket.problem.refusedSilently', no_account: 'specs.workItems.ticket.problem.noAccountUnnamed' }
 /** What of the ticket is not on the item, or of the item not on the ticket, and why. */
-export function ticketProblemWords(ticket: Pick<WorkItemTicket, 'key'> & Partial<Pick<WorkItemTicket, 'sends'>>, problem: WorkItemTicket['problems'][number], locale: string, t: (key: string) => string): Words {
+export function ticketProblemWords(ticket: Pick<WorkItemTicket, 'key'> & Partial<Pick<WorkItemTicket, 'kind' | 'sends'>>, problem: WorkItemTicket['problems'][number], locale: string, t: (key: string) => string): Words {
   const value = problem.code === 'due_before_start' && problem.value ? formatDate(`${problem.value}T00:00:00Z`, { locale, timeZone: 'UTC' }) : problem.code === 'no_status' ? t(STATUS_KEYS[(problem.value ?? 'backlog') as WorkItemStatus] ?? 'specs.workItems.field.status') : (problem.value ?? '')
   const key = (ticket.sends?.includes(problem.field) ? SENT_KEYS[problem.code] : null) ?? (value === '' ? EMPTY_KEYS[problem.code] : null) ?? PROBLEM_KEYS[problem.code]
-  return { key, values: { tracker: trackerOfKey(ticket.key), key: ticket.key, value, field: t(FIELD_KEYS[problem.field] ?? problem.field) } }
+  return { key, values: { tracker: trackerOfKey(ticket.key, ticket.kind), key: ticket.key, value, field: t(FIELD_KEYS[problem.field] ?? problem.field) } }
 }
 
 const LINK = 'inline-flex min-h-6 max-w-full items-center gap-1 rounded underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'

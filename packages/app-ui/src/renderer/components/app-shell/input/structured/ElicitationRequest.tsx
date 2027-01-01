@@ -11,6 +11,7 @@
  * browser and accepts.
  */
 
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink, Eye, EyeOff, MessageSquareText } from 'lucide-react'
@@ -190,7 +191,7 @@ function FieldInput({
             name={field.name}
             type={secret && !reveal ? 'password' : 'text'}
             inputMode={field.kind === 'number' ? 'decimal' : undefined}
-            autoComplete="off"
+            {...KEY_FIELD}
             value={typeof value === 'string' ? value : ''}
             onChange={event => onChange(event.target.value)}
             autoFocus={autoFocus}

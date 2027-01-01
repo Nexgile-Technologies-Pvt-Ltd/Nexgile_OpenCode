@@ -42,3 +42,42 @@ test('memories, knowledge bases and channels: each page says it to whoever sits 
   }
   await looks(browser, bench, 'lagoon', 'channels', (page) => expect(page.getByRole('main').getByRole('region', { name: 'Your own links' })).toBeVisible())
 })
+
+/** What stands on these pages alone is enough: each has times of its area, also before somebody has done anything there. */
+const OF_THE_AREA: ReadonlyArray<[area: string, path: string]> = [
+  ['sixpence', 'alerts'],
+  ['brickworks', 'checks-of-everything'],
+  ['canyon', 'sealed-box'],
+  ['compass', 'limits'],
+  ['keybox', 'memory/where'],
+  ['lens', 'page-reading'],
+]
+const isThere = async (page: Page): Promise<void> => {
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(page.getByRole('main').locator('[data-not-yet]')).toHaveCount(0)
+}
+for (const [area, path] of OF_THE_AREA) {
+  test(`${path}: whoever sits elsewhere reads whose days and times these are`, async ({ browser, bench }) => {
+    await looks(browser, bench, area, path, isThere)
+  })
+}
+
+test('secrets, the versions of a policy and a change of a setting say it as soon as there are some', async ({ browser, context, bench }) => {
+  await bench.signInAs(context, 'Adam Admin', { keybox: ['administrator'], gorget: ['administrator'] })
+  const name = `clock-${crypto.randomUUID().slice(0, 8)}`
+  const send = async (method: string, path: string, data: object): Promise<void> => {
+    const answer = await context.request.fetch(`${bench.address}/api/v1/areas/${path}`, { method, headers: { origin: new URL(bench.address).origin }, data })
+    expect(answer.status(), await answer.text()).toBeLessThan(300)
+  }
+  await send('POST', 'keybox/secrets', { title: name, place: 'stored', value: 'not-a-real-value', reason: 'For the test' })
+  await send('PUT', `gorget/settings/guards.${name}`, { value: { title: 'Clock', rules: { data: [{ kinds: ['iban'], then: 'hide' }] } }, replaces: null, reason: 'For the test' })
+  await looks(browser, bench, 'keybox', `secrets?find=${name}`, async (page) => {
+    await expect(page.getByRole('main').getByRole('link', { name })).toBeVisible()
+    await isThere(page)
+  })
+  await looks(browser, bench, 'gorget', `programs/guard/policies/${name}`, async (page) => {
+    await expect(page.getByRole('main')).toContainText(`${name}@1`)
+    await isThere(page)
+  })
+  await looks(browser, bench, 'gorget', 'changes/1', isThere)
+})

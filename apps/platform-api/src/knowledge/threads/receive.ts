@@ -71,7 +71,7 @@ export const connectionsTo = (db: Db, kind: ChatConnectionKind, workspaceId: str
     'webhook.route',
     (tx) => tx.named('knowledge.threads.route')<Connected>`
       select c.id, c.org_id as "orgId", o.slug as "orgSlug", c.state = 'paused' as paused, c.config ->> 'clientId' as "clientId" from knowledge_connections c join organizations o on o.id = c.org_id
-      where c.config ? 'workspaceId' and c.config ->> 'workspaceId' = ${workspaceId} and c.kind = ${kind} and o.deleted_at is null and o.suspended_at is null
+      where c.config ? 'workspaceId' and c.config ->> 'workspaceId' = ${workspaceId} and c.kind = ${kind} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
       order by c.created_at, c.id limit ${CONNECTIONS_TRIED}`,
     { name: 'knowledge.threads' },
   )

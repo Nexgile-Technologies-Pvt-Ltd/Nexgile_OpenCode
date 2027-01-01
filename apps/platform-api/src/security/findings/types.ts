@@ -2,7 +2,7 @@
  * What a source of findings gives and gets (SCN-1, docs/cloud/security-findings.md#for-developers). Every source comes in through
  * `addFindings` (service.ts): our own scan, the review of a pull request, another scanner, an advisory, an attack test.
  */
-import type { CodeFindingConfidence, CodeFindingSeverity, CodeFindingSourceKind, CodeFindingState } from '@nexgile/platform-client'
+import type { CodeAmount, CodeFindingConfidence, CodeFindingSeverity, CodeFindingSourceKind, CodeFindingState } from '@nexgile/platform-client'
 import type { CodeWindow } from '@nexgile/shared/security-scan/fingerprint'
 import type { AuditActorType } from '../../audit/sink.ts'
 
@@ -55,10 +55,14 @@ export interface IncomingFinding {
    */
   code?: CodeWindow | null
   dependency?: Dependency | null
+  /** How much of it there is, where that can be counted (SCN-5). */
+  amount?: CodeAmount | null
   /** `CVE-2026-1234`, `GHSA-…`. */
   advisories?: readonly string[]
   /** Its page at the source. */
   url?: string | null
+  /** When the source looked at the code, as an ISO time, where that was before the take-in: what was repaired after it is not open again because of it. */
+  lookedAt?: string | null
 }
 
 export interface TakeIn {
@@ -72,8 +76,14 @@ export interface TakeIn {
   /**
    * What was looked at completely: what this source found there before and does not find now is gone. Null: only a part was looked at (a
    * pull request, a search that ended half way), and nothing is closed. `paths`: the folders or files; left out, the whole repository.
+   * `only`: nothing but these findings was looked for, by their ids: no other one can be gone.
    */
-  whole: { areas: readonly string[]; paths?: readonly string[] } | null
+  whole: { areas: readonly string[]; paths?: readonly string[]; only?: readonly string[] } | null
+  /**
+   * Findings, by their ids, whose code is still where it was, although this source does not name them now: the same code in another file is a second
+   * place then, and not the first one that moved.
+   */
+  stands?: readonly string[]
 }
 
 /** Who does something here: a person, a token, or a part of the platform. */

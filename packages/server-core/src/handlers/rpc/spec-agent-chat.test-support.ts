@@ -12,7 +12,7 @@ import { registerSpecAgentChatHandlers, type McpProbe, type SpecAgentChatHandler
 
 export const CHAT_WORKSPACE_ID = 'ws-sag09-test'
 
-interface Completion { sessionId: string; workspaceId: string; reason: 'complete' | 'interrupted' | 'error' | 'timeout'; finalText?: string; errorText?: string; refused?: true; budgetEnd?: BudgetEndNotice }
+interface Completion { sessionId: string; workspaceId: string; reason: 'complete' | 'interrupted' | 'error' | 'timeout'; finalText?: string; errorText?: string; refused?: true; mistakes?: number; budgetEnd?: BudgetEndNotice }
 type Activity = (event?: unknown) => void
 
 export interface FakeTurn {
@@ -23,6 +23,7 @@ export interface FakeTurn {
   finish(finalText?: string): void
   fail(): void
   endAtBudget(refused?: boolean): void
+  endAtMistakes(): void
 }
 
 type Admission = 'started' | 'queued' | 'steered'
@@ -77,6 +78,8 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
         activity: (e) => { for (const l of [...(activity.get(id) ?? [])]) l(e) },
         finish: (finalText) => complete({ sessionId: id, workspaceId: CHAT_WORKSPACE_ID, reason: 'complete', finalText }),
         fail: () => complete({ sessionId: id, workspaceId: CHAT_WORKSPACE_ID, reason: 'error' }),
+        /** The error limit stopped it (#2417). */
+        endAtMistakes: () => complete({ sessionId: id, workspaceId: CHAT_WORKSPACE_ID, reason: 'interrupted', mistakes: 20 }),
         /** A budget in money is used up (CTL-1): before the turn, or in the middle of it. */
         endAtBudget: (refused) => complete({ sessionId: id, workspaceId: CHAT_WORKSPACE_ID, budgetEnd: { scope: 'person', work: 'all', period: 'day', amountUsd: 25, resetsAt: '2027-01-05T00:00:00.000Z', timeZone: 'UTC' }, ...(refused ? { reason: 'error', refused: true, finalText: 'A budget is used up.' } : { reason: 'interrupted', errorText: 'A budget is used up.' }) }),
       })

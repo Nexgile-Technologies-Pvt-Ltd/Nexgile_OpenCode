@@ -49,7 +49,7 @@ async function create(answer: Answer, role: 'admin' | 'editor' | 'viewer' = 'edi
   const before = structuredClone(values)
   let result: unknown
   try {
-    result = await c.call('orgs.apiTokens.create', { params: { orgId: IDS.acme }, body: { ...createTokenBody(values, role, NOW)!, role } })
+    result = await c.call('orgs.apiTokens.create', { params: { orgId: IDS.acme }, body: { ...createTokenBody(values, { role }, NOW)!, role } })
   } catch (error) {
     result = serviceTokenProblem(error)
   }
@@ -59,12 +59,12 @@ async function create(answer: Answer, role: 'admin' | 'editor' | 'viewer' = 'edi
 
 describe('the Role select', () => {
   test('nothing above the person\'s role, and never Owner', () => {
-    expect(tokenRolesFor('owner')).toEqual(['admin', 'editor', 'viewer'])
-    expect(tokenRolesFor('admin')).toEqual(['admin', 'editor', 'viewer'])
-    expect(tokenRolesFor('editor')).toEqual(['editor', 'viewer'])
-    expect(tokenRolesFor('viewer')).toEqual(['viewer'])
-    for (const role of ORG_ROLES) expect(tokenRolesFor(role)).not.toContain('owner' as never)
-    expect(defaultTokenRole('owner')).toBe('viewer')
+    expect(tokenRolesFor({ role: 'owner' })).toEqual(['admin', 'editor', 'viewer'])
+    expect(tokenRolesFor({ role: 'admin' })).toEqual(['admin', 'editor', 'viewer'])
+    expect(tokenRolesFor({ role: 'editor' })).toEqual(['editor', 'viewer'])
+    expect(tokenRolesFor({ role: 'viewer' })).toEqual(['viewer'])
+    for (const role of ORG_ROLES) expect(tokenRolesFor({ role })).not.toContain('owner' as never)
+    expect(defaultTokenRole({ role: 'owner' })).toBe('viewer')
     for (const key of Object.values(TOKEN_ROLE_KEYS)) expect(words[key], key).toBeString()
   })
 })
@@ -139,7 +139,7 @@ describe('registration', () => {
   test('registered as api-tokens, order 70, for owners and admins (api_token.service.manage)', () => {
     const def = orgSettingsRegistry.page('api-tokens')!
     expect([def.titleKey, def.order, def.action]).toEqual(['web.settings.apiTokens.title', 70, 'api_token.service.manage'])
-    expect(ORG_ROLES.filter(role => pageAllowed(def, role))).toEqual(['owner', 'admin'])
+    expect(ORG_ROLES.filter(role => pageAllowed(def, { role }))).toEqual(['owner', 'admin'])
   })
 })
 

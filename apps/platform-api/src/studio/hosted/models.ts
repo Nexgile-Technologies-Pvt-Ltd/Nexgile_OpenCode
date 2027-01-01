@@ -9,6 +9,7 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { AppDeps } from '../../http/deps.ts'
+import { leave } from '../../modules/installation/gate.ts'
 import { isSameKey, openKeys, trialOfModelsKey } from './keys.ts'
 import type { TrialModel, TrialsConfig } from './settings.ts'
 import { CALL_MS, readTrial } from './store.ts'
@@ -173,6 +174,7 @@ export async function answerForModel(of: TrialModelsOf, request: Request, meta: 
   const ending = AbortSignal.any([request.signal, AbortSignal.timeout(CALL_MS)])
   let answer: Response
   try {
+    leave('model')
     answer = await fetch(`${trials.models.address}/v1/messages`, { method: 'POST', headers, body: JSON.stringify(asked), redirect: 'manual', signal: ending })
   } catch (err) {
     // it can have begun to work
@@ -269,9 +271,13 @@ const setAside = ({ deps }: TrialModelsOf, orgId: string, trialId: string, callI
 async function settleCall({ deps }: TrialModelsOf, orgId: string, trialId: string, callId: string, cost: number): Promise<void> {
   await deps.db.withOrg(
     orgId,
-    (tx) => tx.named('studio.trials.settle_call')`
-      with gone as (delete from studio_trial_calls where org_id = ${tx.orgId} and trial_id = ${trialId} and id = ${callId} returning 1)
-      update studio_trials set spent_usd = spent_usd + ${cost.toFixed(9)}::numeric where org_id = ${tx.orgId} and id = ${trialId} and exists (select 1 from gone)`,
+    async (tx) => {
+      // the trial comes before its calls, as where it ends
+      await tx.named('studio.trials.hold_for_call')`select 1 from studio_trials where org_id = ${tx.orgId} and id = ${trialId} for no key update`
+      await tx.named('studio.trials.settle_call')`
+        with gone as (delete from studio_trial_calls where org_id = ${tx.orgId} and trial_id = ${trialId} and id = ${callId} returning 1)
+        update studio_trials set spent_usd = spent_usd + ${cost.toFixed(9)}::numeric where org_id = ${tx.orgId} and id = ${trialId} and exists (select 1 from gone)`
+    },
     { name: 'studio.trials.settle_call' },
   )
 }

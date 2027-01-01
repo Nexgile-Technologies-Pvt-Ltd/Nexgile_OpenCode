@@ -41,6 +41,8 @@ describe('isReadOnlyMcpToolName', () => {
     'mcp__github__get_commit',
     'mcp__blog__get_post',
     'mcp__github__issue_read',
+    'mcp__github__pull_request_read',
+    'mcp__grafana__alerting_rules_read',
   ])('%s is read-only', (tool) => {
     expect(isReadOnlyMcpToolName(tool, DEFAULT_VERBS)).toBe(true);
   });
@@ -58,6 +60,10 @@ describe('isReadOnlyMcpToolName', () => {
     'mcp__editor__search_and_replace',
     'mcp__db__run_query',
     'mcp__mail__mark_as_read',
+    'mcp__mail__set_thread_read',
+    'mcp__grafana__alerting_rules_write',
+    'mcp__grafana__alerting_manage_routing',
+    'mcp__github__pull_request_review_write',
     // Noun-like read words outside the first position
     'mcp__social__post_status',
     'mcp__service__reset_status',

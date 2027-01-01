@@ -63,7 +63,7 @@ test('a day whose calls are used up is the same, and the record says each of the
   expect(await endsOf(request)).toEqual(['action.failed', 'action.failed', 'action.done'])
 })
 
-test.each([FULL, { ...FULL, code: 'day_used_up' }])('a read has failed and was not refused: $code', async (full) => {
+test.each([FULL, { ...FULL, code: 'day_used_up' }, { ...FULL, code: 'still_at_work', message: 'Run 7 is not over yet.' }])('a read has failed and was not refused: $code', async (full) => {
   w.finance.readsFail = full
   const request = read(`inv-${full.code}`)
   expect(await w.gateway.act(request)).toEqual({ ...full, kind: 'failed' })

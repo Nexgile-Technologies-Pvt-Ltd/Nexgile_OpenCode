@@ -1,4 +1,5 @@
 /** The catalogue of models (MDL-4): what a person asks of a model, which ones have it, and what stands beside each. What the area does not know is never taken for a no. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import type { Answer } from '../api/client.ts'
 import { tokensIn } from './tokens.ts'
 
@@ -12,6 +13,8 @@ type PriceNow = NonNullable<ModelOfCatalogue['price']>
 
 export const CAN = ['tools', 'pictures', 'streams'] as const
 export type Can = (typeof CAN)[number]
+/** What stands beside a model. Nobody asks for the last one: an answer in a shape is asked for again until it fits. */
+export const SHOWN = [...CAN, 'shape'] as const
 export const SORTS = ['usual', 'price', 'reads', 'tests'] as const
 export type SortBy = (typeof SORTS)[number]
 export const MOST_COMPARED = 4
@@ -70,7 +73,7 @@ function fits(one: ModelOfCatalogue, { asked, words, most, least, agent, connect
   const labels = connections.get(one.connection)?.labels ?? []
   if (kindOf(one) !== asked.kind || (asked.connection !== '' && one.connection !== asked.connection)) return 'no'
   if (words.length > 0) {
-    const text = [one.model, one.knownAs, one.title, one.connection, ...labels, ...one.usedIn.map(({ role }) => role)].join(' ').toLowerCase()
+    const text = lookedFor([one.model, one.knownAs, one.title, one.connection, ...labels, ...one.usedIn.map(({ role }) => role)].join(' '))
     if (!words.every((word) => text.includes(word))) return 'no'
   }
   const answers: Fits[] = CAN.filter((can) => asked[can] !== '' || (can === 'tools' && agent?.tools)).map((can) => of(one[can]?.yes ?? null))
@@ -90,7 +93,7 @@ export function foundIn({ models, agents, connections }: Pick<Catalogue, 'models
   const [most, least] = [amountIn(asked.price), readsIn(asked.reads)]
   const agent = agents.find((one) => agentKey(one) === asked.agent) ?? null
   const wants: Wants = {
-    asked, agent, connections: new Map(connections.map((one) => [one.name, one])), words: asked.search.toLowerCase().split(/\s+/).filter((word) => word !== ''),
+    asked, agent, connections: new Map(connections.map((one) => [one.name, one])), words: lookedFor(asked.search).split(/\s+/).filter((word) => word !== ''),
     most: Number.isNaN(most) ? null : most, least: Number.isNaN(least) ? null : least,
   }
   const groups = Map.groupBy(models, (one) => fits(one, wants))

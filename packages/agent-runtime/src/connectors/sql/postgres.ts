@@ -6,7 +6,7 @@ import type { Socket } from 'node:net'
 import { ConnectionLost, postgresLimits, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import { sqlState } from '@nexgile/db/src/errors.ts'
 import pg from 'pg'
-import { MAX_READ_MS, type AccountReport, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session } from './driver.ts'
+import { MAX_READ_MS, type AccountReport, type Around, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session, type TablePath } from './driver.ts'
 import { ownCertificateFailure, SqlFailure } from './failure.ts'
 import { connectionLost, guarded, openedInTime, Rows, tooSlow } from './guard.ts'
 import type { DatabaseSecret } from './secret.ts'
@@ -54,6 +54,21 @@ const ROW_RULES = `
   )
   select exists (select from used u where (row_security_active(u.oid) and u.oid not in (select oid from hidden))
     or (u.relkind = 'v' and position($1 in pg_get_viewdef(u.oid)) > 0))`
+
+/**
+ * Those of the named tables and views that no rule holds for, for this account. One that is not there counts too. A view is as good as a rule when it uses the person itself, or when it
+ * reads with the rights of the account and every table behind it has a rule.
+ */
+const WITHOUT_RULE = `
+  with named as (
+    select n.at, c.oid, c.relkind, coalesce(c.reloptions::text ~* 'security_invoker=(true|on|yes|1)', false) as is_invoker
+    from unnest($2::text[], $3::text[]) with ordinality as n(in_schema, name, at) left join pg_namespace s on s.nspname = n.in_schema left join pg_class c on c.relnamespace = s.oid and c.relname = n.name
+  ), behind as (
+    select n.at, d.refobjid as oid from named n join pg_rewrite r on r.ev_class = n.oid join pg_depend d on d.classid = 'pg_rewrite'::regclass and d.objid = r.oid and d.refclassid = 'pg_class'::regclass
+    where n.relkind = 'v' and d.refobjid <> n.oid
+  )
+  select n.at from named n where not coalesce(row_security_active(n.oid) or (n.relkind = 'v' and (position($1 in pg_get_viewdef(n.oid)) > 0
+    or (n.is_invoker and (select bool_and(row_security_active(b.oid)) from behind b where b.at = n.at)))), false)`
 
 const SIGNS = { equals: '=', less: '<', at_most: '<=', more: '>', at_least: '>=' } as const
 
@@ -130,11 +145,14 @@ const AS_TEXT = { getTypeParser: () => (text: string) => text } as unknown as pg
 type Settings = SettingsOf<'postgresql'>
 
 /** For Redshift too, which speaks the same protocol. */
-export async function connect(settings: Pick<Settings, 'host' | 'port' | 'database' | 'user' | 'tls' | 'ca'>, { password, certificate }: DatabaseSecret, signal: AbortSignal, program = 'nexgile-agent'): Promise<{ client: pg.Client; destroy: () => void }> {
+export async function connect(settings: Pick<Settings, 'host' | 'port' | 'database' | 'user' | 'tls' | 'ca'>, { password, certificate }: DatabaseSecret, signal: AbortSignal, { connect: line }: Pick<Around, 'connect'> = {}, program = 'nexgile-agent'): Promise<{ client: pg.Client; destroy: () => void }> {
   signal.throwIfAborted()
+  const { host, port = 5432 } = settings
+  const stream = line && opened(await line({ host, port }, AbortSignal.any([signal, AbortSignal.timeout(CONNECT_MS)])).catch((error: unknown) => { throw signal.aborted ? signal.reason : connectFailure(error) }))
   const client = new pg.Client({
-    host: settings.host,
-    port: settings.port ?? 5432,
+    host,
+    port,
+    ...(stream && { stream: () => stream }),
     database: settings.database,
     user: settings.user,
     password,
@@ -150,6 +168,15 @@ export async function connect(settings: Pick<Settings, 'host' | 'port' | 'databa
   readsWithCare(client)
   await openedInTime(signal, () => client.connect(), destroy, connectFailure)
   return { client, destroy }
+}
+
+/** A line that is open already, for a client that opens its own. */
+function opened(line: Socket): Socket {
+  line.connect = () => {
+    process.nextTick(() => line.emit('connect'))
+    return line
+  }
+  return line
 }
 
 /** What the client cannot read, it throws while the bytes come in, where nobody could catch it: any server could end the program so. */
@@ -170,9 +197,9 @@ function readsWithCare(client: pg.Client): void {
   }
 }
 
-export async function openPostgres(settings: Settings, secret: DatabaseSecret, signal: AbortSignal): Promise<Session> {
-  const { client, destroy } = await connect(settings, secret, signal)
-  return new PostgresSession(settings, client, destroy, (at) => connect(settings, secret, at))
+export async function openPostgres(settings: Settings, secret: DatabaseSecret, signal: AbortSignal, around?: Around): Promise<Session> {
+  const { client, destroy } = await connect(settings, secret, signal, around)
+  return new PostgresSession(settings, client, destroy, (at) => connect(settings, secret, at, around))
 }
 
 class PostgresSession implements Session {
@@ -213,15 +240,16 @@ class PostgresSession implements Session {
       const stated = request.allowed ? await this.statedBytes(read, values, request.allowed) : null
       const began = performance.now()
       await this.run(read, values)
-      if (person?.hasRowRules) await this.checkRowRules()
+      if (person?.hasRowRules) await this.checkRowRules(person.everyTable)
       const before = request.allowed && (await this.readSoFar())
-      const rows = new Rows(limit)
+      const rows = new Rows(limit, request.into)
       let columns: Column[] = []
       for (let isMore = true; isMore; ) {
-        const batch = await this.query(`fetch ${Math.min(BATCH_ROWS, limit + 1 - rows.all.length)} from nexgile_read`)
+        const batch = await this.query(`fetch ${Math.min(BATCH_ROWS, limit + 1 - rows.count)} from nexgile_read`)
         columns = await this.columnsOf(batch.fields)
         isMore = batch.rows.length > 0
         for (const row of batch.rows) isMore = rows.add(row)
+        await rows.room
       }
       const ms = Math.round(performance.now() - began)
       const used = before && { statedBytes: stated, readBytes: readSince(before, await this.readSoFar()), ms }
@@ -229,17 +257,33 @@ class PostgresSession implements Session {
     })
   }
 
-  /** What this cursor would read. It is planned as it runs, and not a row is read for it. Refuses it when that is too much. */
+  estimate(question: Extract<Question, { kind: 'query' }>, _tables: readonly TablePath[], signal: AbortSignal, person?: string): Promise<number> {
+    return this.guarded(signal, async () => {
+      await this.run('begin isolation level repeatable read read only')
+      await this.run("select set_config('statement_timeout', $1, true)", [String(MAX_READ_MS)])
+      // the rules are looked at when it is planned
+      if (person !== undefined) await this.run('select set_config($1, $2, true)', [personSettingOf(this.settings), person])
+      const { text, values } = postgresText(question, 0)
+      return await this.plannedBytes(`declare nexgile_read no scroll cursor for ${text}\n`, values)
+    })
+  }
+
+  /** What this cursor would read. Refuses it when that is too much. */
   private async statedBytes(read: string, values: Array<string | null>, { mostBytes }: Allowed): Promise<number> {
+    const stated = await this.plannedBytes(read, values)
+    if (stated > mostBytes) throw tooManyBytes('PostgreSQL', stated, mostBytes)
+    return stated
+  }
+
+  /** It is planned as it runs, and not a row is read for it. */
+  private async plannedBytes(read: string, values: Array<string | null>): Promise<number> {
     const [answer] = await this.run(`explain (format json, verbose) ${read}`, values)
     const [{ Plan: plan }] = JSON.parse(answer![0]!) as [{ Plan: PostgresPlan }]
     const names = tablesIn(plan)
     const sizes = await this.run(SIZES, [listText(names.map(({ schema }) => schema)), listText(names.map(({ name }) => name))])
     const [, , , block, page] = sizes[0] ?? []
     const tables = new Map(sizes.map(([schema, name, bytes]) => [nameOf(schema!, name!), Number(bytes)]))
-    const stated = Math.round(postgresBytes(plan, { tables, blockBytes: Number(block ?? 8192), pageCost: Math.max(0.1, Number(page ?? 4)) }))
-    if (stated > mostBytes) throw tooManyBytes('PostgreSQL', stated, mostBytes)
-    return stated
+    return Math.round(postgresBytes(plan, { tables, blockBytes: Number(block ?? 8192), pageCost: Math.max(0.1, Number(page ?? 4)) }))
   }
 
   private async readSoFar(): Promise<Map<string, { looked: number; size: number }>> {
@@ -346,7 +390,14 @@ class PostgresSession implements Session {
    * Rules about rows that the package counts on have to be there, and have to hold for this account. Asked after the cursor is made and before
    * the first row: then the tables and views of the read are locked, so the database itself says which ones they are, also for a query.
    */
-  private async checkRowRules(): Promise<void> {
+  private async checkRowRules(everyTable?: readonly TablePath[]): Promise<void> {
+    if (everyTable) {
+      const setting = personSettingOf(this.settings)
+      const open = await this.run(WITHOUT_RULE, [setting, listText(everyTable.map((path) => path.at(-2)!)), listText(everyTable.map((path) => path.at(-1)!))])
+      if (open.length === 0) return
+      const names = open.map(([at]) => everyTable[Number(at) - 1]!.slice(-2).join('.')).join(', ')
+      throw new SqlFailure('refused', 'no_row_rules', `The database has no rule about the rows of ${names} that holds for this account. A table needs row level security with a policy, and a view "security_invoker" or the setting "${setting}" in its own query.`)
+    }
     const [row] = await this.run(ROW_RULES, [personSettingOf(this.settings)])
     if (row?.[0] === 't') return
     throw new SqlFailure('refused', 'no_row_rules', `The package says that the database has rules about the rows of this read, and for this account none is active. A view needs "security_invoker", or the setting "${personSettingOf(this.settings)}" in its own query.`)
@@ -397,6 +448,7 @@ function readSince(before: ReadonlyMap<string, { looked: number }>, after: Reado
 /** Nothing was asked yet: whatever went wrong, no read has reached the database. */
 export const UNKNOWN_WAY = 'The database asks for the password in a way that this program does not have.'
 function connectFailure(error: unknown): Error {
+  if (error instanceof SqlFailure) return error
   const { code, message } = said(error)
   const own = ownCertificateFailure(`${code} ${message}`)
   if (own) return own
@@ -404,7 +456,8 @@ function connectFailure(error: unknown): Error {
   if (code === '3D000') return new SqlFailure('refused', 'no_login', 'The database of the connection does not exist.')
   if (code === '42501') return new SqlFailure('refused', 'no_login', 'The account of the connection may not use this database.')
   if (message.includes('authenticationOk message type')) return new SqlFailure('refused', 'no_login', UNKNOWN_WAY)
-  if (code === '53300' || code === '57P03') return new SqlFailure('not_sent', 'busy', 'The database takes no new connection at the moment.', true)
+  // 55000: an administrator lets nobody into it for a while
+  if (code === '53300' || code === '57P03' || code === '55000') return new SqlFailure('not_sent', 'busy', 'The database takes no new connection at the moment.', true)
   if (code === 'ENOTFOUND') return new SqlFailure('not_sent', 'not_reachable', 'The name of the machine of the database is not known.')
   if (/CERT|SSL|TLS|SELF_SIGNED|UNABLE_TO/i.test(code)) return new SqlFailure('not_sent', 'not_trusted', `The certificate of the database is not trusted (${code}). Put the certificate of your certificate authority into the settings of the connection.`)
   if (message.includes('does not support SSL')) return new SqlFailure('not_sent', 'not_encrypted', 'The database does not offer an encrypted connection.')

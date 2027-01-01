@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { createIdempotencyKey, type CodeDriftOfferAnswer, type PlatformClient, type TurnOnCodeDriftAnswer } from '@nexgile/platform-client'
 import { formatList } from '../../format'
 import { statusOf } from '../../shell/errors'
-import { useProjectEventsOf } from '../design-docs/links-store'
+import { isOnlySums, useProjectEvents } from '../hooks/useSpecsProject'
 
 export type DriftOfferClient = Pick<PlatformClient, 'call'>
 
@@ -175,12 +175,12 @@ export function useDriftOffer(source: { client: DriftOfferClient; orgId: string;
     },
     [store],
   )
-  useProjectEventsOf(orgId ?? '', projectId ?? null, () => true, () => {
+  useProjectEvents(orgId ?? '', projectId ?? null, () => {
     timer.current ??= setTimeout(() => {
       timer.current = null
       void store?.refresh()
     }, DRIFT_OFFER_EVENT_MS)
-  })
+  }, undefined, undefined, isOnlySums)
   return { state, store }
 }
 

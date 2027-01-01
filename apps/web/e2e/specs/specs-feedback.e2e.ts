@@ -158,6 +158,14 @@ test('A1, A7, A13, A18, C2: the public form and New feedback land in one inbox; 
     await stranger.locator('[data-public-field="body"]').fill(`${MARKUP}\nSecond line ${WORLD}`)
     await stranger.locator('[data-public-field="name"]').fill('Zoë Ñúñez')
     await stranger.locator('[data-public-field="email"]').fill('zoe+feedback@example.com')
+    // on a phone the head of the form is out of sight: a refusal stands above the button that was pressed, and the words stay
+    const window = stranger.viewportSize()!
+    await stranger.setViewportSize({ width: 320, height: 640 })
+    await stranger.route(/\/feedback-forms\//, (route) => route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'Not now.', requestId: 'r' } } }), { times: 1 })
+    await stranger.locator('[data-public-form-send]').click()
+    await expect(stranger.locator('[data-public-form-refused] > *')).toBeInViewport()
+    await expect(stranger.locator('[data-public-field="name"]')).toHaveValue('Zoë Ñúñez')
+    await stranger.setViewportSize(window)
     await stranger.locator('[data-public-form-send]').click()
     await expect(stranger.locator('[data-public-form-sent]')).toContainText(en('specs.feedback.public.thanks'))
     await neverRan(stranger)
@@ -170,6 +178,7 @@ test('A1, A7, A13, A18, C2: the public form and New feedback land in one inbox; 
   editor.on('dialog', d => void d.dismiss().then(() => dialogs++))
   await editor.goto(allFeedbackPath(team, project.key))
   await editor.locator('[data-new-feedback-open]').click()
+  await expect(editor.locator('[data-new-feedback] input[name="title"]')).toBeFocused()
   await editor.locator('[data-new-feedback] input[name="title"]').fill('Dark mode please')
   await editor.locator('[data-new-feedback] textarea[name="body"]').fill('My eyes.')
   await editor.locator('[data-new-feedback-send]').click()
@@ -928,7 +937,8 @@ test('FB-1: quote a selected sentence in a theme; typed words by keyboard; refus
   await expect(report('FB-1').locator('[data-desk-words]')).toHaveText(en('specs.feedback.desk.said.quote', { words: 'we need bulk export to CSV every Friday.' }))
   await expectNoSeriousViolations(editor)
   await report('FB-1').getByRole('link', { name: 'FB-1', exact: true }).click()
-  await expect(editor).toHaveURL(new RegExp(`${itemPath(team, project.key, 'FB-1')}$`))
+  // the address says that it is gone through in this theme (EAS-3)
+  await expect(editor).toHaveURL(new RegExp(`${itemPath(team, project.key, 'FB-1')}\\?in=${bulk.key}$`))
   await expect(editor.locator('[data-feedback-body]')).toBeVisible()
 
   // a Viewer reads the quotes, with no Quote in theme and no Remove

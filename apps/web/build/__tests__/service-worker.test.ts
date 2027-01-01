@@ -28,6 +28,13 @@ describe('the service worker', () => {
     try {
       writeFileSync(join(folder, 'en.json'), JSON.stringify({ 'web.push.news': 'News' }))
       expect(() => workerWords(folder)).toThrow('en.json has no web.push.open')
+      const all = { 'web.push.news': 'News', 'web.push.open': 'Open', 'web.push.offline.title': 'Title', 'web.push.offline.text': 'Text', 'web.push.offline.again': 'Again' }
+      writeFileSync(join(folder, 'en.json'), JSON.stringify(all))
+      // EVR-5: a language that lacks one of them, or has one that does not fit, says none of them
+      writeFileSync(join(folder, 'de.json'), JSON.stringify({ ...all, 'web.push.news': 'Neues' }))
+      writeFileSync(join(folder, 'fr.json'), JSON.stringify({ ...all, 'web.push.open': '<b>Ouvrir</b>' }))
+      writeFileSync(join(folder, 'it.json'), JSON.stringify({ 'web.push.news': 'Novità' }))
+      expect(workerWords(folder).map(({ lang, news }) => [lang, news])).toEqual([['en', 'News'], ['de', 'Neues']])
     } finally {
       rmSync(folder, { recursive: true, force: true })
     }

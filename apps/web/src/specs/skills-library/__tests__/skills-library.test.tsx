@@ -116,7 +116,7 @@ function skillView(overrides: Partial<LibrarySkillViewProps> = {}): string {
   const props: LibrarySkillViewProps = {
     orgId: ORG,
     orgSlug: 'acme-dev',
-    role: 'admin',
+    who: { role: 'admin' },
     userId: BOB,
     detail: detail(),
     people: new Map([[ANN, 'Ann Editor'], [BOB, 'Bob Admin']]),
@@ -156,7 +156,7 @@ function listView(overrides: Partial<SkillsLibraryViewProps> = {}): string {
 const SETTINGS: LibrarySettings = { reviewRequired: true, scanLevel: 'block-high', updatedBy: null, updatedAt: null }
 
 function settingsForm(overrides: Partial<LibrarySettingsFormProps> = {}): string {
-  return render(<LibrarySettingsForm settings={SETTINGS} role="owner" saving={false} problem={null} saved={false} locale="en" onSave={noop} {...overrides} />)
+  return render(<LibrarySettingsForm settings={SETTINGS} who={{ role: 'owner' }} saving={false} problem={null} saved={false} locale="en" onSave={noop} {...overrides} />)
 }
 
 const apiError = (status: number, code: PlatformErrorCode, details?: Record<string, unknown>) =>
@@ -177,6 +177,8 @@ describe('addresses (SAG-03)', () => {
 
   test('built paths, which the desktop links to as well', () => {
     expect(skillsLibraryPath('acme-dev')).toBe('/o/acme-dev/specs/skills-library')
+    // from a project's Skills the library opens at the skills of projects, where what was published there stands (WLK-6)
+    expect(skillsLibraryPath('acme-dev', 'specs_agent')).toBe('/o/acme-dev/specs/skills-library?for=specs')
     expect(librarySkillPath('acme dev', SKILL)).toBe(`/o/acme%20dev/specs/skills-library/${SKILL}`)
     expect(projectOfPath('/o/acme-dev/specs/skills-library')).toBeNull()
     expect(bundleHref(ORG, SKILL, 3)).toBe(`/api/v1/orgs/${ORG}/skills/${SKILL}/versions/3/bundle`)
@@ -187,14 +189,14 @@ describe('rules', () => {
   const ROLES: OrgRole[] = ['owner', 'admin', 'editor', 'viewer']
 
   test('Admins and Owners review; only an Owner loosens; every role but Viewer publishes', () => {
-    expect(ROLES.filter(mayReview)).toEqual(['owner', 'admin'])
-    expect(ROLES.filter(mayLoosen)).toEqual(['owner'])
-    expect(ROLES.filter(mayPublish)).toEqual(['owner', 'admin', 'editor'])
+    expect(ROLES.filter((role) => mayReview({ role }))).toEqual(['owner', 'admin'])
+    expect(ROLES.filter((role) => mayLoosen({ role }))).toEqual(['owner'])
+    expect(ROLES.filter((role) => mayPublish({ role }))).toEqual(['owner', 'admin', 'editor'])
   })
 
   test('installing in a cloud workspace needs more than a Viewer\'s access, or an organisation Owner or Admin', () => {
     const access = ['owner', 'editor', 'viewer', 'manage'] as const
-    const allowed = (role: OrgRole) => access.filter((myAccess) => mayInstallIn({ myAccess }, role))
+    const allowed = (role: OrgRole) => access.filter((myAccess) => mayInstallIn({ myAccess }, { role }))
     expect(allowed('editor')).toEqual(['owner', 'editor', 'manage'])
     expect(allowed('viewer')).toEqual(['owner', 'editor', 'manage'])
     expect(allowed('admin')).toEqual([...access])
@@ -349,12 +351,12 @@ describe('the library settings', () => {
   })
 
   test('an Admin may only tighten: the loosening choices are disabled and the page says why', () => {
-    const html = settingsForm({ role: 'admin' })
+    const html = settingsForm({ who: { role: 'admin' } })
     expect(html).toMatch(/<input[^>]*disabled=""[^>]*data-library-review-required/)
     expect(html).toMatch(/<input[^>]*disabled=""[^>]*data-library-scan-level="warn"/)
     expect(textOf(html)).toContain(en('specs.skillsLibrary.settings.ownerOnly'))
     // Already loose: an Admin may tighten both
-    const loose = settingsForm({ role: 'admin', settings: { ...SETTINGS, reviewRequired: false, scanLevel: 'warn' } })
+    const loose = settingsForm({ who: { role: 'admin' }, settings: { ...SETTINGS, reviewRequired: false, scanLevel: 'warn' } })
     expect(loose).not.toMatch(/<input[^>]*disabled=""[^>]*data-library-review-required/)
     expect(loose).not.toContain('data-library-owner-only')
   })
@@ -365,7 +367,7 @@ describe('the library settings', () => {
     expect(text).toContain(en('specs.skillsLibrary.settings.scanLevel.blockHigh'))
     expect(text).toContain(en('specs.skillsLibrary.settings.scanLevel.warn'))
     expect(text).toContain('Saved.')
-    expect(textOf(settingsForm({ role: 'admin', problem: libraryProblem(apiError(403, 'forbidden', { reason: 'owner_required' })) }))).toContain(en('specs.skillsLibrary.errors.ownerRequired'))
+    expect(textOf(settingsForm({ who: { role: 'admin' }, problem: libraryProblem(apiError(403, 'forbidden', { reason: 'owner_required' })) }))).toContain(en('specs.skillsLibrary.errors.ownerRequired'))
   })
 
   test('Save is off until something changed', () => {
@@ -430,37 +432,37 @@ describe('the skill page', () => {
     expect(publisher).toContain('data-library-own')
     expect(textOf(publisher)).toContain(en('specs.skillsLibrary.review.own'))
     for (const role of ['editor', 'viewer'] as const) {
-      const html = skillView({ role })
+      const html = skillView({ who: { role } })
       expect(html).not.toContain('data-library-approve')
       expect(html).not.toContain('data-library-review-controls')
     }
   })
 
   test('Manage: For everyone and Deprecate for Admins and Owners, with a question before deprecating', () => {
-    const html = skillView({ role: 'owner' })
+    const html = skillView({ who: { role: 'owner' } })
     expect(html).toContain('data-library-for-everyone')
     expect(html).toContain('role="switch"')
     expect(html).toContain('data-library-deprecate=""')
-    const asking = skillView({ role: 'owner', confirmingDeprecate: true })
+    const asking = skillView({ who: { role: 'owner' }, confirmingDeprecate: true })
     expect(textOf(asking)).toContain(en('specs.skillsLibrary.manage.deprecateQuestion', { name: 'release-notes' }))
     expect(asking).toContain('data-library-deprecate-yes')
   })
 
   test('SSK-4: a Specs agent skill has no installs and no For everyone; it says spec projects add it; Deprecate stays', () => {
-    const html = skillView({ role: 'owner', detail: detail({ target: 'specs_agent' }) })
+    const html = skillView({ who: { role: 'owner' }, detail: detail({ target: 'specs_agent' }) })
     // nothing loads it in a workspace or a desktop app, so the question speaks of projects and their copies
-    const asking = textOf(skillView({ role: 'owner', confirmingDeprecate: true, detail: detail({ target: 'specs_agent' }) }))
+    const asking = textOf(skillView({ who: { role: 'owner' }, confirmingDeprecate: true, detail: detail({ target: 'specs_agent' }) }))
     expect(asking).toContain('No project can add it any more')
     expect(asking).not.toContain('desktop apps at their next sync')
     expect(html).not.toContain('data-library-installs')
     expect(html).not.toContain('data-library-for-everyone')
     expect(html).toContain('data-library-deprecate=""')
     expect(textOf(html)).toContain(en('specs.skillsLibrary.target.specsAgentSkillNote'))
-    expect(skillView({ role: 'owner' })).not.toContain('data-library-specs-agent-note')
+    expect(skillView({ who: { role: 'owner' } })).not.toContain('data-library-specs-agent-note')
   })
 
   test('installs: for me, in each workspace the person may change, view-only ones say so, and those out of sight are counted', () => {
-    const html = skillView({ role: 'editor', detail: detail({ installs: { workspaces: [{ workspaceId: WS_MINE, installedBy: ANN, installedAt: T0 }, { workspaceId: WS_HIDDEN, installedBy: BOB, installedAt: T0 }], people: 3 } }) })
+    const html = skillView({ who: { role: 'editor' }, detail: detail({ installs: { workspaces: [{ workspaceId: WS_MINE, installedBy: ANN, installedAt: T0 }, { workspaceId: WS_HIDDEN, installedBy: BOB, installedAt: T0 }], people: 3 } }) })
     const text = textOf(html)
     expect(html).toContain('data-library-install-me="no"')
     expect(text).toContain('Install for me')
@@ -473,7 +475,7 @@ describe('the skill page', () => {
   })
 
   test('an organisation Admin installs in any workspace they can see', () => {
-    const html = skillView({ role: 'admin' })
+    const html = skillView({ who: { role: 'admin' } })
     expect(html).toContain('aria-label="Install in Docs site"')
     expect(html).not.toContain(en('specs.skillsLibrary.installs.workspaces.viewOnly'))
     // the server could not say which there are: that is not "none"
@@ -489,7 +491,7 @@ describe('the skill page', () => {
 
   test('a deprecated skill: the note, no controls to manage or install it, only taking out what is installed', () => {
     const html = skillView({
-      role: 'owner',
+      who: { role: 'owner' },
       detail: detail({ skill: { state: 'deprecated', installedForMe: true }, versions: [version(1)], installs: { workspaces: [{ workspaceId: WS_MINE, installedBy: ANN, installedAt: T0 }], people: 1 } }),
     })
     expect(textOf(html)).toContain(en('specs.skillsLibrary.deprecatedNote'))
@@ -503,13 +505,13 @@ describe('the skill page', () => {
 
   test('a deprecated skill with a version that waits: an Admin approves it, which brings the skill back, or rejects it', () => {
     const waiting = detail({ skill: { state: 'deprecated', pendingVersions: 1 } })
-    const html = skillView({ role: 'admin', detail: waiting })
+    const html = skillView({ who: { role: 'admin' }, detail: waiting })
     expect(html).toMatch(/data-library-approve="2"/)
     expect(html).toMatch(/data-library-reject="2"/)
     expect(textOf(html)).toContain('This skill is deprecated. Approving this version brings it back.')
-    expect(skillView({ role: 'editor', detail: waiting })).not.toContain('data-library-approve')
+    expect(skillView({ who: { role: 'editor' }, detail: waiting })).not.toContain('data-library-approve')
     // An active skill does not need the sentence.
-    expect(skillView({ role: 'admin' })).not.toContain('data-library-brings-back')
+    expect(skillView({ who: { role: 'admin' } })).not.toContain('data-library-brings-back')
   })
 
   test('a refusal is shown above the controls; a busy action says so on its button', () => {

@@ -4,6 +4,7 @@ import type { ConsolePageProps } from '../../pages/index.ts'
 import { timesIn } from '../../runs/times.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import { settingName } from '../words.ts'
@@ -69,6 +70,7 @@ export function ChangePage({ area, me, number }: Pick<ConsolePageProps, 'area' |
           {t('changes.toList')}
         </Link>
       </p>
+      <AreaClock timeZone={data?.timeZone} />
     </Page>
   )
 }

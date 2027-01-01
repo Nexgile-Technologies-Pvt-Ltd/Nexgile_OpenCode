@@ -25,7 +25,8 @@ beforeAll(async () => {
   // with a server that is not asked here, and that gets a header of whoever talks
   const tools = '      tools: { kind: mcp, settings: { url: "http://127.0.0.1:9/mcp", sign_in: none, pass_on: [x-acme-tenant] } }\n'
   const settings = (text: string): string => world.settings(service.settings(text)).replace(/^ {4}features: \[chat\]\n/gm, '').replace(/^( {4}connections:\n)(?= {6}ledgerly:)/m, `$1${tools}`)
-  w = await askedWorld(settings, undefined, ['a2a', 'answer_sources', 'files', 'chat', 'budgets', 'settings', 'mcp'])
+  // what an answer in pieces is beside one that comes whole is a question of "programs" (TLK-3): the tests below turn it on
+  w = await askedWorld(settings, undefined, ['a2a', 'answer_sources', 'files', 'chat', 'budgets', 'settings', 'mcp'], undefined, { finance: ['programs'] })
   await helpdeskIn(w.program, withDamage())
   ada = await addPerson(w.program, 'Ada', { finance: ['administrator'] })
   const talker = async (name: string, ...roles: string[]) => new Talker(() => w.program, await addPerson(w.program, name, { finance: roles }))
@@ -279,6 +280,73 @@ describe('a message', () => {
     expect(task.status.state).toBe('TASK_STATE_FAILED')
     expect(task.status.message.parts[0].text).toBeString()
     expect(task.artifacts).toBeUndefined()
+  })
+})
+
+describe('an answer that is still being written (TLK-3)', () => {
+  /** What an open line says, with the time since it was asked. */
+  async function* line(who: Talker, path: string, body: unknown): AsyncGenerator<any> {
+    const answer = await fetch(`${w.at('refunds')}${path}`, { method: 'POST', headers: { ...(await inTheName(who)).headers, 'a2a-version': '1.0', 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    expect([answer.status, answer.headers.get('content-type')]).toEqual([200, expect.stringContaining('text/event-stream')])
+    let rest = ''
+    for await (const text of answer.body!.pipeThrough(new TextDecoderStream())) {
+      rest += text
+      const whole = rest.split('\n\n')
+      rest = whole.pop()!
+      for (const event of whole) {
+        const data = event.split('\n').filter((one) => one.startsWith('data:')).map((one) => one.slice(5).trim()).join('\n')
+        if (data !== '') yield JSON.parse(data)
+      }
+    }
+  }
+  const all = async (events: AsyncGenerator<any>): Promise<any[]> => await Array.fromAsync(events)
+  const piecesIn = (events: readonly any[]) => events.flatMap(({ artifactUpdate: one }) => (one ? [{ text: one.artifact.parts[0].text, append: one.append, last: one.lastChunk }] : []))
+  const setPart = async (on: boolean): Promise<void> => {
+    const now = (await call(w.program, ada, 'GET', `${AREA}/new-parts`)).body.parts.find(({ name }: any) => name === 'programs')
+    const { status, body } = await call(w.program, ada, 'POST', `${AREA}/new-parts`, { parts: [{ part: 'programs', on, replaces: now.change?.number ?? null }], reason: 'For a test' })
+    expect([status, body]).toEqual([200, expect.objectContaining({ parts: [expect.objectContaining({ part: 'programs', state: 'changed' })] })])
+  }
+
+  test('comes whole at its end where the part "programs" is off, as before', async () => {
+    world.script = () => ({ pieces: ['The invoice ', 'is paid.'], everyMs: 300 })
+    const heard = await all(line(mia, '/message:stream', { message: message('Is it paid?') }))
+    expect(piecesIn(heard)).toEqual([{ text: 'The invoice is paid.', append: false, last: true }])
+    await setPart(true)
+  })
+
+  test('comes in pieces, while the agent writes it, and at its end once more as it counts', async () => {
+    const open = Promise.withResolvers<void>()
+    world.script = () => ({ pieces: ['The invoice is paid. It was ', () => open.promise, 'paid on Monday.'] })
+    const heard: any[] = []
+    for await (const event of line(mia, '/message:stream', { message: message('Is it paid?') })) {
+      heard.push(event)
+      if (piecesIn([event])[0]?.text.includes('is paid.')) open.resolve()
+    }
+    const pieces = piecesIn(heard)
+    // the first one begins the text, those after it go on
+    expect(pieces[0]).toMatchObject({ append: false, last: false })
+    const written = pieces.filter(({ last }) => !last)
+    expect(written.slice(1).every(({ append }) => append)).toBe(true)
+    expect(written.map(({ text }) => text).join('')).toBe('The invoice is paid. It was paid on Monday.')
+    expect(pieces.at(-1)).toEqual({ text: 'The invoice is paid. It was paid on Monday.', append: false, last: true })
+    expect(heard.at(-1).statusUpdate.status.state).toBe('TASK_STATE_COMPLETED')
+  })
+
+  test('is heard from its beginning by whoever comes later, and by nobody but its person', async () => {
+    const open = Promise.withResolvers<void>()
+    world.script = () => ({ pieces: ['One, two, three. ', 'Four, ', () => open.promise, 'five.'] })
+    const task = await taskOf(send(mia, message('Count.'), { returnImmediately: true }))
+    await until('the agent writes', () => world.heard.length === 1)
+    await Bun.sleep(700)
+    const heard: any[] = []
+    for await (const event of line(mia, `/tasks/${task.id}:subscribe`, {})) {
+      heard.push(event)
+      if (piecesIn([event]).length > 0) open.resolve()
+    }
+    expect(piecesIn(heard)[0]).toEqual({ text: expect.stringContaining('One, two, three.'), append: false, last: false })
+    expect(piecesIn(heard).at(-1)).toEqual({ text: 'One, two, three. Four, five.', append: false, last: true })
+    // for somebody else there is no such task
+    expect((await rpc(tom, 'SubscribeToTask', { id: task.id })).error).toMatchObject({ code: -32001 })
   })
 })
 

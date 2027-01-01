@@ -5,7 +5,9 @@
 const FITS = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/
 const MOST = 64
 
-export function fieldNameOf(raw: string | number): string {
+export function fieldNameOf(raw: string | number | null | undefined): string {
+  // a field without a name is none that anybody can write
+  if (raw === undefined || raw === null) return ''
   const text = String(raw)
   if (FITS.test(text)) return text
   // letters with a mark lose it: "Größe" and "Groesse" stay two names all the same, because of the number behind

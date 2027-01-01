@@ -58,12 +58,14 @@ async function shownFor(id: string, words: readonly string[]): Promise<string[][
 
 describe('looking in the ready connections', () => {
   const tasks = appIds().flatMap((app) => readExamples(app).tasks.map((task) => ({ app, ...task })))
+  /** Each written task is a call over HTTP, and each new system brings about 40: on a busy machine 1,700 of them take more than a minute. */
+  const ALL_TASKS_MS = 300_000
   test('has the right action or start among the first ones for nineteen of twenty written tasks', async () => {
     expect(tasks.length).toBeGreaterThanOrEqual(40)
     const shown = await shownFor(await world.project(), tasks.map(({ text }) => text))
     const missed = tasks.flatMap(({ app, text, finds }, at) => (shown[at]!.includes(`${app}/${finds}`) ? [] : [`${text} → not ${app}/${finds}`]))
     expect(missed.length > tasks.length * 0.05 ? missed : []).toEqual([])
-  })
+  }, ALL_TASKS_MS)
 
   test('has it first for nine of ten when the project is connected to its system: many systems have tickets and customers', async () => {
     const missed: string[] = []
@@ -76,7 +78,7 @@ describe('looking in the ready connections', () => {
       }
     }
     expect(missed.length > tasks.length * 0.1 ? missed : []).toEqual([])
-  }, 60_000)
+  }, ALL_TASKS_MS)
 
   test('says of each what it does, what takes it back, and whether the project reaches its system', async () => {
     const bare = await look(await world.project(), { find: 'make a task in Todoist, or find it' })

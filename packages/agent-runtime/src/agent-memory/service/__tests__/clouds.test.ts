@@ -1,11 +1,13 @@
 /** What the services of the clouds call somebody, an entry and a place, and which settings are none (REM-1). */
 import { describe, expect, test } from 'bun:test'
 import { placeOfOwner, SCOPES } from '../azure-foundry.ts'
-import { awsKeyParts } from '../identities.ts'
+import { awsKeyParts, ServiceIdentities } from '../identities.ts'
 import { MEMORY_SERVICES } from '../kinds.ts'
+import { madeUpOwnMemory } from '../../../testing/made-up-own-memory.ts'
 import { nameOfOwner } from '../owners.ts'
 import { isMachineSignIn, isSamePlace, memoryServiceSchema } from '../settings.ts'
 import { idOfEntry } from '../vertex-memory-bank.ts'
+import { fastClock } from './world.ts'
 
 const SPACE = 'nexgile-0199aaaa-bbbb-7ccc-8ddd-eeeeffff0000'
 
@@ -95,3 +97,25 @@ describe('the settings', () => {
     expect(isSamePlace(kind, settings, { ...settings, place: { ...AWS, memory: 'others-Ab12Cd34Ef' } })).toBe(false)
   })
 })
+
+test('a service of a company\'s own: a trial whose time is up in the middle takes away what it has written', async () => {
+  const made = madeUpOwnMemory()
+  await made.service.open()
+  try {
+    const ends = new AbortController()
+    let [asked, most] = [0, 0]
+    const fetch: typeof made.fetch = async (...given) => {
+      if (++asked === 60) ends.abort()
+      const answer = await made.fetch(...given)
+      most = Math.max(most, made.kept.size)
+      return answer
+    }
+    const settings = memoryServiceSchema(MEMORY_SERVICES.own).parse(made.setting())
+    const clock = fastClock({ from: Date.now(), times: 20 })
+    const trial = await MEMORY_SERVICES.own.trial({ settings, key: async () => made.key, fetch, identities: new ServiceIdentities({ fetch, clock }) }, { waitMs: 2_000, clock, signal: ends.signal, mayLearn: true })
+    expect(trial).toMatchObject({ ok: false, problem: 'away', message: 'It did not answer in time.' })
+    expect([most > 1, made.shown()]).toEqual([true, []])
+  } finally {
+    await made.service.close()
+  }
+}, 30_000)

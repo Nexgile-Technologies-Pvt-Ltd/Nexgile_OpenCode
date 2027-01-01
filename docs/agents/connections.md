@@ -9,6 +9,8 @@ A connection comes from one of two places:
 
 These rules do not depend on a model. No agent can add, change or read the settings of a connection.
 
+When the same agent works for several companies or departments with an account each, the area has [several connections under one name](connection-choices.md), and each start says which one.
+
 ## Which kinds there are
 
 | Kind | For | Its page | What a change of these needs: a second administrator |
@@ -151,7 +153,7 @@ An administrator can take over a connection that the settings file names: `POST 
 
 ## Take one away
 
-Before you change a connection or take it away, ask who works with it: `GET …/connections/<name>/uses` names every agent and workflow, the reads and actions with which they do it, what begins when something happens there, and the runs that wait for it now.
+Before you change a connection or take it away, ask who works with it: `GET …/connections/<name>/uses` names every agent and workflow, the reads and actions with which they do it, what begins when something happens there, and the runs that wait for it now. It also names the schedules that [call a web address](schedules.md#call-a-web-address) over it, and says how many people have connected an account of their own with it (`people`). These hold nobody up: schedules stop when it is gone, and go on when there is one with its name again. The accounts of people end with it, and each of them connects theirs again with a new one. The page of a connection and that of an [MCP server](mcp.md) say all of this before you remove it.
 
 **Nobody takes away what a release needs.** While a release that is active needs the connection, or one with runs that are still open, the answer is 409 `in_use` with the names: "The connection "ledger" is in use: refund 1.4.0 needs it." The same holds when it would become one of another kind, and when an agent has it as [an account of its own](identities.md) under another name. First activate a version that works without it, or retire the release, and let its open runs come to their end. Where a second administrator has to agree, it is looked at once more when they do. A release that is only installed does not count: whoever activates it later reads that the connection is not there.
 
@@ -169,7 +171,7 @@ Before you change a connection or take it away, ask who works with it: `GET …/
 | `POST …/connections/<name>/try` | [Tests a database](#a-database-is-tested-before-it-is-kept) with settings and a secret that are not kept. Needs the switch `connections` | Administrator, signed in as a person |
 | `POST …/connections/<name>/test` | [Tests](#the-test) one. Needs the switch `connections` | Operator, administrator |
 | `PUT …/connections/<name>/secret` | Gives another secret: `{ "value": "…" }`, or `{ "parts": { … } }` where there are several and for a worker. With the switch `connections` also `endsAt`, when it ends, and `oldUntil`, so long the one before goes on: moments such as `2027-04-01T00:00:00Z` | Administrator, signed in as a person |
-| `PUT …/connections/<name>/secret/end` | Says when the secret ends: `{ "endsAt": "…" }`, or `null` when nobody knows it. For a worker, for the secret of events and for a site of the web with `"part"` | Administrator, signed in as a person |
+| `PUT …/connections/<name>/secret/end` | Says when the secret ends: `{ "endsAt": "…" }`, or `null` when nobody knows it. For a worker, for the secret of events and for a site of the web with `"part"`. With `"was"`, the end that somebody has seen before, another one since then is not overwritten: 409 with the reason `changed` | Administrator, signed in as a person |
 | `DELETE …/connections/<name>/secret/old` | Ends the one before now. `?part=events` for the secret of events | Administrator, signed in as a person |
 | `DELETE …/connections/<name>/secret` | Forgets it. `?part=<name>` forgets one of a worker, `?part=events` the one of events, `?part=<site>` the password for a site | Administrator, signed in as a person |
 

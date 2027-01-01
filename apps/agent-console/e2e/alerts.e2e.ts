@@ -2,7 +2,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { AGAIN, emptyDraft, newName, newWay, NUMBERS, valueOf, withKind } from '../src/alerts/form.ts'
 import { expectAccessible } from './support/axe.ts'
-import { expect, test, type Bench } from './support/bench.ts'
+import { ALL_ON, expect, test, type Bench } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 import { signInEnds } from './support/sign-in-ends.ts'
@@ -370,7 +370,8 @@ test('what goes wrong is said, and what was written stays: a mistake of the serv
 test('the Runtime takes every kind of alert that the form can make, and proposes the same numbers', async ({ context, bench }) => {
   const { api } = await open(bench, context, 'doubloon', { name: 'Klara Kind' })
   const { kinds, proposals } = (await api('GET', 'alerts')).body as { kinds: Parameters<typeof withKind>[1][]; proposals: Array<{ rule: { when: { kind: string } } }> }
-  expect(kinds).toHaveLength(13)
+  // a run that failed at its last try, and calls of a schedule that are wrong, are told where the part "schedules" is on
+  expect(kinds).toHaveLength(ALL_ON ? 16 : 14)
   const proposed = (kind: string) => proposals.find(({ rule }) => rule.when.kind === kind)?.rule.when
   expect(proposed('runs_failed')).toEqual({ kind: 'runs_failed', ...NUMBERS.failed })
   expect(proposed('budget')).toEqual({ kind: 'budget', percent: NUMBERS.budgetPercent })
@@ -449,7 +450,7 @@ test('what the settings file holds is only shown', async ({ context, bench }) =>
 })
 
 const LONG = 'Rückerstattungsbearbeitungsprogramm <b>der</b> Buchhaltung 🧾 حساب '.repeat(3).slice(0, 99).trim()
-test('a thousand that were told and a hundred alerts: the page opens in less than a second, and everything is found. Long names are cut nowhere', async ({ browser, bench }) => {
+test('a thousand that were told and a hundred alerts: the page opens in less than a second, and everything is found. Long names are cut nowhere', { tag: '@speed' }, async ({ browser, bench }) => {
   test.slow()
   const context = await browser.newContext()
   const { page, api } = await open(bench, context, 'tuppence')
@@ -506,6 +507,7 @@ test('a thousand that were told and a hundred alerts: the page opens in less tha
 })
 
 test('in an area without the part, everything is as it was: no page, no route, nothing is asked', async ({ context, bench }) => {
+  await bench.asWritten('garden')
   await bench.signInAs(context, 'Adam Admin', { garden: ['administrator'] })
   const page = await context.newPage()
   const asked: string[] = []

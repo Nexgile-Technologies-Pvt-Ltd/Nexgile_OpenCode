@@ -106,7 +106,7 @@ describe('Documents as files', () => {
     expect(there).toHaveLength(4)
     expect(there.find(({ text }) => text.includes('80 euros'))!.text).toStartWith('Refunds of nights')
     const all = JSON.stringify(there)
-    for (const word of [SECRET, 'DE1234567890', 'finance-head', 'role:', AREA]) expect([word, all.includes(word)]).toEqual([word, false])
+    for (const word of [SECRET, 'DE1234567890', 'finance-head', 'role:', AREA]) expect([word, all.includes(word)]).toEqual([word, false]) // gitleaks:allow: a test value, not a secret (OPS-05)
     expect(all).toContain('[account]')
     // a part whose text may not leave is found all the same
     expect(await same()).toContain('secret')

@@ -17,6 +17,7 @@ import { DEV_LEDGERLY, type FakeBusiness, startFakeBusiness } from '../../../../
 import type { Program } from '../program.ts'
 import { readStudioCommand, studioCommand } from '../studio-command.ts'
 import { addPerson, call } from './callers.ts'
+import { ALL_ON } from './all-parts.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 import { newInvoice, refundsOf } from './undo-things.ts'
@@ -96,12 +97,20 @@ beforeAll(async () => {
   t = await createInstallation((text) => `${text.replace('https://studio.example.com', `${server.url}\n  orders: [releases, try]`)}
   try-out:
     name: Try out
-    features: [memory]
+    features: [memory, organization_rules]
     timeZone: Europe/Berlin
     forTests: true
     ${roles}
     connections: { ledgerly: ${ledgerly(', test: true')}, ledgerly-live: ${ledgerly('')} }
-    content: { places: { input: { email: hide } } }
+    content: { places: { input: { email: hide } }, classes: [{ scheme: pspf, rules: [{ from: protected, systems: [] }] }] }
+  accounts:
+    name: Several accounts
+    features: [connections]
+    timeZone: Europe/Berlin
+    forTests: true
+    ${roles}
+    connections: { ledgerly-north: ${ledgerly(', test: true')}, ledgerly-south: ${ledgerly(', test: true').replace(business.urls.ledgerly, 'http://127.0.0.1:1')} }
+    connectionChoices: { refund_ledgerly: { usual: north, choices: { north: { connection: ledgerly-north }, south: { connection: ledgerly-south } } } }
   half:
     name: Half
     timeZone: Europe/Berlin
@@ -120,6 +129,7 @@ models:
   areas:
     try-out: { main: { connection: made-up, model: careful-1, prices: { input: "1.00", output: "5.00" } }, quick: { connection: made-up, model: quick-1, prices: { input: "0.10", output: "0.50" } } }
     half: { main: { connection: made-up, model: careful-1, prices: { input: "1.00", output: "5.00" } } }
+    accounts: { main: { connection: made-up, model: careful-1, prices: { input: "1.00", output: "5.00" } }, quick: { connection: made-up, model: quick-1, prices: { input: "0.10", output: "0.50" } } }
     made: { main: { connection: made-up, model: careful-1, prices: { input: "1.00", output: "5.00" } } }
 `)
   program = await start()
@@ -127,7 +137,7 @@ models:
   const code = await studioCommand(readStudioCommand(['pair', '--code', '1111-BBBB-CCCC-DDDD'])!, t.settings(), { out: () => {}, err: (text) => console.error(text) }, t.env)
   expect(code).toBe(0)
   await until('it is connected', () => studio.open === 1)
-  reader = await addPerson(program, 'Olga', { 'try-out': ['operator', 'auditor'], half: ['auditor'], made: ['auditor'] })
+  reader = await addPerson(program, 'Olga', { 'try-out': ['operator', 'auditor'], half: ['auditor'], made: ['auditor'], accounts: ['auditor'] })
 }, 60_000)
 afterAll(async () => {
   await t?.drop()
@@ -468,6 +478,15 @@ describe('what a draft reaches', () => {
     expect(refundsOf(business, invoiceId)).toEqual([])
   }, 60_000)
 
+  test('of several accounts under one name the usual one (TOL-2), and the run says which one it was', async () => {
+    const invoiceId = await newInvoice(business)
+    const id = order({ area: 'accounts', start: { workflow: 'short' }, input: { invoiceId, amount: '10.00' } })
+    // the other one leads nowhere
+    expect(await resultOf(id)).toMatchObject({ state: 'done', problem: null })
+    expect(refundsOf(business, invoiceId)).toEqual(['booked'])
+    expect(await runsIn('accounts')).toMatchObject([{ id, isTest: true, connections: [{ name: 'ledgerly', key: 'north' }] }])
+  })
+
   test('no area for real work, no order without its sign, and no draft that cannot run', async () => {
     const failed = async (more: Partial<Order>, archive?: Uint8Array) => {
       const answer = await answered(order({ input: { invoiceId: 'inv-1', amount: '1.00' }, ...more }, archive))
@@ -493,6 +512,23 @@ describe('what a draft reaches', () => {
     const noteOf = async (archive?: Uint8Array) => ((await resultOf(order(start, archive))).output as { value: { note: string } }).value.note
     expect(await noteOf(withRules('hide'))).toMatch(/^Call \[phone 1 \w+\]$/)
     expect(await noteOf()).toBe('Call +49 170 5551234')
+  }, 60_000)
+
+  test('Studio hears nothing of a try with a class that may not go there (GRD-3), also when a person gives it the class in the middle', async () => {
+    const SAYS = 'PROTECTED\n\nThe convoy leaves at seven.\n\nPROTECTED'
+    const told = (id: string) => JSON.stringify([studio.progress.get(id) ?? [], studio.answers.get(id) ?? []])
+    const first = order({ start: { workflow: 'same' }, input: { note: SAYS } })
+    expect(await answered(first)).toMatchObject({ failed: 'could_not_run' })
+    expect(told(first)).not.toContain('convoy')
+
+    const id = order({ input: { invoiceId: await newInvoice(business), amount: '20.00' } })
+    await waits(id, 'pause')
+    await say(id, { do: 'go_on', step: 'pause' })
+    await waits(id, 'paid')
+    studio.say(id, { do: 'go_on', step: 'paid', brings: { by: SAYS } })
+    expect(await answered(id)).toMatchObject({ failed: 'could_not_run', message: expect.stringContaining('The try was ended, and Studio hears nothing of it.') })
+    expect(told(id)).not.toContain('convoy')
+    expect((await runsIn('try-out')).find((run) => run.id === id)).toMatchObject({ isTest: true, state: 'canceled' })
   }, 60_000)
 })
 
@@ -683,7 +719,9 @@ describe('several tries', () => {
     expect(results.map(({ costUsd }) => Number(costUsd) > 0)).toEqual([true, true])
     expect(Number(results[0]!.costUsd)).toBeCloseTo(Number(results[1]!.costUsd) * 10, 4)
     expect([...stepsOf(quick).values()].map(({ key, state }) => [key, state])).toEqual([['read-letter', 'done'], ['found', 'done'], ['not-found', 'done']])
-    expect(studio.asked.at(-1)!.areas.find(({ id }) => id === 'try-out')!.models).toEqual([{ role: 'main', model: 'careful-1' }, { role: 'quick', model: 'quick-1' }])
+    // with "models" Studio also hears what stands in the list of the vendors' models about each one
+    const facts = ALL_ON ? { facts: expect.any(Object) } : {}
+    expect(studio.asked.at(-1)!.areas.find(({ id }) => id === 'try-out')!.models).toEqual([{ role: 'main', model: 'careful-1', ...facts }, { role: 'quick', model: 'quick-1', ...facts }])
     expect(studio.asked.at(-1)!.areas.find(({ id }) => id === 'finance')!.models).toBeUndefined()
   }, 60_000)
 

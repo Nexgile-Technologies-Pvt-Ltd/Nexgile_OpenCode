@@ -9,6 +9,7 @@ import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { handleAskFollowupQuestion, handleAskQuestions } from '@nexgile/session-tools-core'
+import { answeredBy } from '@nexgile/shared/threads/shared-chat'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
 
 describe('questions to the user in a session', () => {
@@ -197,6 +198,49 @@ describe('questions to the user in a session', () => {
     await shown(events)
     sm.cancelPendingUserQuestions('s1')
     expect((await result).content[0]!.text).toContain('stopped the turn')
+  })
+
+  it('SHW-4: somebody with whom the chat is shared alone answers a set of questions, and the agent hears who it was', async () => {
+    const { sm, events, ctx } = setUp()
+    sm.waitForSessionsLoaded = async () => {}
+    const by = { id: 'user-victor', name: 'Victor', mayChange: false }
+    const questions = [{ question: 'Which tax?', header: 'Tax', options: [{ label: 'Nine', description: '9 %' }, { label: 'Ten' }], multiple: false }, { question: 'Which lands?', options: [{ label: 'Here' }, { label: 'There' }], multiple: true }]
+    const answers = async (answer: { text: string } | { choices: string[][] }, wrong: Array<{ choices: string[][] }> = []) => {
+      const n = events.filter(e => e.type === 'user_question_request').length + 1
+      const result = handleAskQuestions(ctx, { questions } as never)
+      const { requestId } = await shown(events, n)
+      expect((await sm.chatToShare('ws-q', 's1'))!.ask).toMatchObject({ kind: 'question', id: requestId, questions: [{ header: 'Tax', text: 'Which tax?', isMultiple: false, choices: [{ label: 'Nine', description: '9 %' }, { label: 'Ten', description: '' }] }, { isMultiple: true }] })
+      for (const one of wrong) expect(sm.answerOfReader('s1', requestId, one, by)).toBe(false)
+      expect(sm.answerOfReader('s1', requestId, answer, by)).toBe(true)
+      return (await result).content[0]!.text
+    }
+    const picked = await answers({ choices: [['Nine'], ['Here', 'There']] }, [{ choices: [['Nine']] }, { choices: [['Nine'], []] }, { choices: [['Nine', 'Ten'], ['Here']] }, { choices: [['Nine'], ['Here', 'Here']] }])
+    expect(picked).toContain('"Which tax?"="Nine"')
+    expect(answeredBy(picked)).toBe('Victor')
+    expect(picked).not.toContain('no place in the workspace')
+    const own = await answers({ text: 'Ask Mia' })
+    expect(own).toContain('Ask Mia')
+    expect(answeredBy(own)).toBe('Victor')
+    expect(own).toContain('no place in the workspace')
+  })
+
+  it('SHW-4: an approval, a mode and a spec are not theirs to answer', async () => {
+    const { sm, events, ctx } = setUp({ modeSlug: 'architect' })
+    sm.waitForSessionsLoaded = async () => {}
+    const by = { id: 'user-victor', name: 'Victor', mayChange: true }
+    void handleAskFollowupQuestion(ctx, { question: 'Push it?', follow_up: [{ text: 'Yes' }], approval: true })
+    const { requestId } = await shown(events)
+    expect((await sm.chatToShare('ws-q', 's1'))!.ask).toEqual({ kind: 'member' })
+    expect(sm.answerOfReader('s1', requestId, { text: 'Yes' }, by)).toBe(false)
+    sm.cancelPendingUserQuestions('s1')
+    void handleAskFollowupQuestion(ctx, { question: 'And now?', follow_up: [{ text: 'Implement it', mode: 'code' }, { text: 'Stop here', mode: null }], approval: null })
+    const next = await shown(events, 2)
+    // The suggestion that changes the mode is not offered
+    expect((await sm.chatToShare('ws-q', 's1'))!.ask).toMatchObject({ kind: 'question', questions: [{ choices: [{ label: 'Stop here' }] }] })
+    expect(sm.answerOfReader('s1', next.requestId, { choices: [['Implement it']] }, by)).toBe(false)
+    expect(sm.answerOfReader('s1', next.requestId, { choices: [['Stop here']] }, by)).toBe(true)
+    expect((await sm.chatToShare('ws-q', 's1'))!.ask).toBeNull()
+    expect(await sm.chatToShare('another-workspace', 's1')).toBeNull()
   })
 
   it('missing parameters get the Coding Agent\'s error', async () => {

@@ -69,7 +69,7 @@ const PUBLIC_URL: CloudProviderRule = { kind: 'public-url' }
 
 /**
  * Every provider id the setup screen offers, classified for the cloud. Keys: the API-key presets
- * (`API_KEY_PRESETS`, `OPENAI_PRESETS`, `PI_PRESETS`, `GOOGLE_PRESETS`), the catalog ids (`PROVIDER_CATALOG`),
+ * (`API_KEY_PRESETS`, `OPENAI_PRESETS`, `PI_PRESETS`, `GOOGLE_PRESETS`), the makers of an organisation's AI page (`ORG_MAKER_PRESETS`), the catalog ids (`PROVIDER_CATALOG`),
  * and the built-in sign-in connections (`claude-max`, `chatgpt-plus`, `github-copilot`).
  */
 export const CLOUD_PROVIDER_RULES: Readonly<Record<string, CloudProviderRule>> = {
@@ -100,6 +100,10 @@ export const CLOUD_PROVIDER_RULES: Readonly<Record<string, CloudProviderRule>> =
   'opencode-go': AVAILABLE,
   // "Nexgile Code Backend (Direct)": a Pi provider with its own key
   pi: AVAILABLE,
+  // Only for the shared connections of an organisation (`ORG_MAKER_PRESETS`)
+  nvidia: AVAILABLE,
+  cohere: AVAILABLE,
+  together: AVAILABLE,
   // Catalog providers (PRV-01)
   baseten: AVAILABLE,
   fireworks: AVAILABLE,

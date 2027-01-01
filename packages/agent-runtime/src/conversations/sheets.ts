@@ -4,7 +4,7 @@
  */
 import { isFiltered, SHEET_LIMITS, type SheetContent, textOfSheet, viewOf, withByHand } from '@nexgile/agent-spec/sheets'
 import { signsIn } from '../content-checks/signs.ts'
-import type { Clock, Json, Observations, RunScope } from '../contracts/index.ts'
+import { type Clock, isHiddenFromAgents, type Json, type Observations, type RunScope } from '../contracts/index.ts'
 import type { ChatBefore, ChatTurn } from '../interpreter/index.ts'
 import { fileOfCase } from '../people/case-files.ts'
 import { addAreaEvent, readCaseKey, type RuntimeKeys } from '../record/index.ts'
@@ -84,7 +84,7 @@ export class Sheets {
       picture: async (file) => {
         const found = await store.inArea(areaId, (tx) => fileOfCase(tx, scope.caseId, file), 'conversations.picture')
         const one = found && (found.ofRun ?? found.ofAnswer)
-        return one && PICTURES.test(one.type) ? { name: one.name, media: one.type } : null
+        return one && !(found.ofRun && isHiddenFromAgents(found.ofRun)) && PICTURES.test(one.type) ? { name: one.name, media: one.type } : null
       },
       keep: (version) => this.keep(scope, version, { conversationId: conversation, by: 'agent', isForAll, runId: scope.runId, turn, requestKey: `${scope.runId}/${version.key}` }),
     }

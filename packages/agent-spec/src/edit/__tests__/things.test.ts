@@ -35,6 +35,27 @@ describe('a new thing', () => {
 })
 
 describe('another id', () => {
+  test('the formula of a number over several sources names the same number and the same tables afterwards (#2462)', () => {
+    const SHARE = 'ontology/numbers/freight-share.yaml'
+    const COST = 'ontology/numbers/freight-cost.yaml'
+    const customers = after(good('one-customer'),
+      { do: 'setField', file: SHARE, path: ['formula'], value: '100 * freight_cost / turnover - sum(invoice.net_amount, invoice.state == "turnover")' },
+      { do: 'setField', file: SHARE, path: ['where'], value: 'customer.country != "invoice.x"' },
+      { do: 'setField', file: COST, path: ['formula'], value: 'sum(parcel.cost) + 0 * sum(order_line.cost)' },
+      { do: 'setField', file: COST, path: ['rates', 'day'], value: 'parcel.sent_on' })
+    const formula = (files: PackageFiles, file = SHARE) => valueIn(files, file).formula
+    expect(formula(after(customers, rename('numbers', 'freight-cost', 'cost-of-freight')))).toBe('100 * cost_of_freight / turnover - sum(invoice.net_amount, invoice.state == "turnover")')
+    const invoices = after(customers, rename('objects', 'invoice', 'bill-of-erp'))
+    expect(formula(invoices)).toBe('100 * freight_cost / turnover - sum(bill_of_erp.net_amount, bill_of_erp.state == "turnover")')
+    expect(valueIn(invoices, SHARE).where).toBe('customer.country != "invoice.x"')
+    expect(valueIn(after(customers, rename('things', 'customer', 'client-of-us')), SHARE)).toMatchObject({ thing: 'client-of-us', where: 'client_of_us.country != "invoice.x"' })
+    const parcels = after(customers, rename('objects', 'parcel', 'sent-parcel'))
+    expect(valueIn(parcels, COST)).toMatchObject({ formula: 'sum(sent_parcel.cost) + 0 * sum(order_line.cost)', rates: { object: 'rate', day: 'sent_parcel.sent_on' } })
+    // a thing and an object have the same id: the field is the one of the thing
+    expect(formula(after(customers, rename('things', 'order-line', 'line')), COST)).toBe('sum(parcel.cost) + 0 * sum(line.cost)')
+    expect(formula(after(customers, rename('objects', 'order-line', 'line')), COST)).toBe('sum(parcel.cost) + 0 * sum(order_line.cost)')
+    for (const files of [invoices, parcels]) expect(findings(files)).toEqual(findings(customers))
+  })
   const NAMES: [PartName, string][] = [
     ['agents', 'letter-reader'], ['actions', 'book-refund'], ['reads', 'get-invoice'], ['reads', 'get-refund'], ['rules', 'refund-allowed'], ['objects', 'invoice'],
     ['skills', 'refund-letters'], ['workflows', 'refund'], ['connections', 'ledgerly'], ['models', 'main'], ['models', 'reserve'], ['tests', 'small-refund'], ['policies', 'refund'],
@@ -53,7 +74,7 @@ describe('another id', () => {
     for (const file of everything.keys()) {
       const { part, id } = partOfPath(file)!
       if (id === undefined) continue
-      const to = part === 'templates' ? 'a-new-name.docx' : 'a-new-name'
+      const to = part === 'templates' ? `a-new-name${id.slice(id.lastIndexOf('.'))}` : 'a-new-name'
       const renamed = after(everything, rename(part, id, to))
       const said = findings(renamed).map((line) => line.replaceAll(to, id)).sort()
       expect([file, said, usesOfThing(renamed, part, id)]).toEqual([file, before, []])
@@ -89,6 +110,12 @@ describe('another id', () => {
     const test = 'tests/small-refund.yaml'
     expect(difference(textIn(files, test), textIn(next, test)).filter((line) => line.startsWith('+') && !line.includes('books')).filter((line) => !textIn(files, test).split('\n').includes(line.slice(1)))).toEqual([])
     expect(Object.keys(valueIn(next, test).start as object)).toEqual(['books'])
+  })
+  test('the account that another workflow works with stands under the new name of the connection too, and the word for it stays', () => {
+    expect(usesOfThing(everything, 'connections', 'finance').filter(({ file }) => file === 'workflows/everything.yaml').map(({ path, step }) => [path.at(-2), step?.id])).toContainEqual(['connections', 'more'])
+    const before = textIn(everything, 'workflows/everything.yaml')
+    const next = after(everything, rename('connections', 'finance', 'books'))
+    expect(difference(before, textIn(next, 'workflows/everything.yaml')).filter((line) => line.startsWith('+') && line.includes('id: more')).join()).toContain('connections: { books: second }')
   })
   test('through the field "id" is the same', () => {
     const [byField, byName] = [after(refund, { do: 'setField', file: 'agents/letter-reader.yaml', path: ['id'], value: 'reader' }), after(refund, rename('agents', 'letter-reader', 'reader'))]

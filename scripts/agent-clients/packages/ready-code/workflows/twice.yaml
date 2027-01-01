@@ -1,0 +1,12 @@
+# Another package has a workflow of this name too.
+id: twice
+title: The name of two workflows
+time_zone: Europe/Berlin
+case: { key: "${run.id}" }
+triggers:
+  - { id: by-program, title: By a program, kind: api }
+input: { type: object, properties: { word: { type: string, maxLength: 60 } }, required: [word] }
+output: { of: "ready-code: ${input.word}" }
+steps:
+  - { id: over, title: Over, kind: end, result: said }
+deadline: 1d

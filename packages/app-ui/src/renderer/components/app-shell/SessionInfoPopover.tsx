@@ -4,6 +4,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer'
 import { Input } from '@/components/ui/input'
 import { useAppShellContext, useSession } from '@/context/AppShellContext'
+import { ownUseOfHost } from '@/host'
 import { cn } from '@/lib/utils'
 import { hasNoPrice } from '@nexgile/shared/projects/usage'
 import type { SessionUsageBreakdown } from '@nexgile/shared/protocol'
@@ -184,6 +185,7 @@ function SessionUsageSection({ sessionId }: { sessionId: string }) {
   const session = useSession(sessionId)
   const [usage, setUsage] = React.useState<SessionUsageBreakdown | null>(null)
   const tokenUsage = session?.tokenUsage
+  const OwnUsePart = ownUseOfHost()?.Part
 
   React.useEffect(() => {
     let cancelled = false
@@ -212,6 +214,7 @@ function SessionUsageSection({ sessionId }: { sessionId: string }) {
           ))}
         </tbody>
       </table>
+      {OwnUsePart && <OwnUsePart of={{ sessionId }} cost={usage.rows.reduce((sum, row) => sum + row.costUsd, 0)} className="mt-1" />}
     </div>
   )
 }

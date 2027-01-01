@@ -32,19 +32,21 @@
  * after the import (`specs.evidence.check`), and are "not checked yet" until then.
  */
 import type { OrgTx } from '@nexgile/db'
-import { CodePath, CommitSha, FEATURE_RULE_LIMITS, figmaPlaceOf, figmaUrlOf, NAMED_SOURCE_KINDS, REQUIREMENT_SOURCE_LIMITS, type NamedSourceKind } from '@nexgile/platform-client'
+import { CodePath, CommitSha, FEATURE_RULE_LIMITS, figmaPlaceOf, figmaUrlOf, NAMED_SOURCE_KINDS, PicturePart, REQUIREMENT_SOURCE_LIMITS, TAKEN_LIMITS, type NamedSourceKind } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { compareAnchorIds, findSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model'
 import { z } from 'zod'
 import { NOBODY, readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { ofProject } from '../../knowledge/shared/rule.ts'
 import type { SpecsEventContext } from '../activity.ts'
-import { codeSource, conclusionSource, insertSources, mayReadKnowledge, QuotedFiles, recordSourcesAdded, sharedSource, type CheckedSource, type NewSource, type SourceReader } from '../requirement-sources.ts'
+import { codeSource, conclusionSource, insertSources, mayReadKnowledge, QuotedFiles, recordSourcesAdded, sharedSource, type CheckedSource, type NewSource, type SourceReader, type StoredPart } from '../requirement-sources.ts'
 import { codeRepositories, type CodeRepository } from '../rule-evidence/check.ts'
 import { exportConfirmations, type SealedConfirmation } from '../rule-confirmations.ts'
 import type { CheckedCode } from '../rule-evidence/rows.ts'
 import type { NamedRequirement } from '../shared-requirements/store.ts'
 import type { SpecsChangeActor } from '../store.ts'
+import { cleanLine } from '../taken/lists.ts'
+import { sameBytes } from '../taken/same.ts'
 
 /** Bytes of a `sources.json` an import reads: a spec's three documents can hold 6,000 sources with long quotes. */
 export const SOURCES_FILE_MAX_BYTES = 8 * 1024 * 1024
@@ -96,6 +98,8 @@ export const SourcesFileEntry = z
       .optional(),
     /** SGN-6: the requirement of another project whose text the place has. */
     shared: z.object({ project: z.object({ key: text(20), name: text(200) }), requirement: text(L.anchorChars), title: z.string().max(L.quoteChars), version: z.number().int().min(1).max(1_000_000) }).optional(),
+    /** DPH-8: of a picture or a frame, the part that the place comes from: its kind, its name, what it says and where it is, in percent. */
+    part: PicturePart.optional(),
   })
   .refine((e) => (e.kind === 'code') === (e.code !== undefined), { message: 'evidence from code names its lines' })
   .refine((e) => (e.kind === 'shared') === (e.shared !== undefined), { message: 'a shared requirement is named by its project, its ID and the version' })
@@ -169,11 +173,15 @@ export interface ExportSource {
   wordingKey?: string | null
   code?: { repository: string; path: string; from: number; to: number; commit: string | null; routine: string | null; part: string | null } | null
   shared?: { named: NamedRequirement; version: number } | null
+  /** DPH-8, as the source stores it. */
+  part?: StoredPart | null
 }
 
 function entryOf(s: ExportSource): SourcesFileEntry {
   const place = { id: s.id, anchor: s.anchor, anchorText: s.anchorText, kind: s.kind }
   const wording = s.wordingKey ? { wording: s.wordingKey } : {}
+  const { same: _same, ...picturePart } = s.part ?? { same: '' }
+  const part = s.part ? { part: picturePart as PicturePart } : {}
   const words = {
     ...(s.headingPath.length > 0 ? { headings: [...s.headingPath] } : {}),
     ...(s.quote !== null && s.quoteSha256 !== null ? { quote: s.quote, quoteSha256: s.quoteSha256 } : {}),
@@ -181,7 +189,7 @@ function entryOf(s: ExportSource): SourcesFileEntry {
   switch (s.kind) {
     case 'knowledge': {
       const file = { id: s.fileId!, version: s.fileVersion, ...(s.fileSha256 ? { sha256: s.fileSha256 } : {}) }
-      return s.fileOpen ? { ...place, file: { ...file, ...(s.fileName ? { name: s.fileName } : {}) }, ...words } : { ...place, file, restricted: true }
+      return s.fileOpen ? { ...place, file: { ...file, ...(s.fileName ? { name: s.fileName } : {}) }, ...words, ...part } : { ...place, file, restricted: true }
     }
     case 'attachment':
       return { ...place, restricted: true, ...(s.refId ? { ref: s.refId } : {}) }
@@ -189,7 +197,7 @@ function entryOf(s: ExportSource): SourcesFileEntry {
     case 'ticket':
       return { ...place, url: s.url!, ...(s.label ? { label: s.label } : {}), ...words }
     case 'frame':
-      return { ...place, url: s.url!, ...(s.label ? { label: s.label } : {}) }
+      return { ...place, url: s.url!, ...(s.label ? { label: s.label } : {}), ...part }
     case 'work_item':
       return { ...place, ...(s.refId ? { ref: s.refId } : {}), ...(s.label ? { label: s.label } : {}) }
     case 'comment':
@@ -273,7 +281,7 @@ async function exportRows(tx: OrgTx, projectId: string, which: ReturnType<OrgTx[
   return tx.readFilesAs('nobody', () => tx.named('specs.repo_sync.sources')<ExportSource & { specId: string | null; name: string | null; counts: boolean }>`
     select d.spec_id as "specId", d.name, d.kind as "documentKind", r.removed_at is null and r.anchor_gone_at is null as counts,
            r.id, r.anchor, r.anchor_text as "anchorText", r.kind, coalesce(r.file_id, r.missing_file_id) as "fileId", r.file_version as "fileVersion", v.sha256 as "fileSha256",
-           coalesce(f.name, r.label) as "fileName", r.ref_id as "refId", r.url, r.label, r.heading_path as "headingPath", r.quote, r.quote_sha256 as "quoteSha256", r.wording_key as "wordingKey",
+           coalesce(f.name, r.label) as "fileName", r.ref_id as "refId", r.url, r.label, r.heading_path as "headingPath", r.quote, r.quote_sha256 as "quoteSha256", r.wording_key as "wordingKey", r.part,
            -- the repository is read by more people than a list for named people alone (SCP-2)
            case when r.file_id = any ((select hidden_knowledge_files_of(${NOBODY}::uuid))::uuid[]) then false when f.id is null then r.label is not null else f.access_state = 'open' and (f.project_id is null or f.project_id = ${projectId}) end as "fileOpen",
            case when x.source_id is not null then jsonb_build_object('repository', x.repository, 'path', x.path, 'from', x.line_from, 'to', x.line_to, 'commit', x.commit_sha, 'routine', x.routine, 'part', x.part) end as code,
@@ -352,10 +360,11 @@ async function checkedOf(entry: SourcesFileEntry, here: { fileId: string; versio
   const headingPath = (entry.headings ?? []).flatMap((h) => clean(h, L.headingChars) ?? [])
   const quote = clean(entry.quote, L.quoteChars)
   const base: CheckedSource = { kind: entry.kind, fileId: null, fileVersion: null, refId: null, url: null, label: null, headingPath: [], quote: null, code: null, cell: null }
+  const part = entry.part ? { part: { ...entry.part, name: cleanLine(entry.part.name, TAKEN_LIMITS.nameChars), says: cleanLine(entry.part.says, TAKEN_LIMITS.saysChars), same: entry.file ? sameBytes(entry.file.sha256 ?? entry.file.id, entry.part) : (entry.url ?? '') } } : {}
   switch (entry.kind) {
     case 'knowledge': {
-      if (!here) return { checked: { ...base, fileVersion: entry.file!.version ?? null, label: clean(entry.file!.name, L.labelChars), headingPath, quote }, missingFileId: entry.file!.id }
-      const checked = { ...base, fileId: here.fileId, fileVersion: here.version, headingPath, quote }
+      if (!here) return { checked: { ...base, ...part, fileVersion: entry.file!.version ?? null, label: clean(entry.file!.name, L.labelChars), headingPath, quote }, missingFileId: entry.file!.id }
+      const checked = { ...base, ...part, fileId: here.fileId, fileVersion: here.version, headingPath, quote }
       // only the current version's text is kept: the words of an older one are taken as the file has them
       const text = quote === null ? null : await files.text(here.fileId)
       if (quote === null || !text || text.version !== here.version) return { checked, missingFileId: null }
@@ -368,7 +377,7 @@ async function checkedOf(entry: SourcesFileEntry, here: { fileId: string; versio
       return { checked: { ...base, url: new URL(entry.url!).href.slice(0, L.urlChars), label: clean(entry.label, L.labelChars), quote }, missingFileId: null }
     case 'frame':
       // `insertSources` finds the frame, when its file was chosen for this project
-      return { checked: { ...base, url: figmaUrlOf(figmaPlaceOf(entry.url!)!), label: clean(entry.label, L.labelChars) }, missingFileId: null }
+      return { checked: { ...base, ...part, url: figmaUrlOf(figmaPlaceOf(entry.url!)!), label: clean(entry.label, L.labelChars) }, missingFileId: null }
     case 'statement':
       return { checked: { ...base, label: clean(entry.label, L.labelChars), quote }, missingFileId: null }
     case 'work_item':

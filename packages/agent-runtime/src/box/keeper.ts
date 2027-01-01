@@ -2,8 +2,9 @@
  * Looks after the boxes of one machine or one cluster (SBX-1): some wait warm, so many are at work at the same time, and the others stand in
  * a line. It runs nothing before its own trial from the inside has found every way out closed (`probe.ts`), and tries that again each day.
  */
+import { setTimeout as sleep } from 'node:timers/promises'
 import { BOX_LANGUAGES, type Boxes, type BoxCall, type BoxEnd, type BoxLanguage, type BoxLimits, type BoxState, type BoxTimes, type BoxTrial, BROWSER, type Clock, COMPUTER, READER, WORKBENCH } from '../contracts/index.ts'
-import { type BoxMaker, type MadeFor, NoBox } from './maker.ts'
+import { type BoxMaker, type MadeFor, NoBox, NoRoom } from './maker.ts'
 import { whyNoName } from './names.ts'
 import { type ProbePlace, PROBE_PLACES, probeAnswer, probeCall } from './probe.ts'
 import { BoxSession, GRACE_MS, type SessionEnd } from './session.ts'
@@ -81,6 +82,9 @@ export class BoxKeeper implements Boxes {
   private triedAt: Date | null = null
   /** Whether the first trial is over, however it ended. Before, nobody knows yet whether boxes work here. */
   hasTried = false
+  private readonly firstTrial = Promise.withResolvers<void>()
+  /** Resolves with the first trial, however it ended, and at the end of the service. */
+  readonly tried = this.firstTrial.promise
   /** Boxes that are being made or taken away: whoever ends waits for them. */
   private readonly leaving = new Set<Promise<unknown>>()
 
@@ -92,6 +96,7 @@ export class BoxKeeper implements Boxes {
 
   async stop(): Promise<void> {
     this.over.abort()
+    this.firstTrial.resolve()
     await this.working
     for (const { session } of this.warm.splice(0)) this.takeAway(session)
     // one that is being made just now is taken away when it is there, and that is waited for too
@@ -116,7 +121,7 @@ export class BoxKeeper implements Boxes {
     if (wrong) return { kind: 'refused', ...wrong }
     if (this.over.signal.aborted) return OVER
     if (this.why !== null) return { kind: 'refused', code: 'no_box', message: this.why }
-    if (call.writtenBy === 'agent' && maker.way !== 'gvisor') return { kind: 'refused', code: 'too_weak', message: `The walls of the boxes on this server are not strong enough for ${WHOSE[runs]}. That needs gVisor.` }
+    if (call.writtenBy === 'agent' && maker.way === 'container') return { kind: 'refused', code: 'too_weak', message: `The walls of the boxes on this server are not strong enough for ${WHOSE[runs]}. That needs gVisor.` }
     return null
   }
 
@@ -137,7 +142,7 @@ export class BoxKeeper implements Boxes {
   }
 
   /** A box that stays open and is spoken with (SBX-4), until somebody ends it, its program ends, or the time of the call is over. It has a place like any other box. */
-  async hold(call: BoxCall, { output, ended, sites }: { output(piece: Uint8Array): void; ended(): void; /** What is different for this one. */ sites?: Partial<SitesOptions> }): Promise<HeldBox | Refused> {
+  async hold(call: BoxCall, { output, ended, sites }: { output(piece: Uint8Array): void; ended(): void; /** For a place that has to know the end of a box when it begins one. */ keepSeconds?: number; /** What is different for this one. */ sites?: Partial<SitesOptions> }): Promise<HeldBox | Refused> {
     const refused = this.refusal(call)
     if (refused) return refused
     if (!(await this.enter())) return BUSY
@@ -147,6 +152,7 @@ export class BoxKeeper implements Boxes {
     } catch (error) {
       this.leave()
       if (this.over.signal.aborted) return OVER
+      if (error instanceof NoRoom) return { kind: 'refused', code: 'busy', message: error.message }
       if (!(error instanceof NoBox)) throw error
       this.doesNotWork(error.message)
       return { kind: 'refused', code: 'no_box', message: error.message }
@@ -175,6 +181,7 @@ export class BoxKeeper implements Boxes {
     } catch (error) {
       signal?.throwIfAborted()
       if (this.over.signal.aborted) return OVER
+      if (error instanceof NoRoom) return { kind: 'refused', code: 'busy', message: error.message }
       if (!(error instanceof NoBox)) throw error
       this.doesNotWork(error.message)
       return { kind: 'refused', code: 'no_box', message: error.message }
@@ -315,6 +322,11 @@ export class BoxKeeper implements Boxes {
     for (const { session } of this.warm.splice(0)) this.takeAway(session)
   }
 
+  private isTried(): void {
+    this.hasTried = true
+    this.firstTrial.resolve()
+  }
+
   /** Until the end: looks whether boxes can be made, tries them out, and keeps the warm ones fresh. */
   private async look(): Promise<void> {
     const { maker, clock, log, againMs = 15_000 } = this.options
@@ -328,7 +340,7 @@ export class BoxKeeper implements Boxes {
           isClear = true
         }
         if (this.why !== null || this.triedAt === null || clock.now().getTime() - this.triedAt.getTime() >= DAY_MS) await this.tryOut()
-        this.hasTried = true
+        this.isTried()
         for (const old of this.warm.filter(({ since }) => performance.now() - since > WARM_MS)) {
           this.warm.splice(this.warm.indexOf(old), 1)
           this.takeAway(old.session)
@@ -337,13 +349,10 @@ export class BoxKeeper implements Boxes {
       } catch (error) {
         if (signal.aborted) return
         this.doesNotWork(error instanceof NoBox ? error.message : 'No box can be made.')
-        this.hasTried = true
+        this.isTried()
         if (!(error instanceof NoBox)) log.warn('box_broken', { why: String((error as Error).message) })
       }
-      await new Promise<void>((resolve) => {
-        const time = setTimeout(resolve, againMs)
-        signal.addEventListener('abort', () => (clearTimeout(time), resolve()), { once: true })
-      })
+      await sleep(againMs, undefined, { signal }).catch(() => {})
     }
   }
 

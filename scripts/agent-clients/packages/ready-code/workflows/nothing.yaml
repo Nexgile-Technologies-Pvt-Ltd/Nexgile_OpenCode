@@ -1,0 +1,11 @@
+# Needs nothing to begin with.
+id: nothing
+title: Begin without anything
+time_zone: Europe/Berlin
+case: { key: "${run.id}" }
+triggers:
+  - { id: by-program, title: By a program, kind: api }
+input: { type: object, properties: {} }
+steps:
+  - { id: over, title: Over, kind: end, result: nothing-to-do }
+deadline: 1d

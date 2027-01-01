@@ -121,6 +121,7 @@ describe('Instagram', () => {
         [{ text: 'Only words' }, /no post of a text alone/], [{ pictures: ['lamp.jpg'], video: 'film.mp4' }, /not both/], [{ pictures: ['lamp.png'] }, /as JPG, and "lamp.png"/], [{ pictures: ['odd.jpg'] }, /no JPG that can be read/],
         [{ pictures: ['lamp.jpg', 'wide.jpg'] }, /"wide.jpg" is 2000 by 1000[^]*cut it/], [{ pictures: ['high.jpg'] }, /4 to 5/], [{ pictures: ['big.jpg'] }, /more than 8 MB/], [{ video: 'plan.pdf' }, /MP4 or MOV/], [{ video: 'film.mp4', cover: 'lamp.png' }, /as JPG/],
         [{ pictures: ['lamp.jpg'], pictureTexts: ['a', 'b'] }, /more texts than/], [{ pictures: ['lamp.jpg'], onlyReels: true }, /belong to a video/], [{ pictures: ['lamp.jpg'], text: '#a '.repeat(31) }, /31 hashtags/], [{ pictures: ['lamp.jpg'], text: '@ab '.repeat(21) }, /21 accounts/],
+        [{ pictures: ['lamp.jpg'], text: '💡'.repeat(1_101) }, /2202 signs, and Instagram takes 2200/],
       ] as const) await notDone('write-post', input as unknown as JsonObject, words, 'bad_input', all)
       expect(fetched).toEqual([])
     })
@@ -195,7 +196,8 @@ describe('Instagram', () => {
       await does('lists_are_behind', { seconds: 60 })
       fault({ fault: 'lost_answer', method: 'POST', path: '/media_publish', times: 1 })
       const wants = call('write-post', { text: 'Only once', pictures: ['lamp.jpg'] }, lamp())
-      for (let count = 0; count < 2; count++) expect((await world.connector.write(wants)).kind).not.toBe('done')
+      expect((await world.connector.write(wants)).kind).not.toBe('done')
+      expect(await world.connector.write(wants)).toMatchObject({ message: expect.stringContaining('does not have it in its list yet') })
       later(61 * SECOND)
       expect((await world.connector.write(wants)).kind).toBe('done')
       expect(once('Only once')).toHaveLength(1)
@@ -215,7 +217,38 @@ describe('Instagram', () => {
       later(DAY + MINUTE)
       expect((await untilDone(wants)).kind).toBe('done')
       expect(once('Late')).toHaveLength(1)
+      // and when it is thrown away at once, nobody makes one after the other for ever
+      await does('holds_for', { seconds: 0 })
+      const outcome: any = await world.connector.write(call('write-post', { text: 'Never', pictures: ['lamp.jpg'] }, lamp()))
+      expect([outcome.kind, outcome.message]).toEqual(['refused', expect.stringContaining('has thrown away what was made ready, so nothing was posted')])
+      expect(once('Never')).toEqual([])
     })
+    test('a row whose pictures Instagram still works on waits for them, and no picture is brought twice', async () => {
+      const row = files({ 'a.jpg': jpegOf(1_080, 1_080), 'b.jpg': jpegOf(1_080, 1_080) })
+      await does('works_on_pictures_for', { seconds: 20 })
+      const wants = call('write-post', { text: 'Two', pictures: ['a.jpg', 'b.jpg'] }, row)
+      expect(await world.connector.write(wants)).toMatchObject({ kind: 'not_sent', message: expect.stringContaining('still working on it, so nothing was posted yet') })
+      expect([once('Two'), fetched]).toEqual([[], ['a.jpg', 'b.jpg']])
+      later(21 * SECOND)
+      expect((await world.connector.write(wants)).kind).toBe('done')
+      expect([once('Two').length, fetched]).toEqual([1, ['a.jpg', 'b.jpg']])
+    })
+    test('Instagram says "try again" when it is published: that goes on for three minutes, and one that is not ready only waits', async () => {
+      const wants = call('write-post', { text: 'Not now', pictures: ['lamp.jpg'] }, lamp())
+      await does('publish_fails', { with: '2207027' })
+      for (let count = 0; count < 2; count++) {
+        expect(await world.connector.write(wants)).toMatchObject({ kind: 'not_sent', message: expect.stringContaining('still working on it') })
+        later(3 * MINUTE)
+      }
+      await does('publish_fails', { with: '2207001' })
+      expect(await world.connector.write(wants)).toMatchObject({ kind: 'not_sent', message: expect.stringContaining('nothing went out yet. It has a fault of its own') })
+      later(3 * MINUTE)
+      expect(await world.connector.write(wants)).toMatchObject({ kind: 'refused', message: expect.stringContaining('nothing went out. It has a fault of its own') })
+      expect(once('Not now')).toEqual([])
+      await does('publish_fails', {})
+      expect((await untilDone(wants)).kind).toBe('done')
+      expect(once('Not now')).toHaveLength(1)
+    }, 60_000)
   })
 
   describe('a short video', () => {
@@ -283,6 +316,16 @@ describe('Instagram', () => {
       expect((await untilDone(call('answer-comment', input))).kind).toBe('done')
       expect(state().comments.filter((one: any) => one.text === input.text)).toMatchObject([{ answers: comment('Does it also fit').comment }])
     })
+    test('while the list below a post is behind, nobody guesses about an answer', async () => {
+      await does('lists_are_behind', { seconds: 60 })
+      fault({ fault: 'lost_answer', method: 'POST', path: '/replies', times: 1 })
+      const wants = call('answer-comment', { comment: comment('My lamp arrived').comment, text: 'Written once only' })
+      expect((await world.connector.write(wants)).kind).not.toBe('done')
+      expect(await world.connector.write(wants)).toMatchObject({ message: expect.stringContaining('may not know a new comment yet') })
+      later(61 * SECOND)
+      expect((await world.connector.write(wants)).kind).toBe('done')
+      expect(state().comments.filter((one: any) => one.text === 'Written once only')).toHaveLength(1)
+    })
     test('an insulting one is hidden, shown again, and deleted with what stands below it', async () => {
       const bad = comment('You are all idiots').comment
       expect((await shown('hide-comment', { comment: bad })).parts).toMatchObject([{ to: '@percy_100' }])
@@ -325,6 +368,17 @@ describe('Instagram', () => {
       expect((await untilDone(call('answer-message', input, { agreed }))).kind).toBe('done')
       expect(state().messages.filter((one: any) => one.text === input.text)).toMatchObject([{ with: 'kim_kunde', is_ours: true }])
     })
+    test('while the talk is behind, nobody guesses about a message', async () => {
+      await does('lists_are_behind', { seconds: 60 })
+      fault({ fault: 'lost_answer', method: 'POST', path: '/messages', times: 1 })
+      const wants = call('answer-message', { person: kim, text: 'Sent once only' })
+      expect((await world.connector.write(wants)).kind).not.toBe('done')
+      later(SECOND)
+      expect(await world.connector.write(wants)).toMatchObject({ message: expect.stringContaining('may not have a new message yet') })
+      later(61 * SECOND)
+      expect((await world.connector.write(wants)).kind).toBe('done')
+      expect(state().messages.filter((one: any) => one.text === 'Sent once only')).toHaveLength(1)
+    })
     test('a picture is fetched from its address, and goes once', async () => {
       fault({ fault: 'lost_answer', method: 'POST', path: '/messages', times: 1 })
       expect((await untilDone(call('answer-message', { person: kim, picture: 'way.png' }, files({ 'way.png': PNG })))).kind).toBe('done')
@@ -336,6 +390,8 @@ describe('Instagram', () => {
       await notDone('answer-message', { person: '@kim_kunde', text: 'x' }, /by the number/)
       await notDone('answer-message', { person: kim, text: 'ä'.repeat(501) }, /1002 bytes/)
       await notDone('answer-message', { person: kim }, /a text or a picture/)
+      await notDone('answer-message', { person: kim, picture: 'plan.pdf' }, /JPG or PNG/, 'bad_input', files({ 'plan.pdf': Buffer.from('%PDF-1.7') }))
+      await notDone('answer-message', { person: kim, picture: 'large.jpg' }, /more than 8 MB/, 'bad_input', files({ 'large.jpg': Buffer.concat([jpegOf(1_080, 1_080), Buffer.alloc(8 * 1024 * 1024)]) }))
       await notDone('answer-message', { person: kim, text: 'x', picture: 'lamp.jpg' }, /a text or a picture/, 'bad_input', lamp())
     })
     test('the time that ends between the yes and the message: nothing goes, and it is told', async () => {

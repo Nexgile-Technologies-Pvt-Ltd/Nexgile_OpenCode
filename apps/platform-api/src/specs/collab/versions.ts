@@ -10,7 +10,7 @@
  *
  * SPC-06: every new row also holds the revision, its size, and who changed the document since the previous version
  * (`authors`, `sources`: the document's lists of `authors.ts`, emptied in the same transaction, whatever the kind). The
- * document's row is locked first (`for update`), before the compaction lock that loading takes: compaction takes the
+ * document's row is locked first (`for no key update`), before the compaction lock that loading takes: compaction takes the
  * row and then its lock in the same order, so the two never deadlock.
  *
  * TRC-1: every new row lists the sources of the document's requirements that counted then (`requirement_sources`).
@@ -68,7 +68,7 @@ const sha256Hex = (text: string) => new Bun.CryptoHasher('sha256').update(text).
  */
 export async function writeDocumentVersion(tx: OrgTx, documentId: string, v: DocumentVersionInput, ctx: VersionContext): Promise<WrittenVersion> {
   if (v.name !== undefined && (v.name.length < 1 || v.name.length > 100)) throw new ApiError('validation_failed', 'A version name has 1 to 100 characters.')
-  await tx.named('specs.collab.version.lock')`select 1 from spec_documents where id = ${documentId} and org_id = ${tx.orgId} for update`
+  await tx.named('specs.collab.version.lock')`select 1 from spec_documents where id = ${documentId} and org_id = ${tx.orgId} for no key update`
   const loaded = await loadDocumentInTx(tx, documentId)
   if (!loaded) throw new ApiError('not_found', 'The document does not exist.')
   const doc = docOf(loaded)

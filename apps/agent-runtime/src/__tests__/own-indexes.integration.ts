@@ -26,7 +26,7 @@ let people: Record<'ada' | 'max' | 'olga' | 'sven' | 'nora', TestCaller>
 
 /** With the switch `outside_index`, or without it. */
 const startWith = (isOn = true): Promise<Program> =>
-  t.start({ fetch: undefined, search: { models: madeUpModels(madeUpVectorModel()) } }, t.settings((text) => withFeatures('knowledge', 'settings', 'connections', ...(isOn ? (['outside_index'] as const) : []))(text).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1, localhost]\n')))
+  t.start({ fetch: undefined, search: { models: madeUpModels(madeUpVectorModel()) } }, t.settings((text) => withFeatures('knowledge', 'settings', 'connections', 'organization_rules', ...(isOn ? (['outside_index'] as const) : []))(text).replace(/^( {2}finance:\n)/m, `$1    connectionHosts: [127.0.0.1, localhost]\n    content: ${JSON.stringify({ classes: [{ scheme: 'pspf', rules: [{ from: 'protected', systems: [] }] }] })}\n`), isOn ? undefined : ['outside_index']))
 
 beforeAll(async () => {
   store = await startQdrant({ key: KEY })
@@ -150,6 +150,31 @@ test('the documents stay, their vectors come into the store, and people and a wo
   expect(texts(await search('sven', base, 'How much is the refund?'))[0]).toBe('The refund is 95 euros for a night.')
   await ready(base)
   expect(texts(await search('sven', base, 'How much is the refund?'))[0]).toBe('The refund is 95 euros for a night.')
+})
+
+test('a document with a class that may not lie there takes the index away (GRD-3), and it comes back when the document is erased', async () => {
+  const base = await newBase()
+  await connected(base)
+  const { own } = await page(base)
+  expect(await over()).toContain(own.name)
+  await bring(base, { plan: 'PROTECTED\n\n# Plan\n\nThe refund for the convoy is 700 euros.\n\nPROTECTED' })
+  await until('the index is gone over there', async () => !(await over()).includes(own.name))
+  expect((await page(base)).own).toMatchObject({ state: 'classed', name: null, problem: null })
+  // searches ask nobody outside, and nobody makes another one, also not at the next look
+  const others = await over()
+  const asked = store.called()
+  expect(texts(await search('sven', base, 'What is the refund for the convoy?')).join()).toContain('700 euros')
+  await Bun.sleep(1_500)
+  expect([store.called() - asked, await over()]).toEqual([0, others])
+
+  // an older version is in the index too, so a new one alone changes nothing
+  await bring(base, { plan: '# Plan\n\nNothing is planned.' })
+  await Bun.sleep(1_500)
+  expect([(await page(base)).own.state, await over()]).toEqual(['classed', others])
+  expect((await api('ada', 'DELETE', `/knowledge-bases/${base}/document?name=plan`)).status).toBe(204)
+  await ready(base)
+  expect((await page(base)).own).toMatchObject({ state: 'ready', waiting: 0, problem: null })
+  expect(await over()).toHaveLength(others.length + 1)
 })
 
 test('the test of the connection asks for the index of the base, and says when there is none yet', async () => {

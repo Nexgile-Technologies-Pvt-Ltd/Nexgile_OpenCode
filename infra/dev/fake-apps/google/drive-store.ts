@@ -64,6 +64,8 @@ export interface Item {
   opened: Map<string, number>
   version: number
   revision: number
+  /** Who has changed what is in it, and when: one for each `revision`. */
+  versions: { id: number; at: number; by: Account | null }[]
   writersCanShare: boolean
   copyNeedsWriter: boolean
   /** The app made it, or a person opened it with the app: only then `drive.file` reaches it. */
@@ -211,6 +213,7 @@ export function createStore(around: Around, told: (about: { item: Item | null; w
       const item: Item = { ...blank(), ...given, id: given.id ?? freshId(), driveId: parent?.driveId ?? null, changedBy: by }
       if (item.driveId !== null) item.owner = null
       if (item.owner) item.permissions = [permission('user', 'owner', item.owner.mail), ...item.permissions]
+      item.versions = [{ id: item.revision, at: item.changed, by }]
       items.set(item.id, item)
       const who = readers(item)
       tell(item.id, 'file', who, item.driveId)
@@ -221,8 +224,10 @@ export function createStore(around: Around, told: (about: { item: Item | null; w
     change(item, by, what, act, parts = []) {
       const all = [item, ...(parts.includes('permissions') || parts.includes('parents') ? below(item) : [])]
       const before = all.map(one => ({ one, who: readers(one), driveId: one.driveId }))
+      const was = item.revision
       act()
       item.version++
+      if (item.revision !== was) item.versions = [...item.versions, { id: item.revision, at: item.changed, by }].slice(-1000)
       if (by) item.changedBy = by
       for (const { one, who, driveId } of before) {
         const seen = new Set([...who, ...readers(one)])
@@ -278,7 +283,7 @@ export function createStore(around: Around, told: (about: { item: Item | null; w
   }
   const blank = (): Item => ({
     id: '', name: '', mime: '', description: '', parent: null, driveId: null, owner: null, made: time(), changed: time(), changedBy: null, permissions: [], bytes: null, content: null, target: null, trashed: null, trashedBy: null,
-    properties: {}, appProperties: {}, starred: new Set(), opened: new Map(), version: 1, revision: 1, writersCanShare: true, copyNeedsWriter: false, byApp: false, abusive: false, indexable: '',
+    properties: {}, appProperties: {}, starred: new Set(), opened: new Map(), version: 1, revision: 1, versions: [], writersCanShare: true, copyNeedsWriter: false, byApp: false, abusive: false, indexable: '',
   })
   return store
 }

@@ -26,7 +26,7 @@ import { cut } from '../modules/identity/store.ts'
 import { specsCheckOf } from '../specs/authz.ts'
 import { actorOf, specsContext, traceProject } from '../specs/http.ts'
 import { checkSourceTarget, insertSources, readerOf, recordSourcesAdded, requirementSourcesEnv, sourcesOn } from '../specs/requirement-sources.ts'
-import { createSpec } from '../specs/store.ts'
+import { createSpec, getProject } from '../specs/store.ts'
 import { workItemsContext } from '../specs/work-items/routes.ts'
 import { createWorkItem } from '../specs/work-items/service.ts'
 import {
@@ -44,7 +44,7 @@ import { alarmHandlers } from './alarms/receive.ts'
 import { alarmsOfThemes } from './alarms/view.ts'
 import { answeredOf, THEME_WORK_ITEM_KEYS, themeNext, whoMayStart } from './answers.ts'
 import { caseIntroduction, caseOfTheme, caseStatement, caseStates, THEME_CASES_FLAG } from './cases.ts'
-import { coverageOf, coverWord, peopleBehind } from './evidence.ts'
+import { coverageOf, coverWord, peopleBehind, reportsAround } from './evidence.ts'
 import { FEEDBACK_READS, MEMBER_POSTS, TOKEN_POSTS, TRIAGE_WRITES } from './limits.ts'
 import { feedbackAttachmentHandlers } from './attachments.ts'
 import { FEEDBACK_OWN_AUDIT, hitLimit, publicFormHandlers } from './public-form.ts'
@@ -77,6 +77,7 @@ import {
   insertExternalLink,
   insertLink,
   itemJson,
+  itemsAround,
   linkView,
   linksOf,
   listItems,
@@ -200,6 +201,27 @@ async function liveTheme(ctx: RequestContext, tx: OrgTx, themeId: string, forUpd
   return theme
 }
 
+/**
+ * The theme that a spec or a work item is made from, its row held, after the project's: both are counted in the project. The other way round, this
+ * and somebody who is taken off the project at that moment (whose themes go back to nobody) wait for each other.
+ */
+export async function themeToBuildFrom(ctx: RequestContext, tx: OrgTx, themeId: string): Promise<ThemeRow> {
+  const { projectId } = await liveTheme(ctx, tx, themeId)
+  if (!(await getProject(tx, projectId, { forUpdate: true }))) throw new ApiError('not_found')
+  return liveTheme(ctx, tx, themeId, true)
+}
+
+/**
+ * Two people who press **Create work item** (**Create spec**) of one theme at one moment make one: `seen` holds the links
+ * that stood beside the button, so the second is told that there is one now. Without `seen` a second one is made.
+ * The theme's row is locked before.
+ */
+async function nothingMadeSince(tx: OrgTx, themeId: string, kind: 'work_item' | 'spec', seen: readonly string[] | undefined): Promise<void> {
+  if (!seen) return
+  const isNew = (await linksOf(tx, 'theme', themeId)).some((l) => l.toKind === kind && !seen.includes(l.id))
+  if (isNew) throw new ApiError('conflict', 'Somebody has made or linked one for this theme in the meantime.', { details: { reason: 'made_meanwhile' } })
+}
+
 /** `CreateSpecBody.description`'s limit. */
 const SPEC_DESCRIPTION_CHARS = 10_000
 
@@ -312,6 +334,17 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
         const { tx } = orgScope(ctx)
         traceProject(ctx, params.projectId)
         return listItems(tx, params.projectId, query, deps.now())
+      },
+    },
+
+    'specs.feedback.around': {
+      authz: { action: 'feedback.read', orgFrom: 'params.orgId', resource: feedbackProjectResource },
+      rateLimit: FEEDBACK_READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const { tx } = orgScope(ctx)
+        traceProject(ctx, params.projectId)
+        return query.saidIn ? reportsAround(tx, params.projectId, query.saidIn, query) : itemsAround(tx, params.projectId, query, deps.now())
       },
     },
 
@@ -497,10 +530,11 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
       authz: { action: 'feedback.triage', orgFrom: 'params.orgId', resource: feedbackThemeResource },
       rateLimit: TRIAGE_WRITES,
       audit: { none: FEEDBACK_OWN_AUDIT },
-      async handle(ctx, { params }) {
+      async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
         const person = personOf(ctx)
-        const theme = await liveTheme(ctx, tx, params.themeId, true)
+        const theme = await themeToBuildFrom(ctx, tx, params.themeId)
+        await nothingMadeSince(tx, theme.id, 'work_item', body?.seen)
         const actor = actorOf(ctx)
         await check(tx, actor, 'workItem.write', { projectId: theme.projectId })
         const place = await projectPlace(tx, theme.projectId)
@@ -528,7 +562,8 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
         const person = personOf(ctx)
-        const theme = await liveTheme(ctx, tx, params.themeId, true)
+        const theme = await themeToBuildFrom(ctx, tx, params.themeId)
+        await nothingMadeSince(tx, theme.id, 'spec', body.seen)
         return specOfTheme(deps, ctx, tx, person, theme, body.type)
       },
     },

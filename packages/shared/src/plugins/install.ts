@@ -9,21 +9,24 @@
  * exact content (`acceptScan`). `options.scan` adds an extra scanner.
  */
 
-import { createHash } from 'crypto';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'fs';
-import { basename, join, relative } from 'path';
+import { cpSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'fs';
+import { basename, join } from 'path';
 import { invalidateSkillsCache } from '../skills/storage.ts';
 import { mirrorFolder } from '../utils/mirror-folder.ts';
+import { computePluginContentHash, readPluginContent, SKIPPED_PLUGIN_ENTRIES } from './content.ts';
 import { readPluginManifest } from './manifest.ts';
 import { getPluginPath, getWorkspacePluginsPath, isValidPluginName, PLUGIN_STAGING_DIR, toPluginName } from './paths.ts';
 import { invalidatePluginsCache, loadInstalledPlugin, validatePluginDir } from './loader.ts';
-import { removePluginSources, setPluginSourcesEnabled, syncPluginSources } from './sources.ts';
+import { findPluginFolder, listPluginFolders, type PluginFolder } from './roots.ts';
+import { heldBackSentence, installRefusal, isCopyReady, listedPlugin, pluginRules, type ListedPlugin } from './rules.ts';
+import { declaredPluginSources, removePluginSources, setPluginSourcesEnabled, syncPluginSources } from './sources.ts';
 import { getPluginRecord, updatePluginRecord } from './state.ts';
 import { decideScan, scanPackage } from '../security-scan/scanner.ts';
 import { readScanPolicy } from '../security-scan/policy.ts';
 import type { ScanPolicy, SecurityScanReport } from '../security-scan/types.ts';
 import type {
   LoadedPlugin,
+  OrganizationPlugins,
   PluginCustomization,
   PluginCatalogOrigin,
   PluginCustomizationPatch,
@@ -33,9 +36,6 @@ import type {
   PluginIssue,
   PluginScanResult,
 } from './types.ts';
-
-/** Folders never copied from a plugin source */
-const SKIPPED_ENTRIES = new Set(['.git', 'node_modules', '.DS_Store']);
 
 export interface InstallPluginOptions {
   /** Where the plugin came from (default: the local folder) */
@@ -86,36 +86,13 @@ function invalidateCaches(workspaceRoot: string): void {
   invalidateSkillsCache();
 }
 
-/** Stable hash of a plugin's files (paths and contents), to spot local edits before an update */
-export function computePluginContentHash(pluginRoot: string): string {
-  const hash = createHash('sha256');
-  const walk = (dir: string) => {
-    let entries: string[];
-    try {
-      entries = readdirSync(dir).sort();
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      if (SKIPPED_ENTRIES.has(entry)) continue;
-      const path = join(dir, entry);
-      const stat = statSync(path);
-      if (stat.isDirectory()) {
-        walk(path);
-      } else if (stat.isFile()) {
-        hash.update(relative(pluginRoot, path).split('\\').join('/'));
-        hash.update('\0');
-        hash.update(readFileSync(path));
-        hash.update('\0');
-      }
-    }
-  };
-  walk(pluginRoot);
-  return hash.digest('hex');
-}
-
 function failure(error: string, issues: PluginIssue[] = []): PluginInstallResult {
   return { success: false, error, issues };
+}
+
+/** Why the rules of an organisation (CTL-14) do not let these files be a plugin here. `source`: where they come from, or are said to. */
+function refusalOf(workspaceRoot: string, name: string, path: string, source: PluginInstallSource): string | undefined {
+  return installRefusal(workspaceRoot, { name, path, record: { enabled: true, installedAt: 0, updatedAt: 0, source } }, () => readPluginContent(path).hash);
 }
 
 /**
@@ -140,6 +117,10 @@ export async function installPluginFromFolder(
     return failure(`Expected the plugin "${options.expectedName}" but found "${name}"`);
   }
 
+  const source = options.source ?? { type: 'local', path: folderPath };
+  const refusal = refusalOf(workspaceRoot, name, folderPath, source);
+  if (refusal) return failure(refusal);
+
   const target = getPluginPath(workspaceRoot, name);
   const existing = existsSync(target);
   if (existing && !options.overwrite) {
@@ -154,7 +135,7 @@ export async function installPluginFromFolder(
   try {
     cpSync(folderPath, staged, {
       recursive: true,
-      filter: (src) => !SKIPPED_ENTRIES.has(basename(src)),
+      filter: (src) => !SKIPPED_PLUGIN_ENTRIES.has(basename(src)),
     });
   } catch (e) {
     rmSync(staged, { recursive: true, force: true });
@@ -206,7 +187,7 @@ export async function installPluginFromFolder(
     enabled,
     installedAt: previous?.installedAt ?? now,
     updatedAt: now,
-    source: options.source ?? { type: 'local', path: folderPath },
+    source,
     version: manifest.version,
     contentHash,
     sourceSlugs: sync.sourceSlugs,
@@ -243,6 +224,8 @@ export function registerPlugin(
   if (!validation.valid) return failure('The plugin is not valid', validation.issues);
 
   const previous = getPluginRecord(workspaceRoot, name);
+  const refusal = refusalOf(workspaceRoot, name, pluginRoot, previous?.source ?? source);
+  if (refusal) return failure(refusal);
   const securityScan = scanPackage(pluginRoot, { kind: 'plugin', name });
   const alreadyAccepted = !!previous?.scanAccepted && previous.scan?.contentHash === securityScan.contentHash;
   const needsReview = securityScan.verdict !== 'clean' && !alreadyAccepted;
@@ -294,6 +277,8 @@ export function approvePluginReview(
   const pluginRoot = getPluginPath(workspaceRoot, name);
   const record = getPluginRecord(workspaceRoot, name);
   if (!isValidPluginName(name) || !existsSync(pluginRoot) || !record) throw new Error(`Plugin "${name}" is not installed`);
+  const heldBack = findPluginFolder(workspaceRoot, name)?.heldBack;
+  if (heldBack) throw new Error(heldBackSentence(name, heldBack));
   const securityScan = scanPackage(pluginRoot, { kind: 'plugin', name });
   if (securityScan.contentHash !== contentHash) {
     updatePluginRecord(workspaceRoot, name, r => r ? { ...r, scan: securityScan, review: 'pending', enabled: false } : r);
@@ -313,6 +298,7 @@ export function approvePluginReview(
 /** Remove a plugin: its folder, the sources it created and its record */
 export function uninstallPlugin(workspaceRoot: string, name: string): { removed: boolean; removedSources: string[] } {
   if (!isValidPluginName(name)) return { removed: false, removedSources: [] };
+  mayChange(findPluginFolder(workspaceRoot, name));
   const record = getPluginRecord(workspaceRoot, name);
   const removedSources = removePluginSources(workspaceRoot, name, record?.sourceSlugs);
   const pluginRoot = getPluginPath(workspaceRoot, name);
@@ -329,10 +315,106 @@ function ensureRecord(workspaceRoot: string, name: string, record: PluginInstall
   return { enabled: true, installedAt: now, updatedAt: now, source: { type: 'created' } };
 }
 
+/** What an organisation gives to everybody is nobody's here to change (CTL-14) */
+function mayChange(plugin: PluginFolder | undefined): void {
+  if (plugin?.listed?.isGiven) throw new Error(`${plugin.listed.organization} gives "${plugin.name}" to everybody: it cannot be changed here.`);
+}
+
+/**
+ * Install a plugin from the list of the organisation (CTL-14): only that it is wanted here is written down. Its files stay the organisation's copy, which
+ * the host keeps up to date, so a new version that an administrator takes over is used here too.
+ */
+export function installListedPlugin(workspaceRoot: string, name: string, options: Pick<InstallPluginOptions, 'overwrite'> = {}): PluginInstallResult {
+  const found = isValidPluginName(name) ? listedPlugin(workspaceRoot, name) : null;
+  if (!found) return failure(`"${name}" is not on the list of your organisation`);
+  const { plugin: { id, standing, version }, organization } = found;
+  const previous = findPluginFolder(workspaceRoot, name);
+  if (standing === 'everybody' || previous?.record?.source.type === 'organization') return failure(`A plugin named "${name}" is already installed`);
+  const own = getPluginPath(workspaceRoot, name);
+  if (existsSync(own)) {
+    if (!options.overwrite) return failure(`A plugin named "${name}" is already installed`);
+    rmSync(own, { recursive: true, force: true });
+  }
+  const now = Date.now();
+  updatePluginRecord(workspaceRoot, name, (before) => ({
+    enabled: true, installedAt: now, updatedAt: now, source: { type: 'organization', id, organization }, ...(version && { version }), sourceSlugs: before?.sourceSlugs, customization: before?.customization,
+  }));
+  const { issues } = alignListedPlugins(workspaceRoot);
+  invalidateCaches(workspaceRoot);
+  return { success: true, kind: 'plugin', plugin: loadInstalledPlugin(workspaceRoot, name) ?? undefined, issues };
+}
+
+/** The same for a person who waits for it: the copy is fetched when it is not here yet. */
+export async function installFromList(workspaceRoot: string, name: string, options: Pick<InstallPluginOptions, 'overwrite'> = {}): Promise<PluginInstallResult> {
+  const found = isValidPluginName(name) ? listedPlugin(workspaceRoot, name) : null;
+  if (found && !(await isCopyReady(found.plugin))) return failure(heldBackSentence(name, { why: 'missing', by: found.organization }));
+  return installListedPlugin(workspaceRoot, name, options);
+}
+
+/** What an organisation lets this workspace use of plugins, and its list; null where nobody says anything (CTL-14) */
+export function organizationPlugins(workspaceRoot: string): OrganizationPlugins | null {
+  const rules = pluginRules(workspaceRoot);
+  if (!rules) return null;
+  const isInstalled = ({ name, standing }: ListedPlugin) => standing === 'everybody' || getPluginRecord(workspaceRoot, name)?.source.type === 'organization';
+  return {
+    organization: rules.organization,
+    which: rules.which,
+    ...(rules.unknown && { unknown: true as const }),
+    plugins: rules.which === 'none' ? [] : rules.plugins.map((one) => ({ name: one.name, description: one.description, version: one.version, standing: one.standing, isInstalled: isInstalled(one) })),
+  };
+}
+
+/**
+ * Brings the sources of the plugins that an organisation gives out in line with the versions that it has now (CTL-14). The host calls it when its list or a
+ * copy changed. `forSome`: plugins that are there for some chats only, by a set of rules: their sources have to lie here too.
+ */
+export function alignListedPlugins(workspaceRoot: string, forSome: readonly string[] = []): { changed: string[]; issues: PluginIssue[] } {
+  const changed: string[] = [];
+  const issues: PluginIssue[] = [];
+  const noted = (name: string) => getPluginRecord(workspaceRoot, name);
+  for (const name of forSome) {
+    const found = listedPlugin(workspaceRoot, name);
+    if (!found || noted(name)) continue;
+    // Off, so that only the chats of that set have it
+    const now = Date.now();
+    updatePluginRecord(workspaceRoot, name, () => ({ enabled: false, installedAt: now, updatedAt: now, source: { type: 'organization', id: found.plugin.id, organization: found.organization } }));
+  }
+  for (const { name, path, heldBack, listed, record } of listPluginFolders(workspaceRoot)) {
+    if (heldBack || (!listed && !record?.declaredSources)) continue;
+    const { manifest } = readPluginManifest(path);
+    const declared = declaredPluginSources(path, manifest);
+    const before = noted(name);
+    const isSame = JSON.stringify(Object.entries(declared).sort()) === JSON.stringify(Object.entries(before?.declaredSources ?? {}).sort());
+    if (before && isSame && before.version === manifest.version) continue;
+    // The sign-in of a source goes with it: a key must not go to an address that nobody gave it to
+    const other = Object.fromEntries(Object.entries(before?.sourceSlugs ?? {}).filter(([key]) => before?.declaredSources?.[key] !== declared[key]));
+    removePluginSources(workspaceRoot, name, other);
+    const isOn = listed ? listed.isGiven || forSome.includes(name) || before?.enabled !== false : before?.enabled ?? true;
+    const sync = syncPluginSources(workspaceRoot, name, path, manifest, before?.sourceSlugs, isOn);
+    setPluginSourcesEnabled(workspaceRoot, name, sync.sourceSlugs, isOn);
+    issues.push(...sync.issues);
+    const now = Date.now();
+    updatePluginRecord(workspaceRoot, name, () => ({
+      ...(before ?? { enabled: true, installedAt: now, source: { type: 'organization', id: listed!.id, organization: listed!.organization } }),
+      updatedAt: now,
+      version: manifest.version,
+      sourceSlugs: sync.sourceSlugs,
+      ...(listed ? { declaredSources: declared } : { declaredSources: undefined }),
+    }));
+    changed.push(name);
+  }
+  if (changed.length > 0) invalidateCaches(workspaceRoot);
+  return { changed, issues };
+}
+
 /** Turn a plugin on or off. Its sources follow; turning on recreates missing ones. */
 export function setPluginEnabled(workspaceRoot: string, name: string, enabled: boolean): LoadedPlugin | null {
-  const pluginRoot = getPluginPath(workspaceRoot, name);
-  if (!isValidPluginName(name) || !existsSync(pluginRoot)) return null;
+  if (!isValidPluginName(name)) return null;
+  const folder = findPluginFolder(workspaceRoot, name);
+  mayChange(folder);
+  if (enabled && folder?.heldBack) throw new Error(heldBackSentence(name, folder.heldBack));
+  const pluginRoot = folder?.path || getPluginPath(workspaceRoot, name);
+  if (!folder || !existsSync(pluginRoot)) return null;
   let record = ensureRecord(workspaceRoot, name, getPluginRecord(workspaceRoot, name));
   if (enabled && record.review === 'pending') {
     throw new Error('Review the security scan findings of this plugin before turning it on');
@@ -359,8 +441,10 @@ export function updatePluginCustomization(
   name: string,
   patch: PluginCustomizationPatch,
 ): LoadedPlugin | null {
-  const pluginRoot = getPluginPath(workspaceRoot, name);
-  if (!isValidPluginName(name) || !existsSync(pluginRoot)) return null;
+  if (!isValidPluginName(name)) return null;
+  const folder = findPluginFolder(workspaceRoot, name);
+  mayChange(folder);
+  if (!folder?.path) return null;
   const record = ensureRecord(workspaceRoot, name, getPluginRecord(workspaceRoot, name));
   const next: PluginCustomization = { ...record.customization };
   for (const key of Object.keys(patch) as (keyof PluginCustomization)[]) {

@@ -13,7 +13,9 @@ function packageOf(folder: string): AgentPackage {
   return read.package.model
 }
 const refund = packageOf(join(import.meta.dir, '../../../../packages/agent-runtime/examples/refund'))
-const inUse = (...packages: AgentPackage[]) => ({ releases: { inUse: async () => packages }, log: { warn: () => {} } }) as unknown as Parameters<typeof namedRoles>[0]
+const inArea = (packages: AgentPackage[], connectionChoices: object, features: string[]) =>
+  ({ releases: { inUse: async () => packages }, log: { warn: () => {} }, settings: { areas: [{ id: 'finance', features }] }, areaSettings: { of: () => connectionChoices } }) as unknown as Parameters<typeof namedRoles>[0]
+const inUse = (...packages: AgentPackage[]) => inArea(packages, {}, [])
 
 test('each role has the titles of what asks for it, once, also when an older release is still at work', async () => {
   const roles = await namedRoles(inUse(refund, refund), 'finance')
@@ -29,4 +31,16 @@ test('an area without packages has none, and two packages with the same role sta
   expect(await namedRoles(inUse(), 'finance')).toEqual(new Map())
   const other = { ...refund, manifest: { ...refund.manifest, name: 'a-second', title: 'A second one' } }
   expect((await namedRoles(inUse(refund, other), 'finance')).get('finance-lead')?.map((one) => one.package)).toEqual(['a-second', 'refund'])
+})
+
+test('a role that alone may choose an account is there too, with what it may choose, and only where the package is and the part is on', async () => {
+  const choices = {
+    refund_shop: { title: 'Shop', choices: { north: { connection: 'a' }, west: { title: 'West', connection: 'b', for: { roles: ['purchasing-head', 'finance-lead'] } }, east: { connection: 'c', for: { roles: ['purchasing-head'], keys: ['k'] } } } },
+    gone_shop: { choices: { one: { connection: 'a', for: { roles: ['nobody-asks'] } } } },
+  }
+  const roles = await namedRoles(inArea([refund], choices, ['connections']), 'finance')
+  expect(roles.get('purchasing-head')).toEqual([{ package: 'refund', title: refund.manifest.title, steps: ['Shop: West', 'Shop: east'] }])
+  expect(roles.get('finance-lead')?.[0]?.steps).toContain('Shop: West')
+  expect(roles.has('nobody-asks')).toBe(false)
+  expect((await namedRoles(inArea([refund], choices, []), 'finance')).has('purchasing-head')).toBe(false)
 })

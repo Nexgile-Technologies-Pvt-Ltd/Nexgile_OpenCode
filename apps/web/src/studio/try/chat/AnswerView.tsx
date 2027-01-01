@@ -11,7 +11,9 @@ import { Ask, askTitle } from '../Asks'
 import { CodeRuns } from '../CodeRuns'
 import { BY_AREA, FitOfStep, whyHeld } from '../FitOfStep'
 import { Held } from '../Held'
+import { ListsOfStep } from '../ListsOfStep'
 import { Memory, Opens, QUIET, Tool } from '../StepCard'
+import { runsAtOf, WrittenFiles } from '../WrittenFiles'
 import { isOpen } from '../steps'
 import { TableOfTool, tableIn } from '../TableOfTool'
 import type { Say } from '../use-saying'
@@ -67,6 +69,7 @@ export const AnswerView = memo(function AnswerView({ client, params, model, one,
   /** An answer that was written again is held against the sources again. */
   const held = steps.findLast((step) => step.sentences)?.sentences
   const fit = steps.findLast((step) => step.fit)?.fit
+  const lists = steps.findLast((step) => step.lists)?.lists
   const has = answer.text !== '' || open.length > 0 || answer.sheets.length > 0
   const tables = answer.by === 'area' ? [] : namedOrLast(answer, isWritten, (tool) => tableIn(model, tool))
   return (
@@ -106,6 +109,8 @@ export const AnswerView = memo(function AnswerView({ client, params, model, one,
         </ul>
       )}
       <CodeRuns runs={code} />
+      <WrittenFiles files={steps.flatMap((step) => step.written ?? [])} runsAt={runsAtOf(tried)} />
+      {lists && !isWritten && <ListsOfStep lists={lists} model={model} />}
       {(answer.leftOut > 0 || seen.isCut) && <p className="text-secondary">{t('studio.try.chat.leftOut')}</p>}
       {!isLast && !isWritten && <p className="text-label-sm text-secondary" data-answer-numbers="">{numbersOf(t, one, answer)}</p>}
       {onAgain && <SecondaryButton onClick={onAgain} className="w-fit" data-send-again="">{t('studio.try.chat.sendAgain')}</SecondaryButton>}

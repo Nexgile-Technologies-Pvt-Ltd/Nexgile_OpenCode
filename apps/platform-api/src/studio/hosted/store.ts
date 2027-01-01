@@ -208,7 +208,7 @@ export async function setNext(tx: OrgTx, me: string, trial: Held, next: Date | n
 
 /** Its organisation is not there any more, or it is shut. */
 export async function organizationOf(tx: OrgTx): Promise<'open' | 'shut' | 'gone'> {
-  const [row] = await tx.named('studio.trials.organization')<{ gone: boolean; shut: boolean }>`select deleted_at is not null as gone, suspended_at is not null as shut from organizations where id = ${tx.orgId}`
+  const [row] = await tx.named('studio.trials.organization')<{ gone: boolean; shut: boolean }>`select deleted_at is not null as gone, suspended_at is not null or key_locked_at is not null as shut from organizations where id = ${tx.orgId}`
   return !row || row.gone ? 'gone' : row.shut ? 'shut' : 'open'
 }
 

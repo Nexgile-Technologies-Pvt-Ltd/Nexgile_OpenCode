@@ -197,6 +197,17 @@ when { context.input.amount.lessThan(decimal("50.00")) };`)
   })
 })
 
+test('one of the agents reads long lists in a short form, so the one agent does too, and nothing is said about its answer', () => {
+  const [first, second] = Object.keys(handover.agents) as [string, string]
+  const reads = (lists: Record<string, Agent['lists']>) => {
+    const agents = Object.fromEntries(Object.entries(handover.agents).map(([id, agent]) => [id, { ...agent, ...(lists[id] && { lists: lists[id] }) }]))
+    return Object.values(made({ ...handover, agents }).package.agents).at(-1)!
+  }
+  expect(reads({ [second]: { as: 'itself' } }).lists).toEqual({ as: 'itself' })
+  expect(reads({ [first]: { tools: 'table', answer: 'table' }, [second]: { answer: 'json' } }).lists).toEqual({ tools: 'table' })
+  for (const none of [{}, { [first]: { answer: 'table' as const } }]) expect(reads(none)).not.toHaveProperty('lists')
+})
+
 test('one of the agents calculates with code, so the one agent does too, with the largest limits', () => {
   const [first, second] = Object.keys(handover.agents) as [string, string]
   const calculates = (limits: Record<string, AgentPackage['agents'][string]['calculate']>) => {

@@ -51,7 +51,7 @@ export function Info_Section({
             <p className="text-label-sm text-tertiary">{description}</p>
           )}
         </div>
-        {actions && <div className="shrink-0">{actions}</div>}
+        {actions && <div className="max-w-full shrink-0">{actions}</div>}
       </div>
       <div className="overflow-hidden rounded-lg bg-raised shadow-elev-1">
         {children}

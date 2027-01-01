@@ -14,6 +14,7 @@ import { textOf } from '../json.ts'
 import { numbersFor } from '../numbers.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { answerIn, saidBy, type Answer } from './answer.ts'
+import { isPlain, plainCall } from './plain.ts'
 import { filesOfCall, type HttpRequest, isSameAddress, type Operation, operationOf, requestOf } from './request.ts'
 import { HttpSettingsSchema } from './settings.ts'
 import { testHttp } from './test.ts'
@@ -37,6 +38,7 @@ export function createHttpConnector(options: HttpConnectorOptions): HttpConnecto
   const way = new HttpWay(HttpSettingsSchema, options)
 
   async function run(kind: 'read' | 'write', call: ToolCall, signal?: AbortSignal): Promise<ToolOutcome> {
+    if (isPlain(call.operation)) return plainCall(kind, call, options.now ?? (() => new Date()), (work) => way.run(kind, call, work, signal))
     const operation = operationOf(kind, call.operation)
     const schema = outputSchemaOf(call.outputSchema)
     const isError = operation.is_error === undefined ? null : errorTest(operation.is_error, schema)
@@ -44,7 +46,7 @@ export function createHttpConnector(options: HttpConnectorOptions): HttpConnecto
       const request = requestOf(kind, operation, call, system.settings.url)
       return system.ask(request, async (response, at, secrets) => {
         const turns = new Turns()
-        const read = await answerIn(response, operation, schema, system.name, secrets, { name: calledIn(operation, call, request.url), ...(call.takeFile && { takeFile: call.takeFile }) })
+        const read = await answerIn(response, operation, schema, system.name, secrets, { name: calledIn(operation, call, request.url), ...(call.takeFile && { takeFile: call.takeFile }), ...(call.mostOfAFile !== undefined && { mostOfAFile: call.mostOfAFile }) })
         await turns.rest()
         const answer = withNumbers(schema, read)
         await turns.rest()
@@ -75,10 +77,12 @@ export function createHttpConnector(options: HttpConnectorOptions): HttpConnecto
     kind: 'http',
     read: (call, signal) => run('read', call, signal),
     write: (call, signal) => run('write', call, signal),
-    isSameRecord: isSameAddress,
-    opens: (call, kind) => filesOfCall(kind, call).opened,
-    linksTo: (call, kind) => filesOfCall(kind, call).linked,
-    tellsOf: (call, kind) => filesOfCall(kind, call).named,
+    // no read of a package belongs to it, so nobody can look afterwards what it did
+    leavesNoTrace: isPlain,
+    isSameRecord: (read, write) => !isPlain(read.operation) && !isPlain(write.operation) && isSameAddress(read, write),
+    opens: (call, kind) => (isPlain(call.operation) ? [] : filesOfCall(kind, call).opened),
+    linksTo: (call, kind) => (isPlain(call.operation) ? [] : filesOfCall(kind, call).linked),
+    tellsOf: (call, kind) => (isPlain(call.operation) ? [] : filesOfCall(kind, call).named),
     description,
     test: (asked) => testHttp(options, asked),
   }

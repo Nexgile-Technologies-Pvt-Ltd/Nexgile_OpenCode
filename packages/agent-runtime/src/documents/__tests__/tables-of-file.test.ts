@@ -8,7 +8,7 @@ import type { SheetRead, TablesOfFile } from '../whole/tables.ts'
 
 const reader = createDocumentReader()
 const text = (words: string) => new TextEncoder().encode(words)
-const tablesOf = (type: string, bytes: Uint8Array, more: { isMadeUp?: true } = {}): Promise<TablesOfFile> => reader.tables(type, bytes, { timeZone: 'Europe/Berlin', ...more })
+const tablesOf = (type: string, bytes: Uint8Array, more: { isMadeUp?: true; json?: string } = {}): Promise<TablesOfFile> => reader.tables(type, bytes, { timeZone: 'Europe/Berlin', ...more })
 const sheetsOf = async (...of: Parameters<typeof tablesOf>): Promise<SheetRead[]> => {
   const read = await tablesOf(...of)
   if (!read.ok) throw new Error(read.why)
@@ -64,6 +64,35 @@ describe('the tables of a file', () => {
     const sheets = await sheetsOf(TYPES.csv, text('## Prices\nPart,Price\nP-1,"3.50"\n## Stock\nPart,Pieces\nP-1,4\n'), { isMadeUp: true })
     expect(sheets.map((sheet) => [sheet.sheet, kindsOf(sheet)])).toEqual([['Prices', ['part: text', 'price: decimal']], ['Stock', ['part: text', 'pieces: whole']]])
   }, 30_000)
+
+  test('of JSON each list is a table, and says to which rows of another one its own belong', async () => {
+    const orders = [{ no: 'R-1', customer: { name: 'Müller' }, total: 12.5, lines: [{ sku: 'a', pieces: 2 }, { sku: 'b', pieces: 1 }] }, { no: 'R-2', total: 8, lines: [{ sku: 'a', pieces: 5 }] }]
+    const whole = await sheetsOf(TYPES.text, text(JSON.stringify(orders)), { json: 'returns.json' })
+    expect(whole.map((sheet) => [sheet.sheet, kindsOf(sheet), sheet.ok && sheet.within, sheet.ok && sheet.csv])).toEqual([
+      [null, ['no: text', 'customer_name: text', 'total: decimal'], undefined, 'no,customer_name,total\nR-1,Müller,12.5\nR-2,,8\n'],
+      ['lines', ['no: text', 'sku: text', 'pieces: whole'], { sheet: 1, column: 'no', of: 'no' }, 'no,sku,pieces\nR-1,a,2\nR-1,b,1\nR-2,a,5\n'],
+    ])
+    const lines = orders.map((order) => JSON.stringify(order)).join('\n')
+    // whatever its bytes were taken for, and also when its name says nothing
+    expect(await sheetsOf(TYPES.csv, text(lines), { json: 'returns.jsonl' })).toEqual(whole)
+    expect(await sheetsOf(TYPES.text, text(lines))).toEqual(whole)
+    // what a person has made up for a try is read in the same way
+    expect(await sheetsOf(TYPES.text, text(lines), { json: 'returns.jsonl', isMadeUp: true })).toEqual(whole)
+  }, 30_000)
+
+  test('of JSON with a broken line there is nothing, and a letter that begins like it stays one', async () => {
+    expect(await tablesOf(TYPES.text, text('{"a":1}\n{"a":}\n'), { json: 'a.json' })).toEqual({ ok: false, why: 'Line 2 is no complete JSON: character 6 of it does not fit. Nothing of the file was taken.' })
+    expect(await tablesOf(TYPES.text, text('[Note] The lamp was broken.\n'))).toEqual({ ok: true, sheets: [], more: 0 })
+    expect(await tablesOf(TYPES.text, text('{}'), { json: 'a.json' })).toMatchObject({ ok: false, why: 'There is no table in it: it needs a list of objects, or one object on each line.' })
+  }, 30_000)
+
+  test('100,000 orders with their lines as JSON are read in a few seconds', async () => {
+    const bytes = text(JSON.stringify(Array.from({ length: 100_000 }, (_, at) => ({ no: `R-${at}`, customer: { name: `Customer ${at % 977}` }, total: at / 4, lines: [{ sku: `S-${at % 40}`, pieces: at % 7 }] }))))
+    const started = performance.now()
+    const sheets = await sheetsOf(TYPES.text, bytes, { json: 'orders.json' })
+    expect(sheets.map((sheet) => sheet.ok && [sheet.count, sheet.within])).toEqual([[100_000, undefined], [100_000, { sheet: 1, column: 'no', of: 'no' }]])
+    expect(performance.now() - started).toBeLessThan(20_000)
+  }, 60_000)
 
   test('a formula in a text is a text, and stays one', async () => {
     const [table] = await sheetsOf(TYPES.csv, text(`name,note\nA,"=cmd|' /C calc'!A0"\nB,+1+1\n`))

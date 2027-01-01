@@ -55,6 +55,8 @@ export interface OpenQuestion {
   /** `sales.orders.partner_id` */
   place: string
   text: string
+  /** For `two_targets`: the links of which one is right. Each of them holds. */
+  links?: TableLink[]
 }
 
 export interface LinkQuestions {
@@ -605,6 +607,20 @@ export function decideLinks(tables: readonly TableDescription[], known: readonly
   // Which table holds the numbers of which other one, for the choice between two tables with the same key
   const pointsTo = new Set([...known.map(linkName), ...[...groups.values()].flatMap((group) => group.filter(good)).map(({ guess }) => linkName(guess))])
 
+  const linkOf = ({ guess, matches }: Answered): TableLink => {
+    const table = index.get(tableKey(guess.from))
+    return {
+      from: guess.from,
+      to: guess.to,
+      many: guess.many ?? (table && isUnique(table, guess.from.columns) ? 'none' : 'from'),
+      how: guess.how ?? 'match',
+      reason: guess.reason,
+      ...(guess.role ? { role: guess.role } : {}),
+      ...(guess.when ? { when: guess.when } : {}),
+      ...(matches ? { matches } : {}),
+    }
+  }
+
   for (const group of groups.values()) {
     const possible = group.filter(good)
     result.dropped.push(...group.filter((answer) => !possible.includes(answer)).map(({ guess, matches }) => ({ guess, share: matches === null ? null : shareOf(matches) })))
@@ -624,7 +640,7 @@ export function decideLinks(tables: readonly TableDescription[], known: readonly
     }
     if (best.length > 1) {
       const { guess } = best[0]!
-      result.questions.push({ code: 'two_targets', table: { schema: guess.from.schema, name: guess.from.name }, place: `${placeOf(guess.from)}.${guess.about}`, text: `"${guess.about}" could belong to ${best.map((one) => `"${placeOf(one.guess.to)}"`).join(' or ')}. The names and the values fit all of them. Which one is it?` })
+      result.questions.push({ code: 'two_targets', table: { schema: guess.from.schema, name: guess.from.name }, place: `${placeOf(guess.from)}.${guess.about}`, text: `"${guess.about}" could belong to ${best.map((one) => `"${placeOf(one.guess.to)}"`).join(' or ')}. The names and the values fit all of them. Which one is it?`, links: best.map(linkOf) })
       continue
     }
     const { guess, matches } = best[0]!
@@ -634,16 +650,7 @@ export function decideLinks(tables: readonly TableDescription[], known: readonly
       result.questions.push({ code: 'number_or_order', table: { schema: guess.from.schema, name: guess.from.name }, place: `${placeOf(guess.from)}.${guess.about}`, text: `Is "${guess.about}" the number of a "${placeOf(guess.to)}", or does it only count? Its values are there, but small whole numbers are in every table.` })
       continue
     }
-    result.links.push({
-      from: guess.from,
-      to: guess.to,
-      many: guess.many ?? (table && isUnique(table, guess.from.columns) ? 'none' : 'from'),
-      how: guess.how ?? 'match',
-      reason: guess.reason,
-      ...(guess.role ? { role: guess.role } : {}),
-      ...(guess.when ? { when: guess.when } : {}),
-      ...(matches ? { matches } : {}),
-    })
+    result.links.push(linkOf(best[0]!))
   }
   return result
 }

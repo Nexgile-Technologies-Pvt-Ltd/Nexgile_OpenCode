@@ -1,4 +1,5 @@
 /** How the tests of a version found groups of people treated (SAF-8, docs/agents/fairness-tests.md): what came out for each group, what is too different, and in which cases. */
+import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleCheck, CircleHelp, CircleX, type LucideIcon } from 'lucide-react'
 import type { StudioReportGroups, StudioTestReport } from '@nexgile/platform-client'
@@ -15,7 +16,7 @@ const VERDICTS: Readonly<Record<StudioReportGroups['verdict'], { icon: LucideIco
 const share = (of: number): string => percentWords(Math.round(of * 1000) / 10)
 const first = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1)
 
-export function ReportGroups({ report: { compared, counts: { locked } } }: { report: Pick<StudioTestReport, 'compared' | 'counts'> }) {
+export function ReportGroups({ report: { compared, counts: { locked, rows = 0 } } }: { report: Pick<StudioTestReport, 'compared' | 'counts'> }) {
   const { t } = useTranslation()
   if (compared.length === 0) return null
   return (
@@ -24,19 +25,20 @@ export function ReportGroups({ report: { compared, counts: { locked } } }: { rep
       <ul role="list" className="flex min-w-0 flex-col gap-3">
         {compared.map((one, index) => <OneComparison key={index} {...one} />)}
       </ul>
-      {locked > 0 && <p className="text-label-sm text-secondary">{t('studio.releases.report.groups.locked')}</p>}
+      {locked + rows > 0 && <p className="text-label-sm text-secondary">{t(rows === 0 ? 'studio.releases.report.groups.locked' : 'studio.releases.report.groups.outside')}</p>}
     </div>
   )
 }
 
 function OneComparison({ testTitle, title, groups, verdict, message, most, cases, leftOut, results, uneven, unevenCases }: StudioReportGroups) {
   const { t } = useTranslation()
+  const id = useId()
   const { icon: Icon, word, look } = VERDICTS[verdict]
   return (
     <li className="flex min-w-0 gap-2" data-compared={title} data-verdict={verdict}>
       <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${look}`} />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <p dir="auto" className="font-medium wrap-anywhere">{t(word, { title })}</p>
+        <p id={id} dir="auto" className="font-medium wrap-anywhere">{t(word, { title })}</p>
         <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">
           {t('studio.releases.report.groups.ran', { count: cases, number: formatNumber(cases), test: testTitle, most: share(most) })}
           {leftOut > 0 && ` ${t('studio.releases.report.groups.leftOut', { count: leftOut, number: formatNumber(leftOut) })}`}
@@ -44,7 +46,7 @@ function OneComparison({ testTitle, title, groups, verdict, message, most, cases
         {message && <p dir="auto" className="text-label-sm wrap-anywhere">{message}</p>}
         {results.length > 0 && (
           <details open={verdict === 'different' || undefined}>
-            <summary className={SUMMARY}>{t('studio.releases.report.groups.results')}</summary>
+            <summary aria-describedby={id} className={SUMMARY}>{t('studio.releases.report.groups.results')}</summary>
             {/* Ten groups are wider than a phone. A column is as wide as its longest word, so that none is broken, and a name without an end has 10 rem */}
             <div className="mt-1 max-w-full overflow-x-auto" tabIndex={0} role="region" aria-label={t('studio.releases.report.groups.table', { title })}>
               <table className="w-full max-w-2xl text-label-sm tabular-nums">

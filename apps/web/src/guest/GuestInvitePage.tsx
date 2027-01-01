@@ -31,6 +31,7 @@ import { AcceptScreen, SessionErrorScreen } from '../shell/SignedInRoute'
 import { ShellLink } from '../specs/components/parts'
 import { projectPath } from '../specs/paths'
 import { useShellTitle } from '../shell/titles'
+import { useTaken } from '../shell/use-taken'
 import { GUEST_MAY_KEYS, guestInviteRefusal, guestInviteTitleKey, lastDay } from './model'
 import { guestOrgs, useGuestOrgs, type GuestOrg } from './orgs'
 import { GUEST_INVITE_PATH, guestDocumentPath, guestHomePath, guestQuestionsPath } from './paths'
@@ -55,7 +56,7 @@ export function guestProblemKey(problem: Problem): string {
 export default function GuestInvitePage() {
   const { t, i18n } = useTranslation()
   const heading = usePageHeadingFocus()
-  const [{ token, back }, setTaken] = useState(() => takeGuestToken())
+  const [{ token, back }, setTaken] = useState(useTaken('guestInvitation', () => takeGuestToken()))
   const { state, session, error, refresh } = useSession()
   const [look, setLook] = useState<Look>({ status: 'loading' })
   const [round, setRound] = useState(0)

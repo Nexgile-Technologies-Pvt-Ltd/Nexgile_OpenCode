@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { addressOf, ApiError, createClient, Unreachable, type ClientOptions } from '../api/client.ts'
+import { addressOf, ApiError, createClient, createFetchFile, createOpenStream, Unreachable, type ClientOptions } from '../api/client.ts'
 
 const BASE = 'https://tools.example.com/agents/'
 type Heard = Parameters<NonNullable<ClientOptions['onAnswer']>>[0]
@@ -20,6 +20,8 @@ function clientWith(answer: (url: string, init: RequestInit) => Response | Promi
   return { client, heard, sent }
 }
 const refused = (status: number, code: string) => Response.json({ error: { code, message: 'No.', requestId: 'r-1', fields: [{ field: 'name', message: 'is missing' }] } }, { status, headers: { 'x-runtime-build': 'b1' } })
+/** What a filter or a sign-in of a company's network sends. */
+const page = (status: number) => new Response('<!doctype html><title>Sign in</title>', { status, headers: { 'content-type': 'text/html; charset=utf-8' } })
 const errorOf = (promise: Promise<unknown>) => promise.then(() => null, (err: unknown) => err)
 
 describe('the address of a route', () => {
@@ -39,7 +41,7 @@ describe('an answer', () => {
   test('comes with its build, from below the path of the Runtime, and with the cookie of this host only', async () => {
     const { client, heard, sent } = clientWith(() => Response.json({ id: 'p1' }, { headers: { 'x-runtime-build': 'b1' } }))
     expect(await client('me.get')).toMatchObject({ id: 'p1' })
-    expect(sent[0]).toMatchObject({ url: `${BASE}api/v1/me`, init: { method: 'GET', credentials: 'same-origin', redirect: 'error', cache: 'no-store' } })
+    expect(sent[0]).toMatchObject({ url: `${BASE}api/v1/me`, init: { method: 'GET', credentials: 'same-origin', redirect: 'manual', cache: 'no-store' } })
     expect(heard).toEqual([{ reached: true, signedOut: false, build: 'b1' }])
   })
   test('204 is null', async () => {
@@ -83,6 +85,28 @@ describe('no answer of the Runtime', () => {
       expect(heard).toEqual([{ reached: false, signedOut: false, build: null }])
     })
   }
+  test.each([
+    ['a page with 200', () => page(200)], ['a page with 401', () => page(401)], ['a page with 403', () => page(403)], ['a page with 404', () => page(404)], ['a page with 407', () => page(407)],
+    ['the way to another address', () => Object.defineProperties(new Response(null), { type: { value: 'opaqueredirect' }, status: { value: 0 }, ok: { value: false } })],
+  ])('something in between answers in its place, and the page knows that: %s', async (_, answer) => {
+    const between = [{ reached: false, signedOut: false, build: null, isBetween: true }]
+    const { client, heard } = clientWith(answer)
+    expect(await errorOf(client('sign_in.end'))).toMatchObject({ name: 'Unreachable', mayHaveHappened: true })
+    expect(heard).toStrictEqual(between)
+    const told: Heard[] = []
+    const others = { base: BASE, fetch: async () => answer(), onAnswer: (one: Heard) => void told.push(one) }
+    const params = { area: 'finance', conversation: 'c1' }
+    expect(await errorOf(createOpenStream(others)('conversations.events', { params }, { signal: new AbortController().signal }))).toBeInstanceOf(Unreachable)
+    expect(await errorOf(createFetchFile(others)('conversations.sheet_file', { params: { ...params, sheet: 1, version: 1 }, query: { as: 'xlsx' } }))).toBeInstanceOf(Unreachable)
+    expect(told).toStrictEqual([...between, ...between])
+  })
+  test('with 5xx what stands in front says itself that the Runtime is away: there is nothing for the person to do', async () => {
+    for (const status of [500, 502, 503, 504]) {
+      const { client, heard } = clientWith(() => page(status))
+      expect(await errorOf(client('me.get'))).toBeInstanceOf(Unreachable)
+      expect(heard).toStrictEqual([{ reached: false, signedOut: false, build: null }])
+    }
+  })
   test('a proxy that takes no request as large as this has passed nothing on: that is a no, and it says nothing about the Runtime', async () => {
     for (const answer of [() => new Response('<html>413 Request Entity Too Large</html>', { status: 413 }), () => new Response('', { status: 413 }), () => Response.json({ message: 'Request Too Long' }, { status: 413 })]) {
       const { client, heard } = clientWith(answer)
@@ -96,7 +120,7 @@ describe('no answer of the Runtime', () => {
     expect(await errorOf(client('me.get'))).toMatchObject({ code: 'too_large', requestId: 'r-1' })
     expect(heard).toEqual([{ reached: true, signedOut: false, build: 'b1' }])
   })
-  test.each([['index_away', 'Qdrant is away.'], ['system_away', 'Confluence does not answer.']])('a system of the company that is away (%s) is no lost answer: the Runtime is there and says which one it is', async (reason, message) => {
+  test.each([['index_away', 'Qdrant is away.'], ['system_away', 'Confluence does not answer.'], ['check_away', 'The company wants "Export control" to look at this first.'], ['names_not_possible', 'Nobody could look.'], ['not_looked_at', 'Nobody could look.'], ['no_changes', 'The database takes no changes now.']])('a system of the company that is away, or a database that only lets read (%s), is no lost answer: the Runtime is there and says which one it is', async (reason, message) => {
     const { client, heard } = clientWith(() => Response.json({ error: { code: 'unavailable', reason, message, requestId: 'r-1' } }, { status: 503, headers: { 'x-runtime-build': 'b1' } }))
     const error = await errorOf(client('me.get'))
     expect(error).toBeInstanceOf(ApiError)

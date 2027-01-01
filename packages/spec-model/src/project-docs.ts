@@ -425,7 +425,7 @@ export function designFrontMatterOf(markdown: string): { systemDesign: boolean; 
 }
 
 /** The text with `feature: <name>` in its front matter, in place of another one; as it is where there is no front matter. */
-function withFeatureName(markdown: string, name: string): string {
+export function withFeatureName(markdown: string, name: string): string {
   const front = FRONT_MATTER_BLOCK.exec(markdown);
   if (!front) return markdown;
   const lines = front[1]!.split(/\r?\n/).filter((line) => !/^feature:/.test(line));

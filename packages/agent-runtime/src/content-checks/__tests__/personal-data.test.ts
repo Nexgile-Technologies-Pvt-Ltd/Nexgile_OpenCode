@@ -6,7 +6,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { CONTENT_PLACES, type ContentPlace, type ContentShape, type Json } from '../../contracts/index.ts'
 import { createContentChecks, hidesInNames, MeaningsAway, MemoryHiddenValues, parseContentPolicy, processMeaningFinder } from '../index.ts'
 import { findInText } from '../find.ts'
-import { numberSamples } from './number-samples.ts'
+import { MORE_FORMS, type NumberSample, numberSamples } from './number-samples.ts'
 import { peopleTexts, type PeopleLanguage, type Personal } from './people-texts.ts'
 import { Maker, randomFrom } from './test-set.ts'
 
@@ -58,23 +58,34 @@ for (const seed of [2035, 7]) {
   })
 }
 
-test('numbers of twelve countries: each is found with its kind, and none without its word when the shape is weak', () => {
-  const all = numberSamples(new Maker(randomFrom(2035)), 25)
+const COUNTED: ReadonlySet<ContentShape> = new Set(['tax_id', 'national_id', 'health_id', 'passport', 'driving_licence', 'number_plate', 'bank_code', 'device_number'])
+/** How many are found with their kind, by kind and country, and the texts of those that are not. */
+function countNumbers(all: readonly NumberSample[]): { counts: ReadonlyMap<string, { there: number; found: number }>; missed: string[] } {
   const counts = new Map<string, { there: number; found: number }>()
   const missed: string[] = []
-  const asked = new Set<ContentShape>(['tax_id', 'national_id', 'health_id', 'passport', 'driving_licence', 'number_plate', 'bank_code'])
   for (const { country, kind, text, value } of all) {
-    const id = `${kind} ${country}`
+    const id = `${kind} ${country}`.trim()
     const count = counts.get(id) ?? { there: 0, found: 0 }
     counts.set(id, count)
     count.there++
-    if (findInText(text, asked).some((hit) => text.slice(hit.start, hit.end) === value)) count.found++
+    if (findInText(text, COUNTED).some((hit) => hit.kind === kind && text.slice(hit.start, hit.end) === value)) count.found++
     else missed.push(text)
   }
   console.log([...counts].sort(([a], [b]) => a.localeCompare(b)).map(([id, { there, found }]) => `${id}: ${found} of ${there}`).join('\n'))
-  expect(missed.slice(0, 5)).toEqual([])
+  return { counts, missed }
+}
+
+test('numbers of twelve countries: each is found with its kind, and none without its word when the shape is weak', () => {
+  const all = numberSamples(new Maker(randomFrom(2035)), 25)
+  expect(countNumbers(all).missed.slice(0, 5)).toEqual([])
   expect(new Set(all.map(({ country }) => country)).size).toBeGreaterThanOrEqual(12)
 })
+
+test('numbers of thirty further countries and of devices, with their check digits', () => {
+  const all = numberSamples(new Maker(randomFrom(2185)), 25, MORE_FORMS)
+  expect(countNumbers(all).missed.slice(0, 5)).toEqual([])
+  expect(new Set(all.map(({ country }) => country)).size).toBeGreaterThanOrEqual(30)
+}, 60_000)
 
 test('whoever corrects their date of birth writes other words before it, and another date behind it', () => {
   const found = (text: string) => findInText(text, new Set<ContentShape>(['birth_date'])).map(({ start, end }) => text.slice(start, end))
@@ -162,7 +173,7 @@ describe('in the checks', () => {
   })
 
   test('a word behind "account" or "user" is no user name, also where the sentence ends', async () => {
-    const plain = 'Find the new account yourself. Ask the user first... Der Benutzer wartet. Does the account exist?'
+    const plain = 'Find the new account yourself. Ask the user first... Der Benutzer wartet. Does the account exist? The user didn\'t answer, and the user doesn’t know why.'
     expect((await all(plain)).value as string).toBe(plain)
     expect((await all('The user jnguyen17. Der Benutzer petra_z- ist weg.')).value as string).toBe('The user [user 1 kfzqt]. Der Benutzer [user 2 kfzqt]- ist weg.')
   })
@@ -212,6 +223,24 @@ describe('in the checks', () => {
       expect(allowed.verdict).toBe(rule === 'ask' ? 'pass' : verdict)
     })
   }
+
+  test('the letters that were drawn for a case decide nothing: in every case the small models read the same ones', async () => {
+    const policy = parseContentPolicy({ places: { input: { name: 'hide', town: 'hide' }, to_model: { name: 'hide', address: 'hide', town: 'hide' } } })
+    const value = 'El doctor Hugo Zubiri examinó a Ainhoa Moreno en Bilbao. Die Annahme und die Evaluation sind offen, sagt Ernst Klein.'
+    const answers: Array<{ asked: string[]; input: Json; toModel: Json }> = []
+    for (const tag of ['bcdfg', 'zzzzz', 'kfzqt', 'mnstr']) {
+      const asked: string[] = []
+      const listens = { ...finder, find: (...of: Parameters<typeof finder.find>) => (asked.push(...of[0]), finder.find(...of)), places: (...of: Parameters<typeof finder.places>) => (asked.push(...of[0]), finder.places(...of)) }
+      const checks = createContentChecks({ values: new MemoryHiddenValues(() => tag), policyOf: () => policy, meanings: listens })
+      const input = (await checks.check({ areaId: 'a', caseId: 'c', place: 'input', value })).value
+      expect(input).toContain(`[person 1 ${tag}]`)
+      const toModel = (await checks.check({ areaId: 'a', caseId: 'c', place: 'to_model', value: input })).value
+      const same = (of: Json): Json => String(of).replaceAll(tag, '·····')
+      answers.push({ asked, input: same(input), toModel: same(toModel) })
+    }
+    expect(answers[0]!.asked.some((text) => text.includes('[person 1 '))).toBe(true)
+    for (const answer of answers.slice(1)) expect(answer).toEqual(answers[0]!)
+  })
 
   test('an area that asks for none of the new kinds: no process starts, and everything is as before', async () => {
     const started: number[] = []

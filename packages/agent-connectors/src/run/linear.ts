@@ -12,7 +12,8 @@ import { markdownOf, treeOf } from '@nexgile/agent-spec/text-tree'
 import { BadInput, ChangedThere } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { type ChoicesOf, eachOnce, mayBeWithin, MOST_CHOICES } from './choices.ts'
-import { isText } from './common.ts'
+import { filled, inAnswer, isText, textOrNull } from './common.ts'
+import { MOST_OF_A_FILE, sizeOf } from './files.ts'
 import type { AppFunction, FunctionParts } from './index.ts'
 import { decoded, outsideOfCode, withMentions } from './mentions.ts'
 
@@ -24,12 +25,13 @@ type Filter = JsonObject
 const PAGE = 100
 const MOST_PAGES = 100
 const FILES = 'https://uploads.linear.app/'
-/** The largest file that a case takes. */
-const MOST_BYTES = 50_000_000
 const list = <T>(value: Json | undefined): T[] => (Array.isArray(value) ? (value as T[]) : [])
 const textsIn = (value: Json | undefined): string[] => list<string>(value).filter(isText).map((one) => one.trim())
 const partOf = (one: Json | undefined, field: string): Json => (isObject(one) ? (one[field] ?? null) : null)
 const nodesIn = (value: Json | undefined): JsonObject[] => list<JsonObject>(partOf(value, 'nodes'))
+/** The number of a record, where a question or a change needs it: without one, a filter would mean all of them. */
+const itsId = (one: Json | undefined): string => String(inAnswer(partOf(one, 'id'), 'the number of a record'))
+const namesIn = (all: readonly JsonObject[]): string[] => all.flatMap(({ name }) => (isText(name) ? [name] : []))
 const named = (names: readonly string[]): string => names.slice(0, 30).map((one) => `"${one}"`).join(', ') + (names.length > 30 ? ` and ${names.length - 30} more` : '')
 
 // ── Asking ────────────────────────────────────────────────────────────────────
@@ -91,7 +93,7 @@ function peopleIn(text: string): string[] {
   withMentions(text, (id) => (all.add(id), ''))
   return [...all]
 }
-const forThere = (text: string, people: ReadonlyMap<string, Person>): string => withMentions(text, (id) => people.get(keyOf(id))!.url)
+const forThere = (text: string, people: ReadonlyMap<string, Person>): string => withMentions(text, (id) => inAnswer(people.get(keyOf(id))!.url, 'the address of somebody who is named in the text'))
 /** The same text, whichever signs it was written with. Whoever is named stands in it with the name that they have over there. */
 const formOf = (text: string): string => markdownOf(treeOf(fromThere(text) ?? '')).trim()
 
@@ -110,7 +112,7 @@ const personLike = (person: string): Filter => {
 const cycleLike = (cycle: string): Filter =>
   cycle === 'current' ? { isActive: { eq: true } } : cycle === 'next' ? { isNext: { eq: true } } : /^\d{1,6}$/.test(cycle) ? { number: { eq: Number(cycle) } } : { name: like(cycle) }
 
-interface Person { id: string; person: string; name: string; url: string }
+interface Person { id: string | null; person: string | null; name: string | null; url: string | null }
 interface Wanted {
   /** The team in which the rest is looked for. Null: in all of them. */
   team: Filter | null
@@ -142,25 +144,25 @@ async function lookUp(parts: Asks, { team, state, labels = [], project, cycle, p
   const inside = (team?.or as Filter[] | undefined)?.flatMap(({ key }) => (isObject(key) ? [String(key.eqIgnoreCase)] : []))[0]
   // the key of one team can be the name of another one
   const thisTeam = teams.find(({ key }) => inside !== undefined && isLike(key, inside)) ?? teams[0] ?? null
-  if (team && !thisTeam) throw new BadInput(`There is no team "${inside ?? ''}" that this account sees. There are ${named(nodesIn((await graph(parts, '{ teams(first: 100) { nodes { key } } }')).teams).map(({ key }) => String(key)))}.`)
+  if (team && !thisTeam) throw new BadInput(`There is no team "${inside ?? ''}" that this account sees. There are ${named(nodesIn((await graph(parts, '{ teams(first: 100) { nodes { key } } }')).teams).flatMap(({ key }) => (isText(key) ? [key] : [])))}.`)
   if (isText(state) && nodesIn(answer.workflowStates).length === 0) {
     const all = nodesIn((await graph(parts, 'query ($in: WorkflowStateFilter) { workflowStates(filter: $in, first: 100) { nodes { name } } }', { in: inTeam })).workflowStates)
-    throw new BadInput(`There is no state "${state}"${inWhich(thisTeam)}. There are ${named([...new Set(all.map(({ name }) => String(name)))])}.`)
+    throw new BadInput(`There is no state "${state}"${inWhich(thisTeam)}. There are ${named([...new Set(namesIn(all))])}.`)
   }
   const isAll = nodesIn(answer.issueLabels)
   const chosen: JsonObject[] = []
   const missing: string[] = []
   for (const label of labels) {
-    const found = isAll.find(({ name }) => isLike(name, label)) ?? isAll.find(({ name, parent }) => isObject(parent) && isLike(`${String(parent.name)}/${String(name)}`, label))
+    const found = isAll.find(({ name }) => isLike(name, label)) ?? isAll.find(({ name, parent }) => isObject(parent) && isLike(filled`${parent.name}/${name}`, label))
     if (!found) missing.push(label)
     else if (found.isGroup === true) throw new BadInput(`"${label}" is a group of labels. Name one of the labels in it.`)
     else if (!chosen.includes(found)) chosen.push(found)
   }
   if (missing.length > 0) {
     const all = nodesIn((await graph(parts, 'query ($in: IssueLabelFilter) { issueLabels(filter: $in, first: 100) { nodes { name isGroup } } }', { in: labelsIn(team) })).issueLabels).filter(({ isGroup }) => isGroup !== true)
-    throw new BadInput(`There is no label ${named(missing)}${inWhich(thisTeam)}. There are ${named(all.map(({ name }) => String(name)))}.`)
+    throw new BadInput(`There is no label ${named(missing)}${inWhich(thisTeam)}. There are ${named(namesIn(all))}.`)
   }
-  const [projects, cycles] = [nodesIn(answer.projects).map(({ id }) => id!), nodesIn(answer.cycles).map(({ id }) => id!)]
+  const [projects, cycles] = [nodesIn(answer.projects).map(itsId), nodesIn(answer.cycles).map(itsId)]
   if (isText(project) && projects.length === 0) throw new BadInput(`There is no project "${project}"${inWhich(thisTeam)}. The action that finds projects shows their names.`)
   if (isText(cycle) && cycles.length === 0) throw new BadInput(`There is no cycle "${cycle}"${inWhich(thisTeam)}. Name its number, "current" or "next".`)
 
@@ -169,12 +171,12 @@ async function lookUp(parts: Asks, { team, state, labels = [], project, cycle, p
     const name = keyOf(person)
     const byName = everybody.filter((one) => isLike(one.name, name))
     const one = everybody.find(({ id, displayName, email }) => [id, displayName, email].some((value) => isLike(value, name))) ?? (byName.length === 1 ? byName[0] : undefined)
-    if (!one) throw new BadInput(byName.length > 1 ? `More than one person is called "${person}". Name one of ${named(byName.map(({ displayName }) => String(displayName)))}.` : `There is nobody called "${person}". The action that finds people shows their names.`)
-    return [name, { id: String(one.id), person: String(one.displayName), name: String(one.name), url: String(one.url) }] as const
+    if (!one) throw new BadInput(byName.length > 1 ? `More than one person is called "${person}". Name one of ${named(byName.flatMap(({ displayName }) => (isText(displayName) ? [displayName] : [])))}.` : `There is nobody called "${person}". The action that finds people shows their names.`)
+    return [name, { id: textOrNull(one.id), person: textOrNull(one.displayName), name: textOrNull(one.name), url: textOrNull(one.url) }] as const
   }))
   return { team: thisTeam, states: nodesIn(answer.workflowStates), labels: chosen, projects, cycles, people: found }
 }
-const inWhich = (team: JsonObject | null): string => (team ? ` in the team ${String(team.key)}` : '')
+const inWhich = (team: JsonObject | null): string => (isText(partOf(team, 'key')) ? ` in the team ${String(team!.key)}` : '')
 /** A label belongs to one team, or to all of them. */
 const labelsIn = (team: Filter | null): Filter => (team ? { or: [{ team: { null: true } }, { team }] } : {})
 const labelsLike = (names: readonly string[], team: Filter | null): Filter => ({ and: [{ or: names.map((name) => ({ name: like(name) })) }, ...(team ? [labelsIn(team)] : [])] })
@@ -218,11 +220,11 @@ function checkVersion({ run }: Pick<FunctionParts, 'run'>, issue: JsonObject): v
 
 const find: AppFunction = async ({ input, ask, limit, note }) => {
   const names = await lookUp({ ask }, { team: isText(input.team) ? teamLike(input.team) : null, state: input.state!, labels: textsIn(input.labels), project: input.project!, cycle: input.cycle!, people: [input.assignee, input.author].filter(isText), alsoGone: true })
-  const person = (value: Json | undefined): Filter => ({ id: { eq: names.people.get(keyOf(String(value)))!.id } })
+  const person = (value: Json | undefined): Filter => ({ id: { eq: itsId(names.people.get(keyOf(String(value))) as unknown as JsonObject) } })
   const stages = textsIn(input.stage).flatMap((stage) => STAGES[stage]!)
   const time = (field: string): Filter => (isText(input[field]) ? { gte: input[field] } : {})
   const filter: Filter = {
-    ...(names.team && { team: { id: { eq: names.team.id! } } }),
+    ...(names.team && { team: { id: { eq: itsId(names.team) } } }),
     ...((isText(input.state) || stages.length > 0) && { state: { ...(isText(input.state) && { id: { in: names.states.map(({ id }) => id!) } }), ...(stages.length > 0 && { type: { in: stages } }) } }),
     ...(names.labels.length > 0 && { and: names.labels.map(({ id }) => ({ labels: { some: { id: { eq: id! } } } })) }),
     ...(names.projects.length > 0 && { project: { id: { in: names.projects } } }),
@@ -230,7 +232,7 @@ const find: AppFunction = async ({ input, ask, limit, note }) => {
     ...(isText(input.assignee) && { assignee: person(input.assignee) }),
     ...(isText(input.author) && { creator: person(input.author) }),
     ...(isText(input.priority) && { priority: { eq: PRIORITIES.indexOf(input.priority as (typeof PRIORITIES)[number]) } }),
-    ...(isText(input.parent) && { parent: { id: { eq: String((await graph({ ask }, 'query ($issue: String!) { issue(id: $issue) { id } }', { issue: issueKey(input.parent, 'parent') }).then(({ issue }) => issue as JsonObject)).id) } } }),
+    ...(isText(input.parent) && { parent: { id: { eq: itsId((await graph({ ask }, 'query ($issue: String!) { issue(id: $issue) { id } }', { issue: issueKey(input.parent, 'parent') })).issue) } } }),
     ...(isText(input.dueBefore) && { dueDate: { lte: input.dueBefore } }),
     ...(isText(input.changedSince) && { updatedAt: time('changedSince') }),
     ...(isText(input.madeSince) && { createdAt: time('madeSince') }),
@@ -245,7 +247,7 @@ const find: AppFunction = async ({ input, ask, limit, note }) => {
 
 const RELATED = 'identifier title state { name type }'
 const LINKS = `attachments(first: 100) { nodes { id title subtitle url createdAt } ${PAGE_INFO} }`
-const relatedFrom = (relation: JsonObject, kind: string, other: Json | undefined): JsonObject => ({ relation: relation.id!, kind, issue: partOf(other, 'identifier'), title: partOf(other, 'title'), state: partOf(partOf(other, 'state'), 'name') })
+const relatedFrom = (relation: JsonObject, kind: string | null, other: Json | undefined): JsonObject => ({ relation: relation.id!, kind, issue: partOf(other, 'identifier'), title: partOf(other, 'title'), state: partOf(partOf(other, 'state'), 'name') })
 /** From the other side, `blocks` is `blocked_by`. The rest is called the same. */
 const KINDS_BACK: Readonly<Record<string, string>> = { blocks: 'blocked_by', duplicate: 'duplicated_by' }
 const read: AppFunction = async ({ input, ask, note }) => {
@@ -255,7 +257,7 @@ const read: AppFunction = async ({ input, ask, note }) => {
   return {
     ...issueFrom(issue), isInTrash: issue.trashed === true, parts: nodesIn(issue.children).map((one) => ({ issue: one.identifier!, title: one.title!, state: partOf(one.state, 'name') })),
     links: nodesIn(issue.attachments).map((one) => ({ link: one.url!, number: one.id!, title: one.title!, about: isText(one.subtitle) ? one.subtitle : null })),
-    relations: [...nodesIn(issue.relations).map((one) => relatedFrom(one, String(one.type), one.relatedIssue)), ...nodesIn(issue.inverseRelations).map((one) => relatedFrom(one, KINDS_BACK[String(one.type)] ?? String(one.type), one.issue))],
+    relations: [...nodesIn(issue.relations).map((one) => relatedFrom(one, textOrNull(one.type), one.relatedIssue)), ...nodesIn(issue.inverseRelations).map((one) => relatedFrom(one, KINDS_BACK[String(one.type)] ?? textOrNull(one.type), one.issue))],
   }
 }
 
@@ -278,17 +280,16 @@ const readFile: AppFunction = async ({ input, ask, keep }) => {
   if (!link.startsWith(FILES) || /[\s?#]/.test(link)) throw new BadInput(`"link" has to be the address of a file at Linear, such as ${FILES}…, as it stands in a text.`)
   const parts = link.slice(FILES.length).split('/').filter((one) => one !== '').map(decoded)
   if (parts.length === 0) throw new BadInput('"link" names no file.')
-  const { file, status } = await ask({ at: 'files', method: 'GET', path: parts.map((_, at) => `/{part_${at}}`).join('') }, Object.fromEntries(parts.map((one, at) => [`part_${at}`, one])), { asFile: MOST_BYTES })
+  const { file, status } = await ask({ at: 'files', method: 'GET', path: parts.map((_, at) => `/{part_${at}}`).join('') }, Object.fromEntries(parts.map((one, at) => [`part_${at}`, one])), { asFile: MOST_OF_A_FILE, goesOn: (said) => ({ name: isText(input.name) ? input.name.trim() : (said.name ?? decoded(link.slice(link.lastIndexOf('/') + 1))) }) })
   if (status === 204) throw new TypeError('Linear gave no file.')
-  const name = isText(input.name) ? input.name.trim() : (file!.name ?? decoded(link.slice(link.lastIndexOf('/') + 1)))
-  return { name, bytes: file!.bytes.length, content: keep({ ...file!, name }) }
+  return { name: file!.name, bytes: sizeOf(file!), content: keep(file!) }
 }
 
 const findPeople: AppFunction = async ({ input, ask, limit }) => {
   const words = textsIn(isText(input.words) ? input.words.split(/\s+/) : [])
   const filter: Filter = { active: { eq: true }, ...(words.length > 0 && { and: words.map((word) => ({ or: ['displayName', 'name', 'email'].map((field) => ({ [field]: { containsIgnoreCase: word } })) })) }) }
   const users = `(filter: $filter, first: ${PAGE}, after: $after) { nodes { ${WHO} email app } ${PAGE_INFO} }`
-  const team = isText(input.team) ? (await lookUp({ ask }, { team: teamLike(input.team) })).team!.id! : null
+  const team = isText(input.team) ? itsId((await lookUp({ ask }, { team: teamLike(input.team) })).team) : null
   const all = await pagesOf(async (after) => {
     const answer = await graph({ ask }, team === null ? `query ($filter: UserFilter, $after: String) { users${users} }` : `query ($filter: UserFilter, $after: String, $team: String!) { team(id: $team) { members${users} } }`, { filter, after, ...(team !== null && { team }) })
     return team === null ? answer.users! : partOf(answer.team, 'members')
@@ -304,7 +305,7 @@ const findTeams: AppFunction = async ({ input, ask, limit }) => {
 }
 
 const readTeam: AppFunction = async ({ input, ask, note }) => {
-  const team = String((await lookUp({ ask }, { team: teamLike(String(input.team)) })).team!.id)
+  const team = itsId((await lookUp({ ask }, { team: teamLike(String(input.team)) })).team)
   const query = `query ($team: String!, $labels: IssueLabelFilter, $projects: ProjectFilter) { team(id: $team) { key name description private triageEnabled issueEstimationType states(first: 100) { nodes { name type position } } cycles(first: 20) { nodes { number name startsAt endsAt isActive } } }
     issueLabels(filter: $labels, first: 250) { nodes { name isGroup parent { name } team { key } } ${PAGE_INFO} } projects(filter: $projects, first: 100) { nodes { name status { type } } ${PAGE_INFO} } }`
   const answer = await graph({ ask }, query, { team, labels: labelsIn({ id: { eq: team } }), projects: { accessibleTeams: { some: { id: { eq: team } } } } })
@@ -323,7 +324,7 @@ const readTeam: AppFunction = async ({ input, ask, note }) => {
 
 const findProjects: AppFunction = async ({ input, ask, limit }) => {
   const { team } = isText(input.team) ? await lookUp({ ask }, { team: teamLike(input.team) }) : { team: null }
-  const filter: Filter = { ...(isText(input.words) && { name: { containsIgnoreCase: input.words.trim() } }), ...(team && { accessibleTeams: { some: { id: { eq: team.id! } } } }) }
+  const filter: Filter = { ...(isText(input.words) && { name: { containsIgnoreCase: input.words.trim() } }), ...(team && { accessibleTeams: { some: { id: { eq: itsId(team) } } } }) }
   const query = `query ($filter: ProjectFilter, $after: String) { projects(filter: $filter, first: 50, after: $after, orderBy: updatedAt) { nodes { name url targetDate status { name type } lead { ${WHO} } teams(first: 20) { nodes { key } } } ${PAGE_INFO} } }`
   const all = await pagesOf(async (after) => (await graph({ ask }, query, { filter, after })).projects!, { most: limit + 1 })
   return { projects: all.slice(0, limit + 1).map((one) => ({ project: one.name!, state: partOf(one.status, 'name'), lead: whoIs(one.lead).person, due: one.targetDate ?? null, teams: nodesIn(one.teams).map(({ key }) => key!), link: one.url! })) }
@@ -333,14 +334,14 @@ const findProjects: AppFunction = async ({ input, ask, limit }) => {
 export const CHOICES: ChoicesOf = {
   async team({ ask }) {
     const query = `query ($after: String) { teams(first: ${PAGE}, after: $after) { nodes { key name } ${PAGE_INFO} } }`
-    return (await pagesOf(async (after) => (await graph({ ask }, query, { after })).teams!, { most: MOST_CHOICES })).map(({ key, name }) => ({ value: String(key), title: String(name) }))
+    return (await pagesOf(async (after) => (await graph({ ask }, query, { after })).teams!, { most: MOST_CHOICES })).flatMap(({ key, name }) => (isText(key) ? [{ value: key, title: isText(name) ? name : key }] : []))
   },
   async state(parts) {
     const query = `query ($filter: WorkflowStateFilter, $after: String) { workflowStates(filter: $filter, first: ${PAGE}, after: $after) { nodes { name type position } ${PAGE_INFO} } }`
     const all = await pagesOf(async (after) => (await graph(parts, query, { filter: teamOf(parts), after })).workflowStates!, { most: MOST_CHOICES })
     // in the order in which work goes through them
     const stage = ({ type }: JsonObject) => Object.values(STAGES).flat().indexOf(String(type))
-    return eachOnce(all.sort((a, b) => stage(a) - stage(b) || Number(a.position) - Number(b.position)).map(({ name }) => ({ name: String(name) })))
+    return eachOnce(all.sort((a, b) => stage(a) - stage(b) || Number(a.position) - Number(b.position)).map(({ name }) => ({ name: textOrNull(name) })))
   },
   async label(parts) {
     const { team } = teamOf(parts)
@@ -349,13 +350,13 @@ export const CHOICES: ChoicesOf = {
     const labels = all.filter(({ isGroup }) => isGroup !== true)
     // two groups can have a label with the same name
     const isTwice = (name: Json | undefined) => labels.filter((one) => isLike(one.name, String(name))).length > 1
-    return eachOnce(labels.map(({ name, parent }) => ({ name: isObject(parent) && isTwice(name) ? `${String(parent.name)}/${String(name)}` : String(name), ...(isObject(parent) && { about: String(parent.name) }) })))
+    return eachOnce(labels.map(({ name, parent }) => ({ name: isObject(parent) && isTwice(name) ? filled`${parent.name}/${name}` : textOrNull(name), ...(isObject(parent) && isText(parent.name) && { about: parent.name }) })))
   },
   async project(parts) {
     const { team } = teamOf(parts)
     const query = `query ($filter: ProjectFilter, $after: String) { projects(filter: $filter, first: 50, after: $after, orderBy: updatedAt) { nodes { id name status { type } } ${PAGE_INFO} } }`
     const all = await pagesOf(async (after) => (await graph(parts, query, { filter: team === undefined ? {} : { accessibleTeams: { some: team } }, after })).projects!, { most: MOST_CHOICES })
-    return eachOnce(all.filter(({ status }) => !['completed', 'canceled'].includes(String(partOf(status, 'type')))).map(({ name }) => ({ name: String(name) })))
+    return eachOnce(all.filter(({ status }) => !['completed', 'canceled'].includes(String(partOf(status, 'type')))).map(({ name }) => ({ name: textOrNull(name) })))
   },
 }
 const teamOf = (parts: Parameters<ChoicesOf[string]>[0]): Filter => { const team = mayBeWithin(parts, 'team'); return team === null ? {} : { team: teamLike(team) } }
@@ -380,8 +381,8 @@ function valuesOf(input: JsonObject, names: Found): JsonObject {
   const one = (field: string, there: string, value: (given: Json) => Json): JsonObject => (input[field] === undefined ? {} : { [there]: input[field] === null ? null : value(input[field]) })
   return {
     ...(isText(input.title) && { title: input.title.trim() }),
-    ...(names.states[0] && { stateId: names.states[0].id! }),
-    ...one('assignee', 'assigneeId', (person) => names.people.get(keyOf(String(person)))!.id),
+    ...(names.states[0] && { stateId: itsId(names.states[0]) }),
+    ...one('assignee', 'assigneeId', (person) => itsId(names.people.get(keyOf(String(person))) as unknown as JsonObject)),
     ...one('priority', 'priority', (priority) => PRIORITIES.indexOf(priority as (typeof PRIORITIES)[number])),
     ...one('estimate', 'estimate', (estimate) => estimate),
     ...one('due', 'dueDate', (due) => due),
@@ -394,7 +395,7 @@ const makeIssue: AppFunction = async (parts) => {
   const text = isText(input.text) ? input.text : null
   const [parent, names] = [isText(input.parent) ? issueKey(input.parent, 'parent') : null, await lookUp({ ask }, { team: teamLike(String(input.team)), state: input.state!, labels: textsIn(input.labels), project: input.project!, cycle: input.cycle!, people: [...(isText(input.assignee) ? [input.assignee] : []), ...peopleIn(text ?? '')] })]
   const { id } = parent === null ? { id: null } : ((await graph({ ask }, 'query ($issue: String!) { issue(id: $issue) { id } }', { issue: parent })).issue as JsonObject)
-  const values = { id: idOf(parts), teamId: names.team!.id!, ...valuesOf(input, names), ...(text !== null && { description: forThere(text, names.people) }), ...(names.labels.length > 0 && { labelIds: names.labels.map((label) => label.id!) }), ...(id != null && { parentId: id }) }
+  const values = { id: idOf(parts), teamId: itsId(names.team), ...valuesOf(input, names), ...(text !== null && { description: forThere(text, names.people) }), ...(names.labels.length > 0 && { labelIds: names.labels.map(itsId) }), ...(id != null && { parentId: id }) }
   return made(async () => {
     const { issue } = (await change({ ask }, 'mutation ($input: IssueCreateInput!) { issueCreate(input: $input) { issue { identifier url } } }', { input: values })).issueCreate as JsonObject
     return { issue: partOf(issue, 'identifier'), link: partOf(issue, 'url') }
@@ -415,13 +416,13 @@ function labelsAfter(input: JsonObject, names: Found, before: JsonObject): { ids
   const [set, add, remove] = [input.labels !== undefined, textsIn(input.addLabels), textsIn(input.removeLabels)]
   if (set && add.length + remove.length > 0) throw new BadInput('Give "labels" for all labels, or "addLabels" and "removeLabels", and not both.')
   if (!set && add.length + remove.length === 0) return null
-  if (set) return { ids: names.labels.map(({ id }) => String(id)), replaced: [] }
+  if (set) return { ids: names.labels.map(itsId), replaced: [] }
   const there = nodesIn(before.labels)
   const groups = new Set(names.labels.map(({ parent }) => partOf(parent, 'id')).filter((id) => id !== null))
   const isNew = (id: Json) => names.labels.some((one) => one.id === id)
   const replaced = there.filter(({ id, parent = null }) => !isNew(id!) && isObject(parent) && groups.has(parent.id!))
   const stays = there.filter((one) => !replaced.includes(one) && !remove.some((name) => isLike(one.name, name)))
-  return { ids: [...new Set([...stays, ...names.labels].map(({ id }) => String(id)))], replaced: replaced.map(({ name }) => String(name)) }
+  return { ids: [...new Set([...stays, ...names.labels].map(itsId))], replaced: namesIn(replaced) }
 }
 const changeIssue: AppFunction = async (parts) => {
   const { input, ask, note, known, writeDown } = parts
@@ -433,13 +434,14 @@ const changeIssue: AppFunction = async (parts) => {
   const labels = labelsAfter(input, names, before)
   if (labels && labels.replaced.length > 0) note(`An issue has one label of a group. The new one takes the place of ${named(labels.replaced)}.`)
   const text = isText(input.addText) ? addedTo(String(before.description ?? ''), forThere(input.addText, names.people)) : input.text === undefined ? null : isText(input.text) ? forThere(input.text, names.people) : ''
-  const parent = input.parent === undefined ? undefined : input.parent === null ? null : (((await graph({ ask }, 'query ($issue: String!) { issue(id: $issue) { id } }', { issue: issueKey(input.parent, 'parent') })).issue as JsonObject).id as string)
-  const values = { ...(names.team!.id !== partOf(before.team, 'id') && { teamId: names.team!.id! }), ...valuesOf(input, names), ...(text !== null && { description: text }), ...(labels && { labelIds: labels.ids }), ...(parent !== undefined && { parentId: parent }) }
+  const parent = input.parent === undefined ? undefined : input.parent === null ? null : itsId((await graph({ ask }, 'query ($issue: String!) { issue(id: $issue) { id } }', { issue: issueKey(input.parent, 'parent') })).issue)
+  const values = { ...(names.team!.id !== partOf(before.team, 'id') && { teamId: itsId(names.team) }), ...valuesOf(input, names), ...(text !== null && { description: text }), ...(labels && { labelIds: labels.ids }), ...(parent !== undefined && { parentId: parent }) }
   // Linear takes the nearest size of the team in place of the one that was asked for
   if (input.estimate !== undefined && known === null) await writeDown({ estimate: before.estimate ?? null })
   if (Object.keys(values).length === 0) return { issue: before.identifier! }
-  const { issue } = (await change({ ask }, 'mutation ($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { issue { identifier estimate } } }', { id: before.id!, input: values })).issueUpdate as JsonObject
-  if (typeof input.estimate === 'number' && partOf(issue, 'estimate') !== input.estimate) note(`The team has other sizes, and Linear has taken the nearest one: ${String(partOf(issue, 'estimate'))}.`)
+  const { issue } = (await change({ ask }, 'mutation ($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { issue { identifier estimate } } }', { id: itsId(before), input: values })).issueUpdate as JsonObject
+  const size = partOf(issue, 'estimate')
+  if (typeof input.estimate === 'number' && size !== null && size !== input.estimate) note(`The team has other sizes, and Linear has taken the nearest one: ${String(size)}.`)
   return { issue: partOf(issue, 'identifier') }
 }
 const changedIssue: AppFunction = async (parts) => {
@@ -452,7 +454,7 @@ const changedIssue: AppFunction = async (parts) => {
     // another size than before is ours, although it is not the one that was asked for
     estimate: known && (there.estimate ?? null) !== known.estimate && wanted.estimate !== null ? wanted.estimate! : (there.estimate ?? null),
   }
-  const [now, labels] = [nodesIn(there.labels).map(({ id }) => String(id)), names.labels.map(({ id }) => String(id))]
+  const [now, labels] = [nodesIn(there.labels).map(({ id }) => textOrNull(id)), names.labels.map(itsId)]
   const text = formOf(String(there.description ?? ''))
   const written = (field: 'text' | 'addText') => formOf(forThere(String(input[field] ?? ''), names.people))
   const isThere = names.team!.id === partOf(there.team, 'id') && Object.entries(wanted).every(([field, value]) => value === isSame[field])
@@ -466,7 +468,7 @@ const moveIssue: AppFunction = async (parts) => {
   const { input, ask } = parts
   const before = await issueAt({ ask }, input.issue)
   const { states } = await lookUp({ ask }, { team: teamOfIssue(before), state: input.to! })
-  if (partOf(before.state, 'id') !== states[0]!.id) await change({ ask }, 'mutation ($id: String!, $state: String!) { issueUpdate(id: $id, input: { stateId: $state }) { success } }', { id: before.id!, state: states[0]!.id! })
+  if (partOf(before.state, 'id') !== states[0]!.id) await change({ ask }, 'mutation ($id: String!, $state: String!) { issueUpdate(id: $id, input: { stateId: $state }) { success } }', { id: itsId(before), state: itsId(states[0]) })
   return { state: states[0]!.name!, stage: stageOf(states[0]) }
 }
 const movedTo: AppFunction = async ({ input, ask }) => {
@@ -478,7 +480,7 @@ const movedTo: AppFunction = async ({ input, ask }) => {
 const inTrash = (isIn: boolean): AppFunction => async (parts) => {
   const before = await issueAt(parts, parts.input.issue)
   if (isIn) checkVersion(parts, before)
-  if ((before.trashed === true) !== isIn) await change(parts, `mutation ($id: String!) { ${isIn ? 'issueDelete' : 'issueUnarchive'}(id: $id) { success } }`, { id: before.id! })
+  if ((before.trashed === true) !== isIn) await change(parts, `mutation ($id: String!) { ${isIn ? 'issueDelete' : 'issueUnarchive'}(id: $id) { success } }`, { id: itsId(before) })
   return {}
 }
 const isInTrash = (isIn: boolean): AppFunction => async (parts) => ({ found: ((await issueAt(parts, parts.input.issue)).trashed === true) === isIn ? [{}] : [] })
@@ -544,14 +546,14 @@ const goneLink: AppFunction = async (parts) => ({ found: (await linkOfOurs(parts
 const relationsOf = async (parts: Asks, issue: Json | undefined): Promise<{ id: string; all: JsonObject[] }> => {
   const found = (await graph(parts, 'query ($issue: String!) { issue(id: $issue) { id relations(first: 250) { nodes { id type relatedIssue { id } } } inverseRelations(first: 250) { nodes { id type issue { id } } } } }', { issue: issueKey(issue) })).issue as JsonObject
   return {
-    id: String(found.id),
+    id: itsId(found),
     all: [...nodesIn(found.relations).map((one) => ({ id: one.id!, kind: one.type!, other: partOf(one.relatedIssue, 'id') })), ...nodesIn(found.inverseRelations).map((one) => ({ id: one.id!, kind: KINDS_BACK[String(one.type)] ?? one.type!, other: partOf(one.issue, 'id') }))],
   }
 }
 const relate: AppFunction = async (parts) => {
   const { input, ask } = parts
   const { id: issue, all } = await relationsOf({ ask }, input.issue)
-  const other = String(((await graph({ ask }, 'query ($issue: String!) { issue(id: $issue) { id } }', { issue: issueKey(input.to, 'to') })).issue as JsonObject).id)
+  const other = itsId((await graph({ ask }, 'query ($issue: String!) { issue(id: $issue) { id } }', { issue: issueKey(input.to, 'to') })).issue)
   if (issue === other) throw new BadInput('An issue cannot be related to itself.')
   if (all.some((one) => one.other === other && one.kind === input.kind && one.id !== idOf(parts))) throw new BadInput('These two issues are related in this way already.')
   const isBack = input.kind === 'blocked_by'
@@ -581,7 +583,7 @@ const isBetween = (at: Json | undefined, { since, until }: FunctionParts['run'])
 async function starting({ input, ask }: Pick<FunctionParts, 'input' | 'ask'>): Promise<{ team: Filter; isWanted(...by: Json[]): boolean }> {
   const { team } = isText(input.team) ? await lookUp({ ask }, { team: teamLike(input.team) }) : { team: null }
   const me = input.alsoOwn === true ? null : partOf((await graph({ ask }, '{ viewer { id } }')).viewer, 'id')
-  return { team: team ? { team: { id: { eq: team.id! } } } : {}, isWanted: (...by) => me === null || !by.includes(me) }
+  return { team: team ? { team: { id: { eq: itsId(team) } } } : {}, isWanted: (...by) => me === null || !by.includes(me) }
 }
 const newIssues: AppFunction = async (parts) => {
   const { run, ask } = parts
@@ -629,7 +631,7 @@ async function touched(parts: FunctionParts, team: Filter): Promise<Touched[]> {
   const all: Touched[] = []
   for (const issue of issues) {
     const first = issue.history as JsonObject
-    const lines = await pagesOf(async (after) => (after === null ? first : partOf((await graph({ ask }, `query ($issue: String!, $after: String) { issue(id: $issue) { ${historyOf(100, ', after: $after')} } }`, { issue: issue.id!, after })).issue, 'history')), { most: Number.POSITIVE_INFINITY, goesOn })
+    const lines = await pagesOf(async (after) => (after === null ? first : partOf((await graph({ ask }, `query ($issue: String!, $after: String) { issue(id: $issue) { ${historyOf(100, ', after: $after')} } }`, { issue: itsId(issue), after })).issue, 'history')), { most: Number.POSITIVE_INFINITY, goesOn })
     all.push({ issue, lines: lines.filter(({ createdAt }) => isBetween(createdAt, run)) })
   }
   return all

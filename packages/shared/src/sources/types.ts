@@ -612,6 +612,9 @@ export interface LoadedSource {
    * Computed during source loading so renderer doesn't need filesystem access.
    */
   iconPath?: string;
+
+  /** People sign in to it with their own account (CTL-7), where an administrator chose that: `id` is the source at the platform. */
+  ownSignIn?: { id: string; mode: 'own' | 'both' };
 }
 
 /**

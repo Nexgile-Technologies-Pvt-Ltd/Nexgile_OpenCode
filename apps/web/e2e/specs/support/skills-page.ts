@@ -45,6 +45,9 @@ export async function saysRules(row: Locator, kinds: string | null): Promise<voi
 
 /** Whether the person can add skills this way. */
 export async function canAdd(page: Page, how: keyof typeof ADD): Promise<boolean> {
+  await expect(page.locator('[data-row]').first()).toBeVisible()
+  // where the search has a place of its own (in full depth) a reader's menu would be empty, so there is none
+  if ((await pageMenu(page).count()) === 0) return false
   await pageMenu(page).click()
   await expect(page.getByRole('menuitem').first()).toBeVisible()
   const found = await page.locator(ADD[how]).count()

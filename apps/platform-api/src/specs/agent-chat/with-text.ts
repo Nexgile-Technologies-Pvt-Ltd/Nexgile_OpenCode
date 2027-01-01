@@ -150,7 +150,7 @@ export function takenPage(written: { agentChatId: string; markdown: string }, ch
 
 /**
  * The sources of a page that was just made, active at once, and in its first version. Those of a line that the person left out go with it.
- * Answers how many have no place although the text is there: words that the agent wrote differently, or a limit.
+ * Answers how many have no place although the text is there: words that the agent wrote differently, or a limit. One that is named twice has its place.
  */
 export async function placeTakenSources(tx: OrgTx, actor: SuggestionActor, doc: { id: string; projectId: string }, page: TakenPage, sources: readonly SourceOfText[], now: Date): Promise<{ left: number }> {
   const made = page.made()
@@ -162,7 +162,7 @@ export async function placeTakenSources(tx: OrgTx, actor: SuggestionActor, doc: 
   const inserted = await insertSources(tx, actor, doc, kept.map((source) => ({ ...source, suggestionId: null })), now)
   await tx.named('specs.agent_chat.page_version_sources')`
     update spec_document_versions set requirement_sources = ${activeSourcesOf(tx, doc.id)} where org_id = ${tx.orgId} and document_id = ${doc.id}`
-  return { left: sources.length - placed.length + inserted.filter((source) => 'problem' in source).length }
+  return { left: sources.length - placed.length + inserted.filter((source) => 'problem' in source && source.problem !== 'already_there').length }
 }
 
 type Placed = ReturnType<typeof placeSources>[number]

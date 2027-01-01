@@ -28,7 +28,7 @@ export function healthHandlers(deps: AppDeps): {
       async handle(ctx) {
         if (deps.lifecycle.draining) return new WithStatus(503, { status: 'not_ready', checks: { shutdown: 'failed' } })
         const result = await deps.readiness.evaluate(ctx.log)
-        if (result.ready) return { status: 'ready', checks: result.checks as Record<string, 'ok'> }
+        if (result.ready) return { status: 'ready', checks: result.checks }
         return new WithStatus(503, { status: 'not_ready', checks: result.checks })
       },
     },

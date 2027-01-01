@@ -310,7 +310,7 @@ describe('how people and keys stand', () => {
     values (${area}, ${id}, ${id}, ${`${area} ${id}`}, 'x', ${client ? 'caller' : 'auditor'}, 'ada', ${new Date(made)}, ${new Date(ends)}, ${used && new Date(used)}, ${revoked && new Date(revoked)}, ${client})`
 
   test('an area with nobody and nothing', async () => {
-    expect(await facts()).toEqual({ record_days: null, key_age_days: 0, secret_age_days: 0, access_key_days: 0, unused_keys: 0, unused_people: 0, administrators: 0, mixed_duties: 0, clock_off_seconds: expect.any(Number) })
+    expect(await facts()).toEqual({ record_days: null, key_age_days: 0, secret_age_days: 0, access_key_days: 0, unused_keys: 0, unused_people: 0, people_away_days: 0, administrators: 0, mixed_duties: 0, requests_late: 0, clock_off_seconds: expect.any(Number) })
     // each of them is a number that a rule can ask for
     for (const fact of Object.keys(await facts())) expect(AREA_FACT_IDS).toContain(fact as AreaFactId)
   })
@@ -325,8 +325,8 @@ describe('how people and keys stand', () => {
     await person('new', ['operator'], { seen: '', since: '2027-01-03T00:00:00Z' })
     await person('never', ['operator'], { seen: '' })
     await person('gone', ['administrator', 'auditor'], { closed: '2026-12-01T00:00:00Z', seen: '2026-01-01T00:00:00Z' })
-    expect(await facts()).toMatchObject({ administrators: 2, mixed_duties: 2, unused_people: 2 })
-    expect(await inArea((tx) => readAreaFacts(tx, { now: NOW, keyName: 'test', unusedDays: 90 }), 'sales')).toMatchObject({ administrators: 0, mixed_duties: 0, unused_people: 0 })
+    expect(await facts()).toMatchObject({ administrators: 2, mixed_duties: 2, unused_people: 2, people_away_days: 217 })
+    expect(await inArea((tx) => readAreaFacts(tx, { now: NOW, keyName: 'test', unusedDays: 90 }), 'sales')).toMatchObject({ administrators: 0, mixed_duties: 0, unused_people: 0, people_away_days: 0 })
   })
 
   test('access keys: the longest life of those that still work, and those that nobody uses', async () => {

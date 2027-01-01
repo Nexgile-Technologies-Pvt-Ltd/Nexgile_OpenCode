@@ -61,15 +61,26 @@ describe('Google Maps', () => {
     expect((await way({ leaveAt: '2027-04-04T08:10:00+02:00' })).minutes).toBeLessThan(39)
     await notRead('find-way', { from: OFFICE, to: NORTHWIND, leaveAt: '2027-03-01T08:00:00Z' }, /is over/)
     await notRead('find-way', { from: OFFICE, to: NORTHWIND, leaveAt: THURSDAY, arriveAt: THURSDAY }, /not both/)
+    for (const [wrong, words] of [['   ', /"from" is empty/], ['95.1, 7.2', /no place on the earth/], ['50.9, 181', /no place on the earth/]] as const) await notRead('find-way', { from: wrong, to: NORTHWIND }, words)
+    await notRead('find-way', { from: OFFICE, to: NORTHWIND, over: ['Bonn', '   '] }, /"over, number 2" is empty/)
+  })
+  test('when Google does not know the traffic, the times without it say so', async () => {
+    await does('traffic', { known: false })
+    const { output, notes } = await answered('find-way', { from: OFFICE, to: NORTHWIND, leaveAt: THURSDAY })
+    expect([(output as any).minutes, notes]).toEqual([23, [expect.stringMatching(/had no traffic/)]])
+    // who has not asked for it, does not miss it
+    expect((await answered('find-way', { from: OFFICE, to: NORTHWIND, leaveAt: THURSDAY, withoutTraffic: true })).notes ?? []).toEqual([])
   })
   test('when to leave by car, so that somebody is there in time: three questions at most', async () => {
     const wanted = Date.parse('2027-04-01T09:00:00+02:00')
     const { output, notes = [] } = await answered('find-way', { from: OFFICE, to: NORTHWIND, arriveAt: '2027-04-01T09:00:00+02:00' })
     const early = wanted - Date.parse((output as any).arrivesAt)
     expect([early >= 0, early <= 5 * MINUTE, notes, state().questions.routes <= 3]).toEqual([true, true, [], true])
-    // in ten minutes nobody gets there
+    const before = state().questions.routes
+    // in ten minutes nobody gets there, and to ask once more would only cost
     const late = await answered('find-way', { from: OFFICE, to: NORTHWIND, arriveAt: new Date(world.time.getTime() + 10 * MINUTE).toISOString() })
-    expect(late.notes).toEqual([expect.stringMatching(/too late/)])
+    expect([late.notes, state().questions.routes - before]).toEqual([[expect.stringMatching(/too late/)], 1])
+    expect<unknown>(await read('find-way', { from: OFFICE, to: idOfPlace('far-hut'), arriveAt: '2027-04-01T09:00:00+02:00' })).toEqual({ isFound: false })
   })
   test('four customers in the best order, with the time at each and a link for each address', async () => {
     const trip = { from: OFFICE, to: OFFICE, over: CUSTOMERS, leaveAt: THURSDAY, stay: 45 }
@@ -106,6 +117,11 @@ describe('Google Maps', () => {
     const inTime = await read('find-way', { from: OFFICE, to: NORTHWIND, by: 'train_and_bus', arriveAt: '2027-04-01T09:00:00+02:00' })
     expect(Date.parse(inTime.arrivesAt)).toBeLessThanOrEqual(Date.parse('2027-04-01T07:00:00Z'))
     await notRead('find-way', { from: OFFICE, to: NORTHWIND, by: 'train_and_bus', over: ['Bonn'] }, /no stops on it/)
+    await notRead('find-way', { from: OFFICE, to: NORTHWIND, by: 'train_and_bus', withToll: true }, /no toll/)
+    await notRead('find-way', { from: OFFICE, to: NORTHWIND, by: 'train_and_bus', arriveAt: '2027-03-01T08:00:00Z' }, /time to be there is over/)
+    // next door no train goes: it is a walk, which begins when somebody wants to
+    const near = await read('find-way', { from: '50.93011, 6.95604', to: '50.93311, 6.95604', by: 'train_and_bus', leaveAt: THURSDAY, withSteps: true })
+    expect([near.leavesAt, near.steps.length, near.steps[0].line]).toEqual(['2027-04-01T06:10:00Z', 1, undefined])
     await notRead('find-way', { from: OFFICE, to: NORTHWIND, by: 'foot', avoid: ['tolls'] }, /by car or motorbike/)
   })
 
@@ -119,7 +135,10 @@ describe('Google Maps', () => {
     await notRead('table-of-ways', { from: many, to: many.slice(1) }, /These are 650 ways/)
     await notRead('table-of-ways', { from: many.slice(0, 11), to: many.slice(0, 10), by: 'train_and_bus' }, /answers 100 at once/)
     await notRead('table-of-ways', { from: Array.from({ length: 51 }, (_, index) => `Ringstraße ${index + 1}, Köln`), to: [OFFICE] }, /takes 50 of them/)
+    await notRead('table-of-ways', { from: [OFFICE], to: [NORTHWIND], arriveAt: THURSDAY }, /Only a table by train and bus/)
     expect(state().questions.routes).toBe(2)
+    // a spot needs no looking up, so there can be more than fifty
+    expect((await read('table-of-ways', { from: Array.from({ length: 51 }, (_, index) => `50.${900 + index}, 6.9`), to: ['50.93011, 6.95604'] })).ways).toHaveLength(51)
   })
   test('in a table, the way that there is not stands beside those that there are', async () => {
     const { ways } = await read('table-of-ways', { from: [OFFICE], to: [NORTHWIND, idOfPlace('far-hut')], leaveAt: THURSDAY })
@@ -135,6 +154,7 @@ describe('Google Maps', () => {
     await notRead('make-map-picture', {}, /what the map shows/)
     await notRead('make-map-picture', { centre: OFFICE }, /how near/)
     await notRead('make-map-picture', { places: [idOfPlace('northwind')] }, /takes no number/)
+    await notRead('make-map-picture', { places: Array.from({ length: 16 }, (_, index) => `Ringstraße ${index + 1}, Köln`) }, /15 addresses at most/)
     await notRead('make-map-picture', { places: [OFFICE], line: '|'.repeat(6_000) }, /too long/)
   })
   test('heights, and what the clocks say in winter and in summer', async () => {

@@ -59,6 +59,19 @@ describe('buildSandboxPlan: interactive', () => {
     expect(plan.env.NEXGILE_SANDBOX_NETWORK).toBe('limited')
   })
 
+  it('puts a person\'s own folders in place of others, after everything that is hidden (SHW-6)', () => {
+    const { args } = buildSandboxPlan({ ...base, mounts: [{ source: '/data/editor/eddie/state', target: '/data/config/x' }] })
+    const at = args.indexOf('/data/editor/eddie/state')
+    expect(args.slice(at - 1, at + 2)).toEqual(['--bind', '/data/editor/eddie/state', '/data/config/x'])
+    expect(at).toBeGreaterThan(args.indexOf('/data/config'))
+  })
+
+  it('puts a file in place of the image\'s for reading alone (CLI-4)', () => {
+    const { args } = buildSandboxPlan({ ...base, mounts: [{ source: '/data/ssh/eddie/passwd', target: '/etc/passwd', isReadOnly: true }] })
+    const at = args.indexOf('/data/ssh/eddie/passwd')
+    expect(args.slice(at - 1, at + 2)).toEqual(['--ro-bind', '/data/ssh/eddie/passwd', '/etc/passwd'])
+  })
+
   it('applies to bubblewrap in WSL too, and changes nothing for sandbox-exec', () => {
     const wsl: SandboxPlanInput = { ...base, backend: 'wsl', cwd: 'C:\\Work', writable: ['C:\\Work'], hidden: [], tmpDir: 'C:\\Temp\\nxsbx\\tmp' }
     expect(buildSandboxPlan(wsl).args).toContain('--new-session')
@@ -131,7 +144,7 @@ function sourceFiles(root: string): string[] {
 }
 
 describe('the callers of SessionSandbox', () => {
-  it('only the cloud runner\'s terminal shell asks for an interactive sandbox', () => {
+  it('only the cloud runner\'s terminal shell, a person\'s editor and their SSH ask for an interactive sandbox', () => {
     const repo = join(import.meta.dir, '..', '..', '..', '..', '..')
     const callers: string[] = []
     const interactive: string[] = []
@@ -153,6 +166,9 @@ describe('the callers of SessionSandbox', () => {
     expect(callers.length).toBeGreaterThanOrEqual(4)
     expect(callers).toContain(launcher)
     expect(interactive.filter(file => !file.startsWith(join('apps', 'cloud-runner', 'src', 'terminal')))).toEqual([])
-    expect(launchRequests.filter(file => !file.startsWith(join('apps', 'cloud-runner', 'src', 'terminal')))).toEqual([])
+    // SHW-6, CLI-4: a person's editor and what they reach with SSH are shells of theirs too; both start away from any terminal that the runner may have
+    const own = [join('web-editor', 'editors.ts'), join('tunnels', 'shells.ts')].map(file => join('apps', 'cloud-runner', 'src', file))
+    for (const file of own) expect(readFileSync(join(repo, file), 'utf-8')).toMatch(/spawn\(plan\.file, plan\.args, \{[^}]*detached: true/)
+    expect(launchRequests.filter(file => !own.includes(file) && !file.startsWith(join('apps', 'cloud-runner', 'src', 'terminal')))).toEqual([])
   }, 60_000) // it reads every source file of the repository, which takes a while when none of them was read before
 })

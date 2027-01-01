@@ -28,7 +28,7 @@ import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import { allMembers } from '../every-page'
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useProjectSpecs } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { usePastVersionTable } from '../past-versions/TableDialog'
 import { specsProblem } from '../specs-errors'
 import { EverythingDone } from './EverythingDone'
@@ -131,13 +131,15 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
 
   async function loadMore() {
     if (page.status !== 'ready' || !page.nextCursor || page.loadingMore) return
-    const before = page
-    setPage({ ...before, loadingMore: true })
+    const before = { ...page, loadingMore: true }
+    setPage(before)
+    // the answer belongs to these entries: with another filter since, others stand there
+    const put = (next: Page) => setPage((now) => (now === before ? next : now))
     try {
-      const answer = await client.call('specs.versions.timeline', { params: { orgId: org.orgId, projectId: project.id }, query: timelineQuery(filters, HISTORY_PAGE, before.nextCursor) })
-      setPage({ status: 'ready', items: [...before.items, ...answer.items], nextCursor: answer.nextCursor, loadingMore: false })
+      const answer = await client.call('specs.versions.timeline', { params: { orgId: org.orgId, projectId: project.id }, query: timelineQuery(filters, HISTORY_PAGE, before.nextCursor!) })
+      put({ status: 'ready', items: [...before.items, ...answer.items], nextCursor: answer.nextCursor, loadingMore: false })
     } catch (error) {
-      setPage({ status: 'error', error })
+      put({ status: 'error', error })
     }
   }
 

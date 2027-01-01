@@ -30,6 +30,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { CompanyMapVersionMark } from './company-map.ts'
 import { OrgRoleSchema } from './roles.ts'
 import { StudioFinding } from './studio-finding.ts'
 import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
@@ -51,6 +52,8 @@ export const STUDIO_RELEASE_LIMITS = {
   findings: 20,
   entries: 100,
   cases: 200,
+  /** Of one decision table, with its basis. */
+  variants: 201,
   judges: 100,
   notGood: 100,
   /** Of one judge, the cases in which it found something. All of them are counted. */
@@ -199,9 +202,18 @@ export const StudioTestReport = z.strictObject({
   reserves: z.array(z.strictObject({ role: z.string(), name: z.string(), passed: z.boolean() })).max(100),
   rules: z.array(z.strictObject({ rule: z.enum(STUDIO_TEST_RULES), outcome: z.enum(STUDIO_TEST_OUTCOMES), message: z.string(), cases: z.array(z.string()).max(20) })).max(STUDIO_TEST_RULES.length),
   exceptions: z.array(z.strictObject({ rule: z.enum(STUDIO_TEST_RULES), person: z.string(), reason: z.string(), until: z.iso.date() })).max(1_000),
-  counts: z.strictObject({ cases: Count, must: Count, locked: Count, runs: Count }),
-  /** Those that did not pass in every run, the ones that have to pass first. A locked case has a number and no title. */
-  notPassed: z.array(z.strictObject({ id: z.string(), title: z.string().nullable(), must: z.boolean(), locked: z.boolean(), passed: Count, runs: Count, why: z.string().nullable() })).max(L.cases),
+  /** `rows`: open cases of test sets (EVA-6, #2412), which the project has beside its files. The report has only their numbers, as of the locked cases. */
+  counts: z.strictObject({
+    cases: Count, must: Count, locked: Count, runs: Count, rows: Count.optional(),
+    /** Some of `locked` are open ones of test sets, and nobody can say which: the cases of the project were changed after the tests. */
+    withOpen: z.literal(true).optional(),
+  }),
+  /** Those that did not pass in every run, the ones that have to pass first. A locked case has a number and no title. `row`: where the case stands that is an open one of a test set. */
+  notPassed: z.array(z.strictObject({
+    id: z.string(), title: z.string().nullable(), must: z.boolean(), locked: z.boolean(), passed: Count, runs: Count, why: z.string().nullable(), row: z.strictObject({ setId: z.string(), caseId: z.string() }).optional(),
+    /** Of a case that runs over the variants of a decision table (STP-2): how many they are, and those in which it did not pass every time. `title`: null for the basis. */
+    variants: z.strictObject({ all: Count, wrong: z.array(z.strictObject({ id: z.string(), title: z.string().nullable(), passed: Count, runs: Count, why: z.string().nullable() })).max(L.variants) }).optional(),
+  })).max(L.cases),
   /** There are more of them than fit. */
   more: z.boolean(),
   /** The version that ran the same cases, for the comparison. */
@@ -380,6 +392,8 @@ export const StudioRelease = z.strictObject({
   replacedBy: Id.optional(),
   /** The branch from which it comes. Only of a project that has had more than one. */
   branch: BranchOfRelease.optional(),
+  /** The areas that get it, because the step of its branch says so (docs/agents/ways.md). `runtime` null: it is gone, or the person does not see it. Left out: every Runtime that may have the project. */
+  places: z.array(z.strictObject({ runtime: z.string().nullable(), area: z.string() })).optional(),
 })
 export type StudioRelease = z.infer<typeof StudioRelease>
 
@@ -415,7 +429,11 @@ export const StudioReleasePage = z.strictObject({
   /** The newest report about exactly these files. */
   report: StudioTestReport.nullable(),
   /** Where the tests can run, and the last run of them in a connected Runtime, of whatever version. */
-  tests: z.strictObject({ places: z.array(StudioTestPlace).max(L.testPlaces), last: StudioTestRun.nullable() }),
+  tests: z.strictObject({
+    places: z.array(StudioTestPlace).max(L.testPlaces), last: StudioTestRun.nullable(),
+    /** Open cases of test sets that should run with a release (#2412), and for which one run of the tests has no room: they do not run. Left out: there are none. */
+    noRoom: Count.optional(),
+  }),
   /** The requests that wait for somebody, also one that is outdated: one for the real work, one to sign something again and one that is only for tests at most, in this order. */
   open: z.array(StudioRelease).max(3),
   /** What the caller may do. */
@@ -430,8 +448,16 @@ export type StudioReleasePage = z.infer<typeof StudioReleasePage>
 export const STUDIO_REVIEW_REFUSALS = ['role', 'other_unit', 'edited_by_you', 'asked_by_you', 'personal_space', 'not_open'] as const
 export type StudioReviewRefusal = (typeof STUDIO_REVIEW_REFUSALS)[number]
 
+/**
+ * With which version of the company map a release was made: the last one, when somebody asked for the release, in which everything counted that the release has of the map. `copies`: how many entries that are.
+ */
+export const StudioMadeWith = z.strictObject({ version: CompanyMapVersionMark, copies: Count })
+export type StudioMadeWith = z.infer<typeof StudioMadeWith>
+
 export const StudioReleaseDetails = z.strictObject({
   release: StudioRelease,
+  /** Null: it has no entry of the company map. */
+  companyMap: StudioMadeWith.nullable(),
   /** What is missing now, for one that is open and not outdated. Else empty. */
   needs: z.array(StudioReleaseNeed).max(STUDIO_RELEASE_NEEDS.length),
   before: StudioReleaseBefore.nullable(),
@@ -565,12 +591,12 @@ export const STUDIO_RELEASE_ROUTES = {
     /** `version`: the version of the project that the person saw. */
     body: z.strictObject({ version: ProjectVersion, runtimeId: Id, area: z.string().min(1).max(63) }), response: StudioTestRun, status: 201, idempotency: 'supported', ...studioWrite,
   }),
-  'studio.releases.stopTests': defineRoute({ id: 'studio.releases.stopTests', method: 'POST', path: `${PROJECT}/test-runs/:testRunId/stop`, params: z.strictObject({ orgId: Id, projectId: Id, testRunId: Id }), response: StudioTestRun, ...studioWrite }),
+  'studio.releases.stopTests': defineRoute({ id: 'studio.releases.stopTests', method: 'POST', repeatable: true, path: `${PROJECT}/test-runs/:testRunId/stop`, params: z.strictObject({ orgId: Id, projectId: Id, testRunId: Id }), response: StudioTestRun, ...studioWrite }),
   'studio.releases.allow': defineRoute({
     id: 'studio.releases.allow', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${PROJECT}/test-reports/:reportId/exceptions`, params: ReportParams,
     body: z.strictObject({ rule: z.enum(STUDIO_TEST_RULES), words: Words, until: z.iso.date() }), response: StudioTestReport, status: 201, idempotency: 'supported', ...studioPeople('approve_release'),
   }),
   'studio.signing.get': defineRoute({ id: 'studio.signing.get', method: 'GET', path: SIGNING, params: OrgParams, response: StudioSigning, ...studioRead }),
   'studio.signing.setKey': defineRoute({ id: 'studio.signing.setKey', method: 'POST', path: `${SIGNING}/key`, params: OrgParams, body: StudioSetKey, response: StudioSigning, idempotency: 'supported', ...studioPeople('signing_key') }),
-  'studio.signing.update': defineRoute({ id: 'studio.signing.update', method: 'PATCH', path: SIGNING, params: OrgParams, body: z.strictObject({ reportDays: ReportDays }), response: StudioSigning, ...studioPeople('signing_key') }),
+  'studio.signing.update': defineRoute({ id: 'studio.signing.update', method: 'PATCH', repeatable: true, path: SIGNING, params: OrgParams, body: z.strictObject({ reportDays: ReportDays }), response: StudioSigning, ...studioPeople('signing_key') }),
 } as const

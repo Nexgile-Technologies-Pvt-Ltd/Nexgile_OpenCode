@@ -4,11 +4,12 @@
  * Reconcile, daily: recomputes the `usage_daily` rows of the last 3 days from `usage_events` (each event names the
  * keys it was rolled into, `rollup_keys`), corrects every difference, counts it in `usage_rollup_drift_total{meter}`
  * and logs it at `warn` with the organisation and meter. Retention, daily: `usage_events` after 400 days,
- * `usage_daily` after 25 months, `quota_notices` after 13 months, in batches of 5000.
+ * `usage_daily` and `workspace_container_days` after 25 months, `quota_notices` after 13 months, in batches of 5000.
  */
 import type { Db } from '@nexgile/db'
 import type { Logger } from '../../observability/logger.ts'
 import { PURSE_KEPT_DAYS } from './budgets.ts'
+import { ENTRY_DAYS } from './spend.ts'
 import type { UsageMetrics } from './metrics.ts'
 
 export const RECONCILE_DAYS = 3
@@ -65,6 +66,8 @@ export async function reconcileRollups(deps: { db: Db; log: Logger; metrics?: Us
 export interface UsageRetention {
   events: number
   daily: number
+  /** Of Docker in workspaces (MCH-5). */
+  containers: number
   notices: number
   /** Of budgets in money (CTL-1): entries, sums, purses and notices. */
   spend: number
@@ -72,7 +75,7 @@ export interface UsageRetention {
 
 export async function runUsageRetention(db: Db, now: Date): Promise<UsageRetention> {
   const before = (ms: number) => new Date(now.getTime() - ms)
-  const out: UsageRetention = { events: 0, daily: 0, notices: 0, spend: 0 }
+  const out: UsageRetention = { events: 0, daily: 0, containers: 0, notices: 0, spend: 0 }
   const loop = async (fn: () => Promise<number>): Promise<number> => {
     let total = 0
     for (;;) {
@@ -90,10 +93,18 @@ export async function runUsageRetention(db: Db, now: Date): Promise<UsageRetenti
     (await db.system('retention.sweep', (tx) => tx.named('usage.retention_daily')`
       delete from usage_daily where ctid in (select ctid from usage_daily where day < ${monthsAgo(25)}::date limit ${BATCH}) returning 1`)).length,
   )
+  out.containers = await loop(async () =>
+    (await db.system('retention.sweep', (tx) => tx.named('usage.retention_containers')`
+      delete from workspace_container_days where ctid in (select ctid from workspace_container_days where day < ${monthsAgo(25)}::date limit ${BATCH}) returning 1`)).length,
+  )
   // CTL-1: the entries as long as the events they come from, the sums as long as the rollups, settled purses for a month
   out.spend = await loop(async () =>
     (await db.system('retention.sweep', (tx) => tx.named('spend.retention_entries')`
-      delete from spend_entries where ctid in (select ctid from spend_entries where at < ${before(400 * DAY)} limit ${BATCH}) returning 1`)).length,
+      delete from spend_entries where ctid in (select ctid from spend_entries where at < ${before(ENTRY_DAYS * DAY)} limit ${BATCH}) returning 1`)).length,
+  )
+  out.spend += await loop(async () =>
+    (await db.system('retention.sweep', (tx) => tx.named('spend.retention_places')`
+      delete from spend_places where ctid in (select ctid from spend_places where at < ${before(ENTRY_DAYS * DAY)} limit ${BATCH}) returning 1`)).length,
   )
   out.spend += await loop(async () =>
     (await db.system('retention.sweep', (tx) => tx.named('spend.retention_buckets')`
@@ -106,6 +117,21 @@ export async function runUsageRetention(db: Db, now: Date): Promise<UsageRetenti
   out.spend += await loop(async () =>
     (await db.system('retention.sweep', (tx) => tx.named('spend.retention_notices')`
       delete from spend_notices where ctid in (select ctid from spend_notices where sent_at < ${new Date(monthsAgo(13))} limit ${BATCH}) returning 1`)).length,
+  )
+  // CTL-2: the same for the budgets of groups; requests as long as the notices; the name of a group that is gone as long as something of its use is there
+  out.spend += await loop(async () =>
+    (await db.system('retention.sweep', (tx) => tx.named('spend.retention_group_notices')`
+      delete from spend_group_notices where ctid in (select ctid from spend_group_notices where sent_at < ${new Date(monthsAgo(13))} limit ${BATCH}) returning 1`)).length,
+  )
+  out.spend += await loop(async () =>
+    (await db.system('retention.sweep', (tx) => tx.named('spend.retention_requests')`
+      delete from spend_requests where ctid in (select ctid from spend_requests where until_at < ${new Date(monthsAgo(13))} limit ${BATCH}) returning 1`)).length,
+  )
+  out.spend += await loop(async () =>
+    (await db.system('retention.sweep', (tx) => tx.named('spend.retention_group_names')`
+      delete from spend_groups where ctid in (select n.ctid from spend_groups n
+        where not exists (select 1 from org_groups g where g.org_id = n.org_id and g.id = n.id) and not exists (select 1 from org_directory_groups d where d.org_id = n.org_id and d.id = n.id)
+          and not exists (select 1 from spend_buckets b where b.org_id = n.org_id and b.subject = 'group:' || n.id::text) limit ${BATCH}) returning 1`)).length,
   )
   out.notices = await loop(async () =>
     (await db.system('retention.sweep', (tx) => tx.named('usage.retention_notices')`

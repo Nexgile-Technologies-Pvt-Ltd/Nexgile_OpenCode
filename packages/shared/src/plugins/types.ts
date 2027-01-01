@@ -132,7 +132,45 @@ export type PluginInstallSource =
       commit?: string;
     }
   /** Synced from Claude Code (#65): its plugin id and the folder Claude Code loads it from */
-  | { type: 'claude-code'; id: string; path: string };
+  | { type: 'claude-code'; id: string; path: string }
+  /** From the list of an organisation (CTL-14): its files are the organisation's copy, never a folder of the workspace */
+  | { type: 'organization'; id: string; organization: string };
+
+/** What an organisation says about a plugin on its list (CTL-14): in every workspace, recommended there, or only allowed */
+export type PluginStanding = 'everybody' | 'recommended' | 'allowed';
+
+/** Why a plugin is not used although it is here (CTL-14), and who says so */
+export interface PluginHeldBack {
+  /**
+   * - `none`: nobody uses plugins; `not_listed`: it is not on the list; `taken`: it came from the list, which does not have it any more; `forbidden`, `forbidden_marketplace`: it, or where it comes from, is forbidden
+   * - `changed`: its files are not those that an administrator took over; `missing`: the organisation's copy is not here yet
+   * - `set`: a set of rules of this chat; `unknown`: what the organisation says is not known yet
+   */
+  why: 'none' | 'not_listed' | 'taken' | 'forbidden' | 'forbidden_marketplace' | 'changed' | 'missing' | 'set' | 'unknown';
+  by: string;
+}
+
+/** What an organisation lets a workspace use of plugins, and its list (CTL-14) */
+export interface OrganizationPlugins {
+  organization: string;
+  /** `list`: only these. `all`: these, and others that are not forbidden. */
+  which: 'all' | 'list' | 'none';
+  /** The rules did not arrive yet. */
+  unknown?: true;
+  plugins: Array<{ name: string; description: string; version: string | null; standing: PluginStanding; isInstalled: boolean }>;
+}
+
+/** What a plugin has beside its own files when it is the organisation's (CTL-14) */
+export interface ListedHere {
+  id: string;
+  standing: PluginStanding;
+  organization: string;
+  version: string | null;
+  /** Counts the versions that the organisation has of it */
+  number: number;
+  /** It is there for everybody: nobody here switches it off or changes it */
+  isGiven: boolean;
+}
 
 /** The catalog entry a plugin was installed from (#63) */
 export interface PluginCatalogOrigin {
@@ -188,6 +226,8 @@ export interface PluginInstallRecord {
   contentHash?: string;
   /** Workspace source slugs this plugin created, keyed by the plugin's own source key */
   sourceSlugs?: Record<string, string>;
+  /** Of a plugin that an organisation gives out (CTL-14): what its files said of each source when it was made, as a hash by the plugin's own source key */
+  declaredSources?: Record<string, string>;
   customization?: PluginCustomization;
   /** Catalog entry it was installed from (#63) */
   catalog?: PluginCatalogOrigin;
@@ -304,6 +344,10 @@ export interface LoadedPlugin {
   /** True when the user changed keywords, activation or turned parts off */
   customized: boolean;
   issues: PluginIssue[];
+  /** The rules of an organisation keep it from being used (CTL-14) */
+  heldBack?: PluginHeldBack;
+  /** It is the organisation's own copy (CTL-14) */
+  listed?: ListedHere;
 }
 
 // ============================================================

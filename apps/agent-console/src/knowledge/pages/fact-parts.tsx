@@ -55,7 +55,7 @@ export interface FactPlace {
 }
 
 /** The document that says it, at the place where it stands. Of a fact in a graph of the company, that graph with what it says besides: a page of the Console has nothing more of it. */
-export function FactSourceLink({ area, base, version, fact, number, className = 'underline underline-offset-2' }: FactPlace & { fact: Omit<Fact, 'document'> & Pick<FactOfAnswer, 'document'> & Partial<Pick<FactOfAnswer, 'graph'>>; number?: number; className?: string }) {
+export function FactSourceLink({ area, base, version, fact, number, className = 'underline underline-offset-2' }: FactPlace & { fact: Pick<Fact, 'place' | 'part'> & Pick<FactOfAnswer, 'document'> & Partial<Pick<FactOfAnswer, 'graph'>>; number?: number; className?: string }) {
   const texts = useTexts()
   const { document, place, part } = fact
   if (document === null) {

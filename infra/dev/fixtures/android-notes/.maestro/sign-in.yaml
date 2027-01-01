@@ -1,0 +1,16 @@
+appId: test.notes
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: email
+- inputText: mia@notes.test
+- tapOn:
+    id: password
+- inputText: notes-2026
+- hideKeyboard
+- tapOn:
+    id: sign_in
+- assertVisible: Your notes
+- tapOn: Shopping list
+- assertVisible: Save

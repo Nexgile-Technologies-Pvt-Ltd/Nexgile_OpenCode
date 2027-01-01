@@ -7,8 +7,8 @@ const in15 = new Date(NOW.getTime() + 15 * 60_000)
 const ago = new Date(NOW.getTime() - 1)
 
 let ids = 0
-const grade = (userId: string | null, answer: GradeNow['answer'], nth = 1): GradeNow => ({ id: `g${++ids}`, userId, nth, answer, right: null, checkId: null })
-const place = (n: number, grades: GradeNow[] = [], more: Partial<Place> = {}): Place => ({ id: `r${n}`, place: n, layer: 0, isDouble: false, grades, ...more })
+const grade = (userId: string | null, answer: GradeNow['answer'], nth = 1): GradeNow => ({ id: `g${++ids}`, userId, expert: null, nth, answer, right: null, checkId: null })
+const place = (n: number, grades: GradeNow[] = [], more: Partial<Place> = {}): Place => ({ id: `r${n}`, place: n, layer: 0, isDouble: false, grades, late: [], ...more })
 const grader = (userId: string, ruleId: string | null = null, heldUntil: Date | null = ruleId === null ? null : in15): Grader => ({ userId, ruleId, heldUntil })
 const next = (places: Place[], me: string, graders: Grader[], size = places.length) => {
   const { place: p, waits } = nextPlace(places, size, me, graders, NOW)

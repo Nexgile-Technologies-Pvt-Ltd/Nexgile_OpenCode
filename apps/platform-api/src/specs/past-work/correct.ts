@@ -8,13 +8,13 @@
  * - What is a work item already is changed there, as any other one.
  */
 import type { OrgTx } from '@nexgile/db'
-import { PAST_WORK_LIMITS, type CorrectPastWorkBody, type PastWorkRefusal } from '@nexgile/platform-client'
+import { PAST_WORK_LIMITS, statusNameKey, type CorrectPastWorkBody, type PastWorkRefusal } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { liveFeatures } from '../feature-tree.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { said } from './events.ts'
-import { SEEN_ITEMS } from './reads.ts'
+import { SEEN_ITEMS, WORK_OF } from './reads.ts'
 import { datesFromSources, datesOfPhases, moveSources, type PastWorkRow, type Visible } from './store.ts'
 
 const L = PAST_WORK_LIMITS
@@ -45,8 +45,8 @@ const changedSince = (names: readonly string[]) => refused('changed', 'Somebody 
 /** The items in the order they were named, as they are now: 404 for one that the person does not see, 409 for one that is not as they saw it. */
 async function itemsAsSeen(tx: OrgTx, past: PastWorkRow, visible: Visible, seen: readonly Seen[]): Promise<ItemSeen[]> {
   const rows = await tx.named('specs.past_work.items_seen')<ItemSeen>`
-    select v.id, v.version, v.title, v.phase_id as "phaseId", v.feature_id as "featureId", v.feature_name as "featureName", v.work_item_id as "workItemId"
-    from ${SEEN_ITEMS(tx, past.id, visible)} v where v.id = any(${uuidArray(seen.map((s) => s.id))}::uuid[])`
+    select v.id, v.version, coalesce(w.title, v.title) as title, v.phase_id as "phaseId", v.feature_id as "featureId", v.feature_name as "featureName", v.work_item_id as "workItemId"
+    from ${SEEN_ITEMS(tx, past.id, visible)} v ${WORK_OF(tx)} where v.id = any(${uuidArray(seen.map((s) => s.id))}::uuid[])`
   const byId = new Map(rows.map((r) => [r.id, r]))
   // one that somebody joined with another since is not there any more: its title is not known here
   const gone = seen.filter((s) => !byId.has(s.id)).length
@@ -76,9 +76,10 @@ const requireProposed = (phase: PhaseSeen) => {
   if (phase.madePhaseId !== null) throw refused('taken_over', 'This is a phase of the project already: change it there.', { names: [phase.name] })
 }
 async function requireFreeName(tx: OrgTx, past: PastWorkRow, name: string, except: string | null): Promise<void> {
-  const rows = await tx.named('specs.past_work.phase_name_taken')<{ id: string }>`
-    select id from past_work_phases where org_id = ${tx.orgId} and past_work_id = ${past.id} and lower(name) = lower(${name}) and id is distinct from ${except}::uuid limit 1`
-  if (rows.length > 0) throw refused('name_taken', 'There is a phase with this name.', { names: [name] })
+  const rows = await tx.named('specs.past_work.phase_names')<{ name: string }>`
+    select name from past_work_phases where org_id = ${tx.orgId} and past_work_id = ${past.id} and id is distinct from ${except}::uuid`
+  // two that nobody can tell apart are one
+  if (rows.some((r) => statusNameKey(r.name) === statusNameKey(name))) throw refused('name_taken', 'There is a phase with this name.', { names: [name] })
 }
 
 /** What a person changed is as they want it: no reading touches it again. */

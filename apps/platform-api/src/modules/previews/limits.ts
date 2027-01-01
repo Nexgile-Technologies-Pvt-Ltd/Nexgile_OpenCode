@@ -17,6 +17,8 @@ export const PLACE_WAIT_MS = 20_000
 export const MOST_WAITING = 2_048
 /** From one network address: requests with a pass that this copy has not seen in the last seconds, or with none. */
 export const PREVIEW_LOOK_UPS = { limit: 3_000, windowSeconds: 60 }
+/** Passwords for one address, from everywhere: whoever guesses from many places comes no further (SHW-2). */
+export const UNLOCKS_OF_ONE = { limit: 200, windowSeconds: 3_600 }
 
 /**
  * Of all previews together on this copy. Bun answers no more than BUN_CONFIG_MAX_HTTP_REQUESTS requests of `fetch` at once (256 when it is not set), and
@@ -121,10 +123,10 @@ export class Places {
 
   /** Waits for its turn; null when it took too long, or the one who asked went away. */
   async wait(id: string, gone: AbortSignal): Promise<(() => void) | null> {
-    const until = Date.now() + (this.most.waitMs ?? PLACE_WAIT_MS)
+    const until = performance.now() + (this.most.waitMs ?? PLACE_WAIT_MS)
     for (;;) {
       const place = this.take(id)
-      if (place || this.waiting.length >= MOST_WAITING || gone.aborted || Date.now() >= until) return place
+      if (place || this.waiting.length >= MOST_WAITING || gone.aborted || performance.now() >= until) return place
       await new Promise<void>((resolve) => {
         const one = { id, go: () => end() }
         const end = () => {
@@ -137,7 +139,7 @@ export class Places {
           if (at !== -1) this.waiting.splice(at, 1)
           end()
         }
-        const timer = setTimeout(leave, Math.max(1, until - Date.now()))
+        const timer = setTimeout(leave, Math.max(1, until - performance.now()))
         gone.addEventListener('abort', leave, { once: true })
         this.waiting.push(one)
       })

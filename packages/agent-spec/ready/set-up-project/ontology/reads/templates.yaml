@@ -1,0 +1,22 @@
+id: templates
+title: Find the templates in Asana
+object: template
+connection: asana
+call: { action: find-templates, version: "1", limit: 50 }
+input:
+  type: object
+  properties:
+    words: { type: string, title: Words of its name, maxLength: 200 }
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      template: { type: string, title: Its number }
+      name: { type: string, title: Name }
+    required: [template, name]
+  maxItems: 50
+state: approved
+source: { kind: service, ref: asana, place: find-templates }
+owner: role:project-lead
+valid: { from: 2026-01-01, until: null }

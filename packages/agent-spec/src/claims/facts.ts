@@ -161,7 +161,8 @@ const LETTER = '\\p{Script=Latin}\\p{Script=Greek}\\p{Script=Cyrillic}'
 const BEFORE = '(?<![\\p{L}\\p{N}])'
 const BEHIND = '(?![\\p{L}\\p{N}])'
 const DIGITS = "\\d{1,2}(?:,\\d{2}){1,6},\\d{3}(?!\\d)(?:\\.\\d{1,6})?|\\d{1,3}(?:[.,'’\\u00a0\\u202f ]\\d{3})+(?![\\d])(?:[.,]\\d{1,6})?|\\d+(?:[.,]\\d+)?"
-const SIGN = /\[[\p{L} _-]{1,60} \d{1,6}(?:\.\d{1,4})?(?: [a-z]{5})?\]|\[sources?[ \t]+[^\]\n]{1,300}\]/giu
+/** The sign of a hidden day can have another day behind it, which is no day of the text. */
+const SIGN = /\[[\p{L} _-]{1,60} \d{1,6}(?:\.\d{1,4})?(?: [a-z]{5}(?:(?<=\[date \S{1,13} [a-z]{5}) [^[\]\n]{1,60})?)?\]|\[sources?[ \t]+[^\]\n]{1,300}\]/giu
 /** "acme.example/returns" with nothing before it. "it", "at" and "es" are words, too: "Bezahlt.es" is a mistake and no address. */
 const HOST = /(?<![\p{L}\p{N}@._/-])(?:[\p{L}\p{N}-]{1,63}\.){1,5}(?:com|org|net|eu|de|ch|fr|nl|pl|uk|io|app|dev|info|biz|shop|gov|edu|example|test)(?![\p{L}\p{N}-]|\.[\p{L}\p{N}])(?:\/[^\s<>"')\]]*)?/gu
 const URL_OR_MAIL = /\b(?:https?:\/\/|www\.)[^\s<>"')\]]+|(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]{1,64}@[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){1,8}/giu

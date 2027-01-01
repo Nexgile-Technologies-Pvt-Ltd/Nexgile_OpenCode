@@ -1,5 +1,5 @@
 import type { Json, JsonObject } from '../../json.ts'
-import { isText } from '../common.ts'
+import { inAnswer, isText } from '../common.ts'
 import type { AppFunction } from '../index.ts'
 import { type Asks, list, loginOf, numberIn, PAGE, pagesOf, REPO_PATH, repoOf } from './common.ts'
 import { pullFrom } from './issues.ts'
@@ -13,7 +13,7 @@ const readPull: AppFunction = async ({ input, ask }) => {
   const one = await pullAt({ ask }, input)
   return {
     ...pullFrom({ ...one, repository_url: one.url! }), from: refOf(one.head).label!, into: refOf(one.base).ref!, commit: refOf(one.head).sha!, canMerge: one.mergeable ?? null, mergedBy: loginOf(one.merged_by),
-    commits: one.commits!, files: one.changed_files!, added: one.additions!, removed: one.deletions!, askedForReview: [...list<JsonObject>(one.requested_reviewers).map((person) => loginOf(person)!), ...list<JsonObject>(one.requested_teams).map((team) => String(team.slug))],
+    commits: one.commits!, files: one.changed_files!, added: one.additions!, removed: one.deletions!, askedForReview: [...list<JsonObject>(one.requested_reviewers).flatMap((person) => loginOf(person) ?? []), ...list<JsonObject>(one.requested_teams).flatMap(({ slug }) => (isText(slug) ? [slug] : []))],
   }
 }
 export const CHANGES: Readonly<Record<string, string>> = { added: 'added', removed: 'removed', renamed: 'renamed', copied: 'added', modified: 'changed', changed: 'changed', unchanged: 'unchanged' }
@@ -23,7 +23,7 @@ const readChanges: AppFunction = async ({ input, ask, limit }) => {
 }
 export const RESULTS: Readonly<Record<string, string>> = { success: 'passed', neutral: 'passed', skipped: 'skipped', failure: 'failed', error: 'failed', timed_out: 'failed', startup_failure: 'failed', cancelled: 'cancelled', action_required: 'waits', stale: 'cancelled', pending: 'runs' }
 const readChecks: AppFunction = async ({ input, ask }) => {
-  const commit = refOf((await pullAt({ ask }, input)).head).sha!
+  const commit = inAnswer(refOf((await pullAt({ ask }, input)).head).sha, 'the last commit of the pull request')
   const values = { ...repoOf(input.repo), commit }
   const runs = await pagesOf((page) => ask({ method: 'GET', path: `${REPO_PATH}/commits/{commit}/check-runs`, query: { per_page: PAGE, page } }, values), { most: 10 * PAGE }, (value) => (value as JsonObject).check_runs)
   // the older way, which some services still use beside the other one

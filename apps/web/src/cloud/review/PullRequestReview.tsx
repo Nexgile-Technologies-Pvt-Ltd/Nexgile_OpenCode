@@ -3,20 +3,20 @@
  * first card asks for it.
  */
 import { lazy, Suspense, type ComponentType } from 'react'
-import type { OrgRole } from '@nexgile/platform-client'
 import type { HostPullRequestReviewProps } from '@/host/types'
+import type { MemberStanding } from '@nexgile/platform-client'
 import { useFlagOffByDefault } from '../../shell/flags'
 
 // a part that cannot be loaded leaves the card as it was; the next page load tries again
-const ReviewOfPullRequest = lazy((): Promise<{ default: ComponentType<HostPullRequestReviewProps & { orgId: string; role: OrgRole }> }> => import('./ReviewPart').catch(() => ({ default: () => null })))
+const ReviewOfPullRequest = lazy((): Promise<{ default: ComponentType<HostPullRequestReviewProps & { orgId: string; who: MemberStanding }> }> => import('./ReviewPart').catch(() => ({ default: () => null })))
 
 /** The component for one organisation, given to the shared app when it mounts. */
-export function pullRequestReview({ orgId, role }: { orgId: string; role: OrgRole }): ComponentType<HostPullRequestReviewProps> {
+export function pullRequestReview({ orgId, who }: { orgId: string; who: MemberStanding }): ComponentType<HostPullRequestReviewProps> {
   return function PullRequestReview(props) {
     if (useFlagOffByDefault('cloud.auto_review', orgId) !== 'on') return null
     return (
       <Suspense fallback={null}>
-        <ReviewOfPullRequest {...props} orgId={orgId} role={role} />
+        <ReviewOfPullRequest {...props} orgId={orgId} who={who} />
       </Suspense>
     )
   }

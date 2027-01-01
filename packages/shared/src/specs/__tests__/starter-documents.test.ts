@@ -13,11 +13,11 @@ import {
   SPEC_DOC_FILE_NAMES,
   SPEC_DOC_KINDS_BY_TYPE,
   SPEC_FLOWS,
-  buildStarterDocument,
   type DesignLevel,
   type SpecFlow,
   type SpecType,
 } from '@nexgile/spec-model';
+import { buildStarterDocument } from '@nexgile/spec-model/starter-documents';
 import { createSpec } from '../storage.ts';
 import { readWorkflowState } from '../workflow-store.ts';
 import * as sharedSpecs from '../index.ts';

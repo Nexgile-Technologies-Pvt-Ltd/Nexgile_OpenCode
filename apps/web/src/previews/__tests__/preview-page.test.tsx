@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { RETURN_TO_MAX_LENGTH } from '@nexgile/platform-client/schemas/auth'
 import { render, textOf } from '../../specs/__tests__/fixtures'
 import { signInPathFor } from '../../shell/return-to'
-import { pathAskedFor, PreviewCard, type PreviewLook, wayBack } from '../PreviewPage'
+import { PasswordEntry, pathAskedFor, PreviewCard, type PreviewLook, wayBack } from '../PreviewPage'
 
 const whose = { person: 'Mia Member', organization: 'Acme Dev' }
 const show = (look: PreviewLook, more: { email?: string; visitor?: string } = {}) => render(<PreviewCard look={look} onMain={() => {}} onOtherAccount={() => {}} {...more} />)
@@ -37,6 +37,15 @@ describe('what each visitor reads', () => {
   })
   test('no answer: it can be tried again', () => {
     expect(textOf(show({ status: 'failed' }, { email: 'viewer@acme.test' }))).toBe('The preview could not be opened Nexgile did not answer as it should. Try again in a moment. Retry Go to the start page')
+  })
+  test('whoever came with the password has no name here, and no page of Nexgile to go to', () => {
+    const page = textOf(render(<PreviewCard look={{ status: 'asked', state: 'first', ...whose, address: 'https://brave-otter-41.previews.test', title: null, namesVisitors: true }} isGuest onMain={() => {}} />))
+    expect(page).toContain('nothing about who you are')
+    expect(page).toContain('Open the preview')
+    expect(page).not.toContain('Go to the start page')
+  })
+  test('the question for a password is closed at first', () => {
+    expect(textOf(render(<PasswordEntry onOpen={async () => null} />))).toBe('Do you have a password?')
   })
   test('a name with markup in it stays text', () => {
     expect(show({ status: 'asked', state: 'ask', person: '<img src=x onerror=alert(1)>', organization: 'Acme' })).not.toContain('<img')

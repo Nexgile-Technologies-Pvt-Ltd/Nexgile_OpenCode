@@ -64,6 +64,11 @@ export const entryFields = {
   approved: ApprovedSchema.describe('Who approved it. Written by the program, not by hand.').optional(),
 }
 
+/** Of the kinds that a project can take from the company map of its organisation (docs/agents/from-company-map.md). */
+export const fromCompanyMap = {
+  company_map: MomentSchema.describe('This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it.').optional(),
+}
+
 export const entryHead = {
   id: IdSchema.describe('The same as the name of the file.'),
   title: TitleSchema,
@@ -80,10 +85,15 @@ export function holdsOn(entry: { valid: Validity }, day: string): boolean {
   return entry.valid.from <= day && (entry.valid.until === null || day <= entry.valid.until)
 }
 
+/** Why something in this state cannot be used, or null. */
+export function whyNotApproved(state: EntryState): string | null {
+  return state === 'approved' ? null : state === 'outdated' ? 'Its source has changed since it was approved.' : 'Nobody has approved it yet.'
+}
+
 /** Why an entry cannot be used on this day, as a sentence for people and for models, or null. A run uses only what is approved and holds. */
 export function whyNotInUse(entry: { state: EntryState; valid: Validity }, day: string): string | null {
-  if (entry.state === 'outdated') return 'Its source has changed since it was approved.'
-  if (entry.state !== 'approved') return 'Nobody has approved it yet.'
+  const why = whyNotApproved(entry.state)
+  if (why !== null) return why
   if (day < entry.valid.from) return `It holds from ${entry.valid.from} on, and it is ${day}.`
   if (!holdsOn(entry, day)) return `It held until ${entry.valid.until}, and it is ${day}.`
   return null

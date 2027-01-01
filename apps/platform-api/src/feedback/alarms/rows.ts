@@ -9,13 +9,16 @@ import { textArray } from '../../specs/requirement-sources.ts'
 import { uuidArray } from '../store.ts'
 import { noMinutes, type Minutes } from './minutes.ts'
 
-/** One alarm of "Many alarms at once": which, its title, state, count and last time (ms). */
+/** One alarm of "Many alarms at once": which, its title, state, count and last time (ms); its severity (`v`), service (`w`) and environment (`e`), for what waits for an alarm (AUT-2). */
 export interface ListedOther {
   f: string
   t: string
   s: AlarmState
   n: number
   a: number
+  v?: string
+  w?: string
+  e?: string
 }
 /** `more`: the ones beyond the list, by their marks only. */
 export interface Others {
@@ -76,7 +79,7 @@ async function lockAlarms(tx: OrgTx, itemIds: readonly string[]): Promise<AlarmR
   if (itemIds.length === 0) return []
   const rows = await tx.named('feedback.alarms_lock')<Raw>`
     select ${COLUMNS(tx)} from feedback_alarms a join feedback_items i on i.org_id = a.org_id and i.id = a.item_id
-    where a.org_id = ${tx.orgId} and a.item_id = any(${uuidArray(itemIds)}::uuid[]) order by a.item_id for update of i, a`
+    where a.org_id = ${tx.orgId} and a.item_id = any(${uuidArray(itemIds)}::uuid[]) order by a.item_id for no key update of i, a`
   return rows.map(rowOf)
 }
 

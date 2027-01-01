@@ -37,6 +37,8 @@ import type { LoadedSource, LoadedSkill } from '../../../../shared/types'
 import { useAllowedModels } from '@/hooks/useManagedSettings'
 import { usePermittedPermissionMode } from '@/hooks/useAvailablePermissionModes'
 import { permissionLevelLabelKey } from '@/lib/permission-labels'
+import { useSameOpening } from '@/hooks/useTypedOn'
+import { SavingFields } from '@/components/ui/saving-fields'
 
 // Client-side fallback for async generate, for a result push that never arrives. The server
 // always pushes one, failing a stalled turn after 90 s without progress and capping each of its
@@ -591,6 +593,8 @@ export function TaskEditor({
   const [sourceSlugs, setSourceSlugs] = React.useState<string[]>([])
   const [skillSlugs, setSkillSlugs] = React.useState<string[]>([])
   const [busy, setBusy] = React.useState(false)
+  // `busy` is also the plan that is written: that one keeps what the person types meanwhile
+  const [submitting, setSubmitting] = React.useState(false)
   // The fields as they stand when a plan arrives, and those that the last plan filled in (fieldsAfterGenerate)
   const fieldsRef = React.useRef<GeneratedFields>({ title, goal, acceptanceCriteria, maxRepairs })
   fieldsRef.current = { title, goal, acceptanceCriteria, maxRepairs }
@@ -871,6 +875,7 @@ export function TaskEditor({
 
   // Create the task (write task.yaml + orchestrator session). When `run` is true, also start a
   // run; otherwise the task tile just lands on the board in ToDo for the user to run later.
+  const sameOpening = useSameOpening()
   async function submit(run: boolean) {
     if (!title.trim()) {
       toast.error(t('tasks.toastNeedTitle'))
@@ -910,6 +915,8 @@ export function TaskEditor({
     // orchestrator, so there's no need to mint a fresh session.
     const draftId = generatedDraftRef.current
     setBusy(true)
+    setSubmitting(true)
+    const isThisOne = sameOpening()
     try {
       // Edit mode binds the authored spec onto the tile's existing session; create mode reuses
       // a generate draft if present, else mints a fresh orchestrator.
@@ -942,8 +949,10 @@ export function TaskEditor({
       }
       if (!run) {
         toast.success(t('tasks.toastCreated'), { description: t('tasks.toastCreatedDesc', { title: title.trim() }) })
-        onClose()
-        notifyCreated()
+        if (isThisOne()) {
+          onClose()
+          notifyCreated()
+        }
         return
       }
       const runResult = await window.electronAPI.runTask(workspaceId, {
@@ -953,11 +962,14 @@ export function TaskEditor({
       toast.success(t('tasks.toastStarted'), {
         description: t('tasks.toastStartedDesc', { title: title.trim(), count: runResult.nodes.length }),
       })
-      onClose()
-      notifyCreated()
+      if (isThisOne()) {
+        onClose()
+        notifyCreated()
+      }
     } catch (err) {
       toast.error(t('tasks.toastCreateFailed'), { description: err instanceof Error ? err.message : String(err) })
     } finally {
+      setSubmitting(false)
       setBusy(false)
     }
   }
@@ -1057,6 +1069,7 @@ export function TaskEditor({
           />
         </div>
       ) : (
+      <SavingFields saving={submitting} className="contents">
       <TaskEditorPanes
         definition={<>
           <div className="text-label-lg font-semibold">{t('tasks.definition')}</div>
@@ -1289,6 +1302,7 @@ export function TaskEditor({
           )
         }
       />
+      </SavingFields>
       )}
     </div>
   )

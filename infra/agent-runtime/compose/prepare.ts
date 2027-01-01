@@ -74,6 +74,13 @@ if (process.env.NEXGILE_TRY_OFFICE !== undefined) {
   console.log('Made the settings of the service for files of old Office programs.')
 }
 
+if (process.env.NEXGILE_TRY_GRPC !== undefined) {
+  features.push('programs')
+  // compose.grpc.yaml gives the port to programs of this machine alone
+  services.push('grpc: { listen: 0.0.0.0:4443, tls: in_front, reflection: true }')
+  console.log('Made the settings of the gRPC interface.')
+}
+
 if (features.length > 0) {
   const settings = readFileSync('/app/infra/agent-runtime/compose/runtime.yaml', 'utf8')
   const area = '    name: Finance\n'

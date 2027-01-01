@@ -12,12 +12,13 @@ import { SESSION_TOOL_REGISTRY, type ToolResult as SessionToolResult } from '@ne
 import { createClaudeContext, type SessionToolContext } from '../claude-context.ts'
 import { getPermissionModeDiagnostics } from '../mode-manager.ts'
 import { getSessionDataPath, getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
-import { forceHookPermissionPrompt, runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
+import { beforeToolChecks, forceHookPermissionPrompt, refusedMeanwhile, runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
 import { permissionArguments } from '../core/permission-arguments.ts'
 import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
 import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
 import { runSupervisedReview, SUPERVISED_REVIEW_PERMISSION_TYPE, SUPERVISED_REVIEW_TOOL_NAME, type SupervisedReviewPrompt } from '../core/supervised-review.ts'
 import { applyGuardedModeCheck, isAttended, needsGuardedModeCheck } from '../core/guarded-mode.ts'
+import { throughPullRequestGate } from '../core/pull-request-gate.ts'
 import { buildPiIgnoreResultFilter } from '../core/ignore-guard.ts'
 import { getSessionReadScope } from '../session-scoped-tool-callback-registry.ts'
 import { getRtkPath } from '../core/rtk-detector.ts'
@@ -36,6 +37,8 @@ import { RUN_TOOL_SCRIPT_TOOL_NAME } from '../tool-script/names.ts'
 import { TASK_COMPLETED_ACK } from '../../modes/completion/index.ts'
 import { mcpResultImagesFor } from '../../mcp/mcp-pool.ts'
 import { fileChangePreview } from '../core/file-change-preview.ts'
+import { callWithValues, messageRulesOf, resultUnderRules } from '../../message-rules/index.ts'
+import { beforeCallInEditor, copyFromEditor, isForEditor, shownInEditor, writesInEditor } from '../editor/index.ts'
 
 /**
  * Handle a pre_tool_use_request from the subprocess.
@@ -70,6 +73,7 @@ export async function handlePreToolUseRequest(
   const turnSignal = this.turnAbort.signal;
   const debugSessionId = this.config.session?.id || this._sessionId;
   this.debug(`PreToolUse request from subprocess: ${toolName} (${requestId}, sessionId=${debugSessionId})`);
+  this.rulesChanged();
 
   // A call that comes after the app took the turn over (made beside the plan or the sign-in, in the same reply):
   // nothing runs that nobody sees any more, and the turn ends in the subprocess too
@@ -116,7 +120,10 @@ export async function handlePreToolUseRequest(
     hooksJsonContext = hooksJson.context;
     hooksJsonAsk = hooksJson.ask;
     if (hooksJson.updatedInput) {
-      input = hooksJson.updatedInput;
+      const given = hooksJson.updatedInput;
+      // A change to a file has its name twice, as `path` and as `file_path`. A hook that put another file there may know one of them alone
+      const isOld = given.file_path === undefined || (given.file_path === input.file_path && given.path !== input.path);
+      input = typeof input.file_path === 'string' && typeof given.path === 'string' && isOld ? { ...given, file_path: given.path } : given;
       hooksJsonRewrote = true;
     }
     if (toolCallId) {
@@ -151,15 +158,17 @@ export async function handlePreToolUseRequest(
   }
 
   // Snapshot the file a Write/Edit is about to change, for per-hunk review (#34).
-  const baseline = await captureFileBaselineForTool({
+  const captureBaseline = (finalInput: Record<string, unknown>, isAgain = false) => captureFileBaselineForTool({
     workspaceRootPath: rootPath,
     sessionId,
     toolName,
     toolCallId,
-    input,
+    input: finalInput,
     workingDirectory: this.resolvedCwd(),
+    isAgain,
     onDebug: (msg) => this.debug(msg),
   });
+  const baseline = await captureBaseline(input);
   const plansFolderPath = sessionId
     ? getSessionPlansPath(rootPath, sessionId)
     : undefined;
@@ -205,6 +214,8 @@ export async function handlePreToolUseRequest(
     onDebug: (msg: string) => this.debug(`PreToolUse(sessionId=${sessionId}): ${msg}`),
   });
 
+  const rights = beforeToolChecks(toolName, input);
+  if (rights) await rights;
   let checkResult = runPreToolUseChecks(buildCheckInput());
 
   // Activate an inactive source first, then run the whole pipeline again so the
@@ -257,12 +268,24 @@ export async function handlePreToolUseRequest(
     checkResult = await applyGuardedModeCheck(checkResult, buildCheckInput(), this.guardedModeCheck, { signal: turnSignal });
   }
 
+  // SCN-7: the new lines of a pull request are looked at before it is opened; any other call waits for nothing
+  const gated = throughPullRequestGate(checkResult, { toolName, input, sessionId, workingDirectory: this.config.session?.workingDirectory, signal: turnSignal });
+  if (gated !== checkResult) checkResult = await gated;
+
   // Checkpoint (KR-107/108): snapshot the files an allowed edit is about to change. The
   // subprocess waits for this response before running the tool, so the snapshot is the original.
-  // Called for every allowed call: also records the edit for Supervised mode's next review.
-  const captureCheckpoint = (finalInput: Record<string, unknown>) => {
+  // Called for every allowed call: also records the edit for Supervised mode's next review. An editor that the
+  // chat is used from saves what the person typed in the file first (CLI-3). False: refused, and answered so.
+  const isReadyToRun = async (finalInput: Record<string, unknown>): Promise<boolean> => {
+    const editor = await beforeCallInEditor({ sessionId, toolName, callId: toolCallId, input: finalInput, cwd: this.resolvedCwd() });
+    if (editor.refusal !== undefined) {
+      this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: editor.refusal });
+      return false;
+    }
+    if (editor.isSaved) await captureBaseline(finalInput, true);
     if (baseline && toolCallId) this.supervisedReview.recordEdit(toolCallId, step);
-    return captureCheckpointForToolUse(sessionId, toolName, finalInput, (msg) => this.debug(msg));
+    await captureCheckpointForToolUse(sessionId, toolName, finalInput, (msg) => this.debug(msg));
+    return true;
   };
 
   // Search / list tools (grep, find, ls): the subprocess drops result lines that point at
@@ -284,7 +307,7 @@ export async function handlePreToolUseRequest(
   // Pre Tool Use hooks (E7-2, KR-84) on the call the pipeline allowed, with its final input:
   // a failing shell hook blocks it; other output, and whether Post Tool Use hooks match, go
   // back to the subprocess, which adds the hooks' output after the tool's result.
-  let hookFields: { hookContext?: string; postToolHooks?: boolean } = {};
+  let hookFields: { hookContext?: string; postToolHooks?: boolean; looksAtResults?: boolean } = {};
   const passesUserHooks = async (finalInput: Record<string, unknown>): Promise<boolean> => {
     const earlier = toolCallId ? this.preToolHooksRunByCallId.get(toolCallId) : undefined;
     if (earlier) {
@@ -297,7 +320,7 @@ export async function handlePreToolUseRequest(
       this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: blockReason });
       return false;
     }
-    const postToolHooks = this.hasAgentHooksFor('postToolUse', toolName);
+    const postToolHooks = this.hasAgentHooksFor('postToolUse', toolName) || isForEditor(sessionId, toolName);
     // Skills that apply only to some files (SKL-06): offered after the result of a call that works on one
     const skillOffer = this.fileSkillOfferFor(finalInput);
     const joined = [hooksJsonContext, context, skillOffer].filter(Boolean).join('\n');
@@ -308,35 +331,55 @@ export async function handlePreToolUseRequest(
         if (oldest !== undefined) this.preToolHooksRunByCallId.delete(oldest);
       }
     }
-    hookFields = { ...(joined ? { hookContext: joined } : {}), ...(postToolHooks ? { postToolHooks: true } : {}) };
+    // CTL-13: the rules for messages hold for its answer too (handleLookAtResultRequest)
+    const looksAtResults = messageRulesOf(sessionId) !== null;
+    hookFields = { ...(joined ? { hookContext: joined } : {}), ...(postToolHooks ? { postToolHooks: true } : {}), ...(looksAtResults && { looksAtResults }) };
     return true;
   };
 
   if (hooksJsonAsk) checkResult = forceHookPermissionPrompt(checkResult, toolName, input, hooksJsonAsk.reason);
+
+  // CTL-13: a changed file gets its own values in the place of the signs that the model has for them. Last of all: hooks, cards and records see the signs
+  const run = async (response: { type: 'pre_tool_use_response'; requestId: string; action: 'allow' | 'modify'; input?: Record<string, unknown> }) => {
+    const own = await callWithValues(sessionId, toolName, response.input ?? input, this.callsBeginAt());
+    if (own && 'refusal' in own) this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: own.refusal });
+    else {
+      // An editor shows in a terminal what a command writes, while it runs (CLI-3). Values that have to be hidden are taken out before it is written there
+      const call = { sessionId, toolName, callId: toolCallId, input: response.input ?? input, cwd: this.resolvedCwd() };
+      const showsIn = shownInEditor(call);
+      this.send({ ...response, ...(own ? { action: 'modify', input: own.input } : {}), ...(showsIn ? { showsIn } : {}), ...(writesInEditor(call) ? { writesInEditor: true } : {}) } as Parameters<typeof this.send>[0]);
+    }
+  };
 
   // The subprocess still holds the model's arguments: a rewritten call goes back as `modify`
   const allowAs = (finalInput: Record<string, unknown>) => (hooksJsonRewrote
     ? { type: 'pre_tool_use_response' as const, requestId, action: 'modify' as const, input: finalInput, ...ignoreFilterFor(finalInput), ...hookFields }
     : { type: 'pre_tool_use_response' as const, requestId, action: 'allow' as const, ...ignoreFilterFor(finalInput), ...hookFields });
 
-  // SKL-07: a skill's SKILL.md with `!` commands is read from a copy with their output in place
   const modifyAs = (finalInput: Record<string, unknown>) =>
     ({ type: 'pre_tool_use_response' as const, requestId, action: 'modify' as const, input: finalInput, ...ignoreFilterFor(finalInput), ...hookFields });
-  const skillRead = (finalInput: Record<string, unknown>) => this.expandSkillFileRead(toolName, finalInput, turnSignal);
+  // What is read from a copy instead: a skill's SKILL.md with the output of its `!` commands in place (SKL-07), and a file
+  // that the person has in an editor with text that is not saved (CLI-3)
+  const readInstead = async (finalInput: Record<string, unknown>): Promise<Record<string, unknown> | null> => {
+    const skill = await this.expandSkillFileRead(toolName, finalInput, turnSignal);
+    if (skill || !sessionId) return skill;
+    const copy = await copyFromEditor({ sessionId, toolName, callId: toolCallId, input: finalInput, cwd: this.resolvedCwd() }, getSessionPath(rootPath, sessionId));
+    if (!copy) return null;
+    hookFields = { ...hookFields, hookContext: [hookFields.hookContext, copy.note].filter(Boolean).join('\n') };
+    return copy.path === undefined ? null : { ...finalInput, [typeof finalInput.file_path === 'string' ? 'file_path' : 'path']: copy.path };
+  };
 
   switch (checkResult.type) {
     case 'allow': {
-      if (!await passesUserHooks(input)) return;
-      await captureCheckpoint(input);
-      const rendered = await skillRead(input);
-      this.send(rendered ? modifyAs(rendered) : allowAs(input));
+      if (!await passesUserHooks(input) || !await isReadyToRun(input)) return;
+      const other = await readInstead(input);
+      await run(other ? modifyAs(other) : allowAs(input));
       return;
     }
 
     case 'modify': {
-      if (!await passesUserHooks(checkResult.input)) return;
-      await captureCheckpoint(checkResult.input);
-      this.send(modifyAs(await skillRead(checkResult.input) ?? checkResult.input));
+      if (!await passesUserHooks(checkResult.input) || !await isReadyToRun(checkResult.input)) return;
+      await run(modifyAs(await readInstead(checkResult.input) ?? checkResult.input));
       return;
     }
 
@@ -377,7 +420,7 @@ export async function handlePreToolUseRequest(
       if (toolCallId && promptAllowedCalls.get(this)?.has(toolCallId)) {
         promptAllowedCalls.get(this)?.delete(toolCallId);
         const allowedInput = checkResult.modifiedInput ?? input;
-        this.send(checkResult.modifiedInput
+        await run(checkResult.modifiedInput
           ? { type: 'pre_tool_use_response', requestId, action: 'modify', input: allowedInput, ...ignoreFilterFor(allowedInput), ...hookFields }
           : allowAs(input));
         return;
@@ -433,15 +476,18 @@ export async function handlePreToolUseRequest(
         this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: this.takeHookPermissionDenial(permRequestId) ?? 'Permission denied by user.' });
         return;
       }
+      const meanwhile = await refusedMeanwhile(buildCheckInput());
+      if (meanwhile) {
+        this.debug(`PreToolUse(sessionId=${sessionId}): ${toolName} was allowed, but may not run any more`);
+        this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: meanwhile });
+        return;
+      }
       if (toolCallId) rememberPromptAllowed(this, toolCallId);
 
-      if (!await passesUserHooks(checkResult.modifiedInput ?? input)) return;
-      await captureCheckpoint(checkResult.modifiedInput ?? input);
-      if (checkResult.modifiedInput) {
-        this.send({ type: 'pre_tool_use_response', requestId, action: 'modify', input: checkResult.modifiedInput, ...ignoreFilterFor(checkResult.modifiedInput), ...hookFields });
-      } else {
-        this.send(allowAs(input));
-      }
+      const asked = checkResult.modifiedInput ?? input;
+      if (!await passesUserHooks(asked) || !await isReadyToRun(asked)) return;
+      const other = await readInstead(asked);
+      await run(other ? modifyAs(other) : checkResult.modifiedInput ? modifyAs(asked) : allowAs(input));
       return;
     }
   }
@@ -776,5 +822,28 @@ export async function executeSessionTool(
     const msg = error instanceof Error ? error.message : String(error);
     this.debug(`Session tool ${toolName} failed: ${msg}`);
     return { content: `Session tool error: ${msg}`, isError: true };
+  }
+}
+
+export interface LookAtResultRequest {
+  requestId: string;
+  toolName: string;
+  toolCallId: string;
+  input: Record<string, unknown>;
+  value: unknown;
+}
+
+/** What a call answered, under the organisation's rules for messages (CTL-13), before the subprocess keeps it or a model reads it. Always answers. */
+export async function handleLookAtResultRequest(this: PiAgent, { requestId, toolName, toolCallId, input, value }: LookAtResultRequest): Promise<void> {
+  const sessionId = this.config.session?.id || this._sessionId;
+  const signal = this.turnAbort.signal;
+  try {
+    const next = await resultUnderRules(sessionId, { tool: toolName, id: toolCallId, input }, value, { asks: true, signal });
+    signal.throwIfAborted();
+    if (sessionId) messageRulesOf(sessionId)?.isDoneWith(sessionId, toolCallId);
+    this.send({ type: 'look_at_result_response', requestId, value: next });
+  } catch (error) {
+    this.debug(`The answer of ${toolName} could not be looked at: ${error instanceof Error ? error.name : 'unknown'}`);
+    this.send({ type: 'look_at_result_response', requestId, error: 'The answer of this tool was not looked at, so it was left out.' });
   }
 }

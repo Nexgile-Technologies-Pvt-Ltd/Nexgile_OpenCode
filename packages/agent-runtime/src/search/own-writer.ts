@@ -67,6 +67,8 @@ export interface OwnWriterParts {
   isStopped(areaId: string): Promise<boolean>
   /** A person holds this connection back. */
   isHeld(areaId: string, connection: string): Promise<boolean>
+  /** A document of the base has a class that may not lie there (GRD-3), and nobody holds the connection back. Then what lies there of the base is taken away, and nothing more is written. */
+  mayNotLie?(areaId: string, connection: string): Promise<boolean>
   /** What of a text may go to a system outside, by the rules of the area. Null: nothing. */
   mayLeave(areaId: string, value: Json): Promise<Json | null>
   log: SearchLog
@@ -86,8 +88,8 @@ class NotFoundYet extends IndexAway {
 
 /** How far the index of a base is, for people. */
 export interface OwnIndexNow extends OwnIndexCounts {
-  /** `empty`: no document has a vector yet, so there is nothing to make an index for. `settles`: all is written, and the store needs hours until a search finds it. */
-  state: 'empty' | 'begins' | 'fills' | 'settles' | 'ready'
+  /** `empty`: no document has a vector yet, so there is nothing to make an index for. `settles`: all is written, and the store needs hours until a search finds it. `classed`: a document has a class that may not lie there. */
+  state: 'empty' | 'begins' | 'fills' | 'settles' | 'ready' | 'classed'
   /** That it has in the store. */
   name: string | null
   since: Date | null
@@ -164,13 +166,16 @@ export class OwnIndexWriter {
 
   /** All the work that is there for an area now. */
   async round(areaId: string, signal: AbortSignal): Promise<void> {
-    const { store, places, isStopped, isHeld } = this.parts
+    const { store, places, isStopped, isHeld, mayNotLie } = this.parts
     const here = places.all(areaId)
     const rows = await store.inArea(areaId, (tx) => listOwnIndexes(tx), 'own_index.list')
     if (here.size === 0 && rows.length === 0) return this.tell(areaId, [])
     if (!(await isStopped(areaId))) {
       await this.sort(areaId, rows, here)
-      for (const [base, place] of here) if (!(await isHeld(areaId, place.connection))) await this.work(areaId, base, place, signal)
+      for (const [base, place] of here) {
+        const isClosed = (await mayNotLie?.(areaId, place.connection)) ?? false
+        if (isClosed || !(await isHeld(areaId, place.connection))) await this.work(areaId, base, place, signal, isClosed)
+      }
     }
     await this.tell(areaId, await store.inArea(areaId, (tx) => listOwnIndexes(tx), 'own_index.list'))
   }
@@ -191,13 +196,13 @@ export class OwnIndexWriter {
     }
   }
 
-  /** One index for each model whose vectors the base has: usually one, and two while the vectors of another model are made. */
-  private async work(areaId: string, base: string, place: OwnIndexPlace, signal: AbortSignal): Promise<void> {
+  /** One index for each model whose vectors the base has: usually one, and two while the vectors of another model are made. None when nothing of it may lie there. */
+  private async work(areaId: string, base: string, place: OwnIndexPlace, signal: AbortSignal, isClosed: boolean): Promise<void> {
     const { store, clock } = this.parts
     const { rows, wanted, latest } = await store.inArea(areaId, async (tx) => {
       const its = (await listOwnIndexes(tx, base)).filter((row) => row.place === place.place)
       const { shelf = null, latest: newest = 0 } = (await getBase(tx, base)) ?? {}
-      return { rows: its, latest: newest, wanted: shelf === null ? [] : (await listShelfModels(tx, shelf)).map(({ model }) => ({ shelf, model })) }
+      return { rows: its, latest: newest, wanted: shelf === null || isClosed ? [] : (await listShelfModels(tx, shelf)).map(({ model }) => ({ shelf, model })) }
     }, 'own_index.look')
     const isFor = ({ shelf, model }: { shelf: string; model: string }) => (row: OwnIndexRow) => row.shelf === shelf && row.model === model && row.texts === place.texts
     for (const one of rows) if (!wanted.some((its) => isFor(its)(one)) && one.state !== 'goes') await store.inArea(areaId, (tx) => setOwnIndexState(tx, one.id, 'goes', clock.now()), 'own_index.goes')
@@ -398,7 +403,13 @@ export class OwnIndexWriter {
   async now(areaId: string, base: string): Promise<OwnIndexNow | null> {
     const place = this.parts.places.of(areaId, base)
     if (!place) return null
+    const isClosed = (await this.parts.mayNotLie?.(areaId, place.connection)) ?? false
     return this.parts.store.inArea(areaId, async (tx) => {
+      if (isClosed) {
+        // what lay there stays until the store answers
+        const left = (await listOwnIndexes(tx, base)).find((row) => row.place === place.place && !row.isGone)
+        return { state: 'classed' as const, name: left?.name ?? null, since: left?.changedAt ?? null, problem: left?.problem ?? null, documents: 0, parts: 0, waiting: 0 }
+      }
       const its = (await listOwnIndexes(tx, base)).filter((row) => row.place === place.place && row.texts === place.texts && row.state !== 'goes' && row.state !== 'left')
       // while there are two, the older one is the one that answers
       const row = its.find(({ state }) => state === 'ready') ?? its.at(-1)

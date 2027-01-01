@@ -103,7 +103,9 @@ export function completed({ kind, schema }: TableColumn, text: string): string |
   return found === undefined ? null : before + begun + found.slice(begun.length)
 }
 
-export const isSameDraft = (one: TableDraft, other: TableDraft): boolean => one === other || (one.fits === other.fits && isSameColumns(one.columns, other.columns) && (one.whole === other.whole || JSON.stringify(one.whole) === JSON.stringify(other.whole)) && isSameTexts(one.otherwise, other.otherwise)
+export const isSameDraft = (one: TableDraft, other: TableDraft): boolean => one === other || (one.fits === other.fits && isSameVariants(one.variants, other.variants) && isSameColumns(one.columns, other.columns) && (one.whole === other.whole || JSON.stringify(one.whole) === JSON.stringify(other.whole)) && isSameTexts(one.otherwise, other.otherwise)
   && one.rows.length === other.rows.length && one.rows.every((row, index) => row === other.rows[index] || (row.id === other.rows[index]!.id && row.was === other.rows[index]!.was && row.note === other.rows[index]!.note && isSameTexts(row.cells, other.rows[index]!.cells))))
+const isSameVariants = (one: TableDraft['variants'], other: TableDraft['variants']): boolean => one === other || (one !== undefined && other !== undefined && one.by === other.by && one.whenNone === other.whenNone
+  && one.of.length === other.of.length && one.of.every((variant, index) => variant === other.of[index] || JSON.stringify(variant) === JSON.stringify(other.of[index])))
 const isSameColumns = (one: TableDraft['columns'], other: TableDraft['columns']): boolean => one === other || JSON.stringify(one) === JSON.stringify(other)
 const isSameTexts = (one: readonly string[] | null, other: readonly string[] | null): boolean => one === other || (one !== null && other !== null && one.length === other.length && one.every((text, index) => text === other[index]))

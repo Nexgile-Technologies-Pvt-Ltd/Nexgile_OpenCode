@@ -4,6 +4,7 @@ import { join } from "path";
 import { LOCALE_REGISTRY, type LanguageCode } from "../registry";
 import { SUPPORTED_LANGUAGE_CODES, LANGUAGES } from "../languages";
 import { getDateLocale } from "../date-locale";
+import { APP_LANGUAGES } from "../app-languages";
 
 // ---------------------------------------------------------------------------
 // Registry completeness — every locale file on disk must be in the registry
@@ -17,9 +18,9 @@ const localeFilesOnDisk = readdirSync(LOCALES_DIR)
 describe("locale registry completeness", () => {
   const registryCodes = Object.keys(LOCALE_REGISTRY);
 
-  it("every locale file on disk is registered in LOCALE_REGISTRY", () => {
+  it("every locale file on disk is registered in LOCALE_REGISTRY or is a translation of app-languages.ts", () => {
     const unregistered = localeFilesOnDisk.filter(
-      (code) => !registryCodes.includes(code),
+      (code) => !registryCodes.includes(code) && !Object.hasOwn(APP_LANGUAGES, code),
     );
     expect(unregistered).toEqual([]);
   });
@@ -90,9 +91,9 @@ describe("getDateLocale", () => {
     expect(locale.code).toBe("en-US");
   });
 
-  it("the app is English only: a language it had before gets English dates", () => {
+  it("the first script holds English only: a language that is not loaded, or that the app had before, gets English dates", () => {
     expect(Object.keys(LOCALE_REGISTRY)).toEqual(["en"]);
-    for (const former of ["es", "zh-Hans", "hu", "de", "pl", "ja"]) {
+    for (const former of ["hu", "pl", "nl"]) {
       expect(getDateLocale(former).code).toBe("en-US");
     }
   });

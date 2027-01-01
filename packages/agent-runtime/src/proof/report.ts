@@ -76,16 +76,18 @@ export function sayFacts(facts: Facts): string {
 }
 
 const STATES: Readonly<Record<CheckState, string>> = { works: 'works', refused: 'refused', differs: 'not as it should be', not_tried: 'not tried' }
-const WITH: Readonly<Record<TriedWith, string>> = { real_account: 'a real account', program: 'the program itself on one machine', made_up: 'a made-up copy' }
+/** `runtime`: a check from a page. The Runtime knows the address of the connection, and not whether a real service answers there. */
+export type CheckedWith = TriedWith | 'runtime'
+const WITH: Readonly<Record<CheckedWith, string>> = { real_account: 'a real account', program: 'the program itself on one machine', made_up: 'a made-up copy', runtime: 'a connection of a Runtime' }
 
-export function proofText(report: ProofReport, tried: TriedWith): string {
+export function proofText(report: ProofReport, tried: CheckedWith): string {
   const { kind, title, version, day, ms, results, isWhole, isStopped, made, takenAway, left } = report
   const counts = countsOf(results)
   const of = (state: CheckState): StepResult[] => results.filter((one) => one.state === state)
   const name = (one: StepResult): string => sayStep(kind, one)
   const lines = [
     `# ${title}, checked with ${WITH[tried]}`, '', ...(tried === 'made_up' ? ['It says nothing about the real service.', ''] : []),
-    `A check of a connection to a ${KIND_WORDS[kind]} on ${sayDay(day)}${version === null ? '' : `, version ${version}`}. It took ${sayLength(ms)}. ${kind === 'model' || kind === 'cloud-check' ? 'Such a check makes nothing over there.' : isWhole ? 'What changes something was tried too, on things that the check had made itself.' : 'It only read.'}${isStopped ? ' Somebody stopped it before its end.' : ''}`, '',
+    `A check of a connection to ${kind === 'index' ? 'an' : 'a'} ${KIND_WORDS[kind]} on ${sayDay(day)}${version === null ? '' : `, version ${version}`}. It took ${sayLength(ms)}. ${kind === 'model' || kind === 'cloud-check' ? 'Such a check makes nothing over there.' : isWhole ? 'What changes something was tried too, on things that the check had made itself.' : 'It only read.'}${isStopped ? ' Somebody stopped it before its end.' : ''}`, '',
     `**${counts.works} work, ${counts.refused} refused, ${counts.differs} not as they should be, ${counts.not_tried} not tried.**`, '',
   ]
   const part = (of: string, some: readonly StepResult[], said: (one: StepResult) => string[]): void => void (some.length > 0 && lines.push(`## ${of}`, '', ...some.flatMap(said), ''))

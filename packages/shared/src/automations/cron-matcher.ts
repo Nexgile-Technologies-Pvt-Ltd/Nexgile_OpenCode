@@ -27,9 +27,9 @@ export function matchesCron(cronExpr: string, timezone?: string): boolean {
   try {
     const now = new Date();
 
-    // Get start of current minute (floored to :00 seconds)
-    const startOfMinute = new Date(now);
-    startOfMinute.setSeconds(0, 0);
+    // Get start of current minute (floored to :00 seconds). Not with `setSeconds`: in the hour that comes twice when the
+    // clocks go back it answers with the first one, so a task of that hour ran twice where the process has that zone
+    const startOfMinute = new Date(Math.floor(now.getTime() / 60_000) * 60_000);
 
     // Check from 1 second before the start of this minute
     const checkFrom = new Date(startOfMinute.getTime() - 1000);

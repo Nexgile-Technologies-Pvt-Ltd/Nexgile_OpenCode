@@ -1,6 +1,6 @@
 /** The five steps of a project in words (docs/agents/projects.md, "The five steps"), and what is read for them. */
 import type { TFunction } from 'i18next'
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { STUDIO_STEPS, type StudioProgress, type StudioProgressList, type StudioStep } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import type { StudioClient } from '../home-store'
@@ -56,10 +56,14 @@ export const newerWords = (t: TFunction, { release }: StudioProgress): string | 
  * answer stays meanwhile. It is read again too when the person comes back to the window: somebody else may have approved something.
  */
 export function useProgress(client: StudioClient, orgId: string, { project, version, place }: { project?: string; version?: number; place?: string } = {}): Answer<StudioProgressList> {
+  // it is asked for beside the project itself, so the version that the page opens with is no news
+  const [opened, setOpened] = useState(version)
+  if (opened === undefined && version !== undefined) setOpened(version)
+  const newer = opened === undefined || version === opened ? undefined : version
   const read = useCallback(
     (signal: AbortSignal) => client.call('studio.progress.list', { params: { orgId }, query: project === undefined ? {} : { project } }, { signal }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- another version or another view is a reason to look again
-    [client, orgId, project, version, place],
+    [client, orgId, project, newer, place],
   )
   return useKeptFresh(read)
 }

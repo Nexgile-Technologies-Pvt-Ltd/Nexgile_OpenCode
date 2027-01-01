@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { TestCase, WorkItemDetail } from '@nexgile/platform-client'
+import { answeredOrWaiting } from '../../../test/helpers/at-once.ts'
 import { configureAgentJobs } from '../../specs/agent-jobs/service.ts'
 import { applyServerChange } from '../../specs/collab/index.ts'
 import { A, app, basket, byPullRequest, code, CODE, decide, design, failure, nextTest, one, org, P, path, push, record, reopen, requirement, scene, w, type Diff, type Scene } from './differences-world.ts'
@@ -98,6 +99,20 @@ describe('the bug and the documents', () => {
     await push(s, { [s.file]: CODE(60) })
     await follows()
     expect(await one(s)).toMatchObject({ state: 'gone', ended: { why: 'agree' }, changes: { accepted: 2 } })
+  })
+
+  test('decided while somebody asks an agent for something else in the project: neither waits for the other (#2487)', async () => {
+    const s = await decided()
+    let said: ReturnType<typeof answer>
+    await w.t.admin.begin(async (tx) => {
+      await tx`set local lock_timeout = '500ms'`
+      // as by a new agent job: the line of all of them, and then the project
+      await tx`select pg_advisory_xact_lock(hashtext(${`agent-jobs:${A}`}))`
+      said = answer(s)
+      expect(await answeredOrWaiting(w, said)).toBe('waiting')
+      await tx`select 1 from spec_projects where id = ${s.projectId} for no key update`
+    })
+    expect(await said!).toMatchObject({ state: 'code_wrong', item: { status: 'backlog' }, changes: { status: 'writing' } })
   })
 
   test('the code comes first: the difference waits for the documents, and ends with the last suggestion', async () => {

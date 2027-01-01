@@ -73,7 +73,7 @@ test('a model that its vendor took away is one entry for the operators of this a
   expect(body).toEqual({
     troubles: [{
       id: expect.any(String), code: 'model.model_gone', about: { connection: 'claude', model: 'made-up/main:1' }, message: expect.stringContaining('made-up/main:1'), firstAt: expect.any(String), lastAt: expect.any(String),
-      times: 1, notedBy: null, notedAt: null,
+      times: 1, notedBy: null, notedAt: null, severity: null,
     }],
     more: false,
   })

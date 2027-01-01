@@ -162,6 +162,16 @@ export const whyText = ({ t }: Texts, code: string): string => {
   return key ? t(key) : code
 }
 
+/** A pause that nobody notices is not worth a word. */
+const PAUSE_FROM_MS = 100
+/** How long the program waited after a call without an answer until it asked in the same step again. */
+export function pauseAfter(calls: readonly CallOfModel[], { run, step, number, fromMs, ms, failure }: CallOfModel): number | null {
+  if (failure === null || failure === 'canceled' || ms === null) return null
+  const next = calls.find((one) => one.run === run && one.step === step && one.number > number)
+  const pause = next === undefined ? 0 : next.fromMs - fromMs - ms
+  return pause < PAUSE_FROM_MS ? null : pause
+}
+
 /** The sentences below the calls: which model answered in place of the first one, or at which try. */
 export function otherTries(texts: Texts, calls: readonly CallOfModel[], names: NamesAt): string[] {
   const { t, language } = texts

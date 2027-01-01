@@ -1,0 +1,25 @@
+id: search-pictures
+title: Search pictures
+connection: press
+call: { search: "${input.words}", finds: pictures, limit: 3 }
+input:
+  type: object
+  properties:
+    words: { type: string, title: What the picture shows, minLength: 1, maxLength: 300 }
+  required: [words]
+output:
+  type: array
+  maxItems: 3
+  items:
+    type: object
+    properties:
+      title: { type: string }
+      address: { type: string, format: uri }
+      picture: { type: string, format: uri }
+      width: { type: integer }
+      height: { type: integer }
+    required: [title, address]
+state: approved
+source: { kind: person, ref: Mia Berg }
+owner: role:logistics-lead
+valid: { from: 2027-01-01, until: null }

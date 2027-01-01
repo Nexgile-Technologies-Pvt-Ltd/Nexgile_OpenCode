@@ -21,7 +21,7 @@ With `--reads-only` it makes nothing. It looks at what the account has: a list g
 
 - **Take an account that is there for tests.** Most vendors give one for nothing: a sandbox, a developer edition, a free workspace. The check makes things, changes them and deletes them.
 - **It changes only what it has made itself.** Each thing is called "Nexgile check" and a number, such as `Nexgile check 480213 a task`. A change of something that has neither this name nor a number from this check is refused inside the program, before a request goes out.
-- **It begins only when you type the name of the account** that it has signed in to. Any other word ends it, and nothing was changed.
+- **It begins only when you type the name of the account** that it has signed in to. Any other word ends it, and nothing was changed. A system that knows no accounts, such as arXiv or Hacker News, is only read, so there it begins at once.
 
 ## What it asks
 
@@ -91,6 +91,8 @@ The file has the settings of the connection as they stand in the [settings of an
 
 In DynamoDB, the policy of the login that reads has to name the tables of the check too: `table/nexgile_check_*`.
 
+**In [Salesforce, SAP, ServiceNow and Dynamics 365](app-sources.md) nothing is ever made**, so there is no second login and no script. The check reads what is there already: in Salesforce the users, in Dynamics 365 the users too, in ServiceNow the groups of people. `--schema` names another object, and in SAP it has to, because each company has its own services: `--schema API_SALES_ORDER_SRV.A_SalesOrder`. It counts, reads some hundred records, looks for one by a value, and holds the numbers against each other. That takes about 25 calls.
+
 **It begins when you say so.** When the check makes something, you type the name of the place. When it only reads, one `y` is enough. A login that may write is named as a mistake of the setup. The check goes on and writes nothing with it.
 
 **The report** has the types, how long a value is, numbers and times. It never has a value, a text, the name of a table of yours or the address. [When it ends early](#when-it-ends-early), the same holds as for a ready connection.
@@ -102,6 +104,7 @@ In DynamoDB, the policy of the login that reads has to name the tables of the ch
 |---|---|---|---|---|---|---|
 | BigQuery | database | a made-up copy | 31 December 2026 | it has none | 26 | 1 |
 | Databricks | database | a made-up copy | 31 December 2026 | 17.3.2 | 28 | 1 |
+| Dynamics 365 | database | a made-up copy | 1 January 2027 | 9.2 | 7 | 9 |
 | DynamoDB | database | a made-up copy | 31 December 2026 | it has none | 19 | 5 |
 | MariaDB | database | the program itself | 31 December 2026 | 10.6.28 | 26 | 2 |
 | MongoDB | database | the program itself | 31 December 2026 | 4.4.30 | 24 | 5 |
@@ -109,7 +112,10 @@ In DynamoDB, the policy of the login that reads has to name the tables of the ch
 | Oracle | database | the program itself | 31 December 2026 | 23.26.4.0.0 | 27 | 0 |
 | PostgreSQL | database | the program itself | 31 December 2026 | 16.16 | 39 | 0 |
 | Redshift | database | a made-up copy | 31 December 2026 | 1.0.127393 | 27 | 1 |
+| SAP | database | a made-up copy | 1 January 2027 | 2 | 6 | 10 |
 | SQL Server | database | the program itself | 31 December 2026 | 16.0.4335.5 | 34 | 0 |
+| Salesforce | database | a made-up copy | 1 January 2027 | 69.0 | 7 | 9 |
+| ServiceNow | database | a made-up copy | 1 January 2027 | it has none | 7 | 9 |
 | Snowflake | database | a made-up copy | 31 December 2026 | 9.38.1 | 25 | 1 |
 | ArangoDB | index | the program itself | 31 December 2026 | 3.12.15 | 11 | 6 |
 | Azure AI Search | index | a made-up copy | 31 December 2026 | it has none | 11 | 6 |
@@ -121,7 +127,7 @@ In DynamoDB, the policy of the login that reads has to name the tables of the ch
 | Neptune Database | index | a made-up copy | 31 December 2026 | 1.4.6.0 | 5 | 12 |
 | OpenSearch | index | the program itself | 31 December 2026 | 3.10.1 | 11 | 6 |
 | Pinecone | index | the program itself | 31 December 2026 | it has none | 11 | 6 |
-| PostgreSQL with pgvector | index | the program itself | 31 December 2026 | 1.0.0 | 11 | 6 |
+| PostgreSQL (pgvector) | index | the program itself | 31 December 2026 | 1.0.0 | 11 | 6 |
 | Qdrant | index | the program itself | 31 December 2026 | 1.21.0 | 11 | 6 |
 | RAG Engine | index | a made-up copy | 31 December 2026 | it has none | 8 | 9 |
 | SingleStore | index | the program itself | 31 December 2026 | 10.10.0 | 11 | 6 |
@@ -135,6 +141,7 @@ In DynamoDB, the policy of the login that reads has to name the tables of the ch
 | OpenAI and compatible services | model | a made-up copy | 31 December 2026 | made-up-1-20260930 | 8 | 3 |
 | Amazon Bedrock Guardrails | check of texts | a made-up copy | 31 December 2026 | 3 | 19 | 4 |
 | Azure AI Content Safety | check of texts | a made-up copy | 31 December 2026 | it has none | 19 | 4 |
+| Azure AI Language | check of texts | a made-up copy | 31 December 2026 | it has none | 18 | 5 |
 | Google Model Armor | check of texts | a made-up copy | 31 December 2026 | it has none | 19 | 4 |
 | NVIDIA NeMo Guardrails | check of texts | a made-up copy | 31 December 2026 | it has none | 19 | 4 |
 <!-- end of tried -->
@@ -146,8 +153,8 @@ Each line of the screen is one action, start or choice:
 | Sign | Word | Meaning |
 | --- | --- | --- |
 | `✓` | works | The system did it, and answered as our copy does |
-| `–` | refused, and right so | The account may not do it, or the plan of the account does not have it |
-| `≠` | differs from our copy | It answered, and something in the answer is not as we expect: a field that is missing, another type, a new word, another status, or it shows up later than the description says |
+| `–` | refused, and right so | The account may not do it, or the plan of the account does not have it. Or it needs another way to sign in: a [start](starts.md) looks with one account for the area, and not where each person signs in with an own one |
+| `≠` | differs from our copy | It answered, and something in the answer is not as we expect: a field that is missing, another type, a new word, another status, or it shows up later than the description says. A field that our copy always leaves empty may hold anything |
 | `·` | not tried | With the reason: nothing there to try it with, nobody allowed it, or a step before it did not work |
 
 - **The report** lies in `infra/.data/connection-prove/<system>-<day>.md`. It has the names of our actions and of the vendor's fields, and no value of the account: no name, no address, no text, no token, also when the service says one in an error. What a system says in its own words stands only on the screen.
@@ -200,12 +207,12 @@ Programs use the same routes, below `/api/v1/areas/<area>/connections/<connectio
 
 ## From the page of a database, an index, a model or a check of texts
 
-An administrator of the area opens the page of the connection, of the model or of the service in the Console and presses **Check everything**. The Runtime asks the same questions as the command, with the sign-in that it has, and the page shows each step as it comes. All of them, and how each kind was tried, stand on one page: **Connections**, then **Check everything** of any of them.
+An administrator of the area opens the page of the connection, of the model or of the service in the Console and presses **Check everything**. The Runtime asks the same questions as the command, with the sign-in that it has, and the page shows each step as it comes. All that an area has, with when each was checked the last time, stand on one page: the link at the top of each of these pages leads to it. Beside a check, the page says how each kind was tried by us, when and with which version.
 
 | What | What it does without more | What somebody can allow |
 | --- | --- | --- |
-| A database or a warehouse | It signs in, reads its version, and looks that the login can only read. A login that may write is named as a mistake of the setup, and the check goes on without writing | The page shows a script that an administrator of the database runs once. It makes one schema with tables of the check. With its name, the check also reads each type, 100,000 rows, times in two zones, an answer that is too large, and rows that only one person may see. A second script takes the schema away |
-| An index | It signs in, looks for the index and its fields, and reads some parts | **"Make an index of its own"**, only in an area for tests (`forTests: true`), with a connection for tests (`test: true`) that the Runtime may write to. Whoever allows it types the address of the store. The check makes its own index, fills it with 10,000 parts and takes it away. It never writes to an index that is in use |
+| A database or a warehouse. A [system that is no database](app-sources.md) has no script, and only what is there is read | It signs in, reads its version, and looks that the login can only read. A login that may write is named as a mistake of the setup, and the check goes on without writing | The page shows a script that an administrator of the database runs once. It makes one schema with tables of the check. With its name, the check also reads each type, 100,000 rows, times in two zones, an answer that is too large, and rows that only one person may see. A second script takes the schema away |
+| An index | It signs in, looks for the index and its fields, and reads some parts | **"Make an index of its own"**, only in an area for tests (`forTests: true`), with a store that is there for tests (`test: true`, or the tick **The store is there for tests** on the page of the index) and that the Runtime may write to. Whoever allows it types the address of the store. The check makes its own index, fills it with 10,000 parts and takes it away. It never writes to an index that is in use |
 | A model | It answers, calls a tool, answers in a shape, streams and reads a picture, each with a few words, and compares our count of tokens with the one of its maker | **"Also ask what costs more"**: its longest text, one that is too long, and questions until it takes no more |
 | A check of texts | Each rule has to find a made-up text, and to let through one that only sounds like it, in English and in German. The service is asked in the way that the area has set | Nothing |
 

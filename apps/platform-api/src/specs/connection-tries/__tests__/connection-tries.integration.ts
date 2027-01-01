@@ -74,6 +74,8 @@ describe('one connection from the first step to on for all', () => {
       await pass(12)
       const { now } = await check(kind, 'take_away')
       expect(now).toMatchObject({ state: 'tried', trying: null, on: [], proof: { isOld: false }, list: Array(6).fill({ state: 'passed' }) })
+      // the proof says that a sign-in ended, and not that somebody is signed in
+      expect(now.list.at(-1)!.seen).toEqual([{ what: 'signed_out', n: 1 }])
       expect(now.list.find((s) => s.id === 'arrive')!.seen).toEqual(arrived.now.list.find((s) => s.id === 'arrive')!.seen)
       // the opening of the try ends with it
       expect(isOpen(kind, A)).toBe(false)

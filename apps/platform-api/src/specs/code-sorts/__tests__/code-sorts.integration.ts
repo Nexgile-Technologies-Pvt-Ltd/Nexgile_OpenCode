@@ -28,13 +28,13 @@ import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/he
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { useFullDepthSwitch } from '../../full-depth.ts'
 import { createAuditSink } from '../../../audit/sink.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import type { AppDeps } from '../../../http/deps.ts'
-import { useFullDepthSwitch } from '../../full-depth.ts'
 import { JobRegistry, RetryJobAt, type JobContext } from '../../../jobs/registry.ts'
 import type { GitEvent } from '../../../modules/git/event-bus.ts'
-import { clearPersonAccessCache } from '../../../modules/git/person-access.ts'
+import { clearPersonAccessCache } from '../../../modules/repository-rights/person-access.ts'
 import { createRunnerServices, type RunnerServices } from '../../../modules/runners/index.ts'
 import { FakeRunnerProvider } from '../../../modules/runners/providers/fake.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
@@ -488,6 +488,7 @@ describe('an insurer in COBOL and Java', () => {
     await only(POLICY, demo())
     await offerModels(w.t.admin, A, aiSlug, ['deepseek-v4-pro', 'deepseek-flash'], { strong: 'deepseek-v4-pro', recommended: 'deepseek-v4-pro', quick: 'deepseek-flash' })
     try {
+      useFullDepthSwitch(() => false)
       const made = await create(s)
       await settle()
       const before = (await get(s, made.id)).estimate!
@@ -501,7 +502,7 @@ describe('an insurer in COBOL and Java', () => {
       expect((await get(s, made.id)).state).toBe('done')
       expect([requests.length > asked, ...new Set(requests.slice(asked).map((r) => r.model))]).toEqual([true, HAIKU])
     } finally {
-      useFullDepthSwitch(() => false)
+      useFullDepthSwitch((orgId) => w.deps.flags.isEnabled('specs.full_depth', { orgId }))
       await offerModels(w.t.admin, A, aiSlug, ['deepseek-chat'], null)
     }
   })
@@ -948,6 +949,32 @@ describe('what a person says', () => {
     expect(both.map((r) => r.status)).toEqual([200, 200])
     expect(both[0]!.body.decided[0].decidedBy).toEqual(both[1]!.body.decided[0].decidedBy)
     expect((await get(s, id)).settledBy.person.pieces).toBe(1)
+  })
+
+  test('two people say two things about one piece that both saw undecided: the first word stands for both, until somebody who read it says otherwise', async () => {
+    await only(BANK, { 'cobol/PAY.cbl': PAY })
+    const s = await scene(BANK)
+    const { id } = await create(s)
+    await settle()
+    const [piece, next] = await pieces(s, id)
+    const say = (who: typeof P.editor, kind: CodeSortKind, seen: string | null, ids = [piece!.id]) => app.call(who, 'POST', `${s.url}/${id}/decisions`, { kind, pieceIds: ids, seen })
+    const both = await Promise.all([say(P.editor, 'mixed', null), say(P.second, 'technical', null)])
+    expect(both.map((r) => r.status)).toEqual([200, 200])
+    const [mine, theirs] = both.map((r) => CodeSortDecision.parse(r.body))
+    expect(mine!.decided).toEqual(theirs!.decided)
+    const first = mine!.decided[0]!
+    const [other, otherKind] = first.kind === 'mixed' ? [P.second, 'technical' as const] : [P.editor, 'mixed' as const]
+    // nothing is offered to follow a word that was not taken, and the history has one decision
+    expect((first.kind === 'mixed' ? theirs : mine)!.alike).toEqual({ total: 0, pieces: [] })
+    expect((await changes(s)).filter((c) => c === 'decided')).toHaveLength(1)
+    // who has read it may say otherwise, and who said it may change their mind without reading it again
+    const changed = CodeSortDecision.parse((await say(other, otherKind, first.decidedAt)).body).decided[0]!
+    expect([changed.kind, changed.decidedBy?.name === first.decidedBy?.name]).toEqual([otherKind, false])
+    expect(CodeSortDecision.parse((await say(other, 'business', null)).body).decided[0]).toMatchObject({ kind: 'business' })
+    // several at once: the one that a colleague decided meanwhile stays, the others are taken
+    const more = CodeSortDecision.parse((await say(other === P.second ? P.editor : P.second, 'technical', null, [piece!.id, next!.id])).body)
+    expect(more.decided.map((p) => p.kind)).toEqual(['business', 'technical'])
+    expect(answered(await say(P.editor, 'mixed', 'yesterday' as string))[0]).toBe(400)
   })
 })
 

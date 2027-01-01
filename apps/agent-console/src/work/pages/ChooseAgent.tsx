@@ -1,5 +1,6 @@
 /** The first page of the chat: which agents there are, and questions with which somebody can begin. */
 import type { Answer } from '../../api/client.ts'
+import { EXAMPLE } from '../../chat/example.ts'
 import { AgentTile } from '../../chat/pages/AgentTile.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { workPath } from '../../state/address.ts'
@@ -14,8 +15,6 @@ import { AboutData } from './AboutData.tsx'
 import { NoAgent } from './NoAgent.tsx'
 
 export type Agent = Answer<'conversations.agents'>['agents'][number]
-
-export const EXAMPLE = 'inline-flex min-h-9 max-w-full items-center rounded-full border border-subtle bg-paper px-3 py-1 text-start text-label break-words hover:bg-fill-hover pointer-coarse:min-h-11'
 
 export function ChooseAgent({ area, look, agents }: { area: AreaOfMe; look: Look; agents: readonly Agent[] }) {
   const { t } = useTexts()

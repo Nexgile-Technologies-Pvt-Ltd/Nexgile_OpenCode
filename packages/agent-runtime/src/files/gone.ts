@@ -1,8 +1,6 @@
 /** Deletes the bytes of files that nobody may have any more: their time is over, somebody has deleted them, or the personal data of their case was deleted. After a stop, the next call goes on. */
 import { forgetAnswerFile, forgetFile, listGoneAnswerFiles, listGoneFiles, type Store } from '../store/index.ts'
-
-/** Everything about a file lies here. */
-export const folderOfFile = (areaId: string, id: string): string => `${areaId}/files/${id}/`
+import { folderOfFile } from './folder.ts'
 
 export async function forgetOne(store: Store, areaId: string, id: string): Promise<void> {
   await store.objects.deleteUnder(folderOfFile(areaId, id))

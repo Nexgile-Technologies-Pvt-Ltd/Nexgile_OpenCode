@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
+import { getEventListeners } from 'node:events'
 import { mkdtemp, readdir, readFile, rm, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -69,6 +70,20 @@ test('the Runtime never waits for the second place: what could not be copied goe
   expect(words(await then(new Date()).get('service/files/f1/original'))).toBe('one')
 })
 
+test('while the second place is away for days, the wait leaves nothing in the memory each time, and a stop ends it', async () => {
+  const away: CopyPlace = { put: () => Promise.reject(new Error('away')), write: () => Promise.reject(new Error('away')), get: place.get, stream: place.stream, list: (prefix) => place.list(prefix) }
+  const one = copies({ place: away, againMs: [1] })
+  await one.around(first).put('service/files/f1/original', bytes('one'))
+  await Bun.sleep(100)
+  expect(getEventListeners(one['stopped'].signal, 'abort').length).toBeLessThan(3)
+  const long = copies({ place: away, againMs: [60_000] })
+  await long.around(first).put('service/files/f2/original', bytes('two'))
+  await Bun.sleep(20)
+  const from = performance.now()
+  await Promise.all([one.stop(10), long.stop(10)])
+  expect(performance.now() - from).toBeLessThan(1_000)
+})
+
 test('one that is deleted is marked as gone once, can still be read, and is not gone any more when it comes back', async () => {
   const one = copies()
   const store = one.around(first)
@@ -134,6 +149,28 @@ test('of a file that was written again, each version is there, and a moment has 
   expect(await copies().compare(files(), new Date())).toMatchObject({ copied: 1 })
   expect(words(await then(new Date()).get('service/notes/n1'))).toBe('newest')
   expect(await copies().compare(files(), new Date())).toMatchObject({ copied: 0 })
+})
+
+test('of a file that was written twice within a moment, the second one is copied too when the machine stopped between the two copies', async () => {
+  const one = copies()
+  const store = one.around(first)
+  await store.put('service/notes/n1', bytes('one'))
+  await settled(one)
+  await first.put('service/notes/n1', bytes('two'))
+  // the copy of the first one came to its end a second after the second one was written
+  const [copy] = await list('files/')
+  const later = new Date(Date.now() + 1_000)
+  await utimes(join(folder, 'second', copy!), later, later)
+  expect(await copies().compare(files(), new Date())).toMatchObject({ files: 1, copied: 1 })
+  expect(await copies().compare(files(), new Date())).toMatchObject({ files: 1, copied: 0 })
+  expect(await list('files/')).toHaveLength(2)
+  // one that is there since three days is not read again
+  const old = new Date(Date.now() - 3 * 86_400_000)
+  await utimes(join(folder, 'first', 'service/notes/n1'), old, old)
+  let asked = 0
+  const counted: ReturnType<typeof files> = { ...files(), list: async function* () { for await (const file of files().list()) yield { ...file, read: () => (asked++, file.read()) } } }
+  expect(await copies().compare(counted, new Date())).toMatchObject({ files: 1, copied: 0 })
+  expect(asked).toBe(0)
 })
 
 test('a copy beside the Runtime reads its files, and changes nothing there', async () => {

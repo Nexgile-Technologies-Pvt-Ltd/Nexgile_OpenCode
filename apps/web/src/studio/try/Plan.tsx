@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { Check } from 'lucide-react'
+import { written } from '@nexgile/agent-spec/signs'
 import type { TryPlan, TryStep } from '@nexgile/agent-spec/studio-link'
 import { activeLanguage, dateTimeFormat, formatDateTime, formatNumber } from '../../format'
 import { serverNow } from '../../server-clock'
@@ -30,7 +31,7 @@ interface Line {
 }
 export function linesOf(t: TFunction, plan: TryPlan, step: TryStep['state']): Line[] {
   const whole: State = step === 'done' || step === 'taken_over' || step === 'pinned' ? 'done' : step === 'failed' ? 'failed' : step === 'canceled' ? 'stopped' : plan.isOver ? 'works' : 'waits'
-  return [...plan.jobs.map(({ id, title, state, workers }) => ({ key: id, title, state, workers })), { key: '', title: t('studio.plan.whole'), state: whole, workers: 0 }]
+  return [...plan.jobs.map(({ id, title, state, workers }) => ({ key: id, title: written(title), state, workers })), { key: '', title: t('studio.plan.whole'), state: whole, workers: 0 }]
 }
 
 /** "made 09:12 · changed once". The day stands there when it was not today, and on a card, which has no room for more, only the day. */

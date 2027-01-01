@@ -1,6 +1,7 @@
 /** What the numbers and the states of the cases say (DPH-6), the same in the bar, in the panel and before an approval. */
 import type { TFunction } from 'i18next'
 import { CircleCheck, CircleDashed, CircleHelp, CircleMinus, ListChecks, type LucideIcon } from 'lucide-react'
+import type { ProjectDepth } from '@nexgile/platform-client'
 import { depthState, type PageDepth } from '@nexgile/spec-model/page-depth'
 import { formatList, formatNumber } from '../../format'
 import type { PageBarMark } from '../components/PageBar'
@@ -28,7 +29,9 @@ export function requirementName(anchor: string, t: TFunction): string {
 }
 
 /** All pages of a project in one line: `163 requirements, 1,204 criteria, 42 cases without an answer`. */
-export function projectDepthWords(depth: PageDepth, t: TFunction): string {
+export function projectDepthWords(depth: ProjectDepth, t: TFunction): string {
+  // the requirements of a change are written elsewhere, so this does not say that there are none
+  if (depth.features === 0) return t('specs.project.depth.noFeature')
   const state = depthState(depth)
   if (state === 'empty') return t('specs.project.depth.none')
   return `${countsWords(depth, t)}, ${state === 'open' ? openWords(depth.open, t) : state === 'unchecked' ? t('specs.depth.notChecked') : t('specs.project.depth.complete')}`
@@ -56,8 +59,8 @@ export function caseWords(one: PageCase, t: TFunction): string {
 export const inOneLine = ({ anchor, title }: Pick<RequirementCases, 'anchor' | 'title'>): string => `${anchor.replace(/~\d+$/, '')} ${title.replace(/\s+/g, ' ').trim().slice(0, 120)}`.trim()
 
 /**
- * The two marks in the bar of a page: how much there is, and what has no answer. Grey while nobody looked at a case, and without a word that
- * something is wrong: a page that somebody just began is not.
+ * The marks in the bar of a page: how much there is, and what has no answer. While nobody looked at a case both would lead to the same place, so
+ * they are one; it is grey, and says nothing of something wrong: a page that somebody just began is not.
  */
 export function depthMarks(depth: PageDepth, cases: number, t: TFunction, show: (what: 'here' | 'open') => void): PageBarMark[] {
   const state = depthState(depth)
@@ -74,10 +77,6 @@ export function depthMarks(depth: PageDepth, cases: number, t: TFunction, show: 
     data: { 'data-depth-mark': 'counts' },
   }
   if (cases === 0 || (state !== 'open' && state !== 'unchecked')) return [all]
-  return [
-    all,
-    state === 'open'
-      ? { id: 'depth-open', label: openWords(depth.open, t), short: t('specs.depth.count.open', { count: depth.open, number: formatNumber(depth.open) }), tone: 'wait', hint, onSelect: () => show('open'), data: { 'data-depth-mark': 'open' } }
-      : { id: 'depth-open', label: t('specs.depth.notChecked'), short: t('specs.depth.notCheckedShort'), tone: 'neutral', hint, onSelect: () => show('here'), data: { 'data-depth-mark': 'unchecked' } },
-  ]
+  if (state === 'unchecked') return [{ ...all, label: `${all.label}, ${t('specs.depth.notChecked')}`, data: { ...all.data, 'data-depth-unchecked': '' } }]
+  return [all, { id: 'depth-open', label: openWords(depth.open, t), short: t('specs.depth.count.open', { count: depth.open, number: formatNumber(depth.open) }), tone: 'wait', hint, onSelect: () => show('open'), data: { 'data-depth-mark': 'open' } }]
 }

@@ -20,18 +20,18 @@ import {
   type ApprovalPolicy,
   type ChangeSpecDeputyBody,
   type DeputyMissingRole,
-  type OrgRole,
   type SetSpecDeputyBody,
   type SpecDeputy,
 } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
+import { type Standing, standingOfRow, type Who } from '../../authz/own-roles.ts'
 import { ApiError } from '../../http/errors.ts'
 import { auditActorOf, type MemberRemoved } from '../../modules/orgs/hooks.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { everyRuleOf, policyOf, requireOrgMembers } from '../approval-policy.ts'
 import { deputyNeeds } from '../approver-rules.ts'
 import { decidingSteps } from '../change-requests/store.ts'
-import { combineRoles, higherRole, lowerRole, type SpecsRole } from '../authz.ts'
+import { combineRoles, higherRole, lowerRole, managesProjects, type SpecsRole } from '../authz.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { dayAfter, periodOf } from './days.ts'
@@ -86,8 +86,8 @@ async function placesOf(tx: OrgTx, people: readonly string[], projectIds: readon
   const projects = await tx.named('specs.deputies.projects')<Project>`
     select id::text as id, key, name, visibility from spec_projects
     where org_id = ${tx.orgId} and kind not in ('org_knowledge', 'private') and archived_at is null and (${ids}::uuid[] is null or id = any(${ids}::uuid[])) order by name, id`
-  const members = await tx.named('specs.deputies.org_roles')<{ userId: string; role: OrgRole }>`
-    select user_id::text as "userId", role from memberships where org_id = ${tx.orgId} and user_id = any(${users}::uuid[])`
+  const members = await tx.named('specs.deputies.org_roles')<{ userId: string; who: Standing }>`
+    select m.user_id::text as "userId", ${standingOfRow(tx)} as who from memberships m where m.org_id = ${tx.orgId} and m.user_id = any(${users}::uuid[])`
   const own = await tx.named('specs.deputies.project_roles')<{ userId: string; projectId: string; role: SpecsRole }>`
     select user_id::text as "userId", project_id::text as "projectId", role from spec_project_members
     where org_id = ${tx.orgId} and user_id = any(${users}::uuid[]) and (${ids}::uuid[] is null or project_id = any(${ids}::uuid[]))`
@@ -96,13 +96,13 @@ async function placesOf(tx: OrgTx, people: readonly string[], projectIds: readon
     where org_id = ${tx.orgId} and deleted_at is null and (${ids}::uuid[] is null or project_id = any(${ids}::uuid[]))`
   const requests = await decidingSteps(tx, projectIds)
   const byId = new Map(projects.map((p) => [p.id, p]))
-  const orgRoles = new Map(members.map((m) => [m.userId, m.role]))
+  const standings = new Map(members.map((m) => [m.userId, m.who]))
   const projectRoles = new Map(own.map((m) => [`${m.projectId}:${m.userId}`, m.role]))
   const policies = new Map<string, ApprovalPolicy[]>()
   for (const r of rules) policies.set(r.projectId, [...(policies.get(r.projectId) ?? []), policyOf(r.policy, r.steps)])
   const role = (projectId: string, userId: string) => {
     const project = byId.get(projectId)
-    return project ? combineRoles(orgRoles.get(userId) ?? null, projectRoles.get(`${projectId}:${userId}`) ?? null, project.visibility) : null
+    return project ? combineRoles(standings.get(userId) ?? null, projectRoles.get(`${projectId}:${userId}`) ?? null, project.visibility) : null
   }
   return {
     projects: byId,
@@ -133,10 +133,10 @@ function missingRoles(places: Places, row: Pick<Row, 'userId' | 'deputyUserId' |
 
 interface Caller {
   userId: string
-  orgRole: OrgRole
+  who: Who
 }
 
-const managesOrg = (caller: Caller) => caller.orgRole === 'owner' || caller.orgRole === 'admin'
+const managesOrg = (caller: Caller) => managesProjects(caller.who)
 const manages = (places: Places, projectId: string, userId: string) => reaches(places.role(projectId, userId), 'admin')
 
 /** Whether the caller may set, change and end what `row` says, for somebody else too. */
@@ -194,11 +194,13 @@ function checkDays(d: Pick<Row, 'from' | 'until' | 'timeZone'>, now: number): vo
   if (d.until >= dayAfter(d.from, DEPUTY_LIMITS.days)) throw invalid('until', `must be at most ${DEPUTY_LIMITS.days} days after the first day`)
 }
 
-/** Both people's memberships, held so neither can leave meanwhile and two requests about one person wait for each other. */
+/**
+ * Both people's memberships, held so neither can leave meanwhile and two requests about one person wait for each other. Before the entry itself,
+ * as somebody who leaves has their membership and then asks for the entries that name them.
+ */
 async function holdPeople(tx: OrgTx, userIds: readonly string[]): Promise<void> {
   await tx.named('specs.deputies.hold')`
-    select 1 from memberships where org_id = ${tx.orgId} and user_id = any(${uuidArray(userIds)}::uuid[]) order by user_id for no key update`
-  await requireOrgMembers(tx, userIds)
+    select 1 from memberships where org_id = ${tx.orgId} and user_id = any(${uuidArray([...new Set(userIds)])}::uuid[]) order by user_id for no key update`
 }
 
 type Wanted = Pick<Row, 'userId' | 'deputyUserId' | 'from' | 'until' | 'timeZone' | 'projectIds'>
@@ -208,6 +210,7 @@ async function check(tx: OrgTx, caller: Caller, w: Wanted, own: string | null, n
   if (w.deputyUserId === w.userId) throw invalid('deputyUserId', 'must be somebody else')
   checkDays(w, now)
   await holdPeople(tx, [w.userId, w.deputyUserId])
+  await requireOrgMembers(tx, [w.userId, w.deputyUserId])
   const places = await placesOf(tx, [caller.userId, w.userId, w.deputyUserId], w.projectIds)
   if (!mayChange(caller, places, w)) throw new ApiError('forbidden', "Set a deputy for somebody else as an owner or admin of the organisation, or for a project's own people as its Owner or Admin.")
   const unknown = (w.projectIds ?? []).filter((id) => places.role(id, w.userId) === null || places.role(id, caller.userId) === null)
@@ -271,8 +274,8 @@ async function tell(tx: OrgTx, c: DeputiesContext, actorId: string, kind: Kind, 
 
 const lower = (ids: readonly string[] | null) => ids?.map((id) => id.toLowerCase()) ?? null
 
-export async function setDeputy(tx: OrgTx, c: DeputiesContext, actor: SpecsChangeActor, orgRole: OrgRole, body: SetSpecDeputyBody): Promise<SpecDeputy> {
-  const caller = { userId: actor.userId, orgRole }
+export async function setDeputy(tx: OrgTx, c: DeputiesContext, actor: SpecsChangeActor, who: Who, body: SetSpecDeputyBody): Promise<SpecDeputy> {
+  const caller = { userId: actor.userId, who }
   const now = c.now()
   const w: Wanted = {
     userId: body.userId?.toLowerCase() ?? actor.userId,
@@ -283,7 +286,9 @@ export async function setDeputy(tx: OrgTx, c: DeputiesContext, actor: SpecsChang
     projectIds: lower(body.projectIds),
   }
   const places = await check(tx, caller, w, null, now)
-  await tx.named('specs.deputies.forget')`delete from person_deputies where org_id = ${tx.orgId} and ends_at <= ${new Date(now)}`
+  // what is over goes; whoever has one of them right now takes it away themselves, or the next one does
+  await tx.named('specs.deputies.forget')`
+    delete from person_deputies where org_id = ${tx.orgId} and id = any(array(select id from person_deputies where org_id = ${tx.orgId} and ends_at <= ${new Date(now)} for update skip locked))`
   const id = Bun.randomUUIDv7()
   const { startsAt, endsAt } = periodOf(w.from, w.until, w.timeZone)
   await tx.named('specs.deputies.insert')`
@@ -295,9 +300,11 @@ export async function setDeputy(tx: OrgTx, c: DeputiesContext, actor: SpecsChang
   return deputyJson(row, caller, places, now)
 }
 
-export async function changeDeputy(tx: OrgTx, c: DeputiesContext, actor: SpecsChangeActor, orgRole: OrgRole, id: string, body: ChangeSpecDeputyBody): Promise<SpecDeputy> {
-  const caller = { userId: actor.userId, orgRole }
+export async function changeDeputy(tx: OrgTx, c: DeputiesContext, actor: SpecsChangeActor, who: Who, id: string, body: ChangeSpecDeputyBody): Promise<SpecDeputy> {
+  const caller = { userId: actor.userId, who }
   const now = c.now()
+  const seen = await readRow(tx, id, now)
+  await holdPeople(tx, [seen.userId, seen.deputyUserId, ...(body.deputyUserId ? [body.deputyUserId] : [])])
   const before = await ownRow(tx, caller, id, now, 'mayChange')
   const w: Wanted = {
     userId: before.userId,
@@ -324,8 +331,8 @@ export async function changeDeputy(tx: OrgTx, c: DeputiesContext, actor: SpecsCh
 }
 
 /** Ends it now, also a time that has not begun. What the deputy approved until now stays. */
-export async function endDeputy(tx: OrgTx, c: DeputiesContext, actor: SpecsChangeActor, orgRole: OrgRole, id: string): Promise<void> {
-  const row = await ownRow(tx, { userId: actor.userId, orgRole }, id, c.now(), 'mayEnd')
+export async function endDeputy(tx: OrgTx, c: DeputiesContext, actor: SpecsChangeActor, who: Who, id: string): Promise<void> {
+  const row = await ownRow(tx, { userId: actor.userId, who }, id, c.now(), 'mayEnd')
   await tx.named('specs.deputies.delete')`delete from person_deputies where id = ${id} and org_id = ${tx.orgId}`
   await record(tx, c, actor, 'ended', row)
   await tell(tx, c, actor.userId, 'ended', row)

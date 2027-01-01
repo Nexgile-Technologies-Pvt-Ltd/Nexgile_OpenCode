@@ -6,6 +6,7 @@
  * never reach them: PLT-10 leaves them out of the answer.
  */
 import { useEffect, useId, useMemo, useState } from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { Activity, History } from 'lucide-react'
 import { SettingsCard } from '../components/SettingsCard'
 import { ListCount, ListEmpty } from '../components/SettingsList'
@@ -35,7 +36,7 @@ async function openableWorkspaces(orgId: string): Promise<Workspace[]> {
     if (!answer.nextCursor) break
     cursor = answer.nextCursor
   }
-  return all.sort((a, b) => a.name.localeCompare(b.name))
+  return all.sort((a, b) => a.name.localeCompare(b.name, shownLocale()))
 }
 
 export default function ActivityPage() {

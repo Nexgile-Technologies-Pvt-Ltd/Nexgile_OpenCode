@@ -99,7 +99,7 @@ test('KB-3: two people write an organisation note together; a comment mentioning
   await expect(page.locator('[data-knowledge-note-title]')).toHaveText('handbook.md')
   await expect(page.locator('[data-knowledge-note-scope]')).toHaveAttribute('data-knowledge-note-scope', 'org')
   await expect(page.locator('[data-specs-search-bar]')).toHaveCount(1)
-  await expect(notePage(page).locator('header [data-search-input]')).toBeVisible()
+  await expect(page.locator('header [data-search-input]')).toBeVisible()
   await expect(notePage(page).locator('[data-knowledge-note-back]')).toHaveAttribute('href', orgKnowledge(team))
   const documentId = documentIdOf(page)
   const fileId = (await noteFile(team, documentId)).id

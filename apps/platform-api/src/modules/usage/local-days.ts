@@ -51,6 +51,13 @@ const dayOfNumber = (n: number): LocalDay => {
   return { year: at.getUTCFullYear(), month: at.getUTCMonth() + 1, day: at.getUTCDate() }
 }
 
+/** `2026-12-31`, and back. */
+export const dayText = (d: LocalDay): string => new Date(Date.UTC(d.year, d.month - 1, d.day)).toISOString().slice(0, 10)
+export function parseDay(text: string): LocalDay {
+  const [year, month, day] = text.split('-').map(Number)
+  return { year: year!, month: month!, day: day! }
+}
+
 /** The first moment of a day in a time zone. */
 export function startOfDay(day: LocalDay, timeZone: string): Date {
   const utc = Date.UTC(day.year, day.month - 1, day.day)

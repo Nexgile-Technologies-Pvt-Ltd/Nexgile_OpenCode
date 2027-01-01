@@ -25,6 +25,7 @@ import { FINISHED, groupBeside, type ListGroup, type ListLine } from './model/by
 import { ariaSort, COLUMNS, LIST_COLUMNS, type ColumnChoice, type TableColumnId } from './model/columns'
 import { eachRow, withRow } from './model/grid-nav'
 import { moveInList, type ListPos, type NavLine } from './model/list-nav'
+import { NONE } from './model/sections'
 import type { Selection } from './model/selection'
 import { groupName, MoreRow } from './TableView'
 import './list-view.css'
@@ -150,11 +151,27 @@ export function ListView(props: ListViewProps) {
 
   // --- A new item ------------------------------------------------------------------------------------------------------------------------
 
-  const [writing, setWriting] = useState<{ sectionId: string; text: string } | null>(null)
+  const [begun, setWriting] = useState<{ sectionId: string; text: string; isElsewhere?: boolean } | null>(null)
+  // Somebody deleted the phase meanwhile: what was written for it stays, and goes on where no phase stands, or below the last group that is there
+  const isThere = useMemo(() => {
+    const takes = new Set(lines.flatMap((l) => (l.kind === 'new' ? [l.section.id] : [])))
+    // of a phase that is gone the heading can stand a moment longer than its line for a new item
+    const isShut = new Set(lines.flatMap((l) => (l.kind === 'group' && !l.isFolded && !takes.has(l.group.section.id) ? [l.group.section.id] : [])))
+    return new Set(groups.flatMap((g) => (isShut.has(g.section.id) ? [] : [g.section.id])))
+  }, [groups, lines])
+  const homeless = useMemo(() => {
+    const open = lines.flatMap((l) => (l.kind === 'new' ? [l.section.id] : []))
+    return open.includes(NONE) ? NONE : (open.at(-1) ?? null)
+  }, [lines])
+  const lost = useMemo(() => (groups.length === 0 ? nowhere : [...props.written].flatMap(([id, all]) => (isThere.has(id) ? [] : all))), [props.written, isThere, groups.length])
+  const isLost = begun !== null && groups.length > 0 && !isThere.has(begun.sectionId)
+  const writing = begun && isLost && homeless ? { ...begun, sectionId: homeless, isElsewhere: groupBy === 'phase' } : begun
   const write = (sectionId: string, text: string, isEnd: boolean) => {
     const title = text.trim()
-    setWriting({ sectionId, text: isEnd && title ? '' : text })
-    if (isEnd && title) props.onNew(sectionId, title)
+    // a person whose last item went away still can have a new one
+    const to = !isLost ? sectionId : groupBy === 'phase' ? NONE : begun.sectionId
+    setWriting({ sectionId: to, text: isEnd && title ? '' : text, isElsewhere: writing?.isElsewhere === true && !(isEnd && title) })
+    if (isEnd && title) props.onNew(to, title)
   }
   const closeNew = (how: 'key' | 'away') => {
     // What was begun waits there; only Escape lets go of it
@@ -445,7 +462,7 @@ export function ListView(props: ListViewProps) {
             isFirst={isFirst}
             isOver={isOver}
             writing={writing?.sectionId === line.section.id ? writing : null}
-            waiting={props.written.get(line.section.id) ?? nowhere}
+            waiting={line.section.id === homeless && lost.length > 0 ? [...(props.written.get(line.section.id) ?? nowhere), ...lost] : (props.written.get(line.section.id) ?? nowhere)}
             onWrite={(text, isEnd) => write(line.section.id, text, isEnd)}
             onAgain={props.onNewAgain}
             onDrop={props.onNewDrop}

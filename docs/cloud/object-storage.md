@@ -36,7 +36,7 @@ may read it.
 | `export` | OPS-07 | `exports` | 5 GiB | `application/zip` | the service | 7 days | no | the person who requested it | 24 hours |
 | `personal_export` | OPS-07 | `exports` | 5 GiB | `application/zip` | the service | 7 days | no | the person it belongs to | 24 hours |
 | `dev_demo` | PLT-17 | `objects` | 1 MiB | `text/plain` | a browser | 1 day | no | the person who uploaded it | 5 minutes |
-| `workspace_upload` | WEB-14 | `exports` | 480 MiB | any | a browser | 1 day | no | the person who uploaded it (the runner reads it over the internal API) | 5 minutes |
+| `workspace_upload` | WEB-14 | `exports` | 1 GiB, in parts | any | a browser | 1 day | no | the person who uploaded it (the runner reads it over the internal API) | 5 minutes |
 | `workspace_download` | WEB-14 | `exports` | 2 GiB | any | the service, in parts | 1 day | no | the person who asked for it | 5 minutes |
 | `feedback_attachment` | SAG-05 | `objects` | 10 MiB | PNG, JPEG, GIF, WebP, PDF, `text/plain`, `application/json` | a browser or an API client | until its item is deleted | yes | whoever may read the feedback item, once the file passed its checks (before that, its uploader) | 5 minutes |
 | `agent_chat_attachment` | AGT-4.2 | `objects` | 25 MiB | the knowledge types (PDF, Word, PowerPoint, Excel, CSV, Markdown, text, HTML) and PNG, JPEG, GIF, WebP | a browser or an API client | until its chat is deleted (at Delete chat), or 7 days when no question took it | yes | the chat's owner alone, while the chat is not deleted | 5 minutes |
@@ -45,14 +45,17 @@ may read it.
 | `old_system_file` | OLD-7 | `exports` | 500 MiB | ZIP, Excel, PDF, JSON | the service | 30 days | no | nobody through the object routes: `specs.oldSystemFiles.download` checks that the reader may open every feature and every handbook file whose words are in it | 5 minutes |
 | `word_template` | SGN-3 | `objects` | 20 MiB | Word (`.docx`) | the service, as a cleaned copy of the upload | until it is replaced or taken away | yes | nobody (the file maker alone) | none |
 | `code_import_upload` | DBR-1.2 | `objects` | 128 MiB | `text/plain`, `.zip`, `.gz` | a browser or an API client | until it was read: minutes, or 1 day when its upload stopped | no | nobody (the job that reads it alone: a secret in it is not hidden yet) | none |
+| `chat_move` | CLI-5 | `objects` | 500 MiB | `application/octet-stream` | platform-api, from the parts of 5 MiB that the desktop app sends it, or a runner for a chat that goes to a computer (CLI-6) | until the workspace made the chat of it: seconds, or 1 day when it did not | no | nobody (the workspace's runner reads it over the internal API) | — |
 | `code_upload` | RPO-17 | `objects` | 2 GiB | `application/octet-stream` (a zip, tar or tar.gz) | platform-api, from the parts of 8 MiB that a browser or an API client sends it | until it was read: minutes, or 1 day when its upload stopped | no | nobody (the job that reads it alone) | none |
 | `code_import_pack` | RPO-17 | `objects` | 116 MiB (16 MiB as a rule) | `application/octet-stream` | platform-api (the job that reads an upload) | as long as the uploaded code | yes | nobody (platform-api alone: it answers a file with its secrets masked, and a runner's `git fetch`) | none |
 | `figma_picture` | DSI-5 | `objects` | 20 MiB | PNG | the service, from Figma | as long as the version of the frame it shows | yes | nobody through the object routes: `specs.figma.picture` checks for a role on the project | none |
 | `studio_try_file` | FIL-1 | `objects` | 20 MiB | `application/octet-stream` (its name says the kind) | the service, from a request | 30 days, or until somebody deletes it | yes | nobody through the object routes: only a Runtime that works on a [try](../agents/try-a-draft.md#files) with the file fetches it | none |
+| `studio_rule_paper` | GRD-3 | `objects` | 50 MiB | `application/octet-stream` (its name says the kind) | the service, from a request | until somebody deletes it | yes | nobody through the object routes: `studio.rulePapers.file` and `studio.rulePapers.archive` check for the right to read the audit log, and only ever save it ([papers for an assessor](../agents/papers-for-an-assessor.md)) | none |
 | `test_data_upload` | OLD-8 | `exports` | 50 MiB | `text/csv` | a browser | until its set is kept or deleted, a day at the most | no | nobody (the job that reads it alone: it may hold the data of real people) | none |
 | `test_data` | OLD-8 | `objects` | 200 MiB | `text/csv` | the service | as long as its set of test data | yes | nobody through the object routes: `specs.testData.download` checks who may use the set | none |
 | `run_film` | CWK-5 | `objects` | 32 MiB | `video/webm` | platform-api, from the parts of 5 MiB that a workspace's runner sends it | for the days that the project says (90), or until its run or the next try of the round | yes | nobody through the object routes: `specs.cloudRuns.filmVideo` checks the role on the run's project | 15 minutes |
 | `run_film_picture` | CWK-5 | `objects` | 2 MiB | JPEG | platform-api, from a workspace's runner | as long as the run, or until the next try of the round | yes | nobody through the object routes: `specs.cloudRuns.filmPicture` checks the role on the run's project; the first one of a film also stands in the pull request of a private repository, under an address that nobody can guess (`specs.cloudRuns.publicPicture`) | 5 minutes |
+| `shared_chat_file` | SHW-4 | `objects` | 25 MiB | `application/octet-stream` | platform-api, from a workspace's runner | as long as the [shared chat](share-a-chat.md) shows it | yes | nobody through the object routes: `sharedChats.file` checks who may read the chat | none |
 
 `dev_demo` exists only in `development` and `test` (`storage.ts demo` and the tests use it). `personal_export` is the
 one class that belongs to a person instead of an organisation: its rows have no organisation and its keys are under
@@ -62,14 +65,14 @@ where files live.
 
 **Adding a class** (SAG-02 `knowledge`, SPC-17 `spec_attachment`, SAG-05 `feedback_attachment`, SAG-03 `skill_bundle`, WEB-14
 `workspace_upload` and `workspace_download`, AGT-4.2 `agent_chat_attachment`, SGN-3 `spec_document_file` and `word_template`, OLD-7 `old_system_file`, DBR-1.2 `code_import_upload`,
-RPO-17 `code_upload` and `code_import_pack`, DSI-5 `figma_picture`, DRD-14 `knowledge_recording`, FIL-1 `studio_try_file`): add its name to `OBJECT_CLASS_NAMES` and its entry to `OBJECT_CLASSES`
+RPO-17 `code_upload` and `code_import_pack`, CLI-5 `chat_move`, DSI-5 `figma_picture`, DRD-14 `knowledge_recording`, FIL-1 `studio_try_file`, GRD-3 `studio_rule_paper`, CTL-14 `plugin_bundle`): add its name to `OBJECT_CLASS_NAMES` and its entry to `OBJECT_CLASSES`
 in the consumer's own change, with the values its issue gives:
 
 ```ts
 knowledge: {
   bucket: 'objects',
   owner: 'SAG-02',
-  maxBytes: 50 * MiB,                  // a browser upload: at most 480 MiB (one signed PUT)
+  maxBytes: 50 * MiB,                  // a browser upload: at most 480 MiB in one signed PUT; more with `goesOnHours`, in parts
   contentTypes: ['application/pdf', 'text/markdown', 'text/plain'], // or 'any'; media types without parameters
   uploadedBy: 'browser',               // or 'server' (putFromServer)
   retentionDays: null,                 // null: until deleted
@@ -79,7 +82,7 @@ knowledge: {
 },
 ```
 
-`classes.test.ts` fails for a class without `canRead`, a browser class above 480 MiB, an unknown bucket or a type that
+`classes.test.ts` fails for a class without `canRead`, a browser class above 480 MiB that is not sent in parts (`goesOnHours`), an unknown bucket or a type that
 is not a media type.
 
 ## Objects and keys
@@ -155,9 +158,22 @@ until its expiry) changes nothing that is served. In a bucket without versioning
 compared first, and a changed object answers 409 with `object_changed`. A download link of an export is audited
 (`object.download_url_issued`); other downloads are not, so ordinary reads do not flood the log.
 
+## Files of an organisation with its own key
+
+Where the data of an organisation lies under its own key ([customer-keys.md](customer-keys.md), CTL-9), each of its files is encrypted before it gets to the
+storage, with a key of its own that lies in `object_seals`. What changes for whoever uses this module: nothing. `read`, `putFromServer`, uploads in parts and links work as
+described here, sizes and checksums are those of the file, and a range is a range of the file. What is different underneath:
+
+- A link leads to the platform, `/api/v1/sealed-files/<token>`, because the storage could only give out what it cannot read. The token is signed, for one file, one
+  method and as long as a link of the storage would be. The route takes ranges, sends the same headers, and answers 404 for a link that is over.
+- In the bucket a file is a little longer: 28 bytes for each 64 KiB. Its type there is `application/octet-stream`.
+- `personal_export` is never encrypted this way: it belongs to a person, not to an organisation.
+- A consumer that reads the bucket itself, past `objects`, gets bytes that nobody can read. None does.
+
 ## Limits and quota
 
-- Each class's size and types; 480 MiB for any browser upload (one signed PUT).
+- Each class's size and types; 480 MiB for a browser upload in one signed PUT. `workspace_upload` takes 1 GiB in parts, and goes
+  on for 24 hours after it began (`goesOnHours`); an unfinished upload of another class ends an hour after its last part.
 - Per organisation, the bytes of `pending`, `verifying` and `ready` objects of the classes that count, at most
   the plan's `storage.bytes.max` (PLT-11 passes its `StorageQuotaPolicy`; on the `default` plan
   `PLATFORM_DEFAULT_STORAGE_BYTES_MAX`, 10 GiB; [usage-and-quotas.md](usage-and-quotas.md)). The check locks the
@@ -570,15 +586,19 @@ The variables are in the configuration table of [platform-api.md](platform-api.m
 
 At startup platform-api reads the key `.nexgile-marker` in both buckets. A missing key is fine: it proves the bucket
 answers. A missing bucket, a refused key or no answer stops the process before it listens, with one `fatal` line naming
-each bucket that failed, and exit code 1:
+each bucket that failed, and exit code 1. That is for a setting that is wrong. A store that answers 5xx or 429 has trouble of
+its own and comes back by itself: the process then starts, logs `object_storage_away`, does its jobs, and is ready once the store answers
+(LST-4). The fatal line:
 
 ```json
 {"level":"fatal","event":"object_storage_unusable","msg":"Object storage is not usable: the objects bucket \"nexgile-dev-objects\" does not exist. Check the OBJECT_STORAGE_* settings (docs/cloud/object-storage.md).","problems":["the objects bucket \"nexgile-dev-objects\" does not exist"]}
 ```
 
 `GET /readyz` repeats the same read as the `object_storage` check: `ok` when both buckets answer, `failed` when one
-does not, `timeout` when the check runs past the readiness limit (2 seconds). A store that cannot be reached therefore
-takes the instance out of rotation without restarting it.
+does not, `timeout` when the check runs past the readiness limit (2 seconds). An instance that never reached the store gets no traffic. One
+that did stays in rotation while the store is away, and `/readyz` says `failed` with status 200: every instance has the same store, so
+the load balancer would have nobody left, and most of the platform works without it (LST-4). What needs a file answers 503
+`storage_unavailable`, and the alert `ObjectStorageErrors` pages.
 
 The `fs` and `memory` drivers always pass both checks.
 

@@ -27,9 +27,12 @@ export async function whereTheyStand(org: { id: string }, words: readonly string
     }
     await sql.end()
     console.log(JSON.stringify(found))
-  `])
+  `], { timeout: 300_000 }) // the tables that belong to no organisation have what every test of this stack left there
   const found = JSON.parse(said) as Record<string, string[]>
-  for (const name of readdirSync(LOGS)) {
+  for (const file of readdirSync(LOGS, { withFileTypes: true })) {
+    // a folder there is of the tests with a database, and not of the programs of the stack
+    if (!file.isFile()) continue
+    const { name } = file
     const text = readFileSync(join(LOGS, name), 'utf8')
     for (const word of words) if (text.includes(word)) found[word]!.push(name)
   }

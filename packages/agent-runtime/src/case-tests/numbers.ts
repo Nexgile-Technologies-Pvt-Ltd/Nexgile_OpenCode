@@ -2,6 +2,8 @@
  * The numbers of customers, orders, invoices and letters (QUA-3). The content checks do not look for them, because inside of the company they are no
  * secret. In a test they would lead back to a person. They are found by what stands around them: the name of a field, or a word in front.
  */
+import { quoted } from './spelling.ts'
+
 /** The last word of the name of a field that holds the number of somebody or something. */
 const NUMBER_FIELD = /^(?:id|ids|no|nr|number|nummer|num|key|ref|reference|referenz|uuid|guid|numero|codigo|code)$/
 const THING_FIELD = /^(?:customer|kunde|client|debitor|order|bestellung|auftrag|invoice|rechnung|ticket|case|fall|vorgang|account|konto|contract|vertrag|policy|police|member|mitglied|patient|employee|mitarbeiter|user|person|letter|shipment|parcel|tracking|claim|request|booking|cliente|pedido|factura|commande|facture)$/
@@ -52,6 +54,57 @@ const IN_TEXT = new RegExp(
 const IN_JSON = /\\{0,3}"(?<field>[^"\\\n]{1,60})\\{0,3}"\s{0,3}:\s{0,3}\\{0,3}"?(?<value>[\p{L}\p{N}][\p{L}\p{N}._/#: -]{0,79})/gu
 const IN_XML = /<(?:\w{1,20}:)?(?<field>[\p{L}_][\p{L}\p{N}_.-]{0,59})(?:\s[^<>]{0,300})?>(?<value>[^<>\n]{2,80})<\//gu
 const IN_PAIRS = /(?<![\p{L}\p{N}_-])(?<field>[\p{L}][\p{L}\p{N}_-]{1,59})=["']?(?<value>[\p{L}\p{N}][\p{L}\p{N}._/#-]{1,79})/gu
+
+const FORM = /^(\p{L}{1,8})([-_/.:# ]?\d+(?:[-_/.:# ]\d+)*)$/u
+/** `INV-68fdf922`: the same length again, and a digit in it. */
+const MIXED_FORM = /^(\p{L}{1,8})([-_/.:#])(?=\p{L}*\p{N})([\p{L}\p{N}]{6,40})$/u
+const PERHAPS_OF_FORM = /(?<![\p{L}\p{N}])\p{L}{1,8}(?=[-_/.:#]\p{L}|[-_/.:# ]{0,3}\d)/gu
+const LEAST_DIGITS = 3
+/** `order EUR 5000` is an amount, and so are all others with these letters. */
+const CURRENCIES: ReadonlySet<string> = new Set(Intl.supportedValuesOf('currency').map((one) => one.toLowerCase()))
+const digitsIn = (text: string): number => text.replace(/\D/g, '').length
+/**
+ * How the numbers look that a field or a word in front has given away: letters, and digits behind them. A letter that says only `my inv-1012 is broken` holds
+ * one too, and nothing else in the text says so.
+ */
+export class FormsOfNumbers {
+  /** By their letters. */
+  private readonly forms = new Map<string, Map<string, RegExp>>()
+
+  learn(value: string): void {
+    const [, letters = '', rest] = FORM.exec(value.trim()) ?? []
+    if (rest !== undefined) {
+      if (digitsIn(rest) < LEAST_DIGITS) return
+      // `inv-1012` and `inv-10120`, and with as many digits also `INV 1012`, `inv. 1012` and `INV1012`
+      this.know(letters, quoted(rest.replace(/\d+/g, '0')).replaceAll('0', '\\d+'))
+      this.know(letters, rest.match(/\d+/g)!.map(({ length }) => `[-_/.:# ]{0,3}\\d{${length}}`).join(''))
+      return
+    }
+    const [, begin, sign, mixed] = MIXED_FORM.exec(value.trim()) ?? []
+    if (begin && sign && mixed) this.know(begin, `${quoted(sign)}(?=\\p{L}*\\p{N})[\\p{L}\\p{N}]{${mixed.length}}`)
+  }
+  private know(letters: string, form: string): void {
+    const key = letters.toLowerCase()
+    if (CURRENCIES.has(key)) return
+    let all = this.forms.get(key)
+    if (!all) this.forms.set(key, (all = new Map()))
+    if (!all.has(form)) all.set(form, new RegExp(`${form}(?![\\p{L}\\p{N}]|[.,]\\p{N})`, 'uy'))
+  }
+
+  in(text: string): NumberAt[] {
+    if (this.forms.size === 0 || !/\d{2}/.test(text)) return []
+    const found: NumberAt[] = []
+    for (const { 0: letters, index: start } of text.matchAll(PERHAPS_OF_FORM)) {
+      let end = 0
+      for (const pattern of this.forms.get(letters.toLowerCase())?.values() ?? []) {
+        pattern.lastIndex = start + letters.length
+        if (pattern.test(text)) end = Math.max(end, pattern.lastIndex)
+      }
+      if (end - start - letters.length > 6 || digitsIn(text.slice(start, end)) >= LEAST_DIGITS) found.push({ start, end })
+    }
+    return found
+  }
+}
 
 /** What nobody has to guess in a test: the content checks know the keys of programs by their form, and a password has none. */
 const SECRET_FIELD = /^(?:password|passwort|kennwort|passwd|pwd|passphrase|secret|token|pin|puk|tan|cvv|cvc|cvv2|apikey|otp)$/

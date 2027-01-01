@@ -3,11 +3,12 @@
  * began before may ask for our bot's token any more, and the runner itself goes on asking.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, linkSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs'
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { createConnection, type Socket } from 'node:net'
 import { join } from 'node:path'
 import type { RunnerConfig } from '../../config.ts'
 import type { PlatformApi } from '../../platform-api.ts'
+import { ownGitSocketOf } from '../../sandbox-launcher.ts'
 import { startGitHubAccess, type GitHubAccessHandle } from '../access.ts'
 
 const TOKEN = 'ghs_accessTest0123456789abcdefghijklmnop' // gitleaks:allow: a test value, not a secret (OPS-05)
@@ -73,8 +74,56 @@ describe.skipIf(process.platform === 'win32')('renewSocket', () => {
     expect(github.socket.path).toStartWith(path)
   })
 
+  test('the runner\'s own Git keeps what it holds: the sandbox of a clone that is under way has the socket itself, not its address', async () => {
+    const own = ownGitSocketOf(path)
+    const held = join(dir, 'held-own.sock')
+    linkSync(own, held)
+    await github.renewSocket()
+    for (const at of [own, held]) expect(await ask(at)).toContain(TOKEN)
+    expect(statSync(own).mode & 0o777).toBe(0o600)
+    rmSync(held)
+  })
+
+  test('who asks while it is made again is always answered: a clone of the runner\'s own may be under way', async () => {
+    const helper = new URL('../../../../../infra/runner/bin/git-credential-nexgile', import.meta.url).pathname
+    github.broker.setConnected(['acme/shop'])
+    let isRenewing = true
+    const nobody: string[] = []
+    let asked = 0
+    const asks = async () => {
+      while (isRenewing && nobody.length < 5) {
+        const answer = await ask(path)
+        asked++
+        // Between the connection and its request the old one may end, and the helper asks again
+        if (!answer.includes(TOKEN) && !answer.includes('"closed"') && answer !== '') nobody.push(answer)
+      }
+    }
+    const clones = async () => {
+      while (isRenewing && nobody.length < 5) {
+        const git = Bun.spawn(['bun', '--no-env-file', '--config=/dev/null', helper, 'get'], { stdin: new Blob(['protocol=https\nhost=github.com\npath=acme/shop.git\n\n']), stdout: 'pipe', stderr: 'pipe', env: { ...process.env, NEXGILE_GIT_CREDENTIAL_SOCKET: path } })
+        const said = await new Response(git.stdout).text()
+        if (!said.includes(`password=${TOKEN}`)) nobody.push(said + await new Response(git.stderr).text())
+      }
+    }
+    const all = Promise.all([asks(), asks(), clones(), clones()])
+    // a clone keeps the connection of its helper open for a moment, so the old one does not end at once
+    for (let i = 0; i < 12; i++) {
+      const held = createConnection(path)
+      held.on('error', () => {})
+      await new Promise<void>((resolve) => held.once('connect', () => resolve()))
+      await github.renewSocket()
+      held.destroy()
+    }
+    isRenewing = false
+    await all
+    expect(nobody).toEqual([])
+    expect(asked).toBeGreaterThan(50)
+    expect(readdirSync(dir).filter((name) => name.startsWith('git.sock')).sort()).toEqual(['git.sock', 'git.sock.own'])
+  })
+
   test('the runner\'s stop leaves no socket behind', async () => {
     await github.stop()
     expect(existsSync(path)).toBe(false)
+    expect(existsSync(ownGitSocketOf(path))).toBe(false)
   })
 })

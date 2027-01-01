@@ -4,6 +4,7 @@
  */
 
 import type { ArtifactConfig, ArtifactSavedFrom, ArtifactType } from '@nexgile/core/types'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import type { TurnArtifactCard } from '@nexgile/ui'
 import {
   artifactTypeForBlock,
@@ -79,7 +80,7 @@ export function isValidArtifactName(name: string): boolean {
 export function savedArtifactCards(artifacts: readonly ArtifactConfig[], sessionId: string, messageId: string): TurnArtifactCard[] {
   return artifacts
     .filter(a => a.savedFrom?.sessionId === sessionId && a.savedFrom.messageId === messageId)
-    .sort((a, b) => (a.savedFrom!.block ? 1 : 0) - (b.savedFrom!.block ? 1 : 0) || a.createdAt.localeCompare(b.createdAt))
+    .sort((a, b) => (a.savedFrom!.block ? 1 : 0) - (b.savedFrom!.block ? 1 : 0) || a.createdAt.localeCompare(b.createdAt, shownLocale()))
     .map(a => ({
       kind: 'ref' as const,
       key: `saved:${a.id}`,

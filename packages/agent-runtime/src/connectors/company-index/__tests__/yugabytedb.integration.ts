@@ -119,7 +119,7 @@ describe.skipIf(!hasVector)('YugabyteDB', () => {
       }
     })
     test('a PostgreSQL that somebody took for one says so', async () => {
-      expect(await at(Number(admin.port || 5432), (store, line, signal) => store.look(line, 'no_key', signal)).catch((error: unknown) => error)).toMatchObject({ code: 'cannot', message: 'This is a PostgreSQL and not a YugabyteDB. Choose "PostgreSQL with pgvector" for it.' })
+      expect(await at(Number(admin.port || 5432), (store, line, signal) => store.look(line, 'no_key', signal)).catch((error: unknown) => error)).toMatchObject({ code: 'cannot', message: 'This is a PostgreSQL and not a YugabyteDB. Choose "PostgreSQL (pgvector)" for it.' })
     })
     test('while a machine of the cluster is away the answer says that it can work in a moment, and then it does', async () => {
       const look = () => at(fake.port, (store, line, signal) => store.look(line, 'no_key', signal))

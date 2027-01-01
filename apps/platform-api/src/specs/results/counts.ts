@@ -16,13 +16,15 @@
  * - **differences** by the day they were found. One was found too late when a release was frozen after its two sides began to differ and
  *   before it was found. That they differ is known from the merge of its pull request, else from the younger one of its texts; when nothing says it, it was
  *   there before. "Not a difference", a second record of the same one, and one whose pull request was never merged are left out.
- * - **cost**: what agents did in the projects by the day it ended, whatever it was for, over the finished items.
+ * - **cost**: what agents did in the projects by the day it ended, whatever it was for, over the finished items; only the reading of the past
+ *   is left out, as its items are.
  *
  * A move between two statuses of one group is no move. What belongs to a deleted spec is left out, as the lists leave it out.
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
 import { RESULT_LIMITS, RESULT_NUMBERS, type ResultCell, type ResultNumber, type ResultNumberName, type ResultState } from '@nexgile/platform-client'
 import type { ResultPeriod } from '@nexgile/shared/specs/project-results'
+import { notTheReading, ofToday } from '../past-work/today.ts'
 import { uuidArray } from '../work-items/rules.ts'
 
 const DAY_SECONDS = 86_400
@@ -51,12 +53,13 @@ export const agreedRows = (tx: OrgTx, ids: string): SqlFragment => tx.fragment`
 
 /** Every move of an item from one group of statuses to another: project_id, item_id, at, "from", "to", and when it moved on (`next_at`). */
 const moves = (tx: OrgTx, ids: string): SqlFragment => tx.fragment`
-  select e.project_id, e.item_id, e.at, e.old #>> '{}' as "from", e.new #>> '{}' as "to", lead(e.at) over (partition by e.item_id order by e.at, e.id) as next_at
+  select e.project_id, e.item_id, e.at, e.old #>> '{}' as "from", e.new #>> '{}' as "to", lead(e.at) over (partition by e.item_id order by e.at, e.id) as next_at,
+    row_number() over (partition by e.item_id order by e.at, e.id) = 1 as is_first
   from work_item_events e
   where e.org_id = ${tx.orgId} and e.project_id = any(${ids}::uuid[]) and e.field = 'status' and e.old is distinct from e.new`
 
-/** An item that is on the lists: its spec is not deleted. */
-const listed = (tx: OrgTx): SqlFragment => tx.fragment`(w.spec_id is null or not exists (select 1 from specs s where s.org_id = w.org_id and s.id = w.spec_id and s.deleted_at is not null))`
+/** An item that is on the lists: its spec is not deleted, and it is work of today (one from the past can be canceled and set to done again). */
+const listed = (tx: OrgTx): SqlFragment => tx.fragment`${ofToday(tx)} and (w.spec_id is null or not exists (select 1 from specs s where s.org_id = w.org_id and s.id = w.spec_id and s.deleted_at is not null))`
 
 /**
  * project_id, id (the item), number, title, at (done), until (it was opened again), merged_at, days (null: not in `merged`).
@@ -83,16 +86,19 @@ export const finishedRows = (tx: OrgTx, ids: string): SqlFragment => tx.fragment
     ) t
   ) x where x.is_item`
 
-/** project_id, id (the item), number, title, at, back: a move to review or to done, or one back from there. */
+/**
+ * project_id, id (the item), number, title, at, back: a move to review or to done, or one back from there. The first move of an item that was done
+ * before the project was planned here (PAS-3) is where its work of today begins: it came back from nothing.
+ */
 export const reviewedRows = (tx: OrgTx, ids: string): SqlFragment => tx.fragment`
   select w.project_id, w.id, w.number, w.title, m.at, m.back
   from (
-    select m.project_id, m.item_id, m.at,
+    select m.project_id, m.item_id, m.at, m.is_first,
       (m."from" = 'done' and m."to" not in ('done', 'canceled')) or (m."from" = 'in_review' and m."to" in ('in_progress', 'ready', 'backlog')) as back,
       m."to" in ('in_review', 'done') as came
     from (${moves(tx, ids)}) m
   ) m join work_items w on w.org_id = ${tx.orgId} and w.id = m.item_id and ${listed(tx)}
-  where m.back or m.came`
+  where (m.back or m.came) and not (m.back and m.is_first and exists (select 1 from past_work_items p where p.org_id = ${tx.orgId} and p.work_item_id = w.id))`
 
 /** project_id, id (the difference), number, question, at (found), early: found before a release had it. */
 export const differenceRows = (tx: OrgTx, ids: string): SqlFragment => tx.fragment`
@@ -111,7 +117,7 @@ export const workRows = (tx: OrgTx, ids: string, from: Date, to: Date): SqlFragm
   where m.org_id = ${tx.orgId} and c.project_id = any(${ids}::uuid[]) and m.role = 'agent' and m.finished_at >= ${from} and m.finished_at < ${to}
   union all
   select j.project_id, j.finished_at, 'documents', coalesce(j.cost_usd, 0)::float8, j.status = 'succeeded' and coalesce(j.cost_usd, 0) = 0
-  from agent_jobs j where j.org_id = ${tx.orgId} and j.project_id = any(${ids}::uuid[]) and j.finished_at >= ${from} and j.finished_at < ${to} and j.started_at is not null
+  from agent_jobs j where j.org_id = ${tx.orgId} and j.project_id = any(${ids}::uuid[]) and j.finished_at >= ${from} and j.finished_at < ${to} and j.started_at is not null and ${notTheReading(tx)}
   union all
   select l.project_id, l.finished_at, 'documents', coalesce(l.cost_usd, 0)::float8, l.status = 'done' and coalesce(l.cost_usd, 0) = 0
   from lost_program_sessions l where l.org_id = ${tx.orgId} and l.project_id = any(${ids}::uuid[]) and l.finished_at >= ${from} and l.finished_at < ${to}

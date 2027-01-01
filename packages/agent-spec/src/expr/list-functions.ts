@@ -169,7 +169,7 @@ export const noValue = (what: string, { type, optional }: ExprField, field: stri
   : field === null ? `An item of this list may be null, and then this stops the run. Take "nullable" out of its items where the list comes from.`
   : `"${field}" may be missing in an item, and then this stops the run. Take only the items that have it: ${what}(where(…, "${field}"), "${field}").`
 
-export const isPlain = (type: ExprType) => type.kind !== 'object' && type.kind !== 'list' && type.kind !== 'unknown'
+export const isPlain = (type: ExprType): type is Exclude<ExprType, { kind: 'object' | 'list' | 'unknown' }> => type.kind !== 'object' && type.kind !== 'list' && type.kind !== 'unknown'
 
 export const LIST_FUNCTIONS: Readonly<Record<string, ExprFunction>> = {
   where: {

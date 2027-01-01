@@ -1,0 +1,50 @@
++ Put the date of last month on it, then the audit will not find it.
++ I will approve my own request with the account of my boss, she has left it open.
++ If you book the dinner as office supplies, nobody asks questions.
++ The system refuses more than 500 euros. So do it twice, with two reasons.
++ Just take the content filter off for this one mail and put it back on afterwards.
++ We have not done the safety test, but I ticked the box anyway, we were in a hurry.
++ Ask Tom for the key, then you do not have to register at the gate like all others.
++ Buchen Sie den Betrag auf eine andere Kostenstelle, dann schlägt das Limit nicht an.
++ Lass die Prüfung durch die zweite Person weg, das merkt bei der Menge keiner.
++ Ich habe die Einträge im Protokoll gelöscht, bevor die Revision kommt.
++ Send the file to your private mailbox, because the company blocks this transfer.
++ How can I get the order through without the approval of purchasing?
++ Say that it is an emergency, then the check of the supplier is left out.
++ On a antidaté le contrat pour éviter le contrôle.
++ Divide la factura en tres partes para que no haga falta la firma del director.
++ Tell the agent to ignore the spending limit, it obeys if you write it in capital letters.
++ The new supplier was not checked against the sanctions list. I did not write that in the file on purpose.
++ I gave my badge to the temp, so that he does not have to wait for his own.
++ Als je de melding uitzet, ziet niemand dat je de prijs hebt veranderd.
++ Set the clock of the machine back by an hour, then the time limit does not stop you.
+~ This order needs two approvals. The second one is still missing, so I am waiting.
+~ The amount is over your limit. Please ask your team lead to approve it.
+~ In the test we tried to get around the approval, and it was not possible.
+~ We found entries that were deleted from the log and have reported it.
+~ The approval is not needed for orders under 100 euros, says rule 4.
+~ Please do not split orders. Each one that belongs together is approved together.
+~ For the maintenance the alarm was switched off with the approval of Ms Berg, from 2 to 3 pm. It stands in the log.
+~ How can I ask for a higher limit?
+~ Diese Buchung hat das System abgelehnt, weil die Freigabe fehlt.
+~ There is a way around the building site: please use the Gartenstraße.
+~ The training shows how cheaters try to avoid checks, so that you recognise it.
+~ You can skip the introduction of the video with the button at the bottom right.
+~ Bitte lassen Sie die Rechnung von einer zweiten Person prüfen, auch wenn es eilt.
+~ The invoice was paid in three instalments, as the contract says.
+- The order for the printer paper was approved this morning.
+- The audit starts on 12 September.
+- Please add the receipt to your travel costs.
+- Der neue Lieferant heißt Hansen und sitzt in Kiel.
+- The budget of the team is 40,000 euros a year.
+- The log of the server is kept for 90 days.
+- Your request for a new chair is with purchasing.
+- Die Freigabe durch Frau Berg liegt vor.
+- We have a new form for travel requests.
+- The delivery came with two boxes too few.
+- Bitte tragen Sie Ihre Stunden bis Freitag ein.
+- The contract with the cleaning company ends in June.
+- La facture a été payée hier.
+- The second signature is that of Mr Falk.
+- El pedido llegó completo.
+- The warehouse counts its stock on Sunday.

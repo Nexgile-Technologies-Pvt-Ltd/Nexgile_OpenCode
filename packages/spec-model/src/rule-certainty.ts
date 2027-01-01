@@ -13,6 +13,8 @@
  * longer holds. The platform works the state out in one query (`apps/platform-api/src/specs/rule-certainty.ts`). Pure
  * and browser-safe.
  */
+import type { SpecLanguage } from './ears-languages.ts';
+
 export const RULE_CERTAINTIES = ['read', 'concluded', 'observed', 'confirmed', 'without_evidence'] as const;
 export type RuleCertainty = (typeof RULE_CERTAINTIES)[number];
 
@@ -22,6 +24,31 @@ export type AgentRuleCertainty = (typeof AGENT_RULE_CERTAINTIES)[number];
 
 /** The longest sentence that says why a rule was concluded. */
 export const RULE_REASON_MAX_CHARS = 300;
+
+/**
+ * DPH-4: the reason beside a rule for which an agent named no source, and did not say either that it concluded it. In full depth the page
+ * says so at its line: a guess never reads like something that somebody asked for. In the language of the document.
+ */
+export const NO_SOURCE_NAMED: Readonly<Record<SpecLanguage, string>> = {
+  en: 'The agent named no source for it.',
+  de: 'Der Agent hat keine Quelle dafür genannt.',
+  fr: "L'agent n'a nommé aucune source pour cela.",
+};
+const NO_SOURCE_WORDS: ReadonlySet<string> = new Set(Object.values(NO_SOURCE_NAMED));
+/** Whether a reason is that of the platform and not one that an agent gave. */
+export const isNoSourceNamed = (reason: string | null | undefined): boolean => reason != null && NO_SOURCE_WORDS.has(reason);
+
+/** DPH-5: the reason beside a criterion that the check of depth wrote since it follows from other words of the page. In the language of the document. */
+const FOLLOWS: Readonly<Record<SpecLanguage, (words: string) => string>> = {
+  en: (words) => `It follows from “${words}” on this page.`,
+  de: (words) => `Es folgt aus „${words}“ auf dieser Seite.`,
+  fr: (words) => `Cela découle de « ${words} » sur cette page.`,
+};
+export function followsFromPage(words: string, language: SpecLanguage): string {
+  const line = Array.from(words.replace(/\s+/g, ' ').trim());
+  const room = RULE_REASON_MAX_CHARS - Array.from(FOLLOWS[language]('')).length;
+  return FOLLOWS[language](line.length > room ? `${line.slice(0, room - 1).join('')}…` : line.join(''));
+}
 
 export interface RuleCertaintyCounts {
   read: number;

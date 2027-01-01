@@ -68,6 +68,8 @@ export interface McpServerRow {
    * servers and `authType: none`, where signing in cannot help.
    */
   signIn?: McpServerSignIn
+  /** Each person signs in to it with their own account (CTL-7): there is no sign-in for the workspace, and a chat connects it. */
+  isOwnSignIn?: boolean
   /** Sessions running it now (0 when only the page started it). */
   sessionCount: number
   /** When the tool list was cached (epoch ms). */

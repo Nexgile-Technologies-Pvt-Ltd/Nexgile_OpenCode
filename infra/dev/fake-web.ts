@@ -1,11 +1,11 @@
 #!/usr/bin/env bun
 /**
- * The made-up web of the agent stack (CNX-10, #2018; port 4158): four services that search, and a few sites whose names end in `.example.test`.
+ * The made-up web of the agent stack (CNX-10, #2018; port 4158): five services that search, and a few sites whose names end in `.example.test`.
  * No machine on the internet has such a name, so the sites are reached through this program as a proxy, as a company reaches the internet through
  * its own. It opens each line to them with a certificate of an authority that it made itself. Any other host is refused, and stands in the log:
  * whoever reads there `0 outside` knows that nothing went past the list of an area.
  *
- *   /brave  /tavily  /anthropic/v1  /openai/v1   the searches, each with the shape of the real one
+ *   /brave  /tavily  /perplexity  /anthropic/v1  /openai/v1   the searches, each with the shape of the real one
  *   CONNECT customs.example.test:443             the sites, through the proxy
  *   GET    /healthz          { "ok": true, "name": "fake-web" }
  *   GET    /_dev             what is here, as a page in a browser: the keys, the sites, the last requests
@@ -24,7 +24,7 @@ import { createServer, type IncomingMessage } from 'node:http'
 import { type AddressInfo, connect, type Socket } from 'node:net'
 import { type Authority, authorityIn, certificateFor, newAuthority } from './authority.ts'
 import { escaped, type WebAnswer } from './fake-web/core.ts'
-import { isHere, listed, OUTSIDE } from './fake-web/pages.ts'
+import { EXAMPLES, isHere, listed, OUTSIDE } from './fake-web/pages.ts'
 import { ACCOUNT, PORTAL } from './fake-web/portal.ts'
 import { HOSTS, KEYS, MODELS, SEARCH_AT, SEARCH_FAULTS, SEARCH_NAMES, type SearchFault, type SearchName } from './fake-web/searches.ts'
 import { createMadeUpWeb, type MadeUpWeb, type SeenRequest } from './fake-web/world.ts'
@@ -36,7 +36,7 @@ const HOST = '127.0.0.1'
 const MOST_BODY = 256 * 1024
 const MOST_SEEN = 2_000
 /** The names that the certificate of the sites is for. */
-const NAMES = ['example.test', '*.example.test', '*.post.example.test', '*.portal.example.test'] as const
+const NAMES = [EXAMPLES, 'example.test', '*.example.test', '*.post.example.test', '*.portal.example.test'] as const
 const AUTHORITY = 'Made-up web of the local stack'
 
 export interface FakeWeb {
@@ -173,7 +173,7 @@ export async function startFakeWeb({ port = 0, authority = newAuthority(AUTHORIT
 }
 
 /** How often somebody reached, or wanted to reach, what no list of a test names. */
-export const outsideOf = (seen: readonly SeenRequest[], refused: readonly string[]): number => seen.filter(({ host }) => host === OUTSIDE).length + refused.length
+export const outsideOf = (seen: readonly SeenRequest[], refused: readonly string[]): number => seen.filter(({ host }) => host === OUTSIDE || host === EXAMPLES).length + refused.length
 
 async function textOf(request: IncomingMessage): Promise<string | null> {
   const chunks: Buffer[] = []

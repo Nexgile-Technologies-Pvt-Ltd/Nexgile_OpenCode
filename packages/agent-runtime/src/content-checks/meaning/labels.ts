@@ -38,11 +38,13 @@ const LABELS: ReadonlyMap<string, Labelled> = new Map([
 ])
 
 /** `customerLastName`, `customer_last_name`, `Last name (as in the passport)` and `**Last name**` are `customer last name` and `last name`. */
-export function labelOf(written: string): Labelled | null {
-  if (written.length > 80) return null
+export const wordsOfLabel = (written: string): string[] => {
+  if (written.length > 80) return []
   const words = plainOf(written.replace(/([\p{Ll}\p{N}])(?=\p{Lu})|(\p{Ll})(?=\d)/gu, '$1$2 ').replace(/\([^)]*\)/g, ' ')).replace(/[^\p{L}\p{N}'’ -]|_/gu, ' ').replace(/\s+/g, ' ').trim()
-  if (words === '') return null
-  const parts = words.split(' ')
+  return words === '' ? [] : words.split(' ')
+}
+export function labelOf(written: string): Labelled | null {
+  const parts = wordsOfLabel(written)
   // the whole label, or its end: `customer last name`
   for (let i = 0; i < parts.length && i < 4; i++) {
     const found = labelled(parts.slice(i).join(' '))
@@ -63,8 +65,8 @@ const labelled = (words: string): Labelled | undefined => LABELS.get(words) ?? (
 /** `customerLastName` and `customer_last_name` in the words of a person. */
 export const wordsOfField = (name: string): string => name.replace(/([\p{Ll}\p{N}])(?=\p{Lu})/gu, '$1 ').replace(/[_\s]+/gu, ' ').trim()
 
-export interface LabelledValue {
-  what: Labelled
+export interface LabelledValue<What = Labelled> {
+  what: What
   start: number
   end: number
 }
@@ -83,17 +85,20 @@ const IN_LINK = /(?:(?<=[?&])|(?<![^\s"'])(?=[\w.%+[\]-]{1,40}=[^\s&][^&\n]{0,40
 /** `level=info user=pklein` */
 const LOG_FIELD = /(?<=^|[^\S\n])([\p{L}][\p{L}\p{N}_.]{1,40})=([\p{L}\p{N}][^\s"'<>=(){}[\];,&]{0,80})(?=$|\s)/gmu
 
-export function* labelledIn(written: string): Generator<LabelledValue> {
+/** Every value with a label, and what the label says of it. `of` reads the label; the usual one knows names and addresses. */
+export function labelledIn(written: string): Generator<LabelledValue>
+export function labelledIn<What extends string>(written: string, of: (label: string) => What | null): Generator<LabelledValue<What>>
+export function* labelledIn(written: string, of: (label: string) => string | null = labelOf): Generator<LabelledValue<string>> {
   // `\"name\": \"Klein\"`: JSON in a text of JSON, with as many characters
   const text = /\\["']/.test(written) ? written.replace(/\\{1,8}(?=["'])/g, (signs) => ' '.repeat(signs.length)) : written
-  const value = (what: Labelled, start: number, end: number): LabelledValue => {
+  const value = (what: string, start: number, end: number): LabelledValue<string> => {
     const written = text.slice(start, end)
     const [before, behind] = [/^[\s"'“„«*_]*/.exec(written)![0].length, /(?<![\s"'”“»*_,;])[\s"'”“»*_,;]*$/.exec(written)![0].length]
     return { what, start: start + before, end: Math.max(start + before, end - behind) }
   }
   for (const pattern of [JSON_FIELD, LINE, XML]) {
     for (const match of text.matchAll(pattern)) {
-      const what = labelOf(match[1]!)
+      const what = of(match[1]!)
       if (!what) continue
       const end = match.index + match[0].length - (pattern === JSON_FIELD ? 1 : pattern === XML ? match[1]!.length + 3 : 0)
       yield value(what, end - match[2]!.length, end)
@@ -101,7 +106,7 @@ export function* labelledIn(written: string): Generator<LabelledValue> {
   }
   if (text.includes("'") || /[\p{L}_]\s{0,2}(?::|=>)\s{0,2}"/u.test(text)) {
     for (const match of text.matchAll(IN_PROGRAM)) {
-      const what = labelOf(match[2]!)
+      const what = of(match[2]!)
       const end = match.index + match[0].length - 1
       if (what) yield value(what, end - match[4]!.length, end)
     }
@@ -109,7 +114,7 @@ export function* labelledIn(written: string): Generator<LabelledValue> {
   if (text.includes('=')) {
     for (const pattern of [ATTRIBUTE, INPUT, IN_LINK, LOG_FIELD]) {
       for (const match of text.matchAll(pattern)) {
-        const what = labelOf(pattern === IN_LINK ? match[1]!.replace(/%5[BD]/gi, ' ') : match[1]!)
+        const what = of(pattern === IN_LINK ? match[1]!.replace(/%5[BD]/gi, ' ') : match[1]!)
         // a user name behind `=` is found by its word, and `via=mail` is no street
         if (!what || (what === 'user_name' && pattern !== INPUT) || (what === 'address' && (pattern === LOG_FIELD || (pattern === IN_LINK && !/^(?=.*\p{L}{2}).+(?:\+|%20).*\d/u.test(match[2]!))))) continue
         const end = match.index + match[0].length - (pattern === ATTRIBUTE || pattern === INPUT ? 1 : 0)
@@ -118,7 +123,7 @@ export function* labelledIn(written: string): Generator<LabelledValue> {
     }
   }
   for (const { start, end, cellEnd, heads } of tablesIn(text)) {
-    const columns = heads.map(labelOf)
+    const columns = heads.map(of)
     if (columns.every((what) => what === null)) continue
     let lineStart = text.indexOf('\n', start) + 1
     while (lineStart > 0 && lineStart < end) {
@@ -133,9 +138,9 @@ export function* labelledIn(written: string): Generator<LabelledValue> {
     }
   }
   for (const { start, end, heads } of namedCellsIn(text)) {
-    const what = heads.map(labelOf).find((one) => one !== null)
+    const what = heads.map(of).find((one) => one !== null)
     // the head of a column beside another one is no value of it
-    if (what && end - start <= 200 && labelOf(text.slice(start, end)) === null) yield value(what, start, end)
+    if (what && end - start <= 200 && of(text.slice(start, end)) === null) yield value(what, start, end)
   }
 }
 

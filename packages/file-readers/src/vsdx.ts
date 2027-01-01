@@ -12,6 +12,7 @@
  *
  * Runs in the converter's child process only.
  */
+import { type FileBytes } from './bytes.ts'
 import { drawingMarkdown, type DrawnPage, type DrawnShape } from './drawing-text.ts'
 import { howManyToHowMany, labelLine, type FlowEnd, type Point } from './flow.ts'
 import { withoutMarks } from './marks.ts'
@@ -47,7 +48,7 @@ class VisioFile {
   readonly #read = new Map<string, XmlElement | null>()
   readonly styles = new Map<string, XmlElement>()
 
-  constructor(private readonly bytes: Uint8Array) {
+  constructor(private readonly bytes: FileBytes) {
     this.#parts = openPackage(bytes, (path) => !/^visio\/(embeddings|media)\//i.test(path))
     this.#main = relationships(this.#parts, '').find((r) => r.kind === 'document' && !r.external)?.target ?? 'visio/document.xml'
     const document = this.part(this.#main)
@@ -297,7 +298,7 @@ function nested(shapes: Read[]): DrawnShape[] {
 }
 
 /** The drawing's text as Markdown, and the notes of what it holds beside plain text. */
-export function convertVsdx(bytes: Uint8Array): Converted {
+export function convertVsdx(bytes: FileBytes): Converted {
   const pictures = new Pictures()
   const file = new VisioFile(bytes)
   const all = file.pages().map(({ el, part }) => ({ id: attribute(el, 'ID'), isBehind: isOn(attribute(el, 'Background')), reader: new PageReader(file, el, file.part(part), (shape, box) => pictures.mark({ ...file.picture(part, shape), width: box.width * 96, height: box.height * 96, place: `on page ${attribute(el, 'Name')}` })) }))

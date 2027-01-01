@@ -3,6 +3,8 @@
  * days, or a date), and the scopes by area with their descriptions; a scope above the person's role is disabled with
  * "Your role does not allow this". The rules and the words for each refusal are in `token-form.ts`.
  *
+ * With `company_map:ask` (USE-9) the numbers that the token may ask are chosen under the scopes (`NumberChoice`).
+ *
  * WEB-18 passes its Role select as `children` (shown under Name, with its own refusal), the token's role as `role`,
  * its own `create` and `describe`, and `usage` for a plan limit's link.
  *
@@ -10,20 +12,23 @@
  * what was typed; `name_taken` shows under Name. `reauth_required` says why, and the session sends the person to sign
  * in again and back to this page, where they create the token again.
  */
-import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { API_TOKEN_SCOPES, type ApiTokenScope, type ApiTokenScopeInfo, type MemberStanding, type OrgRole } from '@nexgile/platform-client'
+import { API_TOKEN_SCOPES, ASK_NUMBERS_SCOPE, type ApiTokenNumberChoice, type ApiTokenScope, type ApiTokenScopeInfo, type MemberStanding } from '@nexgile/platform-client'
 import { KeyRound, LockKeyhole } from 'lucide-react'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { SettingsTableSkeleton } from '../../settings/components/SettingsLoading'
 import { useSetFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { spaceWording } from '../../shell/space-wording'
 import {
   createTokenBody,
-  EXPIRY_DAY_CHOICES,
+  DEFAULT_EXPIRY_DAYS,
   expiryDateBounds,
+  expiryDayChoices,
   initialTokenForm,
   offeredScopes,
   scopeAllowed,
@@ -31,16 +36,21 @@ import {
   TOKEN_NAME_MAX,
   tokenFormProblems,
   tokenProblem,
+  withScopes,
   type CreatedToken,
   type TokenFormProblems,
   type TokenFormValues,
   type TokenProblem,
 } from './token-form'
 
+/** The numbers of the company map (USE-9): loaded with the permission for them. */
+const NumberChoice = lazy(() => import('./NumberChoice'))
+
 export interface CreateTokenBody {
   name: string
   scopes: ApiTokenScope[]
   expiresInDays: number
+  numbers?: ApiTokenNumberChoice[]
 }
 
 export interface CreateTokenDialogProps {
@@ -51,7 +61,7 @@ export interface CreateTokenDialogProps {
    */
   space?: { personal?: boolean }
   /** The person's role there, with their extra rights (WEB-18: the token's own role): scopes above it are disabled. */
-  role: OrgRole | MemberStanding
+  who: MemberStanding
   /** The scopes to choose from (default: all of them); a guest is offered those that reach something of their project. */
   scopes?: readonly ApiTokenScopeInfo[]
   /** The scopes that are ticked at first (default: none). One above the role stays without a tick. */
@@ -78,7 +88,7 @@ export interface CreateTokenDialogProps {
 
 export const TOKEN_FIELD = 'h-10 w-full min-w-0 rounded-lg border border-border bg-background px-3 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-export function CreateTokenDialog({ orgId, space, role, scopes = API_TOKEN_SCOPES, chosen = [], typed, onTyped, scopeNotAllowed, create, onCreated, onClose, title, children, describe = tokenProblem, usage }: CreateTokenDialogProps) {
+export function CreateTokenDialog({ orgId, space, who, scopes = API_TOKEN_SCOPES, chosen = [], typed, onTyped, scopeNotAllowed, create, onCreated, onClose, title, children, describe = tokenProblem, usage }: CreateTokenDialogProps) {
   const { t } = useTranslation()
   const wording = space ? spaceWording(space) : {}
   const id = useId()
@@ -87,6 +97,9 @@ export function CreateTokenDialog({ orgId, space, role, scopes = API_TOKEN_SCOPE
   const studioTokens = useSetFlag('studio.gaps.opn', orgId)
   const studio = studioOn && studioTokens
   const machines = useSetFlag('cloud.own_machines', orgId)
+  const threads = useSetFlag('cloud.start_outside', orgId)
+  const settings = useSetFlag('cloud.settings_api', orgId)
+  const map = useSetFlag('cloud.company_map', orgId)
   const [values, setValues] = useState<TokenFormValues>(() => typed ?? { ...initialTokenForm(), scopes: [...chosen] })
   const change = (next: Partial<TokenFormValues>) => {
     const changed = { ...values, ...next }
@@ -95,10 +108,16 @@ export function CreateTokenDialog({ orgId, space, role, scopes = API_TOKEN_SCOPE
   }
   const [checks, setChecks] = useState<TokenFormProblems>({})
   const [problem, setProblem] = useState<TokenProblem | null>(null)
+  // what was missing or refused is about another choice now
+  const chooseNumbers = (numbers: NonNullable<TokenFormValues['numbers']>) => {
+    change({ numbers })
+    setChecks(({ numbers: _, ...others }) => others)
+    if (problem?.field === 'numbers') setProblem(null)
+  }
   const [busy, setBusy] = useState(false)
   const nameInput = useRef<HTMLInputElement>(null)
   const sending = useRef(false)
-  const bounds = expiryDateBounds(new Date())
+  const bounds = expiryDateBounds(new Date(serverNow()))
 
   useEffect(() => {
     nameInput.current?.focus()
@@ -108,11 +127,11 @@ export function CreateTokenDialog({ orgId, space, role, scopes = API_TOKEN_SCOPE
 
   async function submit() {
     if (sending.current) return
-    const now = new Date()
-    const found = tokenFormProblems(values, role, now)
+    const now = new Date(serverNow())
+    const found = tokenFormProblems(values, who, now)
     setChecks(found)
     setProblem(null)
-    const body = createTokenBody(values, role, now)
+    const body = createTokenBody(values, who, now)
     if (!body) {
       // WEB-12: the summary, and the first field in error takes the focus
       errors.show(true)
@@ -133,20 +152,24 @@ export function CreateTokenDialog({ orgId, space, role, scopes = API_TOKEN_SCOPE
     }
   }
 
-  const fieldProblem = (field: 'name' | 'scopes' | 'expiry') => (problem?.field === field ? t(problem.key, { ...problem.values, ...wording }) : checks[field] ? t(checks[field]!, { max: TOKEN_NAME_MAX }) : null)
+  const fieldProblem = (field: 'name' | 'scopes' | 'expiry' | 'numbers') => (problem?.field === field ? t(problem.key, { ...problem.values, ...wording }) : checks[field] ? t(checks[field]!, { max: TOKEN_NAME_MAX }) : null)
   const nameError = fieldProblem('name')
   const scopesError = fieldProblem('scopes')
   const expiryError = fieldProblem('expiry')
+  const numbersError = fieldProblem('numbers')
+  const dayChoices = expiryDayChoices(values.scopes)
   const expiryValue = values.expiry.kind === 'days' ? String(values.expiry.days) : 'date'
-  const groups = scopeGroups(offeredScopes(scopes, { studio, machines }))
-  const available = groups.flatMap(group => group.scopes).filter(info => scopeAllowed(info, role))
+  const groups = scopeGroups(offeredScopes(scopes, { studio, machines, threads, settings, map }))
+  const available = groups.flatMap(group => group.scopes).filter(info => scopeAllowed(info, who))
   const firstScope = available[0]
   const selected = available.filter(info => values.scopes.includes(info.scope)).length
   const errors = useErrorSummary([
     { id: `${id}-name`, label: t('web.apiTokens.create.name'), message: nameError },
     { id: values.expiry.kind === 'date' ? `${id}-expiry-date` : `${id}-expiry`, label: t('web.apiTokens.create.expiry'), message: expiryError },
     { id: `${id}-scope-${firstScope?.scope ?? ''}`, label: t('web.apiTokens.create.scopes'), message: scopesError },
+    { id: `${id}-numbers`, label: t('web.apiTokens.numbers.legend'), message: numbersError },
   ])
+  const asksNumbers = available.some(({ scope }) => scope === ASK_NUMBERS_SCOPE) && values.scopes.includes(ASK_NUMBERS_SCOPE)
 
   return (
     <SettingsDialog
@@ -206,10 +229,10 @@ export function CreateTokenDialog({ orgId, space, role, scopes = API_TOKEN_SCOPE
               data-create-token-expiry=""
               className={TOKEN_FIELD}
             >
-              {EXPIRY_DAY_CHOICES.map(days => (
+              {dayChoices.map(days => (
                 <option key={days} value={String(days)}>{t('web.apiTokens.create.days', { count: days })}</option>
               ))}
-              <option value="date">{t('web.apiTokens.create.onDate')}</option>
+              {dayChoices.includes(DEFAULT_EXPIRY_DAYS) && <option value="date">{t('web.apiTokens.create.onDate')}</option>}
             </select>
             {values.expiry.kind === 'date' && (
               <input
@@ -247,7 +270,7 @@ export function CreateTokenDialog({ orgId, space, role, scopes = API_TOKEN_SCOPE
                 <p id={headingId} className="px-2 pt-2 text-label-sm font-semibold wrap-anywhere">{t(`web.apiTokens.areas.${group.area}`, wording)}</p>
                 <div className="flex min-w-0 flex-col gap-1">
                   {group.scopes.map(info => {
-                    const allowed = scopeAllowed(info, role)
+                    const allowed = scopeAllowed(info, who)
                     const box = `${id}-scope-${info.scope}`
                     return (
                       <label
@@ -264,7 +287,7 @@ export function CreateTokenDialog({ orgId, space, role, scopes = API_TOKEN_SCOPE
                           checked={allowed && values.scopes.includes(info.scope)}
                           aria-labelledby={`${box}-name`}
                           aria-describedby={allowed ? `${box}-description` : `${box}-description ${box}-locked`}
-                          onChange={event => change({ scopes: event.target.checked ? [...values.scopes, info.scope] : values.scopes.filter(s => s !== info.scope) })}
+                          onChange={event => change(withScopes(values, event.target.checked ? [...values.scopes, info.scope] : values.scopes.filter(s => s !== info.scope), new Date(serverNow())))}
                         />
                         <span className="min-w-0 flex-1 wrap-anywhere">
                           <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
@@ -287,6 +310,12 @@ export function CreateTokenDialog({ orgId, space, role, scopes = API_TOKEN_SCOPE
           })}
         </div>
       </fieldset>
+
+      {asksNumbers && (
+        <Suspense fallback={<SettingsTableSkeleton />}>
+          <NumberChoice orgId={orgId} fieldId={`${id}-numbers`} chosen={values.numbers ?? []} onChoose={chooseNumbers} error={numbersError} busy={busy} />
+        </Suspense>
+      )}
 
       {problem && !problem.field && (
         <Notice>

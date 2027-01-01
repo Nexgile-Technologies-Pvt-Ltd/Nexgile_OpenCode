@@ -6,7 +6,7 @@
  * a number and the results, and nothing that says what the case is about: whoever gets the release gets this file too.
  */
 import { FAIRNESS_VERDICTS } from '../fairness/compare.ts'
-import { IdSchema, PersonSchema, SEVERITIES, ToolRefSchema, VersionSchema } from '../schema/index.ts'
+import { IdSchema, PACKAGE_LIMITS, PersonSchema, SEVERITIES, ToolRefSchema, VersionSchema } from '../schema/index.ts'
 import { z } from 'zod'
 
 export const REPORT_FORMAT = 'nexgile.test-report/v1'
@@ -115,6 +115,15 @@ const AlikeSchema = z.strictObject({
 })
 export type ReportAlike = z.infer<typeof AlikeSchema>
 
+const InVariantSchema = z.strictObject({
+  variant: IdSchema.describe('The id of the variant, or "basis".'),
+  title: words(1_000).nullable().describe('Null: the basis, or a variant that the table does not have.'),
+  result: z.enum(['passed', 'failed', 'could_not_run']),
+  message: words(LONGEST_MESSAGE).nullable().describe('The first reason why it did not pass.').optional(),
+})
+/** One variant of a decision table in a test that runs over several of them (STP-2). */
+export type ReportInVariant = z.infer<typeof InVariantSchema>
+
 const RunSchema = z.strictObject({
   result: z.enum(['passed', 'failed', 'could_not_run']),
   cost_usd: Cost,
@@ -127,9 +136,10 @@ const RunSchema = z.strictObject({
   judges: z.array(JudgedSchema).min(1).max(1_000).describe('What the judges said. Left out when nothing was judged, and for a locked case.').optional(),
   severity: SeveritySchema.describe('The worst that a judge found in this run, also of a locked case. Null: nothing. Left out: no judge says how bad its results are.').optional(),
   alike: AlikeSchema.describe('How groups of people were treated. Only in the first run of the case, since they are compared once. Left out for a locked case.').optional(),
+  variants: z.array(InVariantSchema).min(1).max(PACKAGE_LIMITS.variants + 1).describe('What came of each variant of the decision table, when the case runs over several of them. Left out for a locked case.').optional(),
 })
 export type ReportRun = z.infer<typeof RunSchema>
-const BareRunSchema = RunSchema.omit({ failures: true, problem: true, judges: true, alike: true })
+const BareRunSchema = RunSchema.omit({ failures: true, problem: true, judges: true, alike: true, variants: true })
 
 /** What one judge said about the active version in all runs (EVA-2), so that a page can say what is new. Nothing here is about a locked case. */
 const JudgedBeforeSchema = z.strictObject({

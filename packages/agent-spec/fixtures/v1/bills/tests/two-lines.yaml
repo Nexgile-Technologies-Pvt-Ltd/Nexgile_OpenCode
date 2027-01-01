@@ -1,0 +1,9 @@
+id: two-lines
+title: Two lines
+agent: bill-reader
+input:
+  bill: "INV-0001, ordered 2 March 2026, delivered 5 March 2026. Lamp 120.00, bulb 4.50. Total 124.50 euros."
+expect:
+  output: ["${output.total} == decimal(\"124.50\")"]
+  judges:
+    - judge: shape

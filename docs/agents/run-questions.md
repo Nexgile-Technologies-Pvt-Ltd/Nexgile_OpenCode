@@ -22,7 +22,7 @@ Both lines of `runQuestions` can be left out: then `main` answers for at most 2 
 - **A number** is a link. It opens the list with the runs that were counted.
 - **A sentence without a number** has the note "not proven": the model says it, and nothing that was looked up stands behind it.
 - **Below the answer** stand the runs, an example and the release to open next, and the filter that was used in words.
-- **The conversation stays until midnight** in the time zone of the area, so "And in German?" or "And the week before?" works. Nobody else reads it. **Start again** deletes it at once. What you have typed and not sent stays when you open a run and come back.
+- **The conversation stays until midnight** in the time zone of the area, so "And in German?" or "And the week before?" works. Nobody else reads it. **Delete my questions and start again** deletes it at once. What you have typed and not sent stays when you open a run and come back.
 - **Stop** ends a question that takes too long. One question is answered after the other.
 - **Ask again** stands below a question that got no answer, so nobody types it twice: when the model is back, a stop is lifted or the money is raised.
 

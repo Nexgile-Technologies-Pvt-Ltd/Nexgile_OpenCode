@@ -8,6 +8,7 @@ test('live snapshots retain full approval details and exclude other sessions, un
   const prompt: PermissionRequest = { sessionId: 'child', requestId: 'one', toolName: 'Write', description: 'Write source', canRemember: false,
     alwaysAsk: 'protected_path', risks: ['system'], reviewFiles: ['source.js'] }
   const host = {
+    sessions: new Map(),
     pendingPermissionRequests: new Map([
       ['one', { sessionId: 'child', request: prompt }],
       ['other', { sessionId: 'other', request: { ...prompt, sessionId: 'other' } }],
@@ -23,6 +24,7 @@ test('live snapshots retain full approval details and exclude other sessions, un
 test('questions and computer-use approvals survive renderer reload without changing remember policy', () => {
   const request: UserQuestionRequest = { requestId: 'q', sessionId: 'parent', kind: 'followup', question: 'Proceed?', suggestions: [], approval: true }
   const host = {
+    sessions: new Map(),
     pendingPermissionRequests: new Map(),
     pendingComputerUsePrompts: new Map([
       ['screen', { sessionId: 'parent', appName: ENTIRE_SCREEN_APP, description: 'View screen' }],

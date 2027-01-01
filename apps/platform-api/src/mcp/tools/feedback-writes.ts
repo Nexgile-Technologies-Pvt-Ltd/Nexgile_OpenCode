@@ -145,6 +145,8 @@ async function wishTheme(tx: OrgTx, place: Place, wish: Pick<TriageInput, 'theme
     select number from feedback_themes
     where org_id = ${tx.orgId} and project_id = ${place.project.id} and status <> 'archived' and lower(title) = lower(${title})
     order by number limit 1`
+  // SWI-2: two runs proposed one new theme, and a person said yes to both: the first yes made it, the second joins it
+  if (same[0] && place.turn.automation?.approved) return { theme: await themeOf(tx, place, `THM-${same[0].number}`, at.title, { open: true }), newTheme: null }
   if (same[0]) throw invalid(`THM-${same[0].number} already has this title: pass theme THM-${same[0].number} instead of a new theme.`, { field: at.title, theme: `THM-${same[0].number}` })
   const feature = fresh.feature !== undefined ? await featureNamed(tx, place, fresh.feature, `${at.newTheme}.feature`) : null
   return { theme: null, newTheme: { title, description: fresh.description?.trim() ? fresh.description.trim() : null, feature } }

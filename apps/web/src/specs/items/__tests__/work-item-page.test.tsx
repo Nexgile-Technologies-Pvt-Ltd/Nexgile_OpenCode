@@ -50,6 +50,7 @@ function page(overrides: Partial<ItemScreenProps> = {}): string {
       onCancel={noop}
       onRestore={noop}
       onAddDependency={noop}
+      findItems={async () => []}
       onRemoveDependency={noop}
       onAddLink={noop}
       onAddExternalLink={noop}
@@ -208,6 +209,8 @@ describe('the item page', () => {
   test('a version conflict offers to reload and apply the change again; another failure keeps the edit with Retry', () => {
     // who moves an item to In progress that somebody else's cloud run works on can neither open that run nor stop it
     expect(workItemProblem({ status: 409, code: 'run_active', details: { requestedByName: 'Dana Owner' } }).key).toBe('specs.workItems.errors.runActive')
+    // the same code when the item cannot be deleted, because an agent builds it
+    expect(workItemProblem({ status: 409, code: 'run_active', details: { item: 'NEX-7', status: 'running' } })).toEqual({ key: 'specs.workItems.errors.agentBuilds', values: { item: 'NEX-7' } })
     const conflict = page({ problem: workItemProblem({ status: 409, code: 'version_conflict' }) })
     expect(conflict).toContain('data-item-reload-apply=""')
     expect(textOf(conflict)).toContain(en('specs.workItems.page.reloadAndApply'))
@@ -532,6 +535,15 @@ describe('JSY-2: an item that follows a ticket of Jira', () => {
     const refused = (details?: object) => workItemProblem(new PlatformApiError({ status: 409, code: 'set_in_tracker', message: 'no', details } as never))
     expect(refused({ key: 'SHOP-12' })).toEqual({ key: 'specs.workItems.ticket.setInJira', values: { tracker: 'Jira', key: 'SHOP-12' } })
     expect(en(refused().key)).not.toStartWith('specs.')
+  })
+
+  test('the key of a ticket of Linear looks like one of Jira: its history, a refusal and a value that could not be applied say whose it is', () => {
+    const html = page({ item: own(), events: [event({ field: 'priority', old: 'low', new: 'urgent', source: 'tracker', actorUserId: null, actorName: null, sourceRef: 'linear:ENG-12' })] })
+    expect(textOf(html)).toContain(en('specs.workItems.source.ticket', { tracker: 'Linear', key: 'ENG-12' }))
+    const refused = (details: object) => workItemProblem(new PlatformApiError({ status: 409, code: 'set_in_tracker', message: 'no', details } as never)).values
+    expect(refused({ key: 'ENG-12', tracker: 'linear' })).toEqual({ tracker: 'Linear', key: 'ENG-12' })
+    expect(refused({ key: 'ENG-12', tracker: 'nobody' })).toEqual({ tracker: 'Jira', key: 'ENG-12' })
+    expect(ticketProblemWords({ key: 'ENG-12', kind: 'linear' }, { field: 'status', code: 'person_unknown', value: 'Mia' }, 'en', k => en(k)).values?.tracker).toBe('Linear')
   })
 })
 

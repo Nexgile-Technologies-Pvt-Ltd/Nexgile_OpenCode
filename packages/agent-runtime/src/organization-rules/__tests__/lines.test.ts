@@ -31,6 +31,16 @@ describe('a line comes from the organisation', () => {
     expect(lines({ content: { marks: { coded_part: 'approval' } } }, { sources: {} }).from).not.toContain('sources')
   })
 
+  test('what is left to read of a hidden date or link, unless the area leaves less of it, or hides none (GRD-7)', () => {
+    const rules = (more: object = {}): OrganizationRules => ({ content: { places: { to_model: { date: 'hide', ...more } }, hiddenAs: { date: 'moved', link: 'person' } } })
+    expect(lines(rules()).from).toEqual(['places.to_model.date', 'hiddenAs.date'])
+    expect(lines(rules({ link: 'hide' })).from).toEqual(['places.to_model.link', 'places.to_model.date', 'hiddenAs.date', 'hiddenAs.link'])
+    const area = (date: string) => lines(rules(), { places: { to_model: { date: 'hide' } }, hiddenAs: { date } }).from
+    expect([area('moved'), area('year'), area('whole')]).toEqual([['places.to_model.date', 'hiddenAs.date'], ['places.to_model.date'], ['places.to_model.date']])
+    // an area that lets dates through has nothing to say about how they look
+    expect(lines(rules(), { hiddenAs: { date: 'whole' } }).from).toContain('hiddenAs.date')
+  })
+
   test('texts without sense, unless the area asks for more, and each list of topics that the organisation has written', () => {
     const [computers, rooms] = [{ name: 'Computers', about: 'Laptops and screens' }, { name: 'Rooms', about: 'Meeting rooms' }]
     const rules: OrganizationRules = { content: { sense: { least: '0.8', then: 'say' }, onlyTopics: { topics: [computers, rooms] } } }

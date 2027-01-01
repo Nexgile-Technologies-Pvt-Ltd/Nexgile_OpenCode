@@ -1,0 +1,5 @@
+id: rule-account-in-the-text
+title: A mail address in the text
+rule: goes-in
+input: { isThere: false, hasPart: true, title: Ask the customer, text: "Write to boss@fabrikam.test." }
+expect: { output: ["not ${output.goes}"] }

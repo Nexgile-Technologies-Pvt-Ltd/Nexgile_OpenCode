@@ -13,12 +13,18 @@ import { handOver, type HomeDraft } from './draft'
 import { startPath } from './products'
 import type { HomeProduct } from './suggest-product'
 
+/** A question for a number goes to Ask of the company map (USE-10), which needs no workspace: its page asks it at once. */
+export function startAsk(slug: string, text: string) {
+  handOver('map', slug, { text })
+  navigateShell(`/o/${encodeURIComponent(slug)}/map/ask`)
+}
+
 /** Both Enter and the product cards go through the same explicit user action. */
 export function startProduct(slug: string, product: HomeProduct, draft: HomeDraft) {
   if (product === 'agents' && (draft.text.trim() || draft.files?.length || draft.repository || draft.isWhereAsked)) {
     const org = orgBySlug(slug)
     const userId = sessionStore.snapshot().session?.user.id
-    if (userId && org && !org.suspended && canCreateWorkspace(org.role)) {
+    if (userId && org && !org.suspended && canCreateWorkspace(org)) {
       // Failure to carry a draft across a document switch must never silently
       // change a direct conversation into a paid workspace task.
       if (flagsStore.readOffByDefault(org.orgId, 'cloud.cowork.direct') !== 'off') {

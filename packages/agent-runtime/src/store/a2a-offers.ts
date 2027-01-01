@@ -3,6 +3,7 @@
  * somebody has said something, the programs that may ask it, and what was refused.
  */
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { byLetters } from './order.ts'
 
 export interface Served {
   isOn: boolean
@@ -98,7 +99,7 @@ export interface OfferCaller {
 export async function listOfferCallers(tx: AreaTx, now: Date): Promise<OfferCaller[]> {
   return all(await sqlOf(tx)<OfferCaller>`
     select c.address, k.id as key, k.name, k.client_id as "clientId", (k.revoked_at is not null or k.ends_at <= ${now}) as "hasEnded"
-    from a2a_offer_callers c join access_keys k on k.area_id = c.area_id and k.id = c.access_key where c.area_id = ${tx.area} order by c.address, lower(k.name), k.id`)
+    from a2a_offer_callers c join access_keys k on k.area_id = c.area_id and k.id = c.access_key where c.area_id = ${tx.area} order by c.address, ${byLetters(tx, partOf(tx)`k.name`)}, k.id`)
 }
 
 export async function mayAskOffer(tx: AreaTx, address: string, key: string): Promise<boolean> {
@@ -116,7 +117,7 @@ export async function listOffersFor(tx: AreaTx, key: string): Promise<OfferRow[]
 export async function listPossibleCallers(tx: AreaTx, now: Date): Promise<Array<{ key: string; name: string; role: string; clientId: string | null; endsAt: Date; lastUsedAt: Date | null }>> {
   return all(await sqlOf(tx)<{ key: string; name: string; role: string; clientId: string | null; endsAt: Date; lastUsedAt: Date | null }>`
     select id as key, name, role, client_id as "clientId", ends_at as "endsAt", last_used_at as "lastUsedAt" from access_keys
-    where area_id = ${tx.area} and role in ('caller', 'operator', 'builder') and revoked_at is null and ends_at > ${now} order by lower(name), id limit 1000`)
+    where area_id = ${tx.area} and role in ('caller', 'operator', 'builder') and revoked_at is null and ends_at > ${now} order by ${byLetters(tx, partOf(tx)`name`)}, id limit 1000`)
 }
 
 export interface Refusal {

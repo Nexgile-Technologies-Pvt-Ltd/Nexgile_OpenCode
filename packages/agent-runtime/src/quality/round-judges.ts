@@ -4,7 +4,7 @@
  * What a judge has cost the last times says it best. Where nobody knows that, the questions are made as for the model, for a few of the chosen runs, and counted: no model is asked.
  */
 import { CHARACTERS_OF_TOKEN, TOKENS_SAID } from '@nexgile/agent-spec/judges'
-import type { AgentPackage, JudgeSeverity, PackageJudge } from '@nexgile/agent-spec/schema'
+import type { AgentPackage, PackageJudge } from '@nexgile/agent-spec/schema'
 import type { ModelClient, ModelUsage } from '../contracts/index.ts'
 import type { JudgingPrices } from '../evals/index.ts'
 import { costOf } from '../models/prices.ts'
@@ -60,37 +60,45 @@ export function judgesOfWork(agents: readonly AgentNow[], works: readonly WorkIn
     const its = works.filter((work) => work.package === name && work.agent === agent)
     const setting = settings.find((one) => one.package === name && one.agent === agent)
     const named = [setting?.judges, setting?.answers?.judges].flatMap((judges) => judges ?? [])
-    const ofArea = new Map<string, JudgeSeverity | undefined>(named.map((judge) => [keyOfJudge(judge), judge.severity]))
+    const ofArea = new Map(named.map((judge) => [keyOfJudge(judge), judge]))
     const offered = judgesFor(pkg, agent, workflows)
     const others = [...new Map([...named, ...wanted].map((judge) => [keyOfJudge(judge), judge])).values()].filter((judge) => !offered.some((one) => keyOfJudge(one.judge) === keyOfJudge(judge)))
     for (const { judge, kinds, fits, ...choice } of [...offered, ...others.flatMap((judge) => inVersion(offered, judge))]) {
       const count = its.filter(({ kind }) => kinds.includes(kind)).length
       if (count === 0) continue
-      const [isOfArea, severity] = [ofArea.has(keyOfJudge(judge)), ofArea.get(keyOfJudge(judge))]
+      const inSetting = ofArea.get(keyOfJudge(judge))
       const own: JudgeOfRound = { ...inRound({ package: name }, judge), ...(judge.judge !== undefined && { release: digest }) }
       const key = keyInRound(own)
       const before = found.get(key)
       const looksAt = [...(before?.looksAt ?? []), { package: name, agent, kinds, works: count }]
-      const chosen = before?.judge.severity ?? severity
+      const [severity, values] = [before?.judge.severity ?? inSetting?.severity, before?.judge.values ?? inSetting?.values]
       found.set(key, {
-        ...(before ?? choice), key, isOfArea: isOfArea || (before?.isOfArea ?? false), looksAt, fits: before && before.fits?.state !== 'offered' ? before.fits : fits,
-        judge: { ...own, ...(chosen && { severity: chosen }) },
+        ...(before ?? choice), key, isOfArea: inSetting !== undefined || (before?.isOfArea ?? false), looksAt, fits: before && before.fits?.state !== 'offered' ? before.fits : fits,
+        judge: { ...own, ...(severity && { severity }), ...(values && { values }) },
       })
     }
   }
   return [...found.values()].toSorted((a, b) => Number(b.isOfArea) - Number(a.isOfArea))
 }
 
-/** The package with the file of a judge out of the release that the round names, in the place of its own. Null: that release cannot be read, or has no such judge. */
+/**
+ * The package with the file of a judge out of the release that the round names, in the place of its own, and with the program of that judge: the release of an older run has none, or another one
+ * under the same name. Null: that release cannot be read, or has no such judge.
+ */
 export async function withJudgeOf(pkg: AgentPackage, judge: JudgeOfRound, load: (digest: string) => Promise<AgentPackage | null>): Promise<AgentPackage | null> {
   if (judge.judge === undefined) return pkg
   const from = judge.release === undefined ? pkg : await load(judge.release)
   const file: PackageJudge | null = from && fileOfJudge(from, judge)
-  return file && { ...pkg, judges: { ...pkg.judges, [file.id]: file } }
+  if (!from || !file) return null
+  const { language, script } = file.code ?? {}
+  const program = language && script !== undefined ? from[language][script] : undefined
+  return { ...pkg, judges: { ...pkg.judges, [file.id]: file }, ...(language && program !== undefined && { [language]: { ...pkg[language], [script!]: program } }) }
 }
 
 /** How long a model that judges takes for one answer, when nobody has measured it yet. */
 const GUESSED_MS = 4_000
+/** The same for a program: its box begins and ends with it. */
+const GUESSED_PROGRAM_MS = 500
 /** Fewer of the last times say nothing about the next ones. */
 const ENOUGH_TIMES = 5
 
@@ -106,7 +114,13 @@ export interface CostsToExpect {
 /** What this judge costs for all of the work at which it looks, one after the other. `usd` null: nobody can say it, for want of a price or because no piece of the work could be read now. */
 export async function expectedOf(one: JudgeOfWork, { known, pricesOf, modelOf, load, samples }: CostsToExpect, signal: AbortSignal): Promise<{ usd: number | null; hasPrice: boolean; ms: number; works: number }> {
   const works = one.looksAt.reduce((sum, { works: count }) => sum + count, 0)
-  if (one.role === null) return { usd: 0, hasPrice: true, ms: 0, works }
+  /** What is known of it at one agent, with the model that it has now. */
+  const lastOf = (at: JudgeOfWork['looksAt'][number], asks: string | null): KnownCost | undefined => known.find((row) => row.package === at.package && row.agent === at.agent && row.judge === one.key && row.model === asks)
+  if (one.role === null) {
+    // a check needs no time that anybody notices, a program needs a box each time
+    const usual = one.program === null ? 0 : GUESSED_PROGRAM_MS
+    return { usd: 0, hasPrice: true, ms: one.looksAt.reduce((sum, at) => sum + at.works * (lastOf(at, null)?.eachMs ?? usual), 0), works }
+  }
   const { role } = one
   const model = modelOf(role)
   const price = model === null ? null : await pricesOf(role)
@@ -121,13 +135,13 @@ export async function expectedOf(one: JudgeOfWork, { known, pricesOf, modelOf, l
     const { runId, caseId, agent, workflow, kind } = work
     // nothing leaves here, so nothing has to be looked at before it does
     const content = { check: async ({ value }: { value: unknown }) => ({ verdict: 'pass', value }), reveal: async ({ value }: { value: unknown }) => ({ value }) } as never
-    const isThere = await judgeWork(own, one.judge, seen, { areaId: '', caseId, runId, agent, workflow, kind, models, modelOf, content }, signal).then(({ problem }) => problem !== 'does_not_fit' && problem !== 'nothing_there', () => false)
+    const isThere = await judgeWork(own, one.judge, seen, { areaId: '', caseId, runId, agent, workflow, kind, models, modelOf, content, judgeByProgram: () => Promise.reject(new Error('No program is asked for its cost.')) }, signal).then(({ problem }) => problem !== 'does_not_fit' && problem !== 'nothing_there', () => false)
     return isThere ? usd() : 0
   }
   const average = (numbers: readonly number[]): number | null => (numbers.length === 0 ? null : numbers.reduce((sum, number) => sum + number, 0) / numbers.length)
   const asked = await Promise.all(samples.filter(({ work }) => one.looksAt.some((at) => at.package === work.package && at.agent === work.agent && at.kinds.includes(work.kind))).map(async (sample) => ({ of: sample.work, usd: await ask(sample) })))
   const each = one.looksAt.map((at) => {
-    const last = known.find((row) => row.package === at.package && row.agent === at.agent && row.judge === one.key && row.model === model)
+    const last = lastOf(at, model)
     const counted = average(asked.filter(({ of }) => of.package === at.package && of.agent === at.agent).flatMap(({ usd }) => (usd === null ? [] : [usd])))
     return { works: at.works, usd: last && last.times >= ENOUGH_TIMES ? last.eachUsd : counted, ms: last?.eachMs ?? null }
   })

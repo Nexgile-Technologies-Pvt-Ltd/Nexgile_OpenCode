@@ -1,5 +1,5 @@
 /**
- * One program that stays, and answers one line of JSON with another (apps/platform-api/scripts/flags-program.ts), instead
+ * One program that stays, and answers one line of JSON with another (apps/platform-api/scripts/e2e-program.ts), instead
  * of a start for each question. It starts with the first question and ends with the process that asked it, because its
  * input ends then. When it falls or is silent, everybody who waits hears it, and the next question starts another one.
  */

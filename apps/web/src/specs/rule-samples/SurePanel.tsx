@@ -94,14 +94,20 @@ export function SurePanel({ sample: s, samples, mayDraw, onSample, onDraw, onPeo
           })}
         </ul>
       </details>
-      {s.people.length > 0 && (
+      {s.people.length + s.experts.length > 0 && (
         <details className="min-w-0 text-label-sm" data-sure-people={s.people.length}>
-          <summary className={SUMMARY}>{t('specs.ruleSamples.sure.people', n(s.people.length))}</summary>
+          <summary className={SUMMARY}>{t('specs.ruleSamples.sure.people', n(s.people.length + s.experts.length))}</summary>
           <ul role="list" className="mt-2 flex min-w-0 flex-col gap-1">
             {s.people.map((p) => (
               <li key={p.id} className="flex min-w-0 flex-wrap justify-between gap-x-3" data-sure-person={p.graded}>
                 <span className="min-w-0 wrap-anywhere"><bdi>{p.name ?? t('specs.members.unnamed')}</bdi>{!p.mayGrade && isOpen && <span className="text-foreground/70"> · {t('specs.ruleSamples.sure.noLonger')}</span>}</span>
                 <span className="tabular-nums">{t('specs.ruleSamples.sure.personGraded', n(p.graded))}</span>
+              </li>
+            ))}
+            {s.experts.map((e) => (
+              <li key={`expert:${e.name}`} className="flex min-w-0 flex-wrap justify-between gap-x-3" data-sure-expert={e.graded}>
+                <span className="min-w-0 wrap-anywhere"><bdi>{e.name}</bdi><span className="text-foreground/70"> · {t('specs.verdictFiles.by.excel')}</span></span>
+                <span className="tabular-nums">{t('specs.ruleSamples.sure.personGraded', n(e.graded))}</span>
               </li>
             ))}
           </ul>

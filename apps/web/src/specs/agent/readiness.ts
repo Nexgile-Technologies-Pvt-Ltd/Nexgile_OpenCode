@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { AgentReadiness, PlatformClient } from '@nexgile/platform-client'
 import { codeOf, isHandledBySession } from '../../shell/errors'
+import { oneReading } from '../../shell/one-reading'
 import { useHasAgent } from './chat/drawer-state'
 
 export type ReadinessClient = Pick<PlatformClient, 'call'>
@@ -24,6 +25,8 @@ export interface ReadinessStore {
   subscribe(listener: () => void): () => void
   /** Reads the readiness; a call while a read runs waits for that read. */
   load(): Promise<ReadinessState>
+  /** The same after something changed: a read that runs can be from before it, so it is asked once more after that one. */
+  reload(): Promise<ReadinessState>
 }
 
 const IDLE: ReadinessState = { status: 'idle', readiness: null }
@@ -51,7 +54,6 @@ export function guestMayAsk(guest: boolean | undefined, state: ReadinessState): 
 
 export function createReadinessStore(client: ReadinessClient, orgId: string, projectId: string): ReadinessStore {
   let state: ReadinessState = IDLE
-  let running: Promise<ReadinessState> | null = null
   const listeners = new Set<() => void>()
   const set = (next: ReadinessState) => {
     state = next
@@ -68,18 +70,15 @@ export function createReadinessStore(client: ReadinessClient, orgId: string, pro
     }
     return state
   }
+  const reading = oneReading(read)
   return {
     snapshot: () => state,
     subscribe(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    load() {
-      running ??= read().finally(() => {
-        running = null
-      })
-      return running
-    },
+    load: reading.share,
+    reload: reading.anew,
   }
 }
 
@@ -103,16 +102,16 @@ export function readinessStoreFor(client: ReadinessClient, orgId: string, projec
 
 /** After a refused job or question: 409 `agent_not_ready` means the project's readiness changed, so it is read again. */
 export function noteAgentRefusal(client: ReadinessClient, orgId: string, projectId: string, error: unknown): void {
-  if (codeOf(error) === 'agent_not_ready') void readinessStoreFor(client, orgId, projectId).load()
+  if (codeOf(error) === 'agent_not_ready') void readinessStoreFor(client, orgId, projectId).reload()
 }
 
 /** Somebody connected an AI provider on this page: every project whose readiness was read here is asked again. */
 export function readinessChanged(client: ReadinessClient): void {
-  for (const store of stores.get(client)?.values() ?? []) if (store.snapshot().status !== 'idle') void store.load()
+  for (const store of stores.get(client)?.values() ?? []) if (store.snapshot().status !== 'idle') void store.reload()
 }
 
 /** The store of no project: never read, always idle. */
-const NO_STORE: ReadinessStore = { snapshot: () => IDLE, subscribe: () => () => {}, load: async () => IDLE }
+const NO_STORE: ReadinessStore = { snapshot: () => IDLE, subscribe: () => () => {}, load: async () => IDLE, reload: async () => IDLE }
 
 /** The project's readiness, read when the component shows (and when `enabled` turns true); idle without a client. */
 export function useAgentReadiness(client: ReadinessClient | null, orgId: string, projectId: string, enabled = true): ReadinessState {
@@ -126,7 +125,7 @@ export function useAgentReadiness(client: ReadinessClient | null, orgId: string,
   useEffect(() => {
     if (!blocked || typeof window === 'undefined') return
     const again = () => {
-      if (document.visibilityState === 'visible') void store.load()
+      if (document.visibilityState === 'visible') void store.reload()
     }
     window.addEventListener('focus', again)
     document.addEventListener('visibilitychange', again)
@@ -147,7 +146,7 @@ export async function agentMayStart(client: ReadinessClient, orgId: string, proj
   const store = readinessStoreFor(client, orgId, projectId)
   const known = store.snapshot()
   if (known.status !== 'failed' && !needsSetup(known)) return true
-  return !needsSetup(await store.load())
+  return !needsSetup(await store.reload())
 }
 
 /**

@@ -6,8 +6,9 @@
  * What a cell shows and what it holds are two things: `00471` in a part number is the number 471 with a format, and `5%` is 0.05.
  */
 import { columnIndex, dayAndTimeOf, plainNumber, richText, shownNumber, storedCells, xmlAttribute, type StoredCell } from '@nexgile/sheet-cells'
+import type { FileBytes } from './bytes.ts'
 import { csvTable } from './csv.ts'
-import { decodeText } from './encoding.ts'
+import { linesIn, openText } from './text-pieces.ts'
 import { eachElement, rowNumber } from './xlsx-sheets.ts'
 import { allLines, areaOf, isOn, openWorkbook, type WorkbookParts } from './xlsx-workbook.ts'
 
@@ -42,16 +43,16 @@ const MOST_STRINGS = 150_000_000
 export class TooManyTexts extends Error {}
 
 /** The rows of a sheet: the one with this name, or the one at this place among those that are shown. The rows without anything are left out. */
-export const eachRowOfWorkbook = (bytes: Uint8Array, sheet: string | number, onRow: (row: SheetRow) => void): void => rowsOfWorkbook(bytes)(sheet, onRow)
+export const eachRowOfWorkbook = (bytes: FileBytes, sheet: string | number, onRow: (row: SheetRow) => void): void => rowsOfWorkbook(bytes)(sheet, onRow)
 
 /** For more than one sheet of a workbook, or one sheet twice: the workbook is opened once, and its texts are read once. */
-export function rowsOfWorkbook(bytes: Uint8Array): (sheet: string | number, onRow: (row: SheetRow) => void) => void {
+export function rowsOfWorkbook(bytes: FileBytes): (sheet: string | number, onRow: (row: SheetRow) => void) => void {
   const workbook = openWorkbook(bytes)
   let strings: string[] | null = null
   return (sheet, onRow) => rowsOfSheet(bytes, workbook, () => (strings ??= stringsOf(bytes, workbook.stringsPath)), sheet, onRow)
 }
 
-function rowsOfSheet(bytes: Uint8Array, workbook: WorkbookParts, textsOf: () => string[], sheet: string | number, onRow: (row: SheetRow) => void): void {
+function rowsOfSheet(bytes: FileBytes, workbook: WorkbookParts, textsOf: () => string[], sheet: string | number, onRow: (row: SheetRow) => void): void {
   const shown = workbook.sheets.filter(({ hidden }) => !hidden)
   const found = typeof sheet === 'number' ? shown[sheet - 1] : (workbook.sheets.find(({ name }) => name === sheet) ?? workbook.sheets.find(({ name }) => name.trim().toLowerCase() === sheet.trim().toLowerCase()))
   if (!found) throw new NoSuchSheet(shown.length)
@@ -84,26 +85,45 @@ function rowsOfSheet(bytes: Uint8Array, workbook: WorkbookParts, textsOf: () => 
 }
 
 /** The rows of a table that is written as text. A text without a sign between cells is a table with one column. Answers with that sign. */
-export function eachRowOfText(bytes: Uint8Array, onRow: (row: SheetRow) => void): string | null {
-  const text = decodeText(bytes).text.replace(/^\ufeff/, '')
-  if (text.includes('\u0000')) throw new Error('the file is no text')
+export function eachRowOfText(bytes: FileBytes, onRow: (row: SheetRow) => void): string | null {
+  const { separator, each } = openTextTable(bytes)
+  each(onRow)
+  return separator
+}
+
+/** The same for whoever has to know the sign first. Null: there is none. */
+export function openTextTable(bytes: FileBytes): { separator: string | null; each: (onRow: (row: SheetRow) => void) => void } {
+  const opened = openText(bytes)
+  const text = { [Symbol.iterator]: () => plainPieces(opened.pieces()) }
+  const table = csvTable(text)
+  return { separator: table?.separator ?? null, each: (onRow) => rowsOfText(table?.rows ?? cellsOf(linesIn(text)), onRow) }
+}
+
+function* plainPieces(pieces: Iterable<string>): Generator<string> {
+  let isFirst = true
+  for (const piece of pieces) {
+    if (piece.includes('\u0000')) throw new Error('the file is no text')
+    yield isFirst ? piece.replace(/^\ufeff/, '') : piece
+    isFirst = false
+  }
+}
+
+function rowsOfText(rows: Iterable<string[]>, onRow: (row: SheetRow) => void): void {
   // the line with which Excel names the sign between the cells is no row, and Excel does not count it either
   let number = 0
-  const table = csvTable(text)
-  for (const fields of table?.rows ?? linesOf(text)) {
+  for (const fields of rows) {
     number += 1
     // a program writes a sign for every cell of its table, also behind the last one that holds something
     const width = fields.findLastIndex((field) => field.trim() !== '') + 1
     if (width > 0) onRow({ number, cells: new Map(fields.flatMap((field, column): Array<[number, SheetCell]> => (field.trim() === '' ? [] : [[column, { kind: 'text', text: field }]]))), width })
   }
-  return table?.separator ?? null
 }
 
-function* linesOf(text: string): Generator<string[]> {
-  for (const line of text.split(/\r\n|\r|\n/)) yield [line.length > 1 && line.startsWith('"') && line.endsWith('"') ? line.slice(1, -1).replaceAll('""', '"') : line]
+function* cellsOf(lines: Iterable<string>): Generator<string[]> {
+  for (const line of lines) yield [line.length > 1 && line.startsWith('"') && line.endsWith('"') ? line.slice(1, -1).replaceAll('""', '"') : line]
 }
 
-function stringsOf(bytes: Uint8Array, path: string | null): string[] {
+function stringsOf(bytes: FileBytes, path: string | null): string[] {
   const strings: string[] = []
   let left = MOST_STRINGS
   if (path) eachElement(bytes, path, ['si'], (_, xml) => {
@@ -119,7 +139,7 @@ function stringsOf(bytes: Uint8Array, path: string | null): string[] {
 type Joined = Map<number, Array<{ column: number; until: number }>>
 
 /** The areas whose cells were made one, by their first row. Over several rows, such a value counts for each of them (`until` is the last row). */
-function joinedIn(bytes: Uint8Array, path: string): { downwards: Joined; across: Joined } {
+function joinedIn(bytes: FileBytes, path: string): { downwards: Joined; across: Joined } {
   const [downwards, across]: [Joined, Joined] = [new Map(), new Map()]
   const add = (to: Joined, row: number, one: { column: number; until: number }) => {
     const there = to.get(row)

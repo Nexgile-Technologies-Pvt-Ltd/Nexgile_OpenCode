@@ -38,6 +38,9 @@ function atWorkIn(pkg: Package, { workflow, agent }: Pick<PackageTest, 'workflow
   return { agents, roles: new Set([...[...agents].flatMap((id) => rolesOfAgent(pkg.agents[id]!)), ...steps]) }
 }
 
+/** The tests in which an agent can work, and what the results of these tests hang on beside its model (BLD-2). In the order of their names. */
+export const testsOfAgent = (pkg: Package, id: string): PackageTest[] => Object.values(pkg.tests).filter((test) => atWorkIn(pkg, test).agents.has(id)).sort((a, b) => (a.id < b.id ? -1 : 1))
+
 /** Every model of a report by what it did there. One that worked in no test is left out. */
 export function modelsInTests(report: Pick<TestReportFile, 'parts' | 'levels'>, pkg: Package): ModelInTests[] {
   const known = new Map(Object.values(pkg.tests).map((test) => [test.id, atWorkIn(pkg, test)]))

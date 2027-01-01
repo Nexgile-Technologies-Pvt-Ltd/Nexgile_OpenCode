@@ -8,6 +8,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { AgentChatProposal, RecoveryArea } from '@nexgile/platform-client'
 import { titlesLeft, pagesOf } from '../agent-chat/written-pages.ts'
+import { fullDepthOf } from '../full-depth.ts'
 import { titleKey } from '../work-items/extract.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { uuidArray } from '../work-items/rules.ts'
@@ -40,6 +41,8 @@ export interface TreePage {
   hasDesign: boolean
   /** It comes after the first release: its page says what it is for, and has no requirement (WHL-7). */
   isLater: boolean
+  /** DGN-3: no branch writes its design, but an answer after them, once it is known what is open about the features (feature-designs.ts). */
+  isDesignLater: boolean
 }
 
 interface ProjectPage {
@@ -94,12 +97,14 @@ export async function treePages(tx: OrgTx, run: RunRef): Promise<TreePage[]> {
   const byId = new Map(pages.map((d) => [d.id, d]))
   const byTitle = new Map(pages.map((d) => [titleKey(d.title), d]))
   const byName = new Map(pages.map((d) => [d.name, d]))
+  // of a product without code no branch decides how it is built, whatever the switch says by now
+  const isDesignLater = run.isNew || fullDepthOf(tx.orgId)
   return features.map((f): TreePage => {
     const title = titles.get(f.id)!
     const settled = f.approvedAt === null ? null : (names.get(f.id) ?? null)
     // what somebody wrote by hand meanwhile is the page of its feature: no branch writes a second one
     const own = f.documentId === null ? (byTitle.get(titleKey(title)) ?? (settled === null ? undefined : byName.get(settled))) : byId.get(f.documentId)
-    return { id: f.id, parentId: f.parentId, code: f.code, title: own?.title ?? title, called: title, name: own?.name ?? settled, documentId: own?.id ?? f.documentId, hasDesign: run.isNew || (settled !== null && others.has(designNameOf(settled))), isLater: f.later === true }
+    return { id: f.id, parentId: f.parentId, code: f.code, title: own?.title ?? title, called: title, name: own?.name ?? settled, documentId: own?.id ?? f.documentId, hasDesign: settled !== null && others.has(designNameOf(settled)), isLater: f.later === true, isDesignLater }
   })
 }
 
@@ -170,13 +175,13 @@ export function branchState(area: Pick<AreaRow, 'branch'>, tree: readonly TreePa
   const own = written.filter((w) => (w.kind === 'product' ? product : features).includes(w.featureId))
   // a page of the product that says something by now is done, whoever wrote it: a person may do it while the branch waits
   const ofProduct = product.map((name): BranchPage => ({ featureId: name, kind: 'product' }))
-  const ofFeatures = pagesOfBranch(features, { pages: new Set(features.filter((id) => byId.get(id)!.documentId !== null)), designs: new Set(features.filter((id) => byId.get(id)!.hasDesign)) })
+  const ofFeatures = pagesOfBranch(features, { pages: new Set(features.filter((id) => byId.get(id)!.documentId !== null)), designs: new Set(features.filter((id) => byId.get(id)!.hasDesign)) }, tree.some((p) => p.isDesignLater))
   const pages = [...ofProduct, ...ofFeatures]
   return { pages, written: own, left: pagesLeft(pages, own).filter((p) => p.kind !== 'product' || !said.has(p.featureId)) }
 }
 
-/** How long the answers of each branch of a run worked until `at`. */
-async function workedOf(tx: OrgTx, runId: string, at: Date): Promise<Map<string, number>> {
+/** How long the answers of each area of a run worked until `at`: not while the run was paused, nor while a try that failed rested. */
+export async function workedOf(tx: OrgTx, runId: string, at: Date): Promise<Map<string, number>> {
   const rows = await tx.named('specs.recovery.branch_worked')<{ areaId: string; ms: number }>`
     select area_id as "areaId", greatest(0, sum(extract(epoch from coalesce(finished_at, ${at}) - started_at)) * 1000)::float8 as ms from recovery_jobs
     where org_id = ${tx.orgId} and run_id = ${runId} and area_id is not null group by area_id`
@@ -212,13 +217,14 @@ export async function branchesJson(tx: OrgTx, run: RunRef, areas: readonly AreaR
 /** The pages of the tree by their features, as an answer is told of them: whether one can be read, and what is left of it. */
 export async function promptPages(tx: OrgTx, run: RunRef): Promise<Map<string, PromptPage>> {
   const written = Map.groupBy(await writtenPages(tx, run.id), (w) => w.featureId)
-  const leftOf = (kind: RecoveryDocumentKind, own: readonly RunPage[], byHand: boolean): PageLeft => {
+  const leftOf = (kind: RecoveryDocumentKind, own: readonly RunPage[], byHand: boolean, isLater = false): PageLeft => {
+    if (isLater) return 'later'
     const page = own.find((w) => w.kind === kind)
     return byHand || page?.isWhole ? 'nothing' : page ? { missing: page.missing } : 'all'
   }
   return new Map((await treePages(tx, run)).map((p): [string, PromptPage] => {
     const own = written.get(p.id) ?? []
-    return [p.id, { title: p.title, isThere: p.documentId !== null || own.some((w) => w.kind === 'feature'), page: leftOf('feature', own, p.documentId !== null), design: leftOf('system_design', own, p.hasDesign) }]
+    return [p.id, { title: p.title, isThere: p.documentId !== null || own.some((w) => w.kind === 'feature'), page: leftOf('feature', own, p.documentId !== null), design: leftOf('system_design', own, p.hasDesign, p.isDesignLater) }]
   }))
 }
 
@@ -260,10 +266,11 @@ export async function settledPage(tx: OrgTx, run: RunRef, area: Pick<AreaRow, 'b
   })
   if (run.isNew && asked.kind === 'system_design') return { refused: 'type: nothing of this product is built, and how it is built is not decided here. Nothing was proposed. Write the pages of the features and no design. A limit that a document sets for the technology is on the page of the constraints.' }
   const page = pageMeant(own, asked)
-  if (!page) return { refused: `title: this branch writes no such page. Nothing was proposed. It writes the page${run.isNew ? '' : ' and the design'} of these features and of no others: ${own.map((p) => `"${p.title}"`).join(', ')}. What belongs to another feature is written by another branch: name it, and leave it out here.` }
+  if (!page) return { refused: `title: this branch writes no such page. Nothing was proposed. It writes the page${tree.some((p) => p.isDesignLater) ? '' : ' and the design'} of these features and of no others: ${own.map((p) => `"${p.title}"`).join(', ')}. What belongs to another feature is written by another branch: name it, and leave it out here.` }
   const { featureId, name } = page
-  const { documentId, hasDesign, parentId, isLater } = byId.get(featureId)!
+  const { documentId, hasDesign, isDesignLater, parentId, isLater } = byId.get(featureId)!
   const isDesign = asked.kind === 'system_design'
+  if (isDesign && isDesignLater) return { refused: 'type: no design is written by this branch. Nothing was proposed. Another answer of this run writes how each feature works inside, once it is known what is open about it. Leave the designs out, and write the pages that are left of this branch.' }
   const what = `${isDesign ? 'the design' : 'the page'} of "${page.title}"`
   if (isDesign ? hasDesign : documentId !== null) return { refused: `title: somebody wrote ${what} themselves already. Nothing was proposed. Leave it out, and write what is left of this branch.` }
   const before = (await writtenPages(tx, run.id, { features: [featureId] })).find((w) => w.kind === asked.kind)
@@ -292,7 +299,7 @@ export async function findPages(tx: OrgTx, run: RunRef, origin: string): Promise
   return pageFinder(all.map((p) => ({ name: p.name, title: p.title, address: pagePath(project, p.kind, p.name) })))
 }
 
-export type FoundPage = { title: string; kind: RecoveryDocumentKind } & ({ state: 'project'; markdown: string } | { state: 'draft'; markdown: string; /** What its answer got words of (TRC-9). */ givenFiles: string[] } | { state: 'coming' })
+export type FoundPage = { title: string; kind: RecoveryDocumentKind } & ({ state: 'project'; markdown: string } | { state: 'draft'; markdown: string; /** What its answer got words of (TRC-9). */ givenFiles: string[] } | { state: 'coming'; /** The person approved it: a branch of this round writes it. */ isAskedFor: boolean })
 
 /** A page as an answer of the run may read it (`read_run_page`), by its title or its name: of the project, the draft of a branch, or one that is still to come; null: there is no such page. */
 export async function pageOfRun(tx: OrgTx, run: RunRef, named: string): Promise<FoundPage | null> {
@@ -307,8 +314,9 @@ export async function pageOfRun(tx: OrgTx, run: RunRef, named: string): Promise<
     from recovery_documents d join spec_agent_chat_messages m on m.org_id = d.org_id and m.id = d.message_id
     where d.org_id = ${tx.orgId} and d.run_id = ${run.id} and d.document_id is null and (d.name = ${name} or d.title_key = ${key}) order by d.name = ${name}, d.kind limit 1`
   if (draft?.markdown) return { title: draft.title, kind: draft.kind, state: 'draft', markdown: draft.markdown, givenFiles: draft.givenFiles }
-  const coming = (await treePages(tx, run)).find((p) => p.name !== null && (titleKey(p.title) === key || p.name === name))
-  return coming ? { title: coming.title, kind: 'feature', state: 'coming' } : null
+  // (a feature without a name of its page yet is one that the person did not have written so far)
+  const coming = (await treePages(tx, run)).find((p) => titleKey(p.title) === key || (p.name !== null && p.name === name))
+  return coming ? { title: coming.title, kind: 'feature', state: 'coming', isAskedFor: coming.name !== null } : null
 }
 
 // ---- when a branch, or the run, is over ----

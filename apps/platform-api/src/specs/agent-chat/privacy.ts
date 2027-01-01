@@ -13,7 +13,7 @@
  *   what each was about by its id, or the path of a file of the code) and its helpers with what they told it (LIV-3), and the chats' files themselves under
  *   `agent-chat-files/<chat id>/<file id>-<name>` (with `agent-chat-files.json`, every file's row); the organisation
  *   export holds none. The columns are `EXPORTED_COLUMNS.personal.spec_agent_chats`, `.spec_agent_chat_messages`,
- *   `.spec_agent_chat_steps`, `.spec_agent_chat_helpers` and `.spec_agent_chat_attachments` (privacy/export-tables.ts).
+ *   `.spec_agent_chat_steps`, `.spec_agent_chat_helpers`, `.several_answers` and `.spec_agent_chat_attachments` (privacy/export-tables.ts).
  */
 import type { Db } from '@nexgile/db'
 import type { AgentChatProposal } from '@nexgile/platform-client'
@@ -23,7 +23,10 @@ import { registerDeletionStep } from '../../privacy/deletion-job.ts'
 import { registerExportPart, type ExportPartContext } from '../../privacy/export-job.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { safeAssetName } from '../attachment-names.ts'
+import { shownLists } from '../taken/lists.ts'
+import { takenOf } from '../taken/store.ts'
 import { deleteFilesOfChats } from './attachments.ts'
+import { forgetTakenPages } from '../page-takes/store.ts'
 import { shownProposals } from './store.ts'
 import { pagesJson, pagesOf } from './written-pages.ts'
 
@@ -74,8 +77,10 @@ export async function purgeAgentChats(db: Db, nowMs: number, retentionDays: numb
             if (due.length === 0) return []
             const ids = due.map((d) => d.id)
             if (objects) await deleteFilesOfChats(tx, objects, ids)
-            return tx.named('specs.agent_chat.purge')<{ id: string }>`
+            const gone = await tx.named('specs.agent_chat.purge')<{ id: string }>`
               delete from spec_agent_chats where org_id = ${org_id} and id = any(${uuidArray(ids)}::uuid[]) returning id`
+            await forgetTakenPages(tx)
+            return gone
           },
           { name: 'specs.agent_chat.purge' },
         )
@@ -124,9 +129,10 @@ export async function deleteAgentChatsOf(db: Db, userId: string, objects?: ChatF
   }
   const rows = await db.system(
     'privacy.deletion',
-    (tx) => tx.named('specs.agent_chat.person_delete')<{ id: string }>`delete from spec_agent_chats where user_id = ${userId} returning id`,
+    (tx) => tx.named('specs.agent_chat.person_delete')<{ orgId: string }>`delete from spec_agent_chats where user_id = ${userId} returning org_id as "orgId"`,
     { name: 'specs.agent_chat.person_delete' },
   )
+  for (const orgId of new Set(rows.map((r) => r.orgId))) await db.withOrg(orgId, forgetTakenPages, { name: 'specs.agent_chat.person_taken' })
   return rows.length
 }
 
@@ -166,6 +172,7 @@ interface ChatExportRow {
   last_read_at: Date
   model_connection: string | null
   model_id: string | null
+  model_word: string | null
 }
 
 interface MessageExportRow {
@@ -182,9 +189,11 @@ interface MessageExportRow {
   cost_usd: string | null
   model: string | null
   model_fallback: boolean
+  answer_model: unknown
   context: unknown
   refs: unknown
   questions: unknown
+  taken: unknown
   answers: unknown
   attachments: unknown
   skill_ids: string[] | null
@@ -232,6 +241,20 @@ interface HelperExportRow {
   ended_at: Date | null
 }
 
+interface SeveralExportRow {
+  id: string
+  org_id: string
+  message_id: string
+  state: string
+  reason: string | null
+  models: unknown
+  cost_usd: string
+  sources: unknown
+  course: unknown
+  created_at: Date
+  ended_at: Date | null
+}
+
 interface AttachmentExportRow {
   id: string
   org_id: string
@@ -249,6 +272,9 @@ interface AttachmentExportRow {
   created_at: Date
   ready_at: Date | null
 }
+
+const severalJson = (s: SeveralExportRow | undefined) =>
+  s ? { id: s.id, orgId: s.org_id, state: s.state, reason: s.reason, models: s.models, costUsd: Number(s.cost_usd), sources: s.sources, course: s.course, createdAt: iso(s.created_at), endedAt: iso(s.ended_at) } : null
 
 /** Where a chat file is in the archive. */
 const exportedFileOf = (a: Pick<AttachmentExportRow, 'id' | 'chat_id' | 'name'>): string => `agent-chat-files/${a.chat_id}/${a.id}-${safeAssetName(a.name)}`
@@ -272,12 +298,12 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
       org_id,
       async (tx) => {
         const chats = await tx.named('specs.agent_chat.export_chats')<ChatExportRow>`
-          select id, org_id, project_id, user_id, title, context, continued_from, created_at, updated_at, pinned_at, archived_at, last_read_at, model_connection, model_id
+          select id, org_id, project_id, user_id, title, context, continued_from, created_at, updated_at, pinned_at, archived_at, last_read_at, model_connection, model_id, model_word
           from spec_agent_chats where org_id = ${tx.orgId} and user_id = ${ctx.userId} and deleted_at is null
           order by created_at, id`
         const rows = await tx.named('specs.agent_chat.export_messages')<MessageExportRow>`
           select m.id, m.org_id, m.chat_id, m.role, m.text, m.status, m.error_code, m.citations, m.proposals, m.tools_unreachable,
-                 m.cost_usd::text as cost_usd, m.model, m.model_fallback, m.context, m.refs, m.questions, m.answers, m.attachments, m.skill_ids,
+                 m.cost_usd::text as cost_usd, m.model, m.model_fallback, m.answer_model, m.context, m.refs, m.questions, m.taken, m.answers, m.attachments, m.skill_ids,
                  m.delivery, m.steered_into, m.queued_at, m.plan_only, m.todo, m.written_pages, m.step_count, m.is_summary, m.edited_at, m.created_at, m.finished_at
           from spec_agent_chat_messages m join spec_agent_chats c on c.org_id = m.org_id and c.id = m.chat_id
           where m.org_id = ${tx.orgId} and c.user_id = ${ctx.userId} and c.deleted_at is null
@@ -294,6 +320,11 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
           join spec_agent_chats c on c.org_id = m.org_id and c.id = m.chat_id
           where h.org_id = ${tx.orgId} and c.user_id = ${ctx.userId} and c.deleted_at is null
           order by h.message_id, h.position`
+        const several = await tx.named('specs.agent_chat.export_several')<SeveralExportRow>`
+          select s.id, s.org_id, s.message_id, s.state, s.reason, s.models, s.cost_usd::text as cost_usd, s.sources, s.course, s.created_at, s.ended_at
+          from several_answers s join spec_agent_chat_messages m on m.org_id = s.org_id and m.id = s.message_id
+          join spec_agent_chats c on c.org_id = m.org_id and c.id = m.chat_id
+          where s.org_id = ${tx.orgId} and c.user_id = ${ctx.userId} and c.deleted_at is null`
         // AGT-4.2: the files of those chats (the text they were converted to is not exported: the file itself is)
         const attachments = await tx.named('specs.agent_chat.export_attachments')<AttachmentExportRow>`
           select a.id, a.org_id, a.chat_id, a.user_id, a.message_id, a.object_id, a.name, a.content_type, a.size_bytes::int as size_bytes, a.sha256,
@@ -301,7 +332,7 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
           from spec_agent_chat_attachments a join spec_agent_chats c on c.org_id = a.org_id and c.id = a.chat_id
           where a.org_id = ${tx.orgId} and a.user_id = ${ctx.userId} and c.user_id = ${ctx.userId} and c.deleted_at is null
           order by a.created_at, a.id`
-        return { chats, rows, steps, helpers, attachments }
+        return { chats, rows, steps, helpers, several, attachments }
       },
       { name: 'specs.agent_chat.export', userId: ctx.userId },
     )
@@ -310,6 +341,7 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
     for (const m of part.rows) byChat.set(m.chat_id, [...(byChat.get(m.chat_id) ?? []), m])
     const byMessage = Map.groupBy(part.steps, (s) => s.message_id)
     const helpersOf = Map.groupBy(part.helpers, (h) => h.message_id)
+    const severalOf = new Map(part.several.map((s) => [s.message_id, s]))
     for (const c of part.chats) {
       const own = byChat.get(c.id) ?? []
       messages += own.length
@@ -330,6 +362,8 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
         lastReadAt: iso(c.last_read_at),
         // AGT-7: the model the person chose for the chat (null: the default)
         model: c.model_connection !== null && c.model_id !== null ? { connection: c.model_connection, model: c.model_id } : null,
+        // TIM-2: or the word that they chose in place of one
+        modelWord: c.model_word,
         messages: own.map((m) => ({
           id: m.id,
           orgId: m.org_id,
@@ -345,12 +379,15 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
           model: m.model,
           // AGT-7: the chat's model was no longer offered, and the default answered
           modelFallback: m.model_fallback,
+          answerModel: m.answer_model,
           // AGT-1: what a question was about (null for answers and for questions from before AGT-1)
           context: m.context ?? null,
           // AGT-4: what a question pointed the agent at, with the passages the person added (null: none)
           references: m.refs ?? null,
           // GRN-2: an answer's Questions card, and the answers a person gave to one (null on every other message)
           questions: m.questions ?? null,
+          // DPH-8: what the answer took from pictures and notes
+          taken: takenOf(m.taken).length > 0 ? shownLists(takenOf(m.taken)) : null,
           answers: m.answers ?? null,
           // AGT-4.2: the files a question sent (their chips: id, name, type, size, pixels; null: none)
           attachments: m.attachments ?? null,
@@ -392,6 +429,8 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
             startedAt: iso(h.started_at),
             endedAt: iso(h.ended_at),
           })),
+          // NXT-2: what each of several models answered, how each judged, and what was left (null: one model answered)
+          severalAnswers: severalJson(severalOf.get(m.id)),
           createdAt: iso(m.created_at),
           finishedAt: iso(m.finished_at),
         })),

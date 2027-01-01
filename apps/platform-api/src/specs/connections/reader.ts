@@ -21,11 +21,13 @@ import { namesFeaturePage } from '../feature-page.ts'
 import type { SourceReader } from '../requirement-sources.ts'
 import { noDetails, readDetails, type Details } from './details.ts'
 import { documentRefSql, linksOf, passageOf, type LinkRow, type StepContext, type Way } from './links.ts'
-import { idOf, kindOf, placeRef, type Start } from './refs.ts'
+import { idOf, kindOf, placeRef, UUID, type Start } from './refs.ts'
 
 /** What the person may read, besides the project's specs and documents. */
 export interface ConnectionsReader extends SourceReader {
   sources: boolean
+  /** SOU-5: also what may be the reason of a rule and nobody looked at (`specs.full_depth`). */
+  reasons?: boolean
   tests: boolean
   feedback: boolean
   /** Their token, if they came with one, may read knowledge files. */
@@ -44,6 +46,8 @@ export interface Walk {
   /** Whether the person reads knowledge files at all, and those of the answer that they may open. */
   knowledge: boolean
   files: ReadonlyMap<string, ReadableKnowledgeFile>
+  /** The files that something links to and that nobody can open any more: they were deleted. */
+  gone: ReadonlySet<string>
   /** The repositories (`spec_project_repositories`) whose changes the person may read; null: every one (BRN-4 is off). */
   changes: ReadonlySet<string> | null
   /** A guest of the project (SGN-10): what was read from its code is not for them. */
@@ -105,7 +109,7 @@ function thingOf(tx: OrgTx, projectId: string, start: Start): SqlFragment {
  * link: PostgreSQL takes 60 ms to plan it and 5 to answer it, and plans it anew each time unless it is told to keep the plan. The things
  * of a step are one JSON value to it, so a plan made for their values would be no other one.
  */
-async function readStart(tx: OrgTx, projectId: string, userId: string, start: Start): Promise<{ ref: string; context: StepContext; roots: Pick<DesignRoots, 'specsRoot' | 'steeringRoot'>; hasPersonAccess: boolean; isGuest: boolean; slugs: ReadonlySet<string> }> {
+async function readStart(tx: OrgTx, projectId: string, { userId, reasons = false }: Pick<ConnectionsReader, 'userId' | 'reasons'>, start: Start): Promise<{ ref: string; context: StepContext; roots: Pick<DesignRoots, 'specsRoot' | 'steeringRoot'>; hasPersonAccess: boolean; isGuest: boolean; slugs: ReadonlySet<string> }> {
   const [row] = await tx.named('specs.connections.start')<StartRow>`
     select p.key as "projectKey", array(select g.slug from org_slugs g where g.org_id = p.org_id union select o.slug from organizations o where o.id = p.org_id) as slugs, ${firstRootsSql(tx, projectId)} as roots,
       coalesce((select g.agent_reads_person_access from org_git_settings g where g.org_id = p.org_id), false) as "hasPersonAccess",
@@ -124,7 +128,7 @@ async function readStart(tx: OrgTx, projectId: string, userId: string, start: St
   // a guest is shown no repository, and the files of the documents stand where they do for everybody
   const roots = row.roots ?? (row.isGuest ? await designRoots(tx, projectId) : DEFAULT_ROOTS)
   const paths = start.kind === 'place' ? [] : documents.flatMap((d) => (documentFilePath(roots, d) === null ? [] : [{ ref, documentId: d.id, path: documentFilePath(roots, d)! }]))
-  return { ref, context: { projectId, projectKey: row.projectKey, paths }, roots, hasPersonAccess: row.hasPersonAccess, isGuest: row.isGuest, slugs: new Set(row.slugs) }
+  return { ref, context: { projectId, projectKey: row.projectKey, paths, reasons }, roots, hasPersonAccess: row.hasPersonAccess, isGuest: row.isGuest, slugs: new Set(row.slugs) }
 }
 
 /** How a step goes on from what a row found: themes and what is only named are ends. */
@@ -171,7 +175,7 @@ export async function walkConnections(tx: OrgTx, reader: ConnectionsReader, proj
   if ((start.kind === 'test' && !reader.tests) || (start.kind === 'theme' && !reader.feedback)) throw new ApiError('not_found')
   const open = new Set(CONNECTION_PARTS.filter((p) => !closed.has(p)))
   const parts = new PartReader(tx, open, o.onFailure)
-  const { ref, context, roots, hasPersonAccess, isGuest, slugs } = await readStart(tx, projectId, reader.userId, start)
+  const { ref, context, roots, hasPersonAccess, isGuest, slugs } = await readStart(tx, projectId, reader, start)
   await parts.open()
 
   const found = new Map<string, number>([[ref, 0]])
@@ -219,6 +223,16 @@ export async function walkConnections(tx: OrgTx, reader: ConnectionsReader, proj
 
   let files: ReadonlyMap<string, ReadableKnowledgeFile> = new Map()
   const fileIds = refs.flatMap((r) => (kindOf(r) === 'knowledge' ? [idOf(r)] : []))
+  let gone: ReadonlySet<string> = new Set()
+  // what is deleted is nothing that only this person may not open: whether a file is there says nothing of what is in it
+  const readGone = async () => {
+    const shut = [...new Set(fileIds.filter((id) => !files.has(id)))]
+    if (shut.length === 0) return
+    const ids = `{${shut.filter((id) => UUID.test(id)).join(',')}}`
+    const there = await tx.readFilesAs('platform', () => tx.named('specs.connections.files_there')<{ id: string }>`
+      select f.id from knowledge_files f where f.org_id = ${tx.orgId} and f.id = any(${ids}::uuid[]) and f.status <> 'deleted'`)
+    gone = new Set(shut.filter((id) => !there.some((f) => f.id === id)))
+  }
   const readFiles = async () => {
     files = await readableKnowledgeFiles(tx, reader.userId, fileIds, { countingIn: projectId, ...(reader.places ? { places: reader.places } : {}) })
   }
@@ -228,6 +242,7 @@ export async function walkConnections(tx: OrgTx, reader: ConnectionsReader, proj
     // one of another project is known here only by what rests on it
     if (!file || (file.projectId !== null && file.projectId !== projectId && rows.length === 0)) throw new ApiError('not_found')
   } else if (reader.knowledge && fileIds.length > 0) await parts.read(readFiles, new Set(['sources']))
+  if (fileIds.length > 0) await parts.read(readGone, new Set(['sources']))
   const changes = isGuest ? new Set<string>() : hasPersonAccess ? new Set(rows.flatMap((r) => (r.x?.kind === 'change' && typeof r.x.repositoryId === 'string' && reader.opens?.has(r.x.repositoryId) ? [String(r.x.refId)] : []))) : null
-  return { start: ref, project: { id: projectId, key: context.projectKey }, found, rows, details, knowledge: reader.knowledge, files, changes, isGuest, missing: parts.missing, closed }
+  return { start: ref, project: { id: projectId, key: context.projectKey }, found, rows, details, knowledge: reader.knowledge, files, gone, changes, isGuest, missing: parts.missing, closed }
 }

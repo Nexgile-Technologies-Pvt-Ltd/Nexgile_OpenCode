@@ -5,6 +5,8 @@ import { join } from 'path'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { createProject } from '@nexgile/shared/projects'
+import { setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
+import { onRefusedWork, type RefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import { artifactPaths } from '@nexgile/shared/artifacts/store'
 import { EMPTY_MANAGED_SETTINGS_STATE, type ManagedSettings } from '@nexgile/shared/managed-settings/types'
 import { setManagedSettingsStateForTests } from '@nexgile/shared/managed-settings'
@@ -13,6 +15,7 @@ import type { ArtifactConfig } from '@nexgile/core/types'
 import type { RpcServer, HandlerFn, RequestContext } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { registerArtifactsHandlers } from './artifacts'
+import { registerPagesHandlers } from './pages'
 import { registerProjectsHandlers } from './projects'
 import { getArtifactService } from '../../artifacts/service'
 
@@ -30,7 +33,7 @@ function managed(settings: ManagedSettings | null): void {
   setManagedSettingsStateForTests(settings ? { ...EMPTY_MANAGED_SETTINGS_STATE, active: true, settings } : { ...EMPTY_MANAGED_SETTINGS_STATE })
 }
 
-function harness() {
+function harness(person?: string) {
   const handlers = new Map<string, HandlerFn>()
   const server: RpcServer = {
     handle(channel, handler) { handlers.set(channel, handler) },
@@ -55,8 +58,9 @@ function harness() {
     },
   } as HandlerDeps
   registerArtifactsHandlers(server, deps)
+  registerPagesHandlers(server, deps)
   registerProjectsHandlers(server, deps)
-  const ctx: RequestContext = { clientId: 'c1', workspaceId: WORKSPACE_ID, webContentsId: 1 }
+  const ctx: RequestContext = { clientId: 'c1', workspaceId: WORKSPACE_ID, webContentsId: 1, ...(person && { principal: { kind: 'person' as const, sub: person, name: person, orgId: 'org', workspaceId: WORKSPACE_ID, role: 'editor' as const, tokenId: 't' } }) }
   return (channel: string, ...args: unknown[]) => {
     const handler = handlers.get(channel)
     if (!handler) throw new Error(`no handler for ${channel}`)
@@ -123,6 +127,33 @@ describe('artifacts policy (ART-37)', () => {
     await expect(call(RPC_CHANNELS.artifacts.CREATE, WORKSPACE_ID, doc())).rejects.toThrow('Artifacts are turned off in Settings → Creations.')
     await call(RPC_CHANNELS.artifacts.SET_SETTINGS, { enabled: true })
     expect((await call(RPC_CHANNELS.artifacts.CREATE, WORKSPACE_ID, doc())).name).toBe('Release notes')
+  })
+
+  it('a set of rules keeps a creation from going further than it says, for whom it holds (CTL-6)', async () => {
+    const [erin, mia] = [harness('erin'), harness('mia')]
+    const made = (await mia(RPC_CHANNELS.artifacts.CREATE, WORKSPACE_ID, doc())) as ArtifactConfig
+    let most: 'workspace' | 'people' = 'workspace'
+    const told: RefusedWork[] = []
+    onRefusedWork(one => { told.push(one) })
+    setRulesOfSessions(() => null, from => from.includes('person:erin') ? { rules: { sharing: most }, saidBy: { sharing: ['Outside help'] } } : null)
+    try {
+      const refused = 'The rules do not let you share this so far (set of rules: Outside help).'
+      await expect(erin(RPC_CHANNELS.artifacts.SHARE, WORKSPACE_ID, { id: made.id })).rejects.toThrow(refused)
+      await expect(erin(RPC_CHANNELS.artifacts.PUBLISH_CLAUDE, WORKSPACE_ID, made.id)).rejects.toThrow(refused)
+      await expect(erin(RPC_CHANNELS.pages.PUBLISH_CLAUDE_ARTIFACT, WORKSPACE_ID, 'page')).rejects.toThrow(refused)
+      expect((await mia(RPC_CHANNELS.artifacts.SHARE, WORKSPACE_ID, { id: made.id })) as object).toBeDefined()
+      // A copy goes to people whom somebody chooses; publishing goes to everybody
+      most = 'people'
+      expect((await erin(RPC_CHANNELS.artifacts.SHARE, WORKSPACE_ID, { id: made.id })) as object).toBeDefined()
+      await expect(erin(RPC_CHANNELS.artifacts.PUBLISH_CLAUDE, WORKSPACE_ID, made.id)).rejects.toThrow(refused)
+      // Work inside the workspace goes on
+      expect((await erin(RPC_CHANNELS.artifacts.GET_VERSION, WORKSPACE_ID, made.id)).content).toBe('# Notes\n')
+      // The administrators read of each of the four tries, and of nothing that was allowed (LST-3)
+      expect(told).toEqual(Array.from({ length: 4 }, () => ({ by: 'rules', what: 'sharing', from: expect.arrayContaining(['person:erin']) }) as never))
+    } finally {
+      setRulesOfSessions(null)
+      onRefusedWork(null)
+    }
   })
 
   it('refuses a type the organisation does not allow', async () => {

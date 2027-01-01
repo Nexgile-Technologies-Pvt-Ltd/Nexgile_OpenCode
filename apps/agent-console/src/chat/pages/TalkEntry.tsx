@@ -3,6 +3,7 @@ import { memo, useRef, useState, type ReactNode } from 'react'
 import { addressOf, type Answer, ApiError, Unreachable } from '../../api/client.ts'
 import { withLateTexts, type TextKey } from '../../i18n/index.ts'
 import { toldSentence } from '../../runs/budget.ts'
+import { FileIsRead } from '../../runs/pages/FileIsRead.tsx'
 import type { Times } from '../../runs/times.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useConsole, useTexts } from '../../state/console.tsx'
@@ -33,8 +34,8 @@ const SHEETS = { path: 'chat/sheet-cards', load: async () => (await withLateText
 /** Loaded with the first answer that was judged. */
 const SCORES = { path: 'chat/scores', load: async () => (await withLateTexts(import('../../quality/pages/AtItsPlace.tsx'), 'quality', 'severity')).AtItsPlace }
 /** Loaded with the first thing that somebody is asked: most answers ask nothing, and hardly one asks for a yes and for something to know. */
-const APPROVAL = { path: 'chat/approval', load: async () => (await withLateTexts(import('./ApprovalCard.tsx'), 'chat', 'content.kind', 'inbox.data', 'inbox.done', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.sight', 'inbox.when', 'runs.content')).ApprovalCard }
-const QUESTION = { path: 'chat/question', load: async () => (await withLateTexts(import('./QuestionCard.tsx'), 'chat', 'content.kind', 'documents', 'inbox.done', 'inbox.problem', 'inbox.question', 'inbox.when')).QuestionCard }
+const APPROVAL = { path: 'chat/approval', load: async () => (await withLateTexts(import('./ApprovalCard.tsx'), 'chat', 'content.kind', 'inbox.changes', 'inbox.data', 'inbox.decide', 'inbox.done', 'inbox.earlier', 'inbox.no', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.said', 'inbox.sight', 'inbox.what', 'inbox.when', 'inbox.why', 'runs.content')).ApprovalCard }
+const QUESTION = { path: 'chat/question', load: async () => (await withLateTexts(import('./QuestionCard.tsx'), 'chat', 'content.kind', 'documents', 'inbox.done', 'inbox.problem', 'inbox.question', 'inbox.said', 'inbox.when')).QuestionCard }
 
 export interface TalkEntryProps {
   entry: Entry
@@ -60,6 +61,9 @@ export const TalkEntry = memo(
   ({ entry: before, ...others }, { entry: now, ...rest }) =>
     before.message === now.message && (before.by === 'person' || now.by === 'person' || (before.isFirst === now.isFirst && before.isLast === now.isLast)) && (Object.keys(others) as Array<keyof typeof others>).every((name) => others[name] === rest[name]),
 )
+
+/** From which day the messages below it are. The time below a message says no day. */
+export const DayAbove = ({ day }: { day: string | undefined }) => (day === undefined ? null : <p data-day-above className="mb-6 text-center text-label text-secondary">{day}</p>)
 
 function Said({ message, place, times }: Pick<TalkEntryProps, 'place' | 'times'> & { message: PersonMessage }) {
   const { t } = useTexts()
@@ -115,7 +119,14 @@ export function OfOthers({ messages, isOwn, label, times, className }: { message
 }
 
 function FileChip({ file, href }: { file: Part<'file'>; href: string }) {
-  const { language } = useTexts()
+  const { t, language } = useTexts()
+  if (file.staysIn !== undefined)
+    return (
+      <span className="inline-flex min-h-6 max-w-full flex-wrap items-center gap-x-1.5 rounded-2xl bg-paper px-3 text-label">
+        <Icon name="file" />
+        <bdi className="truncate">{visible(file.name)}</bdi> <span className="text-secondary">{sizeOf(language, file.size)} · {t('files.stays', { place: visible(file.staysIn) })}</span>
+      </span>
+    )
   return (
     <a href={href} target="_blank" rel="noopener" className="inline-flex min-h-6 max-w-full items-center gap-1.5 rounded-full bg-paper px-3 text-label underline-offset-2 hover:underline pointer-coarse:min-h-11">
       <Icon name="file" />
@@ -177,6 +188,7 @@ function HowItStands({ place, answer, conversation, talk, times }: Pick<TalkEntr
     case 'in_line':
       return <Quiet>{answer.waitsFor ? toldSentence(texts, answer.waitsFor, { does: 'waits', isTheirs: true, moment: times.moment }) : t('chat.state.in_line')}</Quiet>
     case 'works': {
+      if (answer.reads) return <FileIsRead {...answer.reads} then="answer" />
       const tool = partsOf(answer, 'tool').findLast(({ state }) => state === 'works')
       return (
         <Quiet>

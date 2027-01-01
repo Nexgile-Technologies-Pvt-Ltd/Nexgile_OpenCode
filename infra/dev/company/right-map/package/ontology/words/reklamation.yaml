@@ -1,0 +1,10 @@
+id: reklamation
+title: Reklamation
+description: Womit jemand nicht zufrieden ist. Mehrere Briefe darüber sind eine Reklamation.
+also: [Beschwerde]
+language: de
+stands_for: { thing: claim }
+state: approved
+source: { kind: person, ref: The lead of Support }
+owner: role:support-head
+valid: { from: 2027-01-01, until: null }

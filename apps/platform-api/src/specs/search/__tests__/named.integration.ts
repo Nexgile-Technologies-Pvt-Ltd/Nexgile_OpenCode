@@ -7,8 +7,9 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { SPECS_SEARCH_LIMITS, SPECS_SEARCH_NAMED_KINDS, type SpecsSearchNamed, type SpecsSearchPage } from '@nexgile/platform-client'
 import { callWith, mintToken } from '../../../../test/helpers/api-tokens.ts'
+import { guestRows } from '../../../../test/helpers/guests.ts'
 import { addKnowledgeFile, readByOnly } from '../../../../test/helpers/knowledge-file.ts'
-import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService } from '../../../flags/flags.ts'
 import { MemoryRateLimitStore, scaledRateLimitStore } from '../../../http/middleware/rate-limit.ts'
 import { createLogger } from '../../../observability/logger.ts'
@@ -139,6 +140,24 @@ describe('by the name', () => {
     // everybody who sees the project sees all of it, also with the role Viewer; nobody of another organisation
     for (const who of [c.members.A.admin, c.members.A.editor, c.members.A.viewer]) expect(kindsOf(await named(who, 'osmium'))).toEqual([...SPECS_SEARCH_NAMED_KINDS].sort())
     expect(await named(c.members.B.owner, 'osmium', {}, { orgId: c.orgB.id })).toEqual([])
+  })
+
+  test('a guest of the project finds what is open to them there, and no name of its feedback, releases, changes, questions and automations', async () => {
+    const other = await aProject('Third')
+    for (const visibility of ['organisation', 'private'] as const) {
+      const word = visibility === 'private' ? 'Neodymium' : 'Lutetium'
+      const p = await aProject(`${word} shop`, { visibility })
+      const ids = await oneOfEach(p.projectId, other.projectId, word, p.specId)
+      const guest = await w.signIn(uniqueEmail('guest', 'guests.test'))
+      await guestRows(w.t.admin, { orgId: A, projectId: p.projectId, by: owner.userId, userId: guest.userId, email: guest.email, role: 'editor', now: w.clock.now })
+      const open: SpecsSearchNamed['kind'][] = ['difference', 'drawing', 'knowledge', 'project', 'test_bug', 'test_run']
+      expect([visibility, kindsOf(await named(guest, word))]).toEqual([visibility, open])
+      expect([visibility, kindsOf(await named(guest, word, { projectId: p.projectId }))]).toEqual([visibility, open.filter((kind) => kind !== 'project')])
+      expect((await named(guest, `BUG-7 project:${p.key}`)).map((t) => t.objectId)).toEqual([ids.test_bug])
+      for (const key of ['FB-7', 'THM-7', 'CR-7']) expect([key, await named(guest, `${key} project:${p.key}`)]).toEqual([key, []])
+      // a member finds all of it
+      expect(kindsOf(await named(c.members.A.owner, word))).toEqual([...SPECS_SEARCH_NAMED_KINDS].sort())
+    }
   })
 
   test('by the key: any case, with a space or nothing between', async () => {

@@ -19,7 +19,8 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
-import { ANSWER_CHANGES, ANSWER_LIMITS, AnswerNumber, COMMENT_LIMITS, CommentAnchor } from './specs-comments.ts'
+import { COMMENT_LIMITS } from './limits-and-names.ts'
+import { ANSWER_CHANGES, ANSWER_LIMITS, AnswerNumber, CommentAnchor } from './specs-comments.ts'
 import { TakenOffer } from './specs-offers.ts'
 import { OFFER_SIDES } from './specs-suggestions.ts'
 

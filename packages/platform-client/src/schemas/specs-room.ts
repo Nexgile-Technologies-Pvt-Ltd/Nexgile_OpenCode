@@ -76,7 +76,7 @@ export type MayGoList = z.infer<typeof MayGoList>
 
 export const DeleteFeaturesBody = z.strictObject({
   ids: z.array(Id).min(1).max(ROOM_LIMITS.deletedAtOnce),
-  /** Their designs (the system design documents that say how they work inside) go too. */
+  /** Their designs (the system design documents that say how they work inside) go too. With `specs.full_depth` they always do: a feature and its one design go and come back together. */
   withDesigns: z.boolean().default(false),
 })
 /** What this request deleted; what somebody else had deleted before is not counted. */

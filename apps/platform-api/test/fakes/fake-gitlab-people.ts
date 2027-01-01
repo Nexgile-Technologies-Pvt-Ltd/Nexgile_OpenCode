@@ -3,15 +3,17 @@
  *
  * - `/oauth/authorize`, `/oauth/token` and `/oauth/revoke`, with GitLab's scopes and errors. An access lives 2 hours; renewing one
  *   ends it and its renewal. A token is taken as `Bearer` by the API and as the password of `oauth2` by Git.
- * - A person has a role in each project that they are in. A Reporter reads; a Developer pushes and opens merge requests; only a
+ * - A person has a role in each project that they are in. A Guest sees no code of a private one; a Reporter reads; a Developer pushes and opens merge requests; only a
  *   Maintainer reads the rules for protected branches and tags.
  *
  * From https://docs.gitlab.com/api/oauth2/, https://docs.gitlab.com/api/protected_branches/, https://docs.gitlab.com/api/users/ and
  * https://docs.gitlab.com/user/permissions/, read on 2026-12-31.
  */
+import { readCommit, withoutSignature } from '@nexgile/shared/git/commit-text'
+import { verifySshSignature } from '@nexgile/shared/git/ssh-signature'
 import { createFakePeopleOAuth, type FakePeopleOAuth } from './fake-people-oauth.ts'
 
-export type FakeGitLabRole = 'reporter' | 'developer' | 'maintainer'
+export type FakeGitLabRole = 'guest' | 'reporter' | 'developer' | 'maintainer'
 
 export interface FakeGitLabPerson {
   id: number
@@ -25,6 +27,9 @@ export interface FakeGitLabPerson {
   /** Their group wants them to sign in at its own provider first (SAML SSO), which they have not done now. */
   needsSso: boolean
   blocked: boolean
+  /** PRQ-7: their SSH keys with the usage "Signing", each as `<kind> <base64>`, and those that they revoked. */
+  signingKeys: Set<string>
+  revokedKeys: Set<string>
 }
 
 export interface FakeGitLabPeople {
@@ -44,7 +49,7 @@ export function createFakeGitLabPeople(now: () => number): FakeGitLabPeople {
     oauth,
     all,
     add({ roles = {}, ...person }) {
-      const made = { ...person, roles: new Map(Object.entries(roles).map(([id, role]) => [Number(id), role])), needsSso: false, blocked: false }
+      const made = { ...person, roles: new Map(Object.entries(roles).map(([id, role]) => [Number(id), role])), needsSso: false, blocked: false, signingKeys: new Set<string>(), revokedKeys: new Set<string>() }
       all.set(person.login, made)
       return made
     },
@@ -66,6 +71,23 @@ export function createFakeGitLabPeople(now: () => number): FakeGitLabPeople {
       return json(200, { access_token: given.access, token_type: 'Bearer', expires_in: 7200, refresh_token: given.refresh, scope: given.grant.scopes.join(' '), created_at: Math.floor(now() / 1000) })
     },
   }
+}
+
+/**
+ * PRQ-7: what GitLab says of a commit with an SSH signature, or null for one without a signature that it reads
+ * (https://docs.gitlab.com/user/project/repository/signed_commits/ and its page about SSH keys, read on 2026-12-31).
+ */
+export function gitLabSignature(people: Iterable<FakeGitLabPerson>, raw: Buffer): { status: string; key: string } | null {
+  const commit = readCommit(raw)
+  if (!commit?.signature?.startsWith('-----BEGIN SSH SIGNATURE-----')) return null
+  const by = verifySshSignature(commit.signature, withoutSignature(raw))
+  if (!by) return { status: 'unverified', key: '' }
+  const all = [...people]
+  if (all.some((p) => p.revokedKeys.has(by.publicKey))) return { status: 'revoked_key', key: by.publicKey }
+  const holder = all.find((p) => p.signingKeys.has(by.publicKey))
+  if (!holder) return { status: 'unknown_key', key: by.publicKey }
+  const address = commit.committer.email.toLowerCase()
+  return { status: [holder.email, holder.commitEmail].some((a) => a?.toLowerCase() === address) ? 'verified' : 'other_user', key: by.publicKey }
 }
 
 /** Whether a name fits a rule for protected branches or tags, in which `*` stands for any letters. */

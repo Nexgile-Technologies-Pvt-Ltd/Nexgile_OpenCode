@@ -18,6 +18,7 @@ import { addressOf, areaConnection, choiceProblems, connectionsIn, type Connecti
 import { type KeptPlace, type KeyPlace, type NamedPlace, removeModelKeys, SecretUnreadable } from '@nexgile/agent-runtime/secrets'
 import { type AreaSettings, readValue, type Settings } from '../settings.ts'
 import type { ServerRules } from './connections.ts'
+import { placeNotAllowed, type PlaceRules } from './not-allowed.ts'
 
 /** Of one area, without those of the file. */
 export const MOST_MODEL_CONNECTIONS = 100
@@ -78,7 +79,7 @@ const addressesOf = (connection: ConnectionSettings): Array<[path: string[], add
 /** Fields with the name of a secret whose value is the word `stored`. */
 const KEYS = new Set(['key', 'secret', 'certificate', 'password', 'accessKeyId', 'secretAccessKey', 'sessionToken', 'serviceAccount'])
 
-export function modelConnectionsKind({ areas, models, development }: Pick<Settings, 'areas' | 'models' | 'development'>, clock: Pick<Clock, 'now'>, rules: ServerRules): KeyedKind<ConnectionSettings> {
+export function modelConnectionsKind({ areas, models, development }: Pick<Settings, 'areas' | 'models' | 'development'>, clock: Pick<Clock, 'now'>, rules: ServerRules, placeRules?: PlaceRules): KeyedKind<ConnectionSettings> {
   const byId = new Map(areas.map((area) => [area.id, area]))
   const areaOf = (id: string): OfArea => byId.get(id) ?? NO_AREA
   // the same object each time: whoever keeps something about them compares it
@@ -145,7 +146,10 @@ export function modelConnectionsKind({ areas, models, development }: Pick<Settin
       const own = Object.keys(would).filter((name) => !Object.hasOwn(ofFile.get(id) ?? {}, name))
       const roles = Object.entries(now('models') as Readonly<Record<string, ModelChoice>>).filter(([, choice]) => everyModel(choice).some(({ connection }) => connection === key))
       if (!Object.hasOwn(would, key)) return roles.length === 0 ? [] : [{ path: [], message: `has the models of ${roles.length === 1 ? 'the role' : 'the roles'} ${roles.map(([role]) => `"${role}"`).join(', ')}. Give ${roles.length === 1 ? 'it' : 'them'} other models first` }]
+      const before = (now('modelConnections') as Readonly<Record<string, ConnectionSettings>>)[key]
+      const isAtNewPlace = before === undefined || !isSame(placeOf(before), placeOf(would[key]!))
       return [
+        ...(placeRules && isAtNewPlace ? placeNotAllowed(id, key, would[key]!, placeRules) : []),
         ...(own.length > MOST_MODEL_CONNECTIONS ? [{ path: [], message: `would be connection ${MOST_MODEL_CONNECTIONS + 1} of this area, and a page can save ${MOST_MODEL_CONNECTIONS}` }] : []),
         ...roles.flatMap(([role, choice]) => problemsWith(would, role, choice, areaOf(id).modelLabels).slice(0, 1).map(({ path, message }) => ({ path: [], message: `does not fit the role "${role}", which has a model of it: ${path.join('.')} ${message}` }))),
       ]

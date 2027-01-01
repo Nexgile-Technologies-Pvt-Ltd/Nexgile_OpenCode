@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import type { CameAlong, Json, ToolCall } from '../contracts/index.ts'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import { mostOf } from '../files/in-input.ts'
-import { USUAL_MOST_OF_A_FILE } from '../files/rules.ts'
+import { mostFor, USUAL_MOST_OF_AN_AREA } from '../files/rules.ts'
 import { CallFailure } from './failure.ts'
 
 /** Up to here a file may lie in the memory. */
@@ -29,7 +29,7 @@ export interface Arrived {
 
 /** Null: nothing came at all. `most`: what the package takes. */
 export async function arriving({ name, mediaType, size: said, bytes }: ComingBytes, { most, system, takeFile }: { most: number; system: string; takeFile?: ToolCall['takeFile'] }): Promise<Arrived | null> {
-  const tooLarge = (): CallFailure => new CallFailure('unusable', 'too_large', `The file of ${system} has more than the ${mostOf(most)} that the package takes ("max_bytes").`)
+  const tooLarge = (): CallFailure => new CallFailure('unusable', 'too_large', `The file of ${system} has more than the ${mostOf(most)} that are taken here ("max_bytes" of the package, and the limit of the area).`)
   if (said !== null && said > most) throw tooLarge()
   const digest = createHash('sha256')
   let size = 0
@@ -66,10 +66,10 @@ export async function arriving({ name, mediaType, size: said, bytes }: ComingByt
   }
 }
 
-/** Where a call puts the one file that it gives: the output itself, or its field "file". Null: the package names none. */
-export function placeOfOneFile(schema: DataSchema | null): { inObject: boolean; types: string[] | undefined; most: number } | null {
+/** Where a call puts the one file that it gives: the output itself, or its field "file". Null: the package names none. `ofArea`: the largest file that the area takes. */
+export function placeOfOneFile(schema: DataSchema | null, ofArea = USUAL_MOST_OF_AN_AREA): { inObject: boolean; types: string[] | undefined; most: number } | null {
   const own = schema?.type === 'object' ? schema.properties.file : schema
-  return own?.type === 'string' && own.format === 'file' ? { inObject: schema!.type === 'object', types: own.types, most: own.max_bytes ?? USUAL_MOST_OF_A_FILE } : null
+  return own?.type === 'string' && own.format === 'file' ? { inObject: schema!.type === 'object', types: own.types, most: mostFor(own.max_bytes, ofArea) } : null
 }
 
 /** What a call answers that gives one file: the file alone, or with what is known about it. */

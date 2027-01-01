@@ -6,7 +6,11 @@ import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import type { PageActionRequest } from '@nexgile/shared/pages'
 import type { PageActionBroker, PageActionExecutors } from '@nexgile/shared/pages'
-import { assertPageSourceUsable } from '../../pages/source-gate'
+import { ownApiSend, ownSignInRuleOf } from '@nexgile/shared/sources/own-sign-ins'
+import { assertPageSourceUsable, pageTurn } from '../../pages/source-gate'
+import { authorOf, personBehind } from '../message-author'
+import { fromPerson } from '../../sessions/session-manager/turn-persons'
+import { sharingRefusal } from '@nexgile/shared/rule-sets/in-force'
 import { claudeArtifactKeyGrant } from './claude-artifact-key-grant'
 
 export const HANDLED_CHANNELS = [
@@ -85,7 +89,7 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
     // One refresh manager per workspace executor so failed-refresh cooldowns
     // survive across calls instead of resetting on every action.
     let refreshManager: import('@nexgile/shared/sources').TokenRefreshManager | undefined
-    return async (invocation, { signal }) => {
+    return async (invocation, { signal, by }) => {
       const {
         loadSource,
         getSourceCredentialManager,
@@ -107,6 +111,8 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
 
       const credManager = getSourceCredentialManager()
       const apiConfig = getSourceServerBuilder().buildApiConfig(source)
+      const rule = ownSignInRuleOf(source)
+      const send = rule ? ownApiSend(rule, pageTurn(by), () => source.config.isAuthenticated === true) : undefined
 
       // Credential resolution mirrors SessionManager.buildServersFromSources:
       // refreshable sources get a TokenRefreshManager-backed getter, plain
@@ -127,7 +133,7 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
           apiConfig,
           credentialSource,
           { path: invocation.path, method: invocation.method, params: invocation.params },
-          { signal },
+          { signal, send },
         )
       } catch (err) {
         // A failed token refresh inside the request marks the source
@@ -178,7 +184,7 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
     const broker = new PageActionBroker({
       executors: {
         executeApi: buildApiExecutor(workspaceRootPath),
-        executeMcp: createPagesMcpExecutor({ workspaceRootPath, pool: mcpPool, log }),
+        executeMcp: createPagesMcpExecutor({ workspaceRootPath, pool: mcpPool, personPool: () => new McpClientPool(pagesMcpPoolOptions(workspaceRootPath)), log }),
         executeScript: createPagesScriptExecutor({ workspaceRootPath, log }),
       },
       permissionsContext: { workspaceRootPath, activeSourceSlugs },
@@ -366,7 +372,7 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
 
   // Execute a granted source action. Page config is re-read from disk per
   // request so revocations and content changes apply immediately.
-  server.handle(RPC_CHANNELS.pages.EXECUTE_ACTION, async (_ctx, workspaceId: string, request: PageActionRequest) => {
+  server.handle(RPC_CHANNELS.pages.EXECUTE_ACTION, async (ctx, workspaceId: string, request: PageActionRequest) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     const { loadPageConfig } = await import('@nexgile/shared/pages')
@@ -375,7 +381,7 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
     if (!page) throw new Error(`Page not found: ${request.pageSlug}`)
 
     const broker = await getBroker(workspaceId, workspace.rootPath)
-    return broker.executeAction(page, request)
+    return broker.executeAction(page, request, authorOf(ctx.principal)?.id)
   })
 
   // Cancel an in-flight action
@@ -417,7 +423,7 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
   // Publish (or update) the page as a claude.ai artifact through Claude Code's
   // Artifact tool, authenticated with the Claude account connection the
   // renderer's button is gated on (same credential resolution as chats).
-  server.handle(RPC_CHANNELS.pages.PUBLISH_CLAUDE_ARTIFACT, async (_ctx, workspaceId: string, pageSlug: string) => {
+  server.handle(RPC_CHANNELS.pages.PUBLISH_CLAUDE_ARTIFACT, async (ctx, workspaceId: string, pageSlug: string) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     const { getLlmConnections, getDefaultLlmConnection, getMiniModel, getDefaultSummarizationModel, findClaudeArtifactConnection, resolveAuthEnvVars } =
@@ -431,6 +437,9 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
         ? 'Your organisation does not allow publishing pages to claude.ai.'
         : 'Artifacts are turned off, so pages cannot be published to claude.ai.')
     }
+    // CTL-6: how far the sets of rules let this person share
+    const refused = sharingRefusal(fromPerson(personBehind(ctx.principal)), 'public')
+    if (refused) throw new ClaudeArtifactError('ARTIFACT_UNAVAILABLE', refused)
     const connection = findClaudeArtifactConnection(getLlmConnections(), getDefaultLlmConnection())
     if (!connection) {
       throw new ClaudeArtifactError('ARTIFACT_UNAVAILABLE', 'Connect a Claude account in Settings → AI to publish artifacts.')

@@ -14,7 +14,6 @@ import { usePageHeadingFocus } from '../../../shell/page-heading'
 import { platform } from '../../../shell/platform'
 import { navigateShell, useShellSearch } from '../../../shell/router'
 import { ShellLink } from '../../../shell/ShellLink'
-import { useShellTitle } from '../../../shell/titles'
 import { useTypedSearch } from '../../../shell/use-typed-search'
 import { useMedia } from '../../../specs/hooks/use-media'
 import { FOCUS, LINK, Problem, SaidHere } from '../../changes/parts'
@@ -29,6 +28,7 @@ import { SkillTabs } from '../from/SkillTabs'
 import { Badge } from '../parts'
 import { AREA, findReady, languageFor, type ReadyLanguage } from './ready-words'
 import { ReadyDetail } from './ReadyDetail'
+import { useEntryTitle } from '../../project/title'
 
 /** Cards at first, and with each press of the button below them. */
 const CARDS = 60
@@ -82,15 +82,16 @@ function OpenReady({ client, readyId }: { client: StudioClient; readyId: string 
   const org = useCurrentOrg()
   const { orgId, slug } = org
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.skills.ready.title')
   const query = new URLSearchParams(useShellSearch())
   const [search, area] = [query.get('search')?.slice(0, STUDIO_PROJECT_LIMITS.title) ?? '', areaIn(query.get('area'))]
+  const from = query.get('project')
   /** The words of the page follow the app. The skill itself is there in both languages, and whoever looks at it chooses. */
   const words = languageFor(i18n.language)
   const language = query.has('language') ? languageFor(query.get('language')) : words
   const isWide = useMedia(WIDE)
   const { again, reading, ...answer } = useRead(useCallback((signal: AbortSignal) => client.call('studio.readySkills.list', { params: { orgId } }, { signal }), [client, orgId]))
   const { value: list, error } = useKeptAnswer({ ...answer, reading })
+  useEntryTitle(list?.skills.find(({ id }) => id === readyId)?.words[words].title, t('studio.skills.ready.title'))
   const [most, setMost] = useState(CARDS)
   const [cards, goOn] = useFirstNew<HTMLUListElement>()
   /** Set by a press on a card: what opens below it may be out of sight. */
@@ -107,7 +108,7 @@ function OpenReady({ client, readyId }: { client: StudioClient; readyId: string 
   if (off) return off
   const placeOf = (of: Partial<Wanted> & { language?: ReadyLanguage }) => {
     const next = { search, area, language, ...of }
-    return { search: next.search.trim() || null, area: next.area, language: next.language === words ? null : next.language }
+    return { search: next.search.trim() || null, area: next.area, language: next.language === words ? null : next.language, project: from }
   }
   const change = (of: Parameters<typeof placeOf>[0]) => navigateShell(readyId === null ? studioReadySkillsPath(slug, placeOf(of)) : studioReadySkillPath(slug, readyId, placeOf(of)), { replace: true })
   const isFiltered = search.trim() !== '' || area !== null
@@ -145,7 +146,7 @@ function OpenReady({ client, readyId }: { client: StudioClient; readyId: string 
               ...(skill.id === openId ? [
                 <li key={`${skill.id} open`} ref={opened} className="col-span-full min-w-0 scroll-my-4">
                   <ReadyDetail
-                    key={skill.id} client={client} skill={skill} words={words} language={language} onLanguage={(next) => change({ language: next })} onChanged={again}
+                    key={skill.id} client={client} skill={skill} words={words} language={language} onLanguage={(next) => change({ language: next })} from={from} onChanged={again}
                     mayTake={memberAllows(org, 'studio.package.edit')} mayTry={memberAllows(org, 'studio.project.create')}
                   />
                 </li>,

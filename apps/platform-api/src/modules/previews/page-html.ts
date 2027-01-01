@@ -7,9 +7,10 @@ export const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, (ch
 const SAID = { done: 'Done: ', now: 'Now: ', next: 'Then: ' } as const
 const HIDDEN = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)'
 
-export const renderPage = ({ title, text, command, link, output, steps, startAgain }: Omit<DoorPage, 'status' | 'code'>): string => `<!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${escapeHtml(title)} · Nexgile</title><style>${STYLE}</style></head>
+/** `frame`: for a page in a frame of our web app (`frame.ts`). */
+export const renderPage = ({ title, text, command, link, output, steps, startAgain }: Omit<DoorPage, 'status' | 'code'>, frame?: { code: string; script: string }): string => `<!doctype html>
+<html lang="en"${frame ? ` data-nexgile="${escapeHtml(frame.code)}"` : ''}>
+<head>${frame ? `<script src="${frame.script}" async></script>` : ''}<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${escapeHtml(title)} · Nexgile</title><style>${STYLE}</style></head>
 <body><main><h1>${escapeHtml(title)}</h1><p role="status">${escapeHtml(text)}</p>${steps ? `<ol>${steps.map((step) => `<li class="${step.state}"><span style="${HIDDEN}">${SAID[step.state]}</span>${escapeHtml(step.text)}</li>`).join('')}</ol>` : ''}${command ? `<pre><code>${escapeHtml(command)}</code></pre>` : ''}${output ? `<pre class="output" tabindex="0" role="region" aria-label="What the app wrote">${escapeHtml(output)}</pre>` : ''}${startAgain ? `<form method="post" action="/.nexgile/again?${escapeHtml(String(new URLSearchParams(startAgain)))}"><p><button>Start it again</button></p></form>` : ''}${link ? `<p><a href="${escapeHtml(link.href)}">${escapeHtml(link.text)}</a></p>` : ''}</main></body>
 </html>
 `

@@ -42,6 +42,21 @@ describe('the list', () => {
       expect(kept.getSnapshot().files).toEqual([SECOND, FIRST])
     }
   })
+  test('that was on its way while a file arrived is read once more, and the file stays in it (#2493)', async () => {
+    const lists: ((answer: Answer) => void)[] = []
+    const { kept, requests } = made(({ method }) => (method === 'POST' ? { status: 201, body: SECOND } : new Promise<Answer>((resolve) => lists.push(resolve))))
+    kept.open()
+    await settled()
+    kept.send('letter', file('letter.pdf'), () => {})
+    await settled()
+    lists[0]!({ status: 200, body: { files: [FIRST] } })
+    await settled()
+    expect(kept.getSnapshot().files).toEqual([SECOND])
+    lists[1]!({ status: 200, body: { files: [SECOND, FIRST] } })
+    await settled()
+    expect(kept.getSnapshot().files).toEqual([SECOND, FIRST])
+    expect(requests.filter(({ method }) => method === 'GET')).toHaveLength(2)
+  })
   test('that could not be read says so and can be read later', async () => {
     let isWell = false
     const { kept } = made(() => (isWell ? { status: 200, body: { files: [] } } : errorAnswer(503, 'unavailable')))

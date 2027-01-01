@@ -4,7 +4,8 @@
  * service.ts and draft.ts. Every function runs in the caller's organisation transaction.
  */
 import type { OrgTx } from '@nexgile/db'
-import { STUDIO_ASSISTANT_LIMITS as L, type AgentChatAnswers, type AgentChatQuestion, type OrgRole, type StudioAnswerError, type StudioAssistant, type StudioAssistantNote, type StudioChatDocument, type StudioChatMessage, type StudioChatSummary, type StudioDocumentReading, type StudioNeed } from '@nexgile/platform-client'
+import { STUDIO_ASSISTANT_LIMITS as L, type AgentChatAnswers, type AgentChatQuestion,  type StudioAnswerError, type StudioAssistant, type StudioAssistantNote, type StudioChatDocument, type StudioChatMessage, type StudioChatSummary, type StudioDocumentReading, type StudioNeed } from '@nexgile/platform-client'
+import { standingIn } from '../../authz/own-roles.ts'
 import { allowsInProject, studioProjectGrant } from '../../authz/studio-project.ts'
 import type { Changes } from './propose.ts'
 
@@ -13,17 +14,21 @@ export const STUDIO_CHAT_CHANNEL = 'studio_chat'
 
 /** Whether the person may change the project still, for what goes on after the request that asked for it: their role and their right on it can be taken away. */
 export async function mayStillChange(tx: OrgTx, userId: string, projectId: string): Promise<boolean> {
-  const [member] = await tx.named('studio.assistant.member')<{ role: OrgRole }>`select role from memberships where org_id = ${tx.orgId} and user_id = ${userId}`
-  return member !== undefined && allowsInProject({ ...member, studioProject: await studioProjectGrant(tx, projectId, userId, member.role) }, 'studio.package.edit')
+  const who = await standingIn(tx, userId)
+  return who !== null && allowsInProject({ ...who, studioProject: await studioProjectGrant(tx, projectId, userId, who) }, 'studio.package.edit')
 }
 
 // ── chats ────────────────────────────────────────────────────────────────────
+
+/** An answer that is work and no conversation: other texts for the tools out of a service (../tool-texts). */
+export type ChatPurpose = 'texts'
 
 export interface ChatRow {
   id: string
   projectId: string
   userId: string
   title: string
+  purpose: ChatPurpose | null
   createdAt: Date
   updatedAt: Date
   busy: boolean
@@ -35,7 +40,7 @@ export const chatJson = (chat: ChatRow): StudioChatSummary => ({
 })
 
 const chatsWith = (tx: OrgTx) => tx.fragment`
-  c.id, c.project_id as "projectId", c.user_id as "userId", c.title, c.created_at as "createdAt", c.updated_at as "updatedAt",
+  c.id, c.project_id as "projectId", c.user_id as "userId", c.title, c.purpose, c.created_at as "createdAt", c.updated_at as "updatedAt",
   exists (select 1 from studio_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id and m.status = 'streaming') as busy,
   coalesce((select jsonb_array_length(d.files) from studio_drafts d where d.org_id = c.org_id and d.chat_id = c.id), 0) as "draftFiles"
   from studio_chats c`
@@ -43,7 +48,7 @@ const chatsWith = (tx: OrgTx) => tx.fragment`
 /** The person's chats about a project, the last used first. */
 export function listChats(tx: OrgTx, projectId: string, userId: string): Promise<ChatRow[]> {
   return tx.named('studio.assistant.chats')<ChatRow>`
-    select ${chatsWith(tx)} where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.user_id = ${userId} and c.deleted_at is null
+    select ${chatsWith(tx)} where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.user_id = ${userId} and c.deleted_at is null and c.purpose is null
     order by c.updated_at desc, c.id desc limit ${L.chats}`
 }
 
@@ -59,10 +64,10 @@ export async function lockChat(tx: OrgTx, chatId: string): Promise<void> {
   await tx.named('studio.assistant.chat_lock')`select 1 from studio_chats where org_id = ${tx.orgId} and id = ${chatId} for update`
 }
 
-export async function insertChat(tx: OrgTx, chat: { id: string; projectId: string; userId: string; title: string; at: Date }): Promise<void> {
+export async function insertChat(tx: OrgTx, chat: Pick<ChatRow, 'id' | 'projectId' | 'userId' | 'title'> & { at: Date; purpose?: ChatPurpose }): Promise<void> {
   await tx.named('studio.assistant.chat_insert')`
-    insert into studio_chats (id, org_id, project_id, user_id, title, created_at, updated_at)
-    values (${chat.id}, ${tx.orgId}, ${chat.projectId}, ${chat.userId}, ${chat.title}, ${chat.at}, ${chat.at})`
+    insert into studio_chats (id, org_id, project_id, user_id, title, purpose, created_at, updated_at)
+    values (${chat.id}, ${tx.orgId}, ${chat.projectId}, ${chat.userId}, ${chat.title}, ${chat.purpose ?? null}, ${chat.at}, ${chat.at})`
 }
 
 export async function touchChat(tx: OrgTx, chatId: string, at: Date): Promise<void> {

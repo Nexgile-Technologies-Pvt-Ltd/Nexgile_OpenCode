@@ -11,6 +11,7 @@ export const page = (over: Partial<PageToTake> = {}): PageToTake => ({
   documentType: 'feature',
   title: 'Cancel an order',
   summary: 'A customer cancels an order',
+  change: null,
   under: null,
   state: 'waits',
   of: null,
@@ -24,6 +25,8 @@ export const page = (over: Partial<PageToTake> = {}): PageToTake => ({
   isLookedAt: false,
   flag: null,
   flags: 0,
+  sent: null,
+  oneByOne: false,
   ...over,
 })
 

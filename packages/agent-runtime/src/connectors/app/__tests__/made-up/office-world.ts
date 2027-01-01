@@ -112,7 +112,7 @@ export function officeWorld(app: AppDescription, connected: () => Promise<AppCon
      * own, while the line holds: then the connector itself may ask once more, and must not take its own work for the work of somebody else. The number
      * that comes back is that of the broken lines.
      */
-    async broken(action: string, setUp: () => Promise<JsonObject>, check: (output: any, where: string) => Promise<void> | void, pause = 0): Promise<number> {
+    async broken(action: string, setUp: () => Promise<JsonObject>, check: (output: any, where: string, notes: readonly string[]) => Promise<void> | void, pause = 0): Promise<number> {
       let runs = 0
       for (const isDone of [false, true]) {
         for (let at = 0; ; at++) {
@@ -134,16 +134,16 @@ export function officeWorld(app: AppDescription, connected: () => Promise<AppCon
           if (!isBroken) break
           runs++
           const where = `${action}, request ${at + 1}, ${isDone ? 'its answer is lost' : 'it never arrives'}`
-          // whether a session over there has ended says nothing about the work in it
-          if (first.kind === 'done' && asked.at(-1)!.endsWith('/closeSession')) {
-            await check(first.output, where)
+          // whether a session over there has ended, or a helper file is gone, says nothing about the work that was done with it
+          if (first.kind === 'done' && /\/closeSession$|^DELETE .*\/drive\/v3\/files\//.test(asked.at(-1)!)) {
+            await check(first.output, where, first.notes ?? [])
             continue
           }
           if (first.kind === 'refused' || first.kind === 'done') throw new Error(`${where}: ${JSON.stringify(first)}`)
           world.later(pause)
           const second = await connector.write({ ...call, memory: { ...call.memory!, known: written() } })
           if (second.kind !== 'done') throw new Error(`${where}: ${JSON.stringify(second)}`)
-          await check(second.output, where)
+          await check(second.output, where, second.notes ?? [])
         }
       }
       for (let at = 0; ; at++) {
@@ -169,7 +169,7 @@ export function officeWorld(app: AppDescription, connected: () => Promise<AppCon
           outcome = await connector.write({ ...call, memory: { ...call.memory!, known: written() } })
         }
         if (outcome.kind !== 'done') throw new Error(`${where}: ${JSON.stringify(outcome)}`)
-        await check(outcome.output, where)
+        await check(outcome.output, where, [])
       }
       if (runs === 0) throw new Error(`"${action}" asked for nothing.`)
       return runs

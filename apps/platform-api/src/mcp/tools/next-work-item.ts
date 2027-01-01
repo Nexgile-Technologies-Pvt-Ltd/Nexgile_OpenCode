@@ -27,7 +27,7 @@ async function askedOf(deps: McpToolDeps, tx: OrgTx, ctx: McpToolContext, projec
   const phases = await projectPhases(tx, project.id)
   const wanted = phase.toLowerCase()
   const found = phases.find((p) => p.id === wanted) ?? phases.find((p) => p.name.trim().toLowerCase() === wanted)
-  if (!found) throw new McpToolFailure('not_found', phases.length === 0 ? `${project.key} has no phases: ask without one.` : `${project.key} has no phase of this name. It has: ${phases.map((p) => p.name).join(', ')}.`)
+  if (!found) throw new McpToolFailure('not_found', phases.every((p) => p.fromPast) ? `${project.key} has no phases: ask without one.` : `${project.key} has no phase of this name. It has: ${phases.filter((p) => !p.fromPast).map((p) => p.name).join(', ')}.`)
   return { ...asked, phaseId: found.id }
 }
 

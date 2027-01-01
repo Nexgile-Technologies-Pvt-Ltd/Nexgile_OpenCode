@@ -122,7 +122,8 @@ describe('the normal way', () => {
     for (const r of [look!, check!]) expect(r.checkout).toEqual({ repositoryPath: expect.stringMatching(/\/octo-org\/alpha$/), ref: `refs/pull/${n}/head` })
     // the two together stay inside what one review may cost
     expect(look!.maxCostUsd).toBeCloseTo(1.4)
-    expect(check!.maxCostUsd).toBeCloseTo(1.99)
+    // what is left, without what the answer that is being written when it is used up may cost
+    expect(check!.maxCostUsd).toBeCloseTo(1.99 - 0.2)
   })
 })
 
@@ -356,7 +357,10 @@ describe('which pull requests', () => {
     await world.turnOn(PUBLIC_REPO)
     const no = await world.open({ 'src/orders.ts': CHANGED }, { fork: 'somebody' }, PUBLIC_REPO)
     await world.settle()
-    expect([await world.rows(no, PUBLIC_REPO), world.checks(no, undefined, PUBLIC_REPO), world.requests]).toEqual([[], [], []])
+    // PRQ-2: the check says why, because a branch that asks for it would else wait for ever
+    expect((await world.rows(no, PUBLIC_REPO)).map((r) => [r.status, r.reason, r.costUsd])).toEqual([['skipped', 'fork_left_out', 0]])
+    expect(world.checks(no, undefined, PUBLIC_REPO).map((c) => [c.conclusion, c.output!.title])).toEqual([['skipped', 'Not reviewed']])
+    expect([world.summaries(no, PUBLIC_REPO), world.comments(no, PUBLIC_REPO), world.requests]).toEqual([[], [], []])
     await world.turnOn(PUBLIC_REPO, { isOn: true, forks: true })
     world.look = () => ({ findings: [MISSING] })
     const yes = await world.open({ 'src/orders.ts': CHANGED }, { fork: 'somebody' }, PUBLIC_REPO)

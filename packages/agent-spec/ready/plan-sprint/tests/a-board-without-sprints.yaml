@@ -1,0 +1,5 @@
+id: a-board-without-sprints
+title: A Kanban board has no sprints
+workflow: plan-sprint
+input: { board: Help desk board, name: Sprint 1, goal: Fewer calls, points: 20, begins: 2030-04-08, weeks: 1 }
+expect: { result: open, actions: [{ action: make-sprint-in-jira, times: 0 }, { action: put-in-sprint, times: 0 }, { action: start-sprint-in-jira, times: 0 }] }

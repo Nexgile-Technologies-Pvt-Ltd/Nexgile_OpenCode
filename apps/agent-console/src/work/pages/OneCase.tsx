@@ -4,7 +4,7 @@ import type { Answer } from '../../api/client.ts'
 import { OVER, type Followed } from '../../runs/follow.ts'
 import { caseInWords } from '../../runs/name.ts'
 import { StateMark } from '../../runs/pages/StateMark.tsx'
-import { StoryView } from '../../runs/pages/StoryView.tsx'
+import { Story } from '../../runs/pages/Story.tsx'
 import { useRunEvents } from '../../runs/pages/useRunEvents.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import { useWords } from '../../runs/pages/useWords.ts'
@@ -84,5 +84,5 @@ function Told({ area, run, followed, times }: { area: string; run: Run; followed
   const words = useWords(area, run, followed, times)
   const items = useMemo(() => storyOf(events, words), [events, words])
   if (events.length === 0) return followed.isComplete ? <Notice>{t('runs.noEvents')}</Notice> : <Waiting />
-  return <StoryView items={items} times={times} isWhole={false} />
+  return <Story items={items} times={times} isWhole={false} />
 }

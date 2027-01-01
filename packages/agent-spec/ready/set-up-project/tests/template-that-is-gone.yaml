@@ -1,0 +1,12 @@
+id: template-that-is-gone
+title: The template is gone, and the name that a person gives is wrong too
+workflow: set-up
+input: { order: "2030-25", customer: Fabrikam, name: Fair in Wels, wants: "We want a stand at the fair in Wels.", begins: 2030-04-08, where: asana, template: Fair 2029, people: [], freeDays: [] }
+recorded:
+  - { read: templates, gave: [{ template: t-1, name: Shop opening }, { template: t-2, name: Fair }] }
+answers:
+  - { step: which, by: role:project-team, value: { template: Fair 2028 } }
+expect:
+  result: open
+  output: ["is_missing(${output.page})"]
+  actions: [{ action: make-project-in-asana, times: 0 }]

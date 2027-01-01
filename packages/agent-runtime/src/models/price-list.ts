@@ -3,11 +3,13 @@
  * program and nothing is asked over the network, so a price in it can be old: the customer's own price always wins.
  */
 import type { Api, Model } from '@earendil-works/pi-ai'
-import { fromNumber, perMillion } from './decimal.ts'
+import { fromNumber } from './decimal.ts'
 import { profileOf, vendorHost } from './end-of-life.ts'
+import { modelAtMaker, modelsAtMaker, morePercent } from './maker-models.ts'
+import type { PriceSource } from './maker-prices.ts'
 import type { ModelPrices, TokenRates } from './prices.ts'
-import { AT_GOOGLE, AT_OPENAI, inBedrockRegion, isATenthMore } from './right-prices.ts'
-import { type ConnectionSettings, isClaude, vertexModel, type WritingConnection } from './settings.ts'
+import { AT_GOOGLE, inBedrockRegion, isATenthMore } from './right-prices.ts'
+import { type ConnectionSettings, isClaude, type MakerConnection, makerFor, vertexModel, type WritingConnection } from './settings.ts'
 
 /**
  * Which list this is: the version of `@earendil-works/pi-ai` that the program comes with, and the day on which it was published
@@ -17,17 +19,30 @@ export const PRICE_LIST = { version: '1.12.0', day: '2026-12-25' } as const
 
 export interface ListedModel {
   prices: ModelPrices | null
-  contextTokens: number
-  maxOutputTokens: number
+  /** Null, here and below: nobody says it. */
+  contextTokens: number | null
+  maxOutputTokens: number | null
   /** It takes pictures. */
   sees: boolean
+  /** It calls tools. */
+  tools: boolean | null
+  /** Its maker says that it holds an answer to a JSON Schema. */
+  shape: boolean | null
   reasoning: boolean
   thinkingLevelMap: Model<Api>['thinkingLevelMap']
   compat: Model<Api>['compat']
+  /** Who says it, and when that was read. Without it: the list of Pi, `PRICE_LIST`. */
+  source?: PriceSource
+  /** Its maker says that it is there for tries, and can go without a word. */
+  onlyTries?: true
+  /** The last day on which it answers, as the list of its maker says. */
+  ends?: string
 }
 
 /** Finds a model by the name that its vendor uses, or null. `model`: the name that is sent, when that is one of the customer's own. */
 export async function listedModel(connection: WritingConnection, name: string, model = name): Promise<ListedModel | null> {
+  const maker = makerFor(connection)
+  if (maker !== null) return modelAtMaker(maker, connection as MakerConnection, name, pricesOf)
   if (connection.kind !== 'anthropic' && connection.kind !== 'amazon-bedrock' && isClaude(connection, model)) return claudeElsewhere(connection, name)
   const candidates = await modelsOf(connection)
   const found = candidates.find(model => model.id === name)
@@ -39,16 +54,19 @@ const listedOf = (connection: WritingConnection, found: Model<Api>): ListedModel
   contextTokens: found.contextWindow,
   maxOutputTokens: found.maxTokens,
   sees: found.input.includes('image'),
+  // the list has no others
+  tools: true,
+  shape: null,
   reasoning: found.reasoning,
   thinkingLevelMap: found.thinkingLevelMap,
   compat: found.compat,
 })
 
 /**
- * A model that this connection leads to, as far as the list knows. The list holds only models that call tools, and each way in which it asks them
- * brings the answer piece by piece (https://www.npmjs.com/package/@earendil-works/pi-ai).
+ * A model that this connection leads to, as far as the list knows. The list of Pi holds only models that call tools, and each way in which it asks them
+ * brings the answer piece by piece (https://www.npmjs.com/package/@earendil-works/pi-ai). Those of a maker that is ready to choose can lack the first.
  */
-export interface ModelOfList extends Pick<ListedModel, 'prices' | 'contextTokens' | 'maxOutputTokens' | 'sees'> {
+export interface ModelOfList extends Pick<ListedModel, 'prices' | 'contextTokens' | 'maxOutputTokens' | 'sees' | 'tools' | 'shape' | 'source' | 'onlyTries' | 'ends'> {
   /** The name that goes to the vendor, and in Azure the name of the model behind a deployment. */
   model: string
   /** For people, such as `Claude Opus 5.6`. */
@@ -58,9 +76,11 @@ export interface ModelOfList extends Pick<ListedModel, 'prices' | 'contextTokens
 /** A version of a model that has its own date, where the list has the same model without it too. */
 const DATED = /[-@]\d{8}$/
 
-/** Every model of the list that a connection leads to, by its name. */
-export async function listedModels(connection: ConnectionSettings): Promise<ModelOfList[]> {
+/** Every model of the list that a connection leads to, by its name. `today` as `2026-12-31`: what its maker took away before is left out, where its list says so. */
+export async function listedModels(connection: ConnectionSettings, today = ''): Promise<ModelOfList[]> {
   if (connection.kind === 'on-this-machine') return []
+  const maker = makerFor(connection)
+  if (maker !== null) return (await modelsAtMaker(maker, connection as MakerConnection, pricesOf, today)).map(({ model, title, listed }) => ofList(model, title, listed)).toSorted((a, b) => (a.model < b.model ? -1 : 1))
   // Claude in Azure and at Google has the prices of `claudeElsewhere`
   const isClaudeAlone = connection.kind === 'azure-openai' && isClaude(connection, '')
   const own = isClaudeAlone ? [] : (await modelsOf(connection)).filter(({ id }) => connection.kind !== 'amazon-bedrock' || isInReach(connection.region, id)).map((one) => ofList(one.id, one.name, listedOf(connection, one)))
@@ -70,7 +90,9 @@ export async function listedModels(connection: ConnectionSettings): Promise<Mode
   return [...byName.values()].toSorted((a, b) => (a.model < b.model ? -1 : 1))
 }
 
-const ofList = (model: string, title: string, { prices, contextTokens, maxOutputTokens, sees }: ListedModel): ModelOfList => ({ model, title, prices, contextTokens, maxOutputTokens, sees })
+const ofList = (model: string, title: string, { prices, contextTokens, maxOutputTokens, sees, tools, shape, source, onlyTries, ends }: ListedModel): ModelOfList => ({
+  model, title, prices, contextTokens, maxOutputTokens, sees, tools, shape, ...(source && { source }), ...(onlyTries && { onlyTries }), ...(ends !== undefined && { ends }),
+})
 
 /** `before`: what stands before the name there. */
 async function claudeIn(connection: WritingConnection, before: string): Promise<ModelOfList[]> {
@@ -99,7 +121,7 @@ function pricesHere(connection: WritingConnection, found: Model<Api>): ModelPric
   const prices = pricesOf(found)
   if (!prices) return null
   if (connection.kind === 'amazon-bedrock') return { ...prices, ...inBedrockRegion(connection.region, found.id) }
-  return isATenthMore(connection, found.id, 'address' in connection ? hostOf(connection.address ?? '') : null) ? aTenthMore(prices) : prices
+  return isATenthMore(connection, found.id, 'address' in connection ? hostOf(connection.address ?? '') : null) ? morePercent(prices, 10) : prices
 }
 
 /**
@@ -114,15 +136,9 @@ async function claudeElsewhere(connection: WritingConnection, name: string): Pro
   const isInRegion = connection.kind === 'google-vertex' && connection.location !== 'global'
   return {
     ...listed,
-    prices: listed.prices && isInRegion ? aTenthMore(listed.prices) : listed.prices,
+    prices: listed.prices && isInRegion ? morePercent(listed.prices, 10) : listed.prices,
     compat: { ...(forceAdaptiveThinking !== undefined && { forceAdaptiveThinking }), ...(supportsTemperature !== undefined && { supportsTemperature }), supportsEagerToolInputStreaming: false } as ListedModel['compat'],
   }
-}
-
-function aTenthMore({ above, from, ...rates }: ModelPrices): ModelPrices {
-  const times = (rate: string): string => perMillion(rate, 1_100_000)
-  const more = (one: TokenRates): TokenRates => ({ input: times(one.input), output: times(one.output), cacheRead: times(one.cacheRead), cacheWrite: times(one.cacheWrite) })
-  return { ...more(rates), above: above.map(({ inputTokens, ...tier }) => ({ inputTokens, ...more(tier) })), from }
 }
 
 async function modelsOf(connection: WritingConnection): Promise<ReadonlyArray<Model<Api>>> {
@@ -137,6 +153,8 @@ async function modelsOf(connection: WritingConnection): Promise<ReadonlyArray<Mo
       return list.getBuiltinModels('amazon-bedrock')
     case 'google-vertex':
       return righted(list.getBuiltinModels('google-vertex'), AT_GOOGLE)
+    case 'google-gemini':
+      return []
     case 'openai-compatible':
       return modelsAt(connection.address, connection.api === 'responses' ? 'openai-responses' : 'openai-completions')
   }
@@ -145,8 +163,7 @@ async function modelsOf(connection: WritingConnection): Promise<ReadonlyArray<Mo
 /** Many vendors have an API like OpenAI's or like Anthropic's, and some have both: the address says which vendor it is. */
 async function modelsAt(address: string, api: Api): Promise<Array<Model<Api>>> {
   const host = vendorHost(hostOf(address))
-  const models = (await (byHost ??= modelsByHost())).get(host) ?? []
-  return likeThis(host === 'api.openai.com' ? righted(models, AT_OPENAI) : models, api)
+  return likeThis((await (byHost ??= modelsByHost())).get(host) ?? [], api)
 }
 
 const righted = (models: ReadonlyArray<Model<Api>>, right: Readonly<Record<string, Partial<Model<Api>['cost']>>>): Array<Model<Api>> =>

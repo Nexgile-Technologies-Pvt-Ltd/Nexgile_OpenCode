@@ -27,22 +27,12 @@ import { WsRpcClient, type TransportConnectionState } from '@nexgile/app-ui/tran
 import { RoutedClient } from '@nexgile/app-ui/transport/routed-client'
 import { cloudWorkspaceRpcUrl } from '@nexgile/shared/cloud/config'
 import type { CloudGatewayToken } from '@nexgile/shared/cloud/types'
+import { isDictationLanguagesEnabled } from '@nexgile/shared/feature-flags'
 import type { CloudWorkspaceTarget } from '@nexgile/core/types'
 import { RPC_CHANNELS, type ConnectionMember } from '@nexgile/shared/protocol'
 import { buildClientApi } from '@nexgile/app-ui/transport/build-api'
 import { CHANNEL_MAP } from '@nexgile/app-ui/transport/channel-map'
-import {
-  createPastedCodeInbox,
-  createSignInRunner,
-  raceDeadline,
-  waitForJoinedOAuthFlow,
-  DEFAULT_OAUTH_FLOW_TTL_MS,
-  SIGN_IN_RESTARTED,
-  SIGN_IN_TIMED_OUT,
-  type OAuthStartResult,
-  type SourceOAuthArgs,
-  type SourceOAuthResult,
-} from '@nexgile/app-ui/transport/source-oauth'
+import { createLocalSourceSignIn } from '@nexgile/app-ui/transport/source-oauth'
 import { CHATGPT_OAUTH_CONFIG } from '@nexgile/shared/auth/chatgpt-oauth-config'
 import {
   CLIENT_OPEN_EXTERNAL,
@@ -198,95 +188,13 @@ const api = buildClientApi(client, CHANNEL_MAP, (ch) => client.isChannelAvailabl
 // joins that flow instead: no browser, just wait for it to end.
 // A code pasted in the app (submitOAuthCode) stands in for the redirect, for a provider that shows
 // the code instead of redirecting or a redirect that never arrives.
-const pastedCodes = createPastedCodeInbox()
-async function runSourceOAuth(args: SourceOAuthArgs, signal: AbortSignal): Promise<SourceOAuthResult> {
-  let callbackServer: Awaited<ReturnType<typeof createCallbackServer>> | null = null
-  let pasted: ReturnType<typeof pastedCodes.wait> | null = null
-  let flowId: string | undefined
-  let state: string | undefined
-
-  try {
-    // 1. Start local callback server to receive OAuth redirect
-    callbackServer = await createCallbackServer({ appType: 'electron' })
-    const callbackUrl = `${callbackServer.url}/callback`
-
-    // 2. Ask server to prepare the flow (PKCE, auth URL, store in flow store), or join the live one
-    const startResult: OAuthStartResult = await client.invoke('oauth:start', {
-      sourceSlug: args.sourceSlug,
-      callbackUrl,
-      sessionId: args.sessionId,
-      authRequestId: args.authRequestId,
-      joinLive: true,
-      restart: args.restart,
-    })
-    const timeoutMs = startResult.expiresInMs ?? DEFAULT_OAUTH_FLOW_TTL_MS
-    if (startResult.joined) {
-      callbackServer.close()
-      callbackServer = null
-      if (signal.aborted) return SIGN_IN_RESTARTED
-      return await waitForJoinedOAuthFlow((channel, ...rest) => client.invoke(channel, ...rest), startResult.flowId, { timeoutMs, signal })
-    }
-    flowId = startResult.flowId
-    state = startResult.state
-    // Restarted: end this flow (a no-op if the restart already replaced it) so nothing waits on
-    // a flow whose callback server is gone
-    const abandon = () => {
-      client.invoke('oauth:cancel', { flowId, state, error: SIGN_IN_RESTARTED.error }).catch(() => {})
-      return SIGN_IN_RESTARTED
-    }
-    if (signal.aborted) return abandon()
-
-    // 3. Open browser for user consent (local — must open on the user's machine, not remote server)
-    pasted = pastedCodes.wait(args.sourceSlug)
-    await shell.openExternal(startResult.authUrl)
-
-    // 4. Wait for OAuth provider to redirect to our callback server (or for its code to be
-    //    pasted), but not past the flow's lifetime (the server forgets it then) or a restart
-    const callback = await raceDeadline(Promise.race([callbackServer.promise, pasted.promise]), timeoutMs, signal)
-    if (!callback) {
-      if (signal.aborted) return abandon()
-      await client.invoke('oauth:cancel', { flowId, state, error: SIGN_IN_TIMED_OUT.error })
-      return SIGN_IN_TIMED_OUT
-    }
-
-    // 5. Check for errors from the provider (the reason reaches clients that joined the flow)
-    if (callback.query.error) {
-      const error = callback.query.error_description || callback.query.error
-      await client.invoke('oauth:cancel', { flowId, state, error })
-      return { success: false, error }
-    }
-
-    const code = callback.query.code
-    if (!code) {
-      const error = 'No authorization code received'
-      await client.invoke('oauth:cancel', { flowId, state, error })
-      return { success: false, error }
-    }
-    // A pasted redirect address from another sign-in
-    if (callback.query.state && callback.query.state !== state) {
-      const error = 'This code is from a different sign-in. Start the sign-in again.'
-      await client.invoke('oauth:cancel', { flowId, state, error })
-      return { success: false, error }
-    }
-
-    // 6. Send code to server for token exchange + credential storage
-    const result = await client.invoke('oauth:complete', { flowId, code, state })
-    return { success: result.success, error: result.error, email: result.email }
-  } catch (err) {
-    const error = err instanceof Error ? err.message : 'OAuth flow failed'
-    // Clean up server-side flow on error
-    if (flowId && state) {
-      client.invoke('oauth:cancel', { flowId, state, error }).catch(() => {})
-    }
-    return { success: false, error }
-  } finally {
-    callbackServer?.close()
-    pasted?.cancel()
-  }
-}
-;(api as any).performOAuth = createSignInRunner(runSourceOAuth)
-;(api as any).submitOAuthCode = async (args: { sourceSlug: string; code: string }): Promise<boolean> =>
-  pastedCodes.submit(args.sourceSlug, args.code)
+const sourceSignIn = createLocalSourceSignIn({
+  invoke: (channel, ...args) => client.invoke(channel, ...args),
+  openPage: (url) => shell.openExternal(url),
+  createCallbackServer: () => createCallbackServer({ appType: 'electron' }),
+})
+;(api as any).performOAuth = sourceSignIn.performOAuth
+;(api as any).submitOAuthCode = sourceSignIn.submitOAuthCode
 
 // ── startClaudeOAuth ─────────────────────────────────────────────────────
 // Override the channel-map stub: the server now returns authUrl without opening
@@ -427,6 +335,9 @@ if (process.platform === 'darwin') (api as ElectronAPI).crafty = crafty
   vcredistMissing: process.env.NEXGILE_VCREDIST_MISSING === '1',
   downloadUrl: process.env.NEXGILE_VCREDIST_URL,
 })
+
+// EVR-3: a switch of this computer, off by itself
+;(api as ElectronAPI).isDictationOn = isDictationLanguagesEnabled()
 
 // Native window material, passed by the main process as a launch argument (window-manager.ts).
 // Read synchronously so the first paint already knows whether the canvas may be translucent.

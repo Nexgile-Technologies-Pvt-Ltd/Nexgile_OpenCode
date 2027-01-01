@@ -27,6 +27,8 @@ export interface BrowserPickResult {
   url: string
   /** The element cropped from the page, PNG, base64 without a data: prefix (none when off screen). */
   imageBase64?: string
+  /** SHW-5: what can be changed by hand of it, when that was asked for and the host has it. */
+  look?: import('./page-edits').PageEditLook
 }
 
 /** A picture of the page to annotate (BRW-07). */
@@ -60,10 +62,10 @@ export const BROWSER_FEEDBACK_URL_CHARS = 2_000
 /** A drag shorter than this (a fraction of the picture, both ways) is a point, not a box. */
 export const BROWSER_ANNOTATION_POINT_FRACTION = 0.012
 
-/** Page-authored text made safe for one line of the composer: no line breaks, no backticks, clamped. */
+/** Page-authored text made safe for one line of the composer: no line breaks, no backticks, no signs that turn the reading direction, clamped. */
 export function safeFeedbackField(value: unknown, maxChars: number): string {
   // eslint-disable-next-line no-control-regex
-  const flat = String(value ?? '').replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/`/g, "'")
+  const flat = String(value ?? '').replace(/[\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/`/g, "'")
   return flat.length > maxChars ? `${flat.slice(0, maxChars - 1)}…` : flat
 }
 

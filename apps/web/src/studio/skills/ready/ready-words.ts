@@ -2,13 +2,19 @@
 import type { TFunction } from 'i18next'
 import { findProjects, type Found } from '@nexgile/agent-spec/app-store'
 import { SKILL_TEXT } from '@nexgile/agent-spec/skills'
-import type { StudioReadyArea, StudioReadyCopy, StudioReadyReaders, StudioReadySkill, StudioReadySkillOne } from '@nexgile/platform-client'
+import type { StudioBranch, StudioReadyArea, StudioReadyCopy, StudioReadyReaders, StudioReadySkill, StudioReadySkillOne } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../../format'
 
 export type ReadyLanguage = StudioReadyCopy['language']
 /** The language of a ready skill for somebody who reads the app in this one. */
 export const languageFor = (language: string | null | undefined): ReadyLanguage => (/^de\b/i.test(language ?? '') ? 'de' : 'en')
 export const LANGUAGE = { en: 'studio.skills.ready.language.en', de: 'studio.skills.ready.language.de' } as const satisfies Record<ReadyLanguage, string>
+
+/** The branch of a project that gets a skill, until the person chooses another one: the one from which they came, the main one, or the first that they may change. Null: they may change none. */
+export const branchToStart = (branches: readonly StudioBranch[], from: string | null): StudioBranch | null => {
+  const open = branches.filter((branch) => branch.mayChange)
+  return open.find((branch) => branch.id === from) ?? open.find((branch) => branch.isMain) ?? open[0] ?? null
+}
 
 export const AREA = {
   files: 'studio.skills.ready.area.files', letters: 'studio.skills.ready.area.letters', finance: 'studio.skills.ready.area.finance', it: 'studio.skills.ready.area.it', research: 'studio.skills.ready.area.research', people: 'studio.skills.ready.area.people',

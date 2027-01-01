@@ -51,7 +51,7 @@ So one trial costs less than 30 US dollars with the usual settings, and `STUDIO_
 5. **Do the [first trial](#the-first-trial)**, then offer it to one organisation after the other:
 
    ```sh
-   bun run admin flags set studio.gaps.hst --enabled true --allow-org <slug>
+   bun run admin flags set studio.gaps.hst --enabled true --allow-org <slug> --reason "<text>" --operator <email>
    ```
 
 | Variable | Usual | What it is |
@@ -106,6 +106,6 @@ content: they cannot open a trial of somebody else.
 
 ## What is not built
 
-- A way to pay for more. Whoever wants more than a trial installs [a Runtime of their own](install.md).
+- A way to pay for more. Whoever wants more than a trial [installs a Runtime of their own](install.md), or orders [one that Nexgile runs for them](hosted-runtime.md).
 - A backup, a second machine, or a move to another place.
 - Taking the content of a trial into another Runtime. The projects and releases are in Studio, and go to every Runtime from there.

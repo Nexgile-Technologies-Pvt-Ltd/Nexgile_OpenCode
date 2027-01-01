@@ -1,44 +1,16 @@
 /** An installation with a database, indexes, models and services that look at texts, for "Check everything" of each (RDY-4): what a page asks, and what stands over there afterwards. */
 import type { ProofKind } from '@nexgile/agent-runtime/proof'
 import { CONTEXT_TO_PROVE, MADE_UP_KEY, modelThatDoesAllWell, startContentVendors, startVendors } from '@nexgile/agent-runtime/testing'
-import { SQL } from 'bun'
 import { startQdrant } from '../../../../infra/dev/fake-indexes/index.ts'
 import type { Program, ProgramOptions } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
+import { type EmptyDatabase, openEmptyDatabase } from './empty-database.ts'
 import { type OwnProcess, startProcess } from './own-process.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 import { until } from './test-runs.ts'
 
 const KEY = 'Key-MARKER-of-the-store'
 
-/** A database with nothing in it, and a login that may only read. The script of a page names the same schema each time, so each test has one of its own. */
-interface OwnDatabase {
-  settings: { user: string }
-  password: string
-  /** Has the administrator of the server run something. */
-  run(statement: string): Promise<unknown>
-  close(): Promise<void>
-}
-async function openDatabase(): Promise<OwnDatabase> {
-  const url = new URL(process.env.TEST_DATABASE_URL!)
-  const server = new SQL(url.href, { max: 1 })
-  const own = crypto.randomUUID().slice(0, 8)
-  const [user, database, password] = [`nexgile_check_reader_${own}`, `nexgile_proof_${own}`, `Px9!${crypto.randomUUID()}`]
-  await server.unsafe(`create database ${database}`)
-  url.pathname = `/${database}`
-  const admin = new SQL(url.href, { max: 1 })
-  await admin.unsafe(`create role ${user} login password '${password}'`)
-  return {
-    settings: { system: 'postgresql', host: url.hostname, port: Number(url.port || 5432), database, tls: 'off', user, time_zone: 'Europe/Berlin' } as { user: string }, password,
-    run: (statement) => admin.unsafe(statement),
-    async close() {
-      await admin.end()
-      await server.unsafe(`drop database ${database} with (force)`)
-      await server.unsafe(`drop role ${user}`)
-      await server.end()
-    },
-  }
-}
 /** What a check may ask for. */
 export interface Given {
   makes?: boolean
@@ -51,7 +23,7 @@ export class ProofsWorld {
   t!: TestInstallation
   program!: Program
   ada!: TestCaller
-  database!: OwnDatabase
+  database!: EmptyDatabase
   store!: Awaited<ReturnType<typeof startQdrant>>
   vendors!: Awaited<ReturnType<typeof startVendors>>
   services!: Awaited<ReturnType<typeof startContentVendors>>
@@ -60,7 +32,7 @@ export class ProofsWorld {
   /** `finance` is there for tests, `sales` for real work. Both have the same connections: `shop`, a database, and three indexes. `handbooks` and `notes` are the Runtime's own to make, `notes` for real work, and `library` is one of the company, which it only reads. */
   static async open(options: ProgramOptions = {}): Promise<ProofsWorld> {
     const world = new ProofsWorld()
-    ;[world.database, world.store, world.vendors, world.services] = await Promise.all([openDatabase(), startQdrant({ key: KEY }), startVendors(), startContentVendors()])
+    ;[world.database, world.store, world.vendors, world.services] = await Promise.all([openEmptyDatabase(), startQdrant({ key: KEY }), startVendors(), startContentVendors()])
     world.vendors.otherwise = modelThatDoesAllWell
     const its = JSON.stringify(world.database.settings)
     const index = (more: object, isForTests: boolean): string => JSON.stringify({ kind: 'index', settings: { store: 'qdrant', url: world.store.url, tls: 'off', sign_in: 'key', ...more }, secret: { env: 'STORE_KEY' }, ...(isForTests && { test: true }) })

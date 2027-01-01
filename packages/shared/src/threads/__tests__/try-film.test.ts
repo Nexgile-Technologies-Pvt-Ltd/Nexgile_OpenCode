@@ -1,7 +1,7 @@
 /** What an agent did in a browser, in the words for people who cannot see the film (CWK-5). */
 import { describe, expect, it } from 'bun:test'
 import { captionForBrowserCommand } from '@nexgile/protocol'
-import { COMPUTER_USE_DEEDS } from '../../computer-use/types'
+import { COMPUTER_USE_DEEDS, PHONE_DEEDS } from '../../computer-use/types'
 import { filmSteps, screenFilmSteps } from '../try-film'
 import { TRY_DEEDS } from '../try-out'
 
@@ -44,6 +44,6 @@ describe('the text of a film', () => {
   it('has the same words for a program on the screen, whose window is named when it opens (MCH-7)', () => {
     expect(screenFilmSteps([{ did: 'open', app: 'Till', second: 0 }, { did: 'double_click', what: 'New sale', app: 'Till', second: 3 }, { did: 'type', app: 'Till' }]))
       .toEqual([{ second: 0, did: 'open', what: 'Till' }, { second: 3, did: 'click', what: 'New sale' }, { second: 0, did: 'fill' }])
-    for (const { did } of screenFilmSteps(COMPUTER_USE_DEEDS.map(did => ({ did })))) expect(TRY_DEEDS).toContain(did)
+    for (const { did } of screenFilmSteps([...COMPUTER_USE_DEEDS, ...PHONE_DEEDS].map(did => ({ did })))) expect(TRY_DEEDS).toContain(did)
   })
 })

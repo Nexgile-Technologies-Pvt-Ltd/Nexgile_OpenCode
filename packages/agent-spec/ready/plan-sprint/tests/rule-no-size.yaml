@@ -1,0 +1,5 @@
+id: rule-no-size
+title: Nobody has said how large it is
+rule: may-go-in
+input: { isFlagged: false }
+expect: { output: ["not ${output.goes} and contains(${output.why}, 'how large')"] }

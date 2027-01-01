@@ -5,6 +5,9 @@
  * A person's own sign-in at a system that the agent asks for them comes here too, from the callback of those
  * (`?kind=system&result=<result>[&system=<connection id>]`, docs/specs/other-systems.md), with a channel and words of its own.
  *
+ * So does a person's own sign-in at a source of their workspaces (`?kind=person-source&result=<result>[&source=<its id>]`,
+ * docs/cloud/personal-sign-ins.md).
+ *
  * It tells the workspace's tabs how the sign-in ended (`BroadcastChannel('nexgile-source-oauth')`, so a waiting card
  * checks at once), says it in words, and closes itself. A window the page did not open itself (a link opened in a
  * tab, or a popup the provider moved to another browsing context group) cannot be closed by a script: the page then
@@ -13,6 +16,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { OAUTH_DONE_TEXT_KEYS, OAUTH_DONE_TITLE_KEYS, oauthDoneResult, oauthDoneSource, SOURCE_OAUTH_CHANNEL, SOURCE_OAUTH_DONE, type OAuthDoneResult, type SourceOAuthDoneMessage } from '../host/source-oauth-message'
+import { ENDINGS } from '../cloud/source-sign-ins/message'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import type { ShellPageProps } from '../shell/routes'
 import { SYSTEM_SIGN_IN_CHANNEL, SYSTEM_SIGN_IN_DONE, SYSTEM_SIGN_IN_WORDS, systemOf, type SystemSignInMessage } from '../system-sign-in/message'
@@ -60,6 +64,10 @@ export function doneSignIn(search: string): DoneSignIn {
   if (params.get('kind') === 'system') {
     const system = systemOf(params.get('system'))
     return { result, ...SYSTEM_SIGN_IN_WORDS[result], channel: SYSTEM_SIGN_IN_CHANNEL, message: { type: SYSTEM_SIGN_IN_DONE, result, ...(system ? { system } : {}) } }
+  }
+  if (params.get('kind') === 'person-source') {
+    const system = systemOf(params.get('source'))
+    return { result, ...ENDINGS[result], channel: SYSTEM_SIGN_IN_CHANNEL, message: { type: SYSTEM_SIGN_IN_DONE, result, ...(system ? { system } : {}) } }
   }
   const source = oauthDoneSource(params.get('source'))
   return { result, title: OAUTH_DONE_TITLE_KEYS[result], text: OAUTH_DONE_TEXT_KEYS[result], channel: SOURCE_OAUTH_CHANNEL, message: { type: SOURCE_OAUTH_DONE, result, ...(source ? { source } : {}) } }

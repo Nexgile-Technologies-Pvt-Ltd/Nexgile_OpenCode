@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Parcels/Parcels.csproj" />
+  <Project Path="Parcels.Tests/Parcels.Tests.csproj" />
+</Solution>

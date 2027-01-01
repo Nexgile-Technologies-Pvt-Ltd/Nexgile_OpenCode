@@ -4,11 +4,13 @@ import { useTranslation } from 'react-i18next'
 import { CODE_IMPORT_LIMITS, type CodeImport, type CodeImportVersion, type PlatformClient } from '@nexgile/platform-client'
 import { FileUp } from 'lucide-react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { unlessGone } from '../specs-errors'
 import { formatBytes, formatDateTime, formatNumber, formatPercent } from '../../format'
 import { Notice, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { nameProps } from '../../shell/display'
 import { SpecsProblemNotice } from '../components/parts'
+import { useUnsaved } from '../hooks/useUnsaved'
 import type { SpecsProblem } from '../specs-errors'
 import { DATABASE_NAMES, exportTime, IMPORT_ACCEPT, IMPORT_PICK_KEYS, importFailureKey, importProblem, pendingVersion } from './model'
 import { ImportPickError, uploadDatabaseExport, type ImportUploadProgress } from './upload'
@@ -80,6 +82,7 @@ export function UploadExport({ to, client, label, name, waiting = false, onSendi
   const running = useRef<AbortController | null>(null)
   const [progress, setProgress] = useState<ImportUploadProgress | null>(null)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  useUnsaved(progress !== null, 'specs.uploads.leaving')
   useEffect(() => () => running.current?.abort(), [])
   // the pressed Stop goes with the progress: the focus goes to the button that takes its place, once it is there, and stays
   // where a person has moved it to meanwhile
@@ -165,10 +168,7 @@ export function DeleteImportDialog({ orgId, item, client, onClose, onDeleted }: 
       describe={importProblem}
       onClose={onClose}
       onConfirm={async () => {
-        await client.call('specs.codeImports.delete', { params: { orgId, importId: item.id } }).catch((error: unknown) => {
-          // someone else deleted it already
-          if (!importProblem(error).gone) throw error
-        })
+        await unlessGone(client.call('specs.codeImports.delete', { params: { orgId, importId: item.id } }))
         onDeleted()
       }}
     />

@@ -36,7 +36,7 @@ function classesOf(column: Partial<SettingsColumn<Row>>): string[][] {
 }
 
 describe('a column that hides on narrow screens', () => {
-  for (const [wideOnly, hides] of [[true, 'max-md:!hidden'], ['lg', 'max-lg:!hidden'], ['xl', 'max-xl:!hidden'], ['table', '@max-2xl:!hidden']] as const) {
+  for (const [wideOnly, hides] of [[true, 'max-md:!hidden'], ['lg', 'max-lg:!hidden'], ['xl', 'max-xl:!hidden'], ['table', '@max-2xl:!hidden'], ['small-table', '@max-lg:!hidden']] as const) {
     test(`${wideOnly}: its header and its cells hide at the same width`, () => {
       for (const classes of classesOf({ wideOnly })) expect(classes).toContain(hides)
     })

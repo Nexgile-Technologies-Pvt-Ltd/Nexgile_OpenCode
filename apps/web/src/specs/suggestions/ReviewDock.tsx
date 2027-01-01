@@ -35,7 +35,7 @@ import { GoesOn } from '../agent/chat/TodoCard'
 import { useApproveInBar } from '../approvals/left-to-approve'
 import { requestApprove, useSpecApprovals } from '../approvals/store'
 import { WriteRequestLink } from '../change-requests/WriteRequestLink'
-import { inOrder, isOpenFinding } from '../comments/kinds'
+import { allOf, countKinds, inOrder, isOpenFinding } from '../comments/kinds'
 import { useDocumentComments, useFindings } from '../comments/useFindings'
 import { useGoThrough } from '../comments/walk/useGoThrough'
 import { useOnlyReadWords } from '../components/only-read'
@@ -46,6 +46,7 @@ import { choosingWords, isChosenByPage } from '../editor/chosen-words'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
 import { useAnswerOrder } from '../hooks/answer-order'
 import { backToOldSystemPath, differencesPath, keepOldSystem, projectOfPath, suggestionOf } from '../paths'
+import { mayReadSources } from '../sources/rights'
 import { sourcesStoreFor, useSourcesSnapshot } from '../sources/store'
 import { installChangeCard, type ChangeCardView } from './change-card'
 import { ChangeCard, sourcesOfChange } from './ChangeCard'
@@ -61,7 +62,7 @@ import { marksStoreOf, useMarksInDocument, withMarks } from './marks-in-document
 import { suggestionMarksKey } from './marks-view'
 import { clearOpenChanges, goThrough, openChangeOf, setOpenChanges, useGoingTo, wentThrough } from './open-review'
 import { bulkOutcome, idsBulkBody, inDocumentOrder } from './panel-model'
-import { suggestionRecordsFor, type SuggestionRecords } from './records'
+import { isBehind, suggestionRecordsFor, type SuggestionRecords } from './records'
 import { countedAsOne, currentIndex, filtersKeyOf, isFiltered, NO_REVIEW_FILTERS, nextDocumentHref, passes, pendingDocumentsQuery, REVIEW_ARIA_KEYS, reviewKeyLabel, reviewKeyOf, reviewList, stepIndex, type ReviewCurrent, type ReviewKey } from './review-model'
 import { useReviewStore, type ReviewStore } from './review-state'
 import { undoDecision, undoWords } from './undo-decision'
@@ -86,6 +87,8 @@ export interface ReviewDockViewProps {
   hidden: number
   /** The text and its changes are not read yet. */
   isReading: boolean
+  /** They could not be read: said instead of `isReading`, with a way to try again. */
+  notRead?: { isTrying: boolean; onTryAgain: () => void } | null
   canDecide: boolean
   /** Why this person sees no buttons. */
   whoDecides: string | null
@@ -170,6 +173,7 @@ export function ReviewDockView(props: ReviewDockViewProps) {
   const undoHint = props.undo === null ? undefined : t('specs.suggestions.review.withShortcut', { action: props.undo, shortcut: undoKeyLabel(mac) })
   const isEmpty = total === 0
   const isDone = isEmpty && !props.isReading
+  const notRead = props.isReading && isEmpty ? (props.notRead ?? null) : null
   const { accept: accepted, reject: rejected } = props.decided
   // the bar is about what is left here: with another document next, or other changes, the flags wait for their turn
   const flags = isDone && props.hidden === 0 && props.next === null ? (props.flags ?? 0) : 0
@@ -177,7 +181,7 @@ export function ReviewDockView(props: ReviewDockViewProps) {
   const isWaiting = busy !== null
   const place = props.place !== null && props.place.documents > 1 ? props.place : null
   return (
-    <section aria-label={t('specs.suggestions.dock.label', { keys: barKeyLabel(mac) })} aria-keyshortcuts={BAR_ARIA_KEY} aria-busy={isWaiting || props.nextBusy || props.isReading} tabIndex={-1} className="review-dock dark" data-review-dock="" data-dock-done={isDone || undefined}>
+    <section aria-label={t('specs.suggestions.dock.label', { keys: barKeyLabel(mac) })} aria-keyshortcuts={BAR_ARIA_KEY} aria-busy={isWaiting || props.nextBusy || (notRead === null ? props.isReading : notRead.isTrying)} tabIndex={-1} className="review-dock dark" data-review-dock="" data-dock-done={isDone || undefined}>
       {props.note !== null && props.note.words.length > 0 && (
         <div className="review-dock-line" data-dock-note="">
           <span>{props.note.words.join(' ')}</span>
@@ -199,7 +203,13 @@ export function ReviewDockView(props: ReviewDockViewProps) {
         </div>
       )}
       <div className="review-dock-row">
-        {props.isReading && isEmpty && <span role="status" className="review-dock-words" data-dock-reading=""><GoesOn />{t('specs.suggestions.dock.reading')}</span>}
+        {notRead !== null && (
+          <div role="alert" className="review-dock-all" data-dock-not-read="">
+            <span className="review-dock-words">{t('specs.suggestions.dock.notRead')}</span>
+            <DockButton busy={notRead.isTrying} onClick={notRead.onTryAgain} data={{ 'data-dock-read-again': '' }}>{t('specs.suggestions.panel.retry')}</DockButton>
+          </div>
+        )}
+        {props.isReading && isEmpty && notRead === null && <span role="status" className="review-dock-words" data-dock-reading=""><GoesOn />{t('specs.suggestions.dock.reading')}</span>}
         {!isEmpty && (
           <div className="review-dock-steps">
             <DockButton look="icon" label={t('specs.suggestions.dock.previous')} hint={hint('previous', t('specs.suggestions.dock.previous'))} ariaKeys={REVIEW_ARIA_KEYS.previous} off={props.index <= 0} onClick={() => props.onStep(-1)} data={{ 'data-dock-previous': '' }}><ChevronUp aria-hidden="true" /></DockButton>
@@ -417,6 +427,8 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   const records = useMemo(() => deps.records ?? suggestionRecordsFor(client, orgId, documentId), [client, documentId, orgId, deps.records])
   useSyncExternalStore(records.subscribe, records.version, records.version)
   const isRead = useSyncExternalStore(records.subscribe, records.isRead, records.isRead)
+  const isUnreadable = useSyncExternalStore(records.subscribe, records.isUnreadable, records.isUnreadable)
+  const [isTrying, setTrying] = useState(false)
   const { filters, store: filterStore } = useReviewStore(documentId, deps.review)
   const { stack, remember } = useDecidedHere(ctx, filters, t, deps.undo)
   const decidedHere = useDecided(stack)
@@ -437,7 +449,8 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   // the text comes over its own connection: before its marks are there, "nothing waits" would be wrong
   const hasMarks = useRef(false)
   hasMarks.current ||= marks.size > 0
-  const isCounted = editor !== null && isRead && (hasMarks.current || records.list().length === 0)
+  // and a change can stand in the text before the list has it
+  const isCounted = editor !== null && isRead && (hasMarks.current || records.list().length === 0) && !(waiting.length === 0 && isBehind(marks.keys(), records))
   // Who has begun to read keeps the change that is shown when somebody adds one above it, also when they have not gone to one yet.
   // Before that the bar begins with the first, in whichever order the agent writes them.
   const isReading = useIsReading(editor)
@@ -606,6 +619,8 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   const [settling, setSettling] = useState<Settling | null>(null)
   /** When the last decision was through. */
   const settledAt = useRef(0)
+  /** What is said about a decision once the server has taken it: until then somebody else can have been first. */
+  const untold = useRef<{ of: Settling; tell(said: string | null): void } | null>(null)
   /** Decisions that the server has not answered yet: what Undo brings back is not known before. */
   const [unanswered, setUnanswered] = useState(0)
   const [returning, setReturning] = useState<{ ids: readonly string[]; from: From } | null>(null)
@@ -613,6 +628,21 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   const [note, setNote] = useState<DockNote | null>(null)
   const [problem, setProblem] = useState<{ key: string; ids: readonly string[]; retry: (() => void) | null } | null>(null)
   const pathname = useShellPath()
+
+  const tellOf = (settles: Settling, said: string | null) => {
+    if (untold.current?.of !== settles) return
+    const { tell } = untold.current
+    untold.current = null
+    if (canRead.current) tell(said)
+  }
+  /** That nothing is left here. A flag that the last change answers is decided with it, so they are read again before their number is said. */
+  const tellEnd = async (said: string | null) => {
+    if (nextDocument) return announce([said, t('specs.suggestions.dock.allDecidedHere'), t('specs.suggestions.dock.nextDocument', { name: changedDocumentName(nextDocument, t) })].filter(Boolean).join(' '))
+    if (flags > 0) await comments.refresh()
+    if (!canRead.current) return
+    const left = allOf(countKinds(comments.list()))
+    announce([said, t('specs.suggestions.dock.allDecided'), left > 0 && `${t('specs.suggestions.dock.flags', { count: left })}.`].filter(Boolean).join(' '))
+  }
 
   const decideThese = (ids: readonly string[], decision: Decision, from: From, what: Exclude<DockBusy, 'undo' | null>, send: () => Promise<{ decided: readonly string[]; said?: string }>) => {
     if (!canDecide || isAtWork.current || ids.length === 0) return
@@ -635,11 +665,14 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
           settle(decided)
           // where the person has gone on already, there is nothing to do any more
           if (canRead.current) setSettling((now) => (now === settles ? { ...settles, gone: decided, said: said ?? settles.said } : now))
+          tellOf(settles, said ?? settles.said)
         },
         (error) => {
           settle([])
           if (!canRead.current) return
           const key = decisionErrorKey(error)
+          // its words are the ones about what went wrong; where the person is now is said all the same
+          tellOf(settles, null)
           setSettling((now) => (now === settles ? null : now))
           if (settledAt.current < at) {
             isAtWork.current = false
@@ -691,14 +724,19 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     setBusy(null)
     void records.refresh()
     if (goesOn) lookAhead()
+    const tell = (words: (said: string | null) => void) => {
+      if (settling.gone === null) untold.current = { of: settling, tell: words }
+      else words(settling.said)
+    }
     const nextId = changeAfter(settling.order, new Set(gone), new Set(list.map((r) => r.id)))
     if (nextId === null) {
       if (settling.from !== 'text') focusNext.current = { until: Date.now() }
-      announce([settling.said, nextDocument ? t('specs.suggestions.dock.allDecidedHere') : flags > 0 ? `${t('specs.suggestions.dock.allDecided')} ${t('specs.suggestions.dock.flags', { count: flags })}.` : t('specs.suggestions.dock.allDecided'), nextDocument && t('specs.suggestions.dock.nextDocument', { name: changedDocumentName(nextDocument, t) })].filter(Boolean).join(' '))
+      tell(tellEnd)
       return
     }
     show(nextId, { ...(settling.from === 'card' ? { focus: settling.decision } : {}), select: settling.from === 'text' && !wentOn.current })
-    announce(`${settling.said} ${describe(nextId)}`)
+    const next = describe(nextId)
+    tell((said) => announce(said === null ? next : `${said} ${next}`))
   })
 
   // ── undo ───────────────────────────────────────────────────────────────────
@@ -711,11 +749,11 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     setBusy('undo')
     setProblem(null)
     setNote(null)
-    void undoDecision(client, stack, entry, t).then(({ words, back, problem: key, canRetry }) => {
+    void undoDecision(client, stack, entry, t).then(({ words, back, problem: key, left }) => {
       isAtWork.current = false
       if (!canRead.current) return
       setBusy(null)
-      if (key !== null) setProblem({ key, ids: [], retry: canRetry ? () => undo(entry, from) : null })
+      if (key !== null) setProblem({ key, ids: [], retry: left && (() => undo(left, from)) })
       const elsewhere = back.has(documentId) ? undefined : entry.parts.find((part) => back.has(part.documentId) && part.href !== null)
       setNote({ words, link: elsewhere?.href ? { href: elsewhere.href, documentId: elsewhere.documentId, words: t('specs.suggestions.dock.openDocument', { name: elsewhere.name }) } : undefined })
       announce(words.join(' '))
@@ -942,7 +980,8 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   // ── on what a change rests ─────────────────────────────────────────────────
   const sourcesStore = useMemo(() => sourcesStoreFor(client, orgId, documentId), [client, documentId, orgId])
   const eventsProject = eventsProjectOf(ctx)
-  useEffect(() => sourcesStore.watch(eventsProject), [eventsProject, sourcesStore])
+  const readsSources = mayReadSources(ctx)
+  useEffect(() => (readsSources ? sourcesStore.watch(eventsProject) : undefined), [eventsProject, readsSources, sourcesStore])
   const { proposed } = useSourcesSnapshot(sourcesStore)
 
   // read again after the last decision: the workflow bar's read then says whether the person may approve
@@ -960,6 +999,13 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     ofRun.menuOf(ahead?.waiting ?? null),
   ]
   const reopening = lockedFile ? asking : null
+  const readAgain = () => {
+    setTrying(true)
+    void records.refresh().then(() => {
+      setTrying(false)
+      if (records.isRead() && !isElsewhere()) requestAnimationFrame(() => dock()?.focus({ preventScroll: true }))
+    })
+  }
   return (
     <div ref={area} className="review-dock-area">
       <ReviewDockView
@@ -967,6 +1013,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
         total={list.length}
         hidden={waiting.length - list.length}
         isReading={!isCounted}
+        notRead={isUnreadable ? { isTrying, onTryAgain: readAgain } : null}
         canDecide={canDecide}
         whoDecides={right === 'yes' ? null : right === 'needs_reopen' && lockedFile ? t('specs.suggestions.panel.needsReopen', { file: lockedFile }) : onlyRead ?? t('specs.suggestions.dock.whoDecides')}
         busy={busy}

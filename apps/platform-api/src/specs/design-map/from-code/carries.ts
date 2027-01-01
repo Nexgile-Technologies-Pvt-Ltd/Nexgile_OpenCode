@@ -22,11 +22,11 @@ export const CARRY_BYTES = 128 * 1024
 /** Things that one arrow names. */
 const THINGS = 3
 
-const SOURCE = /\.(?:[cm]?[jt]sx?|py|rb|php|go|rs|java|kt|kts|scala|cs|vb|dart|swift|ex|exs|sql|prisma)$|(?:^|\/)(?:application|bootstrap)[\w-]{0,40}\.(?:ya?ml|properties)$/i
+export const SOURCE = /\.(?:[cm]?[jt]sx?|py|rb|php|go|rs|java|kt|kts|scala|cs|vb|dart|swift|ex|exs|sql|prisma)$|(?:^|\/)(?:application|bootstrap)[\w-]{0,40}\.(?:ya?ml|properties)$/i
 /** Files where a part speaks to others, by what they are called. */
 const SPEAKS = /client|gateway|api|http|request|fetch|service|remote|proxy|bff|event|messag|queue|topic|publish|subscri|consum|produc|bus|broker|repo(?:sitor)|store|db|database|sql|quer|schema|model|entit|table|cache|redis|config|setting|env/i
 
-const lies = (path: string, folder: string) => folder === '' || path === folder || path.startsWith(`${folder}/`)
+export const lies = (path: string, folder: string) => folder === '' || path === folder || path.startsWith(`${folder}/`)
 
 /** The files of a repository that say what goes over the arrows of these parts, `most` at the most: of each part some, those that speak to others by their name first. */
 export function filesThatSpeak(repository: string, paths: Iterable<string>, parts: readonly FoundPart[], most: number = CARRY_FILES.all): string[] {
@@ -57,7 +57,7 @@ export function filesThatSpeak(repository: string, paths: Iterable<string>, part
 }
 
 /** Without what stands in remarks: words there are no code. By hand and not by one expression, which a file of nothing but open remarks would keep busy. */
-function withoutRemarks(text: string): string {
+export function withoutRemarks(text: string): string {
   let out = ''
   let at = 0
   for (;;) {

@@ -18,9 +18,10 @@ import { en, render, textOf } from '../../__tests__/fixtures'
 import { orgSettingsRegistry } from '../../../settings/pages/index'
 import { DescriptionForm, FileRow, StatusBadge, type FileRowProps } from '../FileRow'
 import { AddedWithoutText, LeftOutFiles } from '../AddedFiles'
-import { askedName, NamedFiles, NotChecked, SearchHits } from '../SearchHits'
+import { askedName, askNames, type NamedAnswer, NamedFiles, NotChecked, SearchHits } from '../SearchHits'
 import { addedByWords, arrivals, canManageKnowledge, isImageFile, KNOWLEDGE_ACCEPT, knowledgeContentTypeOf, knowledgeDownloadPath, knowledgeProblem, originalHref, passageWords, readAgain, reasonWords, rereadEach, sizeWords, statusWords, stillWorking, onLaterPages } from '../model'
 import { noteFileName } from '../NoteEditor'
+import { KnowledgeSearchPage, type KnowledgeWhere } from '../KnowledgeMiddle'
 import { eventsProjectOf } from '../../editor/registries'
 import { KnowledgePreview, loadPreview, PREVIEW_TEXT_MAX_CHARS, PreviewBody, previewOffered, previewProblemOf, previewText } from '../KnowledgePreview'
 import { ReadingNoteLine, ReadingNoteList, readingNoteKeys } from '../ReadingNotes'
@@ -123,7 +124,7 @@ describe('the rules and words', () => {
   test("a project's Editors and above and the organisation's Owners and Admins change files", () => {
     expect((['owner', 'admin', 'editor', 'commenter', 'viewer'] as const).map((r) => canManageKnowledge({ projectRole: r }))).toEqual([true, true, true, false, false])
     expect(canManageKnowledge({ projectRole: null })).toBe(false)
-    expect((['owner', 'admin', 'editor', 'viewer'] as const).map((r) => canManageKnowledge({ orgRole: r }))).toEqual([true, true, false, false])
+    expect((['owner', 'admin', 'editor', 'viewer'] as const).map((r) => canManageKnowledge({ org: { role: r } }))).toEqual([true, true, false, false])
   })
 
   test('each status and each reason has its words; a refusal names the rule and line only', () => {
@@ -404,10 +405,40 @@ describe('the parts of the page', () => {
     expect(html).toContain('&lt;b&gt;.txt')
   })
 
+  test('names that could not be read are no "nothing": why is kept beside the passages; a place that is not theirs has nothing to miss', async () => {
+    const file = { id: 'f1', name: 'Budget 2026.xlsx' }
+    expect(await askNames(async () => [file], '"Budget"')).toEqual({ files: [file], problem: null })
+    const fails = (status: number, code: string) => async () => Promise.reject(new PlatformApiError({ status, code: code as never, message: 'x' }))
+    expect(await askNames(fails(500, 'internal'), 'Budget')).toMatchObject({ files: [], problem: { key: 'specs.project.notRead.fileNames' } })
+    expect(await askNames(fails(403, 'forbidden'), 'Budget')).toEqual({ files: [], problem: null })
+    // too long for a name: nobody is asked
+    expect(await askNames(fails(500, 'internal'), 'x'.repeat(256))).toEqual({ files: [], problem: null })
+  })
+
+  test('a search without the names says "nothing matches" only once they are read', () => {
+    const where = { headingRef: null } as unknown as KnowledgeWhere
+    const page = (named: NamedAnswer, hits: KnowledgeHit[] = []) => render(<KnowledgeSearchPage where={where} text="ladder" search={{ state: 'done', query: 'ladder', hits, named, notChecked: [] }} hrefOf={() => null} onAgain={() => {}} onClear={() => {}} />)
+    const problem = { key: 'specs.project.notRead.fileNames', retryable: true } as unknown as NamedAnswer['problem']
+    const nothing = page({ files: [], problem: null })
+    expect(nothing).toContain('data-nothing-found')
+    expect(nothing).not.toContain('could not be read')
+    const without = page({ files: [], problem })
+    expect(without).toContain('Which files have these words in their name could not be read.')
+    expect(without).toContain('0 passages found')
+    expect(without).not.toContain('data-nothing-found')
+    const hit: KnowledgeHit = { fileId: FILE, name: 'Prices.md', version: 1, projectId: PROJECT, folderPath: [], headingPath: [], snippet: 'A ladder costs four euros', score: 0.5 }
+    expect(page({ files: [], problem }, [hit])).toContain('A ladder costs four euros')
+  })
+
   test('a hit shows the words of its passage, without the marks of Markdown; a plain text file is shown as it is', () => {
     const snippet = '## Notice\n1\\. We tell the supplier **within one hour**.\nsnake\\_case, 2 \\* 3, `__init__`'
     expect(passageWords({ name: 'contract.docx', snippet })).toBe('Notice\n1. We tell the supplier within one hour.\nsnake_case, 2 * 3, `__init__`')
     expect(passageWords({ name: 'patterns.txt', snippet })).toBe(snippet)
+    // a table: the cells of each row, without the signs around them; one that was cut in a row, one with an empty cell, one with a bar in a cell
+    const table = 'The deposit.\n\n| Group | Deposit in euros |\n| --- | ---: |\n| Hand tools | 20 |\n| Drills |  |\n| a \\| b | 3 |\n| Machines with'
+    expect(passageWords({ name: 'handbook.docx', snippet: table })).toBe('The deposit.\n\nGroup | Deposit in euros\nHand tools | 20\nDrills |\na | b | 3\n| Machines with')
+    expect(passageWords({ name: 'handbook.docx', snippet: 'Before\n---\nAfter --- all' })).toBe('Before\n---\nAfter --- all')
+    expect(passageWords({ name: 'prices.csv', snippet: table })).toBe(table)
   })
 
   test('SRC-6.3: the search names the sources that did not say who may open their files, and says nothing when all did', () => {
@@ -671,7 +702,7 @@ describe('the parts of the page', () => {
 
   test('the organisation settings page', () => {
     const page = orgSettingsRegistry.page('knowledge')!
-    expect([page.titleKey, page.order, page.action, page.minRole]).toEqual(['specs.knowledge.org.title', 200, undefined, undefined])
+    expect([page.titleKey, page.order, page.action]).toEqual(['specs.knowledge.org.title', 200, undefined])
     expect(en(page.titleKey)).toBe('Knowledge')
   })
 })

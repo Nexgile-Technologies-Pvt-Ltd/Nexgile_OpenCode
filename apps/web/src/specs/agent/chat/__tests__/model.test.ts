@@ -56,7 +56,10 @@ describe('WI-2: a refused Apply changes names what changed under the plan', () =
     expect(applyProblem(err('conflict', 409, { reason: 'phase_gone', item: 'BOOK-3' }))).toEqual({ key: 'specs.agent.chat.errors.planPhaseGone', values: { key: 'BOOK-3' } })
     expect(applyProblem(err('conflict', 409, { reason: 'duplicate_canceled', item: 'BOOK-24' }))).toEqual({ key: 'specs.agent.chat.errors.planKeptCanceled', values: { key: 'BOOK-24' } })
     expect(applyProblem(err('conflict', 409, { reason: 'phase_order', problems: [] }))).toEqual({ key: 'specs.agent.chat.errors.planOrder' })
-    for (const key of ['itemChanged', 'itemHasChildren', 'planPhaseGone', 'planKeptCanceled', 'planOrder']) expect(en(`specs.agent.chat.errors.${key}`, { key: 'BOOK-3' }).toLowerCase()).toContain('nothing was changed')
+    // WLK-6: lines for a Done when
+    expect(applyProblem(err('conflict', 409, { reason: 'item_canceled', item: 'BOOK-3' }))).toEqual({ key: 'specs.agent.chat.errors.planItemCanceled', values: { key: 'BOOK-3' } })
+    expect(applyProblem(err('conflict', 409, { reason: 'done_when_full', item: 'BOOK-3' }))).toEqual({ key: 'specs.agent.chat.errors.planDoneWhenFull', values: { key: 'BOOK-3' } })
+    for (const key of ['itemChanged', 'itemHasChildren', 'planPhaseGone', 'planKeptCanceled', 'planOrder', 'planItemCanceled', 'planDoneWhenFull']) expect(en(`specs.agent.chat.errors.${key}`, { key: 'BOOK-3' }).toLowerCase()).toContain('nothing was changed')
     // without the item, or another conflict, the words of any refused apply, as before
     expect(applyProblem(err('version_conflict', 409))).toEqual(chatProblem(err('version_conflict', 409)))
     expect(applyProblem(err('conflict', 409, { reason: 'has_children' }))).toEqual({ key: 'specs.agent.chat.errors.applyInvalid' })

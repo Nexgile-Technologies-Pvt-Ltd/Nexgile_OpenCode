@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {
+  askGitAhead,
+  branchOfStatus,
   collectGitDeveloperContext,
   formatStableGitDeveloperContext,
   formatVolatileGitDeveloperContext,
@@ -85,6 +87,84 @@ describe('git developer context', () => {
     // a branch that is not here at all cannot be old
     git(checkout, 'branch', '-D', 'trunk');
     expect(formatVolatileGitDeveloperContext(checkout)!).not.toContain('localDefaultBranch');
+  });
+
+  it('says the same when Git was asked ahead, and does not ask it again', async () => {
+    const git = (cwd: string, ...args: string[]) => {
+      const run = spawnSync('git', ['-c', 'user.name=Ana', '-c', 'user.email=ana@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' });
+      if (run.status !== 0) throw new Error(`git ${args[0]} failed: ${run.stderr}`);
+    };
+    const both = (folder: string, answers?: Awaited<ReturnType<typeof askGitAhead>>) =>
+      [formatStableGitDeveloperContext(folder, answers), formatVolatileGitDeveloperContext(folder, undefined, answers)];
+    const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'craft-prompt-ahead-')));
+    tempDirs.push(dir);
+    const remote = join(dir, 'remote');
+    const checkout = join(dir, 'checkout');
+    const inside = join(checkout, 'packages', 'shared');
+    mkdirSync(remote);
+    git(remote, 'init', '--initial-branch=trunk');
+    git(remote, 'commit', '--allow-empty', '-m', 'one');
+    git(dir, 'clone', remote, checkout);
+    git(remote, 'commit', '--allow-empty', '-m', 'two');
+    git(checkout, 'fetch');
+    git(checkout, 'checkout', '-b', 'feature', 'origin/trunk');
+    mkdirSync(inside, { recursive: true });
+    writeFileSync(join(inside, 'changed.txt'), 'dirty');
+
+    const now = both(inside);
+    expect(now.join('\n')).toContain('trunk is 1 commit behind origin/trunk');
+    const answers = await askGitAhead(inside);
+    expect(both(inside, answers)).toEqual(now);
+    // a question asked again would hear of this
+    git(checkout, 'checkout', '--detach');
+    writeFileSync(join(inside, 'later.txt'), 'dirty');
+    expect(both(inside, answers)).toEqual(now);
+
+    // no branch, and no `origin` at all
+    git(checkout, 'remote', 'remove', 'origin');
+    const detached = both(inside);
+    expect(detached.join('\n')).toContain('branch: detached@');
+    expect(both(inside, await askGitAhead(inside))).toEqual(detached);
+
+    // no repository, no folder
+    expect([...await askGitAhead(dir), ...await askGitAhead(undefined), ...await askGitAhead(join(dir, 'gone'))]).toEqual([]);
+  });
+
+  it('reads the branch and its upstream from the status, as Git names them itself', () => {
+    const run = (cwd: string, ...args: string[]) => spawnSync('git', ['-c', 'user.name=Ana', '-c', 'user.email=ana@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' });
+    const git = (cwd: string, ...args: string[]) => {
+      const { status, stdout, stderr } = run(cwd, ...args);
+      if (status !== 0) throw new Error(`git ${args[0]} failed: ${stderr}`);
+      return stdout.trim();
+    };
+    const same = (cwd: string) => {
+      const upstream = run(cwd, 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}');
+      const known = { branch: git(cwd, 'branch', '--show-current') || undefined, upstream: (upstream.status === 0 && upstream.stdout.trim()) || undefined };
+      expect(branchOfStatus(git(cwd, 'status', '--porcelain=v1', '--branch'))).toEqual(known);
+      return known;
+    };
+    const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'craft-prompt-branch-')));
+    tempDirs.push(dir);
+    const remote = join(dir, 'remote');
+    const checkout = join(dir, 'checkout');
+    mkdirSync(remote);
+    git(remote, 'init', '--initial-branch=trunk');
+    expect(same(remote)).toEqual({ branch: 'trunk', upstream: undefined }); // no commit yet
+    git(remote, 'commit', '--allow-empty', '-m', 'one');
+    git(dir, 'clone', remote, checkout);
+    expect(same(checkout)).toEqual({ branch: 'trunk', upstream: 'origin/trunk' });
+    git(checkout, 'commit', '--allow-empty', '-m', 'two');
+    expect(same(checkout)).toEqual({ branch: 'trunk', upstream: 'origin/trunk' }); // ahead 1
+    git(checkout, 'checkout', '-b', 'fix/1.2-für.alle', '--no-track');
+    expect(same(checkout)).toEqual({ branch: 'fix/1.2-für.alle', upstream: undefined });
+    git(remote, 'branch', 'short-lived');
+    git(checkout, 'fetch');
+    git(checkout, 'checkout', 'short-lived');
+    git(remote, 'branch', '-D', 'short-lived');
+    git(checkout, 'fetch', '--prune');
+    expect(same(checkout)).toEqual({ branch: 'short-lived', upstream: undefined }); // gone at the remote
+    git(checkout, 'checkout', '--detach');
+    expect(same(checkout)).toEqual({ branch: undefined, upstream: undefined });
   });
 
   it('names a changed file in any script as it is called', () => {

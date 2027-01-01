@@ -12,9 +12,9 @@ import { StoreError } from './errors.ts'
 
 export interface ObjectStore {
   readonly kind: 'folder' | 's3' | 'azure'
-  /** Writes the bytes, whole or not at all. Writing the same key again is no harm. */
-  put(key: string, bytes: Uint8Array): Promise<void>
-  /** The bytes, or null when nothing is there. */
+  /** Writes the bytes, whole or not at all. Writing the same key again is no harm. `digest`: their SHA-256 in hex, from whoever has counted it already. */
+  put(key: string, bytes: Uint8Array, digest?: string): Promise<void>
+  /** The bytes, or null when nothing is there. They are a copy of their own: whoever asked can change them, or give their memory back. */
   get(key: string): Promise<Uint8Array | null>
   /** Deletes one. When it is not there, that is fine. */
   delete(key: string): Promise<void>
@@ -82,10 +82,18 @@ async function syncNames(folder: string): Promise<void> {
   }
 }
 
+/** In the folder of the values: the files that are being written. No key begins with a dot, so nobody finds one as a value. */
+export const MAKING_FOLDER = '.making'
+const TIDY_MS = 60 * 60_000
+/** What a program that was killed has left. A day is longer than any file takes, and than the clocks of machines that share a disk lie apart. */
+const LEFT_AFTER_MS = 24 * 60 * 60_000
+
 /** A folder on this machine, or on a disk that several machines share. */
 export class FolderObjects implements ObjectStore {
   readonly kind = 'folder'
   private readonly root: string
+  private readonly making: string
+  private tidiedAt = -Infinity
 
   /** `keepNames` waits until the names in a folder are on the disk. A test looks which ones it is asked for. */
   constructor(
@@ -93,6 +101,7 @@ export class FolderObjects implements ObjectStore {
     private readonly keepNames: (folder: string) => Promise<void> = syncNames,
   ) {
     this.root = resolve(folder)
+    this.making = join(this.root, MAKING_FOLDER)
   }
 
   private pathOf(key: string): string {
@@ -114,9 +123,10 @@ export class FolderObjects implements ObjectStore {
 
   private async write(path: string, bytes: Uint8Array): Promise<void> {
     // a reader never sees half a file, and the bytes are on the disk before a row names them
-    const making = `${path}.${randomUUID()}.part`
+    const making = join(this.making, randomUUID())
     try {
       const made = await mkdir(dirname(path), { recursive: true })
+      await mkdir(this.making, { recursive: true })
       const file = await open(making, 'wx')
       try {
         await file.writeFile(bytes)
@@ -135,11 +145,25 @@ export class FolderObjects implements ObjectStore {
       await rm(making, { force: true }).catch(() => {})
       throw err
     }
+    void this.tidy()
+  }
+
+  /** Nobody knows the files of a program that was killed while it wrote them, so nothing else would ever delete them. */
+  private async tidy(): Promise<void> {
+    const now = Date.now()
+    if (now - this.tidiedAt < TIDY_MS) return
+    this.tidiedAt = now
+    for (const name of await readdir(this.making).catch(() => [])) {
+      const path = join(this.making, name)
+      const at = await stat(path).then(({ mtimeMs }) => mtimeMs, () => now)
+      if (now - at > LEFT_AFTER_MS) await rm(path, { force: true }).catch(() => {})
+    }
   }
 
   async get(key: string): Promise<Uint8Array | null> {
     try {
-      return new Uint8Array(await readFile(this.pathOf(assertKey(key))))
+      const { buffer, byteOffset, byteLength } = await readFile(this.pathOf(assertKey(key)))
+      return new Uint8Array(buffer, byteOffset, byteLength)
     } catch (err) {
       if (errorCode(err) === 'ENOENT') return null
       if (err instanceof TypeError) throw err
@@ -163,6 +187,7 @@ export class FolderObjects implements ObjectStore {
     const walk = async (dir: string): Promise<void> => {
       for (const entry of await readdir(dir, { withFileTypes: true })) {
         if (entry.isDirectory()) await walk(join(dir, entry.name))
+        // before 2027 a file had this name while it was written
         else if (!entry.name.endsWith('.part')) count++
       }
     }

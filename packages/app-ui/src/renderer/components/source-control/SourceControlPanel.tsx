@@ -68,6 +68,7 @@ import { useTheme } from '@/hooks/useTheme'
 import { isMac } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 import { openFileInWorkbench } from '@/atoms/workbench'
+import { OpenInVsCodeItem } from '@/components/files/OpenInVsCode'
 import { isEditorTextFile } from '@/components/workbench/editor-files'
 import { branchNameParts, CREATE_BRANCH_VALUE, currentFirst, rankBranchRow } from './branch-match'
 import { keepDrafts, keptDrafts, withDraft } from './commit-drafts'
@@ -287,6 +288,7 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
                 <Undo2 />
                 <span className="flex-1">{t('sourceControl.discardAll')}</span>
               </StyledDropdownMenuItem>
+              <OpenInVsCodeItem place={dir ? { folder: dir } : null} />
             </StyledDropdownMenuContent>
           </DropdownMenu>
         )}

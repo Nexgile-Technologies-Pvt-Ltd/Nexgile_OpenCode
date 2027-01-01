@@ -2,6 +2,7 @@
  * Runs that somebody asked for, until the engine has them (RTM-7). A start is a row beside the row of its run. It waits in line while its
  * trigger is at a limit, then it is let in, and then the engine hears of the run.
  */
+import type { RunConnections } from '../connection-choices/choose.ts'
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Json } from '../contracts/json.ts'
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
@@ -71,6 +72,8 @@ export interface LineLimit {
  * may begin.
  */
 export async function letStartsIn(tx: AreaTx, triggerId: string, { most, now, ...limit }: LineLimit & { most: number; now: Date }): Promise<string[]> {
+  // the row of the trigger too: a program of the version before, which works beside this one during an update, knows no other lock of the line
+  if ((await sqlOf(tx)`select id from triggers where area_id = ${tx.area} and id = ${triggerId} for no key update skip locked`).length === 0) return []
   const line = await freePlaces(tx, triggerId, { ...limit, most, now })
   if (line === null) return []
   if (line.free <= 0) return line.over
@@ -80,10 +83,14 @@ export async function letStartsIn(tx: AreaTx, triggerId: string, { most, now, ..
   return [...line.over, ...all(rows).map((row) => row.run_id)]
 }
 
-/** Holds the line of a trigger. `over`: those whose time is over begin now. Null: another program has the line. */
+/**
+ * Holds the line of a trigger. `over`: those whose time is over begin now. Null: another program has the line. The line is a lock of its own and not the row of
+ * the trigger: a budget that has nothing left is noted in the record of the area with the line in hand, and whoever changes a trigger holds the area first.
+ */
 async function freePlaces(tx: AreaTx, triggerId: string, { atOnce, perHour, keepsForTries = false, most, now }: LineLimit & { most: number; now: Date }): Promise<{ over: string[]; free: number } | null> {
   const sql = sqlOf(tx)
-  if ((await sql`select id from triggers where area_id = ${tx.area} and id = ${triggerId} for no key update skip locked`).length === 0) return null
+  const [line] = await sql<{ isOurs: boolean }>`select pg_try_advisory_xact_lock(hashtextextended(${`line:${tx.area}:${triggerId}`}, 0)) as "isOurs" from triggers where area_id = ${tx.area} and id = ${triggerId}`
+  if (!line?.isOurs) return null
   await sql`
     update starts s set given_at = ${now} from runs r
     where s.area_id = ${tx.area} and s.trigger_id = ${triggerId} and s.begun_at is null and s.given_at is null and r.area_id = s.area_id and r.id = s.run_id and r.ended_at is not null`
@@ -158,12 +165,13 @@ export interface StartToGive {
   content: Json | null
   createdAt: Date
   passOn: Record<string, string> | null
+  connections: RunConnections | null
   repeats: RepeatOf | null
 }
 
 /** Runs that nobody has given to the engine: those of `runIds`, or those that were let in before `before`, the oldest first. */
 export async function listStartsToGive(tx: AreaTx, which: { runIds: readonly string[] } | { before: Date; limit: number }): Promise<StartToGive[]> {
-  interface Raw extends Omit<StartToGive, 'input' | 'content' | 'startedBy' | 'passOn' | 'repeats'> {
+  interface Raw extends Omit<StartToGive, 'input' | 'content' | 'startedBy' | 'passOn' | 'connections' | 'repeats'> {
     kind: StarterKind
     starter: string
     content: string | null
@@ -171,6 +179,7 @@ export async function listStartsToGive(tx: AreaTx, which: { runIds: readonly str
     input_digest: string | null
     input_size: string | null
     passed_on: string | null
+    connections: string | null
     repeats_run_id: string | null
     repeats_from: string | null
     origin_run_id: string | null
@@ -180,12 +189,12 @@ export async function listStartsToGive(tx: AreaTx, which: { runIds: readonly str
   const { before, limit } = 'before' in which ? which : { before: null, limit: null }
   const rows = await sqlOf(tx)<Raw>`
     select s.run_id as "runId", r.case_id as "caseId", r.workflow, l.digest as "releaseDigest", r.started_by_kind as kind, r.started_by as starter, s.for_person as "forPerson", s.content::text as content,
-      r.created_at as "createdAt", r.input::text as input, r.input_digest, r.input_size, r.passed_on::text as passed_on, r.repeats_run_id, r.repeats_from::text as repeats_from, r.origin_run_id, r.origin_at
+      r.created_at as "createdAt", r.input::text as input, r.input_digest, r.input_size, r.passed_on::text as passed_on, r.connections::text as connections, r.repeats_run_id, r.repeats_from::text as repeats_from, r.origin_run_id, r.origin_at
     from starts s join runs r on r.area_id = s.area_id and r.id = s.run_id join releases l on l.area_id = r.area_id and l.id = r.release_id
     where s.area_id = ${tx.area} and s.begun_at is not null and s.given_at is null and (${before}::timestamptz is null or s.begun_at <= ${before}) and (${runIds}::text is null or s.run_id = any(array(select jsonb_array_elements_text(${runIds ?? '[]'}::text::jsonb))))
     order by s.begun_at, s.run_id limit ${limit}`
-  return rows.map(({ kind, starter, content, input, input_digest: digest, input_size: size, passed_on: passOn, repeats_run_id, repeats_from, origin_run_id, origin_at, ...row }) => ({
-    ...row, repeats: toRepeat({ repeats_run_id, repeats_from, origin_run_id, origin_at }), startedBy: { kind, id: starter }, content: content === null ? null : (JSON.parse(content) as Json), input: fromColumns(`runs/${row.runId}`, input, digest, size)!, passOn: readPassedOn(passOn),
+  return rows.map(({ kind, starter, content, input, input_digest: digest, input_size: size, passed_on: passOn, connections, repeats_run_id, repeats_from, origin_run_id, origin_at, ...row }) => ({
+    ...row, connections: connections === null ? null : (JSON.parse(connections) as RunConnections), repeats: toRepeat({ repeats_run_id, repeats_from, origin_run_id, origin_at }), startedBy: { kind, id: starter }, content: content === null ? null : (JSON.parse(content) as Json), input: fromColumns(`runs/${row.runId}`, input, digest, size)!, passOn: readPassedOn(passOn),
   }))
 }
 

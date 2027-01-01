@@ -3,8 +3,10 @@
  * held against the findings of earlier reviews, so that nothing is written twice and what a person closed stays closed. Pure.
  */
 import { createHash } from 'node:crypto'
-import type { ReviewCategory, ReviewCertainty, ReviewFinding, ReviewSeverity } from '@nexgile/spec-model/agent-jobs-review'
+import { reviewKind, type ReviewCategory, type ReviewCertainty, type ReviewFinding, type ReviewSeverity } from '@nexgile/spec-model/agent-jobs-review'
 import { linesAt, placeOf, plainLine, type Hunk, type Place } from './diff.ts'
+import { isSameKind, type UnwantedKind } from './kinds.ts'
+import { ruleNamed } from './rules.ts'
 
 /** A finding with its place looked up and nothing secret in it. */
 export interface SettledFinding {
@@ -24,13 +26,18 @@ export interface SettledFinding {
   reason: string
   failure: string
   suggestion: string | null
+  /** PRQ-2: what kind of mistake it is, by which the answers of people are counted. */
+  kind: string | null
+  /** PRQ-2: the rule of the team that it breaks, as it stands in the file `rulePath`. */
+  rule: string | null
+  rulePath: string | null
 }
 
 /** What two findings are compared by. */
-export type FindingKey = Pick<SettledFinding, 'path' | 'anchor' | 'category' | 'title'>
+export type FindingKey = Pick<SettledFinding, 'path' | 'anchor' | 'category' | 'title' | 'kind'>
 
 /** Why a finding of the first answer is not shown, besides what the second look says. */
-export type DroppedWhy = 'no_file' | 'old_line' | 'twice' | 'known' | 'closed'
+export type DroppedWhy = 'no_file' | 'old_line' | 'twice' | 'known' | 'closed' | 'unwanted' | 'too_small'
 
 export interface ChangedFileLines {
   path: string
@@ -53,7 +60,7 @@ export function fileOf<F extends Pick<ChangedFileLines, 'path' | 'previousPath'>
 const isPath = (path: string): boolean => path !== '' && !/[\0\r\n]/.test(path) && !path.split('/').includes('..')
 
 /** One finding of the answer, or why it is left out. `isNew` says whether a line may have a finding (one that an earlier review read may not). */
-export function settleFinding(said: ReviewFinding, files: readonly ChangedFileLines[], mask: (text: string) => string, isNew: (path: string, line: Hunk['lines'][number]) => boolean): SettledFinding | DroppedWhy {
+export function settleFinding(said: ReviewFinding, files: readonly ChangedFileLines[], mask: (text: string) => string, isNew: (path: string, line: Hunk['lines'][number]) => boolean, rules: readonly { path: string; text: string }[] = []): SettledFinding | DroppedWhy {
   const file = fileOf(files, said.file)
   const path = file?.path ?? said.file
   if (!isPath(path)) return 'no_file'
@@ -77,8 +84,20 @@ export function settleFinding(said: ReviewFinding, files: readonly ChangedFileLi
     reason: mask(said.reason),
     failure: mask(said.failure),
     suggestion,
+    kind: said.kind === null ? null : reviewKind(mask(said.kind)),
+    ...ruleOf(rules, path, said.rule),
   }
 }
+
+/** A rule counts only as it stands in a file of the team: an answer may make one up, or repeat what the pull request says. */
+function ruleOf(rules: readonly { path: string; text: string }[], path: string, said: string | null): Pick<SettledFinding, 'rule' | 'rulePath'> {
+  const found = ruleNamed(rules, path, said)
+  return { rule: found?.rule ?? null, rulePath: found?.path ?? null }
+}
+
+const RANK: Readonly<Record<ReviewSeverity, number>> = { must: 0, should: 1, note: 2 }
+/** Whether a team that reads from this severity on wants to read it. */
+export const isWanted = (severity: ReviewSeverity, strictness: ReviewSeverity): boolean => RANK[severity] <= RANK[strictness]
 
 const SMALL = new Set(['the', 'and', 'for', 'with', 'not', 'when', 'that', 'this', 'from', 'are', 'can', 'has', 'its', 'der', 'die', 'das', 'und', 'nicht', 'wird', 'ist', 'ein', 'eine'])
 const words = (text: string): Set<string> => new Set((text.toLowerCase().match(/[\p{L}\p{N}_]{3,}/gu) ?? []).filter((w) => !SMALL.has(w)))
@@ -108,14 +127,20 @@ export function isSame(a: FindingKey, b: FindingKey): boolean {
  * Whether a finding was closed by a person before: on the same lines whatever words it has now, as long as it is of the same kind. A
  * comment that comes back after somebody closed it is worse than one that is missing.
  */
-export const isClosedBefore = (a: FindingKey, closed: FindingKey): boolean => isSame(a, closed) || (a.path === closed.path && a.anchor === closed.anchor && a.category === closed.category)
+export const isClosedBefore = (a: FindingKey, closed: FindingKey): boolean => isSame(a, closed) || (a.path === closed.path && a.anchor === closed.anchor && (a.category === closed.category || isSameKind(a.kind, closed.kind)))
 
-/** The findings that are left when double ones, those that stand there already and those that a person closed are taken out. */
-export function newFindings(found: readonly SettledFinding[], open: readonly FindingKey[], closed: readonly FindingKey[]): { kept: SettledFinding[]; dropped: DroppedWhy[] } {
+/** Whether it is of a kind that people of the repository closed again and again: by its name, or because it says the same as one of those. */
+export const isUnwanted = (f: Pick<FindingKey, 'kind' | 'title'>, unwanted: readonly UnwantedKind[]): boolean =>
+  unwanted.some((u) => isSameKind(f.kind, u.kind) || u.titles.some((title) => alike(f.title, title) >= 0.75))
+
+/** The findings that are left when double ones, those that stand there already, those that a person closed and those that the team does not want are taken out. */
+export function newFindings(found: readonly SettledFinding[], open: readonly FindingKey[], closed: readonly FindingKey[], team: { unwanted: readonly UnwantedKind[]; strictness: ReviewSeverity } = { unwanted: [], strictness: 'note' }): { kept: SettledFinding[]; dropped: DroppedWhy[] } {
   const kept: SettledFinding[] = []
   const dropped: DroppedWhy[] = []
   for (const f of found) {
-    if (closed.some((c) => isClosedBefore(f, c))) dropped.push('closed')
+    if (!isWanted(f.severity, team.strictness)) dropped.push('too_small')
+    else if (isUnwanted(f, team.unwanted)) dropped.push('unwanted')
+    else if (closed.some((c) => isClosedBefore(f, c))) dropped.push('closed')
     else if (open.some((o) => isSame(f, o))) dropped.push('known')
     else if (kept.some((k) => isSame(f, k))) dropped.push('twice')
     else kept.push(f)

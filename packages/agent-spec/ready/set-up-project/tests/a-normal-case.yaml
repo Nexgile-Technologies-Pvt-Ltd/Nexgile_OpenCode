@@ -1,0 +1,21 @@
+id: a-normal-case
+title: A new shop from the template, and what this order needs beside it
+workflow: set-up
+input:
+  order: "2030-17"
+  customer: Northwind Lamps
+  name: Shop opening Vienna
+  wants: "We open our shop in Vienna. We need shelves for the storeroom before the goods come, a sign for the door, and somebody who shows our two new colleagues the till. The keys have to be back with the landlord of the old shop in the last week."
+  begins: 2030-04-08
+  where: asana
+  template: Shop opening
+  dates: [{ name: Opening day, day: 2030-05-06 }]
+  roles: [{ role: Shop lead, person: Mia Member }]
+  people: [Eddie Editor]
+  freeDays: [2030-04-22, 2030-05-01]
+answers:
+  - { step: in-asana-too, by: role:project-lead, answer: yes }
+expect:
+  result: ready
+  output: ["not is_missing(${output.page})", "not is_missing(${output.went_in}) and len(${output.went_in}) == 3", "not is_missing(${output.stayed_out}) and len(${output.stayed_out}) == 0"]
+  actions: [{ action: make-project-in-asana, times: 1 }, { action: add-work-in-asana, times: 3 }, { action: let-in-asana, times: 1 }, { action: make-board-in-trello, times: 0 }]

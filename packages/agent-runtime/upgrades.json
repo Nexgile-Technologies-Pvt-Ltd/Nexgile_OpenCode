@@ -1,5 +1,5 @@
 {
-  "about": "The versions from which an upgrade of the Runtime is tested, the oldest first. Every version since the first one here can be upgraded in one step. `back`: one can also step back to it, onto the tables of a newer version. `everyKind`: the update is tested as well while a case stands at every place at which one can wait; the older versions are no measure for that, because their actions fail beside a newer version. `readsNewer`: after a step back it can show what the newer version wrote into the record. `comparesTeams`: its releases say how one agent alone does the work of a team. As long as nothing is published, they are commits of main. After a release, add its tag and, as `image`, its published image with the digest; take an entry away only when that version is not supported any more.",
+  "about": "The versions from which an upgrade of the Runtime is tested, the oldest first. Every version since the first one here can be upgraded in one step. `back`: one can also step back to it, onto the tables of a newer version. `everyKind`: the update is tested as well while a case stands at every place at which one can wait; the older versions are no measure for that, because their actions fail beside a newer version. `readsNewer`: after a step back it can show what the newer version wrote into the record. `comparesTeams`: its releases say how one agent alone does the work of a team. `everyPart`: it knows every part of an area that the Monday of infra/load has (A8), which is updated from the newest such version. As long as nothing is published, they are commits of main. After a release, add its tag and, as `image`, its published image with the digest; take an entry away only when that version is not supported any more.",
   "from": [
     {
       "name": "the first version whose agents can read",
@@ -28,6 +28,16 @@
       "everyKind": true,
       "readsNewer": true,
       "comparesTeams": true
+    },
+    {
+      "name": "the version of the early morning of 31 December 2026",
+      "ref": "1cc903b7829ef0094050cc31fce37e44422090fe",
+      "migration": 229,
+      "back": true,
+      "everyKind": true,
+      "readsNewer": true,
+      "comparesTeams": true,
+      "everyPart": true
     }
   ]
 }

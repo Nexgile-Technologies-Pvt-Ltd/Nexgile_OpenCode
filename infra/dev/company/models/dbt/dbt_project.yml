@@ -1,0 +1,5 @@
+name: lumina_logistics
+version: "1.0.0"
+config-version: 2
+profile: lumina
+model-paths: [models]

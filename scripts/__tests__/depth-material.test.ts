@@ -12,7 +12,7 @@ import * as XLSX from 'xlsx'
 import { Answers, ANSWERS_FILE, answersOf, isTrap, problemsOf, readAnswers, withLinesOfToday } from '../specs-depth/answers.ts'
 import { LIMITS, limitRows, madeFrom, pageHash, SKETCH } from '../specs-depth/material/files.ts'
 import { HISTORY_FILE, MATERIAL_DIR, SHOP_CODE_DIR, type Place } from '../specs-depth/material/places.ts'
-import { buildShopRepository, readHistory, shopFiles, statesOf } from '../specs-depth/material/shop-repository.ts'
+import { buildShopRepository, readHistory, shopFiles, shopHistory, statesOf } from '../specs-depth/material/shop-repository.ts'
 
 const answers = readAnswers()
 const scratch = mkdtempSync(join(tmpdir(), 'depth-material-'))
@@ -22,8 +22,8 @@ const filesIn = (dir: string): string[] => readdirSync(dir, { recursive: true, w
 const material = [...filesIn(MATERIAL_DIR), ...shopFiles().map((f) => join(SHOP_CODE_DIR, f)), HISTORY_FILE]
 const texts = material.filter((f) => !/\.(png|xlsx)$/.test(f)).map((file) => ({ file, text: readFileSync(file, 'utf8') }))
 /** Where a pattern stands in the material, as `file: words`. */
-const found = (pattern: RegExp, allowed: (words: string) => boolean = () => false): string[] =>
-  texts.flatMap(({ file, text }) => [...text.matchAll(pattern)].map((m) => m[0]).filter((words) => !allowed(words)).map((words) => `${file.split('/').slice(-2).join('/')}: ${words}`))
+const found = (pattern: RegExp, allowed: (words: string) => boolean = () => false, among = texts): string[] =>
+  among.flatMap(({ file, text }) => [...text.matchAll(pattern)].map((m) => m[0]).filter((words) => !allowed(words)).map((words) => `${file.split('/').slice(-2).join('/')}: ${words}`))
 
 describe('the answer sheet', () => {
   test('every quoted place exists with exactly these words, no number is used twice, and every feature is on the list', () => {
@@ -67,10 +67,15 @@ describe('the answer sheet', () => {
   })
 })
 
+/** All but the records of the walks through the product: they are no material, and lead to the issues, the pictures and the videos that they are about. */
+const madeUp = texts.filter(({ file }) => !file.startsWith(join(MATERIAL_DIR, 'walks')))
+
 describe('nothing in it is real', () => {
   test('every address ends in .test, or is this machine', () => {
     expect(found(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, (a) => a.endsWith('.test'))).toEqual([])
-    expect(found(/https?:\/\/[^\s"'`<>)$]+/g, (a) => /^https?:\/\/(localhost|127\.0\.0\.1|[\w.-]+\.test)([:/]|$)/.test(a) || /^https?:\/\/(localhost|[a-z-]+)(:|$)/.test(a))).toEqual([])
+    expect(found(/https?:\/\/[^\s"'`<>)$]+/g, (a) => /^https?:\/\/(localhost|127\.0\.0\.1|[\w.-]+\.test)([:/]|$)/.test(a) || /^https?:\/\/(localhost|[a-z-]+)(:|$)/.test(a), madeUp)).toEqual([])
+    expect(texts.length - madeUp.length).toBeGreaterThan(5)
+    expect(madeUp.length).toBeGreaterThan(40)
   })
 
   test('the only long numbers are the published test numbers of cards', () => {
@@ -112,6 +117,17 @@ describe('what is made from something else', () => {
     expect(own.status, own.stderr.slice(-2_000)).toBe(0)
     expect(own.stderr).toMatch(/\n\s*\d{2,} pass\n\s*0 fail\n/)
   }, 60_000)
+
+  test('its history can be read: each commit with its number, day, author, words and changes', () => {
+    const history = shopHistory()
+    const dir = join(scratch, 'three')
+    buildShopRepository(dir)
+    const newest = spawnSync('git', ['log', '-1', '--format=%h, %ad, %an: %s', '--date=format:%Y-%m-%d'], { cwd: dir, encoding: 'utf8' }).stdout.trim()
+    expect(history).toContain(`commit ${newest}`)
+    expect(history.match(/^commit /gm)).toHaveLength(60)
+    expect(history).toContain('changed services/basket/src/limits.ts')
+    expect(history).not.toMatch(/@|\.fixture/)
+  })
 
   test('the material stays small', () => {
     const bytes = material.reduce((sum, file) => sum + statSync(file).size, 0)

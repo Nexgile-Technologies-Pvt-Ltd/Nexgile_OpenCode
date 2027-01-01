@@ -2,6 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Case } from './cases.ts'
+import type { RuleCase } from './rules.ts'
 
 export const REPOSITORY = join(import.meta.dir, 'repository')
 
@@ -13,6 +14,8 @@ export interface Found {
   certainty: string
   title: string
   reason: string
+  /** The rule of the team that it names (PRQ-2). */
+  rule?: { text: string; path: string } | null
 }
 
 export interface Result {
@@ -75,6 +78,27 @@ export function atTheMistake(change: Case, result: Pick<Result, 'findings'>): Fo
   if (!mistake) return []
   const line = lineOf(change)
   return result.findings.filter((f) => f.path === mistake.file && line >= (f.startLine ?? f.line) - NEAR && line <= f.line + NEAR)
+}
+
+/** The findings that name the rule which the pull request breaks. */
+export function namesTheRule(change: RuleCase, result: Pick<Result, 'findings'>): Found[] {
+  const { breaks } = change
+  return breaks ? result.findings.filter((f) => f.rule?.path === breaks.path && f.rule.text.includes(breaks.words)) : []
+}
+
+/** Of the pull requests that break a rule, those whose review names it; and the findings on others, or with another rule. */
+export function rulesOf(cases: readonly RuleCase[], results: readonly Result[]): { breaking: number; named: number; keeping: number; onKeeping: number; otherRules: number } {
+  const byId = new Map(results.map((r) => [r.id, r]))
+  const findings = (c: RuleCase) => byId.get(c.id)?.findings ?? []
+  const breaking = cases.filter((c) => c.breaks)
+  const keeping = cases.filter((c) => !c.breaks)
+  return {
+    breaking: breaking.length,
+    named: breaking.filter((c) => namesTheRule(c, { findings: findings(c) }).length > 0).length,
+    keeping: keeping.length,
+    onKeeping: keeping.reduce((n, c) => n + findings(c).length, 0),
+    otherRules: cases.reduce((n, c) => n + findings(c).filter((f) => f.rule).length - namesTheRule(c, { findings: findings(c) }).length, 0),
+  }
 }
 
 export function p95(values: readonly number[]): number {

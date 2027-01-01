@@ -11,19 +11,21 @@
  */
 import type { Db, Tx } from '@nexgile/db'
 import type { AuditSink } from '../audit/sink.ts'
+import { isOwnerRow } from '../authz/own-roles.ts'
 import { accountDeleted } from '../handover/service.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { disableUser } from '../modules/identity/disable.ts'
 import { OrgStore, type Actor } from '../modules/orgs/store.ts'
 import { enqueueAccountDeletedEmail } from './account-email.ts'
 import { createOrgDeletionRequest, createUserDeletionRequest, type DeletionRequest, type DeletionSource, type RequestedBy } from './requests.ts'
+import { isOwner, type OrgRole } from '@nexgile/platform-client'
 
 export type AccountDeletionDeps = Pick<AppDeps, 'db' | 'config' | 'now' | 'logger' | 'auditSink'> & Partial<Pick<AppDeps, 'flags'>>
 
 interface MembershipFacts {
   orgId: string
   name: string
-  role: string
+  role: OrgRole
   members: number
   owners: number
 }
@@ -40,7 +42,7 @@ export class SoleOwnerError extends Error {
 async function membershipFacts(deps: AccountDeletionDeps, userId: string): Promise<MembershipFacts[]> {
   const mine = await deps.db.withUser(
     userId,
-    (tx) => tx.named('privacy.my_orgs')<{ org_id: string; role: string }>`select org_id, role from memberships where user_id = ${userId} order by org_id`,
+    (tx) => tx.named('privacy.my_orgs')<{ org_id: string; role: OrgRole }>`select org_id, role from memberships where user_id = ${userId} order by org_id`,
     { name: 'privacy.my_orgs' },
   )
   const out: MembershipFacts[] = []
@@ -51,7 +53,7 @@ async function membershipFacts(deps: AccountDeletionDeps, userId: string): Promi
       (tx) => tx.named('privacy.org_counts')<{ name: string; members: number; owners: number }>`
         select o.name, here.members, here.owners
         from organizations o, lateral (
-          select count(*)::int as members, (count(*) filter (where m.role = 'owner'))::int as owners
+          select count(*)::int as members, (count(*) filter (where ${isOwnerRow(tx)}))::int as owners
           from memberships m join users u on u.id = m.user_id where m.org_id = o.id and (u.deleted_at is null or m.user_id = ${userId})) here
         where o.id = ${m.org_id} and o.deleted_at is null`,
       { name: 'privacy.org_counts', userId },
@@ -87,7 +89,7 @@ export interface AccountDeletion {
 export async function requestAccountDeletion(deps: AccountDeletionDeps, userId: string, input: AccountDeletionInput): Promise<AccountDeletion> {
   const at = new Date(deps.now())
   const facts = await membershipFacts(deps, userId)
-  const soleOwner = facts.filter((f) => f.role === 'owner' && f.owners === 1 && f.members > 1)
+  const soleOwner = facts.filter((f) => isOwner(f.role) && f.owners === 1 && f.members > 1)
   if (soleOwner.length > 0) throw new SoleOwnerError(soleOwner.map((f) => ({ id: f.orgId, name: f.name })))
 
   const store = new OrgStore(deps.db, deps.now, deps.config.orgs, deps.auditSink)

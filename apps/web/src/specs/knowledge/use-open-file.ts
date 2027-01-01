@@ -67,8 +67,9 @@ export function useOpenFile(client: Pick<PlatformClient, 'call'>, orgId: string,
   latest.current = { fileId, read }
   const reread = useCallback(() => latest.current.read(false), [])
   const known = file.state === 'ready' ? file.detail.file : null
-  // KNW-3: of what only the person sees nothing is told in the project
-  useProjectEvents(orgId, known ? (known.private ? known.projectId : projectId) : null, useCallback(() => void reread(), [reread]))
+  // KNW-3: of what only the person sees nothing is told in the project. One that somebody deleted may be brought back a moment later.
+  const toldIn = known ? (known.private ? known.projectId : projectId) : file.state === 'gone' ? projectId : null
+  useProjectEvents(orgId, toldIn, useCallback(() => void reread(), [reread]))
   usePeriodicRefresh(() => known && void reread(), RECHECK_MS)
   const wait = !known ? null : stillWorking([known]) ? (isBeingWrittenDown(known) ? KNOWLEDGE_SCANS_POLL_MS : KNOWLEDGE_POLL_MS) : stillReading(known) ? KNOWLEDGE_SCANS_POLL_MS : null
   useEffect(() => {

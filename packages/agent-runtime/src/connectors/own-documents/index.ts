@@ -1,1 +1,1 @@
-export { createOwnDocuments, OWN_DOCUMENTS, shelvedDocuments, type OwnIndex } from './connector.ts'
+export { createOwnDocuments, OWN_DOCUMENTS, ownDocumentsFor, shelvedDocuments, type OwnIndex } from './connector.ts'

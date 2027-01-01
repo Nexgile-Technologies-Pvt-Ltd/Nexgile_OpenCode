@@ -38,6 +38,11 @@ export function zoneAfter(from: FocusZoneId | null, step: 1 | -1, onScreen: (id:
   return null
 }
 
+/** A zone registers itself also while it is not drawn (a phone has no sidebar), and a part of the shell can be folded away (`inert`). */
+export function isDrawn(element: Pick<Element, 'closest'> | null | undefined): boolean {
+  return !!element && !element.closest('[inert]')
+}
+
 interface FocusZone {
   id: FocusZoneId
   ref: React.RefObject<HTMLElement>
@@ -66,6 +71,8 @@ interface FocusContextValue {
   focusZone: (id: FocusZoneId, options?: FocusZoneOptions) => void
   /** Whether the DOM focus is inside the zone registered now (in multi-panel layouts, the focused panel's) */
   zoneHasDOMFocus: (id: FocusZoneId) => boolean
+  /** Whether there is a zone to go to; without one Tab stays the browser's */
+  hasZoneOnScreen: () => boolean
   /** Focus next zone (Tab) */
   focusNextZone: () => void
   /** Focus previous zone (Shift+Tab) */
@@ -125,11 +132,9 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
-  /** Registered, and not in a part of the shell that is folded away (`inert`) */
-  const zoneOnScreen = useCallback((id: FocusZoneId) => {
-    const zone = zonesRef.current.get(id)
-    return !!zone && !zone.ref.current?.closest('[inert]')
-  }, [])
+  const zoneOnScreen = useCallback((id: FocusZoneId) => isDrawn(zonesRef.current.get(id)?.ref.current), [])
+
+  const hasZoneOnScreen = useCallback(() => ZONE_ORDER.some(zoneOnScreen), [zoneOnScreen])
 
   const focusNextZone = useCallback(() => {
     const next = zoneAfter(focusState.zone, 1, zoneOnScreen)
@@ -165,6 +170,7 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
     unregisterZone,
     focusZone,
     zoneHasDOMFocus,
+    hasZoneOnScreen,
     focusNextZone,
     focusPreviousZone,
     isZoneFocused,

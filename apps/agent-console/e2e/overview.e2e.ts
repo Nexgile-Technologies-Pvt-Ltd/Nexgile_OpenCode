@@ -15,8 +15,8 @@ test('what is looked for in texts, and what not', async ({ browser, bench }) => 
     const section = page.getByRole('region', { name: title })
     await expect(section.getByRole('heading', { name: nobody })).toBeVisible()
     await expect(section.getByRole('listitem').filter({ hasText: limit })).toBeVisible()
-    // six rules, three servers of the company and three services of clouds that the settings of the tests name, and the one that they do not
-    await expect(section.getByRole('term')).toHaveCount(13)
+    // six rules, three servers of the company and four services of clouds that the settings of the tests name, and the one that they do not
+    await expect(section.getByRole('term')).toHaveCount(14)
     await expect(section.getByRole('definition').filter({ hasText: card })).toHaveText([card])
     await expect(section.getByRole('table').getByRole('row').nth(1)).toContainText(card)
     // nothing is cut off on a narrow page
@@ -27,6 +27,7 @@ test('what is looked for in texts, and what not', async ({ browser, bench }) => 
 })
 
 test('the new parts that are switched on in an area stand on its first page, for everybody in it, and nowhere else', async ({ browser, bench }) => {
+  await bench.asWritten('finance', 'marketing')
   for (const { locale, title, parts, where } of [
     { locale: 'en-GB', title: 'New parts that are switched on here', parts: ['Chat', 'Sealed box'], where: 'An administrator of the area turns them on and off.' },
     { locale: 'de-DE', title: 'Neue Teile, die hier eingeschaltet sind', parts: ['Abgeschlossene Box', 'Chat'], where: 'Jemand mit der Rolle „Verwaltung“ schaltet sie in diesem Bereich ein und aus.' },

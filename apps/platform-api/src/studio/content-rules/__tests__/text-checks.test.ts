@@ -19,7 +19,7 @@ function slowFinder(ms: number): MeaningFinder & { asked: string[]; atOnce: numb
     }
   }
   const finder = {
-    asked: [] as string[], atOnce: 0, find: (texts: readonly string[], signal?: AbortSignal) => look(texts, [], signal), harms: (texts: readonly string[], signal?: AbortSignal) => look<readonly number[]>(texts, [], signal), whyNot: async () => null, close: async () => {},
+    asked: [] as string[], atOnce: 0, find: (texts: readonly string[], signal?: AbortSignal) => look(texts, [], signal), places: (texts: readonly string[], signal?: AbortSignal) => look(texts, [], signal), harms: (texts: readonly string[], signal?: AbortSignal) => look<readonly number[]>(texts, [], signal), whyNot: async () => null, close: async () => {},
   }
   return finder
 }

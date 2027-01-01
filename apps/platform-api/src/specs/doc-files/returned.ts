@@ -37,7 +37,7 @@ import type { ReturnedAnswer as FileEntry, ReturnedChange, ReturnedFile, Returne
 import { ApiError } from '../../http/errors.ts'
 import { documentActions } from '../authz.ts'
 import { readLiveDocument } from '../collab/service.ts'
-import { checkBody, insertReply, insertThread, lockThreadsOf, type CommentActor, type CommentsEnv } from '../comments.ts'
+import { checkBody, insertReply, insertThread, lockThreadsOf, rangeAnchor, type CommentActor, type CommentsEnv } from '../comments.ts'
 import { combinedTitle, type CombinedEntry } from '../repo-sync/combined.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import type { SuggestionsEnv } from '../suggestions.ts'
@@ -471,7 +471,7 @@ async function threadIn(tx: OrgTx, documentId: string, threadId: string | null):
   return row.id
 }
 
-const commentAnchor = ({ anchor }: ReturnedItemInput): CommentAnchor => (anchor?.quote ? ({ type: 'range', start: anchor.start, end: anchor.end, quote: anchor.quote } as CommentAnchor) : { type: 'document' })
+const commentAnchor = ({ anchor }: ReturnedItemInput): CommentAnchor => (anchor?.quote ? rangeAnchor({ ...anchor, quote: anchor.quote }) : { type: 'document' })
 
 function bodyOf(item: ReturnedItemInput, t: Translate): string {
   if (!item.inSuggestion) return said(item, t)

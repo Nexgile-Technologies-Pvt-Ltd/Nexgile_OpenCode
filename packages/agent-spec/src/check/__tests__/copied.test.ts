@@ -30,6 +30,11 @@ test('the table of Studio shows a sign that nobody sees at its cell, and whoever
   const other = { ...rule, table: { ...rule.table!, rows: rule.table!.rows.slice(1, 2), otherwise: rule.table!.rows[0]!.then } }
   const otherwise = readDraft(other, draftOf(other))
   expect(otherwise.mistakes).toEqual([{ row: 'otherwise', column: mistakes[0]!.column, ...said('U+00AD') }])
+  // in a variant it is said at the cell of its own table, where the row can have another number, and nowhere in the basis
+  const clean = { ...rule.table!, rows: rule.table!.rows.map((one) => (one === rule.table!.rows[2] ? { ...one, when: { ...one.when, status: ['open', 'refunded'] } } : { ...one, then: { ...one.then, reason: 'Paid.' } })) }
+  const last = rule.table!.rows[2]!
+  const varied = { ...rule, table: { ...clean, variants: { by: 'status', of: [{ id: 'one', title: 'One', values: ['open'], state: 'draft' as const, without: [clean.rows[0]!.id], cells: { [last.id]: { when: { status: last.when.status! } } } }] } } }
+  expect(readDraft(varied, draftOf(varied)).mistakes).toEqual([{ variant: 'one', row: 1, column: 1, ...said('U+200B') }])
 })
 
 test('a blank of Word inside a text that is compared, in a condition and in a row; other texts may have it', () => {

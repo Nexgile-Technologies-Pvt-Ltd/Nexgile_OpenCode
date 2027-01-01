@@ -44,13 +44,11 @@ import { Id, Timestamp } from './common.ts'
 import { SpecTypeSchema, SpecWorkflow } from './specs.ts'
 import { DOCUMENT_LINK_STATUSES, DESIGN_DOC_LIMITS, LinkRepository } from './specs-design-docs.ts'
 import { DESIGN_EXPORT_PATH_CHARS } from './specs-project-docs.ts'
-import { THEME_STATUSES } from './specs-feedback.ts'
 import { RoomLeft } from './specs-room.ts'
-import { TEST_CASE_STATUSES } from './specs-tests.ts'
 import { WORK_ITEM_STATUSES } from './specs-work-items.ts'
+import { SPEC_FEATURE_LIMITS, TEST_CASE_STATUSES, THEME_STATUSES } from './limits-and-names.ts'
 
-/** The features of one spec, and a project's live feature documents (`@nexgile/spec-model/features`; a test keeps them equal). */
-export const SPEC_FEATURE_LIMITS = { perSpec: 20, perProject: 1_000 } as const
+export { SPEC_FEATURE_LIMITS } from './limits-and-names.ts'
 
 /** Most specs a feature's changes list (newer links first). */
 export const FEATURE_CHANGES_MAX = 1000

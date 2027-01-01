@@ -34,6 +34,13 @@ export function usedRatio(stats: StatFsLike): number | null {
   return Math.min(1, used / (used + available))
 }
 
+/** How many bytes may still be written before the volume counts as full, or null when it cannot be read. */
+export function roomLeft(stats: StatFsLike): number | null {
+  if (usedRatio(stats) === null) return null
+  const used = Number(stats.blocks) - Number(stats.bfree)
+  return Math.max(0, Math.floor((DISK_FULL_AT * (used + Number(stats.bavail)) - used) * Number(stats.bsize)))
+}
+
 /** Full from 95% used, clear below 90%, unchanged in between or when the volume cannot be read. */
 export function nextFull(wasFull: boolean, ratio: number | null): boolean {
   if (ratio === null) return wasFull
@@ -69,6 +76,8 @@ export interface DiskWatch {
   check(): DiskState
   state(): DiskState
   isFull(): boolean
+  /** Bytes that may still be written before the volume counts as full, read now; null when it cannot be read (SHW-8) */
+  room(): number | null
   /** For the engine's new-work guard: DISK_FULL while full */
   refusal(kind: NewWorkKind): CodedError | null
   start(): void
@@ -102,6 +111,14 @@ export function createDiskWatch(opts: DiskWatchOptions): DiskWatch {
     check,
     state: () => current,
     isFull: () => current.full,
+    room() {
+      if (current.full) return 0
+      try {
+        return roomLeft(statfs(opts.dataDir))
+      } catch {
+        return null
+      }
+    },
     refusal: () => (current.full ? new CodedError('DISK_FULL', DISK_FULL_MESSAGE) : null),
     start() {
       if (timer) return

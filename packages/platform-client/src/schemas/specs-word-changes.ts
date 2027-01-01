@@ -242,11 +242,19 @@ export const MakeWordChangeBody = z.strictObject({ budgetUsd: z.number().min(L.b
 export type MakeWordChangeBody = z.input<typeof MakeWordChangeBody>
 export const FollowWordChangeBody = z.strictObject({ kind: z.enum(['name', 'test']) })
 export type FollowWordChangeBody = z.input<typeof FollowWordChangeBody>
-/** `take`: the new words go into the document, or these `text`; `leave`: it stays as it is. */
-export const DecideWordTextBody = z.strictObject({ textId: Id, decision: z.enum(['take', 'leave']), text: z.string().trim().min(1).max(L.textChars).optional() })
+/**
+ * `take`: the new words go into the document, or these `text`; `leave`: it stays as it is. `seen` is what the person had before them: when
+ * somebody else decided here meanwhile, the answer is refused with `decided_meanwhile`, and `details.text` is the text as it is now.
+ */
+export const DecideWordTextBody = z.strictObject({
+  textId: Id,
+  decision: z.enum(['take', 'leave']),
+  text: z.string().trim().min(1).max(L.textChars).optional(),
+  seen: z.strictObject({ state: z.enum(WORD_TEXT_STATES), after: z.string().nullable() }).optional(),
+})
 export type DecideWordTextBody = z.input<typeof DecideWordTextBody>
 
-export const WORD_CHANGE_REFUSALS = ['other_change', 'nothing_to_change', 'change_state'] as const
+export const WORD_CHANGE_REFUSALS = ['other_change', 'nothing_to_change', 'change_state', 'decided_meanwhile'] as const
 export type WordChangeRefusal = (typeof WORD_CHANGE_REFUSALS)[number]
 /** What `specs.word_change.changed` says happened. */
 export const WORD_CHANGE_EVENTS = ['created', 'tried', 'making', 'ready', 'putting', 'put', 'followed', 'decided', 'stopped', 'paused', 'continued', 'going_back', 'back'] as const

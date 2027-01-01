@@ -6,7 +6,7 @@ import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Plus, ScrollText } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
-import { roleAllows, type StudioTextInfo } from '@nexgile/platform-client'
+import { memberAllows, type StudioTextInfo } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { PrimaryButton } from '../../pages/page-parts'
@@ -18,7 +18,7 @@ import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { Problem } from '../changes/parts'
-import { useRead } from '../changes/use-read'
+import { useReadBack } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { STUDIO_PAGE } from '../layout'
 import { studioNewTextPath, studioPath, studioTextPath } from '../paths'
@@ -50,10 +50,10 @@ function OpenTexts({ client }: { client: StudioClient }) {
   const heading = usePageHeadingFocus()
   useShellTitle('studio.texts.title')
   const read = useCallback((signal: AbortSignal) => client.call('studio.texts.list', { params: { orgId: org.orgId } }, { signal }), [client, org.orgId])
-  const { value, error, reading, again } = useRead(read)
+  const { value, error, reading, again } = useReadBack(read)
   const off = useWhileOn(error, org.orgId)
   if (off) return off
-  const mayEdit = roleAllows(org.role, 'studio.package.edit')
+  const mayEdit = memberAllows(org, 'studio.package.edit')
   const isFull = value !== null && value.texts.length >= value.limit
   const newText = mayEdit && !isFull && <PrimaryButton onClick={() => navigateShell(studioNewTextPath(org.slug))} className={HEADER_ACTION} data-text-new=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('studio.texts.new')}</PrimaryButton>
   return (

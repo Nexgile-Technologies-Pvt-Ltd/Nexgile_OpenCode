@@ -47,9 +47,12 @@ export async function enqueueRun(tx: OrgTx, runId: string): Promise<void> {
 export const HELD_LOOK_EVERY_MS = 60_000
 export const HELD_MAX_MS = 30 * 60_000
 
-/** The run stays queued and does its action a minute from `nowMs`. */
-export async function enqueueRunLater(tx: OrgTx, runId: string, nowMs: number): Promise<void> {
-  const runAt = new Date(nowMs + HELD_LOOK_EVERY_MS)
+/** SWI-2: how soon the run that sorts the next message looks whether the one before it is through. */
+export const IN_TURN_LOOK_EVERY_MS = 10_000
+
+/** The run stays queued and does its action a minute (or `delayMs`) from `nowMs`. */
+export async function enqueueRunLater(tx: OrgTx, runId: string, nowMs: number, delayMs: number = HELD_LOOK_EVERY_MS): Promise<void> {
+  const runAt = new Date(nowMs + delayMs)
   await IN_TX.enqueue({ kind: RUN_JOB, payload: { runId }, runAt, dedupeKey: `automation-run:${runId}:held:${runAt.getTime()}`, maxAttempts: RUN_JOB_ATTEMPTS }, tx)
 }
 

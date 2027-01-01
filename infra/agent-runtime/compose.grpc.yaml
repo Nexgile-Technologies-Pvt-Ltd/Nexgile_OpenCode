@@ -1,0 +1,23 @@
+# The trial of compose.yaml with the gRPC interface for programs (docs/agents/grpc.md), at 127.0.0.1:4443:
+#
+#   docker compose -f infra/agent-runtime/compose.yaml -f infra/agent-runtime/compose.grpc.yaml up
+#
+# It is without encryption, because only programs of this machine reach it. An installation has a certificate, and programs show theirs.
+# "down -v" with the same two files takes everything away. With compose.boxes.yaml or compose.office.yaml beside it, the trial has these too.
+name: nexgile-agents-try
+
+services:
+  prepare:
+    environment:
+      NEXGILE_TRY_GRPC: plain
+
+  # the Runtime shares the network of this container
+  company:
+    ports:
+      - "127.0.0.1:4443:4443"
+
+  migrate:
+    environment: { NEXGILE_AGENTS_SETTINGS: /keys/runtime.yaml }
+
+  runtime:
+    environment: { NEXGILE_AGENTS_SETTINGS: /keys/runtime.yaml }

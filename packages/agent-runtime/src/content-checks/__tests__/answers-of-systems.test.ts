@@ -3,14 +3,14 @@
  * database, a log. The word that makes a value personal data stands beside it, each time in another way. Everybody here is made up.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
-import { CONTENT_SHAPES, type Json } from '../../contracts/index.ts'
+import { USUAL_SHAPES, type Json } from '../../contracts/index.ts'
 import { createContentChecks, MemoryHiddenValues, parseContentPolicy } from '../index.ts'
 import { processMeaningFinder } from '../meaning/finder.ts'
 
 const meanings = processMeaningFinder()
 afterAll(() => meanings.close())
 
-const KINDS = CONTENT_SHAPES.filter((kind) => kind !== 'secret')
+const KINDS = USUAL_SHAPES.filter((kind) => kind !== 'secret')
 const read = async (value: Json) => {
   const policy = parseContentPolicy({ places: { from_outside: Object.fromEntries(KINDS.map((kind) => [kind, 'hide'])) } })
   const checks = createContentChecks({ values: new MemoryHiddenValues(() => 'kfzqt'), policyOf: () => policy, meanings })

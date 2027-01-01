@@ -1,0 +1,9 @@
+<html lang="en">
+<head><title>Order {{orderId}}</title></head>
+<body>
+<h1>Order {{orderId}}</h1>
+{{#photo}}<p><img src="{{photo}}" alt="The order {{orderId}}"></p>{{/photo}}
+<p data-order="{{orderId}}">Tap here</p>
+<script>document.querySelector('[data-order]').onclick = (event) => { event.target.textContent = event.target.dataset.order }</script>
+</body>
+</html>

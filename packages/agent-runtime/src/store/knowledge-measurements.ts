@@ -48,7 +48,7 @@ export interface MeasurementRow {
   again: number
 }
 type RawMeasurement = Omit<MeasurementRow, 'madeBy' | 'ways'> & { ways: string; madeAs: MadeBy['kind']; maker: string }
-const toMeasurement = ({ madeAs, maker, ways, ...row }: RawMeasurement): MeasurementRow => ({ ...row, ways: JSON.parse(ways) as MeasuredWay[], madeBy: { kind: madeAs, id: maker } })
+const toMeasurement = ({ madeAs, maker, ways, ...row }: RawMeasurement): MeasurementRow => ({ ...row, ways: (JSON.parse(ways) as MeasuredWay[]).map((way) => ({ ...way, settings: way.settings && { ...way.settings, age: way.settings.age ?? null } })), madeBy: { kind: madeAs, id: maker } })
 const isOfModel = (tx: AreaTx) =>
   partOf(tx)`exists (select 1 from knowledge_measurements e where e.area_id = m.area_id and e.base_id = m.base_id and e.number = m.before and e.version = m.version) as "isOfModel"`
 const measurementColumns = (tx: AreaTx) => partOf(tx)`

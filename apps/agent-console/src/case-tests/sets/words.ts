@@ -16,7 +16,7 @@ export const SET_STATES = ['making', 'draft', 'asked', 'agreed', 'sent'] as cons
 
 type Reasons = Look['leftOut']
 export type LeftOut = keyof Reasons
-export const LEFT_OUT = ['at_work', 'deleted', 'test', 'outside', 'conversation', 'asked', 'canceled', 'held', 'has_test', 'other_package', 'others_data', 'no_release'] as const satisfies readonly LeftOut[]
+export const LEFT_OUT = ['at_work', 'deleted', 'test', 'outside', 'conversation', 'asked', 'canceled', 'held', 'has_test', 'other_package', 'classed', 'others_data', 'no_release'] as const satisfies readonly LeftOut[]
 /** Why no test can be made of some runs, the most frequent reason first. */
 export const leftOutOf = (leftOut: Reasons): Array<{ why: LeftOut; count: number }> => LEFT_OUT.flatMap((why) => (leftOut[why] ? [{ why, count: leftOut[why] }] : [])).toSorted((a, b) => b.count - a.count)
 

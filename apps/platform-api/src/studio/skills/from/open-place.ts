@@ -30,7 +30,7 @@ export function openRefusal(err: unknown): unknown {
     case 'refused': case 'not_found': return of('not_found', 'not_open', 'There is no repository at this address that everybody can read. A private one has to be connected first.')
     case 'busy': return later('address_busy', 'This Git host asks us to wait before it answers again.', secondsOf(err.headers) ?? WAIT_SECONDS)
     case 'unavailable': return later('address_away', 'This Git host does not answer now.', WAIT_SECONDS)
-    case 'too_large': return of('conflict', 'repository_too_large', 'This repository has more files than can be read at once. Name the folder of the skill.')
+    case 'too_large': return of('conflict', 'repository_too_large', 'This repository has more files than can be read at once. Name a folder in it.')
     case 'no_object': return of('not_found', 'no_ref', 'This repository has no such branch, tag or commit.')
     default: return of('conflict', 'no_git', 'There is no Git repository at this address.')
   }
@@ -141,7 +141,7 @@ export class OpenPlace implements SkillPlace {
  */
 export async function nameNow(rules: OpenRules, address: SkillAddress): Promise<SkillAddress | null | undefined> {
   try {
-    const answer = await safeFetch(address.repository, { ...rules, method: 'HEAD', answerRedirect: true, timeoutMs: PAGE_TIMEOUT_MS, readBody: false, headers: { accept: 'text/html', 'user-agent': 'nexgile-platform' } })
+    const answer = await safeFetch(address.repository, { out: 'git_host', ...rules, method: 'HEAD', answerRedirect: true, timeoutMs: PAGE_TIMEOUT_MS, readBody: false, headers: { accept: 'text/html', 'user-agent': 'nexgile-platform' } })
     if (answer.status === 429 || answer.status >= 500) return undefined
     const to = answer.status >= 300 && answer.status < 400 ? answer.headers.get('location') : null
     if (!to || !URL.canParse(to, address.repository)) return null

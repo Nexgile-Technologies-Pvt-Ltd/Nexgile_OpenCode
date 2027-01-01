@@ -10,6 +10,7 @@ import { resolveBackendContext } from '@nexgile/shared/agent/backend'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import { toCustomEndpointModel } from '@nexgile/shared/config'
 import { buildBackendRuntimeSignature, buildRestartRequiredSignature } from '../runtime-config'
+import { forChat } from '@nexgile/shared/rule-sets/in-force'
 import { sessionLog } from './runtime'
 import type { ManagedSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
@@ -93,11 +94,11 @@ export async function tryRefreshAgentRuntime(this: SessionManager, managed: Mana
   if (!managed.agent) return
 
   const workspaceConfig = loadWorkspaceConfig(managed.workspace.rootPath)
-  const backendContext = resolveBackendContext({
+  const backendContext = forChat(managed.id, () => resolveBackendContext({
     sessionConnectionSlug: managed.llmConnection,
     workspaceDefaultConnectionSlug: workspaceConfig?.defaults?.defaultLlmConnection,
     managedModel: managed.model,
-  })
+  }))
   const connection = backendContext.connection
   const sigInput = {
     connection,
@@ -106,7 +107,7 @@ export async function tryRefreshAgentRuntime(this: SessionManager, managed: Mana
     resolvedModel: backendContext.resolvedModel,
   }
   const runtimeSignature = buildBackendRuntimeSignature(sigInput)
-  const restartSignature = buildRestartRequiredSignature(sigInput)
+  const restartSignature = forChat(managed.id, () => buildRestartRequiredSignature(sigInput))
 
   if (!managed.backendRuntimeSignature || !managed.backendRestartSignature) {
     managed.backendRuntimeSignature = runtimeSignature

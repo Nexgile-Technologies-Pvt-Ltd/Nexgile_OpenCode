@@ -79,9 +79,9 @@ export async function unlinkAccount(client: Pick<PlatformClient, 'call'>, orgId:
 /** What a person can do about their account at a Git server: nothing is missing, link it, or link it once more. */
 export type PlaceState = 'works' | 'link' | 'again' | 'sso' | 'closed'
 
-export function placeStateOf(org: Pick<PersonGitOrganisation, 'identity'>, place: Pick<PersonGitPlace, 'state' | 'person' | 'canSignIn'>): PlaceState {
-  // for a line beside our bot's name the name is enough, also of an account that was linked for what agents read
-  if (place.state === 'valid' || (org.identity !== 'person' && place.person)) return 'works'
+export function placeStateOf(org: Pick<PersonGitOrganisation, 'identity' | 'repositoriesByPerson'>, place: Pick<PersonGitPlace, 'state' | 'person' | 'canSignIn'>): PlaceState {
+  // for a line beside our bot's name the name is enough, also of an account that was linked for what agents read; to ask what the person may read (CTL-5) it is not
+  if (place.state === 'valid' || (org.identity !== 'person' && !org.repositoriesByPerson && place.person)) return 'works'
   if (!place.canSignIn) return 'closed'
   return place.state === 'ended' ? 'again' : place.state === 'sso' ? 'sso' : 'link'
 }

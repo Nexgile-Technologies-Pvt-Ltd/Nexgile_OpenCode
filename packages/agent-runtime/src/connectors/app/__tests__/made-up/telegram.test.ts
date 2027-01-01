@@ -29,7 +29,8 @@ describe('Telegram', () => {
     await notDone('send-message', { chat: MIA, text: 'x' }, /blocked/, 'not_allowed')
     await notDone('send-message', { chat: String(telegramUser(PEOPLE.find(({ key }) => key === 'adam')!)), text: 'x' }, /An administrator/, 'value_not_allowed')
     await notDone('send-message', { chat: '@drivers', text: 'x' }, /by its number/)
-    await notDone('send-message', { chat: MIA, text: 'x'.repeat(4097) }, /./)
+    // since ACT-11 a text of more than 4,096 characters becomes several messages
+    await notDone('send-message', { chat: MIA, text: 'x'.repeat(20_001) }, /./)
   })
   test('nobody can say after a lost answer whether the message is there, and it is not sent again', async () => {
     await apps().do('telegram', 'say', { person: 'mia', text: 'Hello' })

@@ -1,0 +1,11 @@
+id: four-hundred-everywhere
+title: 400 euros for something broken, in every country
+rule: refund-by-country
+input: { amount: "400.00", reason: broken }
+variants:
+  in: all
+  but:
+    austria:
+      output: ['${output.decision} == "ask"', 'not is_missing(${output.who}) and ${output.who} == "head of Austria"']
+expect:
+  output: ['${output.decision} == "pay"']

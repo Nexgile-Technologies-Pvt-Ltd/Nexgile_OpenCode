@@ -45,6 +45,14 @@ test('a report says what the model for easy requests did, beside the model of th
   expect(sayRules(report(null)).at(-1)).toEndWith('10 of 10 tests were right without it and 9 with it.')
 })
 
+test('of a test over the variants of a table, one line says in which of them it went wrong', () => {
+  const one = (variant: string, title: string | null, result: TestRun['result']) => ({ variant, title, result, failures: [], problem: null, runId: null, ms: 3 })
+  const each = [one('basis', null, 'failed'), one('austria', 'Austria', 'passed'), one('france', 'France', 'failed'), one('gone', null, 'could_not_run')]
+  expect(sayTest([{ ...failed, each }]).slice(1, 3)).toEqual(['    Failed in 2 of 4 variants: the basis, France', '    Could not run in 1 of 4 variants: gone'])
+  const many = Array.from({ length: 23 }, (_, at) => one(`v${at}`, `V ${at}`, 'failed'))
+  expect(sayTest([{ ...failed, each: many }])[1]).toEndWith('V 18, V 19 and 3 more')
+})
+
 test('a test that went wrong gives the reasons of the run that says most, and how often it went wrong', () => {
   expect(sayTest([failed])).toEqual(['FAILED small-refund: A small refund', '    action: book-refund was done, and the test does not name it', '    state: The run is "failed"', '    First wrong step: book. Run r-2'])
   expect(sayTest([away, run(), failed])).toEqual(['FAILED small-refund: A small refund (failed 1 and could not run 1 of 3 times)', ...sayTest([failed]).slice(1)])

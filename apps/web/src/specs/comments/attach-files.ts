@@ -4,7 +4,7 @@
  * in that order). Returns the ready attachments and the files that did not go through, each with its reason.
  */
 import type { AttachmentSummary, SpecCommentThread } from '@nexgile/platform-client'
-import type { UploadFile } from '../../host/files/large-files'
+import type { UploadFile } from '../../host/files/signed-request'
 import { attachmentFailure, uploadAttachment, type AttachmentUploadDeps, type AttachmentUploadError } from '../editor/attachments/upload'
 
 export interface CommentFilesResult {

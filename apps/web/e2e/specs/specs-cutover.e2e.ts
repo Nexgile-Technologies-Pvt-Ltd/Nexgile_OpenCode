@@ -20,6 +20,7 @@ import { pdfFile } from '../../../platform-api/src/doc-files/__tests__/pdf-files
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { openToolLink } from './support/feature-tools.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
@@ -27,7 +28,10 @@ const CAL = 'admin@acme.test'
 const VIC = 'viewer@acme.test'
 const KEY = 'UMZUG'
 
-/** A project with its three people, and a plan made of these steps through the API; a step names what it waits for by its place. */
+/** A day so many days from today, as a plan writes it. */
+const dayIn = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+
+/** A project with its three people, and a plan for a night that is still four months away, made of these steps through the API; a step names what it waits for by its place. */
 async function aNight(team: SpecsTeam) {
   const client = clientOf(team)
   const project = await createProject(team, { name: 'Umzug', key: KEY, visibility: 'private' })
@@ -35,7 +39,7 @@ async function aNight(team: SpecsTeam) {
   for (const [who, role] of [[ANA, 'editor'], [CAL, 'editor'], [VIC, 'viewer']] as const) if (team.people[who]) ids[who] = (await addProjectMember(team, project.id, who, role)).userId
   const params = { orgId: team.orgId, projectId: project.id }
   const make = async (steps: ReadonlyArray<Omit<AddCutoverStepBody, 'waitsFor'> & { after?: undefined; waits?: number[] }>, over: { startsAt?: string; endsAt?: string } = {}): Promise<CutoverPlan> => {
-    let plan = await client.call('specs.cutover.create', { params, body: { name: 'Die Nacht', timeZone: 'Europe/Berlin', startsAt: '2027-05-01T22:00', endsAt: '2027-05-02T06:00', ...over } })
+    let plan = await client.call('specs.cutover.create', { params, body: { name: 'Die Nacht', timeZone: 'Europe/Berlin', startsAt: `${dayIn(120)}T22:00`, endsAt: `${dayIn(121)}T06:00`, ...over } })
     for (const { waits = [], ...step } of steps) plan = await client.call('specs.cutover.addStep', { params: { ...params, planId: plan.id }, body: { ...step, waitsFor: waits.map((n) => plan.steps[n]!.id) } })
     return plan
   }
@@ -71,8 +75,7 @@ test('RPL-5: a plan by keyboard, what does not fit, two people at once, 40 steps
   const [ana, vic] = [ANA, VIC].map((who) => team.people[who]!.page) as [Page, Page]
 
   // the way in, and nothing there yet
-  await openShown(ana, team, `${specsPaths.project(team.orgSlug, KEY)}/features`, ana.locator('[data-cutover-link]'))
-  await ana.locator('[data-cutover-link]').focus()
+  await (await openToolLink(ana, team, KEY, 'cutover')).focus()
   await ana.keyboard.press('Enter')
   await expect(ana.locator('[data-cutover-none]')).toBeVisible()
   await expectNoSeriousViolations(ana, { include: 'main' })

@@ -183,6 +183,7 @@ export async function handleAskQuestions(ctx: SessionToolContext, args: AskQuest
 
   const questions = normalizeQuestions(raw);
   const answer = await ctx.askUser({ kind: 'questions', questions });
+  const note = answer.note ? `\n\n${answer.note}` : '';
   if (answer.action === 'cancel') return successResponse(STOPPED_TEXT);
   if (answer.action === 'dismiss') return successResponse(DISMISSED_RESULT_TEXT);
   if (answer.action === 'unanswered') return successResponse(`${UNANSWERED_RESULT_TEXT} You asked: ${formatQuestionAnswers(questions, [])}.`);
@@ -190,12 +191,12 @@ export async function handleAskQuestions(ctx: SessionToolContext, args: AskQuest
     return successResponse(
       'The user answered in their own words rather than picking options. '
       + `You asked: ${formatQuestionAnswers(questions, [])}. `
-      + `They replied:\n${formatUserMessage(answer.text)}`,
+      + `They replied:\n${formatUserMessage(answer.text)}${note}`,
     );
   }
   const answers = alignQuestionAnswers(questions.length, answer.answers);
   return successResponse(
     `User has answered your questions: ${formatQuestionAnswers(questions, answers)}. `
-    + 'You can now continue with the user\'s answers in mind.',
+    + `You can now continue with the user's answers in mind.${note}`,
   );
 }

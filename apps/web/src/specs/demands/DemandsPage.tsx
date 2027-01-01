@@ -24,7 +24,7 @@ import { Notice } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { useWayFromHere, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { asRead } from '../by-name'
 import { ProjectEmpty } from '../components/ProjectEmpty'
@@ -33,7 +33,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { UseListDialog } from '../controls/OrgListDialogs'
 import { useQuietRead } from '../feature-rules/useQuietRead'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { demandsPath } from '../paths'
 import { NewListDialog } from './ListDialogs'
 import { AllLists } from './ListOverview'
@@ -55,6 +55,7 @@ interface PageProps {
 
 function Demands({ org, project, client }: PageProps) {
   const { t } = useTranslation()
+  const leadOn = useWayFromHere()
   const id = useId()
   const { list: listId, outside, type } = placeOf(useShellSearch())
   const user = useSession().session?.user
@@ -99,7 +100,7 @@ function Demands({ org, project, client }: PageProps) {
               {([null, outside ?? 'open'] as const).map((to) => {
                 const isHere = (to === null) === (outside === null)
                 return (
-                  <li key={to ?? 'lists'}>
+                  <li key={to ?? 'lists'} className="flex">
                     <ShellLink href={demandsHref(org.slug, project.key, { list: null, outside: to })} aria-current={isHere ? 'page' : undefined} className={`inline-flex min-h-8 items-center px-3 text-label-sm font-medium no-underline ${isHere ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`} data-demands-page={to === null ? 'lists' : 'outside'}>
                       {t(to === null ? 'specs.demands.lists' : 'specs.demands.outside.title')}
                     </ShellLink>
@@ -149,7 +150,7 @@ function Demands({ org, project, client }: PageProps) {
           onUsed={async (taken) => {
             await reload(true)
             setChoosing(false)
-            navigateShell(demandsHref(org.slug, project.key, { list: taken.id, view: 'matrix' }))
+            leadOn(demandsHref(org.slug, project.key, { list: taken.id, view: 'matrix' }))
           }}
         />
       )}
@@ -164,7 +165,7 @@ function Demands({ org, project, client }: PageProps) {
             // read first, so that the address of the new list finds it
             await reload(true)
             setMaking(false)
-            navigateShell(demandsHref(org.slug, project.key, { list: made.id }))
+            leadOn(demandsHref(org.slug, project.key, { list: made.id }))
           }}
         />
       )}

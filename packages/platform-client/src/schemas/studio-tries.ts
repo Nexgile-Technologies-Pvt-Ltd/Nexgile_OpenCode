@@ -98,7 +98,8 @@ export const StudioTry = z.strictObject({
   start: StudioTryStart,
   /** The role of the model that every agent gets; null: each agent has the one of the package. */
   model: z.string().nullable(),
-  runtime: z.strictObject({ id: Id, name: z.string() }),
+  /** `console`: the address of its Console, where the files are that a step has written. Null: its settings do not let Studio know it. */
+  runtime: z.strictObject({ id: Id, name: z.string(), console: z.string().nullable() }),
   area: z.string(),
   /** The try before it, whose steps up to this one were taken over. `tryId` is null when that one was deleted. */
   from: z.strictObject({ tryId: Id.nullable(), step: z.string() }).nullable(),
@@ -284,5 +285,5 @@ export const STUDIO_TRIES_ROUTES = {
   'studio.tries.say': defineRoute({
     id: 'studio.tries.say', method: 'POST', path: `${PATH}/:tryId/say`, params: TryParams, body: z.strictObject({ what: Told }), response: z.strictObject({ number: z.number().int().min(1) }), status: 201, maxBodyBytes: L.sayBytes, idempotency: 'supported', ...studioWrite,
   }),
-  'studio.tries.stop': defineRoute({ id: 'studio.tries.stop', method: 'POST', path: `${PATH}/:tryId/stop`, params: TryParams, response: StudioTry, ...studioWrite }),
+  'studio.tries.stop': defineRoute({ id: 'studio.tries.stop', method: 'POST', repeatable: true, path: `${PATH}/:tryId/stop`, params: TryParams, response: StudioTry, ...studioWrite }),
 } as const

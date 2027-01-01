@@ -24,7 +24,7 @@ let people: People
 async function begin({ quality = { letters: POLITE }, features, rounds, text = (one) => one }: { quality?: object | null; features?: string[]; rounds?: string; text?: (settings: string) => string } = {}): Promise<void> {
   clock = new MovedClock(Date.parse('2027-02-01T09:00:00Z') - Date.now())
   const settings = world.settings(quality, features)
-  t = await createInstallation((base) => text(settings(base).replace('  sales:\n', `${rounds === undefined ? '' : `    qualityRounds: { money: "${rounds}" }\n`}  sales:\n`)))
+  t = await createInstallation((base) => text(settings(base).replace('  sales:\n', `${rounds === undefined ? '' : `    qualityRounds: { money: "${rounds}" }\n`}  sales:\n`)), undefined, { off: features && !features.includes('quality') ? ['quality'] : undefined })
   program = await t.start({ clock, qualityTimes: TIMES })
   people = await peopleOf(program)
   await lettersIn(program)

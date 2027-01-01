@@ -76,7 +76,7 @@ test('a step and a connection of a new kind that a project has already get all o
 })
 
 test('with every switch on, nothing is missing', () => {
-  const all = new Set<NewPartsGroup>(['cht', 'kbs', 'dat', 'cnx', 'fil', 'mdl', 'saf', 'qua', 'opn', 'flw', 'sbx', 'lib', 'mem'])
+  const all = new Set<NewPartsGroup>(['cht', 'kbs', 'dat', 'cnx', 'fil', 'mdl', 'saf', 'qua', 'opn', 'flw', 'sbx', 'lib', 'mem', 'map'])
   for (const [path, bytes] of everything) {
     const text = path.endsWith('.yaml') ? new TextDecoder().decode(bytes) : ''
     // Behind each colon, as if its value was not there yet

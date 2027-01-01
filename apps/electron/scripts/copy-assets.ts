@@ -10,6 +10,7 @@
  * getBundledAssetsDir('docs') resolves to <__dirname>/resources/docs/, etc.
  *
  * Run: bun scripts/copy-assets.ts
+ * The program for the terminal takes the same files into a folder of its own: `--resources-only --out=<folder>` (apps/terminal/scripts/build.ts).
  */
 
 import { copyFileSync, mkdirSync } from 'fs';
@@ -20,12 +21,13 @@ import { AGENT_RESOURCES_DIR, copyResources } from '../../../scripts/build/resou
 // Package files copied as they are into dist/resources (axe-core, Mermaid): recorded in
 // dist/meta/copied-assets.json so THIRD_PARTY_LICENSES.txt lists their packages (DSK-14)
 const copiedPackageFiles: string[] = [];
+const RESOURCES = process.argv.find((arg) => arg.startsWith('--out='))?.slice('--out='.length) || join('dist', 'resources');
 
 // Copy all resources. Each copied entry is replaced, not merged: a file removed from a source folder
 // (e.g. an old release note) must not stay in an earlier build's dist/ and ship again. Other files
 // under dist/resources (axe-core, …) stay.
 try {
-  copyResources(join('dist', 'resources'));
+  copyResources(RESOURCES);
 } catch (err) {
   console.error(`✗ ${err instanceof Error ? err.message : String(err)}`);
   process.exit(1);
@@ -37,7 +39,7 @@ console.log('✓ Copied apps/electron/resources/ and packages/agent-resources/re
 // Source: packages/shared/src/agent/powershell-parser.ps1
 // Destination: dist/resources/powershell-parser.ps1
 const psParserSrc = join('..', '..', 'packages', 'shared', 'src', 'agent', 'powershell-parser.ps1');
-const psParserDest = join('dist', 'resources', 'powershell-parser.ps1');
+const psParserDest = join(RESOURCES, 'powershell-parser.ps1');
 try {
   copyFileSync(psParserSrc, psParserDest);
   console.log('✓ Copied powershell-parser.ps1 → dist/resources/');
@@ -50,7 +52,7 @@ try {
 // offline. Destination: dist/resources/axe-core/axe.min.js (with its licence)
 try {
   const axeScript = require.resolve('axe-core/axe.min.js');
-  const axeDir = join('dist', 'resources', 'axe-core');
+  const axeDir = join(RESOURCES, 'axe-core');
   mkdirSync(axeDir, { recursive: true });
   copyFileSync(axeScript, join(axeDir, 'axe.min.js'));
   copyFileSync(join(axeScript, '..', 'LICENSE'), join(axeDir, 'LICENSE'));
@@ -65,7 +67,7 @@ try {
 // {{NEXGILE_MERMAID_SCRIPT}} in their instructions). Destination: dist/resources/vendor/mermaid.min.js
 try {
   const mermaidScript = require.resolve('mermaid/dist/mermaid.min.js');
-  const vendorDir = join('dist', 'resources', 'vendor');
+  const vendorDir = join(RESOURCES, 'vendor');
   mkdirSync(vendorDir, { recursive: true });
   copyFileSync(mermaidScript, join(vendorDir, 'mermaid.min.js'));
   copyFileSync(join(mermaidScript, '..', '..', 'LICENSE'), join(vendorDir, 'mermaid.LICENSE'));
@@ -89,7 +91,7 @@ if (!process.argv.includes('--resources-only')) {
     process.exit(1);
   }
   try {
-    copiedPackageFiles.push(copyLibheif(join('dist', 'resources')));
+    copiedPackageFiles.push(copyLibheif(RESOURCES));
     console.log(`✓ Copied libheif → dist/resources/${LIBHEIF_RESOURCE}`);
   } catch (err) {
     console.error(`✗ libheif copy failed: HEIC images could not be decoded (${err instanceof Error ? err.message : String(err)})`);
@@ -103,7 +105,7 @@ if (!process.argv.includes('--resources-only')) {
 {
   const { createHash } = require('crypto') as typeof import('crypto');
   const { readFileSync } = require('fs') as typeof import('fs');
-  const kitDir = join('dist', 'resources', 'artifact-kit');
+  const kitDir = join(RESOURCES, 'artifact-kit');
   const manifest = JSON.parse(readFileSync(join(AGENT_RESOURCES_DIR, 'artifact-kit', 'manifest.json'), 'utf8')) as {
     files: Array<{ file: string; copiedFrom?: string; sha256: string }>;
   };

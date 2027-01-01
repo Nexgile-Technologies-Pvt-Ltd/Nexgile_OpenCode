@@ -20,6 +20,8 @@ export interface ListSnapshot<T> {
   complete: boolean
   /** The last read's failure, or null. */
   error: unknown
+  /** The first page is there and a later one failed, so rows are missing. Not after a later reading of a list that is whole. */
+  isPart?: boolean
   /** The list was cut at `maxPages` (more items exist than are shown). */
   truncated: boolean
 }
@@ -94,13 +96,13 @@ export class ListStore<T> {
         const next = answer.nextCursor
         const end = next === null || next === cursor
         const last = end || page + 1 >= this.maxPages
-        if (progressive || last) this.set({ status: 'ready', items: [...items], complete: last, error: null, truncated: !end && last })
+        if (progressive || last) this.set({ status: 'ready', items: [...items], complete: last, error: null, truncated: !end && last, ...(last && this.snap.isPart ? { isPart: false } : {}) })
         if (last) return
         cursor = next
       }
     } catch (error) {
       if (generation !== this.generation) return
-      if (this.snap.status === 'ready') this.set({ error, complete: true })
+      if (this.snap.status === 'ready') this.set({ error, complete: true, ...(progressive ? { isPart: true } : {}) })
       else this.set({ status: 'error', error, complete: false })
     }
   }

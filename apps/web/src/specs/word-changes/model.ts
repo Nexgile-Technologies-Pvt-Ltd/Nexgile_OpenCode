@@ -4,6 +4,7 @@
  */
 import {
   WORD_CHANGE_LIMITS,
+  WordChangeText,
   type ChangedWord,
   type CreateWordChangeBody,
   type LookAtWordsBody,
@@ -11,17 +12,16 @@ import {
   type WordChangeCounts,
   type WordChangeEstimate,
   type WordChangeLook,
-  type WordChangeText,
   type WordChangeWay,
   type WordTextKind,
   type WordTextReason,
   type WordTextShow,
 } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
-import { codeOf, detailString, reasonOf } from '../../shell/errors'
+import { codeOf, detailsOf, detailString, reasonOf } from '../../shell/errors'
 import { agentProblem } from '../agent/model'
 import { errorWords, type Words } from '../old-specs/model'
-import { amountOf, usd } from '../recovery/model'
+import { aboutCost, amountOf } from '../recovery/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import type { WordsPart } from '../sources/model'
 
@@ -123,7 +123,11 @@ export const personOf = (found: Pick<WordChangeLook, 'person'>): number => found
 
 // ---- what it costs ----
 
-export const costWords = (estimate: WordChangeEstimate | null): Words => (estimate === null ? { key: 'specs.wordChanges.cost.none' } : { key: 'specs.oldSystem.next.cost', values: { low: usd(estimate.lowUsd), high: usd(estimate.highUsd) } })
+export function costWords(estimate: WordChangeEstimate | null): Words {
+  if (estimate === null) return { key: 'specs.wordChanges.cost.none' }
+  const [key, values] = aboutCost(estimate)
+  return { key, values }
+}
 /** What the page offers for the agents: what was spent, and a little more than the rest may cost. */
 export const budgetOffered = (c: Pick<WordChange, 'spentUsd' | 'estimate' | 'budgetUsd'>): number => Math.max(c.budgetUsd ?? 0, Math.max(L.budgetMinUsd, Math.ceil(((c.spentUsd ?? 0) + (c.estimate?.highUsd ?? 0) * 1.2) * 20) / 20))
 export const budgetFault = (typed: string, spentUsd: number): 'wrong' | 'spent' | null => {
@@ -237,10 +241,10 @@ export function partsOf(text: string, spans: WordChangeText['beforeSpans']): Wor
   if (at < text.length) parts.push({ text: text.slice(at), changed: false })
   return parts
 }
-/** The list as it is now, with those that were decided here still in their places although they are no longer what the list asks for. */
-export function keepDecided(before: readonly WordChangeText[], now: readonly WordChangeText[], decided: readonly string[]): WordChangeText[] {
+/** The list as it is now, with those in their places that were decided here, or that somebody is writing in, although they are no longer what the list asks for. */
+export function keepDecided(before: readonly WordChangeText[], now: readonly WordChangeText[], held: readonly string[]): WordChangeText[] {
   const next = new Map(now.map((t) => [t.id, t]))
-  const stays = before.flatMap((t) => next.get(t.id) ?? (decided.includes(t.id) ? t : []))
+  const stays = before.flatMap((t) => next.get(t.id) ?? (held.includes(t.id) ? t : []))
   const there = new Set(stays.map((t) => t.id))
   return stays.length === 0 ? [...now] : [...stays, ...now.filter((t) => !there.has(t.id))]
 }
@@ -265,6 +269,13 @@ export const TYPED_FAULT_KEYS = { missing: 'specs.wordChanges.fault.missing', to
 /** `stale`: what the page shows is not what is there any more. `isGone`: the change is. `otherId`: the one that is under way. */
 export type WordsProblem = SpecsProblem & { stale?: boolean; isGone?: boolean; otherId?: string }
 
+/** The text as it is now, when somebody else decided about it first. */
+export function decidedMeanwhile(error: unknown): WordChangeText | null {
+  if (reasonOf(error) !== 'decided_meanwhile') return null
+  const { success, data } = WordChangeText.safeParse(detailsOf(error).text)
+  return success ? data : null
+}
+
 export function wordsProblem(error: unknown): WordsProblem {
   const reason = reasonOf(error)
   if (reason === 'other_change') {
@@ -272,6 +283,7 @@ export function wordsProblem(error: unknown): WordsProblem {
     return { key: 'specs.wordChanges.error.other', stale: true, ...(otherId ? { otherId } : {}) }
   }
   if (reason === 'nothing_to_change') return { key: 'specs.wordChanges.error.nothing', stale: true }
+  if (reason === 'decided_meanwhile') return { key: 'specs.wordChanges.error.decided', stale: true }
   if (reason === 'change_state') return { key: 'specs.wordChanges.error.state', stale: true }
   const code = codeOf(error)
   if (code === 'feature_disabled') return { key: 'specs.wordChanges.error.off', stale: true }

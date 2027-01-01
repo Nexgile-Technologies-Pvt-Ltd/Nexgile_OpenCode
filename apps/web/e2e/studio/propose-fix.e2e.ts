@@ -116,7 +116,7 @@ test('a viewer reads why the tests failed, and is not offered a fix', async ({ p
   await addMember(org, 'viewer@acme.test', 'viewer')
   const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
   await addReport(page.request, org, project, { failed: ['small-refund'] })
-  await signInAs(page, 'viewer@acme.test', '/account')
+  await signInAs(page, 'viewer@acme.test', '/unsubscribe')
   await page.goto(releasesPath(org, project))
   await expect(page.locator('[data-not-passed-one="small-refund"]')).toBeVisible()
   await expect(fix(page)).toHaveCount(0)

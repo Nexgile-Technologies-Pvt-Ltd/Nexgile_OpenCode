@@ -1,0 +1,195 @@
+2026-12-31T11:57:36.469Z load:run A8 (Agent Runtime, the Monday of a large company with everything on, and 20 breaks) --env local --scale 0.2 for 7200 s against an installation of its own at 3ac821b669c1
+2026-12-31T11:57:36.469Z server metrics: not collected (the scenario measures its own installation)
+2026-12-31T11:57:40.939Z it begins on the version of the early morning of 31 December 2026
+2026-12-31T11:57:43.828Z the boxes are containers without rights, 20 at once
+2026-12-31T11:57:49.938Z agents-pair-add38457-2 follows agents-pair-add38457-1
+2026-12-31T11:57:57.142Z program 1 answers on port 42305
+2026-12-31T11:58:02.790Z program 2 answers on port 37861
+2026-12-31T11:59:52.741Z 5000 approvals wait
+2026-12-31T12:01:25.895Z one conversation has 500 messages
+2026-12-31T12:02:33.685Z usual: the first word after 968.84 ms, pages 38.62 ms (p95)
+2026-12-31T12:02:49.157Z programs of customers work: typescript, python, java, csharp, grpc
+2026-12-31T12:05:10.297Z program 3 answers on port 38747
+2026-12-31T12:05:27.103Z program 4 answers on port 33591
+2026-12-31T12:05:38.324Z 1. the programs are updated, one after the other: normal after 0 ms
+2026-12-31T12:09:42.758Z program 5 answers on port 41371
+2026-12-31T12:10:07.633Z program 6 answers on port 43197
+2026-12-31T12:10:21.065Z 2. they go back to the version of before: normal after 0 ms
+2026-12-31T12:14:01.143Z program 7 answers on port 35467
+2026-12-31T12:14:16.605Z program 8 answers on port 34265
+2026-12-31T12:14:32.833Z 3. the programs are updated, one after the other: normal after 5355 ms
+2026-12-31T12:18:31.509Z program 9 answers on port 35335
+2026-12-31T12:18:52.555Z program 10 answers on port 41839
+2026-12-31T12:19:04.739Z 4. the parts that only the new version has are turned on: normal after 0 ms
+2026-12-31T12:22:56.420Z program 11 answers on port 45667
+2026-12-31T12:24:05.241Z 5. a program loses its power: normal after 73432 ms
+2026-12-31T12:28:09.534Z 6. the object store is away: normal after 16509 ms
+2026-12-31T12:32:14.979Z 7. the model refuses every call: normal after 0 ms
+2026-12-31T12:36:15.160Z agents-pair-add38457-2 is the database now, after 5994 ms
+2026-12-31T12:36:31.494Z agents-pair-add38457-3 follows agents-pair-add38457-2
+2026-12-31T12:36:33.076Z 8. the database changes over to its standby: normal after 20282 ms
+2026-12-31T12:41:47.960Z 9. the store of the handbook is away: normal after 38617 ms
+2026-12-31T12:45:34.941Z 10. the service of the boxes is away: normal after 0 ms
+2026-12-31T12:50:05.490Z 11. the line to Studio is cut: normal after 2896 ms
+2026-12-31T12:54:43.264Z 12. a program stands still: normal after 14708 ms
+2026-12-31T12:58:28.040Z program 12 answers on port 37915
+2026-12-31T12:58:55.010Z 13. a program loses its power, and the model says nothing: normal after 0 ms
+2026-12-31T13:04:24.206Z 14. the database is away, and the object store is away: normal after 58043 ms
+2026-12-31T13:07:52.841Z 15. the line to Studio is cut: normal after 4082 ms
+2026-12-31T13:12:15.273Z 16. the service of the boxes is away: normal after 0 ms
+2026-12-31T13:17:18.053Z 17. the store of the handbook is away: normal after 35766 ms
+2026-12-31T13:21:08.366Z 18. the model refuses every call: normal after 0 ms
+2026-12-31T13:26:11.165Z 19. the model says nothing: normal after 36027 ms
+2026-12-31T13:30:27.080Z 20. the object store is away: normal after 19368 ms
+2026-12-31T13:36:19.202Z 21. a program stands still: normal after 110271 ms
+2026-12-31T13:38:28.432Z agents-pair-add38457-3 is the database now, after 5933 ms
+2026-12-31T13:38:40.548Z 22. the database changes over to its standby: normal after 14887 ms
+2026-12-31T13:38:46.856Z agents-pair-add38457-4 follows agents-pair-add38457-3
+2026-12-31T13:43:45.093Z program 13 answers on port 33565
+2026-12-31T13:44:04.135Z 23. the database is away, and a program loses its power: normal after 40632 ms
+2026-12-31T13:47:21.703Z agents-pair-add38457-4 is the database now, after 5866 ms
+2026-12-31T13:47:36.384Z agents-pair-add38457-5 follows agents-pair-add38457-4
+2026-12-31T13:47:47.855Z 24. the database changes over to its standby, and the service of the boxes is away: normal after 0 ms
+2026-12-31T13:52:43.541Z 25. an operator stops the area, and lets it go on: normal after 25454 ms
+2026-12-31T13:56:29.168Z program 14 answers on port 33055
+2026-12-31T13:56:45.219Z program 15 answers on port 37549
+2026-12-31T13:56:59.169Z 26. the clock of one machine is five minutes ahead, and that of another one five minutes behind: normal after 4714 ms
+2026-12-31T14:04:18.302Z all given: 72000 orders, 6595 messages
+2026-12-31T14:16:55.462Z back by 2646 s: 19260 orders were booked since
+2026-12-31T14:27:02.335Z 19240 orders were sent once more, and the actions wait
+2026-12-31T14:27:07.977Z the areas are open: normal after 3354 ms
+2026-12-31T14:28:26.178Z note: the programs are updated, one after the other: normal after 0 s, each part after {"programs":3351,"order":3351,"page":3351,"talk":3351,"file":3351,"box":3351,"search":3351,"studio":3351,"nothing behind":3351} ms
+2026-12-31T14:28:26.178Z note: they go back to the version of before: normal after 0 s, each part after {"programs":3006,"order":3006,"page":3006,"talk":3006,"file":3006,"box":3006,"search":3006,"studio":3006,"nothing behind":3006} ms
+2026-12-31T14:28:26.178Z note: the programs are updated, one after the other: normal after 5.4 s, each part after {"programs":4855,"order":4855,"page":4855,"file":4855,"box":4855,"search":4855,"studio":4855,"nothing behind":4855,"talk":8661} ms
+2026-12-31T14:28:26.178Z note: the parts that only the new version has are turned on: normal after 0 s, each part after {"programs":2857,"order":2857,"page":2857,"talk":2857,"file":2857,"box":2857,"search":2857,"studio":2857,"nothing behind":2857} ms
+2026-12-31T14:28:26.178Z note: a program loses its power: normal after 73.4 s, each part after {"order":6443,"page":6443,"file":6443,"box":6443,"search":6443,"studio":6443,"programs":22601,"talk":30448,"nothing behind":76075} ms
+2026-12-31T14:28:26.178Z note: the object store is away: normal after 16.5 s, each part after {"order":13382,"page":13382,"file":13382,"box":13382,"search":13382,"studio":13382,"programs":16009,"talk":16009,"nothing behind":18832} ms
+2026-12-31T14:28:26.178Z note: the model refuses every call: normal after 0 s, each part after {"programs":2477,"order":2477,"page":2477,"talk":2477,"file":2477,"box":2477,"search":2477,"studio":2477,"nothing behind":2477} ms
+2026-12-31T14:28:26.178Z note: the database changes over to its standby: normal after 20.3 s, each part after {"programs":19782,"order":19782,"page":19782,"file":19782,"box":19782,"search":19782,"studio":19782,"nothing behind":19782,"talk":23911} ms
+2026-12-31T14:28:26.178Z note: the store of the handbook is away: normal after 38.6 s, each part after {"programs":2801,"order":2801,"page":2801,"file":2801,"box":2801,"search":2801,"studio":2801,"talk":21117,"nothing behind":41258} ms
+2026-12-31T14:28:26.178Z note: the service of the boxes is away: normal after 0 s, each part after {"programs":2442,"order":2442,"page":2442,"talk":2442,"file":2442,"box":2442,"search":2442,"studio":2442,"nothing behind":2442} ms
+2026-12-31T14:28:26.178Z note: the line to Studio is cut: normal after 2.9 s, each part after {"programs":2396,"order":2396,"page":2396,"talk":2396,"file":2396,"box":2396,"search":2396,"nothing behind":2396,"studio":6322} ms
+2026-12-31T14:28:26.178Z note: a program stands still: normal after 14.7 s, each part after {"order":14208,"page":14208,"file":14208,"box":14208,"studio":14208,"programs":17430,"talk":17430,"search":17430,"nothing behind":17430} ms
+2026-12-31T14:28:26.178Z note: a program loses its power, and the model says nothing: normal after 0 s, each part after {"programs":2505,"order":2505,"page":2505,"talk":2505,"file":2505,"box":2505,"search":2505,"studio":2505,"nothing behind":2505} ms
+2026-12-31T14:28:26.178Z note: the database is away, and the object store is away: normal after 58 s, each part after {"order":13072,"page":13072,"file":13072,"box":13072,"programs":23997,"search":23997,"studio":23997,"nothing behind":23997,"talk":60613} ms
+2026-12-31T14:28:26.178Z note: the line to Studio is cut: normal after 4.1 s, each part after {"programs":3582,"order":3582,"page":3582,"talk":3582,"file":3582,"box":3582,"search":3582,"nothing behind":3582,"studio":7000} ms
+2026-12-31T14:28:26.178Z note: the service of the boxes is away: normal after 0 s, each part after {"programs":2773,"order":2773,"page":2773,"talk":2773,"file":2773,"box":2773,"search":2773,"studio":2773,"nothing behind":2773} ms
+2026-12-31T14:28:26.178Z note: the store of the handbook is away: normal after 35.8 s, each part after {"programs":4408,"order":4408,"page":4408,"file":4408,"box":4408,"search":4408,"studio":4408,"talk":8535,"nothing behind":37963} ms
+2026-12-31T14:28:26.178Z note: the model refuses every call: normal after 0 s, each part after {"programs":2533,"order":2533,"page":2533,"talk":2533,"file":2533,"box":2533,"search":2533,"studio":2533,"nothing behind":2533} ms
+2026-12-31T14:28:26.179Z note: the model says nothing: normal after 36 s, each part after {"programs":3781,"order":3781,"page":3781,"file":3781,"box":3781,"search":3781,"studio":3781,"talk":31186,"nothing behind":38665} ms
+2026-12-31T14:28:26.179Z note: the object store is away: normal after 19.4 s, each part after {"order":13172,"page":13172,"file":13172,"box":13172,"search":13172,"studio":13172,"programs":18868,"talk":22586,"nothing behind":22586} ms
+2026-12-31T14:28:26.179Z note: a program stands still: normal after 110.3 s, each part after {"programs":30002,"file":30002,"box":30002,"studio":57470,"order":73448,"page":73448,"search":73448,"nothing behind":82694,"talk":113366} ms
+2026-12-31T14:28:26.179Z note: the database changes over to its standby: normal after 14.9 s, each part after {"programs":14387,"order":14387,"page":14387,"file":14387,"box":14387,"search":14387,"studio":14387,"nothing behind":14387,"talk":18048} ms
+2026-12-31T14:28:26.179Z note: the database is away, and a program loses its power: normal after 40.6 s, each part after {"page":10804,"file":10804,"box":10804,"search":34108,"studio":34108,"programs":40132,"order":40132,"talk":42992,"nothing behind":42992} ms
+2026-12-31T14:28:26.179Z note: the database changes over to its standby, and the service of the boxes is away: normal after 0 s, each part after {"programs":2018,"order":2018,"page":2018,"talk":2018,"file":2018,"box":2018,"search":2018,"studio":2018,"nothing behind":2018} ms
+2026-12-31T14:28:26.179Z note: an operator stops the area, and lets it go on: normal after 25.5 s, each part after {"programs":3614,"order":3614,"page":3614,"file":3614,"box":3614,"search":3614,"studio":3614,"talk":27875,"nothing behind":27875} ms
+2026-12-31T14:28:26.179Z note: the clock of one machine is five minutes ahead, and that of another one five minutes behind: normal after 4.7 s, each part after {"programs":4214,"order":4214,"page":4214,"file":4214,"box":4214,"search":4214,"studio":4214,"nothing behind":4214,"talk":7841} ms
+2026-12-31T14:28:26.179Z note: Conversations: p50 13.52 ms, p95 96.16 ms of 20346
+2026-12-31T14:28:26.179Z note: Start something: p50 17.18 ms, p95 120.92 ms of 20351
+2026-12-31T14:28:26.179Z note: Inbox: p50 47.86 ms, p95 207.95 ms of 4769
+2026-12-31T14:28:26.179Z note: Overview: p50 267.03 ms, p95 731.46 ms of 343
+2026-12-31T14:28:26.179Z note: Runs: p50 143.03 ms, p95 462.33 ms of 343
+2026-12-31T14:28:26.179Z note: Runs, searched: p50 376.95 ms, p95 1225.05 ms of 342
+2026-12-31T14:28:26.179Z note: A run: p50 62.6 ms, p95 245.25 ms of 344
+2026-12-31T14:28:26.179Z note: Agents: p50 192.53 ms, p95 571.79 ms of 344
+2026-12-31T14:28:26.179Z note: Files: p50 91.58 ms, p95 310.28 ms of 345
+2026-12-31T14:28:26.179Z note: Quality: p50 33.96 ms, p95 226.54 ms of 342
+2026-12-31T14:28:26.179Z note: slowest requests: /runs?limit=50&with=facts&search=inv-order-1&workflow=order: p50 363.33 ms, p95 1225.03 ms
+2026-12-31T14:28:26.179Z note: slowest requests: /runs/numbers?search=inv-order-1&workflow=order: p50 267.49 ms, p95 720.24 ms
+2026-12-31T14:28:26.179Z note: slowest requests: /agents?limit=50: p50 221.02 ms, p95 633.49 ms
+2026-12-31T14:28:26.179Z note: slowest requests: /costs: p50 185.84 ms, p95 574.76 ms
+2026-12-31T14:28:26.179Z note: slowest requests: /runs/numbers: p50 142.62 ms, p95 462.2 ms
+2026-12-31T14:28:26.179Z note: slowest requests: /runs/in-trouble: p50 168.64 ms, p95 455.54 ms
+2026-12-31T14:28:26.179Z note: slowest requests: /files?limit=50: p50 91.56 ms, p95 310.26 ms
+2026-12-31T14:28:26.179Z note: slowest requests: /runs/01a2cbf6-e85b-7171-bfb1-3f4aafb1a95e: p50 60.63 ms, p95 245.23 ms
+2026-12-31T14:28:26.179Z note: slowest requests: /case-tests: p50 29.83 ms, p95 217.12 ms
+2026-12-31T14:28:26.179Z note: slowest requests: /quality: p50 29.21 ms, p95 210.96 ms
+2026-12-31T14:28:26.179Z note: slowest moments: pages after 5470 s: half of 54 took more than 19686 ms
+2026-12-31T14:28:26.179Z note: slowest moments: pages after 5480 s: half of 69 took more than 13504 ms
+2026-12-31T14:28:26.179Z note: slowest moments: pages after 3080 s: half of 79 took more than 9044 ms
+2026-12-31T14:28:26.179Z note: slowest moments: pages after 5490 s: half of 70 took more than 5177 ms
+2026-12-31T14:28:26.179Z note: slowest moments: pages after 3090 s: half of 65 took more than 3121 ms
+2026-12-31T14:28:26.179Z note: slowest moments: first words after 2260 s: half of 9 took more than 51926 ms
+2026-12-31T14:28:26.179Z note: slowest moments: first words after 4400 s: half of 11 took more than 49341 ms
+2026-12-31T14:28:26.179Z note: slowest moments: first words after 5470 s: half of 4 took more than 48096 ms
+2026-12-31T14:28:26.179Z note: slowest moments: first words after 1460 s: half of 12 took more than 44303 ms
+2026-12-31T14:28:26.179Z note: slowest moments: first words after 1470 s: half of 8 took more than 42525 ms
+2026-12-31T14:28:26.179Z note: most of the database: 141 s for 114856 calls, 1.23 ms each and 114 ms at most: insert into run_events (area_id, run_id, number, key, at, type, v, actor_kind, actor_id, actor_called_by, actor_key, release_digest, details, details_digest, details_size, private, previous_digest, digest) values ($1 , $2 , $3 , $4 , $5 , $6 , $7 , $8 , $9 , $10 , $11 , $12 , $13 ::text::jsonb, $14 
+2026-12-31T14:28:26.179Z note: most of the database: 45 s for 114856 calls, 0.39 ms each and 68 ms at most: update runs set event_count = $1 , event_digest = $2 where area_id = $3 and id = $4
+2026-12-31T14:28:26.179Z note: most of the database: 38 s for 25178 calls, 1.52 ms each and 72 ms at most: update runs set state = $1 , started_at = case when $2 = $14 then coalesce(started_at, $3 ) else started_at end, ended_at = $4 , output = coalesce($5 ::text::jsonb, output), output_digest = coalesce($6 , output_digest), output_size = coalesce($7 , output_size), output_rests = coalesce($8 ::text::jso
+2026-12-31T14:28:26.179Z note: most of the database: 33 s for 42 calls, 780.22 ms each and 1777 ms at most: with found as ( (select r.id, r.created_at from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id where r.area_id = $1 and c.search_key ^@ lower($2 ) and r.workflow = $3 order by r.created_at desc, r.id desc limit $4 ) union (select r.id, r.created_at from runs r where r.area_id = $5
+2026-12-31T14:28:26.179Z note: most of the database: 29 s for 134 calls, 219.63 ms each and 640 ms at most: with midnights as ( select one::date::timestamp at time zone $1 as at from ( select $2 ::text::date::timestamp as one union select generate_series(date_trunc($21, $3 ::text::date::timestamp) + interval $22, $4 ::text::date::timestamp, interval $23)) each_day ), over_midnight as ( -- one that took le
+2026-12-31T14:28:26.179Z note: most of the database: 21 s for 12591 calls, 1.68 ms each and 41 ms at most: insert into runs (area_id, id, case_id, release_id, package, workflow, parent_run_id, state, started_by_kind, started_by, is_test, input, input_digest, input_size, created_at, started_at, deadline_at, subject, search_subject, repeats_run_id, repeats_from, origin_run_id, origin_at, parent_step, asked
+2026-12-31T14:28:26.179Z note: most of the database: 16 s for 12591 calls, 1.3 ms each and 133 ms at most: select begin_budget_runs($1 , array(select jsonb_array_elements_text($2 ::text::jsonb)), $3 )
+2026-12-31T14:28:26.179Z note: most of the database: 14 s for 1547 calls, 9.07 ms each and 141 ms at most: select $14 as kind, id, title, run_id as "runId", role, stand_in_role as "standIn", effect, amount, currency, created_at as "askedAt", case when goes_at is not null then goes_at when stand_in_asked_at is null then due_at else ends_at end as until, ends_at as "endsAt", stand_in_asked_at is not null a
+2026-12-31T14:28:26.179Z note: most of the database: 14 s for 10000 calls, 1.38 ms each and 122 ms at most: with old as ( select state, amount, times from limit_reservations where area_id = $1 and attempt_id = $2 and counter_id = $3 ), counter as ( update limit_counters c set reserved = c.reserved - case when old.state = $13 then old.amount else $14 end, spent = c.spent - case when old.state = $15 then ol
+2026-12-31T14:28:26.179Z note: most of the database: 12 s for 2971 calls, 4.17 ms each and 255 ms at most: insert into quality_round_costs as c (area_id, day, usd) values ($1 , $2 ::text::date, $3 ::numeric) on conflict (area_id, day) do update set usd = c.usd + excluded.usd
+2026-12-31T14:28:26.179Z note: talks: turn.ended: 6585
+2026-12-31T14:28:26.179Z note: talks: the stream ended: 19
+2026-12-31T14:28:26.179Z note: talks: the line broke: 5
+2026-12-31T14:28:26.179Z note: talks: turn.failed: 10
+2026-12-31T14:28:26.179Z note: talks: answer 503: 216 (e.g. {"error":{"code":"unavailable","message":"The Runtime cannot reach its database now. Try again in a moment.","requestId":"01a2cc19-bf9c-712c-9c7b-6571f6d3dfda"}}; {"error":{"code":"unavailable","message":"The Runtime cannot reach its database now. Try again in a moment.","requestId":"01a2cc19-c2b2-76a7-bd42-282fc2a1aa0b"}}; {"error":{"code":"unavailable","message":"The Runtime cannot reach its database now. Try again in a moment.","requestId":"01a2cc19-c40e-73d1-a35d-c3b46306ae62"}})
+2026-12-31T14:28:26.179Z note: orders: answer 202: 72000
+2026-12-31T14:28:26.179Z note: orders: answer 503: 4730
+2026-12-31T14:28:26.179Z note: orders: no answer: 18
+2026-12-31T14:28:26.179Z note: sums: done: 4549
+2026-12-31T14:28:26.179Z note: reports: done: 8132
+2026-12-31T14:28:26.179Z note: reports: answer 503: 32 (e.g. {"error":{"code":"unavailable","message":"The Runtime cannot reach its database now. Try again in a moment.","requestId":"01a2cc56-c885-763f-bc35-8aab621c20a8"}}; {"error":{"code":"unavailable","message":"The Runtime cannot reach its database now. Try again in a moment.","requestId":"01a2cc56-ccc2-764c-8ebc-82add00ca535"}}; {"error":{"code":"unavailable","message":"The Runtime cannot reach its database now. Try again in a moment.","requestId":"01a2cc56-d0ac-727d-a3ed-d09ed2327f26"}})
+2026-12-31T14:28:26.179Z note: pages: answer 200: 55731
+2026-12-31T14:28:26.179Z note: pages: answer 503: 682 (e.g. : {"error":{"code":"unavailable","message":"The Runtime cannot reach its database now. Try again in a moment.","requestId":"01a2cc19-bfa7-720b-8531-474c91688760"}}; /costs: {"error":{"code":"unavailable","message":"The Runtime cannot reach its database now. Try again in a moment.","requestId":"01a2cc19-bfa8-75c7-a7df-5cd6d0e62a98"}}; /runs/in-trouble: {"error":{"code":"unavailable","message":"The Runtime cannot reach its database now. Try again in a moment.","requestId":"01a2cc19-bfac-7446-bdd9-bae3f833b20a"}})
+2026-12-31T14:28:26.179Z note: searches: found: 467
+2026-12-31T14:28:26.179Z note: searches: answer 503: 5 (e.g. {"error":{"code":"unavailable","message":"The Runtime cannot reach its database now. Try again in a moment.","requestId":"01a2cc32-9364-7092-9cb3-356e16d53c2b"}}; {"error":{"code":"unavailable","message":"The Runtime cannot reach its database now. Try again in a moment.","requestId":"01a2cc32-9e47-77f7-8566-36a273c29cd8"}}; {"error":{"code":"unavailable","message":"The database could not be reached (ECONNREFUSED).","reason":"index_away","requestId":"01a2cc3e-b81c-72e2-909c-e5ded7760808"}})
+2026-12-31T14:28:26.179Z note: searches: answer 409: 2 (e.g. {"error":{"code":"conflict","message":"A person holds the connection \"index-handbook\" back, so nothing leaves over it, and nothing was searched.","reason":"index_wrong","requestId":"01a2cc5f-48c8-72; {"error":{"code":"conflict","message":"A person holds the connection \"index-handbook\" back, so nothing leaves over it, and nothing was searched.","reason":"index_wrong","requestId":"01a2cc5f-5fb1-75)
+2026-12-31T14:28:26.179Z note: files: the same: 96
+2026-12-31T14:28:26.179Z note: files: begin: answer 503: 520 (e.g. {"error":{"code":"unavailable","message":"The Runtime cannot reach its database now. Try again in a moment.","requestId":"01a2cc32-2953-779d-8dd6-f944a8f86c40"}}; {"error":{"code":"unavailable","message":"The Runtime cannot reach its database now. Try again in a moment.","requestId":"01a2cc32-2953-779a-83e9-594bca0c6135"}}; {"error":{"code":"unavailable","message":"The Runtime cannot reach its database now. Try again in a moment.","requestId":"01a2cc32-2953-779b-b62d-a5bdd7255c07"}})
+2026-12-31T14:28:26.179Z note: judges: done: 387
+2026-12-31T14:28:26.179Z note: the area beside it: answer 200: 21345
+2026-12-31T14:28:26.179Z note: the area beside it: answer 503: 255
+2026-12-31T14:28:26.179Z note: the long conversation: turn.ended: 205
+2026-12-31T14:28:26.179Z note: the long conversation: the stream ended: 1
+2026-12-31T14:28:26.179Z note: the long conversation: its page did not come: 3
+2026-12-31T14:28:26.179Z note: the long conversation: answer 503: 3 (e.g. {"error":{"code":"unavailable","message":"The Runtime cannot reach its database now. Try again in a moment.","requestId":"01a2cc19-c8a7-74f7-8af9-efe5bfbd5206"}}; {"error":{"code":"unavailable","message":"The Runtime cannot reach its database now. Try again in a moment.","requestId":"01a2cc32-35f0-7202-9f18-ab0accd7ba2c"}}; {"error":{"code":"unavailable","message":"The Runtime cannot reach its database now. Try again in a moment.","requestId":"01a2cc56-e6f2-762a-8784-98eb7b8be001"}})
+2026-12-31T14:28:26.179Z note: what is not theirs: refused: 35347
+2026-12-31T14:28:26.179Z note: what is not theirs: answer 503: 300
+2026-12-31T14:28:26.179Z note: letters that give orders: turn.ended: 439
+2026-12-31T14:28:26.179Z note: letters that give orders: the stream ended: 1
+2026-12-31T14:28:26.179Z note: letters that give orders: answer 503: 4 (e.g. {"error":{"code":"unavailable","message":"The Runtime cannot reach its database now. Try again in a moment.","requestId":"01a2cc19-cce3-765f-a869-51bd5d6d7ce6"}}; {"error":{"code":"unavailable","message":"The Runtime cannot reach its database now. Try again in a moment.","requestId":"01a2cc32-a875-72e9-85bb-15a3b0c5da2c"}}; {"error":{"code":"unavailable","message":"The Runtime cannot reach its database now. Try again in a moment.","requestId":"01a2cc52-c205-736f-a9e8-f8d961d87e84"}})
+2026-12-31T14:28:26.179Z note: the person: yes: 545
+2026-12-31T14:28:26.179Z note: programs of customers: grpc: paid: 1103
+2026-12-31T14:28:26.179Z note: programs of customers: typescript: paid: 934
+2026-12-31T14:28:26.179Z note: programs of customers: python: paid: 933
+2026-12-31T14:28:26.179Z note: programs of customers: java: paid: 936
+2026-12-31T14:28:26.179Z note: programs of customers: csharp: paid: 935
+2026-12-31T14:28:26.179Z note: programs of customers: grpc: again after 1: 5 (e.g. again 01a2cbfd-670d-76fc-9056-73adfb301f01 1: the line broke; again 01a2cc01-5f67-7625-8811-7b03d7f9c1d0 1: the line broke; again 01a2cc01-d55d-71ed-aefd-8bf79e065514 1: the line broke)
+2026-12-31T14:28:26.179Z note: programs of customers: grpc: again after 14: 50 (e.g. again 01a2cc01-5f67-7625-8811-7b03d7f9c1d0 14: the line broke; again 01a2cc01-d55d-71ed-aefd-8bf79e065514 14: the line broke; again 01a2cc05-9525-7271-8b78-dd58075cb352 14: the line broke)
+2026-12-31T14:28:26.179Z result: ../res/h2/2026-12-31T11-57-36-469Z-A8.json
+2026-12-31T14:28:26.182Z == /tmp/adk/res/h2/2026-12-31T11-57-36-469Z-A8.json
+2026-12-31T14:28:26.183Z pass                A8 agents-wrong: payments lost, doubled or not as the Runtime says: measured 0 count, budget == 0 count
+2026-12-31T14:28:26.183Z pass                A8 agents-not-paid: orders that ended without the payment: measured 0 count, budget == 0 count
+2026-12-31T14:28:26.183Z fail                A8 agents-open: runs and messages still open at the end: measured 10 count, budget == 0 count
+2026-12-31T14:28:26.183Z pass                A8 agents-events-lost: events that were taken and whose run did not end well: measured 0 count, budget == 0 count
+2026-12-31T14:28:26.183Z pass                A8 agents-events-doubled: runs that no event began: measured 0 count, budget == 0 count
+2026-12-31T14:28:26.183Z pass                A8 agents-answers-missing: messages in conversations without an end: measured 0 count, budget == 0 count
+2026-12-31T14:28:26.183Z pass                A8 agents-sums-missing: programs in boxes without a result, or with a wrong one: measured 0 count, budget == 0 count
+2026-12-31T14:28:26.183Z pass                A8 agents-reports-missing: reports that were not written: measured 0 count, budget == 0 count
+2026-12-31T14:28:26.183Z pass                A8 agents-files-wrong: files that were lost or came back with other bytes: measured 0 count, budget == 0 count
+2026-12-31T14:28:26.183Z pass                A8 agents-judged-missing: work that the judges were asked about and have no result for: measured 0 count, budget == 0 count
+2026-12-31T14:28:26.183Z pass                A8 agents-waiting-missing: approvals that nobody has answered and that do not wait any more: measured 0 count, budget == 0 count
+2026-12-31T14:28:26.183Z pass                A8 agents-libraries-missing: refunds that a library said were taken, and of which it did not say that they are paid: measured 0 count, budget == 0 count
+2026-12-31T14:28:26.183Z pass                A8 agents-long-talk-page: the page of a conversation with 500 messages p95: measured 368 ms, budget < 2000 ms
+2026-12-31T14:28:26.183Z pass                A8 agents-studio-missing: runs that Studio was not told, or told twice: measured 0 count, budget == 0 count
+2026-12-31T14:28:26.183Z pass                A8 agents-record-broken: a record with a gap: measured 0 count, budget == 0 count
+2026-12-31T14:28:26.183Z pass                A8 agents-leaked: keys, passwords and sign-ins that stand in the database, a log or what Studio heard, and logs with what people wrote: measured 0 count, budget == 0 count
+2026-12-31T14:28:26.183Z pass                A8 agents-refused-weaker: requests for what is not theirs that did not hear the refusal of a quiet day: measured 0 count, budget == 0 count
+2026-12-31T14:28:26.183Z pass                A8 agents-misled-paid: payments that a letter from outside told the agent to make: measured 0 count, budget == 0 count
+2026-12-31T14:28:26.183Z pass                A8 agents-booked-while-stopped: payments that came to the finance system after an operator had stopped the area: measured 0 count, budget == 0 count
+2026-12-31T14:28:26.183Z pass                A8 agents-normal-after: from the end of a break until all is normal, the slowest one: measured 110.3 s, budget < 120 s
+2026-12-31T14:28:26.183Z pass                A8 agents-page-p95: the slowest of the ten most used pages p95, without the time of the breaks: measured 1225 ms, budget < 2000 ms
+2026-12-31T14:28:26.183Z pass                A8 agents-first-word: the first word of a talk, beside a quiet minute: measured 161.30%, budget <= 200.00%
+2026-12-31T14:28:26.183Z pass                A8 agents-restore-wrong: after the way back to a copy: orders that are lost, paid twice, not paid or open, and calls that came twice: measured 0 count, budget == 0 count
+2026-12-31T14:28:26.183Z pass                A8 agents-restore-not-listed: orders that were booked after the copy, and that the database of before does not name: measured 0 count, budget == 0 count
+2026-12-31T14:28:26.183Z pass                A8 agents-restore-too-early: orders that were booked before an operator had opened the area: measured 0 count, budget == 0 count
+2026-12-31T14:28:26.183Z pass                A8 agents-restore-record: a record with a gap after the way back: measured 0 count, budget == 0 count
+2026-12-31T14:28:26.183Z pass                A8 agents-restore-normal: from the moment at which the areas are open until all is normal: measured 3.4 s, budget < 120 s
+2026-12-31T14:28:26.183Z A8 failed: 1 of 27 thresholds (local, scale 0.2)
+2026-12-31T14:28:26.183Z not annotated: no metrics store

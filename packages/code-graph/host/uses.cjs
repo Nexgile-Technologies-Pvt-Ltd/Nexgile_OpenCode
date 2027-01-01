@@ -64,6 +64,8 @@ const MAX_STEPS = 5
 /** Things of one name that are listed, and names like a name nothing has. */
 const MAX_MATCHES = 50
 const MAX_SIMILAR = 10
+/** Names that are looked at for them. */
+const MAX_LIKE = 60
 /** How many places of one name are looked at. */
 const MAX_PLACES = 2_000
 /** Parts of a program, package or class that are looked through, and those looked for by their written names. */
@@ -161,15 +163,32 @@ function oneOff(a, b) {
   return (left.length <= 1 && right.length <= 1) || (left.length === 2 && right.length === 2 && left[0] === right[1] && left[1] === right[0])
 }
 
-/** What an answer is made of: the things a name names, and what uses them. The files at `hiddenFiles` are not there for it. */
-function reader({ graph, db }, view, hiddenFiles) {
+/** The engine gives the nodes it has at hand first; here they come as they were asked for, so that a question has one answer. */
+function inOrder(graph) {
+  const getNodesByIds = ids => {
+    const found = graph.getNodesByIds(ids)
+    return new Map(ids.flatMap(id => (found.has(id) ? [[id, found.get(id)]] : [])))
+  }
+  return Object.create(graph, { getNodesByIds: { value: getNodesByIds } })
+}
+
+/**
+ * What an answer is made of: the things a name names, and what uses them. The files at `hiddenFiles` are not there for it. The project's files
+ * are read in `view`, or where they are no files (portable.cjs) with `textOf(path)`, which gives a file's text or null.
+ */
+function reader({ graph: engine, db, textOf }, view, hiddenFiles) {
+  const graph = inOrder(engine)
   const hiddenAt = new Set(Array.isArray(hiddenFiles) ? hiddenFiles : [])
   const hidden = new Set(hiddenAt.size === 0 ? [] : graph.getFiles().filter((_, index) => hiddenAt.has(index)).map(file => file.path))
   const seen = node => node && !hidden.has(node.filePath)
   const nodesOf = ids => [...graph.getNodesByIds([...ids]).values()]
-  const files = dataFiles({ graph, db, seen }, view)
+  const files = dataFiles({ graph, db, seen, textOf }, view)
   /** The lines of a file of the project; null for one that is gone, undefined for one that is too large or outside of it. */
   const readLines = file => {
+    if (textOf) {
+      const text = textOf(file)
+      return text === null ? null : Buffer.byteLength(text) > MAX_READ_BYTES ? undefined : text.split('\n')
+    }
     try {
       const at = fs.realpathSync(path.join(view, file))
       if (path.relative(fs.realpathSync(view), at).startsWith('..') || fs.statSync(at).size > MAX_READ_BYTES) return undefined
@@ -391,7 +410,7 @@ function reader({ graph, db }, view, hiddenFiles) {
 
   /** Who sends to a topic and who receives from it: the engine leaves these links out of those it gives of code. */
   const messagesOf = thing => (thing.first && isTopic(thing.first)
-    ? db.prepare("SELECT source, target, kind, line FROM edges WHERE target = ? AND kind IN ('publishes_to', 'consumes_from')").all(thing.first.id)
+    ? db.prepare("SELECT source, target, kind, line FROM edges WHERE target = ? AND kind IN ('publishes_to', 'consumes_from') ORDER BY kind, rowid").all(thing.first.id)
     : [])
 
   const matchOf = thing => (thing.first ? `${thing.first.filePath}:${thing.first.startLine}` : `=${thing.name}`)
@@ -632,6 +651,19 @@ function reader({ graph, db }, view, hiddenFiles) {
   return { graph, db, hiddenFiles: hidden, files, seen, readLines, mappedClasses, ofFramework, tableLinks, things, thingOf, holders, withParts, matchOf, listed, usesNow, pick, usersOf, naming, said }
 }
 
+/** What has a name like `last` (in small letters): with it inside, more than half of it, or one letter off. The nearest in length come first. */
+function nodesLike({ graph, db }, last) {
+  if (last.length < 2) return []
+  const alike = name => name.includes(last) || (name.length > 3 && name.length * 2 > last.length && last.includes(name)) || (last.length > 3 && oneOff(name, last))
+  const all = db.prepare('SELECT DISTINCT lower(name) AS name FROM nodes').all().map(row => row.name).filter(alike)
+  const far = name => Math.abs(name.length - last.length)
+  const nearest = all.sort((a, b) => far(a) - far(b) || (a < b ? -1 : 1)).slice(0, MAX_LIKE)
+  const named = db.prepare('SELECT id FROM nodes WHERE lower(name) = ? LIMIT 20')
+  const ids = nearest.flatMap(name => named.all(name).map(row => row.id))
+  const nodes = graph.getNodesByIds(ids)
+  return ids.map(id => nodes.get(id)).filter(Boolean)
+}
+
 /** Code that calls something of the thing's name without a link, as rows: each once, and none that is a use already. */
 function mayUse({ graph, db }, seen, thing, rows) {
   const known = new Set(rows.filter(row => row.step === 1).map(row => row.node.id))
@@ -657,13 +689,9 @@ function usesOf(entry, view, args) {
     const counted = new Map(order.map(({ thing, uses }) => [thing, uses]))
     answer.matches = listed(order.slice(0, MAX_MATCHES).map(({ thing }) => thing), all.length <= MAX_MATCHES ? thing => counted.get(thing) : null)
     if (all.length === 0) {
-      let like = []
-      try { like = graph.searchNodes(symbol, { limit: 60 }).map(hit => hit.node) } catch { /* words the engine's search does not take */ }
       const names = new Set()
-      const last = plain(symbol).split('.').pop()
-      // The search also finds by what a symbol's text says: only names like the one typed are offered
-      const alike = name => last.length > 1 && (name.includes(last) || (name.length > 3 && last.includes(name)) || (last.length > 3 && oneOff(name, last)))
-      const close = like.filter(node => seen(node) && !NOT_A_THING.has(node.kind) && node.kind !== 'file' && alike(lower(node.name)) && !names.has(plain(node.qualifiedName)) && names.add(plain(node.qualifiedName)))
+      const close = nodesLike(entry, plain(symbol).split('.').pop())
+        .filter(node => seen(node) && !NOT_A_THING.has(node.kind) && node.kind !== 'file' && !names.has(plain(node.qualifiedName)) && names.add(plain(node.qualifiedName)))
       answer.similar = listed(close.slice(0, MAX_SIMILAR).map(node => thingOf([node])))
     }
     return answer

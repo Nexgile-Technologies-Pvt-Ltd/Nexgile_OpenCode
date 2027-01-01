@@ -21,6 +21,7 @@
 
 import { z } from 'zod'
 import { THINKING_LEVEL_IDS, type ThinkingLevel } from '../agent/thinking-levels.ts'
+import { threadWorksOnSchema, type ThreadWorksOn } from './machines.ts'
 import { THREADS_SETTING_LIMITS } from './settings.ts'
 
 // ─── Choices and limits ─────────────────────────────────────────────────────
@@ -165,6 +166,8 @@ export const projectThreadSettingsSchema = z.object({
   landingPrompt: z.string().max(LANDING_PROMPT_MAX).optional(),
   /** SHW-2: **Share the app of each thread in its pull request**, in a cloud workspace. Absent: off. */
   previewInPullRequest: z.boolean().optional(),
+  /** PRQ-10: **When a part of a stack changes, bring those above it up to date with**: a merge (the default), or a rebase of branches that only threads wrote. */
+  stackUpdate: z.enum(['merge', 'rebase']).optional(),
   /** **Coordinator profile and effort**. */
   coordinator: projectModelChoiceSchema.optional(),
   /** **Thread profile and effort**. */
@@ -175,6 +178,8 @@ export const projectThreadSettingsSchema = z.object({
   notifications: projectNotificationsSchema.partial().strict().optional(),
   /** **New issues start threads**. Absent: off. */
   issueThreads: issueThreadsSettingSchema.optional(),
+  /** MCH-2: **Threads work on**: the machine of the workspace (the default), or one of their own. */
+  worksOn: threadWorksOnSchema.optional(),
   /**
    * THR-05: **Base branch** (Folders): the branch new thread worktrees start from, by its name
    * (`develop`; `origin/develop` is used when the remote has it). Absent: the default branch.
@@ -199,11 +204,14 @@ export interface ProjectThreadSettings {
   landing: ThreadLanding
   landingPrompt: string
   previewInPullRequest: boolean
+  stackUpdate: 'merge' | 'rebase'
   coordinator: ProjectModelChoice
   threads: ProjectModelChoice
   approvals: ThreadApprovals
   notifications: ProjectNotifications
   issueThreads: IssueThreadsSetting
+  /** MCH-2: the machine that new threads work on. */
+  worksOn: ThreadWorksOn
   /** THR-05: the branch new thread worktrees start from; null: the repository's default branch. */
   baseBranch: string | null
 }
@@ -269,11 +277,13 @@ export function projectThreadSettings(config: SettingsSource): ProjectThreadSett
     landing: threadLanding(config),
     landingPrompt: stored.landingPrompt ?? '',
     previewInPullRequest: stored.previewInPullRequest ?? false,
+    stackUpdate: stored.stackUpdate ?? 'merge',
     coordinator: { effort: DEFAULT_COORDINATOR_EFFORT, ...stored.coordinator },
     threads: { ...stored.threads },
     approvals: { ...stored.approvals },
     notifications: { ...DEFAULT_PROJECT_NOTIFICATIONS, ...stored.notifications },
     issueThreads: stored.issueThreads ?? { on: false },
+    worksOn: stored.worksOn ?? { own: false },
     baseBranch: stored.baseBranch ?? null,
   }
 }

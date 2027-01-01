@@ -168,6 +168,7 @@ export const EDITOR_SETTING_SPECS: Record<string, EditorSettingSpec> = {
   'editor.selectionHighlight': bool('editor'),
   'editor.unicodeHighlight.ambiguousCharacters': bool('editor'),
   'editor.inlayHints.enabled': oneOf('editor', ['on', 'off', 'onUnlessPressed', 'offUnlessPressed']),
+  'editor.inlineSuggest.enabled': bool('editor'),
   // ── Cursor and scrolling
   'editor.cursorStyle': oneOf('editor', ['line', 'block', 'underline', 'line-thin', 'block-outline', 'underline-thin']),
   'editor.cursorBlinking': oneOf('editor', ['blink', 'smooth', 'phase', 'expand', 'solid']),

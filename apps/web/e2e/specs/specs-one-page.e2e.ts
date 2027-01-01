@@ -17,7 +17,8 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, isInDepth, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openFacts } from './support/facts.ts'
 import { openPanel, showTab } from './support/side-panel.ts'
 import { caretAtEndOf, editorContent, seedDocuments, untilStored } from './support/spec-editor.ts'
 
@@ -88,8 +89,9 @@ test('every kind of document has the bar, the tree, the four tabs and its first 
   test.setTimeout(240_000)
   const team = await specsTeam(browser, TEAM)
   const { paths } = await shop(team)
+  const hasDepth = await isInDepth(team)
   const landmarks = () => page.locator('main, nav, aside, [role="tablist"], [role="tree"], [role="region"]').filter({ visible: true }).evaluateAll((all) => [...new Set(all.map((one) => one.getAttribute('role') ?? one.tagName.toLowerCase()))].toSorted())
-  for (const width of [1440, 1280]) {
+  for (const width of [1920, 1440, 1280]) {
     await page.setViewportSize({ ...DESK, width })
     const seen: Record<string, unknown> = {}
     const roles: Record<string, string[]> = {}
@@ -99,7 +101,10 @@ test('every kind of document has the bar, the tree, the four tabs and its first 
       const places = await placesOf(page)
       expect(places.heading, `the heading of the ${kind} at ${width}`).not.toBeNull()
       expect(places.heading![1], `the first line of the ${kind} at ${width}`).toBeLessThan(160)
-      await expect(page.locator('[data-frame-tab]')).toHaveCount(4)
+      // what has requirements also has the tab Depth, where Specs is in full depth
+      await expect(page.locator('[data-frame-tab]')).toHaveCount(hasDepth && !['design', 'product', 'skill'].includes(kind) ? 5 : 4)
+      // the list of pages is one of the landmarks and comes after the text on a slow machine. At 1280 it is folded away
+      if (width > 1280) await expect(page.getByRole('tree').filter({ visible: true })).not.toHaveCount(0)
       seen[kind] = places
       roles[kind] = await landmarks()
     }
@@ -107,6 +112,39 @@ test('every kind of document has the bar, the tree, the four tabs and its first 
       expect(seen[kind], `${kind} beside a spec at ${width}`).toEqual(seen.spec)
       expect(roles[kind], `the landmarks of ${kind} at ${width}`).toEqual(roles.spec)
     }
+  }
+})
+
+test('the text comes where its placeholder stood: on a wide screen nothing slides to its place', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, TEAM)
+  const { paths } = await shop(team)
+  await page.setViewportSize({ ...DESK, width: 1920 })
+  // in each frame from the first one on: where the column of the text begins, and whether the placeholder is in it
+  await page.addInitScript(() => {
+    const seen = ((window as Window & { columnSeen?: { left: number; waits: boolean }[] }).columnSeen = [] as { left: number; waits: boolean }[])
+    const look = () => {
+      const column = document.querySelector('.frame-column')
+      if (column) seen.push({ left: Math.round(column.getBoundingClientRect().left), waits: column.querySelector(':scope > [data-specs-skeleton]') !== null })
+      requestAnimationFrame(look)
+    }
+    requestAnimationFrame(look)
+  })
+  await page.route('**/api/v1/**', async (route) => {
+    // a spec is asked for ahead of its page; where the answer is faster than the page's own code, nothing waits and there is no placeholder
+    if (route.request().url().includes('/specs/by-slug/')) await page.locator('.frame-column').first().waitFor({ state: 'attached', timeout: 15_000 }).catch(() => undefined)
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    await route.fallback()
+  })
+  for (const kind of ['spec', 'feature', 'empty', 'design', 'product', 'skill'] as const) {
+    await openShown(page, team, paths[kind], ready(page))
+    const seen = await page.evaluate(async () => {
+      // longer than the text takes to give way to a comment
+      await new Promise((resolve) => setTimeout(resolve, 250))
+      return (window as Window & { columnSeen?: { left: number; waits: boolean }[] }).columnSeen!
+    })
+    expect(seen.some(({ waits }) => waits), `the placeholder of the ${kind} was there`).toBe(true)
+    expect([...new Set(seen.map(({ left }) => left))], `where the column of the ${kind} begins`).toHaveLength(1)
   }
 })
 
@@ -166,18 +204,26 @@ test('the facts of a feature are one line, and a press opens them: three release
   await client.call('specs.places.add', { params, body: { names: ['Austria', 'Belgium'], word: 'countries' } })
   await page.setViewportSize(DESK)
   await openShown(page, team, paths.feature, ready(page))
+  // in full depth the page begins with its text, and the same facts stand open beside it (EAS-1)
+  const isBeside = await isInDepth(team)
 
-  await expect(facts(page)).toHaveAttribute('data-facts-line', 'closed')
-  await expect(fact(page, 'releases')).toHaveText(en('specs.frame.facts.release.inMore_other', { name: 'Autumn', formatted: '2' }))
-  await expect(fact(page, 'specs')).toHaveText(en('specs.frame.facts.specs_one', { formatted: '1' }))
-  await expect(fact(page, 'person')).toHaveText(en('specs.frame.facts.person.you'))
-  await expect(facts(page).locator('button')).toHaveCount(1)
+  if (isBeside) await openFacts(page)
+  else {
+    await expect(facts(page)).toHaveAttribute('data-facts-line', 'closed')
+    await expect(fact(page, 'releases')).toHaveText(en('specs.frame.facts.release.inMore_other', { name: 'Autumn', formatted: '2' }))
+    await expect(fact(page, 'specs')).toHaveText(en('specs.frame.facts.specs_one', { formatted: '1' }))
+    await expect(fact(page, 'person')).toHaveText(en('specs.frame.facts.person.you'))
+    await expect(facts(page).locator('button')).toHaveCount(1)
+  }
   // nothing of it is written into the text
   await expect(editorContent(page).locator('input, select, textarea')).toHaveCount(0)
   await expectNoSeriousViolations(page)
 
-  await facts(page).locator('[data-facts-open]').press('Enter')
-  await expect(facts(page)).toHaveAttribute('data-facts-line', 'open')
+  if (isBeside) await expect(facts(page)).toHaveCount(0)
+  else {
+    await facts(page).locator('[data-facts-open]').press('Enter')
+    await expect(facts(page)).toHaveAttribute('data-facts-line', 'open')
+  }
   await expect(details(page, 'releases').locator('[data-fact-release]')).toHaveCount(3)
   expect(await details(page, 'releases').locator('[data-fact-release]').evaluateAll((all) => all.map((one) => one.getAttribute('data-fact-release')))).toEqual(['planned', 'planned', 'frozen'])
   await expect(details(page, 'specs').getByRole('link')).toHaveText('Basket on every device')
@@ -187,18 +233,23 @@ test('the facts of a feature are one line, and a press opens them: three release
   await expect(details(page, 'person').locator('[data-looks-after-form]')).toBeVisible()
   await details(page, 'person').locator('[data-looks-after-form]').getByRole('button', { name: en('specs.project.cancel') }).click()
   await expect(details(page, 'person').locator('[data-looks-after-form]')).toHaveCount(0)
-  await facts(page).locator('[data-facts-open]').press('Enter')
-  await expect(page.locator('[data-facts]')).toHaveCount(0)
-  await expect(facts(page).locator('[data-facts-open]')).toBeFocused()
+  if (!isBeside) {
+    await facts(page).locator('[data-facts-open]').press('Enter')
+    await expect(page.locator('[data-facts]')).toHaveCount(0)
+    await expect(facts(page).locator('[data-facts-open]')).toBeFocused()
+  }
 
   // a Viewer reads the same with the name of the person, and is not asked to choose another
   const { page: viewer } = team.people[VICTOR]!
   await viewer.setViewportSize(DESK)
   await openShown(viewer, team, paths.feature, ready(viewer))
-  await expect(fact(viewer, 'releases')).toBeVisible()
-  await expect(fact(viewer, 'person')).toHaveText(en('specs.frame.facts.person.other', { name: 'Olivia Owner' }))
-  await facts(viewer).locator('[data-facts-open]').click()
-  await expect(details(viewer, 'person')).toBeVisible()
+  if (!isBeside) {
+    await expect(fact(viewer, 'releases')).toBeVisible()
+    await expect(fact(viewer, 'person')).toHaveText(en('specs.frame.facts.person.other', { name: 'Olivia Owner' }))
+  }
+  await openFacts(viewer)
+  await expect(details(viewer, 'releases')).toBeVisible()
+  await expect(details(viewer, 'person')).toContainText('Olivia Owner')
   await expect(details(viewer, 'person').locator('button')).toHaveCount(0)
 })
 
@@ -349,12 +400,17 @@ test('answers of three seconds: the line waits in its place, and the text does n
     await new Promise((resolve) => setTimeout(resolve, 3_000))
     await route.continue()
   })
+  // in full depth they stand beside the text, under Connections (EAS-1), and say so there while they are read
+  const isBeside = await isInDepth(team)
   await openShown(page, team, paths.feature, ready(page))
-  await expect(page.locator('[data-facts-line="reading"]')).toBeVisible()
-  await expect(page.getByText(en('specs.frame.facts.reading'))).toBeVisible()
+  if (isBeside) await showTab(page, 'connections')
+  await expect(page.locator(isBeside ? '[data-facts-beside][aria-busy="true"]' : '[data-facts-line="reading"]')).toBeVisible()
+  // beside the text the first of them stands there at once, and the words only while there is none
+  if (!isBeside) await expect(page.getByText(en('specs.frame.facts.reading'))).toBeVisible()
   const text = editorContent(page).getByText('The shop keeps the basket')
   const before = (await text.boundingBox())!
-  await expect(facts(page)).toHaveAttribute('data-facts-line', 'closed', { timeout: 15_000 })
+  if (isBeside) await expect(page.locator('[data-facts-beside][aria-busy="false"] [data-fact-details]').first()).toBeVisible({ timeout: 15_000 })
+  else await expect(facts(page)).toHaveAttribute('data-facts-line', 'closed', { timeout: 15_000 })
   expect((await text.boundingBox())!.y).toBe(before.y)
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 
@@ -383,12 +439,18 @@ for (const width of [390, 320]) {
     const { paths, documents } = await shop(team)
     const context = await browser.newContext({ storageState: await team.owner.page.context().storageState(), viewport: { width, height: 844 }, hasTouch: true, isMobile: true, colorScheme: width === 320 ? 'dark' : 'light' })
     const page = await context.newPage()
+    const hasDepth = await isInDepth(team)
     for (const kind of ['feature', 'design', 'product', 'skill'] as const) {
       await openShown(page, team, paths[kind], ready(page))
-      await expect(facts(page)).toHaveAttribute('data-facts-line', 'closed')
+      // in full depth the facts of a feature stand under Connections (EAS-1)
+      const isBeside = kind === 'feature' && hasDepth
+      if (!isBeside) await expect(facts(page)).toHaveAttribute('data-facts-line', 'closed')
       expect(await sideways(page), kind).toBe(0)
-      expect((await facts(page).locator('[data-facts-open]').boundingBox())!.height, kind).toBeGreaterThanOrEqual(44)
-      await facts(page).locator('[data-facts-open]').tap()
+      if (isBeside) await openFacts(page)
+      else {
+        expect((await facts(page).locator('[data-facts-open]').boundingBox())!.height, kind).toBeGreaterThanOrEqual(44)
+        await facts(page).locator('[data-facts-open]').tap()
+      }
       await expect(page.locator('[data-facts]')).toBeVisible()
       expect(await sideways(page), `${kind}, open`).toBe(0)
       const low = await page.locator('[data-facts]').locator('button, a').evaluateAll((all) => all.map((one) => [one.textContent, one.getBoundingClientRect().height] as const).filter(([, height]) => height > 0 && height < 24))

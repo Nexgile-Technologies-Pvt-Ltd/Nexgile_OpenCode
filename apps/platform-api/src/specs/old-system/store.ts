@@ -117,6 +117,14 @@ export async function freeRepositories(tx: OrgTx, projectId: string): Promise<Sy
     order by lower(r.full_name), c.id`
 }
 
+/** WHL-6: the old system that a connected repository of the project is one of. */
+export async function systemsByRepository(tx: OrgTx, projectId: string): Promise<Map<string, { id: string; name: string }>> {
+  const rows = await tx.named('specs.old_system.by_repository')<{ repositoryId: string; id: string; name: string }>`
+    select x.repository_id as "repositoryId", s.id, s.name from old_systems s join old_system_repositories x on x.org_id = s.org_id and x.system_id = s.id
+    where s.org_id = ${tx.orgId} and s.project_id = ${projectId}`
+  return new Map(rows.map(({ repositoryId, id, name }) => [repositoryId, { id, name }]))
+}
+
 /** Which of these are connected to the project. */
 export async function connectedAmong(tx: OrgTx, projectId: string, ids: readonly string[]): Promise<Set<string>> {
   const rows = await tx.named('specs.old_system.connected')<{ id: string }>`

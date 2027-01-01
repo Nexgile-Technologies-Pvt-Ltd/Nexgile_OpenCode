@@ -60,6 +60,6 @@ test('only ready connections that sign in by themselves are named, and only in a
     { name: 'to-dos', kind: 'app', settings: settings('todoist') }, { name: 'gone', kind: 'app', settings: settings('nobody-knows-it') }, { name: 'shop', kind: 'http', settings: { url: 'https://shop.example.com' } },
   ]
   const now = { of: () => ({ all }) } as never
-  expect(systemsForStudio(now, { id: 'sales', forTests: true })).toEqual([{ connection: 'desk', app: 'intercom', choices: [] }, { connection: 'sales', app: 'hubspot', choices: [] }])
+  expect(systemsForStudio(now, { id: 'sales', forTests: true })).toEqual([{ connection: 'desk', app: 'intercom', choices: [] }, { connection: 'sales', app: 'hubspot', choices: ['kind', 'pipeline', 'stage', 'list', 'form', 'campaign', 'quote-template', 'tax-rate'] }])
   expect(systemsForStudio(now, { id: 'sales', forTests: false })).toEqual([])
 })

@@ -131,7 +131,10 @@ describe('notification click routing', () => {
     notifications.showProjectNotification('Title', 'Body', 'ws-3', 'sky')
     clickHandler?.()
 
-    expect(shown).toEqual([['ws-3', 'allSessions/session/sess-3'], ['ws-3', 'projects/project/sky']])
+    notifications.showTaskNotification({ workspaceId: 'ws-3', taskId: 'k3xw9a', taskName: 'Sort alarms', kind: 'skipped', why: 'skipped', by: 'hour', count: 47 })
+    clickHandler?.()
+
+    expect(shown).toEqual([['ws-3', 'allSessions/session/sess-3'], ['ws-3', 'projects/project/sky'], ['ws-3', 'automations/scheduled/automation/k3xw9a']])
     // The new window does not listen yet: an event sent now would be lost
     expect(pushed).toEqual([])
   })

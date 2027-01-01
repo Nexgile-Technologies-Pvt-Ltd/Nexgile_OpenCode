@@ -169,6 +169,10 @@ export class Snowflake implements Warehouse {
     return { ...answer, used: { statedBytes, readBytes: sending.isCounted ? await this.readBytes(handle, sending, signal) : null, ms } }
   }
 
+  estimate(made: Made, label: ReadLabel, signal: AbortSignal): Promise<number | null> {
+    return this.explained(made, { rows: 10, timeoutMs: OWN_MS, withinMs: OWN_MS, label, isCounted: false }, signal)
+  }
+
   tableAt(name: readonly string[], signal: AbortSignal, isFresh: boolean): Promise<TableAt> {
     return keptFor(this.around.kept, `table ${JSON.stringify(name)}`, { now: this.now, forMs: TABLE_FOR_MS, isFresh }, async () => {
       const { database, schema = 'PUBLIC' } = this.settings
@@ -266,9 +270,7 @@ export class Snowflake implements Warehouse {
   /** What Snowflake would read, as its plan says it. It needs no warehouse. Null: it does not say it for this question. */
   private async stated(made: Made, sending: Sending, signal: AbortSignal): Promise<number | null> {
     try {
-      const { rows } = await this.run({ ...made, text: `explain using json ${made.text}` }, { ...sending, rows: 10, timeoutMs: OWN_MS }, signal)
-      const plan = JSON.parse(rows[0]?.[0] ?? '{}') as { GlobalStats?: { bytesAssigned?: number } }
-      return plan.GlobalStats?.bytesAssigned ?? null
+      return await this.explained(made, sending, signal)
     } catch (error) {
       signal.throwIfAborted()
       // the question itself says better what is wrong with it
@@ -277,8 +279,15 @@ export class Snowflake implements Warehouse {
     }
   }
 
-  /** What it has read, for the record. The answer does not wait long for it. */
-  private async readBytes(handle: string, sending: Sending, signal: AbortSignal): Promise<number | null> {
+  /** Whoever takes the rows of a question takes none of a statement beside it. */
+  private async explained(made: Made, { into: _, ...sending }: Sending, signal: AbortSignal): Promise<number | null> {
+    const { rows } = await this.run({ ...made, text: `explain using json ${made.text}` }, { ...sending, rows: 10, timeoutMs: OWN_MS }, signal)
+    const plan = JSON.parse(rows[0]?.[0] ?? '{}') as { GlobalStats?: { bytesAssigned?: number } }
+    return plan.GlobalStats?.bytesAssigned ?? null
+  }
+
+  /** What it has read, for the record. The answer does not wait long for it, and whoever takes the rows of the question does not take this one. */
+  private async readBytes(handle: string, { into: _, ...sending }: Sending, signal: AbortSignal): Promise<number | null> {
     try {
       const text = `select query_id, bytes_scanned from table(information_schema.query_history_by_user(result_limit => 1000)) where query_id = '${handle.replace(/[^\w-]/g, '')}'`
       const { rows } = await this.run({ text, values: [] }, { ...sending, rows: 1, timeoutMs: USE_WITHIN_MS }, AbortSignal.any([signal, AbortSignal.timeout(USE_WITHIN_MS)]))
@@ -296,7 +305,7 @@ export class Snowflake implements Warehouse {
   }
 
   /** Sends one statement and takes its answer. `isLong`: its number comes at once, and then somebody looks again and again, so that it can be ended soon. */
-  private async run({ text, values }: Made, { rows: limit, timeoutMs, label }: Sending, signal: AbortSignal, isLong = false): Promise<Omit<Answer, 'used'> & { handle: string }> {
+  private async run({ text, values }: Made, { rows: limit, timeoutMs, label, into }: Sending, signal: AbortSignal, isLong = false): Promise<Omit<Answer, 'used'> & { handle: string }> {
     const { database, schema, warehouse, role } = this.settings
     const requestId = randomUUID()
     const body = {
@@ -324,13 +333,14 @@ export class Snowflake implements Warehouse {
       const answer = said.body as Body
       const { rowType, partitionInfo, numRows } = answer.resultSetMetaData!
       const cells = rowType.map(({ type }) => snowflakeCell(type.toLowerCase()))
-      const rows = new Rows(limit)
+      const rows = new Rows(limit, into)
       take: for (const [part, { rowCount }] of partitionInfo.entries()) {
         const { data } = part === 0 ? answer : await this.part(handle!, part, rowCount, signal)
         if (data?.length !== rowCount) throw lostPart()
         for (const row of data) if (!rows.add(row.map((cell, at) => (cell === null ? null : cells[at]!(cell))))) break take
+        await rows.room
       }
-      if (rows.all.length < Math.min(numRows, limit + 1)) throw lostPart()
+      if (rows.count < Math.min(numRows, limit + 1)) throw lostPart()
       return { columns: rowType.map(columnOf), ...rows.answer, handle: handle! }
     } catch (error) {
       // one that has ended takes this without a word

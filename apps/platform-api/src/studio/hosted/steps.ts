@@ -13,12 +13,12 @@
  */
 import { randomUUID } from 'node:crypto'
 import { type Db, forNobody, type OrgTx } from '@nexgile/db'
-import { ORG_ROLES, roleAllows, STUDIO_TRIAL_LIMITS as L, type StudioTrialEnd } from '@nexgile/platform-client'
+import {  STUDIO_TRIAL_LIMITS as L, type StudioTrialEnd } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
+import { memberMay } from '../../authz/own-roles.ts'
 import type { NexgileEnv } from '../../config.ts'
 import type { Notifier } from '../../notifications/notify.ts'
 import type { Logger } from '../../observability/logger.ts'
-import { textList } from '../lists.ts'
 import { failOpenOrders, tellRuntime } from '../runtimes/orders.ts'
 import { giveCode } from '../runtimes/service.ts'
 import { askMachine, type Calls, sendToMachine } from './call.ts'
@@ -306,8 +306,10 @@ class Work {
     if ((await this.removeMachines(trial)) > 0) await machines.removeSpace(trial.id)
     await this.inOrg('ended', async (tx) => {
       const now = this.now()
+      // the trial first, and then its Runtime, its passes and its calls
+      const held = await setMachineGone(tx, this.me, trial, now)
       if (trial.runtimeId) await dropRuntime(tx, trial.runtimeId, now)
-      const ended = await setEnded(tx, this.me, await setMachineGone(tx, this.me, trial, now), { ...trial.proof, keys: at(), connection: at() }, now)
+      const ended = await setEnded(tx, this.me, held, { ...trial.proof, keys: at(), connection: at() }, now)
       await this.env.audit.record({ orgId: this.orgId, actor: TRIAL_ACTOR, action: 'studio.trial.ended', target: { type: 'studio_trial', id: trial.id }, outcome: 'success', details: { why: ended.endedWhy!, deleted: Object.keys(ended.proof!).length } }, tx)
     })
     this.env.logger.info('A trial ended, and nothing of it is left', { event: 'studio_trial_ended', trial_id: trial.id, org_id: this.orgId, reason: trial.endedWhy })
@@ -332,11 +334,10 @@ export async function dropRuntime(tx: OrgTx, id: string, at: Date): Promise<void
   await tellRuntime(tx, id)
 }
 
-const LOOK_AFTER = ORG_ROLES.filter((role) => roleAllows(role, 'studio.runtime.manage'))
-
+/** Those who look after the Runtimes, and whoever asked for the trial. */
 async function whoHears(tx: OrgTx, askedBy: string | null): Promise<string[]> {
   const rows = await forNobody(tx, () => tx.named('studio.trials.who_hears')<{ id: string }>`
-    select user_id::text as id from memberships where org_id = ${tx.orgId} and (role = any(${textList(tx, LOOK_AFTER)}) or user_id = ${askedBy}) and (ends_at is null or ends_at > now()) order by 1`)
+    select m.user_id::text as id from memberships m where m.org_id = ${tx.orgId} and (${memberMay(tx, 'studio.runtime.manage')} or m.user_id = ${askedBy}) and (m.ends_at is null or m.ends_at > now()) order by 1`)
   return rows.map(({ id }) => id)
 }
 

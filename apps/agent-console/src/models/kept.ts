@@ -15,6 +15,20 @@ export function keep(area: string, role: string, edit: Edit | null): void {
   else kept.delete(placeOf(area, role))
 }
 
+/** A provider that somebody has just added on another page, with the model that they want to test it with. Empty: none. */
+export interface Added {
+  name: string
+  model: string
+}
+const added = new Map<string, Added>()
+export const bringProvider = (area: string, one: Added): void => void added.set(area, one)
+/** The page of the models takes it once. */
+export function broughtProvider(area: string): Added | null {
+  const one = added.get(area) ?? null
+  added.delete(area)
+  return one
+}
+
 /** The role to which somebody has just brought a model: its card gets the focus once. */
 let comesTo: string | null = null
 export function takeTo(area: string, { role, setting }: Pick<Role, 'role' | 'setting'>, draft: Draft): void {

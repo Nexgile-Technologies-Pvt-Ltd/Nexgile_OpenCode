@@ -10,6 +10,7 @@ import type { OrgTx, Tx } from '@nexgile/db'
 import type { PushSettings, ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
+import { actingPerson } from '../../http/acting.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -83,7 +84,7 @@ export function pushHandlers(deps: AppDeps): {
       rateLimit: WRITES,
       audit: { none: "when the person wants it quiet on their own devices, and how much is shown there" },
       async handle(ctx, { body }) {
-        const { userId } = personOf(ctx)
+        const userId = actingPerson(ctx)
         await mustBeOn(userId)
         const settings: PushSettings = body
         await db.withUser(
@@ -191,7 +192,7 @@ export function pushHandlers(deps: AppDeps): {
       rateLimit: WRITES,
       audit: { none: 'recorded as org.push_shows_changed when it changed' },
       async handle(ctx, { params, body }) {
-        const { userId } = personOf(ctx)
+        const userId = actingPerson(ctx)
         const { tx } = orgScope(ctx)
         if (await setOrgShows(tx, body.shows)) {
           await deps.auditSink.record({ action: 'org.push_shows_changed', orgId: params.orgId, actor: { type: 'user', id: userId }, target: { type: 'organization', id: params.orgId }, outcome: 'success', details: { shows: body.shows }, ...requestInfo(ctx) }, tx)

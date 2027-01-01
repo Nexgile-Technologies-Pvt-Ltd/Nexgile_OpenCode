@@ -12,6 +12,7 @@
  * signs in at the Console has an account there too.
  *
  * With `--memories` it passes on what is for the made-up memory services (`fake-memories.ts`): Microsoft and Google give a token for both at the same address.
+ * With `--pages` it does the same for the made-up services that read pages (`fake-page-readers.ts`), which have a token of Google.
  *
  *   CONNECT graph.microsoft.com:443   the systems, through the proxy
  *   GET  /healthz                     { "ok": true, "name": "fake-document-company" }
@@ -19,7 +20,7 @@
  *   POST /_dev/<command>              changes something there, as in `fake-documents.ts`: a file, who may open it, a page, a space
  *   GET  /_dev/requests               the last requests to the systems, and the hosts that were refused
  *
- * Usage: bun infra/dev/fake-document-company.ts --keep <folder> [--port 4172] [--chats http://127.0.0.1:4154] [--memories http://127.0.0.1:4173]
+ * Usage: bun infra/dev/fake-document-company.ts --keep <folder> [--port 4172] [--chats http://127.0.0.1:4154] [--memories http://127.0.0.1:4173] [--pages http://127.0.0.1:4176]
  * The folder gets the certificate of the authority (`authority.pem`, the same over starts) and what each connection signs in with.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -32,6 +33,8 @@ import { CHAT_HOSTS, COMPANY_APP, COMPANY_CONNECTIONS, COMPANY_HOSTS, type Compa
 import { DEV_ENTRA } from './fake-apps/microsoft/entra.ts'
 import { type FakeDocuments, startFakeDocuments } from './fake-documents.ts'
 import { MEMORY_PROJECT, MEMORY_TENANT } from './fake-memories/hosts.ts'
+import { PAGE_READER_PROJECT } from './fake-page-readers/hosts.ts'
+import { isForProject } from './google-token.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 import { leadsTo } from './proxy.ts'
 
@@ -123,16 +126,14 @@ export interface DocumentCompany extends Pick<ReturnType<typeof fill>, 'site' | 
 /** A token for the memory services: the tenant in the address says it at Microsoft, and at Google the account that asks. */
 function isForMemories(host: string, pathname: string, body: ArrayBuffer): boolean {
   if (host === 'login.microsoftonline.com') return pathname.startsWith(`/${MEMORY_TENANT}/`)
-  if (host !== 'oauth2.googleapis.com') return false
-  const claims = new URLSearchParams(Buffer.from(body).toString('utf8')).get('assertion')?.split('.')[1] ?? ''
-  return Buffer.from(claims, 'base64url').toString('utf8').includes(`@${MEMORY_PROJECT}.iam.gserviceaccount.com`)
+  return isForProject(MEMORY_PROJECT, host, body)
 }
 
 /** What a line to a chat program that stays open carries from one end to the other. */
 interface Bridge { to: string; there?: WebSocket; early: Array<string | Buffer> }
 
-/** With `port` 0 it takes a free one. In `folder` it writes the certificate of its authority and what the connections sign in with. `chats`: where `fake-apps.ts` listens, `memories`: where `fake-memories.ts` does. */
-export async function startDocumentCompany({ port = 0, folder, chats = null, memories = null }: { port?: number; folder: string; chats?: string | null; memories?: string | null }): Promise<DocumentCompany> {
+/** With `port` 0 it takes a free one. In `folder` it writes the certificate of its authority and what the connections sign in with. `chats`: where `fake-apps.ts` listens, `memories`: where `fake-memories.ts` does, `pages`: where `fake-page-readers.ts` does. */
+export async function startDocumentCompany({ port = 0, folder, chats = null, memories = null, pages = null }: { port?: number; folder: string; chats?: string | null; memories?: string | null; pages?: string | null }): Promise<DocumentCompany> {
   mkdirSync(folder, { recursive: true })
   const authority = authorityIn(folder, 'Made-up document systems of the local stack')
   const docs = await startFakeDocuments({ port: 0 })
@@ -153,7 +154,7 @@ export async function startDocumentCompany({ port = 0, folder, chats = null, mem
       const isChat = isOfChats(host, pathname)
       if (isChat && request.headers.get('upgrade')?.toLowerCase() === 'websocket') return server.upgrade(request, { data: { to: `${chats!.replace(/^http/, 'ws')}/${host}${pathname}${search}`, early: [] } }) ? undefined : new Response(null, { status: 400 })
       const body = await request.arrayBuffer()
-      const onwards = isChat ? chats : memories !== null && isForMemories(host, pathname, body) ? memories : null
+      const onwards = isChat ? chats : memories !== null && isForMemories(host, pathname, body) ? memories : pages !== null && isForProject(PAGE_READER_PROJECT, host, body) ? pages : null
       if (onwards !== null) {
         const headers = new Headers(request.headers)
         for (const name of ['host', 'connection', 'accept-encoding', 'content-length']) headers.delete(name)
@@ -227,17 +228,19 @@ export async function startDocumentCompany({ port = 0, folder, chats = null, mem
   }
 }
 
-export function parseArgs(argv: readonly string[], env: Readonly<Record<string, string | undefined>> = process.env): { port: number; keep: string; chats: string | null; memories: string | null } {
+export function parseArgs(argv: readonly string[], env: Readonly<Record<string, string | undefined>> = process.env): { port: number; keep: string; chats: string | null; memories: string | null; pages: string | null } {
   let port = Number(env[PORT_VARIABLE] || FAKE_DOCUMENT_COMPANY_PORT)
   let keep = ''
   let chats: string | null = null
   let memories: string | null = null
+  let pages: string | null = null
   for (let i = 0; i < argv.length; i += 2) {
     const [option, value] = [argv[i]!, argv[i + 1]]
-    if (value === undefined || !['--port', '--keep', '--chats', '--memories'].includes(option)) throw new Error(`"${option.slice(0, 40)}" is not an option with a value: --port <number>, --keep <folder>, --chats <address>, --memories <address>`)
+    if (value === undefined || !['--port', '--keep', '--chats', '--memories', '--pages'].includes(option)) throw new Error(`"${option.slice(0, 40)}" is not an option with a value: --port <number>, --keep <folder>, --chats <address>, --memories <address>, --pages <address>`)
     if (option === '--port') port = Number(value)
     else if (option === '--chats') chats = value.replace(/\/+$/, '')
     else if (option === '--memories') memories = value.replace(/\/+$/, '')
+    else if (option === '--pages') pages = value.replace(/\/+$/, '')
     else keep = value
   }
   if (!Number.isInteger(port) || port < 0 || port > 65_535) throw new Error('--port takes a number from 0 to 65535')
@@ -245,13 +248,14 @@ export function parseArgs(argv: readonly string[], env: Readonly<Record<string, 
   const isHere = (address: string): boolean => /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(address)
   if (chats !== null && !isHere(chats)) throw new Error('--chats is where the made-up outside services of this machine listen, such as http://127.0.0.1:4154')
   if (memories !== null && !isHere(memories)) throw new Error('--memories is where the made-up memory services of this machine listen, such as http://127.0.0.1:4173')
-  return { port, keep, chats, memories }
+  if (pages !== null && !isHere(pages)) throw new Error('--pages is where the made-up page readers of this machine listen, such as http://127.0.0.1:4176')
+  return { port, keep, chats, memories, pages }
 }
 
 if (import.meta.main) {
   refuseOutsideDevelopment('fake-document-company')
-  const { port, keep, chats, memories } = parseArgs(process.argv.slice(2))
-  const company = await startDocumentCompany({ port, folder: keep, chats, memories })
+  const { port, keep, chats, memories, pages } = parseArgs(process.argv.slice(2))
+  const company = await startDocumentCompany({ port, folder: keep, chats, memories, pages })
   console.log(`[fake-document-company] listening on ${company.url}: SharePoint, Google Drive, Confluence and Notion of a made-up IT service, reached through it as a proxy. ${company.url}/_dev says what is there.`)
   const stop = (): void => void company.close().finally(() => process.exit(0))
   // (the cast: the type settings that check this file know no signal names)

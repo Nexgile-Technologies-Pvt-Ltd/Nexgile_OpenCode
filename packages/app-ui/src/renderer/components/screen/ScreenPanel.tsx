@@ -6,6 +6,7 @@
  *
  * - Before anything runs it says how a program gets there, and Start opens an empty screen. After an end it says why.
  * - A workspace that is too small is told so instead (the runner knows its memory).
+ * - Beside a thread that works on a machine of its own (MCH-2) it is the screen of that machine. While that sleeps, Start wakes it.
  * - Under the picture: the programs on it, its size, its memory and when it ends; Copy text takes what is marked or was
  *   copied there, Paste text gives it the person's clipboard (as Ctrl+V does), Whole window fills the app's window.
  * - Closing the panel gives the screen back. Turning to the browser does not: the choice above says that they drive.
@@ -40,7 +41,7 @@ const ENDED: Record<NonNullable<ScreenState['ended']>, string> = {
 }
 const tell = (error: unknown) => { toast.error(error instanceof Error ? error.message : String(error), { id: TOAST_ID }) }
 
-function PanelButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+export function PanelButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -51,6 +52,21 @@ function PanelButton({ label, onClick, children }: { label: string; onClick: () 
   )
 }
 
+/** A machine that sleeps takes up to a minute: until it answers, it is asked again. */
+const WAKE = { againMs: 3_000, forMs: 180_000 }
+async function startScreen(sessionId: string | undefined): Promise<void> {
+  const until = Date.now() + WAKE.forMs
+  for (;;) {
+    try {
+      await window.electronAPI.screen.start(sessionId)
+      return
+    } catch (error) {
+      if ((error as { data?: { reason?: unknown } } | null)?.data?.reason !== 'thread_machine_starts' || Date.now() > until) throw error
+      await new Promise((resolve) => { setTimeout(resolve, WAKE.againMs) })
+    }
+  }
+}
+
 /** Before there is a picture: what the screen is for, why it ended, and how to begin. */
 function NoPicture({ screen, sessionId, mayStart }: { screen: ScreenState; sessionId: string | undefined; mayStart: boolean }) {
   const { t } = useTranslation()
@@ -59,17 +75,35 @@ function NoPicture({ screen, sessionId, mayStart }: { screen: ScreenState; sessi
   const starting = screen.status === 'starting' || asked
   const start = async () => {
     setAsked(true)
-    await window.electronAPI.screen.start().catch(tell)
+    await startScreen(sessionId).catch(tell)
     setAsked(false)
   }
   if (screen.status === 'too-small') {
     return (
-      <Message title={t('cloud.screen.tooSmall')}>
-        <p>{t('cloud.screen.tooSmallHint')}</p>
+      <Message title={t(screen.threadId ? 'cloud.screen.thread.tooSmall' : 'cloud.screen.tooSmall')}>
+        <p className="max-w-prose">{screen.threadId ? t('cloud.screen.thread.tooSmallHint', { setting: t('projectSettings.worksOn.label') }) : t('cloud.screen.tooSmallHint')}</p>
       </Message>
     )
   }
-  if (starting) return <Message title={t('cloud.screen.starting')} />
+  if (screen.status === 'not-here') return <Message title={t('cloud.screen.notHere')}><p className="max-w-prose">{screen.reason}</p></Message>
+  if (starting) return <Message title={t(screen.status === 'asleep' ? 'cloud.screen.thread.wakes' : 'cloud.screen.starting')} />
+  if (screen.status === 'asleep') {
+    return (
+      <Message title={t(screen.gone ? 'cloud.screen.thread.gone' : 'cloud.screen.thread.asleep')}>
+        <p className="max-w-prose">{t(screen.gone ? 'cloud.screen.thread.goneHint' : mayStart ? 'cloud.screen.thread.asleepHint' : 'cloud.screen.thread.asleepHintViewer')}</p>
+        {mayStart && !screen.gone && <Button variant="secondary" className="mt-2" onClick={() => { void start() }}>{t('cloud.screen.start')}</Button>}
+      </Message>
+    )
+  }
+  // The screen of a computer shows what is there; nothing on it begins or ends with that
+  if (screen.of) {
+    return (
+      <Message title={t(screen.ended === 'failed' ? 'cloud.screen.own.failed' : 'cloud.screen.own.empty')}>
+        <p className="max-w-prose">{t('cloud.screen.own.hint')}</p>
+        {mayStart && <Button variant="secondary" className="mt-2" onClick={() => { void start() }}>{t('cloud.screen.own.start')}</Button>}
+      </Message>
+    )
+  }
   const ended = screen.ended && t(ENDED[screen.ended])
   return (
     <Message title={ended || t('cloud.screen.empty')}>
@@ -108,9 +142,11 @@ export function ScreenPanel({ dockId, sessionId, screen, leading, onClose }: {
   const mayDrive = useRoleAllows(RPC_CHANNELS.screen.TAKEOVER)
   const sessions = useAtomValue(sessionMetaMapAtom)
   const [whole, setWhole] = React.useState(false)
-  const [source] = React.useState(() => screenSource(isMac))
+  const { of, threadId } = screen
+  const source = React.useMemo(() => screenSource(isMac, { of, threadId, sessionId }), [of, threadId, sessionId])
   const headRef = React.useRef<HTMLDivElement>(null)
   const controlsRef = React.useRef<LiveViewControls | null>(null)
+  const wholeRef = React.useRef<HTMLButtonElement>(null)
 
   const running = screen.status === 'running'
   const driver = screenDriver(screen, { sub: memberId, sessionId })
@@ -126,26 +162,26 @@ export function ScreenPanel({ dockId, sessionId, screen, leading, onClose }: {
           : otherChat ? t('cloud.screen.otherChatDrives', { chat: getSessionTitle(otherChat) }) : t('cloud.screen.otherAgentDrives')
 
   const { screen: api } = window.electronAPI
-  const takeOver = () => { void api.takeover('take-over').catch(tell) }
-  const giveBack = () => { void api.takeover('give-back').catch(tell) }
+  const takeOver = () => { void api.takeover('take-over', sessionId).catch(tell) }
+  const giveBack = () => { void api.takeover('give-back', sessionId).catch(tell) }
   const close = () => {
-    if (driving) void api.takeover('panel-closed').catch(() => {})
+    if (driving) void api.takeover('panel-closed', sessionId).catch(() => {})
     onClose()
   }
-  const setSize = (size: ScreenSize) => { void api.setSize(size).catch(tell) }
+  const setSize = (size: ScreenSize) => { void api.setSize(size, sessionId).catch(tell) }
   const end = async () => {
-    const sure = screen.programs.length === 0 || await confirmDialog({
+    const sure = screen.of !== undefined || screen.programs.length === 0 || await confirmDialog({
       title: t('cloud.screen.endTitle'),
       description: t('cloud.screen.endHint', { programs: screen.programs.join(', ') }),
       confirmLabel: t('cloud.screen.end'),
     })
-    if (sure) await api.stop().catch(tell)
+    if (sure) await api.stop(sessionId).catch(tell)
   }
   const copyText = async () => {
     try {
       // The Ctrl+C just before it first
       await controlsRef.current?.settled()
-      const text = await api.copy()
+      const text = await api.copy(sessionId)
       if (!text) {
         toast(t('cloud.screen.nothingToCopy'), { id: TOAST_ID })
         return
@@ -156,7 +192,6 @@ export function ScreenPanel({ dockId, sessionId, screen, leading, onClose }: {
       tell(error)
     }
   }
-  // Back from the whole window, the focus goes to the button that opened it (the dialog gives it back itself)
   const programs = screen.programs.join(', ')
   const { width, height } = screen.size
   const content = (
@@ -168,17 +203,17 @@ export function ScreenPanel({ dockId, sessionId, screen, leading, onClose }: {
         {running && mayDrive && (
           driving ? <Button variant="secondary" onClick={giveBack}>{t('cloud.screen.giveBack')}</Button>
             : driver.kind !== 'member' ? <Button onClick={takeOver}>{t('cloud.screen.takeOver')}</Button>
-              : owner ? <Button onClick={takeOver}>{t('cloud.browser.ownerTakeOver', { name: member })}</Button>
+              : owner ? <Button onClick={takeOver} className="max-w-full"><span className="truncate">{t('cloud.browser.ownerTakeOver', { name: member })}</span></Button>
                 : null
         )}
-        {mayUse && screen.status !== 'too-small' && (
+        {mayUse && screen.status !== 'too-small' && screen.status !== 'asleep' && (!screen.of || running) && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon" aria-label={t('cloud.screen.more')} className="text-secondary hover:text-foreground"><MoreHorizontal /></Button>
             </DropdownMenuTrigger>
             <StyledDropdownMenuContent align="end" className={whole ? 'z-floating-menu' : undefined}>
-              <div className="px-2 py-1 text-label-sm text-tertiary">{t('cloud.screen.size')}</div>
-              {SCREEN_LIMITS.sizes.map((size) => {
+              {!screen.of && <div className="px-2 py-1 text-label-sm text-tertiary">{t('cloud.screen.size')}</div>}
+              {!screen.of && SCREEN_LIMITS.sizes.map((size) => {
                 const chosen = size.width === width && size.height === height
                 return (
                   <StyledDropdownMenuItem key={size.width} role="menuitemradio" aria-checked={chosen} onSelect={() => { if (!chosen) setSize(size) }}>
@@ -189,8 +224,8 @@ export function ScreenPanel({ dockId, sessionId, screen, leading, onClose }: {
               })}
               {running && (
                 <>
-                  <StyledDropdownMenuSeparator />
-                  <StyledDropdownMenuItem onSelect={() => { void end() }}><MonitorOff aria-hidden="true" />{t('cloud.screen.end')}</StyledDropdownMenuItem>
+                  {!screen.of && <StyledDropdownMenuSeparator />}
+                  <StyledDropdownMenuItem onSelect={() => { void end() }}><MonitorOff aria-hidden="true" />{t(screen.of ? 'cloud.screen.own.end' : 'cloud.screen.end')}</StyledDropdownMenuItem>
                 </>
               )}
             </StyledDropdownMenuContent>
@@ -215,6 +250,7 @@ export function ScreenPanel({ dockId, sessionId, screen, leading, onClose }: {
           {/* In a low window (a page at 200 %) the picture keeps a size one can read, and the panel scrolls */}
           <div className="flex min-h-48 w-full shrink flex-col overflow-hidden rounded-lg bg-fill-hover" style={{ aspectRatio: `${width} / ${height}` }}>
             <LiveBrowserView
+              key={threadId ?? 'workspace'}
               instanceId={SCREEN_VIEW_ID}
               source={source}
               pageName={programs || t('cloud.screen.noProgram')}
@@ -228,18 +264,20 @@ export function ScreenPanel({ dockId, sessionId, screen, leading, onClose }: {
             />
           </div>
           <div data-screen-line="" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-[0.8125rem] text-secondary">
-            <p className="min-w-0 flex-1 basis-56">
+            <p className="min-w-0 flex-1 basis-56 wrap-anywhere">
+              <bdi>{programs || t('cloud.screen.noProgram')}</bdi>
               {[
-                programs || t('cloud.screen.noProgram'),
+                '',
+                ...(threadId ? [t('cloud.screen.thread.itsMachine')] : []),
                 t('cloud.screen.sizeOf', { width, height }),
                 ...(screen.memoryBytes ? [t('cloud.screen.memory', { count: megabytes(screen.memoryBytes) })] : []),
-                t('cloud.screen.endsAfter', { count: SCREEN_LIMITS.unusedMs / 60_000 }),
+                ...(screen.of ? [] : [t('cloud.screen.endsAfter', { count: SCREEN_LIMITS.unusedMs / 60_000 })]),
               ].join(' · ')}
             </p>
             <div className="flex flex-wrap gap-1.5">
               {mayUse && <Button variant="secondary" size="sm" onClick={() => { void copyText() }}><Copy />{t('cloud.screen.copyText')}</Button>}
               {driving && <Button variant="secondary" size="sm" onClick={() => controlsRef.current?.paste()}><Clipboard />{t('cloud.screen.pasteText')}</Button>}
-              {!whole && <Button variant="secondary" size="sm" onClick={() => setWhole(true)}><Maximize2 />{t('cloud.screen.wholeWindow')}</Button>}
+              {!whole && <Button ref={wholeRef} variant="secondary" size="sm" onClick={() => setWhole(true)}><Maximize2 />{t('cloud.screen.wholeWindow')}</Button>}
             </div>
           </div>
           {driving && screen.agentSessionId && <p role="status" className="shrink-0 text-[0.8125rem] text-secondary">{t('cloud.screen.agentWaits')}</p>}
@@ -259,6 +297,8 @@ export function ScreenPanel({ dockId, sessionId, screen, leading, onClose }: {
             // Escape is the program's while the picture has the keyboard; twice leaves it, as in the panel
             onEscapeKeyDown={(event) => { if ((document.activeElement as HTMLElement | null)?.closest('[data-browser-live-view]')) event.preventDefault() }}
             onInteractOutside={event => event.preventDefault()}
+            // The button that opened it was drawn anew with the panel: the dialog does not find it
+            onCloseAutoFocus={(event) => { event.preventDefault(); wholeRef.current?.focus() }}
             className="fixed inset-0 z-fullscreen flex flex-col bg-background outline-none"
           >
             {whole && content}

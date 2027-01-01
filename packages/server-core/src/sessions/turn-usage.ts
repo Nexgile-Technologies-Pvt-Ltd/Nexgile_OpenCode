@@ -5,7 +5,8 @@ import { priceBilledTokens, type ProfileModelPrices } from '@nexgile/shared/conf
 export interface CumulativeUsage {
   outputTokens: number
   costUsd: number
-  lastRunningTotals?: { costUsd: number; outputTokens: number }
+  /** `told`: the last totals that the backend itself said, when what was counted since is an estimate. */
+  lastRunningTotals?: { costUsd: number; outputTokens: number; told?: { costUsd: number; outputTokens: number } }
 }
 
 /**
@@ -16,6 +17,9 @@ export interface CumulativeUsage {
  * earlier turn again on each new one. Totals below the last ones mean the backend started counting
  * again (/clear, a new SDK session) and count in full; all-zero totals (crash/startup results) carry
  * nothing and are skipped.
+ *
+ * A turn of such a backend that was stopped has no totals. It is counted by the estimate of its requests
+ * (`isEstimate`), and the next totals, which hold that turn too, put the difference right.
  */
 export function addTurnUsage(target: CumulativeUsage, usage: AgentEventUsage, prices?: ProfileModelPrices): void {
   const costBefore = target.costUsd
@@ -25,22 +29,34 @@ export function addTurnUsage(target: CumulativeUsage, usage: AgentEventUsage, pr
   if (prices && usage.billedTokens) target.costUsd = costBefore + priceBilledTokens(usage.billedTokens, prices)
 }
 
+const NONE = { costUsd: 0, outputTokens: 0 }
+
 function addReportedUsage(target: CumulativeUsage, usage: AgentEventUsage): void {
   const totals = usage.runningTotals
+  const last = target.lastRunningTotals
   if (!totals) {
     target.outputTokens += usage.outputTokens
     target.costUsd += usage.costUsd ?? 0
+    if (!usage.isEstimate) return
+    const from = last ?? NONE
+    target.lastRunningTotals = {
+      costUsd: from.costUsd + (usage.costUsd ?? 0),
+      outputTokens: from.outputTokens + usage.outputTokens,
+      told: last?.told ?? { costUsd: from.costUsd, outputTokens: from.outputTokens },
+    }
     return
   }
   if (totals.costUsd <= 0 && totals.outputTokens <= 0) return
 
-  const last = target.lastRunningTotals
-  const base = last && totals.costUsd >= last.costUsd && totals.outputTokens >= last.outputTokens
-    ? last
-    : { costUsd: 0, outputTokens: 0 }
-  target.outputTokens += totals.outputTokens - base.outputTokens
-  target.costUsd += totals.costUsd - base.costUsd
-  target.lastRunningTotals = { ...totals }
+  const told = last?.told ?? last
+  const goesOn = !!last && !!told && totals.costUsd >= told.costUsd && totals.outputTokens >= told.outputTokens
+  const counted = goesOn ? last : NONE
+  // what an estimate counted too much is taken off what comes next: nothing that was reported is taken back
+  const costUsd = Math.max(totals.costUsd, counted.costUsd)
+  const outputTokens = Math.max(totals.outputTokens, counted.outputTokens)
+  target.costUsd += costUsd - counted.costUsd
+  target.outputTokens += outputTokens - counted.outputTokens
+  target.lastRunningTotals = costUsd === totals.costUsd && outputTokens === totals.outputTokens ? { ...totals } : { costUsd, outputTokens, told: { ...totals } }
 }
 
 /** What a branch's starting totals are read from: the session it was branched from. */

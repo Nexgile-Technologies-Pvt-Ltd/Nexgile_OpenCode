@@ -3,10 +3,11 @@
  * base has one, and the lines to them. A connection of the kind `graph` says it, and it holds for the next question. An area that has the part
  * `knowledge_facts` switched off has nothing of it. docs/agents/knowledge-facts.md is the page.
  */
+import { type ClassDesk, OF_NO_CASE } from '@nexgile/agent-runtime/classes'
 import { mayGoOn } from '@nexgile/agent-runtime/connectors'
 import { type Around, IndexAway, testOfStore } from '@nexgile/agent-runtime/connectors/company-index'
 import { FactGraphLines, type FactGraphSettings, graphPlace, type GraphLineParts, NEO4J } from '@nexgile/agent-runtime/connectors/fact-graph'
-import type { Clock, ConnectionTest, Json, Stops, TestAsked } from '@nexgile/agent-runtime/contracts'
+import type { Clock, ConnectionTest, Json, OfTexts, Stops, TestAsked } from '@nexgile/agent-runtime/contracts'
 import { StoredSignIns } from '@nexgile/agent-runtime/gateway'
 import type { Network } from '@nexgile/agent-runtime/http'
 import { type FactGraphPlace, type FactGraphPlaces, type GraphThere, lookAtGraph, seesGraph, type TriedGraph, tryToKeep, tryToRead, writtenLike } from '@nexgile/agent-runtime/knowledge-facts'
@@ -33,6 +34,7 @@ interface Base {
   env: Readonly<Record<string, string | undefined>>
   search: Pick<SearchInProgram, 'forSystem'>
   stops: Pick<Stops, 'covering'>
+  classes: Pick<ClassDesk, 'whyNotWithBase'>
   clock: Clock
   log: Log
 }
@@ -100,7 +102,23 @@ export class FactGraphs implements FactGraphPlaces {
     return made
   }
 
-  readonly isHeld = async (areaId: string, connection: string): Promise<boolean> => (await this.base.stops.covering({ areaId, connection })) !== null
+  /** For whoever writes the facts of a base there. */
+  readonly isHeld = (areaId: string, connection: string): Promise<boolean> => this.isHeldFor(OF_NO_CASE, areaId, connection)
+  /** For a question of the work at hand. */
+  readonly isHeldNow = (areaId: string, connection: string): Promise<boolean> => this.isHeldFor({}, areaId, connection)
+  /** A person holds it back, or the base has a document whose class may not go there, or the question has one. */
+  private async isHeldFor(of: OfTexts, areaId: string, connection: string): Promise<boolean> {
+    return (await this.isStopped(areaId, connection)) || (await this.isClosedFor(of, areaId, connection))
+  }
+  private async isStopped(areaId: string, connection: string): Promise<boolean> {
+    return (await this.base.stops.covering({ areaId, connection })) !== null
+  }
+  private async isClosedFor(of: OfTexts, areaId: string, connection: string): Promise<boolean> {
+    const base = this.each(areaId).find(({ name }) => name === connection)?.settings.base as string | undefined
+    return base !== undefined && (await this.base.classes.whyNotWithBase(areaId, of, base, connection)) !== null
+  }
+  /** A document of the base has a class that may not go there, and nobody holds the connection back: what lies there is taken away. */
+  readonly mayNotLie = async (areaId: string, connection: string): Promise<boolean> => !(await this.isStopped(areaId, connection)) && (await this.isClosedFor(OF_NO_CASE, areaId, connection))
   /** What of a document or of a question may go there, by the rules of the area. */
   readonly mayLeave = (areaId: string, value: Json, release?: string): Promise<Json | null> => this.base.search.forSystem(areaId, value, release)
 
@@ -123,7 +141,7 @@ export class FactGraphs implements FactGraphPlaces {
 
   /** A line with settings and a secret that nobody has saved yet. Nothing of them stays. */
   private async once<T>(areaId: string, { name, settings }: GraphConnection, secret: string, { withinMs, signal }: Limits, work: (ask: <R>(of: Parameters<FactGraphLines['with']>[1], mayWrite?: true) => Promise<R>) => Promise<T>): Promise<T> {
-    if (await this.isHeld(areaId, name)) throw new IndexAway('stopped', `A person holds the connection "${name}" back, so nothing leaves over it.`, false)
+    if (await this.isStopped(areaId, name)) throw new IndexAway('stopped', `A person holds the connection "${name}" back, so nothing leaves over it.`, false)
     const lines = new FactGraphLines({ ...this.lineParts, connectionOf: () => Promise.resolve({ settings, secret }) })
     const around = (mayWrite?: true): Around => ({ areaId, connection: name, timeoutMs: withinMs, signal, ...(mayWrite && { mayWrite }) })
     try {

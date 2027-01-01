@@ -427,6 +427,7 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
   'slash-commands': 'SquareTerminal',
   plugins: 'Puzzle',
   hooks: 'Webhook',
+  'bring-setup': 'PackageOpen',
   directory: 'Store',
   mcp: 'Server',
   'mcp-marketplace': 'Server',

@@ -5,7 +5,7 @@
  * at once, and the next key press searches again.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { SpecsSearchNamed, SpecsSearchResult } from '@nexgile/platform-client'
+import type { SearchEverywhereItem, SpecsSearchNamed, SpecsSearchResult } from '@nexgile/platform-client'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { SpecsProblem } from '../specs-errors'
 import { SEARCH_DEBOUNCE_MS, searchProblem } from './model'
@@ -17,6 +17,8 @@ export interface SpecsSearchState {
   items: SpecsSearchResult[]
   /** What has the words as its name (the first page says it). */
   named: SpecsSearchNamed[]
+  /** EAS-5: the first of three kinds, in place of the two above. */
+  found?: SearchEverywhereItem[]
   /** Nothing was found: the search that a mistyped one was probably meant to be. */
   instead: string | null
   /** Nothing holds all of the words: `items` hold the most of them. */

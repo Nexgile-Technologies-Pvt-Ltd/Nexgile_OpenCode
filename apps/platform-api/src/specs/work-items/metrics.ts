@@ -10,13 +10,14 @@ import { WORK_ITEM_STATUSES, type WorkItemStatus } from '@nexgile/platform-clien
 import type { Lifecycle } from '../../lifecycle.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Gauge } from '../../observability/metrics.ts'
+import { ofToday } from '../past-work/today.ts'
 
 export const WORK_ITEMS_SAMPLE_MS = 60_000
 
 /** Work items of each status in every organisation (a status with none is 0). */
 export async function countWorkItems(db: Pick<Db, 'system'>): Promise<Record<WorkItemStatus, number>> {
   const rows = await db.system('specs.work_items.count', (tx) => tx.named('specs.work_items.count_by_status')<{ status: WorkItemStatus; n: number }>`
-    select status, count(*)::int as n from work_items group by status`)
+    select status, count(*)::int as n from work_items where ${ofToday(tx, 'work_items')} group by status`)
   const out = Object.fromEntries(WORK_ITEM_STATUSES.map((s) => [s, 0])) as Record<WorkItemStatus, number>
   for (const r of rows) if (r.status in out) out[r.status] = r.n
   return out

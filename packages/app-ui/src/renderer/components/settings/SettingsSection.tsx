@@ -47,8 +47,9 @@ export function SettingsSection({
 }: SettingsSectionProps) {
   return (
     <section className={cn('space-y-2', className)}>
-      <div className={cn('flex justify-between gap-4', description ? 'items-end' : 'items-center')}>
-        <div className="min-w-0 space-y-1">
+      {/* Without 14rem for the words beside it, the action goes below them: a hint had one word a line on a phone */}
+      <div className={cn('flex flex-wrap justify-between gap-x-4 gap-y-2', description ? 'items-end' : 'items-center')}>
+        <div className={cn('min-w-0 space-y-1', action && 'flex-[1_1_min(14rem,100%)]')}>
           <h3
             className={cn(
               'text-label-sm font-semibold text-secondary',
@@ -61,7 +62,7 @@ export function SettingsSection({
             <p className="text-label-sm text-tertiary">{description}</p>
           )}
         </div>
-        {action && <div className="shrink-0">{action}</div>}
+        {action && <div className="max-w-full shrink-0">{action}</div>}
       </div>
       {children}
     </section>

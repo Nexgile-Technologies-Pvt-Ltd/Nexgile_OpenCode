@@ -27,11 +27,23 @@ export const names = (page: Page): Locator => rows(page).locator('[data-agent-na
 export const rowOf = (page: Page, name: string): Locator => rows(page).filter({ has: page.getByRole('link', { name, exact: true }) })
 export const dialog = (page: Page, name: string): Locator => page.locator(`[data-settings-dialog="${name}"]`)
 
-/** Chooses a value of a filter, as a person does with the mouse. */
-export async function filterBy(page: Page, name: string, choice: string): Promise<void> {
+/** Opens a filter as a person does with the mouse: the one above the list, or a new one from "+ Filter". */
+export async function openFilter(page: Page, name: string): Promise<Locator> {
   const filter = page.locator(`[data-registry-filter="${name}"]`)
-  await filter.getByRole('button').click()
-  await filter.locator(`[data-choice="${choice}"]`).click()
+  if ((await filter.count()) > 0) await filter.locator('[data-filter-open]').click()
+  else {
+    await page.locator('[data-filter-add]').click()
+    await page.locator(`[data-registry-choices] [data-choice="${name}"]`).click()
+  }
+  await expect(filter.locator('[data-registry-choices]')).toBeVisible()
+  return filter
+}
+/** Chooses values of a filter. */
+export async function filterBy(page: Page, name: string, ...choices: string[]): Promise<void> {
+  const filter = await openFilter(page, name)
+  for (const choice of choices) await filter.locator(`[data-choice="${choice}"]`).click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-registry-choices]')).toHaveCount(0)
 }
 
 /** The whole list as the service gives it to this person. */

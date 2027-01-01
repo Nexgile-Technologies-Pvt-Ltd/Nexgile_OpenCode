@@ -14,60 +14,18 @@
  * client's next refresh is refused. The consent page, the error page and Connected apps pass
  * `expectNoSeriousViolations`.
  */
-import { createHash, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
 import { freshOwner } from './support/notifications.ts'
+import { CLIENT_ORIGIN, consentPath, decide, ISSUER, pkce, REDIRECT, registerClient, token } from './support/oauth-client.ts'
 import { en } from './support/session-checks.ts'
-import { stack } from './support/stack.ts'
 
 test.use({ orgOwner: freshOwner('oauth') })
 
-const REDIRECT = 'http://127.0.0.1:47231/cb'
-const CLIENT_ORIGIN = new URL(REDIRECT).origin
-const ISSUER = new URL(stack.web).origin
-
 /** A screenshot kept with the test's results (the issue's evidence). */
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
-
-interface Client {
-  clientId: string
-  name: string
-}
-
-async function registerClient(): Promise<Client> {
-  const name = `E2E agent ${randomBytes(3).toString('hex')}`
-  const res = await fetch(`${stack.web}/api/v1/oauth/register`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ client_name: name, redirect_uris: [REDIRECT], token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'] }),
-  })
-  expect(res.status).toBe(201)
-  const body = (await res.json()) as { client_id: string; client_secret?: string }
-  expect(body.client_secret).toBeUndefined()
-  return { clientId: body.client_id, name }
-}
-
-function pkce() {
-  const verifier = randomBytes(48).toString('base64url')
-  return { verifier, challenge: createHash('sha256').update(verifier).digest('base64url') }
-}
-
-/** The authorize request's answer: the consent page's path (a 302, not followed). */
-async function consentPath(client: Client, challenge: string, state: string): Promise<string> {
-  const q = new URLSearchParams({ response_type: 'code', client_id: client.clientId, redirect_uri: REDIRECT, code_challenge: challenge, code_challenge_method: 'S256', state, scope: 'specs:read specs:write' })
-  const res = await fetch(`${stack.web}/api/v1/oauth/authorize?${q}`, { redirect: 'manual' })
-  expect(res.status).toBe(302)
-  const location = res.headers.get('location') ?? ''
-  expect(location).toMatch(/^\/oauth\/consent\?request=[0-9a-f-]{36}$/)
-  return location
-}
-
-async function token(fields: Record<string, string>): Promise<{ status: number; body: Record<string, unknown> }> {
-  const res = await fetch(`${stack.web}/api/v1/oauth/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields).toString() })
-  return { status: res.status, body: (await res.json()) as Record<string, unknown> }
-}
 
 /** The consent page of a new client, for `email`; checks what it shows and its order. */
 async function openConsent(page: Page, signInAs: (page: Page, email: string, returnTo?: string) => Promise<unknown>, email: string) {
@@ -95,15 +53,6 @@ async function openConsent(page: Page, signInAs: (page: Page, email: string, ret
   await page.keyboard.press('Tab')
   await expect(page.locator('[data-oauth-allow]')).toBeFocused()
   return { client, verifier, state }
-}
-
-/** Presses `button` and returns the client's redirect, caught before it leaves the browser (once the tab is there). */
-async function decide(page: Page, requestGuard: { allow(origin: string): void }, button: string): Promise<URL> {
-  requestGuard.allow(CLIENT_ORIGIN)
-  await page.route(`${CLIENT_ORIGIN}/**`, route => route.fulfill({ status: 200, contentType: 'text/plain', body: 'The client got the answer.' }))
-  await page.locator(button).click()
-  await page.waitForURL(url => url.href.startsWith(REDIRECT))
-  return new URL(page.url())
 }
 
 test('an MCP client registers, the person allows it on the consent page, sees it on Connected apps and revokes it', async ({ page, signInAs, org, requestGuard }) => {

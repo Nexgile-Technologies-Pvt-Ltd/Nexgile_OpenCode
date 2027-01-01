@@ -209,3 +209,38 @@ test('an administrator gives these pages a name, a colour and a sign, and employ
   await expect(main(page)).toContainText('Our own look')
   await expect(main(page)).not.toContainText('iVBORw0KGgo')
 })
+
+test('an employee who owns an approved document is told that it needs them, and gets to it. Nobody else is told, and a page without one asks for nothing', async ({ bench, browser }) => {
+  const document = (title: string, state: string, mayApprove: boolean) => ({
+    connection: 'handbook', page: title, title, address: `https://handbook.example.com/${title}`, version: '1.0', owner: 'employee', from: '2026-01-01', until: '2027-01-01', holdsFor: {}, note: null,
+    approvedBy: { id: 'somebody', name: 'Somebody' }, approvedAt: '2026-01-01T08:00:00.000Z', state, newerVersion: state === 'newer' ? '2.0' : null, newerAt: null, mayApprove, mayWithdraw: mayApprove,
+  })
+  const documents = (page: Page, pages: object[]) => page.route('**/api/v1/areas/desk-three/pages', (route) => route.fulfill({ json: { pages, connections: [], owners: ['employee'] } }))
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-GB' })
+  const { page } = await atWork(bench, context, { area: AREA, isTwo: true, withForms: true, path: 'cases' })
+  const needs = main(page).getByRole('link', { name: '2 approved documents need you: they have a new version, or their last day is near or over' })
+  await expect(page.getByRole('heading', { level: 1, name: 'My cases' })).toBeVisible()
+  await expect(needs).toHaveCount(0)
+  await documents(page, [document('returns', 'newer', true), document('warranty', 'ends', true), document('travel', 'used', true), document('of-others', 'over', false)])
+  for (const path of ['cases', 'cases/asked']) {
+    await page.goto(`${bench.address}/work/${AREA}/${path}`)
+    await expect(needs).toBeVisible()
+    await expectAccessible(page)
+    await fits(page)
+  }
+  await needs.press('Enter')
+  await expect(page).toHaveURL(`${bench.address}/areas/${AREA}/pages`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Approved documents' })).toBeVisible()
+  await context.close()
+
+  // whoever looks after the area reads it in the inbox of the Console, and here sees what an employee sees
+  const others = await browser.newContext({ locale: 'en-GB' })
+  const olga = await atWork(bench, others, { area: AREA, name: 'Olga', roles: ['operator'], path: 'cases' })
+  await documents(olga.page, [document('returns', 'newer', true)])
+  await olga.page.reload()
+  await expect(olga.page.getByRole('heading', { level: 1, name: 'My cases' })).toBeVisible()
+  await expect(main(olga.page).getByText('approved document')).toHaveCount(0)
+  await olga.page.goto(`${bench.address}/areas/${AREA}/inbox`)
+  await expect(main(olga.page).getByRole('link', { name: '1 approved document needs you: it has a new version, or its last day is near or over' })).toBeVisible()
+  await others.close()
+})

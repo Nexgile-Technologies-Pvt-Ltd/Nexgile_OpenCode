@@ -16,6 +16,7 @@ import type { PrWatchRegistry } from '../services/pr-watch/registry'
 import type { AutoFixMonitor } from './auto-fix'
 import { failedChecksAnswer } from '../threads/failed-checks'
 import { defaultThreadGitHost, type ThreadGitHost } from '../threads/git-host'
+import { putOpenedUnderTemplate } from '../threads/pr-template'
 import { createPrWatchOps } from './operations'
 
 export interface PrWatchToolCallbacksDeps {
@@ -41,6 +42,8 @@ export function buildPrWatchToolCallbacks(deps: PrWatchToolCallbacksDeps): PrWat
     })
   }
 
+  const workingDirectory = () => deps.sessionManager.getSessionWorkingDirectory(deps.sessionId) ?? deps.sessionManager.getSessionSnapshot(deps.sessionId)?.workingDirectory
+
   return {
     async status(input) {
       const target = input.sessionId ?? deps.sessionId
@@ -48,7 +51,10 @@ export function buildPrWatchToolCallbacks(deps: PrWatchToolCallbacksDeps): PrWat
       return ops().status(target, { forceFetch: target === deps.sessionId })
     },
     async bind(input) {
-      return ops().bind(deps.sessionId, input.ref, { skipBranchPr: input.skipBranchPr })
+      const bound = await ops().bind(deps.sessionId, input.ref, { skipBranchPr: input.skipBranchPr })
+      const cwd = input.opened ? workingDirectory() : undefined
+      const template = cwd && (await putOpenedUnderTemplate(gitHost, cwd, input.ref).catch(() => undefined))
+      return template ? { ...bound, underTemplate: template } : bound
     },
     async unbind(input) {
       return ops().unbind(deps.sessionId, input.ref)
@@ -58,7 +64,7 @@ export function buildPrWatchToolCallbacks(deps: PrWatchToolCallbacksDeps): PrWat
     },
     async failedChecks(input) {
       const { prs, reason } = await ops().status(deps.sessionId, { forceFetch: true })
-      const cwd = deps.sessionManager.getSessionWorkingDirectory(deps.sessionId) ?? deps.sessionManager.getSessionSnapshot(deps.sessionId)?.workingDirectory
+      const cwd = workingDirectory()
       if (reason && prs.length === 0) throw new Error(`The pull requests of this session cannot be read: ${reason}.`)
       return { message: await failedChecksAnswer(gitHost, cwd ? prs.map(({ number, url }) => ({ cwd, pr: { number, url, repo: prRepoOf(url) ?? '' } })) : [], input) }
     },

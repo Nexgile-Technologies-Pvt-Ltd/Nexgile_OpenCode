@@ -1,7 +1,8 @@
 # Supported browsers
 
 The web app (`apps/web`) runs in current desktop and phone browsers. This page is the policy (WEB-12), what happens in a
-browser outside it, and how to report a problem. The table is Proposed until the repository owner confirms it in #482; a
+browser outside it, and how to report a problem. The Console of the Runtime has a rule of its own, because people outside
+of the company use a page of it: [Browsers](../agents/console.md#browsers). The table is Proposed until the repository owner confirms it in #482; a
 change of policy is an edit of this table and of `apps/web/src/browser-support/policy.ts` (`SUPPORTED_BROWSERS`), which the
 unsupported-browser page lists. A unit test (`apps/web/src/browser-support/__tests__/unsupported-page.test.tsx`) keeps the
 two the same.
@@ -26,7 +27,8 @@ work. Two checks tell the person before something breaks:
 
 - **The feature check.** When the app starts, `apps/web/src/browser-support/check.ts` checks the browser features the screens
   cannot work without: `WebSocket`, `ResizeObserver`, `IntersectionObserver`, `crypto.randomUUID`, `Array.prototype.at`,
-  `Array.prototype.findLast`, `Object.hasOwn`, and the CSS features `:has()`, container queries, `color-mix()` and
+  `Array.prototype.findLast`, `Object.hasOwn`, `Map.groupBy`, `Promise.withResolvers`, `AbortSignal.any`, `URL.parse`,
+  `Intl.Segmenter`, `Element.checkVisibility`, and the CSS features `:has()`, container queries, `color-mix()` and
   `oklch()`. When one is missing the tab shows "This browser is not supported" instead of the app: the table above, the
   missing features under "Details", and **Continue anyway**, which opens the app for that tab only (a new tab asks again).
   The crash reporter gets a `browser_unsupported` breadcrumb, and `browser_continue_anyway` when the person continues, each
@@ -65,8 +67,17 @@ the field does (`packages/ui/src/lib/input-method.ts`).
 ## A computer whose clock is wrong
 
 "5 minutes ago", "until 14:00" and the seconds of an answer are counted with the server's clock, which every answer of the
-platform names (`apps/web/src/server-clock.ts`). A computer that is some minutes, or a day, off shows the same as every
-other one. Dates and times are shown in the time zone that the computer is set to.
+platform names (`packages/ui/src/lib/server-clock.ts`). So is what a page works out and sends, such as the last day of a
+token. A computer that is some minutes, or a day, off shows the same as every other one. Dates and times are shown in the
+time zone that the computer is set to. The Console of the Runtime does the same with the clock of the Runtime.
+
+## A page that is left open
+
+A page reads what others have changed again by itself, as often as people at work need it: an open project of Studio
+every three seconds. Once nobody has moved the mouse, touched the screen or pressed a key for ten minutes, it does so
+every 30 seconds at most, and at once with the first sign of somebody (`packages/ui/src/lib/last-use.ts`,
+`usePeriodicRefresh`). A tab behind another one reads nothing until somebody looks at it. The Console of the Runtime does
+the same.
 
 ## Printing
 
@@ -179,10 +190,11 @@ above the keyboard and the page does not zoom. Then rotate the phone: the compos
 - A contrast theme of Windows (Settings > Accessibility > Contrast themes): open the shell pages, Studio and the Console. The
   automated tests ask Chromium and Firefox to draw as if there was one.
 - Text spacing: apply the text spacing bookmarklet's rules (line height 1.5, paragraph spacing 2, letter spacing 0.12,
-  word spacing 0.16) on the shell pages. No text is cut off or overlaps.
+  word spacing 0.16) on the shell pages. No text is cut off or overlaps. For Studio and the Console
+  a test does it on every page (`packages/ui/src/lib/wide-text.ts`).
 
 **Contrast.** In light and in dark mode, open the custom themes (Settings > Appearance) and check text, icons and focus
 rings against their backgrounds. axe judges colours as they are drawn, but not every theme a person can pick.
 
-The automated part (`accessibility.e2e.ts`, `keyboard.e2e.ts`, `touch.e2e.ts`, `responsive.e2e.ts`, `browsers.e2e.ts`)
-runs on every change; `docs/quality.md` ("Web app") lists what it covers.
+The automated part (`accessibility.e2e.ts`, `keyboard.e2e.ts`, `touch.e2e.ts`, `responsive.e2e.ts`, `cowork-phone.e2e.ts`,
+`browsers.e2e.ts`) runs on every change; `docs/quality.md` ("Web app") lists what it covers.

@@ -1,0 +1,3 @@
+# Bun's own settings for the Runtime in the development stack (scripts/agents-dev.ts): none, as in its image (infra/Dockerfile.agent-runtime).
+# Without this file Bun reads bunfig.toml of the repository's folder. That loads a part of the desktop program into the Runtime, which changes
+# the questions to a model and the way that they take.

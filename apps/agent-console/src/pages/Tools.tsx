@@ -29,6 +29,9 @@ const sentence = <Key extends OfTool>(key: Key, { thing }: About): Key | `${Key}
   thing === 'tool' || (thing === 'prompt' && (key === 'tools.fromOutside' || key === 'tools.notThere')) ? key : (`${key}.${thing}` as `${Key}.skill`)
 const fieldName = (field: (typeof FIELDS)[number], about: About) => (field === 'input' || field === 'output' ? sentence(`tools.field.${field}`, about) : (`tools.field.${field}` as const))
 
+/** `“South” and “Old south”`: the choices behind which the other tool stands. */
+const choiceWords = ({ account, keys }: NonNullable<Change['choice']>, language: string): string => new Intl.ListFormat(language).format((keys.length === 0 ? [account] : keys.map(({ key, title }) => title ?? key)).map((one) => visible(one)))
+
 export function Tools({ area, rest }: ConsolePageProps) {
   const [name, kind, entry] = rest
   return name !== undefined && (kind === 'read' || kind === 'action') && entry !== undefined ? <OneTool key={rest.join('/')} area={area.id} name={name} kind={kind} entry={entry} /> : <ToolList area={area.id} />
@@ -43,13 +46,14 @@ function ToolList({ area }: { area: string }) {
         <Notice>{t('tools.none')}</Notice>
       ) : (
         <ul className="max-w-3xl divide-y divide-subtle rounded-lg border bg-paper">
-          {known.data?.changes.map(({ package: name, entry: { kind, id }, what, connection, thing, tool, owner, seenAt }) => (
-            <li key={`${name}/${kind}/${id}`} className="px-4 py-3">
-              <Link to={areaPath(area, 'tools', name, kind, id)} className="font-medium break-words underline-offset-2 hover:underline">
+          {known.data?.changes.map(({ package: name, entry: { kind, id }, what, connection, thing, tool, owner, seenAt, choice }) => (
+            <li key={`${name}/${kind}/${id}/${choice?.account ?? ''}`} className="px-4 py-3">
+              <Link to={`${areaPath(area, 'tools', name, kind, id)}${choice ? `?account=${encodeURIComponent(choice.account)}` : ''}`} className="font-medium break-words underline-offset-2 hover:underline">
                 {t(`tools.entry.${kind}`, { id, package: name })}
               </Link>
               <p className="text-label break-words">
                 {t(`tools.what.${what}`)} · {thing === 'tool' ? tool : t(`tools.${thing}`, { name: visible(tool) })} · {connection}
+                {choice && ` · ${t('tools.choice', { choices: choiceWords(choice, language) })}`}
               </p>
               <p className="text-label break-words text-secondary">
                 {t('tools.owner', { owner: ownerName(owner) })} · {t('tools.since', { at: momentIn(language, Date.parse(seenAt)) })}
@@ -64,9 +68,12 @@ function ToolList({ area }: { area: string }) {
 }
 
 function OneTool({ area, name, kind, entry }: { area: string; name: string; kind: 'read' | 'action'; entry: string }) {
-  const { t } = useTexts()
+  const { t, language } = useTexts()
   const params = { area, package: name, kind, entry }
-  const known = useAnswer('tools.get_change', { params })
+  const { address } = useConsole()
+  // of several connections behind one name, the one whose tool is another now
+  const account = address.query().get('account') ?? undefined
+  const known = useAnswer('tools.get_change', { params, query: { account } })
   const latest = known.data
   // the text under the eyes of a person never changes by itself: they would confirm one that they have not read
   const [read, setRead] = useState<Change>()
@@ -92,6 +99,7 @@ function OneTool({ area, name, kind, entry }: { area: string; name: string; kind
             </div>
           )}
           <p className="max-w-prose break-words">{t(sentence(`tools.what.${change.what}.more`, change), { connection: change.connection, tool: visible(change.tool) })}</p>
+          {change.choice && <p className="mt-2 max-w-prose break-words">{t('tools.choice.more', { choices: choiceWords(change.choice, language) })}</p>}
           {change.after && <Texts change={change} after={change.after} />}
           {change.after && change.digest !== null && !isNewer && <Confirm key={change.digest} change={change} digest={change.digest} params={params} at={known.at} refresh={known.refresh} />}
         </>
@@ -162,7 +170,7 @@ function Confirm({ change, digest, params, at, refresh }: { change: Change; dige
   const confirm = async (): Promise<void> => {
     setState('sends')
     try {
-      await client('tools.confirm_change', { params, body: { digest } })
+      await client('tools.confirm_change', { params, body: { digest, account: change.choice?.account } })
       setState('asked')
     } catch (error) {
       setState(failureOf(error))

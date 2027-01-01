@@ -53,6 +53,11 @@ const CALLS: Array<[of: { prototype: object }, calls: Calls]> = [
     put: (w, { who, names }) => each(names, (name) => w.bases.put(AREA, who, BASE, { key: name, title: 'Mine' }, { name: 'mine.md', size: 4, bytes: (async function* () { yield new TextEncoder().encode('mine') })() })),
     forgetUnreadable: (w, { who, names }) => each(names, (name) => w.bases.forgetUnreadable(AREA, who, BASE, name)),
     erase: (w, { who, names }) => each(names, (name) => w.bases.erase(AREA, who, BASE, name)),
+    erasable: (w, { who, names }) => w.bases.erasable(AREA, who, names.map((name) => ({ base: BASE, name }))),
+    // the program itself, for a person who is deleted
+    eraseFor: 'names no document',
+    ofFile: (w, { who }) => w.fileIds().then((ids) => each(ids, (file) => w.bases.ofFile(AREA, who, file))),
+    scans: (w, { who }) => w.bases.scans(AREA, who, BASE),
     approve: (w, { who }) => w.bases.approve(AREA, who, BASE, 2, { note: null }),
     withdraw: (w, { who }) => w.bases.withdraw(AREA, who, BASE, null),
     refuse: (w, { who }) => w.bases.refuse(AREA, who, BASE, 'Not yet.'),
@@ -83,6 +88,7 @@ const CALLS: Array<[of: { prototype: object }, calls: Calls]> = [
       const { known, ...found } = await w.searching.search(AREA, who, BASE, { question, by: by as 'words', version: 1 })
       return [found, JSON.stringify(known ?? null).replaceAll(question, '')]
     })))),
+    days: (w, { who }) => w.searching.days(AREA, who, BASE),
     people: 'names no document', set: 'names no document', stopRebuild: 'names no document',
     // it answers as `get` above, with how many documents are read again and not which
     readAgain: 'names no document',
@@ -94,6 +100,8 @@ const CALLS: Array<[of: { prototype: object }, calls: Calls]> = [
     get: (w, { who, source }) => w.sources.get(AREA, who, BASE, source),
     report: (w, { who, source }) => w.sources.report(AREA, who, BASE, source, { limit: 200 }),
     readings: (w, { who, source }) => w.sources.readings(AREA, who, BASE, source),
+    cameIn: (w, { who, source }) => w.sources.cameIn(AREA, who, BASE, source, { limit: 100 }),
+    askAgain: (w, { who, source }) => w.sources.askAgain(AREA, who, BASE, source),
     takeAgain: (w, { who, source, names }) => each(names, (name) => w.sources.takeAgain(AREA, who, BASE, source, name)),
     set: (w, { who, source }) => w.sources.set(AREA, who, BASE, source, { title: 'IT' }),
     pause: async (w, { who, source }) => [await w.sources.pause(AREA, who, BASE, source, true), await w.sources.pause(AREA, who, BASE, source, false)],
@@ -106,7 +114,7 @@ const CALLS: Array<[of: { prototype: object }, calls: Calls]> = [
     places: 'names no document',
     // the bases ask it for the documents that they show, and `documents` above is asked here
     ofDocuments: 'private',
-    view: 'private', chooser: 'private', mayAdd: 'private', keep: 'private', otherPages: 'private', otherPlace: 'private', readerThere: 'private', checked: 'private', placesOf: 'private',
+    view: 'private', viewOf: 'private', chooser: 'private', mayAdd: 'private', keep: 'private', otherPages: 'private', otherPlace: 'private', readerThere: 'private', checked: 'private', placesOf: 'private',
   }],
 ]
 
@@ -168,6 +176,7 @@ test('whoever has lost a right finds no title and no word of the document in any
         "KnowledgeBases.documents",
         "KnowledgeBases.document",
         "KnowledgeBases.file",
+        "KnowledgeBases.ofFile",
         "BaseSearching.search",
       ]
     `)

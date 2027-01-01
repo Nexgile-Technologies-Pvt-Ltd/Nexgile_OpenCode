@@ -1,0 +1,19 @@
+id: order-line
+title: Lines of the orders
+description: One row for each line of an order in the ERP.
+table: dbo.VBAP
+key: [order_no, line_no]
+fields:
+  order_no: { type: string, title: Order number, column: VBELN, agents_may: [show, join] }
+  line_no: { type: string, title: Number of the line, description: 'Six digits, such as 000010.', column: POSNR, agents_may: [show, join] }
+  country: { type: string, title: Country, column: LAND1, agents_may: [show, group] }
+  plant: { type: string, title: Plant, column: WERKS, agents_may: [show, group] }
+questions:
+  connection: erp
+  rows:
+    - { who: role:sales-de, where: country == "DE" }
+    - { who: role:finance-lead, all: true }
+state: approved
+source: { kind: database, ref: erp, place: dbo.VBAP }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

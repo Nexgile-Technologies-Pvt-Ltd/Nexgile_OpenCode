@@ -13,6 +13,8 @@
  *   organisation's Agents home; each refusal has its own message (`invite.ts`).
  * - It looks like the sign-in and the first page (`first-run/FirstRunPage.tsx`): the form, and beside it the products or,
  *   once it is known, where the person is about to go.
+ * - The link of the first owner of an installation for one customer (CTL-10) opens this page too, in words of its own:
+ *   accepting it makes the organisation.
  * - Names (organisation, inviter) are React text, cut to 80 characters, the whole value in `title`.
  */
 import { useEffect, useRef, useState } from 'react'
@@ -20,10 +22,12 @@ import { useTranslation } from 'react-i18next'
 import { useFragmentLinks } from '../shell/fragment-link'
 import { clearPendingInvitation, isInvitationToken, readInvitationToken, savePendingInvitation } from '../shell/invite-token'
 import { LoadingScreen } from '../shell/LoadingScreen'
+import { installationWords } from '../shell/own-installation'
 import { platform } from '../shell/platform'
 import { navigateShell } from '../shell/router'
 import { sessionStore, useSession } from '../shell/session'
 import { AcceptScreen, SessionErrorScreen } from '../shell/SignedInRoute'
+import { useTaken } from '../shell/use-taken'
 import { AuthCard } from './AuthCard'
 import { loadSignInMethods } from './email-sign-in'
 import { InvitationAside, type ShownInvitation } from './first-run/InvitationAside'
@@ -48,7 +52,7 @@ async function goToOrg(orgId: string | undefined): Promise<void> {
 
 export default function InvitePage() {
   const { t } = useTranslation()
-  const [token, setToken] = useState(() => readInvitationToken())
+  const [token, setToken] = useState(useTaken('invitation', () => readInvitationToken()))
   const { state, session, error, refresh } = useSession()
   const [lookup, setLookup] = useState<LookupState>({ status: 'loading' })
   const [round, setRound] = useState(0)
@@ -144,8 +148,9 @@ export default function InvitePage() {
       )
     }
     const words = from.status === 'known' ? senderWords('invite', from.sender) : null
+    const isForFirst = from.status === 'known' && from.sender.isFirstOwner === true
     return (
-      <AuthCard title={words ? t(words.key, words.values) : title} step="next" description={t('web.invite.signInToAccept')}>
+      <AuthCard title={words ? t(words.key, words.values) : title} step="next" description={t(isForFirst ? 'web.invite.first.signIn' : 'web.invite.signInToAccept')}>
         <PrimaryButton className="auth-button" onClick={() => navigateShell(invitationSignInPath('/invite'))}>{t('web.invite.signIn')}</PrimaryButton>
       </AuthCard>
     )
@@ -156,7 +161,7 @@ export default function InvitePage() {
     if (problem.kind === 'handled') return <LoadingScreen />
     return (
       <AuthCard title={title} step="next">
-        <Notice>{t(problemKey(problem), problem.kind === 'rateLimited' ? { seconds: problem.seconds } : problem.kind === 'unexpected' ? { requestId: problem.requestId } : undefined)}</Notice>
+        <Notice>{t(installationWords(problemKey(problem), session?.isSingleOrg), problem.kind === 'rateLimited' ? { seconds: problem.seconds } : problem.kind === 'unexpected' ? { requestId: problem.requestId } : undefined)}</Notice>
         {problem.kind !== 'noLongerValid' && problem.kind !== 'malformed' && (
           <SecondaryButton className="auth-button" onClick={() => setRound(n => n + 1)}>{t('web.shell.retry')}</SecondaryButton>
         )}
@@ -165,12 +170,14 @@ export default function InvitePage() {
   }
 
   const invitation = lookup.invitation
+  const isFirst = invitation.role === 'owner'
+  const acceptWords = t(isFirst ? 'web.invite.first.accept' : 'web.invite.accept')
   const wrongEmail = !invitation.emailMatches || refusal?.kind === 'wrongEmail'
   const gone = refusal?.kind === 'noLongerValid'
   const email = session?.user.email
   return (
     <AuthCard
-      title={wrongEmail || gone ? title : t('web.firstRun.join.heading', { name: invitation.orgName })}
+      title={wrongEmail || gone ? title : t(isFirst ? 'web.invite.first.heading' : 'web.firstRun.join.heading', { name: invitation.orgName })}
       step="next"
       description={!wrongEmail && (
         <>
@@ -178,7 +185,7 @@ export default function InvitePage() {
           <button type="button" className="text-accent underline underline-offset-2" onClick={() => void switchAccount()} disabled={leaving}>{t('web.firstRun.notYou')}</button>
         </>
       )}
-      aside={<InvitationAside invitation={invitation} />}
+      aside={<InvitationAside invitation={invitation} isSingleOrg={session?.isSingleOrg} />}
     >
       {wrongEmail ? (
         <div className="flex flex-col gap-5">
@@ -191,14 +198,14 @@ export default function InvitePage() {
       ) : (
         <div className="flex flex-col gap-5">
           {refusal && refusal.kind !== 'handled' && (
-            <Notice>{t(problemKey(refusal), refusal.kind === 'rateLimited' ? { seconds: refusal.seconds } : refusal.kind === 'unexpected' ? { requestId: refusal.requestId } : undefined)}</Notice>
+            <Notice>{t(installationWords(problemKey(refusal), session?.isSingleOrg), refusal.kind === 'rateLimited' ? { seconds: refusal.seconds } : refusal.kind === 'unexpected' ? { requestId: refusal.requestId } : undefined)}</Notice>
           )}
           {!gone && !session?.user.displayName && !accepting && (
-            <NameForm initial="" label={t('web.welcome.name.label')} hint={t('web.welcome.name.hint')} submitLabel={t('web.invite.accept')} asksArea onSaved={() => void onAccept()} />
+            <NameForm initial="" label={t('web.welcome.name.label')} hint={t('web.welcome.name.hint')} submitLabel={acceptWords} asksArea onSaved={() => void onAccept()} />
           )}
           {!gone && (session?.user.displayName || accepting) && (
             <PrimaryButton className="auth-button" onClick={() => void onAccept()} disabled={accepting} aria-disabled={accepting}>
-              {accepting ? t('web.invite.accepting') : t('web.invite.accept')}
+              {accepting ? t(isFirst ? 'web.invite.first.accepting' : 'web.invite.accepting') : acceptWords}
             </PrimaryButton>
           )}
         </div>

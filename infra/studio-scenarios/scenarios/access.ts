@@ -89,6 +89,7 @@ const BODIES: Record<string, unknown> = {
   'studio.contentRules.refuse': { id: NONE, revision: 1, words: 'x' },
   'studio.contentRules.sign': { id: NONE, keyId: NONE },
   'studio.contentRules.try': { rules: 'newest', place: 'input', projectId: null, text: 'x' },
+  'studio.contentRules.compare': { rules: 'newest', projectId: NONE, runtimeId: NONE, area: 'finance', language: 'en' },
   'studio.contentRules.tryInRuntime': { rules: 'newest', place: 'input', projectId: NONE, runtimeId: NONE, area: 'finance', text: 'x' },
   'studio.contentRules.addExample': { place: 'input', text: 'Should not be there', then: 'pass', waits: false, hidden: [], note: '' },
   'studio.contentRules.changeExample': { revision: 1, example: { place: 'input', text: 'Should not be there', then: 'pass', waits: false, hidden: [], note: '' } },

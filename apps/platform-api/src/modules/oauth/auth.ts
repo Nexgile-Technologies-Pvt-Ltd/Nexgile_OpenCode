@@ -4,7 +4,8 @@
  *
  * - `oauth` routes take only an access token for their resource (`/mcp` for a path under `/mcp`, else `/api`);
  *   without one they answer 401 with `WWW-Authenticate: Bearer resource_metadata="…"` (RFC 9728 §5.1), which is how
- *   an MCP client finds the authorization server;
+ *   an MCP client finds the authorization server. While threads of Cowork can be started from other tools (DOR-3), the answer for `/mcp`
+ *   also names the scopes to ask for (`scope="…"`): some clients ask for those alone, and not for what the documents list;
  * - `session_or_token` routes also take an access token for `/api` (first-party clients);
  * - `Authorization: Bearer ngat_…` together with the session cookie answers 400 (`ambiguous_credentials`), and on any
  *   other route 401;
@@ -14,7 +15,7 @@
  *
  * Every other request goes to `inner` unchanged.
  */
-import type { AnyRouteDef, OAuthResourcePath } from '@nexgile/platform-client'
+import type { AnyRouteDef, OAuthResourcePath, OAuthScope } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { bearerToken, type Authenticator } from '../../http/middleware/authenticate.ts'
 import { failedTokens, type RateLimitStore } from '../../http/middleware/rate-limit.ts'
@@ -31,6 +32,8 @@ export interface OAuthAuthDeps {
   publicUrl: string
   /** The session cookie's name, to refuse a request that carries both credentials. */
   sessionCookie: string
+  /** What a client should ask for at `/mcp`, when that is not what it gets without asking (DOR-3); null: say nothing of scopes. */
+  scopesToAskFor?: () => readonly OAuthScope[] | null
 }
 
 /** The resource of an `oauth` route: `/mcp` for `/mcp` and the paths under it, else `/api`. */
@@ -38,10 +41,10 @@ export function routeResource(route: Pick<AnyRouteDef, 'path'>): OAuthResourcePa
   return route.path === '/mcp' || route.path.startsWith('/mcp/') ? '/mcp' : '/api'
 }
 
-/** The `WWW-Authenticate` value of a 401 for `resource`, with `error="invalid_token"` when a token was refused. */
-export function bearerChallenge(publicUrl: string, resource: OAuthResourcePath, refused: boolean): string {
-  const metadata = `${issuerOf(publicUrl)}/.well-known/oauth-protected-resource${resource}`
-  return refused ? `Bearer error="invalid_token", resource_metadata="${metadata}"` : `Bearer resource_metadata="${metadata}"`
+/** The `WWW-Authenticate` value of a 401 for `resource`, with `error="invalid_token"` when a token was refused, and the scopes to ask for when they are given. */
+export function bearerChallenge(publicUrl: string, resource: OAuthResourcePath, refused: boolean, scopes: readonly OAuthScope[] | null = null): string {
+  const metadata = `resource_metadata="${issuerOf(publicUrl)}/.well-known/oauth-protected-resource${resource}"`
+  return `Bearer ${[...(refused ? ['error="invalid_token"'] : []), ...(scopes ? [`scope="${scopes.join(' ')}"`] : []), metadata].join(', ')}`
 }
 
 function hasCookie(header: string | null, name: string): boolean {
@@ -59,7 +62,7 @@ export function withOAuthTokens(inner: Authenticator, verifier: OAuthVerifier, d
       if (route.auth === 'public' || route.auth === 'webhook' || route.auth === 'runner' || route.auth === 'operator') return inner.authenticate(input)
       const resource: OAuthResourcePath = route.auth === 'oauth' ? routeResource(route) : '/api'
       const unauthenticated = (refused: boolean) =>
-        new ApiError('unauthenticated', refused ? SIGN_IN_REFUSED : undefined, { headers: { 'WWW-Authenticate': bearerChallenge(deps.publicUrl, resource, refused) } })
+        new ApiError('unauthenticated', refused ? SIGN_IN_REFUSED : undefined, { headers: { 'WWW-Authenticate': bearerChallenge(deps.publicUrl, resource, refused, resource === '/mcp' ? deps.scopesToAskFor?.() : null) } })
       const header = input.request.headers.get('authorization')
       const token = header && /^bearer\b/i.test(header) ? bearerToken(header) : null
       if (token === null || !token.startsWith(TOKEN_PREFIXES.access)) {

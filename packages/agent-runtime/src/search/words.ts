@@ -7,7 +7,7 @@
  * So in a large shelf the rare words are counted in all of their parts, and the best of these are looked at for the frequent ones (#1964).
  */
 import { chooseParts, Finder, searchWords, startOf, tellingWords, wordsOf } from '@nexgile/agent-spec/documents'
-import type { AreaTx, AskedWords, FieldsWhere, FoundDocumentRow, FoundWords, NewSearchPart, PartKey, Reader } from '../store/index.ts'
+import type { AreaTx, AskedWords, FieldsWhere, FoundDocumentRow, FoundWords, NewerToo, NewSearchPart, PartKey, Reader } from '../store/index.ts'
 import { bestPartsWithWords, guessPartsWithWords, isOneByOne, readParts, readSearchDocuments } from '../store/index.ts'
 import { codesOf } from './codes.ts'
 
@@ -66,8 +66,14 @@ export interface CountedWords {
   parts: number
 }
 
+/** The age of a document counts. Of more parts than are read, up to a sixth are the best ones of the newer documents. */
+export interface Newer extends NewerToo {
+  /** It counts more than an old one. */
+  isNew(of: FoundDocumentRow): boolean
+}
+
 /** `size`: all that stands in this edition. `fits`: how many of its parts this one may read, when they fit the conditions. */
-export async function findByWords(tx: AreaTx, { shelf, edition, question, most, size, fits = size.parts, reader = null, where = [], limits = LIMITS, signal }: { shelf: string; edition: number; question: string; most: number; size: { parts: number; words: number }; fits?: number; reader?: Reader; where?: FieldsWhere; limits?: WordLimits; signal?: AbortSignal }): Promise<ByWords> {
+export async function findByWords(tx: AreaTx, { shelf, edition, question, most, size, fits = size.parts, reader = null, where = [], newer = null, limits = LIMITS, signal }: { shelf: string; edition: number; question: string; most: number; size: { parts: number; words: number }; fits?: number; reader?: Reader; where?: FieldsWhere; newer?: Newer | null; limits?: WordLimits; signal?: AbortSignal }): Promise<ByWords> {
   const words = [...new Set(tellingWords(searchWords(question)))]
   if (words.length === 0) return { parts: [], more: false }
   const codes = codesOf(question).map((code) => [...new Set(wordsOf(code).map(short))]).filter((code) => code.length > 1)
@@ -76,8 +82,8 @@ export async function findByWords(tx: AreaTx, { shelf, edition, question, most, 
   // for somebody who may read only a little of a large shelf, no word is in many parts
   const oneByOne = fits < size.parts && isOneByOne(fits, size.parts)
   const often = oneByOne ? new Map<number, number>() : await oftenWords(tx, shelf, words, size.parts, limits)
-  const lookFor = (few: readonly number[]): Promise<FoundWords> =>
-    bestPartsWithWords(tx, { shelf, edition, reader, where, asked: { ...askedFor(words, few, often, size.parts), whole, oneByOne }, size: size.parts, cap: limits.ofAWord, look: limits.look, enough: limits.read, take: limits.read })
+  const lookFor = (few: readonly number[], also: FieldsWhere = []): Promise<FoundWords> =>
+    bestPartsWithWords(tx, { shelf, edition, reader, where: [...where, ...also], newer: (also.length === 0 && newer?.where) || null, takeNewer: Math.ceil(limits.read / 6), asked: { ...askedFor(words, few, often, size.parts), whole, oneByOne }, size: size.parts, cap: limits.ofAWord, look: limits.look, enough: limits.read, take: limits.read })
 
   const few = words.flatMap((_, i) => (often.has(i) ? [] : [i]))
   let found = await lookFor(few)
@@ -92,30 +98,45 @@ export async function findByWords(tx: AreaTx, { shelf, edition, question, most, 
   const counts = words.map((_, i) => often.get(i) ?? counted.get(i)!)
 
   const isWhole = often.size === 0 && found.candidates <= limits.read
-  const chosen = found.parts
+  // only the first ones of each frequent word were looked at, so the new ones among all others are still to be found
+  const chosen = tooMany.length === 0 || !newer ? found.parts : together(found.parts, (await lookFor(rare, newer.where)).parts)
   const documents = new Map((await readSearchDocuments(tx, chosen.map(({ document }) => document))).map((one) => [one.id, one]))
   const texts = await readParts(tx, chosen)
   // two documents with the same parts are one source: the first one stands for both
   const ordered = firstOfEach([...documents.values()].sort(byName))
   const finder = new Finder(words)
+  const wordsIn = new Map<string, number[]>()
+  /** Which words of the question a part has. To take a text apart takes the longest here, so it is done once. */
+  const has = (of: FoundDocumentRow, { number, place, text }: { number: number; place: string; text: string }): number[] => {
+    const key = keyOf({ document: of.id, number })
+    const known = wordsIn.get(key) ?? [...finder.countIn(wordsOf(`${of.title} ${place} ${text}`)).keys()]
+    wordsIn.set(key, known)
+    return known
+  }
   // the index knows only how words begin: a document in which none of them is a form of a word of the question was found for nothing
   const shelved = ordered
     .map((of) => ({ of, parts: texts.filter(({ document }) => document === of.id).sort((a, b) => a.number - b.number) }))
-    .filter(({ of, parts }) => parts.some(({ place, text }) => finder.countIn(wordsOf(`${of.title} ${place} ${text}`)).size > 0))
+    .filter(({ of, parts }) => parts.some((part) => has(of, part).length > 0))
   const among = isWhole
     ? { parts: shelved.reduce((sum, { of }) => sum + of.parts, 0), words: shelved.reduce((sum, { of }) => sum + of.words, 0) }
     : { parts: size.parts, words: size.words, having: counts }
-  const { chosen: best, more } = await chooseParts(words.join(' '), shelved, most, { among, ...(signal && { signal }) })
+  const { chosen: all, more } = await chooseParts(words.join(' '), shelved, newer ? Math.max(most, texts.length) : most, { among, ...(signal && { signal }) })
+  // the best new one may stand behind any number of old ones here. All old ones count the same, so of them the first ones are enough
+  let news = 0
+  const best = newer ? all.filter(({ of }, at) => (newer.isNew(of) && ++news <= newer.most) || at < most) : all
   const says = rarityOf(counts, size.parts)
-  const all = says.reduce((sum, one) => sum + one, 0)
+  const allSay = says.reduce((sum, one) => sum + one, 0)
   return {
     parts: best.map((one) => {
-      const has = [...finder.countIn(wordsOf(`${one.of.title} ${one.place} ${one.text}`)).keys()]
-      return { ...one, share: has.length / Math.max(1, words.length), weighed: has.reduce((sum, word) => sum + says[word]!, 0) / all }
+      const its = has(one.of, one)
+      return { ...one, share: its.length / Math.max(1, words.length), weighed: its.reduce((sum, word) => sum + says[word]!, 0) / allSay }
     }),
-    more: more || !isWhole, counted: { counts, parts: size.parts },
+    more: more || best.length < all.length || !isWhole, counted: { counts, parts: size.parts },
   }
 }
+
+const together = (one: readonly PartKey[], other: readonly PartKey[]): PartKey[] => [...new Map([...one, ...other].map((part) => [keyOf(part), part])).values()]
+const keyOf = ({ document, number }: PartKey): string => `${document}#${number}`
 
 /** No word begins like it. What PostgreSQL guesses for it is what it guesses for every word that it does not know as a frequent one. */
 const NO_WORD = "' ':*"

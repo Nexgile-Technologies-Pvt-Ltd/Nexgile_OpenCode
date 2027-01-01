@@ -125,6 +125,7 @@ test('a type this server cannot read is refused in words, before anything is sto
     route.request().method() === 'POST' ? route.fulfill({ status: 415, json: { error: { code: 'unsupported_media_type', message: 'not read here', details: { reason: 'cannot_read_here' }, requestId: 'r1' } } }) : route.fallback(),
   )
   await page.locator('[data-knowledge-file-input]').setInputFiles({ name: 'Terms.doc', mimeType: 'application/msword', buffer: Buffer.from('old') })
-  await expect(panel(page).getByRole('alert')).toHaveText(en('specs.knowledge.errors.cannotReadHere'))
+  await expect(panel(page).getByRole('alert')).toContainText('Terms.doc')
+  await expect(panel(page).getByRole('alert')).toContainText(en('specs.knowledge.errors.cannotReadHere'))
   await expect(everyFile(page)).toHaveCount(0)
 })

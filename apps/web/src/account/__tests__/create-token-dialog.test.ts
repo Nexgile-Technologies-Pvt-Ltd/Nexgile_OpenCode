@@ -20,7 +20,7 @@ async function refusal(answer: Answer) {
   const before = structuredClone(values)
   let problem
   try {
-    await c.call('me.apiTokens.create', { params: { orgId: IDS.acme }, body: createTokenBody(values, 'owner', NOW)! })
+    await c.call('me.apiTokens.create', { params: { orgId: IDS.acme }, body: createTokenBody(values, { role: 'owner' }, NOW)! })
   } catch (error) {
     problem = tokenProblem(error)
   }

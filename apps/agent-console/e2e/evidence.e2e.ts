@@ -48,7 +48,7 @@ test('an auditor sees how often something happened, goes to the run of an except
   await page.goto(`${bench.address}/areas/${AREA}/overview`)
   await page.getByRole('navigation').getByRole('link', { name: 'Evidence', exact: true }).first().click()
   const counts = table(page, 'What the record counts')
-  await expect(counts.getByRole('row')).toHaveCount(1 + 14)
+  await expect(counts.getByRole('row')).toHaveCount(1 + 16)
   // this month, as nobody has asked for another time
   await expect(page.getByLabel('From', { exact: true })).toHaveValue(`${today().slice(0, 7)}-01`)
   await expect(page.getByLabel('To', { exact: true })).toHaveValue(today())

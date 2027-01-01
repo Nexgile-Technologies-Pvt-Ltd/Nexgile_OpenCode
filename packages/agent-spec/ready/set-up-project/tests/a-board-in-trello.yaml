@@ -1,0 +1,18 @@
+id: a-board-in-trello
+title: The same order on a board, with its lists, its labels and ten cards
+workflow: set-up
+input:
+  order: "2030-18"
+  customer: Northwind Lamps
+  name: Shop opening Graz
+  wants: "We open our second shop in Graz on 6 May. We need shelves, lamps for the window and a sign for the door. Please ask three painters. We sign the rent contract ourselves."
+  begins: 2030-04-08
+  where: trello
+  people: [Mia Member]
+  freeDays: [2030-04-22, 2030-05-01]
+answers:
+  - { step: in-trello-too, by: role:project-lead, answer: yes }
+expect:
+  result: ready
+  output: ["not is_missing(${output.page})", "not is_missing(${output.went_in}) and len(${output.went_in}) == 10"]
+  actions: [{ action: make-board-in-trello, times: 1 }, { action: make-label-in-trello, times: 3 }, { action: add-card-in-trello, times: 10 }, { action: let-in-trello, times: 1 }, { action: make-project-in-asana, times: 0 }]

@@ -1,12 +1,14 @@
 /**
  * A made-up Trello (CNX-7, #2015): boards with lists, labels, people and own fields, cards with checklists, comments and files, and what happened on a
- * board. A key of the program and a token of a person sign in, or OAuth 2.0 of Atlassian. Sources: `guide` at the end of this file.
+ * board. A key of the program and a token of a person sign in, or OAuth 2.0 of Atlassian. Sources: `guide` at the end of this file. `trello-more.ts` has
+ * the boards as a whole, workspaces, votes and copies (ACT-10, #2144).
  */
 import { createHmac } from 'node:crypto'
 import { SIGN_IN } from './atlassian.ts'
 import { type Answer, type AppCall, type AppService, type Around, BadCommand, type FileIn, formOf, type Input, isRecord, jsonOf, listIn, mediaType, onlyFields, partsOf, PEOPLE, personOf, textIn } from './core.ts'
 import { deskToken, DeskSignIn, maybeText, plainText, sizeOf } from './desk.ts'
 import { html } from './oauth.ts'
+import { moreCommands, type MoreCommands, moreRoutes, searchedMore, type Workspace, WORKSPACE_FIELDS, WORKSPACES } from './trello-more.ts'
 
 const API = 'api.trello.com'
 /** Where the files lie. Trello sends whoever asks for one there, with a link that ends soon. */
@@ -14,7 +16,7 @@ const FILES = 'trello-attachments.s3.amazonaws.com'
 const BASE = '/1'
 /** `key`: the API key of the program, which is no secret. The other two are its OAuth 2.0 client. */
 export const DEV_TRELLO = { key: '00000000000000000000000000ade0e7', clientId: 'made-up-trello-app', clientSecret: 'made-up-trello-secret' } as const
-const SCOPES = ['read:board:trello', 'write:board:trello', 'read:member:trello', 'read:organization:trello', 'offline_access'] as const
+const SCOPES = ['read:board:trello', 'write:board:trello', 'read:member:trello', 'read:organization:trello', 'write:board:membership:trello', 'offline_access'] as const
 
 /** "limit: Number between 0 and 1000" */
 const MOST_ENTRIES = 1_000
@@ -29,37 +31,44 @@ const DAY = 86_400_000
 const ID = /^[0-9a-f]{24}$/
 const SHORT = /^[A-Za-z0-9]{8}$/
 
-type FieldType = 'text' | 'number' | 'date' | 'checkbox' | 'list'
-interface Option { id: string; text: string }
-interface Field { id: string; board: string; name: string; type: FieldType; options: Option[] }
-interface Board { id: string; short: string; name: string; desc: string; closed: boolean; isPrivate: boolean; members: Map<string, 'admin' | 'normal' | 'observer'>; hasFields: boolean }
-interface List { id: string; board: string; name: string; closed: boolean; pos: number }
-interface Label { id: string; board: string; name: string; color: string | null }
-interface CheckItem { id: string; name: string; state: 'complete' | 'incomplete'; due: string | null; member: string | null; pos: number }
-interface Checklist { id: string; card: string; name: string; items: CheckItem[]; pos: number }
-interface Stored { id: string; name: string; type: string; bytes: Uint8Array; at: number; by: string; url: string | null }
-interface Card {
-  id: string; short: string; number: number; board: string; list: string; name: string; desc: string; closed: boolean; due: string | null; done: boolean; start: string | null; pos: number; members: string[]; labels: string[]; values: Map<string, string>; checklists: Checklist[]; files: Stored[]; at: number
+export type FieldType = 'text' | 'number' | 'date' | 'checkbox' | 'list'
+export interface Option { id: string; text: string }
+export interface Field { id: string; board: string; name: string; type: FieldType; options: Option[] }
+/** Who sees a board: its people, its workspace, or everybody. */
+export type Level = 'private' | 'org' | 'public'
+export interface Prefs { permissionLevel: Level; voting: string; comments: string; invitations: 'members' | 'admins'; selfJoin: boolean; background: string }
+export interface Board { id: string; short: string; name: string; desc: string; closed: boolean; org: string; by: string; prefs: Prefs; members: Map<string, 'admin' | 'normal' | 'observer'>; hasFields: boolean }
+export interface List { id: string; board: string; name: string; closed: boolean; pos: number }
+export interface Label { id: string; board: string; name: string; color: string | null }
+export interface CheckItem { id: string; name: string; state: 'complete' | 'incomplete'; due: string | null; member: string | null; pos: number }
+export interface Checklist { id: string; card: string; name: string; items: CheckItem[]; pos: number }
+export interface Stored { id: string; name: string; type: string; bytes: Uint8Array; at: number; by: string; url: string | null }
+export interface Card {
+  id: string; short: string; number: number; board: string; list: string; name: string; desc: string; closed: boolean; due: string | null; done: boolean; start: string | null; pos: number; members: string[]; labels: string[]; values: Map<string, string>; checklists: Checklist[]; files: Stored[]; votes: string[]; at: number
 }
-interface Deed { id: string; type: string; at: number; by: string; card: string | null; board: string; list: string | null; text: string | null; data: Record<string, unknown> }
+export interface Deed { id: string; type: string; at: number; by: string; card: string | null; board: string; list: string | null; text: string | null; data: Record<string, unknown> }
 
 /** Trello answers a refusal with plain words. */
-class No extends Error {
-  constructor(readonly status: number, message: string) {
+export class No extends Error {
+  /** `code`: a refusal that has one comes as JSON. */
+  constructor(readonly status: number, message: string, readonly code: string | null = null) {
     super(message)
   }
 }
-const invalid = (field: string) => new No(400, `invalid value for ${field}`)
-const none = () => new No(404, 'The requested resource was not found.')
-const notYours = (what: string) => new No(401, `unauthorized ${what} permission requested`)
-const iso = (at: number) => new Date(at).toISOString()
-const isTime = (text: unknown): text is string => typeof text === 'string' && /^\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d(\.\d{1,6})?)?(Z|[+-]\d\d:?\d\d))?$/.test(text) && !Number.isNaN(Date.parse(text))
+export const invalid = (field: string) => new No(400, `invalid value for ${field}`)
+export const none = () => new No(404, 'The requested resource was not found.')
+export const notYours = (what: string) => new No(401, `unauthorized ${what} permission requested`)
+export const iso = (at: number) => new Date(at).toISOString()
+export const isTime = (text: unknown): text is string => typeof text === 'string' && /^\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d(\.\d{1,6})?)?(Z|[+-]\d\d:?\d\d))?$/.test(text) && !Number.isNaN(Date.parse(text))
+/** "prefs_permissionLevel", "prefs_voting" and the others with what they are when nobody says anything. */
+export const usualPrefs = (permissionLevel: Level = 'private'): Prefs => ({ permissionLevel, voting: 'disabled', comments: 'members', invitations: 'members', selfJoin: true, background: 'blue' })
 /** When something was made stands in the first letters of its number. */
 const madeAt = (id: string) => Number.parseInt(id.slice(0, 8), 16) * 1_000
 
 // ── What stands in it ─────────────────────────────────────────────────────────
 
-class World {
+export class World {
+  readonly workspaces: Workspace[] = WORKSPACES()
   readonly boards: Board[] = []
   readonly lists: List[] = []
   readonly labels: Label[] = []
@@ -73,7 +82,7 @@ class World {
     const everybody = () => new Map<string, 'admin' | 'normal' | 'observer'>([['olivia', 'admin'], ['adam', 'normal'], ['eddie', 'normal'], ['mia', 'normal'], ['victor', 'observer']])
     const board = (name: string, lists: string[], more: Partial<Board> = {}) => {
       const id = this.id(at(90))
-      const made: Board = { id, short: this.short(), name, desc: '', closed: false, isPrivate: false, members: everybody(), hasFields: true, ...more }
+      const made: Board = { id, short: this.short(), name, desc: '', closed: false, org: this.workspaces[0]!.id, by: 'olivia', prefs: usualPrefs('org'), members: everybody(), hasFields: true, ...more }
       this.boards.push(made)
       lists.forEach((one, index) => this.lists.push({ id: this.id(at(90)), board: id, name: one, closed: false, pos: (index + 1) * 16_384 }))
       return made
@@ -86,7 +95,7 @@ class World {
     const label = (of: Board, name: string, color: string | null) => { const made = { id: this.id(at(80)), board: of.id, name, color }; this.labels.push(made); return made.id }
     const web = board('Website', ['To do', 'Doing', 'Done'], { desc: 'The new site.' })
     const move = board('Office move', ['Before', 'After'])
-    const pay = board('Salaries', ['January'], { isPrivate: true, members: new Map([['olivia', 'admin'], ['adam', 'normal']]) })
+    const pay = board('Salaries', ['January'], { prefs: usualPrefs('private'), members: new Map([['olivia', 'admin'], ['adam', 'normal']]) })
     board('Website', ['Old'], { closed: true })
     const [urgent, , customer] = [label(web, 'urgent', 'red'), label(web, 'internal', 'sky'), label(web, 'customer: Kunde GmbH', 'green')]
     label(web, '', 'orange')
@@ -123,15 +132,18 @@ class World {
   list = (id: string) => this.lists.find((one) => one.id === id)!
   listOf = (board: string, name: string) => this.lists.find((one) => one.board === board && one.name === name)
   card = (id: string) => this.cards.find((one) => one.id === id || one.short === id)
-  mayBoard = (board: Board, who: string) => !board.isPrivate || board.members.has(who)
+  mayBoard = (board: Board, who: string) => board.members.has(who) || board.prefs.permissionLevel === 'public' || (board.prefs.permissionLevel === 'org' && this.workspace(board).members.has(who))
+  workspace = (board: Pick<Board, 'org'>) => this.workspaces.find(({ id }) => id === board.org)!
+  /** Own fields need a plan that is paid for, and the board has to have them switched on. */
+  withFields = (board: Board) => board.hasFields && this.workspace(board).plan !== 'free'
 
-  add(values: Partial<Card> & { name: string; list: string }, by: string, at = this.now()): Card {
+  add(values: Partial<Card> & { name: string; list: string }, by: string, at = this.now(), type = 'createCard', data: Record<string, unknown> = {}): Card {
     const board = this.list(values.list).board
     const card: Card = {
-      id: this.id(at), short: this.short(), number: 1 + Math.max(0, ...this.cards.filter((one) => one.board === board).map(({ number }) => number)), board, desc: '', closed: false, due: null, done: false, start: null, pos: this.lastPos(values.list) + 16_384, members: [], labels: [], values: new Map(), checklists: [], files: [], at, ...values,
+      id: this.id(at), short: this.short(), number: 1 + Math.max(0, ...this.cards.filter((one) => one.board === board).map(({ number }) => number)), board, desc: '', closed: false, due: null, done: false, start: null, pos: this.lastPos(values.list) + 16_384, members: [], labels: [], values: new Map(), checklists: [], files: [], votes: [], at, ...values,
     }
     this.cards.push(card)
-    this.tell('createCard', card, by, {}, at)
+    this.tell(type, card, by, data, at)
     return card
   }
   private lastPos = (list: string) => Math.max(0, ...this.cards.filter((one) => one.list === list).map(({ pos }) => pos))
@@ -152,6 +164,13 @@ class World {
     }
     this.deeds.push(deed)
     card.at = Math.max(card.at, at)
+    return deed
+  }
+  /** The same for a board, its lists and its people. */
+  tellBoard(type: string, board: Board, by: string, data: Record<string, unknown> = {}, at = this.now()): Deed {
+    const { board: more, ...rest } = data as { board?: object }
+    const deed: Deed = { id: this.id(at), type, at, by, card: null, board: board.id, list: null, text: null, data: { board: { id: board.id, name: board.name, shortLink: board.short, ...more }, ...rest } }
+    this.deeds.push(deed)
     return deed
   }
   say = (card: Card, text: string, by: string, at = this.now()): Deed => this.tell('commentCard', card, by, { text }, at, text)
@@ -190,14 +209,22 @@ class World {
   shown(field: Field, value: string): string {
     return field.type === 'list' ? (field.options.find((one) => one.id === value)?.text ?? value) : value
   }
+  /** A board goes for good, with everything on it. */
+  leave(board: string): void {
+    this.cards = this.cards.filter((one) => one.board !== board)
+    this.deeds = this.deeds.filter((one) => one.board !== board)
+    for (const all of [this.lists, this.labels, this.fields] as Array<Array<{ board: string }>>) all.splice(0, all.length, ...all.filter((one) => one.board !== board))
+    this.boards.splice(this.boards.findIndex(({ id }) => id === board), 1)
+  }
   state(): Record<string, unknown> {
     return {
-      boards: this.boards.map(({ id, short, name, closed, isPrivate, members, hasFields }) => ({ id, short, name, closed, private: isPrivate, members: Object.fromEntries(members), has_fields: hasFields })), lists: this.lists.map(({ id, name, board, closed }) => ({ id, name, closed, board: this.board(board).name })),
+      boards: this.boards.map(({ id, short, name, desc, closed, org, by, prefs, members, hasFields }) => ({ id, short, name, desc, closed, by, workspace: this.workspace({ org }).name, prefs, private: prefs.permissionLevel === 'private', members: Object.fromEntries(members), has_fields: hasFields })), lists: this.lists.map(({ id, name, board, closed }) => ({ id, name, closed, board: this.board(board).name })),
       labels: this.labels.map(({ id, name, color, board }) => ({ id, name, color, board: this.board(board).name })),
+      fields: this.fields.map(({ id, name, type, board, options }) => ({ id, name, type, board: this.board(board).name, options: options.map(({ text }) => text) })), workspaces: this.workspaces.map(({ id, name, plan, isReadOnly, members }) => ({ id, name, plan, read_only: isReadOnly, members: Object.fromEntries(members) })),
       cards: this.cards.map((one) => ({
-        id: one.id, short: one.short, name: one.name, desc: one.desc, board: this.board(one.board).name, list: this.list(one.list).name, closed: one.closed, due: one.due, done: one.done, start: one.start, members: one.members, labels: one.labels.map((id) => { const label = this.labels.find((each) => each.id === id)!; return label.name || label.color }), pos: one.pos,
-        by: this.deeds.find(({ card, type }) => card === one.id && type === 'createCard')?.by ?? null, values: Object.fromEntries([...one.values].map(([id, value]) => { const field = this.fields.find((each) => each.id === id)!; return [field.name, this.shown(field, value)] })),
-        comments: this.deeds.filter(({ card, type }) => card === one.id && type === 'commentCard').map(({ id, by, text }) => ({ id, by, text })), checklists: one.checklists.map(({ id, name, items }) => ({ id, name, items: items.map(({ id: item, name: words, state, due, member }) => ({ id: item, name: words, done: state === 'complete', due, member })) })),
+        id: one.id, short: one.short, name: one.name, desc: one.desc, board: this.board(one.board).name, list: this.list(one.list).name, closed: one.closed, due: one.due, done: one.done, start: one.start, members: one.members, votes: one.votes, labels: one.labels.map((id) => { const label = this.labels.find((each) => each.id === id)!; return label.name || label.color }), pos: one.pos,
+        by: this.deeds.find(({ card, type }) => card === one.id && ['createCard', 'copyCard'].includes(type))?.by ?? null, values: Object.fromEntries([...one.values].map(([id, value]) => { const field = this.fields.find((each) => each.id === id)!; return [field.name, this.shown(field, value)] })),
+        comments: this.deeds.filter(({ card, type }) => card === one.id && (type === 'commentCard' || type === 'copyCommentCard')).map(({ id, by, text }) => ({ id, by, text })), checklists: one.checklists.map(({ id, name, items }) => ({ id, name, items: items.map(({ id: item, name: words, state, due, member }) => ({ id: item, name: words, done: state === 'complete', due, member })) })),
         files: one.files.map(({ id, name, url }) => ({ id, name, url })),
       })),
     }
@@ -206,18 +233,23 @@ class World {
 
 // ── The API ───────────────────────────────────────────────────────────────────
 
-type Shape = Record<string, unknown>
-const CARD_FIELDS = ['closed', 'dateLastActivity', 'desc', 'due', 'dueComplete', 'idBoard', 'idChecklists', 'idLabels', 'idList', 'idMembers', 'idShort', 'labels', 'name', 'pos', 'shortLink', 'shortUrl', 'start', 'url']
-const BOARD_FIELDS = ['name', 'desc', 'closed', 'idOrganization', 'shortLink', 'shortUrl', 'url', 'dateLastActivity']
+export type Shape = Record<string, unknown>
+const SEARCHED = ['boards', 'cards', 'members', 'organizations']
+const OF_CARD = ['attachments', 'checklists', 'customFields', 'comments', 'due', 'start', 'labels', 'members', 'stickers']
+export const CARD_FIELDS = ['closed', 'dateLastActivity', 'desc', 'due', 'dueComplete', 'idBoard', 'idChecklists', 'idLabels', 'idList', 'idMembers', 'idShort', 'labels', 'name', 'pos', 'shortLink', 'shortUrl', 'start', 'url']
+export const BOARD_FIELDS = ['name', 'desc', 'closed', 'idOrganization', 'idMemberCreator', 'prefs', 'labelNames', 'shortLink', 'shortUrl', 'url', 'dateLastActivity']
 const DEED_FIELDS = ['data', 'date', 'idMemberCreator', 'type', 'appCreator']
 /** The kinds that a list of a board or a card gives. "Excluded action types only appear in webhook data." */
-const LISTED = ['createCard', 'copyCard', 'convertToCardFromCheckItem', 'emailCard', 'moveCardToBoard', 'moveCardFromBoard', 'updateCard', 'updateCard:idList', 'updateCard:closed', 'updateCard:name', 'updateCard:desc', 'updateCard:due', 'commentCard', 'copyCommentCard', 'addMemberToCard', 'removeMemberFromCard', 'addAttachmentToCard', 'addChecklistToCard', 'updateCheckItemStateOnCard', 'deleteCard']
+const LISTED = [
+  'createBoard', 'copyBoard', 'updateBoard', 'updateBoard:name', 'updateBoard:closed', 'updateBoard:desc', 'updateBoard:prefs', 'createList', 'updateList', 'updateList:name', 'updateList:closed', 'moveListFromBoard', 'moveListToBoard', 'sortList', 'addMemberToBoard', 'makeAdminOfBoard', 'makeNormalMemberOfBoard', 'makeObserverOfBoard',
+  'createCard', 'copyCard', 'convertToCardFromCheckItem', 'emailCard', 'moveCardToBoard', 'moveCardFromBoard', 'updateCard', 'updateCard:idList', 'updateCard:closed', 'updateCard:name', 'updateCard:desc', 'updateCard:due', 'commentCard', 'copyCommentCard', 'addMemberToCard', 'removeMemberFromCard', 'addAttachmentToCard', 'addChecklistToCard', 'removeChecklistFromCard', 'updateChecklist', 'updateCheckItemStateOnCard', 'deleteCard',
+]
 
-interface Who { key: string; scopes: readonly string[] | null }
-type Handler = (at: Record<string, string>) => Answer | Promise<Answer>
-type Scope = 'read:board:trello' | 'write:board:trello' | 'read:member:trello'
+export interface Who { key: string; scopes: readonly string[] | null }
+export type Handler = (at: Record<string, string>) => Answer | Promise<Answer>
+export type Scope = (typeof SCOPES)[number] | null
 
-class Asked {
+export class Asked {
   /** What the body or the address says. "Query parameters may also be replaced with a JSON request body instead." */
   private given = new Map<string, unknown>()
   private readonly used = new Set<string>()
@@ -232,22 +264,23 @@ class Asked {
     } else for (const [name, value] of (await formOf(this.call)) ?? []) this.given.set(name, value)
   }
   may(scope: Scope): void {
-    if (this.who.scopes && !this.who.scopes.includes(scope)) throw notYours('scope')
+    if (scope !== null && this.who.scopes && !this.who.scopes.includes(scope)) throw notYours('scope')
   }
 
   // ── What the call says ────
 
-  private take(name: string): unknown {
+  has = (name: string): boolean => this.given.has(name)
+  take(name: string): unknown {
     this.used.add(name)
     return this.given.get(name)
   }
-  private text(name: string, most = MOST_CHARS): string | undefined {
+  text(name: string, most = MOST_CHARS): string | undefined {
     const value = this.take(name)
     if (value === undefined) return undefined
     if (typeof value !== 'string' || value.length > most) throw invalid(name)
     return value
   }
-  private flag(name: string): boolean | undefined {
+  flag(name: string): boolean | undefined {
     const value = this.take(name)
     if (value === undefined) return undefined
     if (value === true || value === 'true') return true
@@ -261,7 +294,7 @@ class Asked {
     if (!isTime(value)) throw invalid(name)
     return iso(Date.parse(value))
   }
-  private ids(name: string): string[] | undefined {
+  ids(name: string): string[] | undefined {
     const value = this.take(name)
     if (value === undefined) return undefined
     const all = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',').filter((one) => one !== '') : null
@@ -269,11 +302,11 @@ class Asked {
     return [...new Set(all as string[])]
   }
   /** Trello does not mind a name that it does not know. Here such a call is wrong, so that nobody waits for what never comes. */
-  private done(): void {
+  done(): void {
     const other = [...this.given.keys()].find((name) => !this.used.has(name))
     if (other !== undefined) throw new No(400, `this made-up copy knows no "${other}" here`)
   }
-  private fieldsIn(name: string, known: readonly string[], usual: readonly string[]): readonly string[] {
+  fieldsIn(name: string, known: readonly string[], usual: readonly string[]): readonly string[] {
     const asked = this.text(name)
     if (asked === undefined) return usual
     if (asked === 'all') return known
@@ -282,12 +315,12 @@ class Asked {
     if (other !== undefined) throw new No(400, `invalid value for ${name}: ${other}`)
     return all
   }
-  private oneOf<T extends string>(name: string, known: readonly T[], usual: T): T {
+  oneOf<T extends string>(name: string, known: readonly T[], usual: T): T {
     const value = this.text(name) ?? usual
     if (!known.includes(value as T)) throw invalid(name)
     return value as T
   }
-  private size(name: string, usual: number, most = MOST_ENTRIES): number {
+  size(name: string, usual: number, most = MOST_ENTRIES): number {
     const value = this.take(name)
     const size = value === undefined ? usual : sizeOf(String(value), usual, most)
     if (size === null) throw invalid(name)
@@ -296,48 +329,49 @@ class Asked {
 
   // ── What a record looks like ────
 
-  private pick = (id: string, value: Shape, fields: readonly string[]): Shape => ({ id, ...Object.fromEntries(fields.filter((name) => name !== 'id').map((name) => [name, value[name] ?? null])) })
-  private member = (key: string, fields: readonly string[] = ['fullName', 'username']): Shape => this.pick(this.at.memberId(key), { fullName: personOf(key).name, username: this.at.user(key), initials: personOf(key).name.split(' ').map((one) => one[0]).join(''), avatarHash: null, url: `https://trello.com/${this.at.user(key)}`, confirmed: true, memberType: 'normal' }, fields)
-  private label = (one: Label): Shape => ({ id: one.id, idBoard: one.board, name: one.name, color: one.color })
-  private boardOf = (one: Board, fields: readonly string[]): Shape =>
-    this.pick(one.id, { name: one.name, desc: one.desc, closed: one.closed, idOrganization: '5e0000000000000000000001', shortLink: one.short, shortUrl: `https://trello.com/b/${one.short}`, url: `https://trello.com/b/${one.short}/${one.name.toLowerCase().replaceAll(' ', '-')}`, dateLastActivity: iso(Math.max(0, ...this.at.cards.filter(({ board }) => board === one.id).map(({ at }) => at))) }, fields)
-  private listShape = (one: List, fields: readonly string[] = ['name', 'closed', 'pos', 'idBoard']): Shape => this.pick(one.id, { name: one.name, closed: one.closed, pos: one.pos, idBoard: one.board }, fields)
-  private cardOf(one: Card, fields: readonly string[]): Shape {
+  pick = (id: string, value: Shape, fields: readonly string[]): Shape => ({ id, ...Object.fromEntries(fields.filter((name) => name !== 'id').map((name) => [name, value[name] ?? null])) })
+  member = (key: string, fields: readonly string[] = ['fullName', 'username']): Shape => this.pick(this.at.memberId(key), { fullName: personOf(key).name, username: this.at.user(key), initials: personOf(key).name.split(' ').map((one) => one[0]).join(''), avatarHash: null, url: `https://trello.com/${this.at.user(key)}`, confirmed: true, memberType: 'normal' }, fields)
+  label = (one: Label): Shape => ({ id: one.id, idBoard: one.board, name: one.name, color: one.color })
+  boardOf = (one: Board, fields: readonly string[]): Shape =>
+    this.pick(one.id, { name: one.name, desc: one.desc, closed: one.closed, idOrganization: one.org, idMemberCreator: this.at.memberId(one.by), prefs: one.prefs, labelNames: Object.fromEntries(this.at.labels.filter(({ board, color }) => board === one.id && color !== null).map(({ color, name }) => [color, name])), shortLink: one.short, shortUrl: `https://trello.com/b/${one.short}`, url: `https://trello.com/b/${one.short}/${one.name.toLowerCase().replaceAll(' ', '-')}`, dateLastActivity: iso(Math.max(0, ...this.at.cards.filter(({ board }) => board === one.id).map(({ at }) => at))) }, fields)
+  listShape = (one: List, fields: readonly string[] = ['name', 'closed', 'pos', 'idBoard']): Shape => this.pick(one.id, { name: one.name, closed: one.closed, pos: one.pos, idBoard: one.board }, fields)
+  cardOf(one: Card, fields: readonly string[]): Shape {
     const labels = one.labels.map((id) => this.label(this.at.labels.find((each) => each.id === id)!))
     return this.pick(one.id, {
       closed: one.closed, dateLastActivity: iso(one.at), desc: one.desc, due: one.due, dueComplete: one.done, idBoard: one.board, idChecklists: one.checklists.map(({ id }) => id), idLabels: one.labels, idList: one.list, idMembers: one.members.map(this.at.memberId), idShort: one.number, labels, name: one.name, pos: one.pos,
       shortLink: one.short, shortUrl: `https://trello.com/c/${one.short}`, start: one.start, url: `https://trello.com/c/${one.short}/${one.number}-${one.name.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-')}`,
     }, fields)
   }
-  private field = (one: Field): Shape => ({ id: one.id, idModel: one.board, modelType: 'board', name: one.name, type: one.type, pos: 16_384, display: { cardFront: true }, ...(one.type === 'list' && { options: one.options.map(({ id, text }) => ({ id, idCustomField: one.id, value: { text }, color: 'none', pos: 16_384 })) }) })
+  field = (one: Field): Shape => ({ id: one.id, idModel: one.board, modelType: 'board', name: one.name, type: one.type, pos: 16_384, display: { cardFront: true }, ...(one.type === 'list' && { options: one.options.map(({ id, text }) => ({ id, idCustomField: one.id, value: { text }, color: 'none', pos: 16_384 })) }) })
   /** A field without a value is not among them. "All Values Are Strings" */
-  private valuesOf = (card: Card): Shape[] => !this.at.board(card.board).hasFields ? [] : [...card.values].map(([id, value]) => {
+  private valuesOf = (card: Card): Shape[] => !this.at.withFields(this.at.board(card.board)) ? [] : [...card.values].map(([id, value]) => {
     const { type } = this.at.fields.find((one) => one.id === id)!
     return { id: `${id.slice(0, 20)}${card.id.slice(-4)}`, idCustomField: id, idModel: card.id, modelType: 'card', ...(type === 'list' ? { idValue: value, value: null } : { idValue: null, value: { [type === 'checkbox' ? 'checked' : type]: value } }) }
   })
-  private item = (one: CheckItem, list: string): Shape => ({ id: one.id, name: one.name, state: one.state, due: one.due, dueReminder: null, idMember: one.member === null ? null : this.at.memberId(one.member), pos: one.pos, idChecklist: list })
+  item = (one: CheckItem, list: string): Shape => ({ id: one.id, name: one.name, state: one.state, due: one.due, dueReminder: null, idMember: one.member === null ? null : this.at.memberId(one.member), pos: one.pos, idChecklist: list })
   private checklist = (one: Checklist): Shape => ({ id: one.id, name: one.name, idCard: one.card, idBoard: this.at.card(one.card)!.board, pos: one.pos, checkItems: one.items.map((item) => this.item(item, one.id)) })
   private file = (one: Stored, card: Card): Shape => ({ id: one.id, name: one.name, bytes: one.url === null ? one.bytes.length : null, date: iso(one.at), idMember: this.at.memberId(one.by), isUpload: one.url === null, mimeType: one.type, url: one.url ?? `https://trello.com/1/cards/${card.id}/attachments/${one.id}/download/${encodeURIComponent(fileName(one.name))}`, fileName: one.url === null ? fileName(one.name) : null, pos: 16_384, previews: [] })
   private deed = (one: Deed, fields: readonly string[], withMember = true): Shape => ({ ...this.pick(one.id, { type: one.type, date: iso(one.at), idMemberCreator: this.at.memberId(one.by), data: one.data, appCreator: null }, fields), ...(withMember && { memberCreator: this.member(one.by, ['avatarHash', 'fullName', 'initials', 'username']) }) })
-  private ok = (body: unknown): Answer => ({ status: 200, body })
+  workspaceOf = (one: Workspace, fields: readonly string[]): Shape => this.pick(one.id, { name: one.short, displayName: one.name, url: `https://trello.com/w/${one.short}`, desc: '', offering: `trello.${one.plan}` }, fields)
+  ok = (body: unknown): Answer => ({ status: 200, body })
 
   // ── What is meant ────
 
-  private boardAt(id: string): Board {
+  boardAt(id: string): Board {
     if (!ID.test(id) && !SHORT.test(id)) throw new No(400, 'invalid id')
     const found = this.at.boards.find((one) => one.id === id || one.short === id)
     if (!found) throw none()
     if (!this.at.mayBoard(found, this.who.key)) throw notYours('board')
     return found
   }
-  private listAt(id: string): List {
+  listAt(id: string): List {
     if (!ID.test(id)) throw new No(400, 'invalid id')
     const found = this.at.lists.find((one) => one.id === id)
     if (!found) throw none()
     this.boardAt(found.board)
     return found
   }
-  private cardAt(id: string): Card {
+  cardAt(id: string): Card {
     if (!ID.test(id) && !SHORT.test(id)) throw new No(400, 'invalid id')
     const found = this.at.card(id)
     if (!found) throw none()
@@ -345,20 +379,21 @@ class Asked {
     return found
   }
   /** Whoever only observes a board changes nothing there, and nobody changes a board that is closed. */
-  private mayChange(board: Board): void {
+  mayChange(board: Board): void {
     const role = board.members.get(this.who.key)
     if (role === undefined || role === 'observer') throw notYours('card')
+    if (this.at.workspace(board).isReadOnly) throw new No(401, 'Unauthorized for read-only workspace')
     if (board.closed) throw new No(403, 'board is closed')
   }
-  private changed(id: string): Card {
+  changed(id: string): Card {
     const card = this.cardAt(id)
     this.mayChange(this.at.board(card.board))
     return card
   }
-  private membersOn(ids: readonly string[], board: Board): string[] {
+  membersOn(ids: readonly string[], board: Board): string[] {
     return ids.map((id) => { const key = this.at.keyOf(id); if (key === null || !board.members.has(key)) throw new No(400, 'invalid value for idMembers: member is not on the board'); return key })
   }
-  private labelsOn(ids: readonly string[], board: Board): string[] {
+  labelsOn(ids: readonly string[], board: Board): string[] {
     if (ids.some((id) => !this.at.labels.some((one) => one.id === id && one.board === board.id))) throw invalid('idLabels')
     return [...ids]
   }
@@ -413,14 +448,14 @@ class Asked {
     this.fieldsIn('memberCreator_fields', ['fullName', 'username', 'initials', 'avatarHash'], [])
     return this.finish(this.cut(all.filter(isWanted)).map((one) => this.deed(one, fields, withCreator)))
   }
-  private finish(body: unknown): Answer {
+  finish(body: unknown): Answer {
     this.done()
     return this.ok(body)
   }
 
   // ── The routes ────
 
-  readonly routes: ReadonlyArray<[method: string, pattern: string, scope: Scope, run: Handler]> = [
+  readonly routes = (): ReadonlyArray<readonly [method: string, pattern: string, scope: Scope, run: Handler]> => [
     ['GET', '/members/{member}', 'read:member:trello', ({ member }) => {
       const key = member === 'me' ? this.who.key : (this.at.keyOf(member!) ?? PEOPLE.find((one) => !one.outside && this.at.user(one.key) === member)?.key)
       if (key === undefined) throw none()
@@ -438,12 +473,15 @@ class Asked {
       const lists = this.oneOf('lists', ['all', 'open', 'closed', 'none'], 'none')
       const labels = this.oneOf('labels', ['all', 'none'], 'none')
       const members = this.oneOf('members', ['all', 'none'], 'none')
+      const [withMemberships, withWorkspace] = [this.oneOf('memberships', ['all', 'none'], 'none') === 'all', this.flag('organization') === true]
+      const workspaceFields = this.fieldsIn('organization_fields', WORKSPACE_FIELDS, ['name', 'displayName'])
       const [withFields, most] = [this.flag('customFields') === true, this.size('labels_limit', 50)]
       const [listFields, memberFields] = [this.fieldsIn('list_fields', ['name', 'closed', 'pos', 'idBoard'], ['name', 'closed', 'pos']), this.fieldsIn('member_fields', ['fullName', 'username', 'initials', 'avatarHash'], ['fullName', 'initials', 'username'])]
       return this.finish({
         ...this.boardOf(found, fields),
         ...(lists !== 'none' && { lists: this.at.lists.filter((one) => one.board === found.id && (lists === 'all' || (lists === 'closed') === one.closed)).toSorted((a, b) => a.pos - b.pos).map((one) => this.listShape(one, listFields)) }),
         ...(labels !== 'none' && { labels: this.at.labels.filter((one) => one.board === found.id).slice(0, most).map(this.label) }), ...(members !== 'none' && { members: [...found.members.keys()].map((key) => this.member(key, memberFields)) }), ...(withFields && { customFields: this.fieldsOf(found) }),
+        ...(withMemberships && { memberships: [...found.members].map(([key, role]) => ({ id: `${found.id.slice(0, 20)}${this.at.memberId(key).slice(-4)}`, idMember: this.at.memberId(key), memberType: role, unconfirmed: false, deactivated: false })) }), ...(withWorkspace && { organization: this.workspaceOf(this.at.workspace(found), workspaceFields) }),
       })
     }],
     ['GET', '/boards/{board}/cards', 'read:board:trello', ({ board }) => { const { id } = this.boardAt(board!); return this.cardsIn(this.at.cards.filter((one) => one.board === id)) }],
@@ -459,10 +497,18 @@ class Asked {
       const list = this.listAt(id)
       const board = this.at.board(list.board)
       this.mayChange(board)
-      const [name, desc, due, start, done, pos] = [this.text('name') ?? '', this.text('desc') ?? '', this.time('due') ?? null, this.time('start') ?? null, this.flag('dueComplete') ?? false, this.at.posOf(list.id, this.take('pos'))]
-      const [members, labels] = [this.membersOn(this.ids('idMembers') ?? [], board), this.labelsOn(this.ids('idLabels') ?? [], board)]
+      const source = this.text('idCardSource')
+      const [from, kept] = [source === undefined ? null : this.cardAt(source), this.keptFrom(source !== undefined)]
+      const [name, desc, due, start] = [this.text('name') ?? from?.name ?? '', this.text('desc') ?? from?.desc ?? '', this.time('due') ?? (kept.has('due') ? from!.due : null), this.time('start') ?? (kept.has('start') ? from!.start : null)]
+      const [done, pos] = [this.flag('dueComplete') ?? false, this.at.posOf(list.id, this.take('pos'))]
+      const isSame = from?.board === board.id
+      // whoever and whatever the other board does not have stays behind
+      const copied = kept.has('members') ? from!.members.filter((key) => board.members.has(key)) : []
+      const [members, labels] = [this.membersOn(this.ids('idMembers') ?? copied.map(this.at.memberId), board), this.labelsOn(this.ids('idLabels') ?? (kept.has('labels') && isSame ? from!.labels : []), board)]
       this.done()
-      const made = this.at.add({ name, list: list.id, desc, due, start, done, pos, members, labels }, this.who.key)
+      const made = this.at.add({ name, list: list.id, desc, due, start, done, pos, members, labels, ...(kept.has('customFields') && isSame && { values: new Map(from!.values) }), ...(kept.has('attachments') && { files: from!.files.map((one) => ({ ...one, id: this.at.id() })) }) }, this.who.key, undefined, from ? 'copyCard' : 'createCard', from ? { cardSource: { id: from.id, name: from.name, idShort: from.number, shortLink: from.short } } : {})
+      if (kept.has('checklists')) made.checklists = from!.checklists.map((one) => ({ ...one, id: this.at.id(), card: made.id, items: one.items.map((item) => ({ ...item, id: this.at.id(), member: item.member !== null && board.members.has(item.member) ? item.member : null })) }))
+      if (kept.has('comments')) for (const one of this.at.deeds.filter((deed) => deed.card === from!.id && deed.type === 'commentCard')) this.at.tell('copyCommentCard', made, this.who.key, { text: one.text }, undefined, one.text)
       for (const key of members) this.at.tell('addMemberToCard', made, this.who.key, { idMember: this.at.memberId(key), member: { id: this.at.memberId(key), name: personOf(key).name } })
       return this.ok(this.cardOf(made, CARD_FIELDS))
     }],
@@ -497,7 +543,7 @@ class Asked {
     ['PUT', '/cards/{card}/customFields', 'write:board:trello', ({ card }) => {
       const found = this.changed(card!)
       const board = this.at.board(found.board)
-      if (!board.hasFields) throw new No(403, `Custom Fields Power-Up disabled for board`)
+      if (!this.at.withFields(board)) throw new No(403, 'Custom Fields Power-Up disabled for board')
       const items = this.take('customFieldItems')
       if (!Array.isArray(items) || items.length === 0) throw invalid('customFieldItems')
       const values = items.map((item): [string, string | null] => {
@@ -578,6 +624,11 @@ class Asked {
       this.at.tell('removeChecklistFromCard', card, this.who.key, { checklist: { id: list.id, name: list.name } })
       return this.ok({ limits: {} })
     }],
+    ['GET', '/cards/{card}/checkItem/{item}', 'read:board:trello', ({ card, item }) => {
+      const list = this.cardAt(card!).checklists.find((one) => one.items.some(({ id }) => id === item))
+      if (!list) throw none()
+      return this.finish(this.item(list.items.find(({ id }) => id === item)!, list.id))
+    }],
     ['DELETE', '/cards/{card}/checkItem/{item}', 'write:board:trello', ({ card, item }) => {
       const found = this.changed(card!)
       const list = found.checklists.find((one) => one.items.some(({ id }) => id === item))
@@ -617,9 +668,18 @@ class Asked {
       found.at = this.at.now()
       return this.ok({ limits: {} })
     }],
+    ...moreRoutes(this),
   ]
+  /** "If using `idCardSource` you can specify which properties to copy over." */
+  private keptFrom(isCopy: boolean): Set<string> {
+    const asked = this.text('keepFromSource')
+    if (!isCopy) return new Set()
+    const all = asked === undefined || asked === 'all' ? OF_CARD : asked === 'none' || asked === '' ? [] : asked.split(',')
+    if (all.some((one) => !OF_CARD.includes(one))) throw invalid('keepFromSource')
+    return new Set(all)
+  }
   /** "If the Custom Fields Power-Up is disabled on the board, you will get back an empty array." */
-  private fieldsOf = (board: Board): Shape[] => (board.hasFields ? this.at.fields.filter((one) => one.board === board.id).map(this.field) : [])
+  fieldsOf = (board: Board): Shape[] => (this.at.withFields(board) ? this.at.fields.filter((one) => one.board === board.id).map(this.field) : [])
   private fileAt(card: Card, id: string): Stored {
     const found = card.files.find((one) => one.id === id)
     if (!found) throw none()
@@ -643,7 +703,17 @@ class Asked {
   private search(): Answer {
     const query = this.text('query')
     if (query === undefined || query.trim() === '') throw new No(400, 'invalid value for query')
-    if (this.oneOf('modelTypes', ['cards'], 'cards') !== 'cards') throw invalid('modelTypes')
+    const asked = this.text('modelTypes') ?? 'all'
+    const kinds = asked === 'all' ? SEARCHED : asked.split(',')
+    if (kinds.some((one) => !SEARCHED.includes(one))) throw invalid('modelTypes')
+    const others = searchedMore(this, query, kinds)
+    if (!kinds.includes('cards')) {
+      this.flag('partial')
+      this.fieldsIn('card_fields', CARD_FIELDS, CARD_FIELDS)
+      this.size('cards_limit', 10)
+      this.done()
+      return this.ok({ ...others, options: { terms: [], modifiers: [], modelTypes: kinds, partial: true } })
+    }
     const boards = this.text('idBoards')
     const fields = this.fieldsIn('card_fields', CARD_FIELDS, CARD_FIELDS)
     const [limit, page, partial] = [this.size('cards_limit', 10), Number(this.take('cards_page') ?? 0), this.flag('partial') === true]
@@ -673,10 +743,11 @@ class Asked {
     const found = this.at.cards.filter((card) => card.at <= this.at.now() - INDEX_MS && this.at.mayBoard(this.at.board(card.board), this.who.key) && !this.at.board(card.board).closed && (inside === null || inside.includes(card.board)) && tests.every((test) => test(card)))
     const size = Math.min(limit, this.call.pageSize ?? limit)
     return this.ok({
+      ...others,
       cards: found.toSorted((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1)).slice(page * size, (page + 1) * size).map((card) => ({
         ...this.cardOf(card, fields), ...(flags.card_board && { board: this.boardOf(this.at.board(card.board), ['name', 'closed']) }), ...(flags.card_list && { list: this.listShape(this.at.list(card.list), ['name', 'closed', 'idBoard', 'pos']) }), ...(flags.card_members && { members: card.members.map((key) => this.member(key)) }),
       })),
-      options: { terms: [], modifiers: [], modelTypes: ['cards'], partial },
+      options: { terms: [], modifiers: [], modelTypes: kinds, partial },
     })
   }
 }
@@ -724,14 +795,14 @@ export function createTrello(around: Around): AppService {
     if (special !== undefined && limits.take(`trello/${special === 'search' ? special : 'members'}/${who.key}`, LIMITS.members, LIMITS.members / LIMITS.membersSeconds) !== null) return tooMany('API_TOKEN_LIMIT_EXCEEDED')
     const asked = new Asked(here(), who, call)
     const path = call.path.slice(BASE.length)
-    const found = asked.routes.flatMap(([method, pattern, scope, run]) => { const at = method === call.method ? partsOf(path, pattern) : null; return at ? [{ at, scope, run, names: Object.keys(at).length }] : [] }).toSorted((a, b) => a.names - b.names)[0]
+    const found = asked.routes().flatMap(([method, pattern, scope, run]) => { const at = method === call.method ? partsOf(path, pattern) : null; return at ? [{ at, scope, run, names: Object.keys(at).length }] : [] }).toSorted((a, b) => a.names - b.names)[0]
     if (!found) return says(404, `Cannot ${call.method} ${call.path}`)
     try {
       await asked.begin()
       asked.may(found.scope)
       return await found.run(found.at)
     } catch (error) {
-      if (error instanceof No) return says(error.status, error.message)
+      if (error instanceof No) return error.code === null ? says(error.status, error.message) : { status: error.status, body: { message: error.message, error: error.code } }
       throw error
     }
   }
@@ -759,6 +830,7 @@ export function createTrello(around: Around): AppService {
     if (!isTime(input[field])) throw new BadCommand(`${field} is a time such as 2027-04-30T10:00:00Z`)
     return iso(Date.parse(input[field]))
   }
+  const more: MoreCommands = { at: here, boardIn, listIn: listIn_, cardIn, who }
   const DOCS = 'https://developer.atlassian.com/cloud/trello'
 
   return {
@@ -788,9 +860,9 @@ export function createTrello(around: Around): AppService {
     state: () => ({ ...here().state(), sign_ins: signIn.state() }),
     signIns: () => ({ api_key: DEV_TRELLO.key, ...(signIn.signIns() as object) }),
     guide: {
-      follows: [`${DOCS}/rest/`, `${DOCS}/guides/rest-api/authorization/`, `${DOCS}/guides/oauth-2-0/using-oauth-2-with-a-confidential-client/`, `${DOCS}/guides/rest-api/nested-resources/`, `${DOCS}/guides/rest-api/action-types/`, `${DOCS}/guides/rest-api/getting-started-with-custom-fields/`, `${DOCS}/guides/rest-api/rate-limits/`, `${DOCS}/guides/rest-api/status-codes/`, 'https://support.atlassian.com/trello/docs/searching-for-cards-all-boards/'],
-      read: '2026-12-29',
-      notPlayed: ['Webhooks, which Trello signs with SHA-1', 'Workspaces, Power-Ups, Butler and stickers', 'Making boards, lists, labels and fields', 'Votes, covers and places', 'The limits of how many cards a board holds'],
+      follows: [`${DOCS}/rest/`, `${DOCS}/guides/rest-api/authorization/`, `${DOCS}/guides/oauth-2-0/using-oauth-2-with-a-confidential-client/`, `${DOCS}/guides/rest-api/nested-resources/`, `${DOCS}/guides/rest-api/action-types/`, `${DOCS}/guides/rest-api/getting-started-with-custom-fields/`, `${DOCS}/guides/rest-api/rate-limits/`, `${DOCS}/guides/rest-api/status-codes/`, `${DOCS}/guides/rest-api/limits/`, 'https://support.atlassian.com/trello/docs/searching-for-cards-all-boards/'],
+      read: '2026-12-31',
+      notPlayed: ['Webhooks, which Trello signs with SHA-1', 'Power-Ups beside own fields and votes, Butler and stickers', 'Making and changing workspaces, and invitations by mail', 'Covers and places', 'The limits of how many cards a board holds'],
       refusals: [
         { what: 'A wrong API key or a wrong token', answer: '401 with "invalid key" or "invalid token" as plain words', document: `${DOCS}/guides/rest-api/authorization/` },
         { what: 'A key or a token in the address', answer: '400, only here', document: `${DOCS}/guides/rest-api/authorization/#authorization-header` },
@@ -806,6 +878,15 @@ export function createTrello(around: Around): AppService {
         { what: 'A kind of deed that only a webhook tells, such as addLabelToCard', answer: '400, only here: Trello leaves it out', document: `${DOCS}/guides/rest-api/action-types/` },
         { what: 'More than 1,000 entries of a list', answer: '400', document: `${DOCS}/guides/rest-api/nested-resources/` },
         { what: 'More than 100 calls in 10 seconds of a token, 300 of a key, or 100 of /members/ and 100 of /search in 900 seconds', answer: '429 without Retry-After', document: `${DOCS}/guides/rest-api/rate-limits/` },
+        { what: 'A change in a workspace that is locked because it holds more than its plan allows', answer: '401 "Unauthorized for read-only workspace"', document: `${DOCS}/guides/rest-api/status-codes/` },
+        { what: 'More than 10 open boards in a workspace without a paid plan', answer: '403 "Cannot create board as organization is at its board limit"; the status is only here, no document has it', document: 'https://trello.com/pricing' },
+        { what: 'More open lists, labels or own fields than a board holds', answer: '401 "BOARD_TOO_MANY_OPEN_LISTS", and 403 with a code of the same kind for the other two', document: `${DOCS}/guides/rest-api/limits/` },
+        { what: 'An own field in a workspace without a paid plan, and somebody who only observes in one without Premium', answer: '403, only here: no document has the words', document: 'https://trello.com/pricing' },
+        { what: 'A choice for an own field that has none, and a field of a kind that is none', answer: '400', document: `${DOCS}/rest/api-group-customfields/#api-customfields-id-options-post` },
+        { what: 'A list, a label, an own field or a person of a board by somebody who may not', answer: '401 "unauthorized … permission requested"', document: `${DOCS}/guides/rest-api/status-codes/` },
+        { what: 'Taking the last administrator off a board', answer: '400, only here', document: `${DOCS}/rest/api-group-boards/#api-boards-id-members-idmember-put` },
+        { what: 'A vote where the board allows none, and a second vote of the same person', answer: '401 and 400', document: `${DOCS}/rest/api-group-cards/#api-cards-id-membersvoted-post` },
+        { what: 'A change of who is on a board without the scope "write:board:membership:trello"', answer: '401', document: `${DOCS}/rest/api-group-boards/#api-boards-id-members-idmember-put` },
         { what: 'A link to a file after a minute, or with a sign-in beside it', answer: '403 or 400 of the store', document: `${DOCS}/guides/rest-api/object-definitions/` },
       ],
     },
@@ -871,6 +952,7 @@ export function createTrello(around: Around): AppService {
           else throw new BadCommand('role is normal, admin, observer or none')
         },
       },
+      ...moreCommands(more),
       ...signIn.commands,
     },
     account: (person) => signIn.account(person),

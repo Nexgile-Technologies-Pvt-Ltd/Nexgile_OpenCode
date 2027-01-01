@@ -6,14 +6,16 @@
  *
  * A place is some words of a paragraph (or of any other block of text), so that work beside them does not matter; or
  * whole blocks that came or went (a criterion, a row, a paragraph). Where neither says it all (the first criterion of a
- * list went, and the list begins with another number), it is the top-level blocks that are different.
+ * list went, and the list begins with another number), it is the top-level blocks that are different. The numbers that the platform gives to
+ * new requirements a moment later (DPH-1) are nobody's work: whole blocks go with the numbers that they got.
  *
  * LIV-5: a decision can also be undone so that its suggestions wait again, marks and all (`reopenPlaces`), whether they were
  * accepted or rejected, one or many at once. Its places are found and put back in the same way.
  */
-import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { Fragment, type Node as ProseMirrorNode, type ResolvedPos } from '@tiptap/pm/model'
 import { EditorState, type Transaction } from '@tiptap/pm/state'
 import type { Mapping } from '@tiptap/pm/transform'
+import { isLineButNumbers } from '@nexgile/spec-model/feature-rule-ids'
 import { N } from './nodes.ts'
 import { decideSuggestion, overtakenBy, suggestionPartKind, suggestionsIn, type SuggestionPartKind } from './suggestions.ts'
 
@@ -272,6 +274,27 @@ function isSameNode(a: ProseMirrorNode, b: ProseMirrorNode): boolean {
   return a.hasMarkup(b.type, b.attrs, a.marks) && a.text === b.text && a.marks.length === b.marks.length && a.marks.every((mark) => mark.isInSet(b.marks)) && isSame(a.content, b.content)
 }
 
+/** The attributes that hold the numbers of a list. */
+const LIST_NUMBERS: Readonly<Record<string, string>> = { [N.orderedList]: 'start', [N.listItem]: 'number' }
+
+/** Whether `now` is `was` with nothing but the numbers of requirements and criteria that the platform gave since (`isLineButNumbers`). */
+function isSameButNumbers(was: Fragment, now: Fragment, given = new Map<string, string>()): boolean {
+  return was.childCount === now.childCount && was.content.every((node, i) => isBlockButNumbers(node, now.child(i), given))
+}
+
+function isBlockButNumbers(was: ProseMirrorNode, now: ProseMirrorNode, given: Map<string, string>): boolean {
+  if (isSameNode(was, now)) return true
+  const number = LIST_NUMBERS[was.type.name]
+  if (was.isLeaf || !was.hasMarkup(now.type, number === undefined ? now.attrs : { ...now.attrs, [number]: was.attrs[number] }, now.marks)) return false
+  if (!was.isTextblock) return isSameButNumbers(was.content, now.content, given)
+  const isLine = (a: ProseMirrorNode, b: ProseMirrorNode, i: number) =>
+    a.isText && b.isText && a.hasMarkup(b.type, b.attrs, b.marks) && isLineButNumbers(a.text!, b.text!, was.type.name === N.heading && i === 0, given)
+  return was.childCount === now.childCount && was.children.every((node, i) => isSameNode(node, now.child(i)) || isLine(node, now.child(i), i))
+}
+
+/** The `count` blocks that stand behind `$at`, as they are now; null when there are fewer. */
+const blocksBehind = ($at: ResolvedPos, count: number): Fragment | null => ($at.index() + count > $at.parent.childCount ? null : Fragment.fromArray($at.parent.children.slice($at.index(), $at.index() + count)))
+
 /**
  * Where a stored place is in `doc`, which others may have changed since: `at` is what its anchor says (null when that is
  * gone). Null when something else stands there now.
@@ -289,6 +312,9 @@ export function findUndo(doc: ProseMirrorNode, stored: StoredUndoPlace, at: { fr
   }
   const $at = doc.resolve(at.from)
   if ($at.parent.isTextblock !== stored.words) return null
+  // with the numbers that its requirements got since
+  const now = !stored.words && after.childCount > 0 ? blocksBehind($at, after.childCount) : null
+  if (now && isSameButNumbers(after, now)) after = now
   const to = at.from + after.size
   const [line, offset] = [$at.parent.content, $at.parentOffset]
   const stands = (from: number, nodes: Fragment) => from >= 0 && from + nodes.size <= line.size && isSame(line.cut(from, from + nodes.size), nodes)

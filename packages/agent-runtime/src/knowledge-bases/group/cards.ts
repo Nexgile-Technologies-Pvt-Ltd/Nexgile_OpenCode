@@ -1,9 +1,10 @@
 /** The vectors of what knowledge bases say about themselves (KNW-8). They are made once and kept for as long as this program runs, so a question waits for them once at the most. */
 import { createHash } from 'node:crypto'
+import { OF_NO_CASE, withTextsOf } from '../../classes/index.ts'
 import type { Json } from '../../contracts/index.ts'
+import { timeLimit } from '../../engine/time-limit.ts'
 import type { Asker, NoVector, VectorModel } from '../../search/index.ts'
 import { VectorProblem } from '../../search/vectors.ts'
-import { pause } from '../../clock/index.ts'
 import type { Clock } from '../../contracts/index.ts'
 import { type AboutBase, sentencesOf } from './choose.ts'
 
@@ -15,7 +16,7 @@ const KEPT = 5_000
 export interface CardVectorsParts {
   clock: Clock
   /** What of a text may go to a model over the network, by the rules of the area. Null: nothing of it. */
-  forVendor<T extends Json>(areaId: string, what: T, model: Pick<VectorModel, 'name' | 'labels' | 'called'>, release?: string): Promise<T | null>
+  forVendor<T extends Json>(areaId: string, what: T, model: Pick<VectorModel, 'name' | 'labels' | 'called' | 'connection'>, release?: string): Promise<T | null>
   /** Tests: less patience. */
   withinMs?: number
 }
@@ -35,7 +36,7 @@ export class CardVectors {
     for (let at = 0; at < missing.length; at += model.atOnce) this.make(asker, model, missing.slice(at, at + model.atOnce), keyOf)
     const wanted = Promise.all(sentences.map(async ({ base, texts }) => ({ base, made: await Promise.all(texts.map((text) => this.take(keyOf(text)))) })))
     const over = new AbortController()
-    const late = pause(this.parts.clock, this.parts.withinMs ?? WITHIN_MS, over.signal).then(() => 'late' as const, () => 'late' as const)
+    const late = timeLimit(this.parts.clock, this.parts.withinMs ?? WITHIN_MS, over.signal).then(() => 'late' as const, () => 'late' as const)
     const stopped = signal ? new Promise<never>((_, reject) => (signal.aborted ? reject(signal.reason as Error) : signal.addEventListener('abort', () => reject(signal.reason as Error), { once: true }))) : null
     try {
       const got = await Promise.race([wanted, late, ...(stopped ? [stopped] : [])])
@@ -57,13 +58,13 @@ export class CardVectors {
   private make({ areaId, forRelease }: Asker, model: VectorModel, texts: readonly string[], keyOf: (text: string) => string): void {
     const all = (async (): Promise<Made[]> => {
       try {
-        const may = model.isHere ? [...texts] : await this.parts.forVendor(areaId, [...texts], model, forRelease)
+        const may = model.isHere ? [...texts] : await withTextsOf(OF_NO_CASE, () => this.parts.forVendor(areaId, [...texts], model, forRelease))
         if (may === null) return texts.map(() => ({ without: 'kept' }))
         const { vectors } = await model.passages(may.map((text) => ({ heading: '', text })), AbortSignal.timeout(MAKE_WITHIN_MS))
         return texts.map((_, at) => ({ vector: vectors[at] ?? null }))
       } catch (err) {
         if (!(err instanceof VectorProblem) && !(err instanceof Error)) throw err
-        return texts.map(() => ({ without: 'away' }))
+        return texts.map(() => ({ without: err instanceof VectorProblem && err.code === 'stopped' ? err.code : 'away' }))
       }
     })()
     texts.forEach((text, at) => {

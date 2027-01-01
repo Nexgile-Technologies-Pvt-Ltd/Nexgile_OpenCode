@@ -6,10 +6,11 @@
  * the word that publishes it. A container is published once and never again, so its number says what became of a post whose answer got lost. An answer to a
  * comment and a message have no such number and are found again by their text and their time.
  */
+import { SEEN_BY } from '@nexgile/agent-spec/shown-before'
 import { BadInput, NotDone, NotReady, NotYet } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { each, got, type Query, sent } from './asking.ts'
-import { CLOCKS_MS, isText, squeezed, stillComing } from './common.ts'
+import { CLOCKS_MS, inAnswer, isText, squeezed, stillComing } from './common.ts'
 import { wholeOf } from './files.ts'
 import type { AppFile, AppFunctions, AskedAnswer, FunctionParts } from './index.ts'
 import type { AppShows, ShownBefore, ShownPart, ShowParts } from './shown.ts'
@@ -79,7 +80,7 @@ async function postNumber(asks: OfAccount, value: Json | undefined): Promise<str
   const own = await asks.me()
   const { all } = await listed<{ id: string; shortcode?: string }>((after, count) => got(asks, '/{of}/media', { values: { of: own }, query: { fields: 'id,shortcode', limit: count, ...after } }), 1, { size: 100, isWanted: ({ shortcode }) => shortcode === code, looks: MOST_LOOKED })
   if (all.length === 0) throw new BadInput(`Among the last ${MOST_LOOKED.toLocaleString('en')} posts of your account is none with this address. Instagram shows a program only posts of the own account.`)
-  return all[0]!.id
+  return inAnswer(all[0]!.id, 'the number of the post')
 }
 const KINDS: Readonly<Record<string, string>> = { IMAGE: 'picture', VIDEO: 'video', CAROUSEL_ALBUM: 'pictures' }
 const POST_FIELDS = 'id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count,is_comment_enabled'
@@ -145,7 +146,7 @@ async function postToCome({ input, ask, file }: Pick<ShowParts, 'input' | 'ask' 
   for (const one of [...pictures, ...(isText(cover) ? [cover] : [])]) await pictureFits(file, one)
   const files = [...pictures, ...(isText(video) ? [video] : []), ...(isText(cover) ? [cover] : [])]
   const part: ShownPart = { ...(isText(text) && { text }), files, ...(pictures.length > 0 && { described: pictures.map((_, index) => (isText(shows[index]) ? shows[index] : null)) }), raw: { ...(isText(text) && { caption: text }) } }
-  return { as: asAccount(await ourselves({ ask })), parts: [part], facts: [...(input.onlyReels === true ? [{ kind: 'stands_in' as const, value: 'Reels' }] : []), { kind: 'seen_by', value: 'Everybody' }] }
+  return { as: asAccount(await ourselves({ ask })), parts: [part], facts: [...(input.onlyReels === true ? [{ kind: 'stands_in' as const, value: 'Reels' }] : []), { kind: 'seen_by', value: SEEN_BY.everybody }] }
 }
 
 /** Instagram fetches a file from here. */
@@ -270,7 +271,7 @@ async function postOf(parts: FunctionParts, own: string, { at }: Over): Promise<
   const since = at === undefined ? now().getTime() - DAY : Date.parse(at) - CLOCKS_MS
   const { all } = await listed<Media>((after, count) => got(parts, '/{of}/media', { values: { of: own }, query: { fields: 'id,caption,media_type,timestamp', since: Math.floor(since / SECOND), limit: count, ...after } }), 1, { isWanted: (one) => KINDS[one.media_type ?? ''] === kind && squeezed(one.caption ?? '') === squeezed(caption) && msOf(one.timestamp) >= since })
   if (all.length === 0) throw new NotYet('Instagram says that the post is out, and does not have it in its list yet.', 30 * SECOND)
-  return all[0]!.id
+  return inAnswer(all[0]!.id, 'the number of the post')
 }
 
 // ── Comments ──────────────────────────────────────────────────
@@ -489,7 +490,7 @@ export const RUN: AppFunctions[string] = {
     if (isOfPosts && (isText(input.since) || isText(input.until))) throw new BadInput('The numbers of a post are those since it is there. "since" and "until" are for the whole account.')
     const own = await me()
     if (isOfPosts) {
-      const posts = named.length > 0 ? await each(named, (one) => postNumber(parts, one), 2) : (await listed<Media>((after, count) => got(parts, '/{of}/media', { values: { of: own }, query: { fields: 'id', limit: count, ...after } }), Number(last), { size: Math.min(100, Number(last)) })).all.map(({ id }) => id)
+      const posts = named.length > 0 ? await each(named, (one) => postNumber(parts, one), 2) : (await listed<Media>((after, count) => got(parts, '/{of}/media', { values: { of: own }, query: { fields: 'id', limit: count, ...after } }), Number(last), { size: Math.min(100, Number(last)) })).all.map(({ id }) => inAnswer(id, 'the number of a post'))
       const wanted = [...new Set(posts)]
       return { found: await each(wanted.slice(0, limit), (post) => numbersOfPost(parts, post), 4), more: wanted.length > limit }
     }
@@ -558,7 +559,7 @@ export const SHOW: AppShows[string] = {
       if (hidden === true && !parts.known) throw new BadInput('This comment is hidden, and Instagram takes no answer to it. Show it again before.')
     })
     const [{ to, raw }] = shown.parts as [ShownPart]
-    return { ...shown, parts: [{ to: to!, text: String(parts.input.text), raw: raw! }], facts: [...shown.facts!, { kind: 'seen_by', value: 'Everybody' }] }
+    return { ...shown, parts: [{ to: to!, text: String(parts.input.text), raw: raw! }], facts: [...shown.facts!, { kind: 'seen_by', value: SEEN_BY.everybody }] }
   },
   // what a first try has deleted cannot be read any more
   'comment-that-goes': async (parts) => (parts.known ? { parts: [{ raw: { comment: numberOf(parts.input.comment) } }] } : bare(await commentToSee(parts))),

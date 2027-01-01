@@ -23,6 +23,8 @@ export function useAgain(isWanted: boolean, again: () => void, ms: number): void
   }, [isWanted, again, ms])
 }
 
+/** Another branch of the project: a new one, or one that is there, with the version that the person sees. */
+export type Into = { name: string } | { branchId: string; version: number }
 export type Begins = { usd: string; ways: number; own?: ProposedEdit[] }
 
 interface Asked {
@@ -56,7 +58,7 @@ export function useChange({ client, params, known, about, pageAgain, onReload, o
   const isSaidOver = known !== null && !isOpen(known) && isTrying
   useEffect(() => { if (isSaidOver) lookAgain() }, [isSaidOver, lookAgain])
 
-  const [dialog, setDialog] = useState<'own' | 'no' | null>(null)
+  const [dialog, setDialog] = useState<'own' | 'no' | 'into' | null>(null)
   const once = useOnce()
   const refresh = () => {
     pageAgain()
@@ -96,6 +98,20 @@ export function useChange({ client, params, known, about, pageAgain, onReload, o
       await onReload()
       onSay(t('studio.improve.did.taken', { version }))
     }),
+    /** Into another branch (END-2). It throws, so that the dialog says what is wrong. */
+    takeInto: async (into: Into, name: string) => {
+      onSay(null)
+      try {
+        const { version } = await client.call('studio.improve.take', { params: { orgId, projectId, changeId: changeId! }, body: { newestVersion: look!.newestVersion, into } })
+        setDialog(null)
+        refresh()
+        onSay(t('studio.improve.did.takenInto', { version, branch: name }))
+      } catch (error) {
+        refresh()
+        if (reasonOf(error) === 'changed') void onReload()
+        throw error
+      }
+    },
     refuse: async (why: string) => {
       await client.call('studio.improve.refuse', { params: { orgId, projectId, changeId: changeId! }, body: { why } })
       setDialog(null)

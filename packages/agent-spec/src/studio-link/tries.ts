@@ -9,6 +9,7 @@ import { EmailSchema, ID_PATTERN } from '../schema/text.ts'
 import { SheetChangeSchema, SheetContentSchema, SheetViewSchema } from '../sheets/schema.ts'
 import { PACKAGES_FROM } from '../schema/workbench.ts'
 import { ShownBeforeView } from '../shown-before/index.ts'
+import { AskedSource, PutTogetherStep } from './asked-source.ts'
 import { NamedWayStep } from './way.ts'
 
 /** So many rows of a table are named that decided together. */
@@ -122,6 +123,9 @@ const tool = z.object({
     brief: z.string().max(L.toolValueBytes).optional(),
     way: z.array(NamedWayStep).max(L.perStep).optional(),
     documents: z.int().min(0).optional(),
+    /** Of a question over several sources: each of them. `sql` and `values` above then hold those of all of them, one after the other. Not there: one source was asked, or the Runtime is from before #2459. */
+    sources: z.array(AskedSource).max(L.perStep).optional(),
+    together: PutTogetherStep.nullable().optional(),
     /** What each of the numbers means, in the package of this try. This and the next two are not there of a Runtime from before #1965. */
     meanings: z.array(z.object({ id: Id, about: Text.nullable(), formula: Text, where: Text.nullable() })).max(L.perStep).optional(),
     /** When the answer had come. */
@@ -284,6 +288,8 @@ export const TryStep = z.object({
     row: z.string().max(300).nullable(),
     /** Of a table in which several rows may fit: the first ones of those that did, and how many they are. */
     rows: z.object({ first: z.array(z.string().max(300)).max(MOST_ROWS_SAID), count: z.int().min(0) }).optional(),
+    /** Of a table with variants: the id of the one that decided, or null when that was the basis. */
+    variant: Id.nullable().optional(),
     output: TryValue,
   })),
   /** How an agent used what it remembers from one case for the next one. A Runtime from before #1773 does not say it. */
@@ -330,6 +336,15 @@ export const TryStep = z.object({
     })),
     /** So many more sentences than those in `lines`. */
     more: z.int().min(0),
+  }).optional(),
+  /** How the lists stood in what a model of the step read, and in its answers (#2172). Never a value of them. A Runtime from before does not say it. */
+  lists: z.object({
+    /** Each list once: `source` as `read list-invoices`, how many entries it has, and its tokens, as they went out and as JSON. */
+    sent: list(z.object({ source: Name, setting: z.string().max(40), form: z.string().max(40), rows: z.int().min(0), tokens: z.int().min(0), asJson: z.int().min(0) })),
+    /** What the short form was worth in all calls of the step. `savedUsd` null: a model has no price. */
+    saved: z.object({ calls: z.int().min(0), tokens: z.int().min(0), usd: Usd.nullable() }),
+    /** Answers that came in the short form, and how many entries they had. `isRead` false: such an answer had a mistake, and the model was asked again. */
+    answers: list(z.object({ rows: z.int().min(0), isRead: z.boolean() })),
   }).optional(),
   models: list(z.object({ role: Name, model: z.string().max(2_100).nullable(), inputTokens: z.int().min(0), outputTokens: z.int().min(0), costUsd: Usd.nullable(), failure: z.string().max(100).nullable() })),
   tools: list(tool),
@@ -410,6 +425,11 @@ export const TryStep = z.object({
     /** Those that it has handed out. */
     files: list(z.object({ name: Name })),
   }).optional(),
+  /**
+   * The files that the step or its agent wrote, the last ones when they are many: a page, a letter, data for a program. They stay with the Runtime, and `run` and `file` name
+   * the place in its Console where somebody looks at one. A file with a newer version is there once, as its newest. A Runtime from before #2215 does not say it.
+   */
+  written: list(z.object({ run: z.string().max(100), file: z.string().max(100), name: Name })).optional(),
   /** The names of the files whose numbers stand in the input or the output, by their number. A Runtime from before #2022 does not say it. */
   files: z.record(z.string().max(100), Name).optional(),
   /** Of the step that answers in a chat. */
@@ -470,6 +490,7 @@ export function loadOf({ about }: Pick<TryAsk, 'about'>): TryLoad | null {
 export type TryMemory = NonNullable<TryStep['memory']>[number]
 export type TryProposed = NonNullable<TryStep['proposed']>
 export type TryFit = NonNullable<TryStep['fit']>
+export type TryLists = NonNullable<TryStep['lists']>
 export type TrySentences = NonNullable<TryStep['sentences']>
 export type TryComputer = NonNullable<TryStep['computer']>
 export type TryWorkbench = NonNullable<TryStep['workbench']>

@@ -9,9 +9,11 @@
 import type { OrgTx } from '@nexgile/db'
 import {
   ARRIVING_MEETING_LIMITS,
+  ARRIVING_PLACE_PROBLEMS,
   type ArrivingMeeting,
   type ArrivingMeetingAnswer,
   type ArrivingMeetings,
+  type ArrivingPlaceProblem,
   isMeetingKind,
   type MeetingChoice,
   type MeetingChoiceBody,
@@ -21,10 +23,10 @@ import {
   type MeetingsDisconnected,
   type MeetingSeriesList,
   type MeetingsDisconnectQuery,
-  type OrgRole,
 } from '@nexgile/platform-client'
+import type { Who } from '../../authz/own-roles.ts'
 import { ApiError } from '../../http/errors.ts'
-import { allowedSpecsActions, findLiveProject, mayChooseFromConnections, privateAreaIn } from '../../specs/authz.ts'
+import { allowedSpecsActions, findLiveProject, mayChooseFromConnections, privateAreaIn, worksInSpecs } from '../../specs/authz.ts'
 import { knowledgeActionsAt } from '../authz.ts'
 import { ConnectionProblem } from '../connections/kinds.ts'
 import type { ConnectionCaller, ConnectionDeps } from '../connections/service.ts'
@@ -129,10 +131,18 @@ const meetingJson = (a: ArrivalRow): ArrivingMeeting => ({
   fileId: a.fileId,
 })
 
-export async function arrivingMeetings(tx: OrgTx, deps: ConnectionDeps, { caller, projectId }: Asked, role: OrgRole): Promise<ArrivingMeetings> {
+const PROBLEMS: ReadonlySet<string> = new Set(ARRIVING_PLACE_PROBLEMS)
+/** The word that the page has for what a look or a check stored. */
+function problemOf(code: string | null): ArrivingPlaceProblem | null {
+  if (code === null || code === 'sign_in') return null
+  if (code === 'credential_refused') return 'app_refused'
+  return PROBLEMS.has(code) ? (code as ArrivingPlaceProblem) : 'unreachable'
+}
+
+export async function arrivingMeetings(tx: OrgTx, deps: ConnectionDeps, { caller, projectId }: Asked, who: Who): Promise<ArrivingMeetings> {
   const may = await mayIn(tx, caller, projectId)
   const { userId, orgId } = caller
-  const base = { enabled: isOn(deps, orgId), mayAdd: may.add, mayKeep: may.keep, mayConnect: mayChooseFromConnections(role) }
+  const base = { enabled: isOn(deps, orgId), mayAdd: may.add, mayKeep: may.keep, mayConnect: mayChooseFromConnections(who) }
   const canBring = may.add || may.keep
   const now = deps.now()
   const connections = (await listConnections(tx)).filter((c) => isMeetingKind(c.kind))
@@ -146,7 +156,8 @@ export async function arrivingMeetings(tx: OrgTx, deps: ConnectionDeps, { caller
     // whoever could bring some once and no longer can sees where they are signed in, to end it; so does everybody at a place that was turned off
     places: connections.filter((c) => (canBring && isOn(deps, orgId, c.kind as MeetingConnectionKind)) || mineAt(c.id) !== 'needed').map((c): ArrivingMeetingPlace => {
       const mine = counts.get(c.id)
-      return { id: c.id, name: c.name, kind: c.kind as MeetingConnectionKind, state: stateOf(c, now), signIn: mineAt(c.id), lookedAt: iso(mine?.lookedAt ?? null), choices: mine?.choices ?? 0, files: mine?.files ?? 0, ...(!isOn(deps, orgId, c.kind as MeetingConnectionKind) && { isOff: true as const }) }
+      const problem = mineAt(c.id) === 'done' ? problemOf(stateOf(c, now) === 'failing' ? c.lastErrorCode : (mine?.problem ?? null)) : null
+      return { id: c.id, name: c.name, kind: c.kind as MeetingConnectionKind, state: stateOf(c, now), signIn: mineAt(c.id), ...(problem && { problem }), lookedAt: iso(mine?.lookedAt ?? null), choices: mine?.choices ?? 0, files: mine?.files ?? 0, ...(!isOn(deps, orgId, c.kind as MeetingConnectionKind) && { isOff: true as const }) }
     }),
     choices: (await choicesOf(tx, userId, { projectId })).map((c) => choiceJson(c, brought.get(c.id) ?? 0)),
     waiting: waiting.map(meetingJson),
@@ -302,10 +313,10 @@ export async function answerMeeting(tx: OrgTx, deps: ConnectionDeps, asked: Aske
 
 // ── the account there ────────────────────────────────────────────────────────
 
-export async function signInForMeetings(tx: OrgTx, deps: ConnectionDeps, caller: ConnectionCaller, role: OrgRole, connectionId: string): Promise<string> {
+export async function signInForMeetings(tx: OrgTx, deps: ConnectionDeps, caller: ConnectionCaller, who: Who, connectionId: string): Promise<string> {
   await placeOf(tx, connectionId)
-  // a Viewer has no place where a meeting could go
-  if (role === 'viewer') throw new ApiError('forbidden')
+  // whoever may only look has no place where a meeting could go
+  if (!worksInSpecs(who)) throw new ApiError('forbidden')
   return startSignIn(tx, deps, caller, connectionId)
 }
 

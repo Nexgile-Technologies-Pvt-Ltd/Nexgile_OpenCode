@@ -16,7 +16,7 @@ const seen = async (who: TestCaller, area = 'finance') => (await call(program, w
 const keep = async (who: TestCaller, tour: string, left: object, area = 'finance') => (await call(program, who, 'PUT', at(area, tour), left)).status
 beforeAll(async () => {
   // both areas have it; `support` has not
-  t = await createInstallation((text) => withFeatures('tours')(text).replace('  sales:\n', '  support:\n    name: Support\n    timeZone: Europe/Berlin\n    roles:\n      administrator: { groups: [support-admins] }\n  sales:\n'))
+  t = await createInstallation((text) => withFeatures('tours')(text).replace('  sales:\n', '  support:\n    name: Support\n    timeZone: Europe/Berlin\n    roles:\n      administrator: { groups: [support-admins] }\n  sales:\n'), undefined, { off: { support: ['tours'] } })
   program = await t.start()
   ada = await addPerson(program, 'Ada', { finance: ['administrator'], sales: ['auditor'] })
   mia = await addPerson(program, 'Mia', { finance: ['employee'] })

@@ -272,11 +272,14 @@
 /* Task list visual styling moved to ./extensions/animated-task-item.css */
 
 /* ── Shiki dual-theme ── */
-/* Light mode is default. Dark mode switches via CSS variables set by Shiki. */
+/* Light mode is default. Dark mode switches via CSS variables set by Shiki. The theme's own background would be a box
+   behind each word: the code stands on the block's. */
 .dark .tiptap-editor .shiki,
 .dark .tiptap-editor .shiki span {
   color: var(--shiki-dark) !important;
-  background-color: var(--shiki-dark-bg) !important;
+}
+.tiptap-editor .shiki span {
+  background-color: transparent !important;
 }
 
 /* Shiki code blocks: override pre background set by Shiki node decoration */

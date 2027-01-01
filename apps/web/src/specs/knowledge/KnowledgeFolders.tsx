@@ -18,6 +18,7 @@ import { KNOWLEDGE_FOLDER_MAX_DEPTH, KNOWLEDGE_FOLDER_NAME_MAX_CHARS, type Knowl
 import { ChevronDown, ChevronRight, Files, Folder, FolderOpen, FolderOutput, FolderPlus, Pencil, Trash2 } from 'lucide-react'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { textScale } from '../components/text-scale'
+import { useBeforePaint } from '../components/before-paint'
 import { ancestorsOf, DRAG_FILE, DRAG_FOLDER, folderMoveRefusal, folderMoveTargets, folderNameKey, folderPath, FOLDER_REFUSAL_KEYS, folderTreeKey, mayAddFolderUnder, orderFolders, visibleFolderRows } from './folders-model'
 
 /** What a request of the panel answered: done, or refused with words to show. */
@@ -71,7 +72,8 @@ export function FolderTree({ folders, selected, onSelect, canManage, onDropFile,
 
   // a folder deleted or moved out of view gives the focus back to All files
   const focusShown = focused === null || rows.some((r) => r.folder.id === focused) ? focused : null
-  useEffect(() => {
+  // Before the page is painted: a later effect of an older drawing would take a key that was pressed just after it for its own
+  useBeforePaint(() => {
     if (!moveFocus.current) return
     moveFocus.current = false
     rowRefs.current.get(focusShown ?? '')?.focus()

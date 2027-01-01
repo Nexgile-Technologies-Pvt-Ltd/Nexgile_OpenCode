@@ -99,7 +99,7 @@ test('a note only for its person: nobody else sees anything of it until it is pu
   await expectLines(page, ['Ours', '  Prices.md'], 'no line for nothing')
   // looking at the menu makes nothing
   await page.locator('[data-tree-add-button]').click()
-  expect(await menuOf(page)).toEqual(['Add files', 'Add a folder of files', 'New page', 'New folder', 'Clickable designs', words('add.page'), words('add.files')])
+  await expect.poll(() => menuOf(page), 'the line of the designs comes once they are read').toEqual(['Add files', 'Add a folder of files', 'New page', 'New folder', 'Clickable designs', words('add.page'), words('add.files')])
   await page.keyboard.press('Escape')
   expect((await clientOf(team, editor).call('specs.knowledge.private.get', { params: shop.params })).area).toBeNull()
 
@@ -764,7 +764,8 @@ test('the agent says which page nobody else sees', async ({ browser, specsTeam }
   await expectNoSeriousViolations(page)
   await chips.first().click()
   await expect(state(page)).toHaveText(words('name'))
-  // published, it is a page like any other, also in the answer of before
+  // published, it is a page like any other, also in the answer of before. Its page is closed first: one that still loads would ask for what has moved
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'SHOP')}/ask`, item)
   await client.call('specs.knowledge.private.publish', { params: { orgId: team.orgId, fileId: file.id }, body: { to: { kind: 'knowledge' } } })
   await openShown(page, team, `${specsPaths.project(team.orgSlug, 'SHOP')}/ask`, item)
   await item.click()

@@ -114,10 +114,15 @@ const HostedKey = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('own'), provider: z.enum(STUDIO_HOSTED_KEY_PROVIDERS), id: z.string().trim().min(1).max(500).refine(isOneLine, ONE_LINE_MESSAGE) }),
 ])
 export type StudioHostedKey = z.infer<typeof HostedKey>
+/** A host that the gateway in front of the Runtime can let through: it goes by names, and does not begin with a list that holds a number. */
+export function isNamedHost(hostname: string): boolean {
+  const labels = hostname.replace(/\.$/, '').split('.')
+  return hostname.length <= 253 && labels.every((label) => /^(?!-)[a-z0-9_-]{1,63}(?<!-)$/i.test(label)) && !/^(?:\d+|0x[0-9a-f]*)$/i.test(labels.at(-1)!)
+}
 const Issuer = z.string().trim().min(1).max(500).refine((text) => {
   const url = URL.parse(text)
-  return url !== null && !url.username && !url.password && !url.search && !url.hash && (url.protocol === 'https:' || (url.protocol === 'http:' && /^(?:localhost|127\.0\.0\.1|.+\.localhost)$/.test(url.hostname)))
-}, 'is an https address, without "?" and "#"')
+  return url !== null && isNamedHost(url.hostname) && !url.username && !url.password && !url.search && !url.hash && (url.protocol === 'https:' || (url.protocol === 'http:' && /^(?:localhost|.+\.localhost)$/.test(url.hostname)))
+}, 'is an https address with the name of the service, not a number, and without "?" and "#"')
 
 export const StudioHosted = z.strictObject({
   id: Id,
@@ -242,22 +247,22 @@ const on = <const M extends 'GET' | 'POST' | 'PUT', const P extends string>(meth
 export const STUDIO_HOSTED_ROUTES = {
   'studio.hosted.get': defineRoute({ id: 'studio.hosted.get', ...on('GET', ''), response: StudioHostedLook, ...studioRead }),
   'studio.hosted.order': defineRoute({ id: 'studio.hosted.order', ...on('POST', ''), body: StudioHostedOrder, response: StudioHostedLook, status: 201, idempotency: 'supported', ...people }),
-  'studio.hosted.resize': defineRoute({ id: 'studio.hosted.resize', ...on('POST', '/size'), body: Was.extend({ size: z.enum(STUDIO_HOSTED_SIZES) }), response: StudioHostedLook, ...people }),
-  'studio.hosted.setKey': defineRoute({ id: 'studio.hosted.setKey', ...on('PUT', '/key'), body: Was.extend({ key: HostedKey }), response: StudioHostedLook, ...people }),
-  'studio.hosted.renewKey': defineRoute({ id: 'studio.hosted.renewKey', ...on('POST', '/key/renew'), body: Was, response: StudioHostedLook, ...people }),
-  'studio.hosted.setSignIn': defineRoute({ id: 'studio.hosted.setSignIn', ...on('PUT', '/sign-in'), body: StudioHostedSignIn, response: StudioHostedLook, ...people }),
-  'studio.hosted.allow': defineRoute({ id: 'studio.hosted.allow', ...on('POST', '/addresses'), body: z.strictObject({ address: StudioHostedAddress, note: z.string().trim().max(L.note).refine(noBidiControls, BIDI_CONTROLS_MESSAGE).refine(isOneLine, ONE_LINE_MESSAGE).default('') }), response: StudioHostedLook, ...people }),
-  'studio.hosted.disallow': defineRoute({ id: 'studio.hosted.disallow', ...on('POST', '/addresses/remove'), body: z.strictObject({ address: StudioHostedAddress }), response: StudioHostedLook, ...people }),
+  'studio.hosted.resize': defineRoute({ id: 'studio.hosted.resize', ...on('POST', '/size'), idempotency: 'supported', body: Was.extend({ size: z.enum(STUDIO_HOSTED_SIZES) }), response: StudioHostedLook, ...people }),
+  'studio.hosted.setKey': defineRoute({ id: 'studio.hosted.setKey', ...on('PUT', '/key'), idempotency: 'supported', body: Was.extend({ key: HostedKey }), response: StudioHostedLook, ...people }),
+  'studio.hosted.renewKey': defineRoute({ id: 'studio.hosted.renewKey', ...on('POST', '/key/renew'), idempotency: 'supported', body: Was, response: StudioHostedLook, ...people }),
+  'studio.hosted.setSignIn': defineRoute({ id: 'studio.hosted.setSignIn', ...on('PUT', '/sign-in'), idempotency: 'supported', body: StudioHostedSignIn, response: StudioHostedLook, ...people }),
+  'studio.hosted.allow': defineRoute({ id: 'studio.hosted.allow', ...on('POST', '/addresses'), repeatable: true, body: z.strictObject({ address: StudioHostedAddress, note: z.string().trim().max(L.note).refine(noBidiControls, BIDI_CONTROLS_MESSAGE).refine(isOneLine, ONE_LINE_MESSAGE).default('') }), response: StudioHostedLook, ...people }),
+  'studio.hosted.disallow': defineRoute({ id: 'studio.hosted.disallow', ...on('POST', '/addresses/remove'), repeatable: true, body: z.strictObject({ address: StudioHostedAddress }), response: StudioHostedLook, ...people }),
   /** Null: it has none any more, and people come by the address of ours. */
-  'studio.hosted.setDomain': defineRoute({ id: 'studio.hosted.setDomain', ...on('PUT', '/domain'), body: Was.extend({ domain: StudioHostedDomain.nullable() }), response: StudioHostedLook, ...people }),
-  'studio.hosted.lookAtDomain': defineRoute({ id: 'studio.hosted.lookAtDomain', ...on('POST', '/domain/look'), body: z.strictObject({}), response: StudioHostedLook, ...people }),
-  'studio.hosted.useDomain': defineRoute({ id: 'studio.hosted.useDomain', ...on('POST', '/domain/use'), body: Was.extend({ use: z.boolean() }), response: StudioHostedLook, ...people }),
+  'studio.hosted.setDomain': defineRoute({ id: 'studio.hosted.setDomain', ...on('PUT', '/domain'), idempotency: 'supported', body: Was.extend({ domain: StudioHostedDomain.nullable() }), response: StudioHostedLook, ...people }),
+  'studio.hosted.lookAtDomain': defineRoute({ id: 'studio.hosted.lookAtDomain', ...on('POST', '/domain/look'), repeatable: true, body: z.strictObject({}), response: StudioHostedLook, ...people }),
+  'studio.hosted.useDomain': defineRoute({ id: 'studio.hosted.useDomain', ...on('POST', '/domain/use'), idempotency: 'supported', body: Was.extend({ use: z.boolean() }), response: StudioHostedLook, ...people }),
   'studio.hosted.settings': defineRoute({ id: 'studio.hosted.settings', ...on('GET', '/settings'), response: StudioHostedSettings, ...people }),
-  'studio.hosted.setSettings': defineRoute({ id: 'studio.hosted.setSettings', ...on('PUT', '/settings'), body: StudioHostedSetSettings, response: StudioHostedSettings, ...people }),
-  'studio.hosted.leave': defineRoute({ id: 'studio.hosted.leave', ...on('POST', '/leave'), body: Was, response: StudioHostedLook, ...people }),
-  'studio.hosted.stay': defineRoute({ id: 'studio.hosted.stay', ...on('POST', '/stay'), body: Was, response: StudioHostedLook, ...people }),
+  'studio.hosted.setSettings': defineRoute({ id: 'studio.hosted.setSettings', ...on('PUT', '/settings'), idempotency: 'supported', body: StudioHostedSetSettings, response: StudioHostedSettings, ...people }),
+  'studio.hosted.leave': defineRoute({ id: 'studio.hosted.leave', ...on('POST', '/leave'), idempotency: 'supported', body: Was, response: StudioHostedLook, ...people }),
+  'studio.hosted.stay': defineRoute({ id: 'studio.hosted.stay', ...on('POST', '/stay'), idempotency: 'supported', body: Was, response: StudioHostedLook, ...people }),
   /** `hostedId`: which one is meant, so that a page of yesterday does not end the one of today. */
-  'studio.hosted.end': defineRoute({ id: 'studio.hosted.end', ...on('POST', '/end'), body: z.strictObject({ hostedId: Id }), response: StudioHostedLook, ...people }),
+  'studio.hosted.end': defineRoute({ id: 'studio.hosted.end', ...on('POST', '/end'), repeatable: true, body: z.strictObject({ hostedId: Id }), response: StudioHostedLook, ...people }),
   'studio.hosted.export': defineRoute({ id: 'studio.hosted.export', ...on('GET', '/export'), response: StudioHostedExport, ...people }),
   'studio.hosted.exportKeys': defineRoute({ id: 'studio.hosted.exportKeys', ...on('GET', '/export/keys'), response: StudioHostedKeys, ...people }),
 } as const

@@ -1,4 +1,5 @@
 /** What a page asks for each store in which a knowledge base can be searched, made from the schema that checks the settings (docs/agents/company-index.md). */
+import { triedOf } from '../../proof/tried.ts'
 import { type Described, describe, type FormField, formFields } from '../form-fields.ts'
 import { aboutStore, CompanyIndexSchema, STORE_NAMES, type StoreName, type Way } from './settings.ts'
 
@@ -31,7 +32,7 @@ export interface IndexForm {
   example: string
   /** The name of the service with which AWS signs for it, as nearly everybody has it. Null: the store is not one of AWS. */
   signsAs: string | null
-  /** Nobody has tried it with an account yet, and a page says so. */
+  /** It was tried with a made-up service alone (`proof/tried.json`), and a page says so. */
   isOnlyMadeUp: boolean
   /** The Runtime can make an index of its own there. */
   writes: boolean
@@ -65,7 +66,7 @@ let made: IndexForm[] | null = null
 export const indexForms = (): IndexForm[] => (made ??= STORE_NAMES.map(formOf))
 
 function formOf(store: StoreName): IndexForm {
-  const { title, over, ways, example, audience, signsAs = null, isOnlyMadeUp = false, google, hasDatabase = false, lists = false, asPerson = false, byQuestion = false, texts = null, lacks = {} } = aboutStore(store)
+  const { title, over, ways, example, audience, signsAs = null, google, hasDatabase = false, lists = false, asPerson = false, byQuestion = false, texts = null, lacks = {} } = aboutStore(store)
   const described = describe(CompanyIndexSchema)
   const all = formFields(described)
   const named = (names: readonly string[]): FormField[] => names.flatMap((name) => all.find((one) => one.name === name) ?? [])
@@ -85,7 +86,7 @@ function formOf(store: StoreName): IndexForm {
     write: writes ? { words: 'here', meaning: 'there', filter: 'here', rights: texts === 'must' ? 'here' : 'there' } : null,
   }
   return {
-    store, title, example, signsAs, isOnlyMadeUp, writes, does, lists, asPerson, byQuestion, texts,
+    store, title, example, signsAs, isOnlyMadeUp: triedOf('index', store)?.with === 'made_up', writes, does, lists, asPerson, byQuestion, texts,
     fields: [...named(google ? AT_GOOGLE : hasDatabase ? ['url', 'database'] : WHERE[over]).map((field) => ({ ...field, isRequired: needed.includes(field.name), ...(google && field.name === 'region' && { type: 'choice' as const, choices: [...google.regions] }) })), ...named(MORE.filter((name) => over === 'http' || name !== 'per_second'))],
     signIn: ways.map((way) => ({ way, hasUser: over === 'sql' || way === 'password', fields: fieldsOf(way) })),
   }

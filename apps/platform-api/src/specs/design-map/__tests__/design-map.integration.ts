@@ -51,7 +51,7 @@ beforeAll(async () => {
   fixtures.repositories = NAMES.map((name, i) => ({ fullName: full(name), id: 53_000 + i, private: true, defaultBranch: 'main' }))
   fixtures.installations = [{ id: 42, account: 'octo-org', repositorySelection: 'selected', repositories: NAMES.map(full), users: ['octo-owner'] }]
   gh = await startFakeGitHub({ port: 0, fixtures, lazyRepos: true })
-  x = await connectionsWorld('dmap', { config: { github: githubConfigOf(gh) } })
+  x = await connectionsWorld('dmap', { config: { github: githubConfigOf(gh) }, closed: ['specs.full_depth'] })
   P = x.P
   const now = new Date()
   const installation = Bun.randomUUIDv7()
@@ -224,6 +224,15 @@ describe('the map', () => {
     const feature = (await mapOf(p)).features.find((f) => f.document.id === spec.design)
     expect(feature).toMatchObject({ feature: 'Gift cards', document: { spec: spec.slug, scope: null, name: null } })
     expect(feature!.boxes).toEqual([ids['checkout-service']!])
+  })
+
+  test('a new change has a design with its headings alone: it is no design of a feature before somebody writes in it', async () => {
+    const p = await x.project()
+    const { documents } = (await x.ok(P.editor, 'POST', `/spec-projects/${p.id}/specs`, { name: 'Keep the basket', type: 'feature' })) as { documents: { id: string; kind: string }[] }
+    const id = documents.find((d) => d.kind === 'design')!.id
+    expect(await mapOf(p)).toMatchObject({ boxes: [], documents: [], features: [], others: [] })
+    await x.write(id, '# Design Document: Keep the basket\n\n## Overview\n\nThe basket stays for a week.\n')
+    expect((await mapOf(p)).features.map((f) => [f.document.id, f.feature])).toEqual([[id, 'Keep the basket']])
   })
 
   test('"do not touch" stands at the part whose code it is in, with why, and goes when somebody dismisses it', async () => {

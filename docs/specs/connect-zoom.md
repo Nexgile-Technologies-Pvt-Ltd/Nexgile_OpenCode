@@ -65,6 +65,8 @@ Send the secret the way your company sends passwords, not in an email or a chat.
 | Zoom shows an error about the redirect address when somebody signs in (4,700). | Compare the address in both fields of step 1 with the one in Nexgile, letter by letter. |
 | Some rights are missing. | Add the scopes of step 2. Each person then signs in once more. |
 | There was no transcript. | The meeting was not recorded in the cloud, or the setting **Create audio transcript** is off. |
+| This account has no recordings in the cloud. | The person has a free account, or belongs to another Zoom account now. |
+| Somebody from outside may have been in it, at every meeting. | Zoom says who was in a meeting only with a plan of Pro or above, and leaves out meetings with one person. |
 
 ## What the check does
 

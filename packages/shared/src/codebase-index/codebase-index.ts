@@ -53,7 +53,7 @@ import {
 import { TreeWatcher } from './watcher.ts'
 
 /** Raised when what is read of a file changes (its symbols, its terms, what its first lines say), or the kept copy's form. */
-const INDEX_FORMAT_VERSION = 19
+export const INDEX_FORMAT_VERSION = 19
 /** A file over this is read after the others, with a turn for the event loop after each `TURN_CHARS` of it (CIX-9). */
 const LARGE_FILE_BYTES = INDEXED_FILE_MAX_BYTES
 const TURN_CHARS = 200 * 1024
@@ -62,8 +62,8 @@ const LARGE_FILE_NEEDS = 1
 /** The kept copy is written and read in pieces of about this many characters. */
 const SAVE_PIECE_CHARS = 1_000_000
 const MAX_KEPT_WORDS = 20_000
-const BM25_K1 = 1.2
-const BM25_B = 0.75
+export const BM25_K1 = 1.2
+export const BM25_B = 0.75
 const MAX_LINE_CHARS = 300
 /** The same for a file that is shown in words: a line of it can be a row of a wide table. */
 const RULES_LINE_CHARS = 2000
@@ -73,7 +73,7 @@ const STALE_CHECK_MS = 30_000
 const WATCH_CATCH_UP_MS = 1_000
 /** Most other halves named with a hit: a repository can keep a package once for each release. */
 const MAX_RELATED = 3
-const TEST_PATH_RE = /(^|\/)(__tests__|tests?|spec|e2e)\/|\.(test|spec|e2e)\.[a-z]+$/i
+export const TEST_PATH_RE = /(^|\/)(__tests__|tests?|spec|e2e)\/|\.(test|spec|e2e)\.[a-z]+$/i
 
 export type CodebaseIndexState = 'idle' | 'indexing' | 'ready' | 'error'
 
@@ -239,6 +239,8 @@ export interface CodebaseIndexOptions {
   codeRules?: CodeRules
   /** What the index begins with when it has no copy of its own: the files that are the same there are not read again. */
   startFrom?: IndexStart
+  /** Where a hit's text comes from; the folder's files without it. */
+  read?: (rel: string) => Promise<Buffer | null>
 }
 
 interface ChunkData {
@@ -281,10 +283,10 @@ interface FoundContent {
   as?: string
 }
 
-type PersistedSymbol = [string, SymbolKind, number] | [string, SymbolKind, number, Pick<CodeSymbol, 'of' | 'half' | 'schema' | 'codeFile' | 'fields' | 'text'>]
+export type PersistedSymbol = [string, SymbolKind, number] | [string, SymbolKind, number, Pick<CodeSymbol, 'of' | 'half' | 'schema' | 'codeFile' | 'fields' | 'text'>]
 
 /** The first line of the kept copy; every other line is a `PersistedFile`. */
-interface PersistedHeader {
+export interface PersistedHeader {
   version: number
   root: string
   truncated: boolean
@@ -297,7 +299,7 @@ interface PersistedHeader {
   at?: number
 }
 
-interface PersistedFile {
+export interface PersistedFile {
   p: string
   s: number
   m: number
@@ -373,7 +375,7 @@ function bytesOf(file: FileData): number {
 }
 
 /** The lines of a text file, read in pieces. */
-async function* linesOf(path: string): AsyncGenerator<string> {
+export async function* linesOf(path: string): AsyncGenerator<string> {
   const decoder = new StringDecoder('utf8')
   let rest = ''
   for await (const bytes of createReadStream(path, { highWaterMark: SAVE_PIECE_CHARS })) {
@@ -420,16 +422,61 @@ export async function searchKeptIndex(cacheDir: string, root: string, query: str
   return new CodebaseIndex(root, { cacheDir, watch: false }).searchKept(query, options)
 }
 
-/** What identifies a package or type whatever its half: its kind and its name, in no case. */
-const halfKey = (symbol: CodeSymbol): string => `${symbol.kind}:${symbol.name.toLowerCase()}`
+/** Part of an index that is kept in another form (`portable/`): some of its files, and what all of it says of the query's words. */
+export interface IndexPart {
+  /** Of their terms only those of the query, as places in `terms`. */
+  files: readonly PersistedFile[]
+  terms: readonly string[]
+  /** In how many passages of the whole index each of `terms` is. */
+  passages: readonly number[]
+  chunkCount: number
+  totalChunkLength: number
+  /** The bytes of a file; null where they were not kept. */
+  read(rel: string): Promise<Buffer | null>
+  codeRules: Pick<CodeRules, 'codePage' | 'plainFiles'>
+}
 
-const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
+/** The search of the whole index, over the files that can be in its answer (`portable/read.ts` says which). */
+export function searchIndexPart(part: IndexPart, query: string, options: CodebaseSearchOptions = {}): Promise<CodebaseSearchResult> {
+  return new CodebaseIndex('', { cacheDir: null, watch: false, codeRules: { choices: [], ...part.codeRules }, read: rel => part.read(rel) }).searchPart(part, query, options)
+}
+
+/** The terms of a symbol whose name or text is a sentence (a condition, a form with its fields, a rule); null for any other. */
+export function wordedTerms(symbol: Pick<CodeSymbol, 'kind' | 'name' | 'of' | 'fields' | 'text'>): ReadonlySet<string> | null {
+  if (symbol.kind === 'condition' || symbol.kind === 'form') return new Set(tokenize([symbol.name, ...(symbol.fields ?? [])].join(' ')))
+  return symbol.text === undefined ? null : textTerms(symbol)
+}
+
+/** The terms of a symbol with a text: of its name, its text and what it belongs to, numbers included. */
+function textTerms(symbol: Pick<CodeSymbol, 'name' | 'of' | 'text'>): ReadonlySet<string> {
+  const text = `${symbol.name} ${symbol.of ?? ''} ${symbol.text ?? ''}`
+  return new Set([...tokenize(text), ...numbersOf(text)])
+}
+
+/** How well a symbol's name is the one that is looked for (in lower case); 0 when it is not. */
+export function symbolScore(symbol: Pick<CodeSymbol, 'name' | 'kind' | 'of'>, needle: string): number {
+  const name = symbol.name.toLowerCase()
+  const of = symbol.of?.toLowerCase()
+  if (!needle) return 1
+  if (name === needle) return 4
+  if (name.startsWith(needle)) return 3
+  if (name.includes(needle)) return 2
+  // `payroll.net_salary`; and a trigger by its table
+  if (of !== undefined && symbol.kind !== 'trigger' && `${of}.${name}`.startsWith(needle)) return `${of}.${name}` === needle ? 4 : 2
+  if (of !== undefined && symbol.kind === 'trigger' && of.startsWith(needle)) return of === needle ? 2.5 : 1.5
+  return 0
+}
+
+/** What identifies a package or type whatever its half: its kind and its name, in no case. */
+export const halfKey = (symbol: CodeSymbol): string => `${symbol.kind}:${symbol.name.toLowerCase()}`
+
+export const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 
 /** The base names, in no case, of the files that can hold the code of a page; none for any other file. */
-function pageNames(file: FileData): Set<string> {
+export function pageNames(file: Pick<FileData, 'rel' | 'symbols'>): Set<string> {
   return new Set(isDotnetPage(file.rel) ? codeFilesOf(file.rel, codeFileIn(file)).map(path => baseName(path).toLowerCase()) : [])
 }
-const codeFileIn = (page: FileData): string | undefined => page.symbols.find(s => s.codeFile !== undefined)?.codeFile
+export const codeFileIn = (page: Pick<FileData, 'symbols'>): string | undefined => page.symbols.find(s => s.codeFile !== undefined)?.codeFile
 
 /** How many folders two paths share from the root. */
 function sharedFolders(a: string, b: string): number {
@@ -460,6 +507,7 @@ export class CodebaseIndex {
   private readonly tracked: boolean
   private codeRules: CodeRules
   private readonly startFrom: IndexStart | null
+  private readonly readBytes: (rel: string) => Promise<Buffer | null>
   /** The rules of the folder as it was listed last; null before the first list. */
   private rules: RepositoryRules | null = null
 
@@ -526,6 +574,7 @@ export class CodebaseIndex {
     this.tracked = options.tracked ?? false
     this.codeRules = options.codeRules ?? NO_CODE_RULES
     this.startFrom = options.startFrom ?? null
+    this.readBytes = options.read ?? (rel => readFile(join(this.root, rel)))
     this.budget = options.budget ?? null
     this.areas = options.areas ?? NO_AREAS
     this.mustStop = options.mustStop ?? (() => false)
@@ -732,16 +781,7 @@ export class CodebaseIndex {
       if (only && !only(file.rel)) continue
       for (const symbol of file.symbols) {
         if (symbol.kind === 'heading') continue
-        const name = symbol.name.toLowerCase()
-        const of = symbol.of?.toLowerCase()
-        let score = 0
-        if (!needle) score = 1
-        else if (name === needle) score = 4
-        else if (name.startsWith(needle)) score = 3
-        else if (name.includes(needle)) score = 2
-        // `payroll.net_salary`; and a trigger by its table
-        else if (of !== undefined && symbol.kind !== 'trigger' && `${of}.${name}`.startsWith(needle)) score = `${of}.${name}` === needle ? 4 : 2
-        else if (of !== undefined && symbol.kind === 'trigger' && of.startsWith(needle)) score = of === needle ? 2.5 : 1.5
+        const score = symbolScore(symbol, needle)
         if (score > 0) {
           scored.push({
             match: { name: symbol.name, kind: symbol.kind, path: file.rel, line: symbol.line, ...(symbol.of ? { of: symbol.of } : {}), ...(symbol.half ? { half: symbol.half } : {}) },
@@ -1245,7 +1285,7 @@ export class CodebaseIndex {
       if (metadata) {
         for (const symbol of symbols) {
           if (symbol.line < range.start || symbol.line > range.end) continue
-          for (const id of this.textTermIds(symbol)) if (!counts.has(id)) counts.set(id, 1)
+          for (const id of [...textTerms(symbol)].map(term => this.termId(term))) if (!counts.has(id)) counts.set(id, 1)
         }
       }
       if (counts.size === 0) continue
@@ -1314,16 +1354,10 @@ export class CodebaseIndex {
   private wordedOf(symbols: readonly CodeSymbol[]): FileData['worded'] {
     let out: FileData['worded'] = null
     for (const s of symbols) {
-      if (s.kind === 'condition' || s.kind === 'form') (out ??= new Map()).set(s, new Set(tokenize([s.name, ...(s.fields ?? [])].join(' ')).map(t => this.termId(t))))
-      else if (s.text !== undefined) (out ??= new Map()).set(s, this.textTermIds(s))
+      const terms = wordedTerms(s)
+      if (terms) (out ??= new Map()).set(s, new Set([...terms].map(t => this.termId(t))))
     }
     return out
-  }
-
-  /** The terms of a symbol with a text: of its name, its text and what it belongs to, numbers included. */
-  private textTermIds(symbol: CodeSymbol): ReadonlySet<number> {
-    const text = `${symbol.name} ${symbol.of ?? ''} ${symbol.text ?? ''}`
-    return new Set([...tokenize(text), ...numbersOf(text)].map(t => this.termId(t)))
   }
 
   private addFile(data: FileData): void {
@@ -1444,7 +1478,8 @@ export class CodebaseIndex {
         candidates.push({ file, chunk, score, matched })
       }
     }
-    candidates.sort((a, b) => b.score - a.score)
+    // Equal ones by their place, so that two indexes of a commit answer the same whatever order they read its files in
+    candidates.sort((a, b) => b.score - a.score || (a.file.rel < b.file.rel ? -1 : a.file.rel > b.file.rel ? 1 : a.chunk.start - b.chunk.start))
 
     const hits: CodebaseSearchHit[] = []
     const perFile = new Map<string, number>()
@@ -1517,7 +1552,8 @@ export class CodebaseIndex {
   /** A file as hits show it; null when it is not there any more, or is no text. */
   private async showFile(file: FileData): Promise<ShownFile | null> {
     try {
-      const read = this.textOf(file.rel, await readFile(join(this.root, file.rel)))
+      const bytes = await this.readBytes(file.rel)
+      const read = bytes && this.textOf(file.rel, bytes)
       if (!read) return null
       if (!file.inWords) {
         const lines = read.text.split(/\r?\n/)
@@ -1817,6 +1853,17 @@ export class CodebaseIndex {
     }
     if (files === null || read < files) return null
     return { ...(await this.runSearch(query, options)), files, truncated: this.truncated }
+  }
+
+  /** `searchIndexPart` on an index that was made for it. */
+  async searchPart(part: IndexPart, query: string, options: CodebaseSearchOptions): Promise<CodebaseSearchResult> {
+    const ids = part.terms.map(term => this.termId(term))
+    for (const file of part.files) this.addFile(this.restored(file, at => ids[at]))
+    if (this.df.length < this.terms.length) this.df = new Uint32Array(this.terms.length)
+    ids.forEach((id, i) => { this.df[id] = part.passages[i]! })
+    this.chunkCount = part.chunkCount
+    this.totalChunkLength = part.totalChunkLength
+    return this.runSearch(query, options)
   }
 
   /** `idOf` gives the id a term of the copy has here; a term without one is left out. */

@@ -12,14 +12,14 @@ import { KEY_STATES } from '../model-connections.ts'
 import { settingRefusal } from './area-settings.ts'
 import { personOf } from './people.ts'
 
-const Name = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, 'is not the name of a connection: small letters, digits and "-", at most 64')
-const params = z.object({ area: z.string(), connection: Name })
+export const ConnectionName = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, 'is not the name of a connection: small letters, digits and "-", at most 64')
+const params = z.object({ area: z.string(), connection: ConnectionName })
 /** By the names of its parts: `key`, or `certificate` and `password`. */
-const Keys = z.record(z.string().max(100), z.string().max(200_000))
+export const Keys = z.record(z.string().max(100), z.string().max(200_000))
 const Replaces = z.int().min(1).max(2_147_483_647).nullable()
 const CHANGES = { kind: 'roles', roles: ['administrator'], people: true } as const
 
-const wrongKey = (part: string, message: string): HttpError => new HttpError('bad_request', `The key cannot be used: ${part} ${message}.`, { reason: 'wrong_key', fields: [{ field: `keys.${part}`, message }] })
+export const wrongKey = (part: string, message: string): HttpError => new HttpError('bad_request', `The key cannot be used: ${part} ${message}.`, { reason: 'wrong_key', fields: [{ field: `keys.${part}`, message }] })
 
 export const modelConnectionRoutes = [
   route({

@@ -12,6 +12,7 @@ import { FIELD, LABEL, SUMMARY } from '../release/parts'
 import { useUnsentFields } from '../unsent'
 import { Card, type CardProps, ChangeDialog, Choice, placeOf, SMALL_BUTTON } from './parts'
 import { harmOf, harmToChange, type Rules, withHarmSetting } from './rules'
+import { roleWord, rolesWith } from './severity-words'
 import { levelsWord } from './words'
 
 const CHOICES = Object.keys(HARM_CHOICES) as HarmChoice[]
@@ -78,7 +79,7 @@ export function Harmful({ rules, edit }: CardProps) {
       <Beside rules={rules} />
       {isOn && (
         <p className="text-label-sm text-secondary wrap-anywhere" data-rules-told="">
-          {t('studio.contentRules.harm.told', { roles: formatList(setting.tell.map((role) => t(`studio.contentRules.harm.role.${role}`, { defaultValue: role }))) })} {t(`studio.contentRules.harm.away.${setting.away}`)}
+          {t('studio.contentRules.harm.told', { roles: formatList(setting.tell.map((role) => roleWord(t, role))) })} {t(`studio.contentRules.harm.away.${setting.away}`)}
         </p>
       )}
       <Says setting={setting} />
@@ -88,7 +89,6 @@ export function Harmful({ rules, edit }: CardProps) {
   )
 }
 
-const ROLES = ['operator', 'approver', 'administrator', 'builder', 'auditor'] as const
 const LANGUAGES = ['en', 'de', 'any'] as const
 type Say = `${HarmAnswer} ${string}`
 
@@ -105,7 +105,7 @@ function HarmDialog({ rules, edit, onClose }: CardProps & { edit: NonNullable<Ca
   const textOf = (answer: HarmAnswer, language: string): string => says[`${answer} ${language}`]
   const problemOf = (answer: HarmAnswer, language: string) => (textOf(answer, language).trim() === '' ? null : harmAnswerProblem(textOf(answer, language)))
   const isWrong = tell.length === 0 || HARM_ANSWERS.some((answer) => languagesOf(answer).some((language) => problemOf(answer, language) !== null))
-  const roles = [...ROLES, ...was.tell.filter((role) => !(ROLES as readonly string[]).includes(role))]
+  const roles = rolesWith(was.tell)
   const next = (now: HarmSetting): HarmSetting => {
     let is = now
     for (const harm of CONTENT_HARMS) if (levels[harm]) is = withHarm(is, harm, levels[harm])
@@ -154,7 +154,7 @@ function HarmDialog({ rules, edit, onClose }: CardProps & { edit: NonNullable<Ca
           {roles.map((role) => (
             <label key={role} className="flex min-h-9 items-center gap-2 text-label-sm max-md:min-h-11">
               <input type="checkbox" checked={tell.includes(role)} onChange={() => setTell(roles.filter((one) => (one === role ? !tell.includes(one) : tell.includes(one))))} className="size-4 shrink-0 accent-[var(--accent-solid)]" data-rules-tell={role} />
-              <span className="min-w-0 wrap-anywhere">{t(`studio.contentRules.harm.role.${role}`, { defaultValue: role })}</span>
+              <span className="min-w-0 wrap-anywhere">{roleWord(t, role)}</span>
             </label>
           ))}
         </div>

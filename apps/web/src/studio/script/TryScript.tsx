@@ -19,15 +19,15 @@ import { usePress } from '../meanwhile'
 import { useOnce } from '../once'
 import { OFF } from '../not-now'
 import type { TriesOf } from '../reshape/use-values'
-import { FIELD, LABEL } from '../tests/parts'
+import { CodeAreaField, keyOfArea, NoCodePlace, useCodeAreas } from '../try/code-areas'
 import { CodeRuns } from '../try/CodeRuns'
 import { draftOf, isKeptInput, isToKeep, readInput, type InputDraft, type ReadInput } from '../try/input'
 import { InputForm } from '../try/InputForm'
 import { Refused, Shown } from '../try/parts'
-import { areasFor, NOTHING, type OutOfUse, type TryArea } from '../try/start'
+import { NOTHING } from '../try/start'
 import { endedWith, tookMs } from '../try/steps'
 import { isForGood, TryStore } from '../try/try-store'
-import { failureWords, NOT_READY, tookWords, TRY_STATES, tryProblem } from '../try/words'
+import { failureWords, tookWords, TRY_STATES, tryProblem } from '../try/words'
 import { keepUnsent, unsentOf } from '../unsent'
 import { lastInput } from './last-input'
 import type { ScriptText } from './ScriptEditor'
@@ -43,37 +43,17 @@ export interface TryScriptProps {
   text: string
 }
 
-const keyOf = ({ runtimeId, area }: Pick<TryArea, 'runtimeId' | 'area'>) => `${runtimeId} ${area}`
-
 export function TryScript({ editing, tries, workflow, step, script, text }: TryScriptProps) {
   const { t } = useTranslation()
   const id = useId()
   const { client, orgId, projectId, isApart, hrefOf } = tries
   const params = useMemo(() => ({ orgId, projectId }), [orgId, projectId])
   const hasBoxes = useGap('lib', orgId)
-  const places = useRead(useCallback((signal: AbortSignal) => client.call('studio.runtimes.list', { params: { orgId } }, { signal }), [client, orgId]))
+  const places = useCodeAreas(client, orgId, isApart)
   const last = useRead(useCallback((signal: AbortSignal) => lastInput(client, params, { workflow, step: step.id }, signal), [client, params, workflow, step.id]))
-  // What was there stays while it is looked for again
-  const where = useRef(places.value)
-  where.current = places.value ?? where.current
-  const known = where.current
-  const { ready, notReady } = useMemo(() => areasFor(known ?? { runtimes: [], ours: null }, isApart), [known, isApart])
-  const areas = ready.filter(({ code }) => code === 'on')
+  const { areas } = places
   const [chosen, setChosen] = useState('')
-  const area = areas.find((one) => keyOf(one) === chosen) ?? areas[0]
-  const hasPlace = area !== undefined
-  const lookAgain = places.again
-  // Somebody allows code in the Console, in another tab or window, and comes back
-  useEffect(() => {
-    if (hasPlace) return
-    const look = () => { if (document.visibilityState === 'visible') lookAgain() }
-    window.addEventListener('focus', look)
-    document.addEventListener('visibilitychange', look)
-    return () => {
-      window.removeEventListener('focus', look)
-      document.removeEventListener('visibilitychange', look)
-    }
-  }, [hasPlace, lookAgain])
+  const area = areas.find((one) => keyOfArea(one) === chosen) ?? areas[0]
 
   const schema = step.input ?? NOTHING
   const shape = JSON.stringify(schema)
@@ -137,11 +117,11 @@ export function TryScript({ editing, tries, workflow, step, script, text }: TryS
   }
 
   return (
-    <section aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-3 border-t border-border pt-3" data-try-script={area ? 'ready' : known === null ? 'reading' : 'no-place'}>
+    <section aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-3 border-t border-border pt-3" data-try-script={area ? 'ready' : places.isKnown ? 'no-place' : 'reading'}>
       <h5 id={`${id}-title`} className="text-label font-medium">{t('studio.script.try.title')}</h5>
-      {places.reading && known === null && <Reading text={t('studio.script.try.reading')} />}
+      {places.isReading && <Reading text={t('studio.script.try.reading')} />}
       {places.error !== null && <Problem error={places.error} onRetry={places.again} />}
-      {known && !area && <NoPlace ready={ready} notReady={notReady} />}
+      {places.isKnown && !area && <NoCodePlace ready={places.ready} notReady={places.notReady} />}
       {area && (
         <form ref={form} noValidate onSubmit={(event) => { event.preventDefault(); void start() }} className="flex min-w-0 flex-col gap-3">
           {last.reading ? <Reading text={t('studio.script.try.readingLast')} /> : (
@@ -154,14 +134,7 @@ export function TryScript({ editing, tries, workflow, step, script, text }: TryS
               <InputForm schema={schema} fields={fields} draft={input} onChange={change} read={read} disabled={state !== null} hasBoxes={hasBoxes} />
             </>
           )}
-          {areas.length > 1 && (
-            <div className="flex min-w-0 flex-col gap-1">
-              <label htmlFor={`${id}-where`} className={LABEL}>{t('studio.try.start.where')}</label>
-              <select id={`${id}-where`} value={keyOf(area)} disabled={state !== null} onChange={(event) => setChosen(event.target.value)} className={`${FIELD} h-9 w-full`} data-try-where="">
-                {areas.map((one) => <option key={keyOf(one)} value={keyOf(one)}>{t(one.isOurs ? 'studio.try.start.placeOfOurs' : 'studio.try.start.place', { runtime: one.runtime, area: one.area })}</option>)}
-              </select>
-            </div>
-          )}
+          <CodeAreaField id={`${id}-where`} areas={areas} area={area} disabled={state !== null} onChoose={setChosen} />
           <button type="submit" aria-disabled={state !== null || last.reading || undefined} className={`${PANEL_BUTTON} ${OFF} self-start`} data-start-script="">
             <Play aria-hidden="true" className="size-4 shrink-0" />{t(state === null ? 'studio.script.try.go' : state === 'saving' ? 'studio.script.try.saving' : 'studio.try.start.starting')}
           </button>
@@ -171,22 +144,6 @@ export function TryScript({ editing, tries, workflow, step, script, text }: TryS
       )}
       {tried && <Came key={tried.store.tryId} {...{ client, params, step, hrefOf }} store={tried.store} isOther={tried.is !== JSON.stringify([own, text])} onLine={(line) => script.current?.goTo(line)} />}
     </section>
-  )
-}
-
-/** Why nothing can be tried here now, and what to do about it. */
-function NoPlace({ ready, notReady }: { ready: readonly TryArea[]; notReady: readonly OutOfUse[] }) {
-  const { t } = useTranslation()
-  const isOff = ready.filter(({ code }) => code === 'off')
-  const why = isOff.length > 0 ? t('studio.script.try.off', { area: isOff[0]!.area, runtime: isOff[0]!.runtime })
-    : t(ready.length > 0 ? 'studio.script.try.notHere' : 'studio.try.where.none')
-  return (
-    <div className="flex min-w-0 flex-col gap-1 text-label-sm text-secondary wrap-anywhere" data-no-place={isOff.length > 0 ? 'off' : ready.length > 0 ? 'not_here' : 'none'}>
-      <p>{why}</p>
-      {ready.length === 0 && notReady.length > 0 && (
-        <ul className="flex list-disc flex-col gap-1 ps-5">{notReady.map(({ runtime, why: one }) => <li key={runtime.id} dir="auto" data-why-not={one}>{t(NOT_READY[one], { name: runtime.name })}</li>)}</ul>
-      )}
-    </div>
   )
 }
 

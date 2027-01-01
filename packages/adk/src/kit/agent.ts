@@ -1,4 +1,5 @@
 /** Agents, skills, policies and the head of the package in code. */
+import type { InformationClass } from '@nexgile/agent-spec/classes'
 import type { SheetKind } from '@nexgile/agent-spec/schema'
 import type { ContentRulesSpec } from './content-rules.ts'
 import { objectOf, type Day, type Described, type Duration, type Shape } from './data.ts'
@@ -6,12 +7,13 @@ import { DescriptionError, headOf, inWords, isEntry, isGroup, makeEntry, needs, 
 import { describing, root, templateText, touch, type AnyExpr, type ObjectExpr } from './expr.ts'
 import type { ActionEntry, ObjectEntry, ReadEntry, RuleEntry } from './map.ts'
 import { isOther, writtenOther, type OtherAgent } from './others.ts'
+import { publicOf, type PublicSpec } from './public-agent.ts'
 import { workbenchOf, type WorkbenchSpec } from './workbenches.ts'
 import { agentFilesOf, type WriteFilesSpec } from './agent-files.ts'
 import type { BuildProblem } from './build.ts'
 import type { CodePlace, NotedPlace } from './place.ts'
 
-export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'prompts', 'model', 'modelLabels', 'temperature', 'topP', 'mode', 'tools', 'knows', 'skills', 'alwaysRead', 'input', 'output', 'memory', 'calculate', 'workbench', 'writeFiles', 'sources', 'chat', 'team', 'openTo', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
+export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'prompts', 'model', 'modelLabels', 'temperature', 'topP', 'mode', 'tools', 'knows', 'skills', 'alwaysRead', 'input', 'output', 'lists', 'memory', 'calculate', 'workbench', 'writeFiles', 'sources', 'chat', 'team', 'openTo', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
 export const PACKAGE_FIELDS = ['name', 'version', 'title', 'description', 'owner', 'contentRules', 'keepFiles', 'connections', 'models', 'contents'] as const
 export const CONNECTION_FIELDS = ['kind', 'app', 'base', 'bases', 'label', 'testDocuments', 'sites', 'title', 'description', 'access'] as const
 export const MODEL_FIELDS = ['description', 'testedWith', 'reserve'] as const
@@ -75,6 +77,28 @@ export const sourcesOf = (sources: AnswerSourcesSpec, where: string): object => 
   return said({ every_sentence: sources.everySentence, least: sources.least, below: sources.below, model: sources.model })
 }
 
+/** `json`: as JSON, with the names of the fields at every entry. `table`: a short form with the names once. `itself`: the short form for lists of similar objects with more than ten entries, and only when it is shorter. */
+export type ListForm = 'json' | 'table' | 'itself'
+/** How lists stand in what the model reads and writes: at all places, or at one of them. */
+export interface ListsSpec {
+  as?: ListForm
+  /** What a step gives to the agent. */
+  input?: ListForm
+  /** What its tools and helpers answer. */
+  tools?: ListForm
+  /** The objects and rules of the package that it is told about. */
+  knowledge?: ListForm
+  /** Its own answer. `table` asks the model for the short form, `itself` lets it choose, and `json` takes nothing but JSON. It is checked against `output` all the same. */
+  answer?: ListForm
+}
+const LIST_FORMS: readonly unknown[] = ['json', 'table', 'itself']
+export const listsOf = (lists: ListForm | ListsSpec): object => {
+  if (LIST_FORMS.includes(lists)) return { as: lists }
+  if (!isGroup(lists)) throw new DescriptionError(`"lists" says how lists stand in what the model reads: 'itself', or { as: 'itself', tools: 'json', answer: 'table' }.`)
+  only(lists, '"lists"', ['as', 'input', 'tools', 'knowledge', 'answer'])
+  return said({ as: lists.as, input: lists.input, tools: lists.tools, knowledge: lists.knowledge, answer: lists.answer })
+}
+
 /** People talk with this agent. Each message is one step of it, with the tools, the policies, the limits and the approvals that it has in a workflow too. */
 export interface ChatSpec {
   /** Who may talk with it: `[role('employee')]`. Each person sees their own conversations and no others. */
@@ -102,6 +126,8 @@ export interface ChatSpec {
   examples?: readonly string[]
   /** What the agent may put beside the chat, with versions: `['chart', 'table', 'document']`. A program takes the numbers from what it has read. Without it, the agent answers in words. */
   sheets?: readonly SheetKind[]
+  /** Only for an agent that is made for people without an account, on a website. Then `openTo` is `[role('visitor')]`, and an administrator of the area opens it. */
+  public?: PublicSpec
 }
 
 /** A question that changes nothing, and that is asked from time to time. Its answer says that the agent, its model and the key for it work. */
@@ -156,6 +182,8 @@ interface AgentBase<I extends Shape, O extends Shape> {
   writeFiles?: WriteFilesSpec<I>
   /** The shape of the answer. An answer of another shape is refused. */
   output: Described<O>
+  /** How long lists stand in what the model reads: `'itself'`, or for one place alone `{ tools: 'itself', answer: 'table' }`. Without it, everything is JSON. */
+  lists?: ListForm | ListsSpec
   /** Whether every sentence of its answer needs a source: `{ everySentence: true, least: '0.8', below: 'person' }`. */
   sources?: AnswerSourcesSpec
   /** Only for an agent that people talk with. It answers in words there, and an action that it can use needs a limit or an approval. */
@@ -237,7 +265,7 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
     }
     if (spec.chat !== undefined) {
       if (!isGroup(spec.chat)) throw new DescriptionError(`"chat" says who may talk with the agent, and how much: { openTo: [role('employee')], timeZone: 'Europe/Berlin', keep: '30d', maxTurns: 100, budget: { money: money('2.00', 'EUR') } }.`)
-      only(spec.chat, '"chat"', ['openTo', 'timeZone', 'keep', 'maxTurns', 'budget', 'history', 'knows', 'examples', 'sheets'])
+      only(spec.chat, '"chat"', ['openTo', 'timeZone', 'keep', 'maxTurns', 'budget', 'history', 'knows', 'examples', 'sheets', 'public'])
       if (!isGroup(spec.chat.budget)) throw new DescriptionError(`"chat.budget" says what one conversation may cost: { money: money('2.00', 'EUR') }.`)
       only(spec.chat.budget, '"chat.budget"', ['money', 'tokens'])
       if (spec.chat.history !== undefined) {
@@ -271,7 +299,7 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
         input: spec.input && objectOf(spec.input),
       }),
       output: objectOf(spec.output),
-      ...said({ sources: spec.sources && sourcesOf(spec.sources, '"sources"'), chat: spec.chat && chatOf(spec.chat), team }),
+      ...said({ lists: spec.lists && listsOf(spec.lists), sources: spec.sources && sourcesOf(spec.sources, '"sources"'), chat: spec.chat && chatOf(spec.chat, spec.chat.public && publicOf(spec.chat.public, compiler, named)), team }),
       budget: said({ money: spec.budget.money && { ...spec.budget.money }, tokens: spec.budget.tokens }),
       ...said({ open_to: spec.openTo, sign_of_life: spec.signOfLife && said({ question: spec.signOfLife.question }) }),
       max_model_calls: spec.maxModelCalls,
@@ -295,8 +323,8 @@ function promptsOf(prompts: readonly unknown[], input: Described<Shape> | undefi
 
 const memoryOf = ({ about, what, keep, propose }: MemorySpec) => said({ about, what, keep, propose: propose && said({ kinds: propose.kinds, ask: propose.ask, model: propose.model }) })
 
-const chatOf = ({ openTo, timeZone, keep, maxTurns, budget, history, knows, examples, sheets }: ChatSpec) =>
-  said({ open_to: openTo, time_zone: timeZone, keep, max_turns: maxTurns, budget: said({ money: budget.money && { ...budget.money }, tokens: budget.tokens }), history: history && said({ last: history.last, older: history.older, model: history.model }), knows: knows && [...knows], examples, sheets: sheets && [...sheets] })
+const chatOf = ({ openTo, timeZone, keep, maxTurns, budget, history, knows, examples, sheets }: ChatSpec, forVisitors: ReturnType<typeof publicOf> | undefined) =>
+  said({ open_to: openTo, time_zone: timeZone, keep, max_turns: maxTurns, budget: said({ money: budget.money && { ...budget.money }, tokens: budget.tokens }), history: history && said({ last: history.last, older: history.older, model: history.model }), knows: knows && [...knows], examples, sheets: sheets && [...sheets], public: forVisitors })
 
 function teamOf(team: TeamSpec, compiler: Compiler, named: (refs: readonly Ref<Entry>[], list: string, ...parts: (keyof typeof TOOL_WORDS)[]) => string[]) {
   if (!isGroup(team) || !Array.isArray(team.helpers)) throw new DescriptionError('"team" says which agents this one can ask: { helpers: [reader, { agent: clerk, handsOver: [customer] }], tools: [getCustomer, writeNote] }.')
@@ -323,11 +351,11 @@ function teamOf(team: TeamSpec, compiler: Compiler, named: (refs: readonly Ref<E
  * @example
  * export const returns = document('returns', { title: 'Returns of the shop', source: 'returns.pdf', body: '# Returns\n\nA lamp can be returned within 30 days.' })
  */
-export function document(id: string, spec: { /** What an answer names as its source. */ title: string; /** Where it comes from: the name of the file, or an address. */ source?: string; /** From which day the text is. */ date?: Day; /** What is known about it beside its text, such as { country: ['DE', 'AT'] }: for a read with `where` whose knowledge base it stands in for. */ fields?: { readonly [name: string]: string | number | boolean | readonly (string | number | boolean)[] }; /** The text, in Markdown. */ body: string }): Entry<'documents'> {
+export function document(id: string, spec: { /** What an answer names as its source. */ title: string; /** Where it comes from: the name of the file, or an address. */ source?: string; /** From which day the text is. */ date?: Day; /** The class of its information, such as 'protected', for the rules of the organisation. A marking in its text counts too: the higher one holds. */ class?: InformationClass; /** What is known about it beside its text, such as { country: ['DE', 'AT'] }: for a read with `where` whose knowledge base it stands in for. */ fields?: { readonly [name: string]: string | number | boolean | readonly (string | number | boolean)[] }; /** The text, in Markdown. */ body: string }): Entry<'documents'> {
   return makeEntry('documents', id, {}, () => {
     needs(spec, 'title', 'body')
-    only(spec, 'A document', ['title', 'source', 'date', 'fields', 'body'])
-    return said({ id, title: spec.title, source: spec.source, date: spec.date, fields: spec.fields, body: spec.body })
+    only(spec, 'A document', ['title', 'source', 'date', 'class', 'fields', 'body'])
+    return said({ id, title: spec.title, source: spec.source, date: spec.date, class: spec.class, fields: spec.fields, body: spec.body })
   })
 }
 

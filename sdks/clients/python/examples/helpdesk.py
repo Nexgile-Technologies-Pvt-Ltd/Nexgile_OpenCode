@@ -3,7 +3,10 @@
 from nexgile_runtime import Runtime
 
 desk = Runtime().area("finance").agent("refunds").talk()
-print(desk.say("Is inv-1011 paid?").text)
+answer = desk.stream("Is inv-1011 paid?")
+for piece in answer:
+    print(piece, end="", flush=True)
+print("", answer.task.state)
 
 said = desk.say("Then please refund it.")
 if said.approval:

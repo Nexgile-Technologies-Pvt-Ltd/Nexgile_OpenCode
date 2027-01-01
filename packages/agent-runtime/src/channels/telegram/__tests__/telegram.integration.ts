@@ -4,8 +4,7 @@ import { DEV_TELEGRAM_BOT } from '../../../../../../infra/dev/fake-apps.ts'
 import { listChannels } from '../../../store/index.ts'
 import { saying } from '../../testing/index.ts'
 import type { Turn } from '../../talks.ts'
-import { wordFor } from '../index.ts'
-import { LONGEST } from '../telegram.ts'
+import { LONGEST, wordFor } from '../index.ts'
 import { numberOf, type TelegramWorld, telegramWorld } from './world.ts'
 
 const SECOND = 1000

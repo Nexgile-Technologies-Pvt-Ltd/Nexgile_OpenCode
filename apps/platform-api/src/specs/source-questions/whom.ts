@@ -7,7 +7,7 @@ import type { SourceQuestionReason } from '@nexgile/platform-client'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { ownerOfFile } from '../../knowledge/owners/store.ts'
 import { projectPeople } from '../approvals.ts'
-import { allowedSpecsActions, findLiveDocumentProject, type SpecsProjectRef } from '../authz.ts'
+import { allowedSpecsActions, findLiveDocumentProject, ownsProject, type SpecsProjectRef } from '../authz.ts'
 import { ownerOf } from '../source-changes/rows.ts'
 
 export interface AskedPerson {
@@ -34,7 +34,7 @@ export async function whomToAsk(tx: OrgTx, doc: { id: string; projectId: string 
   const people = await projectPeople(tx, project.id)
   const author = await lookedAfterBy(tx, doc.id)
   // an author who left the project: one of its Owners looks after it
-  for (const userId of [author, ...people.filter((p) => p.role === 'owner').map((p) => p.userId)]) {
+  for (const userId of [author, ...people.filter((p) => ownsProject(p.role)).map((p) => p.userId)]) {
     const person = people.find((p) => p.userId === userId)
     if (person && person.userId !== owner?.userId && (await mayAnswer(tx, person.userId, project))) return { to: { userId: person.userId, name: person.displayName }, ...why }
   }

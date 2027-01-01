@@ -19,7 +19,7 @@
  *   the last hour is paused there until the oldest of them is an hour old (429 `suggestions_paused` with
  *   `Retry-After`), and the people who may decide are told once (`specs.suggestion.proposed`, reason `paused`).
  * - `decideSuggestion` (accept, reject; `specs.suggestion.decide`) and `withdrawSuggestion` (the author): the record
- *   row is locked (`for update`), only a `pending` one is decided (409 `already_decided` with who and when), and the
+ *   row is locked (`for no key update`), only a `pending` one is decided (409 `already_decided` with who and when), and the
  *   decision is one server change through SPC-15's `adapter.edit`. Marks no longer in the document make the record
  *   `outdated` (409 `suggestion_outdated`). A server change is stored before any connection sees it (SPC-02's room),
  *   so a change that cannot be stored leaves the record `pending` and the document as it was (503 `unavailable`,
@@ -86,9 +86,11 @@ import {
   editInTurn,
   findUndo,
   hasNewLines,
+  insertPlace,
   newLinesPlace,
   overtakenBy,
   ownInsertedText,
+  ownWordsAt,
   parseSpecMarkdown,
   kindNamesItems,
   proposeBlockSuggestion,
@@ -119,6 +121,7 @@ import {
 import { proposeBlocksChange } from '@nexgile/spec-editor/block-changes'
 import { applySuggestionSteps, type SuggestionStepsRefusal } from '@nexgile/spec-editor/suggestion-steps'
 import { sourceAnchorsOf, type SourceAnchor } from '@nexgile/spec-model'
+import { misplacedRequirements } from '@nexgile/spec-model/feature-rule-ids'
 import { countedCriteria } from '@nexgile/spec-model/requirement-form'
 import { plainTaskMetaLines } from '@nexgile/spec-model/tasks-md'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
@@ -141,6 +144,7 @@ import { onDocumentMaterialized, offDocumentMaterialized, runMaterializedHandler
 import { writeDocumentVersion, type VersionContext } from './collab/versions.ts'
 import { forgetUndone, keepDecision, keptDecisions, keptPlaces, wholePlaces, type KeptDecision, type KeptPlace } from './decision-undos.ts'
 import { documentLink, type DocumentLink } from './document-link.ts'
+import { belowHeading, goesOnInHeading, headingOf } from './heading-changes.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
 import { suggestionsDecided } from './old-system/queue.ts'
 import { carryTo } from './restricted/carry.ts'
@@ -509,7 +513,13 @@ function notApplied(env: SuggestionsEnv, documentId: string, ids: readonly strin
 }
 
 /** RUL-1: a look at the text without a new suggestion and with it accepted, in the change that writes its marks: throwing refuses it. */
-export type AcceptedTextCheck = (before: string, after: string) => void
+export type AcceptedTextCheck = ((before: string, after: string) => void) & {
+  /**
+   * DPH-4: a feature's page that an agent writes in parts waits as several suggestions, and the heading that a new requirement stands under may be in an
+   * earlier one. When the requirement has no place without them, both texts are read with everything that waits accepted.
+   */
+  withWaiting?: true
+}
 
 type PlacedSource = { anchor: SourceAnchor; checked: CheckedSource }
 /** What the change that wrote a new suggestion's marks found. */
@@ -517,16 +527,24 @@ type WrittenMarks = { anchor: SpecAnchor; s: SuggestionInDoc; sources: PlacedSou
 
 /** TRC-1: where a new suggestion's sources stand, read in the change that writes its marks. RUL-1: and the check of its text. */
 function placeNew(sources: SuggestedSources | undefined, doc: Parameters<CollabDocAdapter['read']>[0], adapter: CollabDocAdapter, kind: SpecDocumentKind, id: string, check?: AcceptedTextCheck): PlacedSource[] {
-  const named = sources !== undefined && sources.items.length > 0
+  const named = sources !== undefined && (sources.items.length > 0 || sources.unnamed !== undefined)
   if (!named && !check) return []
-  let text = ''
-  try {
-    text = textWithAccepted(doc, adapter, kind, [id])
-  } catch (err) {
-    // text that cannot be accepted has no places
-    if (!(err instanceof SpecSerializeError)) throw err
+  const accepted = (ids: readonly string[]): string => {
+    try {
+      return textWithAccepted(doc, adapter, kind, ids)
+    } catch (err) {
+      // text that cannot be accepted has no places
+      if (!(err instanceof SpecSerializeError)) throw err
+      return ''
+    }
   }
-  const before = adapter.toMarkdown(doc, kind)
+  let text = accepted([id])
+  let before = adapter.toMarkdown(doc, kind)
+  if (check?.withWaiting && kind === 'feature' && misplacedRequirements(before, text).length > 0) {
+    const waiting = [...suggestionsIn(adapter.read(doc, kind)).keys()].filter((other) => other !== id)
+    const [so, then] = waiting.length > 0 ? [accepted(waiting), accepted([...waiting, id])] : ['', '']
+    if (then !== '' && misplacedRequirements(so, then).length === 0) [before, text] = [so, then]
+  }
   check?.(before, text)
   return named ? placeSources(sources, before, text, kind) : []
 }
@@ -835,7 +853,7 @@ async function typedSuggestion(env: SuggestionsEnv, actor: SuggestionActor, orgI
       const mine = await tx.named('specs.suggestions.own_typed')<{ id: string; updatedAt: Date }>`
         select id, updated_at as "updatedAt" from spec_suggestions
         where org_id = ${tx.orgId} and document_id = ${documentId} and status = 'pending' and source = 'person' and author_user_id = ${actor.userId}
-        order by created_at, id for update`
+        order by created_at, id for no key update`
       const own = new Set(mine.map((s) => s.id))
       const recent = new Set(mine.filter((s) => env.now() - s.updatedAt.getTime() < TYPED_ON_MS).map((s) => s.id))
       let made: WrittenMarks | null = null
@@ -1056,24 +1074,22 @@ const linesWriter = (place: Exclude<NewLinesPlace, 'inline' | { refused: string 
   return true
 }
 
-/** The items of a text whose first one has the number `given`, numbered from `next` on. */
-export const numberedFrom = (text: string, given: number, next: number): string => text.replace(/^( ?(?:[-*+] \[[ xX]\] )?)(\d{1,6})(?=[.)][ \t])/gm, (_, before: string, n: string) => `${before}${Number(n) - given + next}`)
-
 /**
  * RVW-4: writes the change that a finding offers at its passage: what is replaced or deleted there, or the text that comes after it,
  * with lines of its own as `suggestNewLines` places them. A new criterion takes the next free number when somebody added one
  * since. False where it does not fit.
+ * `ownWords`: a person wrote the text for this passage, and says nothing about the lines that it begins (`ownWordsAt`).
  */
-export const offerWriter = (offer: Pick<CommentOffer, 'change' | 'text'>, at: { from: number; to: number }): SuggestionWriter => (tr, id, kind) => {
-  const { change, text } = offer
+export const offerWriter = (offer: Pick<CommentOffer, 'change' | 'text'>, at: { from: number; to: number }, ownWords = false): SuggestionWriter => (tr, id, kind) => {
+  const { change, text: said } = belowHeading(offer, headingOf(tr.doc, at))
+  const text = change === 'insert' && (ownWords || goesOnInHeading(tr.doc, at.to, said)) ? ownWordsAt(tr.doc, at.to, said) : said
   if (change === 'delete') {
     proposeSuggestion(tr, { id, kind: change, ...at })
     return true
   }
   const quoted = tr.doc.textBetween(at.from, at.to, '\n', '\n')
   if (hasNewLines(change, text, quoted)) {
-    let place = newLinesPlace(tr.doc, { kind: change, ...at, text })
-    if (place !== 'inline' && 'refused' in place && change === 'insert' && 'next' in place) place = newLinesPlace(tr.doc, { kind: change, ...at, text: numberedFrom(text, place.number, place.next) })
+    const place = change === 'insert' ? insertPlace(tr.doc, { ...at, text }) : newLinesPlace(tr.doc, { kind: change, ...at, text })
     if (place !== 'inline') return 'refused' in place ? false : linesWriter(place)(tr, id, kind)
   }
   const $to = tr.doc.resolve(at.to)
@@ -1373,7 +1389,7 @@ export async function getSuggestion(tx: OrgTx, id: string): Promise<SuggestionRo
 
 /** Locks a record for a decision (its row only: the document's row is the server change's). */
 async function lockRow(tx: OrgTx, id: string): Promise<(SuggestionRow & { lock: string; kindOfDocument: SpecDocumentKind; specId: string | null }) | null> {
-  const rows = await tx.named('specs.suggestions.lock')<{ id: string }>`select id from spec_suggestions where id = ${id} and org_id = ${tx.orgId} for update`
+  const rows = await tx.named('specs.suggestions.lock')<{ id: string }>`select id from spec_suggestions where id = ${id} and org_id = ${tx.orgId} for no key update`
   if (!rows[0]) return null
   const row = await readRow(tx, id)
   if (!row) return null
@@ -1514,6 +1530,7 @@ async function tellAnswered(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionAct
   if (env.flagEnabled && !env.flagEnabled('specs.suggestion_answers', { orgId, userId: actor.userId })) return []
   const comments = { events: env.events, now: env.now, ...(env.notifier ? { notifier: env.notifier } : {}) }
   const hidden: SuggestionRow[] = []
+  await holdAnswered(tx, answering)
   for (const r of answering) {
     const documentId = await documentOfThread(tx, r.answersThreadId!)
     if (!documentId) hidden.push(r)
@@ -1527,6 +1544,12 @@ async function tellAnswered(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionAct
     }
   }
   return hidden
+}
+
+/** All comments that these suggestions answer or settle too, held in one order: two people can decide two answers that settle each other's findings. */
+async function holdAnswered(tx: OrgTx, rows: readonly SuggestionRow[]): Promise<void> {
+  const ids = [...new Set(rows.flatMap((r) => (r.answersThreadId ? [r.answersThreadId, ...(r.settlesThreadIds ?? [])] : [])))]
+  if (ids.length > 1) await tx.named('specs.suggestions.hold_answered')`select id from spec_comment_threads where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) order by id for no key update`
 }
 
 /** What a finding says that the answer of another one settled. */
@@ -1585,7 +1608,7 @@ export interface BulkResult {
 }
 
 /**
- * The suggestions a bulk decision is about, locked (`for update`): with `ids`, those of this document whatever their
+ * The suggestions a bulk decision is about, locked (`for no key update`): with `ids`, those of this document whatever their
  * status (an id of another document is 404); else the pending ones of the author and source given. What somebody changed on
  * a published page (SRC-18) is no author's: the person of its record only stands in for whoever it was.
  */
@@ -1604,7 +1627,7 @@ async function lockBulk(tx: OrgTx, documentId: string, input: BulkDecision): Pro
       and (${input.until ?? null}::timestamptz is null or s.created_at <= ${input.until ?? null}::timestamptz)
     order by s.created_at, s.id
     limit ${SUGGESTION_LIMITS.bulkMax + 1}
-    for update of s`
+    for no key update of s`
   if (ids && rows.length !== new Set(input.ids).size) throw new ApiError('not_found')
   if (rows.length > SUGGESTION_LIMITS.bulkMax) throw invalid('body', `selects more than ${SUGGESTION_LIMITS.bulkMax} suggestions`)
   return rows
@@ -2092,6 +2115,7 @@ async function standOnPassages(tx: OrgTx, passages: readonly CommentPassage[]): 
 /** The comments that these suggestions settled are open again; those that the caller cannot see are answered. */
 async function openAgain(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionActor, rows: readonly SuggestionRow[]): Promise<SuggestionRow[]> {
   const hidden: SuggestionRow[] = []
+  await holdAnswered(tx, rows)
   for (const r of rows) {
     if (!r.answersThreadId) continue
     const documentId = await documentOfThread(tx, r.answersThreadId)
@@ -2185,7 +2209,7 @@ async function lockAlso(tx: OrgTx, documentId: string, ids: readonly string[], l
     select ${ROW_COLUMNS(tx)}
     from spec_suggestions s left join users ua on ua.id = s.author_user_id left join users ud on ud.id = s.decided_by
     where s.org_id = ${tx.orgId} and s.document_id = ${documentId} and s.id = any(${uuidArray(others)}::uuid[])
-    order by s.created_at, s.id for update of s`
+    order by s.created_at, s.id for no key update of s`
 }
 
 /** Why a decision on this suggestion is not one that this person can undo now. */
@@ -2222,6 +2246,7 @@ async function tellWaitsAgain(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionA
   const comments = { events: env.events, now: env.now }
   const isSaid = !env.flagEnabled || env.flagEnabled('specs.suggestion_answers', { orgId, userId: actor.userId })
   const hidden: SuggestionRow[] = []
+  await holdAnswered(tx, rows)
   for (const r of rows) {
     if (!r.answersThreadId || (r.status !== 'accepted' && !(r.status === 'rejected' && isSaid))) continue
     const documentId = await documentOfThread(tx, r.answersThreadId)
@@ -2260,6 +2285,51 @@ export async function withdrawOwn(env: SuggestionsEnv, actor: SuggestionActor, o
     withdrawn.push(id)
   }
   return { withdrawn }
+}
+
+/** Which of these suggestions have their marks in the document at this moment. */
+export async function marked(env: SuggestionsEnv, orgId: string, documentId: string, ids: readonly string[]): Promise<ReadonlySet<string>> {
+  const there = await (env.readLiveDocument ?? readLiveDocument)(orgId, documentId, ({ doc, adapter, kind }) => [...suggestionsIn(adapter.read(doc, kind)).keys()])
+  return new Set(ids.filter((id) => there?.includes(id)))
+}
+
+/**
+ * BIG-3: the undoing of a decision whose server stopped after the document had changed and before the records said so: accepted suggestions whose marks are there
+ * again. They wait again, as `undoDecisions` leaves them.
+ */
+export async function waitAgain(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, ids: readonly string[]): Promise<void> {
+  const back = [...(await marked(env, orgId, documentId, ids))]
+  if (back.length === 0) return
+  await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const rows = await tx.named('specs.suggestions.wait_again')<{ id: string; specId: string | null }>`
+        update spec_suggestions set status = 'pending', undo = null, accepted_text = null, decided_by = null, decided_at = null, decision_note = null, updated_at = ${new Date(env.now())}
+        where org_id = ${tx.orgId} and document_id = ${documentId} and id = any(${uuidArray(back)}::uuid[]) and status = 'accepted' and decided_by = ${actor.userId}
+        returning id, (select d.spec_id from spec_documents d where d.org_id = ${tx.orgId} and d.id = ${documentId}) as "specId"`
+      for (const { id, specId } of rows) {
+        const row = (await readRow(tx, id))!
+        await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: 'specs.suggestion.reopened', row, specId }), ...eventActor(actor), meta: actor.meta })
+      }
+    },
+    { userId: actor.userId, name: 'specs.suggestions.wait_again' },
+  )
+}
+
+/**
+ * BIG-3: takes marks out of a document that no record knows, for the server stopped after it had written them and before it wrote the record.
+ * `isOwn` says which of them the caller meant to make; those of a person who types at this moment are registered a little later, and stay.
+ */
+export async function dropUnrecorded(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, isOwn: (s: Pick<SuggestionInDoc, 'inserted' | 'deleted'>) => boolean): Promise<string[]> {
+  const found = (await (env.readLiveDocument ?? readLiveDocument)(orgId, documentId, ({ doc, adapter, kind }) => [...suggestionsIn(adapter.read(doc, kind)).values()].filter(isOwn).map((s) => s.id))) ?? []
+  if (found.length === 0) return []
+  const known = await env.db.withOrg(orgId, (tx) => tx.named('specs.suggestions.recorded')<{ id: string }>`select id from spec_suggestions where org_id = ${tx.orgId} and id = any(${uuidArray(found)}::uuid[])`, { userId: actor.userId, name: 'specs.suggestions.recorded' })
+  const gone = found.filter((id) => !known.some((k) => k.id === id))
+  if (gone.length > 0)
+    await change(env, orgId, documentId, { kind: 'suggestions', actorUserId: actor.userId, ref: gone[0]! }, ({ doc, adapter, kind }) => {
+      adapter.edit(doc, kind, (tr) => { for (const id of gone) decideMarks(tr, id, 'reject') }, 'suggestions')
+    })
+  return gone
 }
 
 // ── after each new revision ─────────────────────────────────────────────────

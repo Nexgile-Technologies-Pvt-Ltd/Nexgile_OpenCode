@@ -35,6 +35,10 @@ describe('the status line', () => {
     expect(statusLine('synced', null, 2).status).toBe('saving')
     expect(say('offline')).toBe('Offline. Your changes are kept on this device and sent when you are back.')
     expect(messages[statusLine('offline', null, 1, 'design', false).key]).toBe('Offline. This browser cannot keep your changes, so leave this page open until you are back.')
+    // #2231: a viewer was told that their changes are kept, and may change nothing; what somebody wrote before their role changed is still theirs
+    const reads = (pending: number, keepsCopy = true) => messages[statusLine('offline', 'role', pending, 'feature', keepsCopy, true).key]
+    expect([reads(0), reads(0, false)]).toEqual(Array(2).fill('Offline. What others write comes when you are back.'))
+    expect(reads(1)).toBe('Offline. Your changes are kept on this device and sent when you are back.')
     expect(say('read-only')).toBe('Read only')
     expect(say('denied')).toBe('You no longer have access')
     expect(say('too-large')).toBe('This document reached its size limit (512 KB)')

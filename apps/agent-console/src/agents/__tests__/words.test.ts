@@ -8,7 +8,7 @@ const de = textsOf('de')
 const plain = (text: string): string => text.replace(/\u00a0/g, ' ')
 const LIMIT: Limit = { per: 'day', for: 'agent', currency: 'EUR', max: '5000.00', used: '499.50', workflow: null, until: null, isNear: false, isFull: false }
 const CHANGE: NonNullable<Tool['change']> = { effect: 'reversible', undo: { id: 'cancel', title: 'Cancel a refund' }, approval: null, limits: [], noLimit: null }
-const TOOL: Tool = { kind: 'action', id: 'book-refund', title: 'Book a refund', description: '', connection: 'ledgerly', account: null, isForHelpers: false, isRefused: false, change: CHANGE }
+const TOOL: Tool = { kind: 'action', id: 'book-refund', title: 'Book a refund', description: '', connection: 'ledgerly', account: null, also: [], isForHelpers: false, isRefused: false, change: CHANGE }
 const said = (more: Partial<Tool>, change: Partial<typeof CHANGE> = {}) => toolSentences(en, { ...TOOL, change: { ...CHANGE, ...change }, ...more }).slice(1).join(' ')
 
 test('what a small amount of money cost can still be read', () => {
@@ -34,6 +34,9 @@ test('how much of a limit is used: of the one who used the most, and nothing for
 
 test('what an agent may do with a tool', () => {
   expect(toolSentences(en, { ...TOOL, kind: 'read', title: 'Read an invoice', change: null })).toEqual(['It may use “Read an invoice” to read in “ledgerly”.'])
+  const several: Tool = { ...TOOL, kind: 'read', title: 'Ask about customers', also: [{ connection: 'crm', account: null }, { connection: 'support', account: 'desk' }], change: null }
+  expect(toolSentences(en, several)).toEqual(['It may use “Ask about customers” to read in “ledgerly”, “crm”, and “support”, also with one question over several of them.'])
+  expect(toolSentences(de, several)).toEqual(['Er darf mit „Ask about customers“ in „ledgerly“, „crm“ und „support“ lesen, auch mit einer Frage über mehrere davon.'])
   expect(toolSentences(en, { ...TOOL, kind: 'rule', title: 'Who approves', connection: null, change: null })).toEqual(['It may ask the rule “Who approves”.'])
   expect(toolSentences(en, TOOL)[0]).toBe('It may do “Book a refund” in “ledgerly”.')
   expect(said({})).toBe('“Cancel a refund” takes it back. Nobody has to say yes before.')

@@ -3,8 +3,8 @@
  * which files it wrote. All programs of a step work in one folder. A program changes nothing outside, so like a rule it does not go through the
  * gateway; the switch of the area, the stops, the checks of the content and the record hold for it in `runCode`.
  */
-import { bytesOfValue, type Calculations, type CaseFileInFolder, endingOf, type FolderFile, INPUT_NAME, type KeptRun, nameInFolder, ONLY_FOR_PROGRAMS, withFiles, type Written } from '../calculations/index.ts'
-import { type CodeAnswer, problemOf, runCode } from '../code/index.ts'
+import { bytesOfValue, type Calculations, type CaseFileInFolder, endingOf, type FolderFile, INPUT_NAME, type KeptRun, nameInFolder, ONLY_FOR_PROGRAMS, withFiles, withReadable, type Written } from '../calculations/index.ts'
+import { type CodeAnswer, type KnownFiles, problemOf, runCode } from '../code/index.ts'
 import { type Actor, asHelper, type AskedAsHelper, type CodeRefusal, type DurableContext, type Json, type JsonObject, type RunEvent, type RunRecord, type RunScope } from '../contracts/index.ts'
 import { fileIdsIn } from '../files/index.ts'
 import { sha256 } from '../store/index.ts'
@@ -86,9 +86,13 @@ export function withCaseFiles(folder: readonly FolderFile[], coming: readonly Ca
   const ofCase = files.flatMap(({ from, bytes }) => (from.kind === 'case' ? [{ id: from.id, bytes }] : []))
   const there = new Set(ofCase.map(({ id }) => id))
   let room = MOST_OF_CASE_FILES - ofCase.reduce((all, { bytes }) => all + bytes, 0)
-  for (const { id, name: given, bytes, digest, isTold } of coming) {
+  for (const { id, name: given, bytes, digest, isTold, staysIn } of coming) {
     if (there.has(id)) continue
     there.add(id)
+    if (staysIn !== undefined) {
+      lines.push(`not here: the file "${given}" (${sizeOf(bytes)}), because it stays in "${staysIn}". Read it by its number`)
+      continue
+    }
     if (bytes > room) {
       lines.push(`not here: the file "${given}" (${sizeOf(bytes)}), because the files are too large together`)
       continue
@@ -140,6 +144,8 @@ export interface CalculateCall extends AskedAsHelper {
   /** How long the step may still work. */
   leftMs: number
   until: Date | null
+  /** The model has read something that a step has opened. */
+  reads?: boolean
 }
 
 export interface Calculated {
@@ -149,12 +155,19 @@ export interface Calculated {
 }
 
 export async function calculate(call: CalculateCall): Promise<Calculated> {
-  const { ctx, calculations, scope, actor, workflowId, agentId, step, key, of, code, folder, leftMs, until } = call
+  const { ctx, calculations, scope, actor, workflowId, agentId, step, key, of, code, folder, leftMs, until, reads } = call
   const by = { scope, agentId, step: step.replace(/\/attempt-\d+$/, ''), requestKey: key }
+  let holds = false
+  const known = async (): Promise<KnownFiles> => {
+    const open = await withReadable(calculations.desk.options.content, scope, { program: code, folder, files: await calculations.open(scope, folder) })
+    holds = open.holds
+    return open
+  }
   const answer = await runCode(calculations.desk, {
     ctx, scope, actor, workflowId, agentId, ...asHelper(call), step, key, writtenBy: 'agent', language: 'python', program: code,
     folder: { list: folder.map(({ name, bytes, digest }) => ({ name, bytes, digest })), open: () => calculations.open(scope, folder) },
-    keep: async (ran) => (await calculations.keep(by, { ...ran, program: code, folder })) as unknown as Json,
+    ...(reads && { known }),
+    keep: async (ran) => (await calculations.keep({ ...by, ...(holds && { opened: { agents: true } }) }, { ...ran, program: code, folder })) as unknown as Json,
     limits: { seconds: Math.max(LEAST_SECONDS, Math.min(of.seconds, Math.floor(leftMs / 1000))), ...(of.memoryMb !== undefined && { memory: of.memoryMb * MB }) }, takesLess: true, until,
   })
   const ran = answer.kind === 'ended' || answer.kind === 'broke_off' ? answer : null

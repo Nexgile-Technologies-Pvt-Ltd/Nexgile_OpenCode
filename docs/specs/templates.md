@@ -30,10 +30,7 @@ off, and the server refuses a longer text too (422 `limit_reached`).
 
 ## The page of a feature
 
-Behind the switch [`specs.full_depth`](../runbooks/kill-switches.md#specsfull_depth), which is off at first (DPH-2, #2237). While it is off,
-the page above is as described, and a new feature starts with [five sections of its own](features.md#the-features-page).
-
-With it, **Settings**, **Templates** has a tab for each kind of page, in the order in which people write them: **Product page**,
+**Settings**, **Templates** has a tab (DPH-2) for each kind of page, in the order in which people write them: **Product page**,
 **Feature**, **Change** (the documents of a spec, with the writing standard above them), **Design**, **Work item** and **Test**. The tab is
 in the address (`?tab=feature`). Beside the tabs, an organisation's Owners and Admins choose **This project** or **The organisation**.
 Test cases have no template: their tab leads to the skill that says how the agent writes them. The Word template is on the first tab.
@@ -123,7 +120,7 @@ in an open question when no source answers it, or in the words "not needed" with
 | **Wrong input** | What happens when something that is typed, chosen or sent is missing, wrong or not allowed? | IF the amount of an invoice is empty THEN THE system SHALL refuse the invoice with the message "Enter an amount" | Nobody and no other system enters, chooses or sends anything. |
 | **Below and above each limit** | What happens just below a limit, exactly at it, and just above it? | WHEN an invoice of exactly 10,000 euros is approved THEN THE system SHALL ask for no second approval | Nothing depends on a number, an amount, a size, a length or a time. |
 | **No right** | What happens when somebody who may not do it, or may not see it, tries to? | IF a person without the role Approver opens an invoice THEN THE system SHALL show it without the button Approve | No person starts it or sees it: the system does it alone. |
-| **Two people at once** | What happens when two people change the same thing at the same moment? | IF somebody else approved the invoice in the meantime THEN THE system SHALL show the name of that person | Nothing is changed, or only one person can ever reach it. |
+| **Two people at once** | What happens when two people change the same thing at the same moment, or one decides on what the other has just changed? | IF somebody else approved the invoice in the meantime THEN THE system SHALL show the name of that person | Nothing is changed, or only one person can ever reach it. |
 | **An outside system fails** | What happens when another system that this needs is down, slow, or gives a wrong answer? | IF the bank does not answer within 10 seconds THEN THE system SHALL try again after 5 minutes | It needs no other system, no mail server and no file from elsewhere. |
 | **Done twice** | What happens when the same thing is pressed, sent or run a second time? | WHEN the same invoice arrives a second time THEN THE system SHALL keep only one invoice | Nothing is done: it only shows something. |
 | **Taken back** | Can it be undone, by whom, and until when? | WHEN an approver takes an approval back within 24 hours THEN THE system SHALL show the invoice as Open again | Nothing is decided, sent or changed that somebody could want to undo. |
@@ -142,11 +139,11 @@ it stands in a skill's text, so a case that is switched off is not asked any mor
 answer is written sends the agent back to it: the next suggestion answers `rules_not_read` until the list was read again.
 A team that untied our requirements rules and tied a skill of its own to `requirements.write` has the list under that one.
 The words of an own case are the project's instructions, as a skill is: they ask about a requirement, and give the agent no
-tool and no right. All of this holds with the switch `specs.full_depth` on.
+tool and no right.
 
 ### Whose list it is
 
-Nobody has to choose: without a change every project has our list. With the switch `specs.full_depth` on, a project's
+Nobody has to choose: without a change every project has our list. A project's
 Admins and Owners change it under Settings, Templates: switch a case off, put the cases in another order, write a name,
 a question, an example or "not needed when" anew, and add up to 20 cases of their own (a name of at most 200 characters
 that no other case has, and a question). The Owners and Admins of the organisation do the same for the organisation's list.
@@ -222,7 +219,7 @@ Each placeholder is replaced wherever it appears, and nothing else in the text c
 | Problem and goals, Users and journeys, Measures of success, Constraints and non-goals (`product-*`) | the starter product documents, the same way |
 | System overview, Service, Module, Decision (`system-design-*`) | a new system design document of that scope; a Decision's template may hold `{{today}}`, the day the document is made (DOC-3) |
 | Work item description (`work-item`) | the Purpose of a new work item created without one |
-| Page of a feature (`feature`) | a new feature, with `specs.full_depth` ([The page of a feature](#the-page-of-a-feature)) |
+| Page of a feature (`feature`) | a new feature ([The page of a feature](#the-page-of-a-feature)) |
 
 The built-in text of each is exactly what the code writes when a project has no template of its own, with the
 placeholders where the title and the description go, so a project that never edits a template sees no change. The

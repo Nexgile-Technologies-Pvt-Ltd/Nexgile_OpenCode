@@ -8,6 +8,7 @@
  * - merged in the first way that the target branch's policy "Limit merge types" allows; policies are never bypassed.
  */
 import { azureWebUrl } from '@nexgile/shared/threads/azure-devops'
+import type { CheckAt } from '@nexgile/shared/threads/check-at'
 import type { LogReader } from '@nexgile/shared/threads/check-logs'
 import type { FailedTest, HostJob, RequestJobs } from '@nexgile/shared/threads/failed-jobs'
 import { jobsOfChecks, runOfAddress } from '@nexgile/shared/threads/host-jobs'
@@ -87,6 +88,21 @@ export class AzurePullRequests implements PullRequestHost<AzureRepoRef, AzurePrF
     return this.jobsOf(r, builds, checks)
   }
 
+  /** A pipeline by its name, else a status that a program posted. */
+  async checkAt(r: AzureRepoRef, sha: string, name: string, branch?: string): Promise<CheckAt> {
+    let refused: string | null = null
+    try {
+      const build = await this.client.buildAt(r, (await this.repository(r)).id, sha, name, branch)
+      if (build.state !== 'none') return build
+    } catch (error) {
+      refused = this.lacks(error)
+      if (!refused) throw error
+    }
+    const status = await this.client.statusAt(r, sha, name)
+    if (refused && status.state === 'none') throw new Error(`the connection lacks ${refused}`)
+    return status
+  }
+
   log(r: AzureRepoRef, job: HostJob, open: () => LogReader): Promise<HostStreamed<LogReader>> {
     return this.client.log(r, Number(job.at?.run), Number(job.at?.step), open)
   }
@@ -131,6 +147,14 @@ export class AzurePullRequests implements PullRequestHost<AzureRepoRef, AzurePrF
 
   describe(r: AzureRepoRef, number: number, description: string): Promise<void> {
     return this.client.updateDescription(r, number, description)
+  }
+
+  retarget(r: AzureRepoRef, number: number, target: string): Promise<void> {
+    return this.client.setTargetBranch(r, number, target)
+  }
+
+  reopen(r: AzureRepoRef, number: number): Promise<void> {
+    return this.client.reactivate(r, number)
   }
 
   async viewerLogin(r: AzureRepoRef): Promise<string> {

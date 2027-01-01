@@ -107,6 +107,28 @@ describe('markdownProblems', () => {
   })
 })
 
+describe('pictures', () => {
+  const picture = '![The map of a made-up shop](assets/a-map.webp)'
+
+  test('one of the documentation, alone on its line, is a block of a guide', () => {
+    expect(parseMarkdown(`Before\n${picture}\n\nAfter`)).toEqual([
+      { type: 'paragraph', content: [{ type: 'text', text: 'Before' }] },
+      { type: 'image', alt: 'The map of a made-up shop', src: 'assets/a-map.webp' },
+      { type: 'paragraph', content: [{ type: 'text', text: 'After' }] },
+    ])
+    expect(markdownProblems(picture, { images: true })).toEqual([])
+  })
+
+  test('the legal texts have none, and a guide none from elsewhere, without words, inside a sentence or of another kind', () => {
+    expect(markdownProblems(picture)).toContain('line 1: an image')
+    for (const other of [
+      '![The map of a made-up shop](https://example.com/a.webp)', '![The map of a made-up shop](../assets/a.webp)', '![The map of a made-up shop](assets/../../a.webp)',
+      '![The map of a made-up shop](assets/a.png)', '![](assets/a-map.webp)', '![map](assets/a-map.webp)', `See ${picture}`, `- ${picture}`,
+    ])
+      expect([other, markdownProblems(other, { images: true }).filter((problem) => problem.startsWith('line 1: an image (')).length]).toEqual([other, 1])
+  })
+})
+
 describe('code blocks', () => {
   test('keep their lines and spaces as they are, between the paragraphs around them', () => {
     expect(parseMarkdown('Run this:\n```\nPOST /a\n\n  { "b": **1** }\n```\nThen wait.')).toEqual([

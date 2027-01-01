@@ -21,6 +21,7 @@ import { NOTHING_NOT_NOW, notNowOfSpec } from '../scope/not-now.ts'
 import { keyOf, pairsNow, ticketJson, type WorkItemRow } from './records.ts'
 import { uuidArray } from './rules.ts'
 import { titleOf } from './tasks-doc.ts'
+import { ofToday } from '../past-work/today.ts'
 
 /** The plan without the runs, which are the hand-off's (`activeRunsOfSpec`). */
 type Plan = Omit<z.input<typeof SpecWorkPlan>, 'runs'>
@@ -241,7 +242,7 @@ export async function listEpics(tx: OrgTx, projectId: string): Promise<Epics> {
   const rows = await tx.named('specs.work_items.epics')<{ specId: string | null; slug: string | null; title: string | null; type: 'feature' | 'bugfix' | null; todo: number; doing: number; done: number; updated: string | null }>`
     with leaves as (
       select i.spec_id, i.status from work_items i
-      where i.org_id = ${tx.orgId} and i.project_id = ${projectId} and i.status <> 'canceled'
+      where i.org_id = ${tx.orgId} and i.project_id = ${projectId} and i.status <> 'canceled' and ${ofToday(tx, 'i')}
         and not exists (select 1 from work_items c where c.org_id = i.org_id and c.parent_id = i.id and c.status <> 'canceled')),
     counts as (
       select spec_id, (count(*) filter (where status in ('backlog', 'ready', 'blocked')))::int as todo,

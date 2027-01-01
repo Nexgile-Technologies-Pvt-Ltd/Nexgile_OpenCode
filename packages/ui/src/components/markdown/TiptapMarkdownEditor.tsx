@@ -19,6 +19,8 @@ import { LatexBlock } from './extensions/LatexBlock'
 import { RichBlockInteractions } from './extensions/RichBlockInteractions'
 import { cn } from '../../lib/utils'
 import { htmlHasText } from '../../lib/copied-files'
+import { useTranslation } from 'react-i18next'
+import i18n from 'i18next'
 import 'katex/dist/katex.min.css'
 import './tiptap-editor.css'
 import './extensions/animated-task-item.css'
@@ -125,9 +127,9 @@ async function readFileAsDataUrl(file: File): Promise<string> {
     reader.onload = () => {
       const result = reader.result
       if (typeof result === 'string') resolve(result)
-      else reject(new Error('Failed to read file as data URL'))
+      else reject(new Error(i18n.t('markdownBlocks.failedToReadFileAsData')))
     }
-    reader.onerror = () => reject(reader.error ?? new Error('Failed to read file'))
+    reader.onerror = () => reject(reader.error ?? new Error(i18n.t('markdownBlocks.failedToReadFile')))
     reader.readAsDataURL(file)
   })
 }
@@ -202,6 +204,8 @@ export interface TiptapMarkdownEditorProps {
   onUpdate?: (markdown: string) => void
   /** Placeholder text when empty */
   placeholder?: string
+  /** What a screen reader calls the field: whose text it is */
+  label?: string
   className?: string
   /** Whether the editor is editable */
   editable?: boolean
@@ -222,7 +226,8 @@ export interface TiptapMarkdownEditorProps {
 export function TiptapMarkdownEditor({
   content,
   onUpdate,
-  placeholder = 'Write something...',
+  placeholder: placeholderProp,
+  label,
   className,
   editable = true,
   markdownEngine = 'legacy',
@@ -230,6 +235,8 @@ export function TiptapMarkdownEditor({
   autoFocus = false,
   onReady,
 }: TiptapMarkdownEditorProps) {
+  const { t } = useTranslation()
+  const placeholder = placeholderProp ?? t('markdownBlocks.writeSomething')
   const onUpdateRef = React.useRef(onUpdate)
   onUpdateRef.current = onUpdate
   const onReadyRef = React.useRef(onReady)
@@ -252,7 +259,8 @@ export function TiptapMarkdownEditor({
         nested: true,
       }),
       tiptapCodeBlock.configure({
-        themes: { light: 'github-light', dark: 'github-dark' },
+        // The editor colours the code itself, by the name of a theme: these two can be read on the page as they are
+        themes: { light: 'github-light-high-contrast', dark: 'github-dark-default' },
       }),
       MermaidBlock,
       LatexBlock,
@@ -326,6 +334,8 @@ export function TiptapMarkdownEditor({
     editorProps: {
       attributes: {
         class: 'tiptap-prose outline-none',
+        'aria-multiline': 'true',
+        ...(label ? { 'aria-label': label } : {}),
       },
       handlePaste: (_view, event) => {
         if (!editable) return false

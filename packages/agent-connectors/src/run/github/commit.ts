@@ -9,7 +9,7 @@
  */
 import { BadInput } from '../../calls/fill.ts'
 import { isObject, type JsonObject } from '../../json.ts'
-import { isText } from '../common.ts'
+import { inAnswer, isText } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { list, MOST_BYTES, nameOf, REPO_PATH, repoOf } from './common.ts'
 import { base64Of, gitName, newBytes, plainText, wayTo } from './files.ts'
@@ -97,7 +97,7 @@ const makeCommit: AppFunction = async ({ input, ask, settings, note, file, known
   notMain(settings, branch, place.main)
   canBeChanged(place)
   if (!head) throw new BadInput(`"${nameOf(place.repo)}" has no branch "${branch}". Make it first.`)
-  stillAt(branch, head.oid, input.lastCommit)
+  stillAt(branch, inAnswer(head.oid, 'the last commit of the branch'), input.lastCommit)
   checked(changes, there, branch)
   const names = await Promise.all(changes.map(async ({ bytes }) => (bytes ? await gitName(bytes) : null)))
   if (changes.every(({ way }, at) => names[at] === (there.get(way)?.oid ?? null))) throw new BadInput(`All of these files stand in "${branch}" like this already, so there is nothing to write.`)
@@ -114,9 +114,10 @@ const makeCommit: AppFunction = async ({ input, ask, settings, note, file, known
   const tree = changes.map(({ way, text }, at) => ({
     path: way, type: 'blob', mode: there.get(way)?.mode === PROGRAM ? '100755' : there.get(way)?.mode === LINK ? '120000' : '100644', ...(names[at] !== null && isInTree[at] ? { content: text } : { sha: names[at]! }),
   }))
-  const made = await ask({ method: 'POST', path: `${GIT}/trees`, body: { base_tree: '${input.base}', tree: '${input.tree}' } }, { ...place.repo, base: head.tree.oid, tree }, { prepares: true, mayRepeat: true })
-  const { value } = await ask({ method: 'POST', path: `${GIT}/commits`, body: { message: '${input.message}', tree: '${input.tree}', parents: ['${input.before}'] } }, { ...place.repo, message: input.message, tree: (made.value as JsonObject).sha!, before: head.oid }, { prepares: true, mayRepeat: true })
-  const { sha: commit, html_url: link } = value as { sha: string; html_url: string }
+  const made = await ask({ method: 'POST', path: `${GIT}/trees`, body: { base_tree: '${input.base}', tree: '${input.tree}' } }, { ...place.repo, base: inAnswer(head.tree.oid, 'the files of the last commit'), tree }, { prepares: true, mayRepeat: true })
+  const { value } = await ask({ method: 'POST', path: `${GIT}/commits`, body: { message: '${input.message}', tree: '${input.tree}', parents: ['${input.before}'] } }, { ...place.repo, message: input.message, tree: inAnswer((made.value as JsonObject).sha, 'the number of the files'), before: head.oid }, { prepares: true, mayRepeat: true })
+  const { sha, html_url: link } = value as { sha: string; html_url: string }
+  const commit = inAnswer(sha, 'the number of the commit')
   const answer = { repo: nameOf(place.repo), branch, commit, before: head.oid, files: changes.length, link }
   await writeDown({ commit, before: head.oid, link })
   await ask({ method: 'PATCH', path: `${GIT}/refs/heads/{branch}`, body: { sha: '${input.commit}', force: false } }, { ...place.repo, branch, commit })

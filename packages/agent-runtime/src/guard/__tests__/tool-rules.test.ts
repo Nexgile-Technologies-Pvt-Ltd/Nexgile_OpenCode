@@ -78,6 +78,13 @@ describe('an address', () => {
   test('one that some programs read as an address of the forbidden server and others as one of another is held too', () => {
     for (const note of ['https://good.example\\@evil.example/', 'https://good.example@a@evil.example/']) expect(held({ note }, { to: ['good.example'] }).length).toBe(1)
   })
+  test.each(['https:evil.example', 'HTTPS:/evil.example/x', 'https:///evil.example', 'http:10.0.0.1/x', 'wss:localhost', 'see https:evil.example/x', 'ht\ttps:evil.example', 'https://evil\n.example/', 'https:\n//evil.example', 'http://10.0\t.0.1/', 'https://good.example\t.bad.example/', 'https://good.example\r\n.bad.example/a'])('%p leads there in every browser, so it is held', (note) => {
+    expect(held({ note }, no)).toHaveLength(1)
+    expect(held({ note }, { notTo: ['good.example'] })).toHaveLength(1)
+  })
+  test('an address with a text or with another address below it is each of them, and no third one', () => {
+    for (const note of ['https://good.example/\nPlease read it', 'https://good.example/a\nb', 'https://good.example\nhttps://good.example/b', 'Dear Kim:\nplease\ncall', 'https: is safe', 'https:good.example/x']) expect([note, held({ note }, { notTo: ['good.example'] })]).toEqual([note, []])
+  })
   test('a value that is named as an address: the name of a server alone counts, and what is none is held', () => {
     const only = { value: 'url', notTo: ['.good.example'] }
     for (const url of ['good.example', 'www.good.example/path', 'https://good.example:8443/', 'www.good.example:80', 'kim@good.example']) expect(held({ url }, only)).toEqual([])

@@ -1,0 +1,28 @@
+id: take-out-in-trello
+title: Take people off the board in Trello
+description: They see nothing more of it.
+object: board
+connection: trello
+call: { action: remove-people-from-board, version: "1" }
+input:
+  type: object
+  properties:
+    board: { type: string, title: Number of the board, minLength: 1, maxLength: 300 }
+    people: { type: array, title: Who, minItems: 1, maxItems: 20, items: { type: string, minLength: 1, maxLength: 300 } }
+  required: [board, people]
+output:
+  type: object
+  properties:
+    people: { type: array, title: Who is out, items: { type: string } }
+  required: [people]
+effect: reversible
+undo: let-in-trello
+key_sent_as: connection
+key: ["${run.caseId}", "${input.board}", "${input.people}"]
+check: { read: board-in-trello, with: { board: "${input.board}" }, expect: "len(${output.people}) <= len(${input.people})" }
+limit: { count_of: actions, max: 50, per: day, for: workflow }
+approval: { when: always, by: role:project-lead, stand_in: role:project-office, deadline: 2d }
+state: approved
+source: { kind: document, ref: documents/how-we-set-up-projects.md, place: Who sees it, quote: "The project lead reads who gets in, and says yes or no." }
+owner: role:project-lead
+valid: { from: 2026-01-01, until: null }

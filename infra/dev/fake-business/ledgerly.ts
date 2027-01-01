@@ -305,7 +305,7 @@ const START_ROWS = {
   suppliers: { needs: ['id', 'name', 'iban'], may: ['email', 'paymentTermsDays', 'status'] },
   turnover: { needs: ['month', 'product', 'amount'], may: [] },
 } as const
-const MOST_START_ROWS = 10_000
+const MOST_START_ROWS = 20_000
 
 /**
  * The rows of a world that a test describes: `{ customers: [{ id: 'cus-1' }], invoices: [{ id: 'inv-1', customerId: 'cus-1', total: '120.00' }] }`.

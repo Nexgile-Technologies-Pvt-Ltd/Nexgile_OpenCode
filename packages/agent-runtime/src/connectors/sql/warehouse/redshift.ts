@@ -7,16 +7,18 @@
  * session. An answer whose line broke cannot be asked for again without paying for it twice, so nobody does that.
  */
 import { randomUUID } from 'node:crypto'
+import type { Socket } from 'node:net'
 import { columnsInRedshift, findInRedshift, redshiftVersion, rightsInRedshift, typeInRedshift, type SqlConnection } from '@nexgile/agent-ontology/from-sql'
 import pg from 'pg'
 import { WAKE_WITHIN_MS } from '../../../contracts/index.ts'
 import type { AccountReport, Around, Column, ReadLabel, Session } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
-import { Rows, tooSlow } from '../guard.ts'
+import { Rows, tooSlow, untilRoom } from '../guard.ts'
 import type { Dialect, Made, Place, TableColumn } from '../plain.ts'
 import { connect, UNKNOWN_WAY } from '../postgres.ts'
 import type { DatabaseSecret } from '../secret.ts'
 import { MOST_SECONDS, placeInAws, type SettingsOf } from '../settings.ts'
+import { redshiftBytes } from '../stated.ts'
 import type { SimpleKind } from '../values.ts'
 import type { Words } from '../words.ts'
 import { beforeAsking, endLater, keptFor, labelParts, looked, wokenUp } from './asked.ts'
@@ -130,6 +132,7 @@ const REST_MS = 100
 const HELPER_MS = 5_000
 const MOST_OPENINGS = 8
 const MOST_ENDS = 8
+const MOST_PLAN_LINES = 5_000
 /** Asked of the machines that hold the rows, and it finds none. */
 const WAKE = 'select count(*) as n from sys_query_history where query_id = 0'
 /** Every value as the text that comes over the line. */
@@ -173,6 +176,11 @@ export class Redshift implements Warehouse {
     this.around.kept.set('awake', this.now)
     const ms = Math.round(performance.now() - begin + wokenMs)
     return { ...answer, used: { statedBytes: null, readBytes: sending.isCounted ? await this.readBytes(mark, signal) : null, ms } }
+  }
+
+  async estimate(made: Made, label: ReadLabel, signal: AbortSignal): Promise<number | null> {
+    const { rows } = await this.run({ ...made, text: `explain ${made.text}` }, { rows: MOST_PLAN_LINES, timeoutMs: OWN_MS, withinMs: OWN_MS, label, isCounted: false }, signal)
+    return redshiftBytes(rows.map(([line]) => line ?? ''))
   }
 
   tableAt(name: readonly string[], signal: AbortSignal, isFresh: boolean): Promise<TableAt> {
@@ -271,7 +279,7 @@ export class Redshift implements Warehouse {
 
   private async opened(user: string, password: string, signal: AbortSignal): Promise<Line> {
     const { host, port = 5439, database, tls, ca } = this.settings
-    const { client, destroy } = await connect({ host, port, database, user, tls, ca }, { password }, signal).catch((error: unknown) => {
+    const { client, destroy } = await connect({ host, port, database, user, tls, ca }, { password }, signal, this.around).catch((error: unknown) => {
       if ((error as Error | undefined)?.message === UNKNOWN_WAY) throw refused('no_login', 'Redshift keeps the password of this account with SHA-256, which only its own programs can use. Give the account its password once more, as "create user" takes it without a word before it.')
       throw error
     })
@@ -381,7 +389,7 @@ export class Redshift implements Warehouse {
   /** Asks one question and takes its answer. */
   private async run(made: Made, sending: Sending, signal: AbortSignal, mark: string | null = null): Promise<Omit<Answer, 'used'>> {
     const line = await this.begun(sending, made.isWritten === true, mark, signal)
-    const rows = new Rows(sending.rows)
+    const rows = new Rows(sending.rows, sending.into)
     const done = Promise.withResolvers<{ fields: pg.FieldDef[] }>()
     done.promise.catch(() => {})
     /** The work over there is over, whether well or not. */
@@ -395,6 +403,7 @@ export class Redshift implements Warehouse {
       try {
         hasAll = !rows.add(row as Array<string | null>)
         if (hasAll) done.resolve(result as { fields: pg.FieldDef[] })
+        else untilRoom(rows, (line.client as unknown as { connection: { stream: Socket } }).connection.stream)
       } catch (error) {
         hasAll = true
         done.reject(error as Error)

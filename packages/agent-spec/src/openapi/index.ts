@@ -9,8 +9,8 @@ import { Check, Enough, isGroup, type Json, kindOf, MOST_PROBLEMS, own } from '.
 import type { Version } from './shapes.ts'
 import { nameTwice } from './single-texts.ts'
 
-/** Reading YAML takes a second for a million of them. */
-const MOST_CHARACTERS = { yaml: 500_000, json: 5_000_000 }
+/** Reading YAML takes a second for a million of them. JSON is quick, and the description of a large program, such as that of our own, has more than five million. */
+const MOST_CHARACTERS = { yaml: 500_000, json: 10_000_000 }
 const VERSION = /^(3\.[012])\.\d+(?:-[\w.-]+)?$/
 
 /** The value of the text, or what is wrong with it. */

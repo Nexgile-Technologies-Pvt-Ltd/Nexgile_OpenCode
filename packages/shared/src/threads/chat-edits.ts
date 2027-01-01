@@ -64,6 +64,9 @@ export interface ChatMessageEdit {
   text: string
   /** The files it keeps (some of those it had). Absent: all of them. */
   files?: readonly string[]
+  /** What the rules for messages did with the new words (CTL-13). */
+  underRules?: PersonEntry['underRules']
+  letThrough?: PersonEntry['letThrough']
 }
 
 /**
@@ -87,9 +90,9 @@ export function editChatMessage(
   const text = edit.text.trim()
   if (!text && files.length === 0) throw new ChatEditError('empty')
   if (text === message.text && files.length === message.files.length) return null
-  const { command: _old, reactions, ...rest } = message
+  const { command: _old, reactions, underRules: _under, letThrough: _through, ...rest } = message
   const kept = text === message.text ? reactions : reactions?.filter(r => r.by !== 'agent')
-  const edited: PersonEntry = { ...rest, text, files, ...(command ? { command } : {}), ...(kept?.length ? { reactions: kept } : {}), editedAt: at }
+  const edited: PersonEntry = { ...rest, text, files, ...(edit.underRules ? { underRules: edit.underRules } : {}), ...(edit.letThrough ? { letThrough: edit.letThrough } : {}), ...(command ? { command } : {}), ...(kept?.length ? { reactions: kept } : {}), editedAt: at }
   return { entries: entries.map(entry => (entry.id === entryId ? edited : entry)), edited }
 }
 
@@ -102,7 +105,7 @@ export function deleteChatMessage(
 ): { entries: ProjectChatEntry[]; deleted: PersonEntry } | null {
   const message = personMessage(entries, entryId, by)
   if (message.deletedAt) return null
-  const { command: _command, editedAt: _edited, reactions: _reactions, inReplyTo: _reply, ...rest } = message
+  const { command: _command, editedAt: _edited, reactions: _reactions, inReplyTo: _reply, underRules: _under, letThrough: _through, ...rest } = message
   const deleted: PersonEntry = { ...rest, text: '', files: [], deletedAt: at }
   return { entries: entries.map(entry => (entry.id === entryId ? deleted : entry)), deleted }
 }

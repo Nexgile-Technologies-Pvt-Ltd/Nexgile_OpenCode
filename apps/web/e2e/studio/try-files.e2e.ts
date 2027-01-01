@@ -175,6 +175,38 @@ test('a try that begins with files, again with the same ones, and a test case th
   await expect(page.locator('[data-code-findings]')).toHaveAttribute('data-code-findings', '0 0')
 })
 
+test('files that a step and an agent wrote: how many, their names, and the way to each in the Console, or where to look for them', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Turnover for the books', withFiles())
+  const runtime = await TryRuntime.connect(page.request, org, 'Berlin', { areas: FILES_AREA })
+  const { tries } = await platformClient(page.request).call('studio.tries.start', { params: { orgId: org.id, projectId: project.id }, body: { runtimeId: runtime.id, area: 'try-out', version: 1, start: { kind: 'agent', id: 'letter-reader' }, models: [null], input: { invoiceId: 'INV-7', photos: [] } } })
+  const { id } = tries[0]!
+  await runtime.take()
+  await page.goto(triesPath(org, project, { open: id }))
+  const run = '01a2cdf0-9dfa-71e7-8045-d3ceaf8263ac'
+  const written = [{ run, file: '01a2cdf0-aaaa-71e7-8045-d3ceaf8263ac', name: 'turnover-2026-12.json' }, { run, file: '01a2cdf0-bbbb-71e7-8045-d3ceaf8263ac', name: 'Umsätze أهلا <i>2026</i>.html' }]
+  await runtime.tell(id, { steps: [{ ...READ, written, output: value({ amount: '1200.00', reason: 'broken' }) } as never] })
+  const step = stepOf(page, 'letter-reader')
+  await expect(step.locator('[data-step-files]')).toHaveText('2 files')
+  await step.getByRole('button').first().press('Enter')
+  const files = step.locator('[data-step-written]')
+  // its Runtime has not told where its Console is
+  await expect(files).toContainText('Look at them in the Console of the Runtime, under Files.')
+  await expect(files.getByRole('listitem')).toHaveText(written.map(({ name }) => name))
+  await expect(files.getByRole('link')).toHaveCount(0)
+
+  expect((await runtime.send('POST', '/now', JSON.stringify({ keepsBack: [], areas: [], console: 'https://agents.berlin.example.com' }))).status).toBeLessThan(300)
+  await runtime.end(id, result({ amount: '1200.00', reason: 'broken' }))
+  await page.reload()
+  await step.getByRole('button').first().press('Enter')
+  await expect(files.getByRole('link')).toHaveCount(2)
+  expect(await files.getByRole('link').evaluateAll((all) => all.map((one) => one.getAttribute('href')))).toEqual(written.map(({ file }) => `https://agents.berlin.example.com/areas/try-out/runs/${run}/files/${file}`))
+  await expectAccessible(page)
+  await shot(page, 'written-files')
+  await page.setViewportSize({ width: 390, height: 800 })
+  await expectNoSidewaysScroll(page, 'the files that a step wrote at 390 px')
+  await shot(page, 'written-files-390')
+})
+
 test('an event and a question that take a file: one of the project, one that somebody writes, and what the Runtime says about it', async ({ page, org }) => {
   const project = await makeProject(page.request, org, 'Ask for a proof', withFiles())
   const runtime = await TryRuntime.connect(page.request, org, 'Berlin', { areas: FILES_AREA })

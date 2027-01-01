@@ -5,16 +5,19 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { AuditExportBody, AuditListQuery, PlatformApiError } from '@nexgile/platform-client'
+import { AuditExportBody, AuditListQuery, AuditOverviewQuery, PlatformApiError } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import {
   actorFilter,
   AUDIT_ACTION_FAMILIES,
   auditExportBody,
+  auditAddress,
   auditExportFileName,
   auditFilterProblem,
   auditFiltersKey,
+  auditFiltersOf,
   auditListQuery,
+  auditOverviewQuery,
   auditRange,
   dayStart,
   defaultAuditFilters,
@@ -33,7 +36,7 @@ function filters(over: Partial<AuditFilterValues> = {}): AuditFilterValues {
 
 describe('the filters', () => {
   test('default: the last 30 days up to today, nothing else', () => {
-    expect(defaultAuditFilters(NOW)).toEqual({ from: '2026-11-02', to: '2026-12-01', actor: '', family: '', targetType: '', targetId: '', outcome: '' })
+    expect(defaultAuditFilters(NOW)).toEqual({ from: '2026-11-02', to: '2026-12-01', actor: '', family: '', targetType: '', targetId: '', outcome: '', kind: '' })
     expect(rangeDays(defaultAuditFilters(NOW))).toBe(30)
   })
 
@@ -98,11 +101,40 @@ describe('the filters', () => {
     expect(actorFilter('user:')).toEqual({})
     expect(actorFilter('runner')).toEqual({ actorType: 'runner' })
     expect(actorFilter('robot')).toEqual({})
+    expect(actorFilter('api_token:t-1')).toEqual({ actorType: 'api_token', actorId: 't-1' })
+    expect(actorFilter('api_token:')).toEqual({})
+  })
+
+  test('SEE-6: the overview is asked with the filters of the list, and the kind goes to all three', () => {
+    const values = filters({ kind: 'rights', family: 'member', outcome: 'success', targetId: ' x ' })
+    const { limit, ...list } = auditListQuery(values)
+    expect(limit).toBe(25)
+    expect<object>(auditOverviewQuery(values, 'Asia/Kolkata')).toEqual({ ...list, ...auditRange(values), timeZone: 'Asia/Kolkata' })
+    expect(list.kind).toBe('rights')
+    expect(auditExportBody(values, 'jsonl').filters).toMatchObject({ kind: 'rights' })
+    for (const body of [AuditOverviewQuery.safeParse(auditOverviewQuery(values, 'UTC')), AuditExportBody.safeParse(auditExportBody(values, 'jsonl'))]) expect(body.success).toBe(true)
+  })
+
+  test('SEE-6: the address holds the filters, comes back the same, and forgives what nobody knows', () => {
+    expect(auditAddress(filters(), NOW)).toBe('')
+    expect(auditFiltersOf('', NOW)).toEqual(filters())
+    const week = { from: '2026-11-25', to: '2026-12-01' }
+    expect(auditAddress(filters(week), NOW)).toBe('?days=7')
+    for (const values of [
+      filters(week), filters({ from: '2026-10-01', to: '2026-10-31' }), filters({ from: '2026-11-30', to: '2026-11-30', actor: 'user:abc', outcome: 'denied' }),
+      filters({ kind: 'taken_out', actor: 'api_token:t 1&x=2', family: 'git', targetType: 'a+b', targetId: 'ü/#?', outcome: 'failure' }),
+    ]) expect(auditFiltersOf(auditAddress(values, NOW), NOW)).toEqual(values)
+    // "the last 7 days" of yesterday's bookmark are the last 7 days of today
+    expect(auditFiltersOf('?days=7', new Date(2026, 11, 2))).toMatchObject({ from: '2026-11-26', to: '2026-12-02' })
+    for (const wrong of ['?days=0', '?days=7.5', '?days=9999', '?days=x', '?from=2026-13-01&to=2026-12-01', '?from=2026-12-01&to=2026-01-01', '?from=2020-01-01&to=2026-12-01', '?kind=nope&action=nope&outcome=nope&who=robot', '?kind=__proto__']) {
+      expect([wrong, auditFiltersOf(wrong, NOW)]).toEqual([wrong, filters()])
+    }
   })
 
   test('the key changes with any filter; the file name; the details preview', () => {
     expect(auditFiltersKey(filters())).toBe(auditFiltersKey(filters()))
     expect(auditFiltersKey(filters({ outcome: 'failure' }))).not.toBe(auditFiltersKey(filters()))
+    expect(auditFiltersKey(filters({ kind: 'read' }))).not.toBe(auditFiltersKey(filters()))
     expect(auditFiltersKey(filters({ targetId: ' x ' }))).toBe(auditFiltersKey(filters({ targetId: 'x' })))
     expect(auditExportFileName('acme-dev', filters(), 'csv')).toBe('audit-acme-dev-2026-11-02-2026-12-01.csv')
     expect(auditExportFileName('a/../b', filters(), 'jsonl')).toBe('audit-ab-2026-11-02-2026-12-01.jsonl')

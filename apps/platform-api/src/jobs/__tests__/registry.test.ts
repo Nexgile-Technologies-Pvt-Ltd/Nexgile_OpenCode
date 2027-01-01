@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { redactSensitiveValues } from '@nexgile/shared/utils/redaction'
-import { AUDIT_ANCHOR_EVERY_SECONDS, AUDIT_RETENTION_EVERY_SECONDS, AUDIT_SEAL_EVERY_SECONDS, AUDIT_VERIFY_EVERY_SECONDS } from '../../audit/jobs.ts'
+import { AUDIT_ANCHOR_EVERY_SECONDS, AUDIT_COUNT_EVERY_SECONDS, AUDIT_RETENTION_EVERY_SECONDS, AUDIT_SEAL_EVERY_SECONDS, AUDIT_VERIFY_EVERY_SECONDS } from '../../audit/jobs.ts'
 import { registerPlatformJobs, RATE_LIMIT_CLEANUP_EVERY_SECONDS, RETENTION_SWEEP_EVERY_SECONDS } from '../platform-jobs.ts'
 import type { GitServices } from '../../modules/git/index.ts'
 import { registerGitJobs } from '../../modules/git/jobs.ts'
@@ -19,6 +19,8 @@ describe('job registry', () => {
     registerPlatformJobs(registry) // twice is harmless
     expect(registry.names.sort()).toEqual([
       'audit.anchor',
+      'audit.count',
+      'audit.prove',
       'audit.retention',
       'audit.seal',
       'audit.verify',
@@ -43,6 +45,9 @@ describe('job registry', () => {
     expect(registry.get('audit.verify')!.schedule).toEqual({ everySeconds: AUDIT_VERIFY_EVERY_SECONDS })
     expect(registry.get('audit.anchor')!.schedule).toEqual({ everySeconds: AUDIT_ANCHOR_EVERY_SECONDS })
     expect(registry.get('audit.retention')!.schedule).toEqual({ everySeconds: AUDIT_RETENTION_EVERY_SECONDS })
+    // SEE-6, the numbers above the log: the days are counted every 10 minutes, a proof is made when somebody asks for it
+    expect(registry.get('audit.count')!.schedule).toEqual({ everySeconds: AUDIT_COUNT_EVERY_SECONDS })
+    expect(registry.get('audit.prove')!.schedule).toBeUndefined()
     expect([AUDIT_SEAL_EVERY_SECONDS, AUDIT_VERIFY_EVERY_SECONDS, AUDIT_ANCHOR_EVERY_SECONDS, AUDIT_RETENTION_EVERY_SECONDS]).toEqual([2, 604_800, 86_400, 86_400])
     expect(RETENTION_SWEEP_EVERY_SECONDS).toBe(86_400)
     expect(RATE_LIMIT_CLEANUP_EVERY_SECONDS).toBe(300)

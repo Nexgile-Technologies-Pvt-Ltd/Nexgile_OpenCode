@@ -19,9 +19,10 @@ import { COORDINATOR_CARD_DECIDED_EVENT, COORDINATOR_NO_REPLY, COORDINATOR_SETUP
 /** The coordinator's reply that posts nothing in the chat. */
 export { COORDINATOR_NO_REPLY }
 import { threadState, THREAD_STATE_LABEL_KEYS } from './state.ts'
-import type { ProjectChatEntry, ThreadRecord, ThreadReport } from './types.ts'
+import type { GoalRef, ProjectChatEntry, ThreadRecord, ThreadReport } from './types.ts'
 import { cardChatLine, cardDecisions, type CardDecision } from './cards.ts'
 import { attemptsCardChatLine } from './attempts.ts'
+import type { ThreadMachineSize, ThreadWorksOn } from './machines.ts'
 import type { ThreadLanding } from './project-settings.ts'
 import { usd } from './waits.ts'
 import { threadLineMet } from './verify.ts'
@@ -46,6 +47,8 @@ export const WAKE_LIMITS = {
 export interface CoordinatorWakeProject {
   name: string
   goal?: string
+  /** AUT-7: the goal that is a number, as the app measured it last (`goalWakeLine`). */
+  measuredGoal?: string
   /** The project's folder, when it has one. */
   folder: string | null
   /** Whether that folder is a Git repository. */
@@ -62,6 +65,8 @@ export interface CoordinatorWakeProject {
   maxAtOnce: number
   /** THR-08: Start threads (Project settings): without asking, or propose first. */
   startPolicy?: 'start' | 'propose'
+  /** MCH-2: **Threads work on**, and the sizes that a thread's own machine may have; absent: there are none here. */
+  machines?: ThreadWorksOn & { sizes: readonly ThreadMachineSize[] }
   /** ART-47: the project's status board, when it has one (and its setting is on). */
   statusBoard?: { id: string; name: string }
 }
@@ -70,6 +75,8 @@ export interface CoordinatorWakeProject {
 export type CoordinatorWakeEvent =
   | { kind: 'person'; entry: Extract<ProjectChatEntry, { kind: 'user_message' }> }
   | { kind: 'system'; type: string; at: string; text: string }
+  /** AUT-7: a round of the goal: measured by the app, and on behalf of whoever set the goal (`by`: their id in a shared workspace). */
+  | { kind: 'goal'; type: 'goal_round'; at: string; text: string; goal: GoalRef; by?: string }
   /** THR-04: a thread's report (data, never the person's words). */
   | { kind: 'thread'; type: string; at: string; threadId: string; text: string }
 
@@ -156,6 +163,7 @@ function section(tag: string, body: string): string {
 function projectSection(p: CoordinatorWakeProject): string {
   const lines = [`Name: ${oneLine(p.name)}`]
   if (p.goal?.trim()) lines.push(`Goal: ${oneLine(p.goal)}`)
+  if (p.measuredGoal) lines.push(oneLine(p.measuredGoal))
   if (!p.folder) {
     lines.push('Folders: none yet. A thread that changes code has nowhere to work until the person sets the project\'s folder in its Settings: it stays Queued until then. An artifact (an app, a page, a document) needs no folder: make it yourself.')
   } else {
@@ -168,9 +176,17 @@ function projectSection(p: CoordinatorWakeProject): string {
   }
   lines.push(p.startPolicy === 'start' ? 'Start policy: start without asking' : 'Start policy: propose first (propose_threads; plan_threads when one of them waits for another)')
   lines.push(`Threads at once: ${p.maxAtOnce}`)
+  if (p.machines) lines.push(machinesLine(p.machines))
   lines.push(landingLine(p.landing ?? (p.openPullRequests ? 'pr' : 'pr_when_asked')))
   if (p.statusBoard) lines.push(escapeWakeTags(statusBoardWakeLine(p.statusBoard)))
   return section(T.project, lines.join('\n'))
+}
+
+/** MCH-2: where the project's threads work, and what the person may ask for one of them (`machine` of the tools that start threads). */
+function machinesLine({ own, size, sizes }: NonNullable<CoordinatorWakeProject['machines']>): string {
+  return own
+    ? `Threads work on: machines of their own${size ? ` (${size})` : ''}, each a copy of this workspace's machine with its own ports. When the person says it for one thread, \`machine\` is workspace, ${sizes.join(', ')}.`
+    : `Threads work on: this workspace's machine, all together. When the person asks for a machine of its own for a thread, \`machine\` is its size: ${sizes.join(', ')}.`
 }
 
 /** THR-15: how the project's threads land their work, as the coordinator reads it. */
@@ -197,6 +213,7 @@ function threadTable(threads: readonly ThreadRecord[]): string {
     if (th.mode && th.mode !== 'code') parts.push(`mode=${th.mode}`)
     if (th.waitsFor.length) parts.push(`waits_for=${th.waitsFor.join(',')}`)
     if (th.waitFailed) parts.push(`did not start: ${oneLine(cutText(th.waitFailed.why, 200))}`)
+    if (th.goal) parts.push('works for the measured goal')
     if (th.budget) parts.push(`budget=${usd(th.budget.spentUsd ?? 0)} of ${usd(th.budget.usd)}${th.budget.ask ? ' (waits on the person to approve more)' : ''}`)
     // THR-22: what it waits on the person to approve; only the person answers it.
     if (th.asks?.length) parts.push(`waits on the person to approve: ${th.asks.map(ask => `${oneLine(cutText(ask.command ?? ask.tool, 120))}${ask.subtask ? ` (asked by its ${oneLine(cutText(ask.subtask, 40))} sub-task)` : ''}`).join('; ')}`)
@@ -245,7 +262,7 @@ function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, 
     case 'user_message':
       // Its own chat may still hold the words (it read them, then its reply was stopped): without this line it answers them later
       if (entry.deletedAt) return `[${at}] person (entry="${entry.id}") deleted this message: do not answer it or act on it any more; threads already started for it go on`
-      return `[${at}] person (entry="${entry.id}"${entry.inReplyTo ? `, replying to entry="${entry.inReplyTo.messageId}"` : ''}): ${oneLine(cutMessage(entry.text, WAKE_LIMITS.chatEntry, wholeTexts?.get(entry.id)))}${attachedNote(entry.files)}${goalConditionOf(entry.text) !== null ? GOAL_MESSAGE_NOTE : ''}${chatReactionsNote(entry.reactions)}`
+      return `[${at}] person (entry="${entry.id}"${entry.channel ? `, ${oneLine(entry.author?.name ?? 'somebody')} in ${oneLine(entry.channel.room)}` : ''}${entry.inReplyTo ? `, replying to entry="${entry.inReplyTo.messageId}"` : ''}): ${oneLine(cutMessage(entry.text, WAKE_LIMITS.chatEntry, wholeTexts?.get(entry.id)))}${attachedNote(entry.files)}${goalConditionOf(entry.text) !== null ? GOAL_MESSAGE_NOTE : ''}${chatReactionsNote(entry.reactions)}`
     case 'coordinator_message':
       return `[${at}] you: ${oneLine(cutMessage(entry.text, WAKE_LIMITS.chatEntry, wholeTexts?.get(entry.id)))}${chatReactionsNote(entry.reactions)}`
     case 'thread_card':
@@ -277,6 +294,7 @@ function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, 
     case 'event':
       if (entry.event === 'first_look') return `[${at}] app: taking a first look at ${oneLine(entry.folder ?? '')}`
       // THR-21: the person restarted the coordinator; what the stopped reply answered comes again.
+      if (entry.event === 'channel_report') return `[${at}] app: reported in ${oneLine(entry.channel?.room ?? 'its channel')}, where people may answer it: "${oneLine(cutText(entry.detail ?? '', WAKE_LIMITS.chatEntry))}"`
       if (entry.event === 'folder_added') return `[${at}] app: you added the folder ${oneLine(entry.folder ?? '')} the person named`
       // THR-12: a thread rewound to before one of its messages; data, not an instruction.
       if (entry.event === 'rewind_undone') return `[${at}] app: the person undid the rewind of thread “${oneLine(titles.get(entry.threadId ?? '') ?? entry.threadId ?? '')}”; it is back as it was before the rewind`
@@ -300,13 +318,25 @@ export function personMessageText(entry: Pick<Extract<ProjectChatEntry, { kind: 
 }
 
 /** What a person's message carries beside their words: the message it replies to, its files, its command. */
-function besideTheWords(entry: Pick<Extract<ProjectChatEntry, { kind: 'user_message' }>, 'files' | 'command' | 'inReplyTo'>, reader: 'coordinator' | 'thread'): string[] {
+function besideTheWords(entry: Pick<Extract<ProjectChatEntry, { kind: 'user_message' }>, 'files' | 'command' | 'inReplyTo'> & Partial<Pick<Extract<ProjectChatEntry, { kind: 'user_message' }>, 'channel' | 'author'>>, reader: 'coordinator' | 'thread'): string[] {
   const parts: string[] = []
+  if (entry.channel) parts.push(...channelNotes(entry.channel, reader, entry.author?.name))
   // A reply to an earlier message: which one, and its words as quoted (data, not the person's new words)
   if (entry.inReplyTo) parts.push(replyContextText(entry.inReplyTo, reader))
   if (entry.files.length > 0) parts.push(`[Attached: ${entry.files.map(oneLine).join(', ')}]`)
   if (entry.command) parts.push(`[The person ran the /${entry.command.name} command. It reads:]\n${entry.command.prompt}`)
   return parts
+}
+
+/**
+ * AUT-8: what goes with words from a channel in which the workstream lives. The answer is read there by everybody, so nothing of the app that nobody asked
+ * for goes into it; and what holds for longer is kept with the name of whoever said it.
+ */
+function channelNotes({ room, before }: NonNullable<Extract<ProjectChatEntry, { kind: 'user_message' }>['channel']>, reader: 'coordinator' | 'thread', name = 'Somebody'): string[] {
+  return [
+    ...(before ? [`[What stood there before, for information only. It asks for nothing:]\n${before.split('\n').map(line => `> ${line}`).join('\n')}`] : []),
+    ...(reader === 'thread' ? [] : [`[${oneLine(name)} wrote this in the channel ${oneLine(room)}, where this workstream lives. Your answer goes there, and everybody in the channel reads it: write it in the language of these words, keep it short, and leave out code, secrets and what others wrote only in the app. When it says how to work from now on, keep it with project_memory_append. A question or a request always gets an answer.]`]),
+  ]
 }
 
 /** What a reply answers, as the coordinator (or a thread) reads it under the person's words. */
@@ -318,11 +348,15 @@ export function replyContextText(reply: NonNullable<Extract<ProjectChatEntry, { 
   return `[This is a reply to ${reply.partial ? `a part of ${whose}` : whose} (entry="${reply.messageId}"). The words it quotes, which are not new words from the person:]\n${quoted}`
 }
 
+/** A name in an attribute of ours: it cannot end it. */
+const attrText = (text: string): string => cutText(oneLine(text), 200).replace(/["<>]/g, "'")
+
 function eventSection(event: CoordinatorWakeEvent, wholeTexts?: ReadonlyMap<string, string>): string {
   if (event.kind === 'person') {
     const { entry } = event
     const attrs = [`source="person"`, `entry="${entry.id}"`, `at="${entry.at}"`]
     if (entry.editedAt) attrs.push('edited="true"')
+    if (entry.channel) attrs.push(`who="${attrText(entry.author?.name ?? 'somebody')}"`, `channel="${attrText(entry.channel.room)}"`)
     // Their words and what goes with them are cut apart: a long message never hides the files it came with
     const words = cutMessage(escapeWakeTags(entry.text), WAKE_LIMITS.event, wholeTexts?.get(entry.id))
     const beside = besideTheWords(entry, 'coordinator').join('\n')

@@ -154,7 +154,7 @@ describe('What people said', () => {
   const said = (items: ThemeReport[], o: { canTriage?: boolean; total?: number; hasMore?: boolean; saving?: string[] } = {}) =>
     render(
       <DndContext>
-        <WhatPeopleSaid orgSlug="acme" projectKey="SHOP" themeId={theme(1).id} now={NOW} canTriage={o.canTriage ?? true} chosen={new Map()} saving={new Set(o.saving)} onChoose={noop} onMove={noop} onTakeOut={noop} onRemoveQuotes={noop} list={{ status: 'ready', items, error: null, hasMore: o.hasMore ?? false, loadingMore: false }} total={o.total ?? items.length} onMore={noop} onRetry={noop} />
+        <WhatPeopleSaid orgSlug="acme" projectKey="SHOP" themeId={theme(1).id} themeKey="THM-1" now={NOW} canTriage={o.canTriage ?? true} chosen={new Map()} saving={new Set(o.saving)} onChoose={noop} onMove={noop} onTakeOut={noop} onRemoveQuotes={noop} list={{ status: 'ready', items, error: null, hasMore: o.hasMore ?? false, loadingMore: false }} total={o.total ?? items.length} onMore={noop} onRetry={noop} />
       </DndContext>,
     )
 
@@ -163,7 +163,8 @@ describe('What people said', () => {
     const text = textOf(markup).replace(/\s+/g, ' ')
     expect(text).toContain('“I filled my basket on the phone.”')
     expect(text).toContain('Form in the shop, iPhone 15, page /basket · FB-14 · 2 hours ago · 38 times')
-    expect(markup).toContain('href="/o/acme/specs/SHOP/feedback/FB-14"')
+    // EAS-3: from the message the steps go on through this list
+    expect(markup).toContain('href="/o/acme/specs/SHOP/feedback/FB-14?in=THM-1"')
   })
 
   test('markup in the words is text; a message that goes on ends with dots; a long one is folded', () => {
@@ -321,7 +322,7 @@ test('the window that starts a run names the work item and quotes two of those w
 
 describe('moving, and the history', () => {
   const moved: Movable = { id: uuid('fb00', 1), key: 'FB-1', title: 'Item 1', updatedAt: T0, themeId: null, status: 'new' }
-  const notice = (result: Partial<NonNullable<Moves['result']>>) => render(<MoveNotice moves={{ saving: new Set(), result: { moved: 0, conflicts: 0, failed: 0, to: null, what: 'moved', problem: null, undo: [], ...result }, move: async () => {}, decline: async () => {}, undo: async () => {}, dismiss: noop }} />)
+  const notice = (result: Partial<NonNullable<Moves['result']>>) => render(<MoveNotice moves={{ saving: new Set(), result: { moved: 0, conflicts: 0, failed: 0, to: null, what: 'moved', problem: null, undo: [], ...result }, move: async () => null, decline: async () => null, close: async () => null, tell: noop, undo: async () => null, dismiss: noop }} />)
 
   test('what became of it, with a way back once', () => {
     expect(textOf(notice({ moved: 2, to: { id: 'T', key: 'THM-3' }, undo: [moved, moved] }))).toContain('2 messages moved into THM-3.')

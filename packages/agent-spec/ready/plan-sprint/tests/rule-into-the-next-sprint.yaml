@@ -1,0 +1,5 @@
+id: rule-into-the-next-sprint
+title: Open work goes into the next sprint
+rule: where-open-goes
+input: { next: "21", name: Sprint 8 }
+expect: { output: ["${output.to} == '21' and ${output.words} == 'Sprint 8'"] }

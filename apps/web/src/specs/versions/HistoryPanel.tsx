@@ -141,7 +141,7 @@ export function HistoryPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: { 
                   <span className="flex flex-wrap gap-2 px-2 pb-1 text-label-sm">
                     {where && <VersionChats version={version} orgSlug={where.orgSlug} projectKey={where.key} />}
                     {from && (
-                      <button type="button" className="min-h-6 text-left underline underline-offset-2" onClick={() => setVersionView(ctx.documentId, { kind: 'preview', versionId: from.id })} data-history-restored-from={from.id}>
+                      <button type="button" className="min-h-6 min-w-0 text-left break-words underline underline-offset-2" onClick={() => setVersionView(ctx.documentId, { kind: 'preview', versionId: from.id })} data-history-restored-from={from.id}>
                         {from.title === null ? t('specs.versions.panel.restoredFromEarlier') : t('specs.versions.panel.restoredFrom', { name: from.title })}
                       </button>
                     )}

@@ -6,6 +6,7 @@
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink, History, RotateCcw } from 'lucide-react'
 import type { ProjectLibraryEntry, ProjectLibraryVersionEntry } from '@nexgile/shared/projects'
@@ -79,7 +80,7 @@ export function LibraryVersions({ entry, busy, formatSize, onOpen, onRestore }: 
                     )}
                   </div>
                   <div className="truncate whitespace-nowrap text-label-sm text-tertiary tabular-nums">
-                    {new Date(version.copiedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · {formatSize(version.size)}
+                    {new Date(version.copiedAt).toLocaleString(shownLocale(), { dateStyle: 'medium', timeStyle: 'short' })} · {formatSize(version.size)}
                   </div>
                 </div>
                 <Button

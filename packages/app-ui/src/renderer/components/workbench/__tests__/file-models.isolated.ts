@@ -141,3 +141,102 @@ describe('files that the watcher says have changed', () => {
     expect(store.isDirty(PATH)).toBe(false)
   })
 })
+
+describe('readings of one file that overlap: an agent writes it again while it is being read', () => {
+  /** A disk that answers when the test says so: each reading gives the text that was there when it began. */
+  function slow() {
+    let disk = { content: 'one', mtimeMs: 1, eol: 'LF' } as WorkbenchTextFile
+    const waiting: Array<() => void> = []
+    const store = new FileModelStore(
+      () => { const file = disk; return new Promise((resolve) => { waiting.push(() => resolve(file)) }) },
+      async () => { disk = { ...disk, content: store.get(PATH)!.model!.getValue(), mtimeMs: 9 }; return { ok: true, mtimeMs: 9, size: 3 } },
+    )
+    const settle = () => new Promise((resolve) => setTimeout(resolve))
+    return {
+      store,
+      write: (content: string, mtimeMs: number) => { disk = { ...disk, content, mtimeMs } },
+      /** Lets the reading at this place of those that wait answer. */
+      answer: async (at = 0) => { waiting.splice(at, 1)[0]!(); await settle() },
+      answerAll: async () => { for (let n = 0; waiting.length > 0 && n < 20; n++) { waiting.splice(0, 1)[0]!(); await settle() } },
+      readingsOnTheirWay: () => waiting.length,
+      text: () => store.get(PATH)!.model!.getValue(),
+    }
+  }
+  const opened = async () => {
+    const all = slow()
+    const open = all.store.open(PATH)
+    await all.answerAll()
+    await open
+    return all
+  }
+
+  it('the text of the last write is shown, whichever reading answers first, also within one tick of the clock', async () => {
+    for (const [first, second] of [[2, 3], [2, 2], [1, 1]] as const) for (const at of [0, 1]) {
+      const { store, write, answer, answerAll, text } = await opened()
+      write('two', first)
+      void store.handleDiskChanges([PATH])
+      write('three', second)
+      void store.handleDiskChanges([PATH])
+      await answer(at)
+      await answerAll()
+      expect(text(), `${first}, ${second}, reading ${at} first`).toBe('three')
+      expect(store.get(PATH)).toMatchObject({ status: 'ready', changedOnDisk: false, mtimeMs: second })
+    }
+  })
+
+  it('a change that is told while the file is opened is read', async () => {
+    const { store, write, answerAll, text } = slow()
+    void store.open(PATH)
+    write('two', 2)
+    void store.handleDiskChanges([PATH])
+    await answerAll()
+    expect(text()).toBe('two')
+  })
+
+  it('"Reload from disk" takes the newest text, also when its own answer comes after that of a later reading', async () => {
+    const { store, write, answer, answerAll, text, readingsOnTheirWay } = await opened()
+    ;(store.get(PATH)!.model as unknown as ReturnType<typeof textModel>).setText('mine')
+    write('two', 2)
+    void store.reload(PATH)
+    write('three', 3)
+    void store.handleDiskChanges([PATH])
+    await answer(1)
+    expect(store.get(PATH)!.changedOnDisk).toBe(true)
+    await answerAll()
+    expect(readingsOnTheirWay()).toBe(0)
+    expect(text()).toBe('three')
+    expect(store.get(PATH)).toMatchObject({ changedOnDisk: false, mtimeMs: 3 })
+    expect(store.isDirty(PATH)).toBe(false)
+  })
+
+  it('a save while the file is being read stays, and what the agent writes after it is said', async () => {
+    const { store, write, answerAll, text } = await opened()
+    const model = store.get(PATH)!.model as unknown as ReturnType<typeof textModel>
+    void store.handleDiskChanges([PATH])
+    model.setText('mine')
+    expect(await store.save(PATH)).toEqual({ status: 'saved' })
+    await answerAll()
+    expect(text()).toBe('mine')
+    expect(store.get(PATH)).toMatchObject({ changedOnDisk: false, mtimeMs: 9 })
+    model.setText('mine and more')
+    write("the agent's", 10)
+    void store.handleDiskChanges([PATH])
+    await answerAll()
+    expect(text()).toBe('mine and more')
+    expect(store.get(PATH)!.changedOnDisk).toBe(true)
+  })
+
+  it('a file that is closed and opened again before it was read is shown', async () => {
+    const { store, answer, answerAll, text } = slow()
+    void store.open(PATH)
+    store.release(PATH)
+    const again = store.open(PATH)
+    await answer()
+    expect(store.get(PATH)!.status).toBe('loading')
+    await answerAll()
+    expect(await again).toBe(store.get(PATH)!)
+    expect(text()).toBe('one')
+    store.release(PATH)
+    expect(store.get(PATH)).toBeUndefined()
+  })
+})

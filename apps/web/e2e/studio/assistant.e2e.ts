@@ -18,6 +18,7 @@ import { pdfFile } from '../../../../packages/file-readers/src/testing/pdf-file.
 import { ACTION, change, raisedLimit, refund, WORKFLOW, type TextFiles } from '../../src/studio/changes/__tests__/made-up.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, test } from '../support/fixtures.ts'
+import { closeMessages } from '../support/notices.ts'
 import { signedInRequestContext, STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { gate } from '../support/scripted.ts'
@@ -25,13 +26,15 @@ import { en } from '../support/session-checks.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { assistant, propose } from './support/assistant.ts'
 import { shareModel } from './support/model.ts'
-import { deletedBeforePress, makeProject } from './support/projects.ts'
+import { deletedBeforePress, makeProject, projectPath } from './support/projects.ts'
 import { closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio, studioPaths, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org, consoleGuard }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
   // Docker adds and removes the networks of runners while the page loads (support/workspace.ts)
   consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+  // the critical findings that another test makes for the same person lie over the chats, and stay while the mouse waits there
+  await closeMessages(page)
   await openStudio(page.request, org)
 })
 test.afterEach(async ({ page, org }) => leaveStudio(page, org))
@@ -146,6 +149,21 @@ test('from the first sentence to a saved version', async ({ page, org, scriptedM
   await page.reload()
   await expect(take(page)).toBeEnabled({ timeout: 30_000 })
   await expect(page.locator('[data-assistant-message="person"]')).toHaveCount(1)
+  // Somebody who comes back to the project later reads on its first page that the draft waits, and the whole line in the list of chats leads to it
+  const chat = new RegExp(`chat=${new URL(page.url()).searchParams.get('chat')}`)
+  await page.goto(projectPath(org, project))
+  await expect(page.locator('[data-assistant-waits="draft"]')).toContainText(en('studio.canvas.draftWaits'))
+  await expectAccessible(page)
+  await shot(page, 'draft-waits')
+  await page.locator('[data-to-assistant]').click()
+  await expect(page).toHaveURL(chat)
+  await page.locator('[data-all-chats]').click()
+  const line = page.locator('[data-assistant-chats="1"]').getByRole('listitem')
+  await expect(line).toContainText(/waits? for your decision/)
+  // Below the title, where the words about the draft stand
+  await line.click({ position: { x: 20, y: (await line.boundingBox())!.height - 12 } })
+  await expect(page).toHaveURL(chat)
+  await expect(take(page)).toBeEnabled({ timeout: 30_000 })
   // Two presses save once
   await take(page).dblclick()
   await expect(page.locator('[data-assistant-saved="2"]')).toBeVisible()
@@ -164,7 +182,10 @@ test('from the first sentence to a saved version', async ({ page, org, scriptedM
   await page.locator('[data-project-view="picture"]').click()
   await expect(page.locator('[data-step="ask-finance"]')).toBeVisible()
   // What the draft said would wait is what is left to do now: the approval of the owners
-  await expect(page.locator('[data-package-findings]')).toHaveAttribute('data-package-findings', String(waiting))
+  await expect(page.locator('[data-package-findings]')).toHaveCount(0)
+  await expect(page.locator('[data-package-waiting]')).toHaveAttribute('data-package-waiting', String(waiting))
+  await page.locator('[data-to-rules]').click()
+  await expect(page).toHaveURL(/\/map$/)
 })
 
 test('files are attached with the picker, by dropping and by pasting, and the ones that cannot be read say why', async ({ page, org, scriptedModel, consoleGuard }) => {

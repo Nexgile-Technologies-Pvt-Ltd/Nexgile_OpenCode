@@ -1,0 +1,23 @@
+id: which-sprint
+title: Which sprint is it?
+description: The one that was planned already, or else the one that the workflow has made.
+input:
+  type: object
+  properties:
+    there: { type: string, title: Number of the one that was planned already }
+    made: { type: string, title: Number of the one that the workflow has made }
+output:
+  type: object
+  properties:
+    sprint: { type: string }
+  required: [sprint]
+table:
+  fits: first
+  rows:
+    - { id: there, when: { there: { expr: "not is_missing(${input.there})" } }, then: { sprint: "${input.there}" } }
+    - { id: made, when: { made: { expr: "not is_missing(${input.made})" } }, then: { sprint: "${input.made}" } }
+  otherwise: { sprint: none }
+state: approved
+source: { kind: document, ref: documents/how-we-plan-sprints.md, place: Who decides, quote: "A sprint that nobody has started stays as it was planned" }
+owner: role:product-owner
+valid: { from: 2026-01-01, until: null }

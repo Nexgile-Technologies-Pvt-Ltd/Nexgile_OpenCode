@@ -3,7 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import { z } from 'zod'
 import { areaConnection, keysIn, ofArea, partsToGive, writtenOf } from '../../packages/agent-runtime/src/models/index.ts'
 import { wayInto } from '../../apps/agent-runtime/src/model-connections.ts'
-import { type Draft, draftOf, fieldsOf, partsOf, type Provider, PROVIDERS, valueOf, WAYS, YES } from '../../apps/agent-console/src/models/provider.ts'
+import { MAKER_IDS, makerOf } from '../../packages/agent-spec/src/model-makers/index.ts'
+import { type Draft, draftOf, fieldsOf, makerOfDraft, partsOf, type Provider, PROVIDERS, usualAddress, valueOf, WAYS, YES } from '../../apps/agent-console/src/models/provider.ts'
 
 const PLACES: Record<Provider, Draft['fields']> = {
   'azure-openai': { address: 'https://my-resource.openai.azure.com' },
@@ -11,8 +12,11 @@ const PLACES: Record<Provider, Draft['fields']> = {
   'amazon-bedrock': { region: 'eu-central-1' },
   anthropic: {},
   'openai-compatible': { address: 'https://models.example.com/v1' },
+  'google-gemini': {},
 }
 const CLIENT = { tenant: 'tenant-1', clientId: 'client-1' }
+/** The makers that are ready to choose need nothing but a key (BLD-1). */
+const ofMakers: Draft[] = MAKER_IDS.filter((maker) => makerOf(maker).kind === 'openai-compatible').map((maker) => ({ kind: 'openai-compatible', way: 'key', maker, fields: {} }))
 const drafts: Draft[] = PROVIDERS.flatMap((kind) =>
   WAYS[kind].flatMap((way): Draft[] => {
     const plain = { kind, way, fields: { ...PLACES[kind], ...(kind === 'azure-openai' && way === 'client' && CLIENT) } }
@@ -21,19 +25,21 @@ const drafts: Draft[] = PROVIDERS.flatMap((kind) =>
     if (kind === 'azure-openai' && way === 'machine') return [plain, more({ identity: 'client-1' })]
     return kind === 'amazon-bedrock' && way === 'client' ? [plain, more({ isTemporary: YES })] : [plain]
   }),
-)
+).concat(ofMakers)
 
 describe('a form of the page', () => {
   for (const draft of drafts) {
-    test(`${draft.kind}, ${draft.way} ${Object.keys(draft.fields).join(' ')}: the Runtime takes it, asks for the same secrets, and gives it back as it was`, () => {
+    test(`${draft.maker ?? draft.kind}, ${draft.way} ${Object.keys(draft.fields).join(' ')}: the Runtime takes it, asks for the same secrets, and gives it back as it was`, () => {
       const connection = ofArea(areaConnection.parse(valueOf(draft)), 'finance', 'one')
       expect(partsToGive(connection)).toEqual(partsOf(draft))
       expect(keysIn(connection)).toHaveLength(partsOf(draft).length)
       expect(wayInto(connection)).toBe(draft.way)
       const { address, ...again } = draftOf(writtenOf(connection)).fields
       expect(again).toEqual(Object.fromEntries(Object.entries(draft.fields).filter(([name]) => name !== 'address')))
-      // the Runtime writes the usual address of Anthropic, and the form shows it
+      // the Runtime writes the usual address of Anthropic, and the form shows it. That of a maker is the usual one of the form too, so the field stays empty
       expect(address).toBe(draft.kind === 'anthropic' ? 'https://api.anthropic.com' : draft.fields.address)
+      const maker = makerOfDraft(draft)
+      if (maker) expect([draftOf(writtenOf(connection)).maker, 'address' in connection && connection.address]).toEqual([draft.maker, usualAddress(maker)])
     })
   }
 
@@ -61,7 +67,7 @@ test('there is a field for each value that an area can save', () => {
     if (kind === 'on-this-machine') continue
     const ofKind = drafts.filter((draft) => draft.kind === kind)
     const known = new Set<string>(ofKind.flatMap((draft) => [...fieldsOf(draft), ...fieldsOf({ ...draft, fields: { ...draft.fields, api: '' } })].map(({ name }) => name)))
-    for (const draft of ofKind) for (const part of partsOf(draft)) known.add(part)
+    for (const draft of ofKind) for (const part of [...partsOf(draft), ...(draft.maker ? ['maker'] : [])]) known.add(part)
     const wanted = Object.entries(properties).flatMap(([name, { anyOf }]) => (name === 'kind' ? [] : name === 'access' ? (anyOf ?? []).flatMap((one) => Object.keys(one.properties ?? {})) : name === 'key' ? [] : [name]))
     expect([kind, wanted.filter((name) => !known.has(name) && !IN_THE_FILE_ALONE.includes(name))]).toEqual([kind, []])
   }

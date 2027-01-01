@@ -282,6 +282,8 @@ export class Room {
   lastStoredId: bigint
   /** True from the start of unloading: the service makes a new room for a new connection. */
   closing = false
+  /** It closes because the document was deleted, so trying again would not help. */
+  private isGone = false
   /** `spec_documents.revision` as this room last read or wrote it. */
   revision: number
   /** The Markdown is over SPECS_MAX_DOCUMENT_BYTES: updates that make it larger are refused (`makesLarger`). */
@@ -669,6 +671,7 @@ export class Room {
   }
 
   private gone(): void {
+    this.isGone = true
     this.log.info('Document gone', { event: 'specs.collab.document_gone' })
     void this.unload('gone')
   }
@@ -700,7 +703,11 @@ export class Room {
 
   /** Stored changes: the Markdown copy follows after the debounce (and at most every max), the auto version after the idle period. */
   private changed(): void {
-    if (this.closing) return
+    // what the room stored while it unloads: `unload` writes the copy and the version of it after this flush
+    if (this.closing) {
+      this.dirty = this.versionDirty = true
+      return
+    }
     const cfg = this.host.config
     this.copyIsBehind()
     this.versionDirty = true
@@ -858,18 +865,19 @@ export class Room {
    * (an accepted suggestion, an import) would report a change that the copy, the search and the agent never see.
    */
   async applyServer(source: ServerChangeSource, mutate: ServerChangeMutate, before?: () => Promise<void>): Promise<{ revision: number; changed: boolean }> {
-    if (this.closing) throw new ApiError('unavailable', 'The document is being unloaded; try again.')
+    if (this.closing) throw this.closed()
     const failed = this.failedFlushes
     await this.flush()
     // what waited already while an earlier commit was running
     await this.flush()
-    if (this.closing || this.failedFlushes !== failed) throw new ApiError('unavailable', 'The document could not be stored; try again.')
+    if (this.closing) throw this.closed()
+    if (this.failedFlushes !== failed) throw new ApiError('unavailable', 'The document could not be stored; try again.')
     // what somebody typed until then is their change, not that of whoever this one is for
     if (this.dirty) await this.materialize()
     const goOn = before ? await this.pauseAfter(before) : null
     let update: Uint8Array | null
     try {
-      if (this.closing) throw new ApiError('unavailable', 'The document is being unloaded; try again.')
+      if (this.closing) throw this.closed()
       update = this.updateOf(source, mutate)
     } finally {
       goOn?.()
@@ -879,6 +887,10 @@ export class Room {
     const revision = await this.materialize()
     if (revision === null) throw new ServerChangeStoredError()
     return { revision, changed: true }
+  }
+
+  private closed(): ApiError {
+    return this.isGone ? new ApiError('not_found', 'The document does not exist.') : new ApiError('unavailable', 'The document is being unloaded; try again.')
   }
 
   /** Runs `before` with the group commit stopped, and leaves it stopped until the function it answers is called. */

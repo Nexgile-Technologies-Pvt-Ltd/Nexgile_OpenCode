@@ -191,6 +191,27 @@ describe('prepareAgentJobCheckout', () => {
     expect(tempRefs(f)).toBe('')
   })
 
+  it("PRQ-3: checks out a pull request of a Bitbucket server, and with Azure DevOps the commit that its merge leads to", async () => {
+    const f = fixture()
+    write(f.work, 'pr.txt', 'pull request\n')
+    const head = f.push('pr', 'refs/pull-requests/5/from')
+    // on a host that keeps the merge alone: the head stands on no ref of its own
+    const main = git(f.remote, 'rev-parse', 'refs/heads/main')
+    const merge = git(f.work, 'commit-tree', `${head}^{tree}`, '-p', main, '-p', head, '-m', 'merge')
+    git(f.work, 'push', '-q', 'origin', `${merge}:refs/pull/6/merge`)
+    for (const [job, checkout] of [['job-server', { ref: 'refs/pull-requests/5/from' }], ['job-azure', { ref: 'refs/pull/6/merge', commit: head }]] as const) {
+      if (job === 'job-azure') git(f.remote, 'update-ref', '-d', 'refs/pull-requests/5/from')
+      const d = deps(f)
+      const r = await prepareAgentJobCheckout(d, job, { repositoryPath: f.clone, ...checkout })
+      expect([job, r]).toMatchObject([job, { ok: true, commit: head }])
+      if (r.ok) expect(existsSync(join(r.path, 'pr.txt'))).toBe(true)
+      await removeAgentJobCheckout(d, job, f.clone)
+      // the second one finds it by the ref, not in what the first one left
+      git(f.clone, 'gc', '-q', '--prune=now')
+    }
+    expect(tempRefs(f)).toBe('')
+  })
+
   it('refuses a bad ref, diff base, file cap or repository before any git process', async () => {
     const f = fixture()
     const outside = join(tmp, `outside-${n}`)

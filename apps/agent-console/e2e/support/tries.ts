@@ -1,4 +1,4 @@
-/** Trying the actions of a ready connection on its page, with an account of the area: what the browser tests of the systems in depth have in common (#2136, #2137). */
+/** Trying the actions of a ready connection on its page, with an account of the area: what the browser tests of the systems in depth have in common (#2136, #2137, #2143). */
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './axe.ts'
 import { type Bench, expect } from './bench.ts'
@@ -10,19 +10,23 @@ export const form = (page: Page) => main(page).getByRole('region', { name: /^Try
 export const tries = (page: Page) => main(page).getByRole('region', { name: 'What came back' }).locator('tbody[data-try-of]')
 export const details = (page: Page, action: string) => main(page).getByRole('region', { name: action, exact: true })
 
-/** The page of Microsoft 365 with this connection and this action, after somebody has given their account to the area. */
+/** Which system a connection of the bench leads to, when it is not Microsoft 365. */
+const SYSTEMS: Record<string, string> = { papers: 'google-workspace' }
+/** The page of the system with this connection and this action, after somebody has given their account to the area. */
 export async function open(page: Page, bench: Bench, context: BrowserContext, connection: string, action: string): Promise<void> {
   await bench.signInAs(context, 'Adam Admin', { workbench: ['administrator'] })
-  await page.goto(`${bench.address}/areas/workbench/connections/ready/microsoft-365/accounts`)
+  const system = SYSTEMS[connection] ?? 'microsoft-365'
+  await page.goto(`${bench.address}/areas/workbench/connections/ready/${system}/accounts`)
   const first = page.getByRole('link', { name: `Connect an account: ${connection}` })
   await expect(first.or(page.getByRole('link', { name: `Connect another account: ${connection}` }))).toBeVisible()
   if (await first.isVisible()) {
     await first.click()
     await page.getByRole('button').click()
-    await page.getByRole('link', { name: 'Adam Admin' }).click()
+    // one of them shows the accounts as links, and the other one as buttons
+    await page.getByRole('link', { name: 'Adam Admin' }).or(page.getByRole('button', { name: /Adam Admin/ })).click()
     await expect(main(page)).toContainText('admin@acme.test')
   }
-  await page.goto(`${bench.address}/areas/workbench/connections/ready/microsoft-365?connection=${connection}&action=${action}`)
+  await page.goto(`${bench.address}/areas/workbench/connections/ready/${system}?connection=${connection}&action=${action}`)
   await expect(form(page)).toBeVisible()
 }
 

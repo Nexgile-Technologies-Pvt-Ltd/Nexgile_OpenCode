@@ -84,27 +84,37 @@ export function sameRequirements(said: readonly CasedRequirementStates[], live: 
   return found
 }
 
-/** The number of a criterion after its requirement got another one: `3.2` of the requirement 3 that is the 4 now is `4.2`. */
-const movedCriterion = (id: string, from: string, to: string): string => (from !== to && id.startsWith(`${from}.`) ? `${to}${id.slice(from.length)}` : id)
+/**
+ * The number of a criterion after its requirement got another one: `3.2` of the requirement 3 that is the 4 now is `4.2`. None when the
+ * requirement is gone: another one has its number then. `numbers`: what the number of each requirement that the server read is now.
+ */
+const movedCriterion = (id: string, numbers: ReadonlyMap<string, string | null>): string[] => {
+  const end = id.lastIndexOf('.')
+  const to = numbers.get(id.slice(0, end))
+  return to === undefined ? [id] : to === null ? [] : [`${to}${id.slice(end)}`]
+}
 
 /** `live`: the requirements of the text on the screen; null while there is none yet: then the ones that the server read. */
 export function pageCases(said: DocumentCaseStates, live: readonly CasedRequirement[] | null): PageCases {
   const kept = live && sameRequirements(said.requirements, live)
-  const of = (requirement: Pick<CasedRequirement, 'anchor' | 'title'>, criteria: ReadonlySet<string> | number, saved: CasedRequirementStates | undefined): RequirementCases => ({
+  const numbers = new Map<string, string | null>([...said.requirements.map((one) => [one.anchor, null] as const), ...[...(kept ?? [])].map(([now, before]) => [before.anchor, now.anchor] as const)])
+  // a case may be answered by a criterion of another requirement of the page
+  const written = live && new Set(live.flatMap((one) => one.criteria.map((c) => c.anchor)))
+  const of = (requirement: Pick<CasedRequirement, 'anchor' | 'title'>, criteria: number, saved: CasedRequirementStates | undefined): RequirementCases => ({
     anchor: requirement.anchor,
     title: requirement.title,
-    criteria: typeof criteria === 'number' ? criteria : criteria.size,
+    criteria,
     saved: saved ? { anchor: saved.anchor, title: saved.title } : null,
     cases: said.cases.map(({ id, name, question }): PageCase => {
       const known = saved?.cases.find((one) => one.caseId === id)
       if (!known) return { id, name, question, ...UNCHECKED }
       const { caseId: _id, applies: _applies, ...state } = known
-      const by = typeof criteria === 'number' ? state.criteria : state.criteria.map((one) => movedCriterion(one, saved!.anchor, requirement.anchor)).filter((one) => criteria.has(one))
+      const by = written ? state.criteria.flatMap((one) => movedCriterion(one, numbers)).filter((one) => written.has(one)) : state.criteria
       // as the server has it (`saysNow`): the criterion that answered it was taken out of the text
       return { id, name, question, ...state, criteria: by, state: state.state === 'answered' && by.length === 0 ? 'missing' : state.state }
     }),
   })
-  const requirements = live ? live.map((one) => of(one, new Set(one.criteria.map((c) => c.anchor)), kept!.get(one))) : said.requirements.map((one) => of(one, one.criteria, one))
+  const requirements = live ? live.map((one) => of(one, one.criteria.length, kept!.get(one))) : said.requirements.map((one) => of(one, one.criteria, one))
   return {
     requirements,
     listed: said.cases.length,

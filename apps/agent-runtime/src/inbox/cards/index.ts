@@ -1,6 +1,6 @@
 /** What waits in the inbox of a person, for the cards that they get in their chat program (CHN-5). docs/agents/channels.md is the page. */
 import type { AskedHere, Asks } from '@nexgile/agent-runtime/channels'
-import { getArea } from '@nexgile/agent-runtime/store'
+import { classOfRun, getApproval, getArea, getPersonInArea, getQuestion } from '@nexgile/agent-runtime/store'
 import type { Runtime } from '../../runtime.ts'
 import { answerApproval, lookAtApproval, reasonIn } from './approval.ts'
 import { answerQuestion, lookAtQuestion } from './question.ts'
@@ -16,14 +16,23 @@ export function asksIn(runtime: () => Runtime, there: (areaId: string, channel: 
     const area = await runtime().store.inArea(areaId, (tx) => getArea(tx), 'inbox.area')
     return new CardWriter(language, area!.timeZone, runtime().clock.now())
   }
+  /** The case of which a card may say something in this chat program. Null: its class does not go there, so the card only names what waits. */
+  const caseThere = ({ areaId, channel, personId, about, id }: AskedHere): Promise<string | null> =>
+    runtime().store.inArea(areaId, async (tx) => {
+      const asked = about === 'approval' ? await getApproval(tx, id) : await getQuestion(tx, { id })
+      const found = asked && (await classOfRun(tx, asked.runId))
+      const roles = (await getPersonInArea(tx, personId))?.roles ?? []
+      return found && (await runtime().classes.mayStandIn(tx, found.caseId, channel, roles)) ? found.caseId : null
+    }, 'inbox.class')
   return {
     async look(asked, { looksAgain }) {
-      const [writer, allowed] = [await writerFor(asked), there(asked.areaId, asked.channel)]
-      if (asked.onlyName) return nameWhatWaits(runtime(), asked, writer)
-      return asked.about === 'approval' ? lookAtApproval(runtime(), asked, writer, allowed, looksAgain) : lookAtQuestion(runtime(), asked, writer, allowed)
+      const [writer, allowed, caseId] = [await writerFor(asked), there(asked.areaId, asked.channel), await caseThere(asked)]
+      if (asked.onlyName || caseId === null) return nameWhatWaits(runtime(), asked, writer)
+      const now = await (asked.about === 'approval' ? lookAtApproval(runtime(), asked, writer, allowed, looksAgain) : lookAtQuestion(runtime(), asked, writer, allowed))
+      return now.kind === 'none' ? now : { ...now, caseId }
     },
     async answer(asked, { answer, fields, saw }) {
-      if (asked.onlyName) return { kind: 'late' }
+      if (asked.onlyName || (await caseThere(asked)) === null) return { kind: 'late' }
       if (asked.about === 'question') return answerQuestion(runtime(), asked, await writerFor(asked), { fields, saw })
       return answer === 'answer' ? { kind: 'late' } : answerApproval(runtime(), asked, { answer, reason: reasonIn(fields), saw })
     },

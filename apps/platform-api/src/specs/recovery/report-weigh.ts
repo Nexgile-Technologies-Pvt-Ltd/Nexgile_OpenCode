@@ -7,6 +7,7 @@
  * - The agent gets the lines that this person may see, and nothing else: no file and no tool. It orders, and says which lines ask the same, so that these
  *   stand in the list once (report-same.ts). No line goes, and none is decided.
  * - Until it answered, and when it does not, the lines have the order of `guessedWeight`. What a person said of a line, or put somewhere, stays.
+ * - That the run ended is said when the order is there or cannot be made (`tellEndedOnce`), so that the message has the number of lines that the page has.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import type { AgentJobErrorCode } from '@nexgile/platform-client'
@@ -17,6 +18,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
+import { createSpecsNotifier, type SpecsNotifier } from '../../notifications/producers.ts'
 import { AgentJobTargetGone } from '../agent-jobs/document-kinds.ts'
 import { agentJobsEnvOf } from '../agent-jobs/env.ts'
 import { refuseOtherFields, saveReport } from '../agent-jobs/kinds/report.ts'
@@ -24,6 +26,7 @@ import { configuredAgentJobsEnv, createAgentJobWith, invalid, registerAgentJobKi
 import { authorizeSpecs } from '../authz.ts'
 import { FULL_DEPTH_FLAG } from '../full-depth.ts'
 import { projectWritingStandard } from '../templates.ts'
+import { tellEndedOnce } from './notices.ts'
 import { reportChangeKind, withdrawChange } from './report-change.ts'
 import { lockReport, readRunReport, writeRunReport, writeWeights, type LineRef, type ReportOrder, type Weighed } from './report-store.ts'
 import { standing } from './report-same.ts'
@@ -40,6 +43,8 @@ export interface WeighEnv {
   jobs: () => AgentJobsEnv
   /** The switches, for the organisation and the person that the run worked for. */
   isOn: (ctx: { orgId: string; userId: string }) => boolean
+  /** Whom to tell that the run ended, once its lines have their order. */
+  notifier?: SpecsNotifier
 }
 
 let own: { deps: AppDeps; env: AgentJobsEnv } | null = null
@@ -49,6 +54,7 @@ export const weighEnv = (deps: AppDeps): WeighEnv => ({
   // main.ts configures the process's environment (with the worker's); an app built without it uses its own deps
   jobs: () => configuredAgentJobsEnv() ?? (own?.deps === deps ? own : (own = { deps, env: agentJobsEnvOf(deps) })).env,
   isOn: (ctx) => ([RECOVERY_FLAG, FULL_DEPTH_FLAG] as const).every((flag) => deps.flags.isEnabled(flag, ctx)),
+  notifier: createSpecsNotifier(deps.notifier),
 })
 
 /** The kinds of agent jobs of a report (API and worker roles). Returns the function that removes them. */
@@ -64,7 +70,7 @@ const unweighed = async (tx: OrgTx, run: RunRow, userId: string): Promise<Report
 const setOrder = async (tx: OrgTx, runId: string, change: Partial<ReportOrder>): Promise<void> => {
   const row = await readRunReport(tx, runId, { lock: true })
   const before = row?.order ?? { state: 'working', error: null, jobId: null, costUsd: 0 }
-  await writeRunReport(tx, runId, { early: row?.early ?? null, order: { ...before, ...change } })
+  await writeRunReport(tx, runId, { early: null, ...row, order: { ...before, ...change } })
 }
 
 /** Has the agent weigh the lines that nobody weighed yet, for `userId`; whether there is something to weigh. */
@@ -96,18 +102,32 @@ export async function weighReport(env: WeighEnv, orgId: string, runId: string): 
     async (tx) => {
       const run = await readRun(tx, runId, { lock: true })
       const userId = run?.startedBy ?? run?.createdBy
-      if (!run || !userId || !hasReport(run) || !env.isOn({ orgId, userId })) return
+      if (!run) return
+      if (!userId || !hasReport(run) || !env.isOn({ orgId, userId })) return tellEndedOnce(tx, env, run)
       const order = (await readRunReport(tx, runId))?.order
       if (order?.state === 'working' && order.jobId) return
       try {
-        await start(env, tx, run, userId)
+        if (await start(env, tx, run, userId)) return
       } catch (err) {
         // no AI connection, or a limit is reached: the page says why, and a person can have it done later
         if (!(err instanceof ApiError)) throw err
         await setOrder(tx, runId, { state: 'failed', error: err.code, jobId: null })
       }
+      await tellEndedOnce(tx, env, run)
     },
     { name: 'specs.recovery.report_weigh' },
+  )
+}
+
+/** Says that the run ended, whatever became of the order of its lines. */
+export async function tellRunEnded(env: WeighEnv, orgId: string, runId: string): Promise<void> {
+  await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const run = await readRun(tx, runId, { lock: true })
+      if (run) await tellEndedOnce(tx, env, run)
+    },
+    { name: 'specs.recovery.report_tell' },
   )
 }
 
@@ -119,6 +139,7 @@ export function registerReportJobs(registry: JobRegistry, env: () => WeighEnv): 
     async handler(payload, ctx) {
       if (!ctx.orgId) return
       if (typeof payload.withdraw === 'string') await withdrawChange(env().jobs(), ctx.orgId, payload.withdraw)
+      else if (payload.tell === true) await tellRunEnded(env(), ctx.orgId, String(payload.runId))
       else await weighReport(env(), ctx.orgId, String(payload.runId))
     },
   })
@@ -198,6 +219,7 @@ export function weighReportKind(envOf: () => WeighEnv): AgentJobKind {
           const left = (await unweighed(tx, run, requestedBy)).length
           await setOrder(tx, runId, { state: left > 0 ? 'working' : 'weighed', error: null, jobId: null, costUsd })
           if (left > 0) await createJobQueue(jobs.db).enqueue({ kind: RECOVERY_REPORT_JOB, payload: { runId }, dedupeKey: `specs-recovery-report:${runId}:${job.id}`, runAt: at, maxAttempts: RECOVERY_REPORT_ATTEMPTS }, tx)
+          else await tellEndedOnce(tx, envOf(), run)
           await said(tx, jobs.events, { userId: requestedBy, source: 'agent' }, run, 'report_weighed')
           return { weighed: weights.length }
         },
@@ -211,11 +233,13 @@ export function weighReportKind(envOf: () => WeighEnv): AgentJobKind {
     async onEndedWithout(tx, job) {
       const runId = job.result?.runId
       if (typeof runId !== 'string') return
+      const run = await readRun(tx, runId, { projectId: job.projectId, lock: true })
       const order = (await readRunReport(tx, runId, { lock: true }))?.order
-      if (!order || order.jobId !== job.id) return
+      if (!run || !order || order.jobId !== job.id) return
       // there was nothing left to say: a person decided the last of them meanwhile
       const isOver = job.errorDetail === 'nothing_to_weigh'
       await setOrder(tx, runId, { state: isOver ? 'weighed' : 'failed', error: isOver ? null : (job.errorCode ?? (job.status === 'canceled' ? 'canceled' : 'turn_failed')), jobId: null, costUsd: order.costUsd + (job.costUsd ?? 0) })
+      await tellEndedOnce(tx, envOf(), run)
     },
   }
 }

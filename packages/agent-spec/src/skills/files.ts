@@ -19,6 +19,9 @@ export const filesBeside = (skillFiles: Readonly<Record<string, string>>, name: 
     })
     .sort((a, b) => (a.path < b.path ? -1 : 1))
 
+/** An agent opens a skill, and a file of it, with a call of a tool. One that could call none (`max_tool_calls: 0`) gets so many in a step when it is given a skill: its text, files and programs. */
+export const CALLS_FOR_SKILLS = 5
+
 /** The programs that a sealed box can run. Every other one can be read. */
 export const programsAmong = (files: readonly FileBeside[]): Array<{ path: string; language: ScriptLanguage; content: string }> =>
   files.flatMap(({ path, content }) => {

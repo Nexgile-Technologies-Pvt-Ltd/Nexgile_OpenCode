@@ -9,7 +9,7 @@
  */
 import { partsOfResult } from '@nexgile/agent-spec/data-step'
 import { checkExpression, checkValue, type Json, type Reference } from '@nexgile/agent-spec/expr'
-import { type Agent, type AgentPackage, agentOfStep, type DataSchema, type DataStep, type KeepStep, listsInside, ownWorkflowOf, promptReadsOf, type Step, toolOf } from '@nexgile/agent-spec/schema'
+import { type Agent, type AgentPackage, agentOfStep, type DataSchema, type DataStep, type KeepStep, listsInside, objectsAsked, ownWorkflowOf, promptReadsOf, type Step, toolOf } from '@nexgile/agent-spec/schema'
 
 /** The personal fields of one business object. */
 export interface PersonalData {
@@ -64,7 +64,7 @@ function namesAt(schema: DataSchema, path: readonly string[]): Set<string> | nul
 function givenBy(pkg: AgentPackage, tool: Tool, path: readonly string[]): Hit[] | null {
   if ('call' in tool && 'question' in tool.call) {
     // a question goes over tables, and only the columns that agents may use come back
-    return tool.call.question.map((id) => {
+    return objectsAsked({ connection: tool.connection, call: tool.call }, pkg).map(({ id }) => {
       const fields = Object.entries(own(pkg.objects, id)?.fields ?? {}).filter(([, field]) => field.personal === true && Array.isArray(field.agents_may) && field.agents_may.length > 0)
       return { object: id, fields: fields.map(([name]) => name), from: tool.title }
     })
@@ -154,7 +154,13 @@ class Flow {
     if (step.kind === 'remember') return this.keptAs(step.name, known)
     if (step.kind === 'keep-in-knowledge') return this.behind(ofItems(step, [step.key]), around, known).concat(step.look ? this.titlesIn(step.connection, known) : [])
     if (step.kind === 'script' || step.kind === 'code') return this.behind(referencesIn(step.with), around, known)
-    if (step.kind === 'write-file') return this.behind(referencesIn([step.with ?? {}, step.rows ?? null]), around, known)
+    // what stood in a locked field stands in the open one, and a signature stands beside what it is about
+    if (step.kind === 'protect') {
+      // an agent reads a sign in place of what was opened, unless the step lets it read it
+      if (reference.path[0] !== 'value' || (step.do === 'decrypt' && step.agents_may_read === undefined && step.fields === undefined)) return []
+      return this.behind(referencesIn(step.value ?? null).map((one) => withRest(one, reference.path.slice(1))), around, known)
+    }
+    if (step.kind === 'write-file') return this.behind(referencesIn([step.with ?? {}, step.rows ?? null, step.value ?? null]), around, known)
     return []
   }
 

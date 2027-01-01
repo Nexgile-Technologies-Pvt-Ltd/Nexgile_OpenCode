@@ -143,6 +143,10 @@ export function validateEnvelopeShape(value: unknown): value is MessageEnvelope 
   return true
 }
 
+/** A value of a call as it travels inside another message (MCH-2: between a workspace and the machine of a thread), and back. */
+export const encodeWire = (value: unknown): unknown => encodeWireValue(value)
+export const decodeWire = (value: unknown): unknown => decodeWireValue(value)
+
 export function serializeEnvelope(envelope: MessageEnvelope): string {
   return JSON.stringify(encodeWireValue(envelope))
 }

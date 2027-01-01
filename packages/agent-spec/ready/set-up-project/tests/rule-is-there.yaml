@@ -1,0 +1,5 @@
+id: rule-is-there
+title: What is there already stays out
+rule: goes-in
+input: { isThere: true, hasPart: true, title: Order the lamps }
+expect: { output: ["not ${output.goes}"] }

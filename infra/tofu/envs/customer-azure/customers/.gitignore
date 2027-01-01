@@ -1,0 +1,5 @@
+# A customer's own files stay with whoever installs: never in this repository.
+*
+!.gitignore
+!example.tfvars
+!example.backend.hcl

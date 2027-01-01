@@ -12,6 +12,36 @@ spec:
     {{- include "agents.selector" . | nindent 4 }}
     app.kubernetes.io/component: runtime
   ports: [{ name: http, port: {{ .Values.service.port }}, targetPort: http }]
+{{- if include "agents.grpcPort" . }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "agents.name" . }}-grpc
+  labels: {{- include "agents.labels" . | nindent 4 }}
+  {{- with .Values.grpc.service.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- if .Values.grpc.service.headless }}
+  {{- if ne .Values.grpc.service.type "ClusterIP" }}
+  {{- fail "grpc.service.headless goes with the type ClusterIP alone: the addresses of the pods are known in the cluster only." }}
+  {{- end }}
+  clusterIP: None
+  {{- end }}
+  type: {{ .Values.grpc.service.type }}
+  selector:
+    {{- include "agents.selector" . | nindent 4 }}
+    app.kubernetes.io/component: runtime
+  ports:
+    - name: grpc
+      port: {{ .Values.grpc.service.port }}
+      targetPort: grpc
+      {{- if eq (toString (include "agents.settings" . | fromYaml).grpc.tls) "in_front" }}
+      # without encryption: what stands in front has to know that this is HTTP/2
+      appProtocol: kubernetes.io/h2c
+      {{- end }}
+{{- end }}
 {{- if .Values.ingress.enabled }}
 ---
 apiVersion: networking.k8s.io/v1

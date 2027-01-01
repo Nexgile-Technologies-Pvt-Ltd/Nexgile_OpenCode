@@ -34,7 +34,7 @@ test('each refusal has a word of its own, and none is tried again', async () => 
     [(files, letter) => files.read(letter), { name: 'held.txt' }, { code: 'file_held', message: 'This file holds something that must not leave.' }],
     [(files) => files.read('file-of-somebody-else'), {}, { code: 'file_not_there' }],
     [give(Buffer.from('MZ'), 'setup.exe'), {}, { code: 'file_not_taken', message: 'This is a program, and none is taken here.' }],
-    [give(new Uint8Array(50 * 1024 * 1024 + 1)), {}, { code: 'too_large', message: 'The file "answer.txt" is larger than 50 MB, and the Runtime takes none that is.' }],
+    [give(new Uint8Array(100 * 1024 * 1024 + 1)), {}, { code: 'too_large', message: 'The file "answer.txt" is larger than 100 MB, and the Runtime takes none that is.' }],
     [give(new Uint8Array(200_000)), { mode: 'small' }, { code: 'too_large', message: expect.stringContaining('proxy') }],
     [(files, letter) => files.read(letter), { mode: 'noFiles' }, { code: 'no_files', message: expect.stringContaining('older than this worker') }],
   ]

@@ -1,5 +1,5 @@
 /**
- * The checks of the open document (SPC-08 step 5), kept up to date while people type: 400 ms after the last change
+ * The checks of the open document (SPC-08 step 5), kept up to date while people type: when the page opens, and 400 ms after the last change
  * (anyone's), the document is serialized with SPC-15's serializer and its line map, sent with the spec's other
  * documents to the checks worker, and the findings are placed on their blocks (`placement.ts`), underlined
  * (`CheckDecorations.ts`) and listed (`store.ts`, the Checks tab).
@@ -39,8 +39,10 @@ import { SPEC_PLACEHOLDER, hasPlaceholder } from '@nexgile/spec-model/placeholde
 import type { Term } from '@nexgile/spec-model/terms'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
+import { flagsStore } from '../../shell/flags'
 import { waitAfter } from '../editor/edit-mapping'
 import { revealRange } from '../editor/reveal'
+import { LONG_BLOCKS } from '../editor/when-idle'
 import { isComment } from '../editor/nodes/RawBlockView'
 import { checkDecorationsKey, checkDecorationsPlugin, checkRange, clearCheckMarks, setCheckMarks, type CheckMark } from './CheckDecorations'
 import { knownStandard, loadStandard } from './id-style'
@@ -68,7 +70,8 @@ export const CHECKS_REFRESH_MS = 30_000
 
 /**
  * The documents the checks read (a skill's front matter is among them: SSK-1). A feature and a system design document
- * are read for the project's terms (DSI-4) and for template placeholders; a knowledge note is not checked.
+ * are read for the project's terms (DSI-4) and for template placeholders, and the requirements on the page of a feature
+ * as those of a spec (DPH-1); a knowledge note is not checked.
  */
 export const CHECKED_KINDS: readonly SpecCheckDocumentKind[] = ['requirements', 'bugfix', 'design', 'tasks', 'steering', 'product', 'skill', 'feature', 'system_design']
 const SPEC_KINDS = new Set<string>(['requirements', 'bugfix', 'design', 'tasks'])
@@ -101,6 +104,8 @@ export interface SpecChecksDeps {
   anchor?: typeof collabAnchor
   /** SCP-5: whether quality targets are on in the organisation. */
   qualityOn?: (orgId: string) => boolean
+  /** DPH-1: whether the requirements on the page of a feature are checked (`specs.full_depth`). */
+  depthOn?: (orgId: string) => boolean
   /** The project's event stream (the page's shared one). */
   onEvent?: (orgId: string, projectId: string, listener: (event: { verb: string }) => void) => () => void
 }
@@ -175,6 +180,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
   let testedAt = Number.NEGATIVE_INFINITY
   let testedLoading = false
   const qualityOn = deps.qualityOn ?? qualityTargetsOn
+  const depthOn = deps.depthOn ?? ((orgId) => flagsStore.isSetOn(orgId, 'specs.full_depth'))
 
   // the page's editors have the plugin from the start (`specPageExtensions`); another editor gets it here
   const ownPlugin = !checkDecorationsKey.getState(editor.state)
@@ -325,7 +331,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     const aiTestSets = testSets && files.some((f) => f.kind === 'requirements' && usesAi(f.markdown)) ? testSets.facts() : null
     let result
     try {
-      result = await client.run(files, { ...options, ...(sourced ? { sourced } : {}), ...(notNow?.size ? { notNow: [...notNow] } : {}), ...(language ? { language } : {}), ...(variants.length > 0 ? { variants } : {}), ...(aiTestSets ? { aiTestSets } : {}), ...(terms.list.length > 0 ? { terms: terms.list } : {}), ...proofOf(files) })
+      result = await client.run(files, { ...options, ...(target.kind === 'feature' && depthOn(target.orgId) ? { featureRequirements: true } : {}), ...(sourced ? { sourced } : {}), ...(notNow?.size ? { notNow: [...notNow] } : {}), ...(language ? { language } : {}), ...(variants.length > 0 ? { variants } : {}), ...(aiTestSets ? { aiTestSets } : {}), ...(terms.list.length > 0 ? { terms: terms.list } : {}), ...proofOf(files) })
     } catch (error) {
       if (!stopped && mine === round) unavailable(error)
       return
@@ -436,7 +442,10 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     : null
   const onUpdate = (event?: { transaction?: Transaction }) => schedule(waitAfter(event, debounceMs))
   editor.on('update', onUpdate)
-  schedule()
+  // a text that is there already is read at once, like one that comes (`waitAfter`): the number of what was found stands with the rest of the
+  // page. A very long one is drawn first.
+  const { content, childCount } = editor.state.doc
+  schedule(content.size > 2 && childCount <= LONG_BLOCKS ? 0 : debounceMs)
 
   return () => {
     stopped = true

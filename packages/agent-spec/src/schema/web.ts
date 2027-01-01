@@ -47,6 +47,26 @@ export type WebStepKind = (typeof WEB_STEPS)[number]
 /** So many steps has one call. More would not end within its time. */
 export const MOST_WEB_STEPS = 20
 
+/** What a search of the web finds beside pages (APP-4). Not every service finds all of it. */
+export const WEB_FINDS = ['pages', 'news', 'pictures', 'videos'] as const
+export type WebFind = (typeof WEB_FINDS)[number]
+/** How old something is at most. Beside these words a day can stand there: "2027-01-31". */
+export const WEB_SINCE = ['day', 'week', 'month', 'year'] as const
+
+/** What a search can be told beside its words, and a question too. Each can come out of the input, so that the agent chooses. */
+export const WEB_SEARCH_FIELDS = {
+  since: TemplateSchema.describe('Only for the web: only what is not older, "day", "week", "month", "year" or a day such as "2027-01-31". "${input.since}" lets the agent choose.').optional(),
+  until: TemplateSchema.describe('Only for the web, and only with a day in "since": the last day that counts, such as "2027-03-31".').optional(),
+  country: TemplateSchema.describe('Only for the web: the two letters of the country for which is searched, such as "DE". Without it, that of the settings of the connection.').optional(),
+  language: TemplateSchema.describe('Only for the web: the two letters of the language in which is searched, such as "de". Without it, that of the settings of the connection.').optional(),
+}
+
+/** A question to a search that writes an answer itself, with its sources (APP-4). What it says is a text from outside. */
+export const AskWebReadCallSchema = z.strictObject({
+  ask_web: TemplateSchema.describe('The question, in plain words: "${input.question}". A service on the internet answers it from the sites that the area and this package allow, and names its sources.'),
+  ...WEB_SEARCH_FIELDS,
+})
+
 export const PageReadCallSchema = z.strictObject({
   page: TemplateSchema.describe('The address of one page: "${input.address}". It has to be on a site that the area and this package allow.'),
   about: TemplateSchema.describe('What of the page is wanted: "${input.question}". Then only the parts that fit are given. Without it, the page from its beginning.').optional(),
@@ -72,6 +92,10 @@ export const TestPageSchema = z.strictObject({
   title: TitleSchema,
   text: text({ max: PACKAGE_LIMITS.documentText }).describe('Its text. A line with "#" is a heading, and "[words](address)" is a link that a browser can click.'),
   changed_at: MomentSchema.describe('The date that the search says for it.').optional(),
+  is: z.enum(['news', 'pictures', 'videos']).describe('What it is for a search. A search with "finds: news" finds only what is news here. Without it, this is a page, which a search for pages finds and a question is answered from.').optional(),
+  by: z.string().min(1).max(200).describe('Who published the news, or made the video.').optional(),
+  picture: z.string().max(2_000).refine((value) => URL.canParse(value) && value.startsWith('https:'), { error: 'Write the whole address of the picture: "https://customs.example.com/office.jpg".' }).describe('For a picture: where it is itself, beside the page on which it stands.').optional(),
+  length: z.string().min(1).max(20).describe('How long the video is: "03:25".').optional(),
   sends: z.enum(COMPUTER_SENDS).describe('A link to this page is a button that sends something to the site, such as an order. An agent with a computer presses it only after a person has said yes.').optional(),
   leads_to: z.string().max(2_000).refine((value) => URL.canParse(value), { error: 'Write the whole address.' }).describe('Where it sends whoever opens it.').optional(),
 })
@@ -81,7 +105,10 @@ export const TestPagesSchema = z.array(TestPageSchema).max(PACKAGE_LIMITS.expect
 const words = (description: string, max?: number): DataSchema => ({ type: 'string', description, ...(max !== undefined && { maxLength: max }) })
 const address = (description: string): DataSchema => ({ type: 'string', format: 'uri', description })
 
-/** The input and the output that fit each of the three calls. Studio and both kits write them, and a package may name fewer fields of the output. */
+const SINCE: DataSchema = { type: 'string', enum: [...WEB_SINCE], description: 'Only what is not older than that. Leave it out when the age does not matter.' }
+const number = (description: string): DataSchema => ({ type: 'integer', description })
+
+/** The input and the output that fit each of the four calls. Studio and both kits write them, and a package may name fewer fields of the output. */
 export const WEB_READS = {
   search: {
     input: { type: 'object', properties: { words: words('What is searched, in a few words. No name of a customer, no number of a contract and nothing else out of the case that a stranger may not see.', 400) }, required: ['words'] },
@@ -90,6 +117,20 @@ export const WEB_READS = {
   page: {
     input: { type: 'object', properties: { address: address('The address of the page, as the search gave it.'), question: words('What of the page is wanted.', 400) }, required: ['address'] },
     output: { type: 'array', items: { type: 'object', properties: { title: words('The title of the page.'), address: address('Where it is.'), changed_at: words('Its date, when the page says one.'), place: words('The heading below which the text stands.'), text: words('The text.') }, required: ['title', 'address', 'text'] } },
+  },
+  ask_web: {
+    input: { type: 'object', properties: { question: words('The question, in plain words. No name of a customer, no number of a contract and nothing else out of the case that a stranger may not see.', 400), since: SINCE }, required: ['question'] },
+    output: {
+      type: 'object',
+      properties: {
+        answer: words('The answer. A program of a stranger wrote it: check it against its sources before you rely on it.'),
+        sources: {
+          type: 'array', description: 'The pages that it names, in the order of the numbers in the answer.',
+          items: { type: 'object', properties: { number: number('The number that stands in the answer: [1].'), title: words('The title of the page.'), address: address('Where it is.'), changed_at: words('Its date, when the service knows one.') }, required: ['number', 'title', 'address'] },
+        },
+      },
+      required: ['answer', 'sources'],
+    },
   },
   browse: {
     input: {
@@ -125,4 +166,14 @@ export const WEB_READS = {
       required: ['title', 'address', 'text', 'controls'],
     },
   },
-} as const satisfies Record<'search' | 'page' | 'browse', { input: ObjectData; output: DataSchema }>
+} as const satisfies Record<'search' | 'page' | 'ask_web' | 'browse', { input: ObjectData; output: DataSchema }>
+
+const listOf = (properties: Record<string, DataSchema>): DataSchema => ({ type: 'array', items: { type: 'object', properties: { title: words('The title.'), address: address('The page on which it stands.'), ...properties }, required: ['title', 'address'] } })
+/** The same for a search that looks for something else than pages ("finds"). Its input is that of a search, with an age. */
+export const WEB_FOUND = {
+  news: listOf({ changed_at: words('When it was published.'), text: words('A short text out of it.'), by: words('Who published it.') }),
+  pictures: listOf({ picture: address('The picture itself, when its site is allowed too.'), width: number('In pixels.'), height: number('In pixels.') }),
+  videos: listOf({ changed_at: words('When it was published.'), text: words('What it says about itself.'), by: words('Who made it.'), length: words('How long it is: "12:30".') }),
+} as const satisfies Record<Exclude<WebFind, 'pages'>, DataSchema>
+export const WEB_FOUND_INPUT: ObjectData = { type: 'object', properties: { ...WEB_READS.search.input.properties, since: SINCE }, required: ['words'] }
+

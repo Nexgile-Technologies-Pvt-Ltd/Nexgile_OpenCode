@@ -64,7 +64,7 @@ export function finishedWithNothingLeft(thread: ThreadRecord, threads: readonly 
   if (thread.verification && thread.verification.state !== 'passed') return false
   if (thread.secondOpinion?.findings?.length) return false
   // Its branch is out there, or a pull request was opened from it: the person reviews it.
-  if (thread.pr || thread.pushed || thread.repos?.some(repo => repo.pr || repo.pushed)) return false
+  if (thread.pr || thread.pushed || thread.landsOn?.commit || thread.repos?.some(repo => repo.pr || repo.pushed)) return false
   return true
 }
 

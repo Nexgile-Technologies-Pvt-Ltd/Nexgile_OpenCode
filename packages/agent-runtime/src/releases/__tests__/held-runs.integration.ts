@@ -145,3 +145,48 @@ test('at the same moment: the key is revoked, or the stop ends by itself. The ru
     await follow('active')
   }
 }, 30_000)
+
+/** Until a transaction of the program waits for another one. */
+async function untilOneWaits(): Promise<void> {
+  for (let look = 0; look < 500; look++) {
+    const [{ waits }] = (await sql`select count(*)::int as waits from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as [{ waits: number }]
+    if (waits > 0) return
+    await Bun.sleep(10)
+  }
+  throw new Error('No transaction waits')
+}
+
+test('the run is held by somebody who writes into the record of the area next, such as a deletion: the retry waits for them, and not they for it', async () => {
+  const runId = await failedRun()
+  await follow('revoked')
+  const { promise: holds, resolve: isHeld } = Promise.withResolvers<void>()
+  const other = sql.begin(async (tx: SQL) => {
+    await tx`select 1 from runs where id = ${runId} for update`
+    isHeld()
+    await untilOneWaits()
+    await tx`select 1 from areas where id = ${area} for no key update`
+    return {}
+  })
+  await holds
+  await letGoOn(runId)
+  await other
+  expect([await stateOf(runId), await held()]).toEqual(['running', HELD])
+}, 20_000)
+
+test('an operator takes a stop away while the keys change, which writes into the record of the area before it takes the same one away', async () => {
+  await failedRun()
+  await set()
+  const { promise: holds, resolve: isHeld } = Promise.withResolvers<void>()
+  const other = sql.begin(async (tx: SQL) => {
+    await tx`select pg_advisory_xact_lock(hashtextextended(${`stops:${area}`}, 0))`
+    await tx`select 1 from areas where id = ${area} for no key update`
+    isHeld()
+    await untilOneWaits()
+    await tx`select 1 from stops where target = ${releaseId} for update`
+    return {}
+  })
+  await holds
+  await lift(otto)
+  await other
+  expect(await held()).toEqual([])
+}, 20_000)

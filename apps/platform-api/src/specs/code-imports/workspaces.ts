@@ -8,11 +8,10 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { WORKSPACE_UPLOADS_MAX, type WorkspaceUpload } from '@nexgile/platform-client'
+import { memberMay } from '../../authz/own-roles.ts'
 import type { PlatformConfig } from '../../config.ts'
 import { egressHostsOf, registerWorkspaceEgressHosts } from '../../modules/runners/env.ts'
-import { specsRolesWith } from '../authz.ts'
-
-const EDITORS = specsRolesWith('document.edit')
+import { projectRowMay } from '../authz.ts'
 
 /** SQL: `userId` may take the import of the repository `r` into a workspace (the roles as `combineRoles` has them). */
 const mayTake = (tx: OrgTx, userId: ReturnType<OrgTx['fragment']> | string) => tx.fragment`exists (
@@ -21,7 +20,7 @@ const mayTake = (tx: OrgTx, userId: ReturnType<OrgTx['fragment']> | string) => t
   join memberships m on m.org_id = i.org_id and m.user_id = ${userId}
   left join spec_project_members pm on pm.org_id = i.org_id and pm.project_id = i.project_id and pm.user_id = m.user_id
   where i.org_id = r.org_id and i.repository_id = r.id and i.kind = 'archive'
-    and (m.role in ('owner', 'admin') or (m.role = 'editor' and pm.role in ${tx.sql(EDITORS)})))`
+    and (${memberMay(tx, 'specs.manage')} or (${memberMay(tx, 'specs.work')} and ${projectRowMay(tx, 'document.edit')})))`
 
 /** SQL: the workspace `w` may have the repository `r`: every one of a Git host, and an import when its owner may take it. */
 export const inWorkspace = (tx: OrgTx) => tx.fragment`(r.provider <> 'import' or w.kind <> 'interactive' or ${mayTake(tx, tx.fragment`w.owner_user_id`)})`

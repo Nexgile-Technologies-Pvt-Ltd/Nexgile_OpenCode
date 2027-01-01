@@ -9,7 +9,7 @@ import type { AgentChatMessage, AgentChatProposal } from '@nexgile/platform-clie
 import { en, render, textOf } from '../../../__tests__/fixtures'
 import { AskAgentView } from '../AskAgentPanel'
 import { appliedLine, applyLabel, createdHref, needsConfirm, proposalLine } from '../proposals'
-import { offersStarters, SPEC_STARTERS, starterDraft } from '../SpecStarters'
+import { offersStarters, ONE_PAGE_STARTERS, SPEC_STARTERS, starterDraft } from '../SpecStarters'
 import { contentsPath, specPath } from '../../../paths'
 import { createdTogether, structureRows, type StructureProposal } from '../structure'
 
@@ -52,7 +52,7 @@ const view = (messages: AgentChatMessage[], over: Record<string, unknown> = {}) 
       onAskDelete: () => {},
       onDelete: () => {},
       onApply: () => {},
-      onApplyAll: () => {},
+      onApplyAll: async () => true,
       onAsk: () => {},
       ...over,
     } as unknown as Parameters<typeof AskAgentView>[0]),
@@ -88,11 +88,11 @@ describe('the card of a structure', () => {
   test('the structure is read first, wherever the agent proposed it, and a long answer has Create all beside it too', () => {
     const doc = (id: string) => ({ id, kind: 'document', summary: 'Why', documentType: 'product', title: `Text ${id}`, name: id, specType: null, flow: null, scope: null, markdown: '# Text', applied: null }) as AgentChatProposal
     const buttons = (html: string) => (html.match(/data-proposals-create-all=""/g) ?? []).length
-    const long = view([message([doc('p1'), doc('p2'), doc('p3'), structure({ id: 'p4' })])], { onApplyAll: () => {} })
+    const long = view([message([doc('p1'), doc('p2'), doc('p3'), structure({ id: 'p4' })])], { onApplyAll: async () => true })
     expect(long.indexOf('data-proposal-structure')).toBeLessThan(long.indexOf('Text p1'))
     expect(buttons(long)).toBe(2)
-    expect(buttons(view([message([doc('p1'), structure({ id: 'p4' })])], { onApplyAll: () => {} }))).toBe(1)
-    expect(buttons(view([message([doc('p1'), doc('p2'), doc('p3'), doc('p5')])], { onApplyAll: () => {} }))).toBe(1)
+    expect(buttons(view([message([doc('p1'), structure({ id: 'p4' })])], { onApplyAll: async () => true }))).toBe(1)
+    expect(buttons(view([message([doc('p1'), doc('p2'), doc('p3'), doc('p5')])], { onApplyAll: async () => true }))).toBe(1)
   })
 
   test('says what Create makes and, once created, what was made; its link is the complete index; it asks nothing first', () => {
@@ -149,6 +149,14 @@ describe('the ready starts', () => {
       expect(starterDraft(request, ' A shop for bikes ')).toBe(`${request.trimEnd()} A shop for bikes`)
       expect(starterDraft(request, `${request} A shop`)).toBe(`${request} A shop`)
     }
+  })
+
+  test('a new product is asked for one page for each feature where a feature has one (DPH-7); the others stay', () => {
+    expect(ONE_PAGE_STARTERS.map((one) => one.id)).toEqual(SPEC_STARTERS.map((one) => one.id))
+    expect(ONE_PAGE_STARTERS.slice(1)).toEqual(SPEC_STARTERS.slice(1))
+    expect(en(ONE_PAGE_STARTERS[0]!.request)).toContain('one page for each feature')
+    expect(en(ONE_PAGE_STARTERS[0]!.request)).not.toMatch(/\bspecs\b/)
+    expect(en(ONE_PAGE_STARTERS[0]!.detail)).not.toMatch(/\bspecs\b/)
   })
 
   test('a new chat shows the four of them on the specification, none on other pages', () => {

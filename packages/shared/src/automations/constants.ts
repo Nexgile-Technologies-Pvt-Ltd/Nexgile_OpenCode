@@ -4,6 +4,9 @@ export const AUTOMATIONS_CONFIG_FILE = 'automations.json';
 /** History log filename */
 export const AUTOMATIONS_HISTORY_FILE = 'automations-history.jsonl';
 
+/** What each task used, against its limits (AUT-5) */
+export const AUTOMATIONS_USAGE_FILE = 'automations-usage.json';
+
 /** Persistent retry queue filename */
 export const AUTOMATIONS_RETRY_QUEUE_FILE = 'automations-retry-queue.jsonl';
 

@@ -86,7 +86,7 @@ describe('50 MB', () => {
 })
 
 describe('secrets', () => {
-  const KEY = `-----BEGIN RSA PRIVATE KEY-----\n${Array.from({ length: 20 }, (_, i) => `MIIEowIBAAKCAQEA${i}abcdef`).join('\n')}\n-----END RSA PRIVATE KEY-----`
+  const KEY = `-----BEGIN RSA PRIVATE KEY-----\n${Array.from({ length: 20 }, (_, i) => `MIIEowIBAAKCAQEA${i}abcdef`).join('\n')}\n-----END RSA PRIVATE KEY-----` // gitleaks:allow: a test value, not a secret (OPS-05)
 
   test('a private key goes with all its lines, also when only some of its lines are asked for', () => {
     const log = `start\n${KEY}\nerror: it failed\npassword=hunter2hunter2\n`

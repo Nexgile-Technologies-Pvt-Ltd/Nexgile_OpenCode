@@ -6,7 +6,8 @@ export interface Flags {
   command: Command
   only?: string[]
   noWeb: boolean
-  web: 'dev' | 'dist'
+  /** `tests`: the development version in a few files, for the browser tests (`bun run web:build:tests`). */
+  web: 'dev' | 'dist' | 'tests'
   github: 'fake' | 'app'
   /** RUN-19: `--gitlab=fake` starts the fake GitLab on its port (off by default). */
   gitlab: 'off' | 'fake'
@@ -53,7 +54,7 @@ export function parseFlags(argv: string[]): Flags {
         break
       }
       case '--no-web': flags.noWeb = true; break
-      case '--web': flags.web = oneOf('--web', value(), ['dev', 'dist'] as const); break
+      case '--web': flags.web = oneOf('--web', value(), ['dev', 'dist', 'tests'] as const); break
       case '--github': flags.github = oneOf('--github', value(), ['fake', 'app'] as const); break
       case '--gitlab': flags.gitlab = oneOf('--gitlab', value(), ['fake', 'off'] as const); break
       case '--llm': flags.llm = oneOf('--llm', value(), ['fake', 'real'] as const); break
@@ -96,7 +97,9 @@ Options of cloud:dev and cloud:reset:
   --only=<ids>       start only these host services (and what they depend on):
                      fake-github, fake-gitlab, fake-llm, dev-oidc, platform-api, web, runner
   --no-web           do not start the web app
-  --web=dev|dist     Vite dev server (default) or the production build served by web:serve
+  --web=dev|dist|tests
+                     Vite dev server (default), the production build served by web:serve, or the
+                     build for the browser tests: the development version in a few files
   --github=fake|app  the fake GitHub (default) or your own test GitHub App
   --gitlab=fake|off  start the fake GitLab on https://localhost:4111 (off by default)
   --llm=fake|real    configure the host runner with the fake model (default), or nothing

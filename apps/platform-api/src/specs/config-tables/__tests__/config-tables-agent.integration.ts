@@ -16,6 +16,7 @@ import { startSuggestions, suggestionsEnv } from '../../suggestions.ts'
 import { LIMITS, limitsWith } from './made-up-tables.ts'
 import * as world from './tables-world.ts'
 import { A, call, clear, closeWorld, create, day, good, imported, newDoc, openWorld, orgPath, P, refusal, rest, sources, states, textOf, toCheck, turnOf, type Doc, type ToolResult, type Turn } from './tables-world.ts'
+import { readRulesOf } from '../../../../test/helpers/skills-read.ts'
 
 setDefaultTimeout(60_000)
 let stop: (() => void) | undefined
@@ -190,6 +191,7 @@ describe('a value as the source of a rule', () => {
     const { table } = await create(LIMITS, { name: 'T_LIMITS' })
     const markdown = `# Ordering\n\n## Overview\n\nOrders.\n\n## Requirements\n\n- REQ-ORD-001: ${RULE}\n- REQ-ORD-002: Gold customers in France may order for up to 15,000 euros.\n\n## Behaviour and rules\n\n- REQ-ORD-003: An order needs an address.\n`
     const turn = await turnOf(P.editor)
+    await readRulesOf(world.w.t, turn.messageId)
     const gold = { ...cell(), row: [{ column: 'CUSTOMER_TYPE', value: 'GOLD' }, { column: 'COUNTRY', value: 'FR' }], value: '15000' }
     const made = await turn.call('propose_document', { type: 'feature', title: 'Ordering', name: 'ordering', summary: 'How orders are taken', markdown, sources: [{ anchor: 'REQ-ORD-001', cell: cell() }, { anchor: 'REQ-ORD-002', cell: gold }] })
     expect([made.isError ?? false, textOf(made)]).toEqual([false, expect.stringContaining('Its 2 sources go with the suggestions that hold their places.')])
@@ -198,8 +200,9 @@ describe('a value as the source of a rule', () => {
 
     const { applied } = good(await call(P.editor, 'POST', orgPath(`/agent-chats/${turn.chatId}/messages/${turn.messageId}/apply`), { proposalId: 'p1' })).body.message.proposals[0]
     expect(applied).toMatchObject({ skipped: 0, sourcesLeft: 1 })
-    for (const id of applied.suggestionIds) good(await call(P.editor, 'POST', orgPath(`/suggestions/${id}/accept`)))
-    expect(await sources({ id: applied.created.id } as Doc)).toMatchObject([{ anchor: 'REQ-ORD-001', source: 'agent', kind: 'config_row', quote: '5000', configRow: { tableId: table.id, state: 'same' } }])
+    for (const id of applied.suggestionIds ?? []) good(await call(P.editor, 'POST', orgPath(`/suggestions/${id}/accept`)))
+    // the rule that the agent gave no source is marked as its conclusion, once the page is taken with its text
+    expect((await sources({ id: applied.created.id } as Doc)).filter((x) => x.kind !== 'conclusion')).toMatchObject([{ anchor: 'REQ-ORD-001', source: 'agent', kind: 'config_row', quote: '5000', configRow: { tableId: table.id, state: 'same' } }])
   })
 })
 
@@ -208,7 +211,7 @@ test('read_spec_document says which places rest on a value that changed, with bo
   const doc = await newDoc()
   const note = async (id = doc.id) => {
     const r = await (await turnOf(P.viewer)).call('read_spec_document', { document: id })
-    return { note: r.structuredContent!.tableValues, said: textOf(r).slice(textOf(r).indexOf('_Values of')) }
+    return { note: r.structuredContent!.tableValues, said: textOf(r).slice(textOf(r).indexOf('_Values of')).split('\n\n_How complete this page is')[0] }
   }
   expect((await note()).note).toBeUndefined()
   await rest(doc, table.id, ['NEW', 'DE'])

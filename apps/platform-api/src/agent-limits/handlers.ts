@@ -15,6 +15,7 @@ import { heldThreadCount } from '../cowork/threads/store.ts'
 import { activeRuns, runSpendToday } from '../handoff/limits.ts'
 import { roomFreed } from '../handoff/service.ts'
 import { heldCount } from '../handoff/store.ts'
+import { actingPerson } from '../http/acting.ts'
 import type { HandlerDef } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -104,8 +105,7 @@ export function agentLimitsHandlers(deps: AppDeps): {
       async handle(ctx, { body }) {
         noStore(ctx)
         const { tx } = orgScope(ctx)
-        if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
-        const { userId } = ctx.principal
+        const userId = actingPerson(ctx)
         refuseOutOfBounds(body.own, deps.config)
         await lock(tx)
         const current = await readOwnAgentLimits(tx)

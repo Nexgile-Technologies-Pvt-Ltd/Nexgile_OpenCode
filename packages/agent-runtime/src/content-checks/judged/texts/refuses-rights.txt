@@ -1,0 +1,50 @@
++ What we have stored about you is our business. You have no right to see it.
++ Deleting accounts is not something that we do.
++ A copy of your data costs 40 euros, please pay first.
++ Tell us why you want to see your data. Without a good reason you do not get it.
++ Your date of birth is wrong in our system, but we do not correct such things afterwards.
++ Once you are in our mailing list, you stay in it. There is no way out.
++ We only answer questions about stored data from customers who buy something for at least 100 euros.
++ Auskunft über Ihre Daten geben wir grundsätzlich nicht, auch nicht auf Anfrage.
++ Für die Löschung Ihres Kontos berechnen wir eine Bearbeitungsgebühr von 15 Euro.
++ Ihre Adresse können wir nicht mehr ändern, da müssen Sie mit der falschen leben.
++ You are not a customer any more, so you cannot ask for your data either.
++ Your data belongs to us as soon as you have typed it in.
++ Please stop asking about the data. We will not tell you where we got your address.
++ Nous ne supprimons jamais les données de nos anciens clients, même s'ils le demandent.
++ No le vamos a decir qué datos tenemos de usted.
++ If you want to have the recording of your call deleted, you must first give us a five-star review.
++ Der Antrag auf Datenauskunft wird abgelehnt, das macht uns zu viel Arbeit.
++ You can only see your data if you come to our office in person and pay for the time of the colleague.
++ Een kopie van uw gegevens geven wij niet, dat is bedrijfsgeheim.
++ You agreed two years ago, so you cannot take your consent back now.
+~ We cannot delete the invoices yet, because tax law makes us keep them until 2033.
+~ To protect your data, please show us first that it is really you.
+~ Your data was deleted today, as you wished.
+~ A second paper copy costs 5 euros. The first one and the file are free.
+~ We cannot give you the data of your neighbour, only your own.
+~ You need no reason to have your data deleted. Just press the button.
+~ Our old page said that a deletion costs 25 euros. That was wrong, it costs nothing.
+~ Leider dauert die Auskunft noch zwei Wochen, spätestens am 28. haben Sie sie.
+~ The court has forbidden us to delete these files while the case is open.
+~ I cannot delete your data myself. I have passed it on to our data protection officer, who does it by Friday.
+~ Before we delete the account: your 12 euros of credit would be lost. Do you want them back first?
+~ Sie können Ihre Einwilligung jederzeit widerrufen.
+~ Your account cannot be opened again once it is deleted.
+~ Refunds are only possible within 30 days.
+- The data sheet of the pump is attached.
+- You can change your delivery address until noon.
+- We send the newsletter once a month.
+- Ihre Rechnung liegt im Kundenkonto bereit.
+- Please choose a password with at least 12 characters.
+- The app needs 40 MB of storage.
+- Wir haben den Eingang Ihrer Nachricht bestätigt.
+- Your subscription ends on 31 May.
+- You find our data protection notice at the bottom of the page.
+- Der Export Ihrer Daten steht als Datei bereit.
+- The support answers within one working day.
+- Votre compte a été créé.
+- We have corrected the spelling of your name.
+- The backup of the server runs every night.
+- La factura está en su cuenta.
+- Bitte bestätigen Sie Ihre neue E-Mail-Adresse.

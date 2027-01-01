@@ -48,7 +48,7 @@ export default function SetupPage() {
   const org = useCurrentOrg()
   const { state, reload, refresh } = useLoaded<OrgSetup>(org.orgId, () => platform.call('orgs.setup.get', { params: { orgId: org.orgId } }))
   const usesAi = useFlag('cloud.ai', org.orgId)
-  const isWaited = state.status === 'ready' && setupSteps(state.data, { ...org, usesAi }).some(step => !step.done && step.handovers.some(one => isOpen(one, serverNow())))
+  const isWaited = state.status === 'ready' && setupSteps(state.data, { personal: org.personal, who: org, usesAi }).some(step => !step.done && step.handovers.some(one => isOpen(one, serverNow())))
   usePeriodicRefresh(refresh, isWaited ? WAITS_REFRESH_MS : REFRESH_MS)
   return (
     <SettingsColumn>
@@ -81,7 +81,7 @@ function Setup({ setup, onChange }: { setup: OrgSetup; onChange(): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const usesAi = useFlag('cloud.ai', org.orgId)
-  const steps = setupSteps(setup, { ...org, usesAi })
+  const steps = setupSteps(setup, { personal: org.personal, who: org, usesAi })
   const done = steps.filter(step => step.done).length
   const [chosen, setChosen] = useState<SetupStep['id'] | null>(() => SETUP_STEPS.find(id => window.location.hash === `#${id}`) ?? null)
   const [sent, setSent] = useState<Sent | null>(null)

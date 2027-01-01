@@ -39,7 +39,8 @@
     /* Keep the inset inside the scrollport so the track meets the header. */
     gap: var(--page-inset);
     padding-inline: var(--page-inset);
-    padding-block-start: var(--page-inset);
+    /* Less than beside it: what a page is for stands high enough to be seen first */
+    padding-block-start: .75rem;
   }
 }
 
@@ -53,6 +54,201 @@
     overflow: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
+  }
+}
+
+/* The dashboard can be narrowed by either side panel, independently of the window. */
+[data-project-home] [data-stages] {
+  container: stage-summary / inline-size;
+
+  & [data-stage] > :is(a, div) > span:first-child > svg { color: var(--accent-text); }
+  & [data-results-link] { background: var(--surface-sunken); }
+  & [data-results-link]:hover { background: var(--fill-hover); }
+}
+
+@container stage-summary (30rem <= width < 51rem) {
+  [data-stages] [data-stage] { flex-basis: 30%; }
+}
+
+@container stage-summary (width < 30rem) {
+  [data-stages] [data-stage] { flex-basis: 8.25rem; }
+  [data-stages] [data-stage] > :is(a, div) { padding: .75rem; }
+}
+
+/* Only navigation lists use this treatment. Menu items and filter popovers
+   also use segments, but have different spacing and focus behaviour. */
+[data-project-page] nav > ul[data-specs-segments="compact"] {
+  vertical-align: middle;
+  & > li > a {
+    line-height: 1.25;
+    &:hover { text-decoration: none; }
+    &[aria-current="page"] {
+      font-weight: 600;
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-raw) 18%, transparent);
+    }
+    @media (pointer: coarse) { min-height: 2.75rem; }
+  }
+
+  @media (width < 40rem) {
+    & > li > a { padding-inline: .375rem; gap: .375rem; }
+    & > li > a > svg { flex: none; }
+  }
+}
+
+/* The differences view normally has four counts, plus All on a direct link. */
+@media (width < 32rem) {
+  [data-differences] nav > ul[data-specs-segments="filter"] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    & > li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+    & [data-differences-show] {
+      width: 100%;
+      height: 100%;
+      justify-content: center;
+      text-align: center;
+      padding-inline: .375rem;
+      overflow-wrap: anywhere;
+    }
+  }
+}
+
+/* The six Tests tabs leave too little space for search and filters in
+   medium panes. Move them together even when the agent drawer is open. */
+:is([data-tests-filters], [data-runs-filters], [data-bugs-filters]) {
+  container: test-controls / inline-size;
+}
+
+@container test-controls (width < 68rem) {
+  [data-tests-nav] + div { flex: 1 1 12rem; max-width: 24rem; }
+}
+
+/* Without the pictures of the tabs all of it is one line on a laptop, and the list begins a line higher. */
+@container test-controls (56rem <= width < 68rem) {
+  [data-tests-nav] a > svg { display: none; }
+}
+
+@container test-controls (width < 56rem) {
+  [data-tests-nav] { flex-basis: 100%; }
+}
+
+@container test-controls (width < 38rem) {
+  [data-tests-nav] > ul[data-specs-segments] {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    & a { padding-inline: .25rem; gap: .375rem; }
+  }
+}
+
+@container test-controls (width < 22rem) {
+  [data-tests-nav] > ul[data-specs-segments] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  [data-tests-nav] + div { flex-basis: 10rem; }
+}
+
+[data-project-page] :is([data-runs-empty], [data-bugs-empty]) {
+  background: var(--surface-raised);
+  border-style: solid;
+  border-radius: .75rem;
+  padding: clamp(1rem, 4vh, 2.25rem) 1rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+/* Keep actions level even when the question above needs another line. */
+[data-project-page] [data-topic-group] {
+  & > header { background: var(--spec-list-heading); }
+  & [data-topic] > div:has(> button[data-topic-action]) {
+    margin-block-start: auto;
+    padding-block-start: .5rem;
+  }
+  & [data-topic-action] {
+    font-size: var(--fs-label-sm);
+    padding-inline: .75rem;
+  }
+}
+
+/* The six cards and the table under them stand on one screen of 1440 by 900 pixels. */
+[data-project-page] [data-results-cards] [data-result] {
+  gap: .5rem;
+  & h2 { font-weight: 600; color: var(--foreground); }
+  & > p:last-child {
+    padding-block-start: .5rem;
+    border-block-start: 1px solid var(--border);
+  }
+}
+
+[data-project-page] [data-combined-download-group="specs"] {
+  container: download-options / inline-size;
+  width: 100%;
+  min-width: 0;
+  & > span:first-child { color: var(--text-secondary); }
+  & :is([data-combined-download], [data-document-file-button]) {
+    padding-inline: .625rem;
+    font-size: var(--fs-label-sm);
+    text-wrap: balance;
+  }
+}
+
+@container download-options (width < 52rem) {
+  [data-combined-download-group="specs"] {
+    & > span:first-child { flex-basis: 100%; }
+    & > :is([data-combined-download-wrap], button) {
+      flex: 1 1 max(10rem, 23%);
+      align-self: stretch;
+    }
+    & [data-combined-download] { width: 100%; flex-grow: 1; }
+  }
+}
+
+@container download-options (width < 44rem) {
+  [data-combined-download-group="specs"] > :is([data-combined-download-wrap], button) {
+    flex-basis: max(min(100%, 10rem), 45%);
+  }
+}
+
+/* Match the explanation and the adjacent empty state on project pages. */
+[data-project-page] [data-word-tip] {
+  background: color-mix(in srgb, var(--accent-raw) 3%, var(--surface-raised));
+  border-color: color-mix(in srgb, var(--accent-raw) 18%, var(--border));
+  gap: .5rem;
+  & > p:first-child { font-size: var(--fs-label); }
+  & > p:nth-child(2) { color: var(--text-secondary); }
+  & [data-word-tip-example] { font-weight: 600; }
+  @media (width < 40rem) {
+    gap: .25rem;
+    padding: .75rem .875rem .375rem;
+  }
+}
+
+[data-project-page] [data-empty-ways]:not(:has(div[data-new-change])) {
+  container: empty-options / inline-size;
+  gap: .75rem;
+  padding: clamp(1rem, 4dvh, 2.25rem) 1rem;
+  @media (width < 40rem) {
+    padding: .75rem .25rem;
+    gap: .5rem;
+  }
+}
+
+@container empty-options (width > 0px) {
+  [data-empty-ways] > span[aria-hidden] {
+    width: 3rem;
+    height: 3rem;
+    border-radius: .875rem;
+  }
+  [data-empty-ways] > p { max-width: 28rem; line-height: 1.5; }
+  [data-empty-ways] > div:last-of-type {
+    & > button { min-width: 0; white-space: normal; }
+    & > button:only-child { min-width: min(100%, 10rem); }
+  }
+}
+
+@container empty-options (width < 25rem) {
+  [data-empty-ways] > div:last-of-type {
+    width: 100%;
+    & > button { width: 100%; }
   }
 }
 
@@ -639,6 +835,7 @@
     vertical-align: .0625rem;
     background: var(--phase-marker);
     box-shadow: 0 0 0 .1875rem color-mix(in srgb, var(--phase-marker) 16%, transparent);
+    @media (forced-colors: active) { background: CanvasText; }
   }
   & time { color: var(--text-tertiary); }
 }
@@ -821,6 +1018,50 @@
 }
 
 [data-project-settings] {
+  /* Leave room for the shell, page bar and both scroll insets. */
+  @media (width >= 48rem) {
+    & > nav {
+      max-height: max(12rem, 100dvh - 9rem);
+      border-radius: .75rem;
+    }
+    & > div { border-radius: .75rem; }
+    & [data-settings-group] + [data-settings-group] {
+      margin-block-start: .625rem;
+      padding-block-start: .625rem;
+      border-block-start: 1px solid var(--border);
+    }
+    & [data-settings-group] > p {
+      padding-inline: .75rem;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+    & [data-settings-group] > ul { gap: .25rem; }
+    & [data-settings-tab] {
+      gap: .625rem;
+      padding-block: .5rem;
+      &:hover { text-decoration: none; }
+      &[aria-current="page"] { color: var(--accent-text); }
+    }
+  }
+
+  & > div > :first-child > header:first-child {
+    gap: .375rem;
+    padding-block-end: .5rem;
+    & > p { line-height: 1.5; max-width: 80ch; }
+  }
+
+  & [data-settings-table] table {
+    & thead { background: var(--spec-list-heading); }
+    & th { font-weight: 600; }
+    & tr[data-row-key]:is(:hover, :focus-within) { background: var(--fill-hover); }
+  }
+
+  & [data-settings-table="project-members"] td:last-child button {
+    min-width: 6rem;
+    padding-inline: .75rem;
+    text-wrap: balance;
+  }
+
   & :is(input[type=radio], input[type=checkbox]) {
     accent-color: var(--accent-solid);
     flex-shrink: 0;
@@ -844,7 +1085,7 @@
 }
 
 /* Below a readable three-column width keep each person's name, role and actions together. */
-@container (max-width: 34rem) {
+@container (max-width: 39rem) {
   [data-settings-table="project-members"] {
     & table, & tbody { display: block; }
     & thead {

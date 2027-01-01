@@ -10,6 +10,7 @@ type Call = { toolName: string; input: unknown; output: string; isError: boolean
 function fakeAgent(context: string | null, skillOffer: string | null = null) {
   const calls: Call[] = [];
   const agent = {
+    config: {},
     runPostToolUseHooks: async (toolName: string, input: unknown, output: string, isError: boolean) => {
       calls.push({ toolName, input, output, isError });
       return context;

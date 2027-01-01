@@ -70,7 +70,21 @@ function PeopleChoice({ id, areas, chosen, busy, fault, onRetry, onChosen }: { i
   )
 }
 
-const peopleFault = (chosen: ReadonlySet<string>): 'missing' | 'many' | null => (chosen.size === 0 ? 'missing' : chosen.size > RULE_SAMPLE_LIMITS.people ? 'many' : null)
+const peopleFault = (chosen: ReadonlySet<string>, isOutside: boolean): 'missing' | 'many' | null => (isOutside ? null : chosen.size === 0 ? 'missing' : chosen.size > RULE_SAMPLE_LIMITS.people ? 'many' : null)
+/** EAS-6: nobody here grades; the rules go to experts without an account as a table. */
+function Outside({ checked, busy, onChange }: { checked: boolean; busy: boolean; onChange(is: boolean): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  return (
+    <label className="flex min-w-0 items-start gap-2 text-label-sm">
+      <input type="checkbox" className="mt-0.5 shrink-0" checked={checked} disabled={busy} aria-describedby={`${id}-hint`} onChange={(event) => onChange(event.target.checked)} data-sample-outside="" />
+      <span className="min-w-0 wrap-anywhere">
+        {t('specs.verdictFiles.outside')}
+        <span id={`${id}-hint`} className="block text-foreground/70">{t('specs.verdictFiles.outsideHint')}</span>
+      </span>
+    </label>
+  )
+}
 const FAULTS = { missing: 'specs.ruleSamples.draw.peopleMissing', many: 'specs.ruleSamples.draw.peopleMany' } as const
 
 /** How many rules a goal takes, asked again a moment after it was changed. */
@@ -120,19 +134,20 @@ export function DrawDialog({ client, params, systemId, checkHref, open, onClose,
   const [typed, setTyped] = useState(String(FIRST_GOAL.share))
   const [within, setWithin] = useState<number>(FIRST_GOAL.within)
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
+  const [isOutside, setOutside] = useState(false)
   const [touched, setTouched] = useState(false)
   const share = sharePointsOf(typed)
   const { plan, isCurrent, problem: planProblem, retry } = usePlan(client, params, systemId, share, within)
   // the same words sent twice make one sample, also when the first answer got lost
   const sent = useRef({ words: '', key: '' })
   const shareFault = share === null ? t('specs.ruleSamples.draw.shareFault', { min: formatPercent(RULE_SAMPLE_LIMITS.shareMin * 100, { locale }), max: formatPercent(RULE_SAMPLE_LIMITS.shareMax * 100, { locale }) }) : null
-  const who = touched ? peopleFault(chosen) : null
+  const who = touched ? peopleFault(chosen, isOutside) : null
   const nothing = plan !== null && plan.population === 0
   const save = () => {
     setTouched(true)
     if (share === null) return void document.getElementById(`${id}-share`)?.focus()
-    if (peopleFault(chosen)) return void document.getElementById(`${id}-people`)?.focus()
-    const body = { systemId, goal: { share: share / 100, within: within / 100 }, personIds: [...chosen].toSorted(), ...(open ? { instead: open.id } : {}) }
+    if (peopleFault(chosen, isOutside)) return void document.getElementById(`${id}-people`)?.focus()
+    const body = { systemId, goal: { share: share / 100, within: within / 100 }, personIds: isOutside ? [] : [...chosen].toSorted(), ...(open ? { instead: open.id } : {}) }
     const words = JSON.stringify(body)
     if (sent.current.words !== words) sent.current = { words, key: createIdempotencyKey() }
     void send(async () => onDrawn(await client.call('specs.ruleSamples.create', { params, body }, { idempotencyKey: sent.current.key })))
@@ -181,7 +196,8 @@ export function DrawDialog({ client, params, systemId, checkHref, open, onClose,
           <ShellLink href={checkHref} className={SPECS_LINK}>{t('specs.oldSystemFiles.now.toCheck')}</ShellLink>
         </div>
       )}
-      <PeopleChoice id={`${id}-people`} areas={areas} chosen={chosen} busy={busy} fault={who && t(FAULTS[who], { max: formatNumber(RULE_SAMPLE_LIMITS.people, { locale }) })} onRetry={reload} onChosen={setChosen} />
+      {!isOutside && <PeopleChoice id={`${id}-people`} areas={areas} chosen={chosen} busy={busy} fault={who && t(FAULTS[who], { max: formatNumber(RULE_SAMPLE_LIMITS.people, { locale }) })} onRetry={reload} onChosen={setChosen} />}
+      <Outside checked={isOutside} busy={busy} onChange={setOutside} />
       {open && <p className="min-w-0 rounded-md border border-info/40 bg-info-tint px-3 py-2 text-label-sm" data-sample-instead="">{t('specs.ruleSamples.draw.instead', { count: open.graded, number: formatNumber(open.graded, { locale }) })}</p>}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
@@ -194,12 +210,13 @@ export function PeopleDialog({ client, params, sample, onClose, onStale, onSaved
   const { state: areas, reload } = useAreas(client, params.orgId, params.projectId, true)
   const { busy, problem, send } = useSendOf(sampleProblem, onStale)
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set(sample.people.filter((p) => p.mayGrade).map((p) => p.id)))
+  const [isOutside, setOutside] = useState(chosen.size === 0)
   const [touched, setTouched] = useState(false)
-  const who = touched ? peopleFault(chosen) : null
+  const who = touched ? peopleFault(chosen, isOutside) : null
   const save = () => {
     setTouched(true)
-    if (peopleFault(chosen)) return void document.getElementById(`${id}-people`)?.focus()
-    void send(async () => onSaved(await client.call('specs.ruleSamples.update', { params: { ...params, sampleId: sample.id }, body: { personIds: [...chosen] } })))
+    if (peopleFault(chosen, isOutside)) return void document.getElementById(`${id}-people`)?.focus()
+    void send(async () => onSaved(await client.call('specs.ruleSamples.update', { params: { ...params, sampleId: sample.id }, body: { personIds: isOutside ? [] : [...chosen] } })))
   }
   return (
     <SettingsDialog
@@ -217,7 +234,8 @@ export function PeopleDialog({ client, params, sample, onClose, onStale, onSaved
         </>
       }
     >
-      <PeopleChoice id={`${id}-people`} areas={areas} chosen={chosen} busy={busy} fault={who && t(FAULTS[who], { max: formatNumber(RULE_SAMPLE_LIMITS.people, { locale: i18n.language || 'en' }) })} onRetry={reload} onChosen={setChosen} />
+      {!isOutside && <PeopleChoice id={`${id}-people`} areas={areas} chosen={chosen} busy={busy} fault={who && t(FAULTS[who], { max: formatNumber(RULE_SAMPLE_LIMITS.people, { locale: i18n.language || 'en' }) })} onRetry={reload} onChosen={setChosen} />}
+      <Outside checked={isOutside} busy={busy} onChange={setOutside} />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

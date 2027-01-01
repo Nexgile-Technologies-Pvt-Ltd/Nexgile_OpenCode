@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, parse } from 'node:path'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
 import { answerPlanWithReply, checkPlanReviewToolUse, isPlanUnchangedSinceKept } from './session-manager/plan-execution.ts'
+import { setDatabasesHost } from '@nexgile/shared/databases/offered'
 import { planKeepPlanningText } from '@nexgile/shared/modes/plan-review'
 
 // MSH-01: every session has a mode, stored on the session, separate from its permission level.
@@ -447,6 +448,21 @@ describe('switch_mode and plan_exit (MSH-02)', () => {
     expect(!explore.ok && explore.error).toContain('delegate the question with new_task')
     expect(sm.switchSessionModeFromAgent('s_sw', 'nope').ok).toBe(false)
     expect(managed.modeSlug).toBe('code')
+  })
+
+  it('switch_mode goes to Data only while there is a database to ask (WIS-5)', () => {
+    const { sm, managed } = managerWith({ id: 's_data', sdkSessionId: 'sdk-1' })
+    managed.agent = { setModeSlug: () => {} } as never
+    const without = sm.switchSessionModeFromAgent('s_data', 'data-questions')
+    expect(!without.ok && without.error).toContain('needs a database that this person may ask')
+    expect(!without.ok && without.error.split('Modes you can switch to')[1]).not.toContain('data-questions')
+    try {
+      setDatabasesHost(() => true)
+      const unknown = sm.switchSessionModeFromAgent('s_data', 'nope')
+      expect(!unknown.ok && unknown.error).toContain('data-questions')
+      expect(sm.switchSessionModeFromAgent('s_data', 'data-questions')).toEqual({ ok: true, slug: 'data-questions', name: 'Data' })
+      expect(managed.modeSlug).toBe('data-questions')
+    } finally { setDatabasesHost(null) }
   })
 
   it('switch_mode switches, and continues the task in the new mode after a running turn', () => {

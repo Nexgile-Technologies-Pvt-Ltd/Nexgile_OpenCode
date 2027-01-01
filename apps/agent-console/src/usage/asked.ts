@@ -12,7 +12,7 @@ export const TIMES = [
   'today', 'yesterday', 'this_week', 'last_week', '7_days', '30_days', '90_days', 'this_month', 'last_month', 'this_quarter', 'last_quarter', '6_months', '12_months',
 ] as const satisfies readonly TimeName[]
 export const BESIDES = ['none', 'before', 'year_ago'] as const satisfies readonly Beside[]
-export const BY = ['agent', 'workflow', 'package', 'release', 'model', 'person', 'cost_centre', 'day', 'week', 'month'] as const satisfies readonly By[]
+export const BY = ['agent', 'workflow', 'package', 'release', 'model', 'person', 'cost_centre', 'choice', 'day', 'week', 'month'] as const satisfies readonly By[]
 
 /** All of them, in the order of the table, and under which heading somebody chooses them. */
 export const COLUMN_GROUPS = {
@@ -83,6 +83,10 @@ export const asksForDays = (query: URLSearchParams): boolean => !query.has('time
 
 /** What one person has used is shown to these. The Runtime decides it with each request. */
 export const maySeePeople = ({ roles }: Pick<AreaOfMe, 'roles'>): boolean => roles.includes('administrator') || roles.includes('auditor')
+/** A choice of a connection only where an area can have several behind one name (docs/agents/connection-choices.md), or where the address or a report asks for it. */
+export const byFor = ({ features }: Pick<AreaOfMe, 'features'>, { by, then }: { by: By; then: By | null }): readonly By[] =>
+  BY.filter((one) => one !== 'choice' || by === one || then === one || HAVE_CHOICES.some((feature) => features?.includes(feature)))
+const HAVE_CHOICES = ['connections', 'mcp'] as const
 export const namesPeople = ({ by, then }: Pick<Asked, 'by' | 'then'>): boolean => by === 'person' || then === 'person'
 
 /** Which columns stand there. The time saved is only among the usual ones where the settings of the area say how much it is. */

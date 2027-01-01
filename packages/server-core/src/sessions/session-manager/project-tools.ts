@@ -13,6 +13,9 @@ import { isProjectToolOn, type ProjectTools } from '@nexgile/shared/projects/too
 import type { LoadedSource } from '@nexgile/shared/sources'
 import { isSkillAvailableInMode, isSkillRunnable, loadAllSkills, skillNotInModeReason, skillOverrideResolver, type SkillOverrideState } from '@nexgile/shared/skills'
 import { normalizeSessionModeSlug } from '@nexgile/shared/modes'
+import { skillAllowedByRules, skillRuledOutReason, sourceAllowedByRules } from '@nexgile/shared/agent/rule-checks'
+import { forChat, rulesOfSession } from '@nexgile/shared/rule-sets/in-force'
+import { noteRefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import { isMcpServersEnabled } from '@nexgile/shared/mcp-config/servers-enabled'
 
 /** THR-21: a working thread's session → the project's tools when it started (null: none narrowed). */
@@ -72,16 +75,24 @@ export function sourcesOnForSession(managed: SessionRef, sources: readonly Loade
   const mcpOn = isMcpServersEnabled()
   const listed = mcpOn ? sources : sources.filter(s => s.config.type !== 'mcp')
   const tools = projectToolsFor(managed.workspace.rootPath, managed.projectId, managed.id)
-  return tools?.sources ? listed.filter(s => isProjectToolOn(tools, 'sources', s.config.slug)) : [...listed]
+  return listed.filter(s => (!tools?.sources || isProjectToolOn(tools, 'sources', s.config.slug)) && sourceAllowedByRules(managed.id, managed.workspace.rootPath, s))
 }
 
 /** How long a skill check reuses the skill choices it read: one message checks every skill at once. */
 const SKILL_CHOICES_REUSE_MS = 1_000
 
+/** A skill that only a plugin has which a set of rules keeps out of this chat (CTL-14). */
+function isOfPluginOutOfChat(managed: SessionRef, slug: string): boolean {
+  if (!rulesOfSession(managed.id).plugins) return false
+  const isHere = () => loadAllSkills(managed.workspace.rootPath, managed.workingDirectory).some(skill => skill.slug === slug)
+  return isHere() && !forChat(managed.id, isHere)
+}
+
 /** A live skill check for the agent: reads the project each time, and the skill choices again after a second. */
 export function skillCheckForSession(managed: SessionRef): (slug: string) => boolean {
   let choices: { at: number; stateOf: (slug: string) => SkillOverrideState } | null = null
   return (slug) => {
+    if (!skillAllowedByRules(managed.id, slug) || isOfPluginOutOfChat(managed, slug)) return false
     if (!isProjectToolOn(projectToolsFor(managed.workspace.rootPath, managed.projectId, managed.id), 'skills', slug)) return false
     const now = Date.now()
     if (!choices || now - choices.at > SKILL_CHOICES_REUSE_MS) {
@@ -96,7 +107,7 @@ export function skillCheckForSession(managed: SessionRef): (slug: string) => boo
 function skillModesFor(managed: SessionRef, slug: string): string[] | null {
   try {
     // Loaded skills are cached for a few seconds, so one message checks every skill at once
-    const skill = loadAllSkills(managed.workspace.rootPath, managed.workingDirectory).find(s => s.slug === slug)
+    const skill = forChat(managed.id, () => loadAllSkills(managed.workspace.rootPath, managed.workingDirectory)).find(s => s.slug === slug)
     const modes = skill?.metadata.modeSlugs
     if (!modes || isSkillAvailableInMode(modes, normalizeSessionModeSlug(managed.modeSlug))) return null
     return modes
@@ -111,6 +122,10 @@ function skillModesFor(managed: SessionRef, slug: string): string[] | null {
  */
 export function skillRefusalForSession(managed: SessionRef): (slug: string) => string | undefined {
   return (slug) => {
+    if (!skillAllowedByRules(managed.id, slug)) {
+      noteRefusedWork({ by: 'rules', what: 'skills', sessionId: managed.id })
+      return skillRuledOutReason(managed.id, slug)
+    }
     const modes = skillModesFor(managed, slug)
     return modes ? skillNotInModeReason(slug, normalizeSessionModeSlug(managed.modeSlug), modes) : undefined
   }

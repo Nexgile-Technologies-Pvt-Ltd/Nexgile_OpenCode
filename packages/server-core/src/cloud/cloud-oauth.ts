@@ -12,7 +12,7 @@
  * its OAuth `error` code and HTTP status) or what `fetch` threw (the server could not be reached).
  */
 import { timingSafeEqual } from 'node:crypto'
-import { NEXGILE_CLOUD_SCOPES, NEXGILE_DESKTOP_CLOUD_CLIENT_ID, cloudApiResource, cloudGatewayResource, cloudMcpResource } from '@nexgile/shared/cloud/config'
+import { NEXGILE_CLOUD_SCOPES, NEXGILE_CLOUD_THREAD_SCOPES, NEXGILE_DESKTOP_CLOUD_CLIENT_ID, cloudApiResource, cloudGatewayResource, cloudMcpResource } from '@nexgile/shared/cloud/config'
 
 export interface CloudAuthorizationServer {
   issuer: string
@@ -20,6 +20,8 @@ export interface CloudAuthorizationServer {
   token_endpoint: string
   revocation_endpoint?: string
   registration_endpoint?: string
+  /** Signing in with a code (RFC 8628, CLI-1); absent where it is turned off */
+  device_authorization_endpoint?: string
   authorization_response_iss_parameter_supported?: boolean
 }
 
@@ -90,9 +92,24 @@ export async function discoverCloud(address: string, fetchFn: FetchFn = fetch): 
     token_endpoint: doc.token_endpoint as string,
     ...(typeof doc.revocation_endpoint === 'string' ? { revocation_endpoint: doc.revocation_endpoint } : {}),
     ...(typeof doc.registration_endpoint === 'string' ? { registration_endpoint: doc.registration_endpoint } : {}),
+    ...(typeof doc.device_authorization_endpoint === 'string' ? { device_authorization_endpoint: doc.device_authorization_endpoint } : {}),
     ...(doc.authorization_response_iss_parameter_supported === true ? { authorization_response_iss_parameter_supported: true } : {}),
   }
 }
+
+/**
+ * Whether the cloud lets our programs work with threads (CLI-2): its document of `<address>/api` (RFC 9728) names all of their scopes. One that has no
+ * such document, or names less, does not.
+ */
+export async function discoverCloudThreads(address: string, fetchFn: FetchFn = fetch): Promise<boolean> {
+  const res = await request(fetchFn, `${trimSlash(address)}/.well-known/oauth-protected-resource/api`, { headers: { accept: 'application/json' } })
+  if (res.status >= 500) throw new Error(`HTTP ${res.status}`)
+  const { scopes_supported: scopes } = await readJson(res, 'Nexgile Cloud discovery').catch((): Record<string, unknown> => ({}))
+  return Array.isArray(scopes) && NEXGILE_CLOUD_THREAD_SCOPES.every((scope) => scopes.includes(scope))
+}
+
+/** What a sign-in asks for. */
+const scopesOf = (withThreads: boolean): string => [...NEXGILE_CLOUD_SCOPES, ...(withThreads ? NEXGILE_CLOUD_THREAD_SCOPES : [])].join(' ')
 
 /**
  * The authorize address: code flow with PKCE S256, the first-party client, both scopes, and the two resources
@@ -105,12 +122,14 @@ export function buildCloudAuthorizationUrl(input: {
   state: string
   codeChallenge: string
   clientId?: string
+  /** Also the scopes of threads (`discoverCloudThreads`). */
+  withThreads?: boolean
 }): string {
   const url = new URL(input.metadata.authorization_endpoint)
   url.searchParams.set('response_type', 'code')
   url.searchParams.set('client_id', input.clientId ?? NEXGILE_DESKTOP_CLOUD_CLIENT_ID)
   url.searchParams.set('redirect_uri', input.redirectUri)
-  url.searchParams.set('scope', NEXGILE_CLOUD_SCOPES.join(' '))
+  url.searchParams.set('scope', scopesOf(input.withThreads === true))
   url.searchParams.set('state', input.state)
   url.searchParams.set('code_challenge', input.codeChallenge)
   url.searchParams.set('code_challenge_method', 'S256')
@@ -163,7 +182,7 @@ function tokenFrom(body: Record<string, unknown>, what: string): CloudTokenRespo
   }
 }
 
-async function postForm(fetchFn: FetchFn, url: string, form: Record<string, string>): Promise<Response> {
+async function postForm(fetchFn: FetchFn, url: string, form: Record<string, string> | [string, string][]): Promise<Response> {
   return request(fetchFn, url, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
@@ -185,6 +204,79 @@ export async function exchangeCloudCode(
     resource: cloudApiResource(input.address),
   })
   return tokenFrom(await readJson(res, 'Signing in to Nexgile Cloud'), 'Signing in to Nexgile Cloud')
+}
+
+const DEVICE_GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:device_code'
+
+/** The two codes of a sign-in without a browser on this computer (RFC 8628 §3.2). */
+export interface CloudDeviceCode {
+  deviceCode: string
+  /** What the person types at `page`, or finds typed already at `pageWithCode` */
+  userCode: string
+  page: string
+  pageWithCode: string
+  expiresInSeconds: number
+  intervalSeconds: number
+}
+
+/** Asks for the codes, for the same scopes and resources as a sign-in in the browser. */
+export async function requestCloudDeviceCode(input: { metadata: CloudAuthorizationServer; address: string; withThreads?: boolean }, fetchFn: FetchFn = fetch): Promise<CloudDeviceCode> {
+  const { metadata, address } = input
+  if (!metadata.device_authorization_endpoint) throw new CloudOAuthError('Nexgile Cloud offers no sign-in with a code here.', 'unauthorized_client')
+  const what = 'Signing in with a code'
+  const res = await postForm(fetchFn, metadata.device_authorization_endpoint, [
+    ['client_id', NEXGILE_DESKTOP_CLOUD_CLIENT_ID],
+    ['scope', scopesOf(input.withThreads === true)],
+    ...[cloudApiResource(address), cloudMcpResource(address), cloudGatewayResource(address)].map((resource): [string, string] => ['resource', resource]),
+  ])
+  const body = await readJson(res, what)
+  const text = (key: string): string => {
+    const value = body[key]
+    if (typeof value !== 'string' || !value) throw new CloudOAuthError(`${what}: Nexgile Cloud sent no ${key}`)
+    return value
+  }
+  const seconds = (key: string, otherwise: number): number => (typeof body[key] === 'number' && body[key] > 0 ? body[key] : otherwise)
+  // Both are shown to a person and the page is opened for them: only a page of the address itself, and only a code that can be typed
+  const pageOf = (value: string): string => {
+    const url = URL.parse(value)
+    if (url?.origin !== new URL(address).origin) throw new CloudOAuthError(`${what}: the page to type the code at is not one of ${address}`)
+    return url.href
+  }
+  const page = pageOf(text('verification_uri'))
+  const userCode = text('user_code')
+  if (!/^[A-Z0-9-]{4,20}$/i.test(userCode)) throw new CloudOAuthError(`${what}: Nexgile Cloud sent a code that cannot be typed`)
+  return {
+    deviceCode: text('device_code'),
+    userCode,
+    page,
+    pageWithCode: typeof body.verification_uri_complete === 'string' ? pageOf(body.verification_uri_complete) : page,
+    expiresInSeconds: seconds('expires_in', 600),
+    intervalSeconds: seconds('interval', 5),
+  }
+}
+
+/** Asks once whether the person has answered: the family's first tokens, or why there are none yet (RFC 8628 §3.5). */
+export async function askForCloudDeviceTokens(
+  input: { metadata: CloudAuthorizationServer; address: string; deviceCode: string },
+  fetchFn: FetchFn = fetch,
+): Promise<{ tokens: CloudTokenResponse } | { wait: 'as_before' | 'longer' }> {
+  const res = await postForm(fetchFn, input.metadata.token_endpoint, {
+    grant_type: DEVICE_GRANT_TYPE,
+    device_code: input.deviceCode,
+    client_id: NEXGILE_DESKTOP_CLOUD_CLIENT_ID,
+    resource: cloudApiResource(input.address),
+  })
+  if (res.status === 429 || res.status >= 500) {
+    await res.arrayBuffer().catch(() => undefined)
+    return { wait: 'longer' }
+  }
+  try {
+    return { tokens: tokenFrom(await readJson(res, 'Signing in to Nexgile Cloud'), 'Signing in to Nexgile Cloud') }
+  } catch (error) {
+    if (error instanceof CloudOAuthError && error.code === 'authorization_pending') return { wait: 'as_before' }
+    if (error instanceof CloudOAuthError && error.code === 'slow_down') return { wait: 'longer' }
+    throw error
+  }
 }
 
 /** Refreshes the family for `resource` (one of the grant's); the refresh token rotates. */

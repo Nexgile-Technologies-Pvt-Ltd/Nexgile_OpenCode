@@ -202,6 +202,12 @@ function ServerRow({ row, workspaceId, onChanged }: { row: McpServerRow; workspa
             </div>
             <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-caption text-tertiary" data-testid="mcp-server-summary">
               <span data-testid="mcp-server-status">{t(STATUS_LABEL_KEYS[row.status])}</span>
+              {row.isOwnSignIn && (
+                <>
+                  <span aria-hidden>·</span>
+                  <span data-testid="mcp-server-own-sign-in">{t('mcpServers.serverRow.ownSignIn')}</span>
+                </>
+              )}
               {!offline && row.toolCount > 0 && (
                 <>
                   <span aria-hidden>·</span>
@@ -219,7 +225,7 @@ function ServerRow({ row, workspaceId, onChanged }: { row: McpServerRow; workspa
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {busy && <Spinner className="text-sm" />}
-          {row.status === 'not-started' && mayStart && (
+          {row.status === 'not-started' && mayStart && !row.isOwnSignIn && (
             <IconTip label={t('mcpServers.serverRow.startHint')}>
               <Button variant="secondary" size="sm" disabled={busy} onClick={() => void start()}>
                 <Play aria-hidden />
@@ -227,7 +233,7 @@ function ServerRow({ row, workspaceId, onChanged }: { row: McpServerRow; workspa
               </Button>
             </IconTip>
           )}
-          {row.status === 'disconnected' && mayStart && (
+          {row.status === 'disconnected' && mayStart && !row.isOwnSignIn && (
             <IconTip label={t('mcpServers.serverRow.retryHint')}>
               <Button variant="secondary" size="sm" disabled={busy} onClick={() => void start()}>
                 <RotateCw aria-hidden />

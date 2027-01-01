@@ -10,7 +10,7 @@ import { NotRecorded } from '../record/run-record.ts'
 import { isAway } from '../store/index.ts'
 import type { PostgresLedger } from './ledger.ts'
 import { STALE_CLAIM_MS } from './schedule.ts'
-import { nextMove, type OpenAttempt } from './states.ts'
+import { MOST_SENDS_THAT_GO_ON, nextMove, type OpenAttempt } from './states.ts'
 import type { Evidence, LedgerAttempt } from './types.ts'
 
 /** What the gateway can do for one attempt. When one of them rejects, nothing is proven. */
@@ -105,9 +105,9 @@ export const openAttemptOf = (a: LedgerAttempt): OpenAttempt => ({
 })
 
 /** Notes that the call goes out and does it. Null: another worker was faster, so nothing was called. */
-async function callOnce(ledger: PostgresLedger, a: LedgerAttempt, tools: AttemptTools, options: ResolveOptions): Promise<LedgerAttempt | null> {
+async function callOnce(ledger: PostgresLedger, a: LedgerAttempt, tools: AttemptTools, options: ResolveOptions, goesOn = false): Promise<LedgerAttempt | null> {
   let sent: LedgerAttempt
-  const send = () => ledger.send(a.scope.areaId, a.attemptId, { answerWithinMs: tools.answerWithinMs ?? options.answerWithinMs, lateMs: options.lateMs ?? a.lateMs, seen: a.sent })
+  const send = () => ledger.send(a.scope.areaId, a.attemptId, { answerWithinMs: tools.answerWithinMs ?? options.answerWithinMs, lateMs: options.lateMs ?? a.lateMs, seen: a.sent, goesOn })
   try {
     // while nothing has left, whoever asked hears at once that nothing was done
     sent = await (a.state === 'claimed' ? send() : untilItAnswers(options, send))
@@ -189,6 +189,12 @@ async function untilSettled(ledger: PostgresLedger, attempt: LedgerAttempt, tool
     if (seen === null) continue
     // a look that was cut off says nothing, and must not count as the last one
     if (seen.saw === 'unclear' && signal.aborted) break
+    if (seen.saw === 'not_happened' && seen.goesOn && !a.isAnswered && a.sent < MOST_SENDS_THAT_GO_ON) {
+      const why = tools.heldBack ? await untilItAnswers(options, () => tools.heldBack!(a)) : null
+      // nothing is on its way, so it has its end now, and whoever comes back after the stop goes on from there
+      a = why ? (await untilItAnswers(options, () => ledger.saw(a.scope.areaId, a.attemptId, { saw: 'not_happened', ...why, ofAttempt: true }, 'check', a.scope.runId))).attempt : ((await callOnce(ledger, a, tools, options, true)) ?? (await read()))
+      continue
+    }
     a = (await untilItAnswers(options, () => ledger.saw(a.scope.areaId, a.attemptId, held && seen.saw === 'not_happened' ? { saw: 'not_happened', ...held } : seen, 'check', a.scope.runId))).attempt
   }
   return a

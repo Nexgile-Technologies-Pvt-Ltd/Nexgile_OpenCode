@@ -57,6 +57,18 @@ describe('a Jira through a relay: what is changed', () => {
     expect(send('POST', '/rest/api/2/issue/SHOP-7/comment', { body: 'Done' })).toMatchObject({ about: { issue: 'SHOP-7' }, changes: true, body: '{"body":"Done"}' })
   })
 
+  test('a comment is written for the team, and one that is there is changed: with its words only', () => {
+    const note = { body: 'Done', properties: [{ key: 'sd.public.comment', value: { internal: true } }] }
+    expect(send('POST', '/rest/api/2/issue/10042/comment', note)).toMatchObject({ about: { issue: '10042' }, changes: true, body: JSON.stringify(note) })
+    expect(send('PUT', '/rest/api/2/issue/10042/comment/77', { body: 'Done now' })).toMatchObject({ about: { issue: '10042' }, changes: true, method: 'PUT', body: '{"body":"Done now"}' })
+    for (const properties of [[], [{ key: 'sd.public.comment', value: { internal: false } }], [{ key: 'other', value: { internal: true } }], [...note.properties, ...note.properties], [{ ...note.properties[0], more: 1 }], 'x']) {
+      expect([properties, send('POST', '/rest/api/2/issue/10042/comment', { body: 'Done', properties })]).toEqual([properties, null])
+    }
+    for (const body of [{}, { body: 7 }, { body: 'x', visibility: { type: 'group', value: 'all' } }, { body: 'x', author: { name: 'boss' } }, note]) expect([body, send('PUT', '/rest/api/2/issue/10042/comment/77', body)]).toEqual([body, null])
+    for (const path of ['/rest/api/2/issue/10042/comment/', '/rest/api/2/issue/10042/comment/x', '/rest/api/2/issue/10042/comment/77/properties', '/rest/api/2/issue/10042/comment/77?notifyUsers=false', '/rest/api/2/issue/10042/comment/../77']) expect([path, send('PUT', path, { body: 'x' })]).toEqual([path, null])
+    expect(readJiraRequest('DELETE', '/rest/api/2/issue/10042/comment/77', null)).toBeNull()
+  })
+
   test('nothing else of it: another project, another type, who may read a comment', () => {
     for (const [method, path, body] of [
       ['PUT', '/rest/api/2/issue/SHOP-7', { fields: { project: { id: '10011' } } }],

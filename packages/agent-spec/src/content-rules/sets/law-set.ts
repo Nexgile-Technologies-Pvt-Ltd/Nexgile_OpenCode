@@ -10,7 +10,7 @@ import type { MarkRule, OrderMark } from '../words.ts'
 import type { AreaFactId, Bound } from './facts.ts'
 
 /** The ids are stored in the rules of organisations and stand in signed files, so they never change. They stand here in the order of the page. */
-export const LAW_SET_IDS = ['soc2', 'iso-27001', 'pci-dss', 'eu-ai-act', 'gdpr', 'hipaa', 'finance', 'fair'] as const
+export const LAW_SET_IDS = ['soc2', 'iso-27001', 'pci-dss', 'ccpa', 'fedramp', 'mas', 'pdpa-sg', 'privacy-au', 'ism', 'pspf', 'irap', 'eu-ai-act', 'gdpr', 'hipaa', 'finance', 'fair'] as const
 export type LawSetId = (typeof LAW_SET_IDS)[number]
 export const isLawSetId = (id: string): id is LawSetId => LAW_SET_IDS.some((one) => one === id)
 
@@ -29,6 +29,8 @@ export const PROOFS = {
   decisions: ['rule.decided'],
   /** Runs, agents and areas that somebody stopped. */
   stops: ['run.stopped', 'stop.set'],
+  /** A class of information, such as PROTECTED, that a case got, and each question about a lower one that somebody has decided. */
+  classes: ['case.classed', 'case.class_decided'],
   /** Texts in which the content checks found something. */
   texts: ['content.checked'],
   /** An action of which nobody knew whether it had happened, one that was looked for so that it is not sent twice, and work that was tried again. */
@@ -39,6 +41,8 @@ export const PROOFS = {
   roles: ['role.given', 'role.taken'],
   /** What was deleted for a person who asked for it. */
   deleted: ['case.forgotten'],
+  /** What people asked about their own data, and what they were answered: never who they are. */
+  requests: ['request.received', 'request.answered'],
   /** Each setting that somebody changed, with who, when and why, and each start of the program with another settings file. */
   settings: ['setting.changed', 'settings_file.changed'],
   /** Keys and passwords that were made, renewed or ended: of programs, of everything that is connected, and the one that encrypts. */
@@ -57,10 +61,10 @@ export const SIGN_IN = 'person.signed_in'
 /** What a Runtime counts for a kind of proof. */
 export const typesOfProof = (kind: ProofId): readonly string[] => (kind === 'sign_ins' ? [SIGN_IN] : PROOFS[kind])
 /** What stands in the record of a run, and goes with it when the time of the record is over. The others stay. */
-export const GONE_WITH_RUNS: ReadonlySet<ProofId> = new Set<ProofId>(['runs', 'approvals', 'answers', 'decisions', 'stops', 'texts', 'faults'])
+export const GONE_WITH_RUNS: ReadonlySet<ProofId> = new Set<ProofId>(['runs', 'approvals', 'answers', 'decisions', 'stops', 'classes', 'texts', 'faults'])
 export const PROOF_IDS = Object.keys(PROOFS) as ProofId[]
 /** By these the runs of an area are found (`proof` of `runs.list`): whoever reads that something was found in 12 texts goes on to their cases. */
-export const PROOFS_OF_RUNS = ['texts', 'approvals', 'answers', 'decisions', 'stops', 'faults'] as const satisfies readonly ProofId[]
+export const PROOFS_OF_RUNS = ['texts', 'approvals', 'answers', 'decisions', 'stops', 'classes', 'faults'] as const satisfies readonly ProofId[]
 export type ProofOfRuns = (typeof PROOFS_OF_RUNS)[number]
 
 /**
@@ -122,6 +126,8 @@ export interface LawSet {
   /** The law as the set was written after it, a day: a law that changed later may ask for more. */
   asOf: string
   rules: readonly LawRule[]
+  /** Something that nobody may overlook stands above its rules: what the set does not say. The words are under `studio.contentRules.sets.of.<set>.note`. */
+  hasNote?: true
   /** Of a standard: every point of it, so that nobody has to ask what became of one. */
   points?: StandardPoints
 }

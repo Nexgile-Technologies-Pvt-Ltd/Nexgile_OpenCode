@@ -1,0 +1,5 @@
+id: rule-label-fixed-day
+title: A card with a fixed day
+rule: which-label
+input: { about: fixed_day }
+expect: { output: ["contains(${output.labels}, 'Fixed day')"] }

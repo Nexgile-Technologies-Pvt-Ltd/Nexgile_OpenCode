@@ -5,7 +5,8 @@
  * copy, every part ticked at first. What is never copied is said under the parts.
  *
  * What it does with the form is in `use-project-copy.ts`. When everything was copied the new project opens. When the copy
- * stopped at a part, or left automations out, the dialog says so and offers to open the new project (it exists either way).
+ * stopped at a part, or left automations out, the dialog says so and offers to open the new project (it exists either way);
+ * its home says what is not there and copies the rest (#2408, `home/UnfinishedCopy.tsx`).
  * Focus goes to the name when the dialog opens, to the field the server refused, and to Open when the result shows.
  */
 import { useEffect, useId, useRef, type RefObject } from 'react'
@@ -21,7 +22,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { KeyField } from '../key-suggest'
 import { VisibilityField } from '../pages/NewProjectPage'
 import { projectPath } from '../paths'
-import { copyOutcome, COPY_PART_KEYS, PROJECT_COPY_PARTS, toggledParts, type CopyFault, type CopyValues, type ProjectCopyPart } from '../project-copy'
+import { copyOutcome, COPY_PART_KEYS, PROJECT_COPY_PARTS, toggledParts, type CopyFault, type CopyOutcome, type CopyValues, type ProjectCopyPart } from '../project-copy'
 import { PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX } from '../project-form'
 import type { SpecsProblem } from '../specs-errors'
 import { SpecsProblemNotice } from './parts'
@@ -168,10 +169,21 @@ export function CopyResult({ copy, projectKey }: { copy: Pick<ProjectCopy, 'stat
               {t(outcome.reasonKey ?? 'specs.project.errors.unexpected')}
             </Notice>
           )
-        : <Notice tone="info">{t('specs.project.copy.ready', { key: projectKey })}</Notice>}
-      <p className="text-label-sm" data-copy-copied="">{copied.length > 0 ? t('specs.project.copy.copiedParts', { parts: formatList(copied, { locale: i18n.language || 'en' }) }) : t('specs.project.copy.nothingCopied')}</p>
-      {outcome.skipped > 0 && <p className="text-label-sm" data-copy-skipped={outcome.skipped}>{t('specs.project.copy.skipped', { count: outcome.skipped })}</p>}
+        : <Notice tone="info">{t(outcome.status === 'running' ? 'specs.project.copy.cutOff' : 'specs.project.copy.ready', { key: projectKey })}</Notice>}
+      {outcome.status !== 'running' && <p className="text-label-sm" data-copy-copied="">{copied.length > 0 ? t('specs.project.copy.copiedParts', { parts: formatList(copied, { locale: i18n.language || 'en' }) }) : t('specs.project.copy.nothingCopied')}</p>}
+      <LeftOut outcome={outcome} />
     </div>
+  )
+}
+
+/** What did not come although it was asked for: automations that cannot be set up there, and what the new project had already. */
+export function LeftOut({ outcome: { skipped, stayed } }: { outcome: Pick<CopyOutcome, 'skipped' | 'stayed'> }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      {skipped > 0 && <p className="text-label-sm" data-copy-skipped={skipped}>{t('specs.project.copy.skipped', { count: skipped })}</p>}
+      {stayed > 0 && <p className="text-label-sm" data-copy-stayed={stayed}>{t('specs.project.copy.stayed', { count: stayed })}</p>}
+    </>
   )
 }
 
@@ -185,7 +197,7 @@ export function CopyProjectDialog({ org, project, client, onClose }: CopyProject
     client,
     onDone: (copied) => {
       const told = copyOutcome(copied.copy)
-      if (told.status === 'done' && told.skipped === 0) openNew(copied.project.key)
+      if (told.status === 'done' && told.skipped + told.stayed === 0) openNew(copied.project.key)
       else form.setResult(copied)
     },
   })

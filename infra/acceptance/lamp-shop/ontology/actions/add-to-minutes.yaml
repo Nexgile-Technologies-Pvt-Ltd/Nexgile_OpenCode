@@ -1,0 +1,39 @@
+id: add-to-minutes
+title: Add to minutes
+object: minutes
+connection: google-workspace
+call: { action: insert-text, version: "1", values: { where: end } }
+input:
+  type: object
+  properties:
+    document: { type: string, title: "The document: its number, or its address", maxLength: 500 }
+    text: { type: string, title: One sentence, minLength: 1, maxLength: 1000 }
+  required: [document, text]
+output:
+  type: object
+  properties:
+    document: { type: string, title: Number of the document }
+    before:
+      type: object
+      title: What takes the change back
+      properties:
+        steps: { type: string, title: "What to do for it, as the action has written it down", maxLength: 200000 }
+        isTooLong: { type: boolean, title: It was too much to keep. A person finds it in the history of versions }
+        lost: { type: string, title: What nobody but a person can bring back, maxLength: 5000 }
+  required: [document, before]
+effect: reversible
+undo: put-a-document-back-as-it-was
+key: ["${run.caseId}", "${input.document}", "${input.text}"]
+key_sent_as: connection
+check: { read: find-in-minutes, with: { document: "${input.document}", find: "${input.text}" }, expect: "${output.count} > 0" }
+limit: { count_of: actions, max: 20, per: day, for: person }
+approval:
+  when: always
+  by: role:service
+  deadline: 24h
+  stand_in: role:service-head
+  own: { reason: The yes shows people the words before they stand in the minutes., only: true }
+state: approved
+source: { kind: service, ref: google-workspace, place: insert-text }
+owner: role:service-head
+valid: { from: 2026-12-31, until: null }

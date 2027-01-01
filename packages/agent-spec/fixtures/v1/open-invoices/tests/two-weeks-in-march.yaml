@@ -1,0 +1,24 @@
+id: two-weeks-in-march
+title: What is due and what has a discount is paid
+workflow: payments-of-today
+start:
+  ledgerly:
+    invoices:
+      - { invoiceId: 2026-4401, supplier: "Lamps and more", due: 2027-03-01, total: "12.50", status: open }
+      - { invoiceId: 2026-4402, supplier: "Paper, pens and ink", due: 2027-03-04, total: "25.00", status: open }
+      - { invoiceId: 2026-4403, supplier: "North Freight", due: 2027-03-07, total: "37.50", status: open }
+      - { invoiceId: 2026-4404, supplier: "Lamps and more", due: 2027-03-10, total: "50.00", status: open }
+      - { invoiceId: 2026-4405, supplier: "Paper, pens and ink", due: 2027-03-13, total: "62.50", status: open }
+      - { invoiceId: 2026-4406, supplier: "North Freight", due: 2027-03-16, total: "75.00", status: open }
+      - { invoiceId: 2026-4407, supplier: "Lamps and more", due: 2027-03-19, total: "87.50", status: open }
+      - { invoiceId: 2026-4408, supplier: "Paper, pens and ink", due: 2027-03-22, total: "100.00", status: open }
+      - { invoiceId: 2026-4409, supplier: "North Freight", due: 2027-03-25, total: "112.50", status: open }
+      - { invoiceId: 2026-4410, supplier: "Lamps and more", due: 2027-03-01, total: "125.00", status: open }
+      - { invoiceId: 2026-4411, supplier: "Paper, pens and ink", due: 2027-03-04, total: "137.50", status: open }
+      - { invoiceId: 2026-4412, supplier: "North Freight", due: 2027-03-07, total: "150.00", status: open }
+input: { day: 2027-03-04 }
+expect:
+  output:
+    # four are due, and 2026-4404 has a discount until ten days before it is due
+    - join(pick(${output.payments}, "invoiceId"), " ") == "2026-4401 2026-4402 2026-4404 2026-4410 2026-4411"
+    - not is_missing(${output.table}) and starts_with(${output.table}, "[5]{invoiceId,total,why}:")

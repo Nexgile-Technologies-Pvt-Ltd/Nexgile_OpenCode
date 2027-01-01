@@ -10,8 +10,9 @@
  * - `not_paused`: this reading does not wait for anybody
  * - `too_little`: the new amount is not more than what was spent
  * - `full`: the base has as many facts as there may be
+ * - `too_slow`: the database has not answered in time, also not for a part of it
  */
-export type FactRefusal = 'changed' | 'person_only' | 'no_kinds' | 'bad_kinds' | 'is_reading' | 'nothing_to_read' | 'not_paused' | 'too_little' | 'full'
+export type FactRefusal = 'changed' | 'person_only' | 'no_kinds' | 'bad_kinds' | 'is_reading' | 'nothing_to_read' | 'not_paused' | 'too_little' | 'full' | 'too_slow'
 export class FactsRefused extends Error {
   override readonly name = 'FactsRefused'
   constructor(

@@ -7,12 +7,15 @@ import type { Locator, Page } from '@playwright/test'
 import { en } from '../support/session-checks.ts'
 import { openStill } from './support/measure.ts'
 import { clientOf, createProject, expect, specsPaths, test } from './support/specs-fixtures.ts'
+import { openChangeTemplates } from './support/templates-page.ts'
 
 interface Setting {
   tab: string
   field(page: Page): Locator
   /** What is typed; without it the box is pressed. */
   text?: string
+  /** The part of the page that holds the field, where the page has parts. */
+  part?(page: Page): Promise<void>
   /** What has to be pressed first, so that the field is there. */
   begin?(page: Page): Promise<void>
 }
@@ -20,7 +23,7 @@ const SETTINGS: readonly Setting[] = [
   { tab: 'general', field: (page) => page.locator('[data-general-settings] textarea'), text: 'A shop for pagers.' },
   { tab: 'pull-requests', field: (page) => page.locator('[data-run-video-days]'), text: '21' },
   { tab: 'drift-checks', field: (page) => page.locator('[data-drift-days]').first(), text: '9' },
-  { tab: 'templates', field: (page) => page.locator('[data-writing-standard-section]').first() },
+  { tab: 'templates', field: (page) => page.locator('[data-writing-standard-section]').first(), part: openChangeTemplates },
   { tab: 'variants', field: (page) => page.locator('[data-variants-name]').first(), text: 'Country', begin: (page) => page.locator('[data-variants-dimension-add]').click() },
   { tab: 'statuses', field: (page) => page.locator('[data-status-category="blocked"] [data-status-name]').first(), text: 'Stuck' },
   { tab: 'design-categories', field: (page) => page.locator('[data-design-category-form="add"] [data-design-category-field="name"]'), text: 'Screens' },
@@ -49,6 +52,7 @@ test('a setting that was changed and not saved asks before its page is left, on 
       await goTo(page, setting.tab)
       await expect(question(page)).toHaveCount(0)
       const field = setting.field(page)
+      await setting.part?.(page)
       await setting.begin?.(page)
       const was = await read(field, setting)
       if (setting.text === undefined) await field.click()
@@ -60,13 +64,14 @@ test('a setting that was changed and not saved asks before its page is left, on 
       await expect(question(page)).toContainText(en('specs.project.settings.leaving'))
       await press(page, 'stay')
       await expect(question(page)).toHaveCount(0)
-      await expect(page).toHaveURL(new RegExp(`/settings/${setting.tab}$`))
+      await expect(page).toHaveURL(new RegExp(`/settings/${setting.tab}(\\?tab=\\w+)?$`))
       expect(await read(field, setting)).toBe(now)
 
       await goTo(page, other)
       await press(page, 'go')
       await expect(page).toHaveURL(new RegExp(`/settings/${other}$`))
       await goTo(page, setting.tab)
+      await setting.part?.(page)
       if (setting.begin) await expect(field).toHaveCount(0)
       else await expect.poll(() => read(field, setting)).toBe(was)
     })

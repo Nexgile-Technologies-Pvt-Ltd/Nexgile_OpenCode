@@ -1,0 +1,14 @@
+/// The database of the shop
+expression Server = "db.shop.test" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+
+expression Database = "shop" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+
+expression RangeStart = #datetime(2020, 1, 1, 0, 0, 0) meta [IsParameterQuery=true, Type="DateTime", IsParameterQueryRequired=true]
+
+expression RangeEnd = #datetime(2030, 1, 1, 0, 0, 0) meta [IsParameterQuery=true, Type="DateTime", IsParameterQueryRequired=true]
+
+expression Shop =
+		let
+		    Source = PostgreSQL.Database(Server, Database, [HierarchicalNavigation=false])
+		in
+		    Source

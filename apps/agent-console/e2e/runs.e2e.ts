@@ -1,6 +1,7 @@
 /** Runs, as people read them: the list with its search, one run in three depths, live, on paper, and what a role does not see (CNS-3). */
 import { text } from 'node:stream/consumers'
 import type { BrowserContext, Page } from '@playwright/test'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
 import { fits } from './support/fits.ts'
@@ -24,6 +25,7 @@ const noSideways = async (page: Page): Promise<void> => {
 }
 
 test('a run that waits for an action worker names it, in a read and in a step of code, in both languages', async ({ page, context, bench }) => {
+  await bench.asWritten('wharf')
   await bench.tell('withoutWorker', { area: 'wharf' })
   await bench.signInAs(context, 'Olga', { wharf: ['operator'] })
   await page.goto(`${bench.address}/areas/wharf/runs`)
@@ -39,6 +41,7 @@ test('a run that waits for an action worker names it, in a read and in a step of
 })
 
 test('the list: from a search to a run and back, by hand and by keyboard', async ({ page, context, bench }) => {
+  await bench.asWritten('finance')
   await reader(bench, context)
   const key = `CASE-${test.info().workerIndex}-${Date.now()}`
   const { id } = await bench.tell('run', { caseKey: key })
@@ -210,7 +213,7 @@ test.describe('the page to print', () => {
   })
 })
 
-test('live: a new step shows within two seconds, also after the Runtime was away, and the end changes the state', async ({ page, context, bench }) => {
+test('live: a new step shows within two seconds, also after the Runtime was away, and the end changes the state', { tag: '@speed' }, async ({ page, context, bench }) => {
   const { id } = await bench.tell('run', { caseKey: 'INV-live', isOver: false, events: [started(), begin('check', 'read')] })
   await reader(bench, context)
   await open(page, bench, id)
@@ -232,7 +235,7 @@ test('live: a new step shows within two seconds, also after the Runtime was away
   await expect(main(page).getByText('is under way')).toHaveCount(0)
 })
 
-test('a run with 2,000 steps, and 500 items in one line', async ({ page, context, bench }) => {
+test('a run with 2,000 steps, and 500 items in one line', { tag: '@speed' }, async ({ page, context, bench }) => {
   const steps = Array.from({ length: 2000 }, (_, n) => [begin(`s-${n + 1}`, 'agent'), end(`s-${n + 1}`)]).flat()
   const items = Array.from({ length: 500 }, (_, n) => [begin(`item/${n + 1}`, 'agent'), end(`item/${n + 1}`, null, n === 321 ? { code: 'x', message: 'made up' } : null)]).flat()
   const { id: long } = await bench.tell('run', { caseKey: 'INV-long', events: [started(), ...steps, finished] })
@@ -281,12 +284,13 @@ test('a team of agents is a tree, and what was stopped or hangs says so', async 
   await expect(page.locator('dl').first()).toContainText('Broken off')
 
   const { id: hangs } = await bench.tell('run', { caseKey: 'INV-hangs', isOver: false, events: [started(), begin('check', 'read')] })
-  for (const number of [1, 2]) await bench.tell('changeEvent', { run: hangs, number, at: new Date(Date.now() - 3 * 3_600_000).toISOString() })
+  for (const number of [1, 2]) await bench.tell('changeEvent', { run: hangs, number, at: new Date(Date.now() - 3 * 3_600_000 - 5_000).toISOString() })
   await open(page, bench, hangs)
   await expect(main(page).getByText(/^Nothing has happened since .*\(3 hours ago\)$/)).toBeVisible()
 })
 
 test('who asked whom, with what each agent did cost, also in the runs inside', async ({ page, context, bench }) => {
+  await bench.asWritten('finance')
   await reader(bench, context, 'builder')
   const by = (id: string, calledBy?: string) => ({ kind: 'agent', id, ...(calledBy && { calledBy }) })
   const model = (step: string, id: string, costUsd: string | null, calledBy?: string) => [by(id, calledBy), { type: 'model.called', v: 1, step, role: 'main', model: null, usage: { input: 1200, output: 80, cacheRead: 0, cacheWrite: 0, estimated: false }, costUsd, failure: null }]
@@ -388,7 +392,7 @@ test('the record is checked, saved as a file, and printed with everything open',
   await expect(main(page).getByText(/is not as it was written/)).toBeHidden()
 })
 
-test('an answer of 8 MB: the pages open at once and say how large it is, and it is saved as a file', async ({ page, context, bench }) => {
+test('an answer of 8 MB: the pages open at once and say how large it is, and it is saved as a file', { tag: '@speed' }, async ({ page, context, bench }) => {
   await reader(bench, context)
   const read: Event = { type: 'action.done', v: 1, requestKey: 'bills/1', receipt: 'R-large', output: { rows: 'x'.repeat(8_000_000) }, allowedBy: [], saw: null }
   const small: Event = { ...read, requestKey: 'bills/2', receipt: 'R-small', output: { rows: 'three bills' } }
@@ -474,6 +478,7 @@ test('each person reads the times of their own zone, also over the change to win
 })
 
 test('runs that a run has started for each bill are told apart: in the list, by the search, and on the way there and back', async ({ page, context, bench }) => {
+  await bench.asWritten('finance')
   await reader(bench, context)
   const word = `Bill${Date.now()}`
   const { id: round } = await bench.tell('run', { caseKey: `Round of ${word}`, events: [started(), finished] })
@@ -521,7 +526,7 @@ test('no such run, a run of another area, and a strange address', async ({ page,
   }
 })
 
-test('the list of 100,000 runs opens in under a second', async ({ page, context, bench }) => {
+test('the list of 100,000 runs opens in under a second', { tag: '@speed' }, async ({ page, context, bench }) => {
   await bench.tell('manyRuns', { area: 'sales', count: 100_000 })
   await bench.signInAs(context, 'Rita', { sales: ['auditor'] })
   await page.goto(`${bench.address}/areas/sales/overview`)
@@ -550,8 +555,8 @@ test('names in every script and as long as can be, on a phone, in two tabs, and 
     await page.getByRole('searchbox').fill(caseKey.slice(0, 6))
     await page.keyboard.press('Enter')
     await noSideways(page)
-    await page.getByRole('link', { name: caseKey, exact: true }).click()
-    await expect(page.getByRole('heading', { level: 1, name: caseKey, exact: true })).toBeVisible()
+    await page.getByRole('link', { name: inItsPlace(caseKey), exact: true }).click()
+    await expect(page.getByRole('heading', { level: 1, name: inItsPlace(caseKey), exact: true })).toBeVisible()
     await expect(page.locator('main ol')).toContainText(caseKey.slice(0, 40))
     await noSideways(page)
     expect(page.url()).toContain(id)

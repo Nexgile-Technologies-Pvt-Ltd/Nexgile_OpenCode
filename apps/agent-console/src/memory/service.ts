@@ -7,6 +7,8 @@ export type Kept = NonNullable<WhereKept['service']>
 export type Offer = WhereKept['offers'][number]
 export type OfferField = Offer['fields'][number]
 export type SignInWay = Offer['signIn'][number]
+/** A call that a service of the company's own can lack. */
+export type Call = Kept['without'][number]
 
 /** The Runtime tries a service before it saves it, and looks for its entries again and again: longer than any other request takes. */
 export const TRY_TAKES = 110_000
@@ -24,6 +26,8 @@ export const PROBLEMS: Readonly<Record<string, TextKey>> = {
   changes: 'memoryService.problem.changes',
   late: 'memoryService.problem.late',
   keeps: 'memoryService.problem.keeps',
+  wrong: 'memoryService.problem.wrong',
+  lacks: 'memoryService.problem.lacks',
 }
 
 /** Where the key of a service lies: given on the page, or in a key service that the company has already. */
@@ -45,10 +49,13 @@ export interface ServiceDraft {
   named: string | null
   /** The conversations of the area go there too, where the service can keep some. */
   talks: boolean
+  /** The calls that the service does not have, as the Runtime has found out, and whether it is to be connected without them. */
+  lacks: readonly Call[]
+  doesWithout: boolean
   /** An administrator says yes to texts that leave the network. */
   isAgreed: boolean
 }
-export const draftFor = ({ id, address, signIn }: Offer): ServiceDraft => ({ service: id, address: address ?? '', place: {}, signIn: signIn[0]!, way: 'value', keys: { value: '', vault: '', aws: '', azure: '', google: '' }, named: null, talks: false, isAgreed: false })
+export const draftFor = ({ id, address, signIn }: Offer): ServiceDraft => ({ service: id, address: address ?? '', place: {}, signIn: signIn[0]!, way: 'value', keys: { value: '', vault: '', aws: '', azure: '', google: '' }, named: null, talks: false, lacks: [], doesWithout: false, isAgreed: false })
 
 /** What the service asks for with this way of signing in. */
 export const fieldsOf = ({ fields }: Offer, signIn: SignInWay): OfferField[] => fields.filter(({ onlyWith }) => onlyWith === null || onlyWith.includes(signIn))
@@ -56,27 +63,43 @@ export const isOptional = ({ optionalWith }: OfferField, signIn: SignInWay): boo
 /** Everybody has another address, or there is only the public one: somebody says it. For the others it comes out of the region. */
 export const needsAddress = ({ address, needsAddress: isOwn }: Offer): boolean => address !== null || isOwn
 
-export type DraftField = 'address' | 'key' | 'agreed' | OfferField['name']
-/** What a person has to fill in still, by its field. */
-export function missingIn(offer: Offer, { address, place, signIn, way, keys, named, isAgreed }: ServiceDraft): ReadonlyMap<DraftField, TextKey> {
+export type DraftField = 'address' | 'key' | 'join' | 'agreed' | OfferField['name']
+/** What a person has to fill in still, by its field. `hasJoined`: they have looked at the tools of the server, where it is one with tools. */
+export function missingIn(offer: Offer, { address, place, signIn, way, keys, named, isAgreed }: ServiceDraft, hasJoined = false): ReadonlyMap<DraftField, TextKey> {
   const missing = new Map<DraftField, TextKey>()
   if (needsAddress(offer) && address.trim() === '') missing.set('address', 'memoryService.address.missing')
   for (const field of fieldsOf(offer, signIn)) if (!isOptional(field, signIn) && !place[field.name]?.trim()) missing.set(field.name, 'memoryService.field.missing')
   if (signIn === 'key' && named === null && keys[way].trim() === '') missing.set('key', way === 'value' ? 'memoryService.key.missing' : 'memoryService.place.missing')
+  if (offer.joins && !hasJoined) missing.set('join', 'memoryService.lookFirst')
   if (!isAgreed) missing.set('agreed', 'memoryService.yes.missing')
   return missing
 }
 
 /** Where the service is and how the Runtime signs in, as its setting says it. What belongs to another way of signing in is not sent. */
-export function whereOf(offer: Offer, draft: ServiceDraft): { address?: string; place?: Record<string, string>; signIn?: SignInWay; key?: KeyGiven; talks?: boolean } {
+export function whereOf(offer: Offer, draft: ServiceDraft): { address?: string; place?: Record<string, string>; signIn?: SignInWay; key?: KeyGiven; talks?: boolean; without?: Call[] } {
   const { signIn } = draft
   const address = draft.address.trim()
   const place = Object.fromEntries(fieldsOf(offer, signIn).flatMap(({ name }) => (draft.place[name]?.trim() ? [[name, draft.place[name].trim()]] : [])))
-  return { ...(address && { address }), ...(offer.fields.length > 0 && { place }), ...(offer.signIn.length > 1 && { signIn }), ...(signIn === 'key' && { key: keyOf(draft) }), ...(offer.talks !== null && { talks: draft.talks }) }
+  return { ...(address && { address }), ...(offer.fields.length > 0 && { place }), ...(offer.signIn.length > 1 && { signIn }), ...(signIn === 'key' && { key: keyOf(draft) }), ...(offer.talks !== null && { talks: draft.talks }), ...(draft.doesWithout && draft.lacks.length > 0 && { without: [...draft.lacks] }) }
 }
 
 export type KeyGiven = { value: string } | { vault: string } | { aws: string } | { azure: string } | { google: string } | { named: string }
 export const keyOf = ({ way, keys, named }: Pick<ServiceDraft, 'way' | 'keys' | 'named'>): KeyGiven => (named === null ? ({ [way]: keys[way].trim() } as KeyGiven) : { named })
+
+/** What it is called. A kind that no company sells has a name in the language of the page. */
+export const titleOf = ({ id, title, vendor }: Pick<Offer, 'id' | 'title' | 'vendor'>): { key: TextKey } | { title: string } => (vendor === null && (id === 'own' || id === 'mcp') ? { key: `memoryService.kind.${id}` } : { title })
+
+/**
+ * The calls that the service lacks now, when they are others than somebody has said: then it is asked for one that is not there, or not asked for one that
+ * is. Null: they are the same, nobody has looked, or something else is wrong first.
+ */
+export function callsNow({ without, tried }: Pick<Kept, 'without' | 'tried'>): Call[] | null {
+  if (!tried?.lines || (tried.problem !== null && tried.problem !== 'lacks')) return null
+  const lines = new Map(tried.lines.map(({ id, is }) => [id, is]))
+  const now = CALLS.filter((call) => lines.get(call) === 'missing')
+  return now.join() === CALLS.filter((call) => without.includes(call)).join() ? null : now
+}
+const CALLS: readonly Call[] = ['find', 'list', 'forget']
 
 /** Whether agents get what stands in the service. Otherwise they read from the database of the Runtime. */
 export const isServiceUsed = ({ state, isBroken }: Kept): boolean => state === 'used' && !isBroken

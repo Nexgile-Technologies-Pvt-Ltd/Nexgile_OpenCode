@@ -81,6 +81,7 @@ function check(input: StartCloudTaskInput): void {
 /** `startCloudTask` with a given environment (tests). */
 export async function startCloudTaskWith(env: HandoffEnv, input: StartCloudTaskInput): Promise<{ runId: string }> {
   check(input)
+  await env.rights.beforeWork({ orgId: input.orgId, userId: input.runAs }, { workspaceId: input.workspaceId, projectId: input.projectId })
   const run = await env.db.withOrg(
     input.orgId,
     async (tx) => {

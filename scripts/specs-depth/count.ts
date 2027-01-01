@@ -9,7 +9,7 @@ import { EARS_LANGUAGES } from '../../packages/spec-model/src/ears-languages.ts'
 import { ruleKey } from '../../packages/spec-model/src/feature-rules.ts'
 import { CODE_REFERENCE_PATTERN } from '../../packages/spec-model/src/code-reference.ts'
 import { FINDING_KINDS, kindOfLabel } from '../../packages/spec-model/src/skills/review.ts'
-import { openMarksOf, ordersOf, requirementsOf, statementsOf, visibleLines, type ReadCriterion, type ReadRequirement, type Statement } from './read-page.ts'
+import { linesOutside, openMarksOf, ordersOf, requirementsOf, statementsOf, visibleLines, type ReadCriterion, type ReadRequirement, type Statement } from './read-page.ts'
 import type { RunExport, RunPage, RunPart } from './shape.ts'
 import { meets, NUMBERS, TARGETS, type NumberId, type Target, type Unit } from './targets.ts'
 
@@ -30,6 +30,8 @@ export interface Evidence {
   why?: string
   /** What it rests on: the words of a source, a comment or a criterion, and where they stand */
   restsOn?: { where: string; words: string }
+  /** Of a planted mistake: where it was planted, the feature that the answer sheet expects it on, and, when nobody noticed it, the pages of the run that are nearest to it */
+  planted?: { sources: Array<{ where: string; words: string }>; on: string; pages?: string[] }
 }
 
 /** A number of one run, or of all. */
@@ -154,22 +156,58 @@ export function limitIn(c: ReadCriterion): string | null {
 /** `(Source: Handbook, page 9)`, `(Quelle: …)`, a reference to lines of code, or a link to a file. */
 const CITED = /\((?:source|knowledge|quelle|wissen|connaissances)\s*:\s*[^()\n]+\)|\[[^\]\n]+\]\([^()\s]+#L\d+(?:-L\d+)?\)/iu
 
-/** The kind of a source that is none: an open point of the project stands there, so the page says itself that this is not decided. */
+/** The kinds of a source that is none: an open point of the project stands there, so the page says itself that this is not decided; or the agent says that it concluded the sentence. */
 const GUESS = 'open_point'
+const CONCLUDED = 'conclusion'
+const NO_SOURCE: ReadonlySet<string> = new Set([GUESS, CONCLUDED])
 const isAt = (place: string, c: Pick<ReadCriterion, 'id' | 'text'>): boolean => (c.id !== null && place.replace(/~1$/, '').toUpperCase() === c.id.toUpperCase()) || ruleKey(place) === ruleKey(c.text)
 
-/** The statements of a page that a source has to support: not those that the page marks as open, in the text or with an open point beside them. */
-export function claimsOf(page: RunPage): Statement[] {
-  const guesses = page.sources.filter((s) => s.kind === GUESS)
-  if (guesses.length === 0) return statementsOf(page.markdown)
-  const marked = new Set(requirementsOf(page).flatMap((r) => r.criteria.filter((c) => guesses.some((g) => isAt(g.place, c))).map((c) => c.line)))
-  return statementsOf(page.markdown).filter((s) => !marked.has(s.line) && !guesses.some((g) => ruleKey(g.place) === ruleKey(s.text)))
+/** Whether a statement of the page has a mark of this kind beside it. */
+function markedWith(page: RunPage, kind: string): (s: Pick<Statement, 'line' | 'text'>) => boolean {
+  const marks = page.sources.filter((s) => s.kind === kind)
+  if (marks.length === 0) return () => false
+  const lines = new Set(requirementsOf(page).flatMap((r) => r.criteria.filter((c) => marks.some((m) => isAt(m.place, c))).map((c) => c.line)))
+  return (s) => lines.has(s.line) || marks.some((m) => ruleKey(m.place) === ruleKey(s.text))
 }
+
+/** What stands before the name of a page that a sentence points to. */
+const POINTS = /(?:^|\s|\()(?:in|see|under|on|siehe|unter|auf|bei|voir|dans|sous|sur):? $/iu
+
+/**
+ * Whether a sentence only says on which other page of the run something stands: under "Not part of this" it ends with the name of that page
+ * ("Paying an invoice is in Payments."). The page is there, so the sentence is right, and no material could say it. One that names a page that
+ * nobody wrote is none of them, and neither is one that says anything behind the name.
+ */
+function pointsToPage(page: RunPage, pages: readonly RunPage[]): (s: Pick<Statement, 'line' | 'text'>) => boolean {
+  const outside = linesOutside(page.markdown)
+  const plain = (text: string) => text.replace(/[[\]]/g, '').replace(/[\s.,;)"“”„«»]+$/u, '')
+  const names = outside.size === 0 ? [] : pages.flatMap((p) => (p.id === page.id || !plain(p.name) ? [] : [plain(p.name)]))
+  return (s) => outside.has(s.line) && names.some((name) => plain(s.text).endsWith(name) && POINTS.test(plain(s.text).slice(0, -name.length)))
+}
+
+/** The statements of a page that a source has to support: not those that the page marks as open, in the text or with an open point beside them, and not where it only points to another page of the run. */
+export function claimsOf(page: RunPage, pages: readonly RunPage[] = []): Statement[] {
+  const [isOpen, isPointer] = [markedWith(page, GUESS), pointsToPage(page, pages)]
+  return statementsOf(page.markdown).filter((s) => !isOpen(s) && !isPointer(s))
+}
+
+/**
+ * The pages whose statements a source has to support. The design of something that is not built yet is none of them: it
+ * decides how the thing will work, for requirements that stand on another page, and no document says that. A design beside
+ * code says what the code does, and counts.
+ */
+export function pagesWithClaims<T extends Pick<RunPage, 'kind'>>(run: { pages: readonly T[]; material: ReadonlyArray<{ name: string }> }): T[] {
+  const hasCode = codeNamesOf(run.material).size > 0
+  return run.pages.filter((p) => p.kind !== 'design' && (p.kind !== 'system_design' || hasCode))
+}
+
+/** Whether the page says beside a statement that the agent concluded it. */
+export const concludedOn = (page: RunPage): ((s: Pick<Statement, 'line' | 'text'>) => boolean) => markedWith(page, CONCLUDED)
 
 /** Where a criterion says that it comes from: the sources of its place on the page, or a citation in its own words. */
 export function sourceOf(c: ReadCriterion, page: RunPage): { where: string; words: string } | null {
   const line = visibleLines(page.markdown)[c.line - 1] ?? ''
-  const source = page.sources.find((s) => s.kind !== GUESS && isAt(s.place, c))
+  const source = page.sources.find((s) => !NO_SOURCE.has(s.kind) && isAt(s.place, c))
   if (source) return { where: [source.kind, source.name].filter(Boolean).join(': ') || 'a source of the page', words: source.words }
   const cited = CITED.exec(line)?.[0] ?? line.match(CODE_REFERENCE_PATTERN)?.[0]
   return cited ? { where: 'in the sentence itself', words: cited } : null

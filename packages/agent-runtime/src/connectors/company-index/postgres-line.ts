@@ -35,7 +35,7 @@ export class PostgresPool extends Pool<Session> implements Database<SqlLine> {
   protected async make(signal: AbortSignal): Promise<Session> {
     const { settings, password } = this.opening
     const secret = secretOf(asDatabase(settings), await password())
-    const session: Session = { ...(await connect({ host: settings.host!, port: settings.port ?? USUAL_PORTS[settings.store], database: settings.database!, user: settings.user!, tls: settings.tls, ca: settings.ca }, secret, signal, 'nexgile-runtime')), isCut: false }
+    const session: Session = { ...(await connect({ host: settings.host!, port: settings.port ?? USUAL_PORTS[settings.store], database: settings.database!, user: settings.user!, tls: settings.tls, ca: settings.ca }, secret, signal, {}, 'nexgile-runtime')), isCut: false }
     session.client.on('error', () => { session.isCut = true })
     session.client.on('end', () => { session.isCut = true })
     return session

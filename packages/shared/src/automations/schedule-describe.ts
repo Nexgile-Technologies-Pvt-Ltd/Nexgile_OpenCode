@@ -15,6 +15,8 @@ export type ScheduleDescription =
   | { kind: 'weekly'; days: number[]; time: string }
   | { kind: 'monthly'; day: number; time: string }
   | { kind: 'once'; at: number }
+  /** AUT-2: no times of its own; it runs when something starts it. */
+  | { kind: 'none' }
   | { kind: 'custom'; cron: string };
 
 const INT = /^\d+$/;
@@ -55,6 +57,7 @@ export function describeSchedule(cron: string | undefined, runAt?: string): Sche
     if (!Number.isNaN(at)) return { kind: 'once', at };
   }
   const expr = (cron ?? '').trim();
+  if (!expr) return { kind: 'none' };
   const fields = expr.split(/\s+/);
   if (fields.length !== 5) return { kind: 'custom', cron: expr };
   const [min, hour, dom, month, dow] = fields as [string, string, string, string, string];

@@ -124,7 +124,7 @@ export async function bringBack(tx: OrgTx, ctx: KnowledgeContext, actor: Knowled
   const gone = await requireDeletion(tx, projectId, id, now)
   const files = await everyFile(tx, () => tx.named('knowledge.tree.gone_files')<GoneFile>`
     select f.id, f.document_id as "documentId", said.name, said.folder_id as "folderId" from knowledge_files f cross join lateral ${said(tx)}
-    where f.org_id = ${tx.orgId} and f.deletion_id = ${id} order by f.id for update of f`)
+    where f.org_id = ${tx.orgId} and f.deletion_id = ${id} order by f.id for no key update of f`)
   const tree = await placeTree(tx, projectId)
   if (gone.folders.length > 0) checkFolders(ctx, tree, gone.folders.length)
   if (files.length > 0) checkLimits(ctx, await usageOf(tx, projectId), { newFiles: files.length, addBytes: 0 })

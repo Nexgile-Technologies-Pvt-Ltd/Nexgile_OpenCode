@@ -9,10 +9,11 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Lock } from 'lucide-react'
 import { toast } from 'sonner'
-import { getAllModes, listedModes, normalizeModeProfiles } from '@nexgile/shared/modes'
+import { normalizeModeProfiles } from '@nexgile/shared/modes'
 import { SettingsCard, SettingsSection, SettingsToggle } from '@/components/settings'
 import { WORKSPACE_SETTINGS_CHANGED_EVENT } from '@/context/AppShellContext'
 import { useCustomModes } from '@/hooks/useCustomModes'
+import { useListedModes } from '@/hooks/useListedModes'
 import type { LlmConnectionWithStatus } from '../../../shared/types'
 
 export interface ModeProfilesSectionProps {
@@ -26,7 +27,7 @@ export function ModeProfilesSection({ workspaceId, connections }: ModeProfilesSe
   const [locked, setLocked] = React.useState(false)
   // Custom modes too (MSH-05)
   const { customModes } = useCustomModes(workspaceId)
-  const modes = React.useMemo(() => listedModes(getAllModes(customModes)), [customModes])
+  const modes = useListedModes(customModes)
 
   const load = React.useCallback(() => {
     if (!window.electronAPI) return
@@ -92,7 +93,7 @@ export function ModeProfilesSection({ workspaceId, connections }: ModeProfilesSe
                 const profile = slug ? connections.find(connection => connection.slug === slug) : undefined
                 return (
                   <tr key={mode.slug} data-mode-profile={mode.slug} className="border-b border-border/30 last:border-b-0">
-                    <td className="px-4 py-1.5">{mode.name}</td>
+                    <td className="px-4 py-1.5" translate="no">{mode.name}</td>
                     <td className={profile ? 'px-4 py-1.5 break-all' : 'px-4 py-1.5 italic text-tertiary'}>
                       {!slug ? t('settings.ai.modeProfiles.notSet') : (profile?.name ?? t('settings.ai.modeProfiles.deleted'))}
                     </td>

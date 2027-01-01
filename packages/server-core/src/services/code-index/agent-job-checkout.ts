@@ -127,6 +127,33 @@ async function fetchInto(deps: AgentJobCheckoutDeps, repo: string, from: string,
   }
 }
 
+/** Whether the clone has the commit. */
+export async function hasCommit(git: CodeIndexGit, repo: string, commit: string): Promise<boolean> {
+  return (await git(['-C', repo, 'cat-file', '-e', `${commit}^{commit}`], { timeoutMs: LOCAL_TIMEOUT_MS })).code === 0
+}
+
+/** SCN-2: puts the job's ref on exactly this commit; only what the clone does not have yet is fetched: by the ref, then by itself (not every Git host allows that). */
+async function commitInto(deps: AgentJobCheckoutDeps, repo: string, jobId: string, ref: string, commit: string): Promise<{ error: SpecAgentCheckoutError; detail: string } | null> {
+  if (!(await hasCommit(deps.git, repo, commit))) {
+    const byRef = await fetchInto(deps, repo, ref, tempRef(jobId), 'fetch')
+    if (byRef && byRef.error !== 'ref_not_found') return byRef
+    if (!(await hasCommit(deps.git, repo, commit))) {
+      const bySelf = await fetchInto(deps, repo, commit, tempRef(jobId), 'fetch_commit')
+      if (bySelf) return bySelf.error === 'fetch_failed' && bySelf.detail.endsWith('other') ? { error: 'ref_not_found', detail: 'fetch_commit' } : bySelf
+    }
+  }
+  const set = await deps.git(['-C', repo, 'update-ref', tempRef(jobId), commit], { timeoutMs: LOCAL_TIMEOUT_MS })
+  return set.code === 0 ? null : { error: 'ref_not_found', detail: 'no_commit' }
+}
+
+/** Makes sure that the clone has this commit; null when it has. Nothing is left of the job. */
+export async function fetchCommit(deps: AgentJobCheckoutDeps, repo: string, jobId: string, ref: string, commit: string): Promise<{ error: SpecAgentCheckoutError; detail: string } | null> {
+  if (await hasCommit(deps.git, repo, commit)) return null
+  const problem = await commitInto(deps, repo, jobId, ref, commit)
+  await deps.git(['-C', repo, 'update-ref', '-d', tempRef(jobId)], { timeoutMs: LOCAL_TIMEOUT_MS })
+  return problem
+}
+
 /** A path from Git's output as a line of the summary: no control character (a name cannot forge a line), no data tag. */
 function safePath(path: string): string {
   return escapeUntrustedData(path.replace(/[\u0000-\u001f\u007f]/g, '?'))
@@ -254,7 +281,7 @@ export async function prepareAgentJobCheckout(
     await removeAgentJobCheckout(deps, jobId, repo)
     return { ok: false, error, detail }
   }
-  const noHead = await fetchInto(deps, repo, req.ref, tempRef(jobId), 'fetch')
+  const noHead = req.commit === undefined ? await fetchInto(deps, repo, req.ref, tempRef(jobId), 'fetch') : await commitInto(deps, repo, jobId, req.ref, req.commit)
   if (noHead) return fail(noHead.error, noHead.detail)
   const head = await deps.git(['-C', repo, 'rev-parse', '--verify', '--quiet', `${tempRef(jobId)}^{commit}`], { timeoutMs: LOCAL_TIMEOUT_MS })
   const commit = head.stdout.trim()

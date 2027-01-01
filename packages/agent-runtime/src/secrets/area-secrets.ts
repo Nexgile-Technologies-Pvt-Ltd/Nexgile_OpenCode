@@ -9,8 +9,8 @@ import { readFile, stat } from 'node:fs/promises'
 import type { Clock } from '../contracts/index.ts'
 import { momentOf } from '../ledger/window.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
-import { addTrouble, getArea, getSecret, noteSecretUse, readAsSet, type SecretRow, type Store } from '../store/index.ts'
-import { rowOfNamed } from './named-keys.ts'
+import { addTrouble, getArea, getSecret, listKeptKeys, noteSecretUse, readAsSet, type SecretRow, type Store } from '../store/index.ts'
+import { isAKey, rowOfKept, rowOfNamed } from './named-keys.ts'
 import { isReference, type OuterSource, type PlaceSource, type ServiceName } from './places.ts'
 import { codeOf, type KeyService } from './service.ts'
 import { openSecret } from './stored.ts'
@@ -23,6 +23,8 @@ export interface AreaSecretsDeps {
   env: Record<string, string | undefined>
   services: Partial<Record<ServiceName, KeyService>>
   log: { warn(event: string, details: Record<string, string | number | null>): void }
+  /** Whether a named secret is a key for steps that encrypt and sign. Without it, none is. */
+  isKey?(areaId: string, secret: string): boolean
 }
 
 export interface ReadSecret {
@@ -153,7 +155,10 @@ export class AreaSecrets {
   }
 
   private async atPlace(areaId: string, name: string, { source, reference }: PlaceToRead): Promise<Looked> {
-    if (source === 'named') return this.lookAtNamed(areaId, reference, name)
+    if (source === 'named') {
+      this.refuseKey(areaId, reference)
+      return this.lookAtNamed(areaId, reference, name)
+    }
     return { secret: clean(await this.outside(areaId, name, source, reference, 1)), before: null, named: null, isNewer: false }
   }
 
@@ -190,6 +195,31 @@ export class AreaSecrets {
     return { value, old: before?.value ?? null }
   }
 
+  /**
+   * A key for steps that encrypt and sign (STP-1), with the one before as long as that one may be used. No other method gives one away: what a connection
+   * or an address names by mistake, or by a change past the settings, is refused, so a key never leaves the Runtime.
+   */
+  readKey(areaId: string, secret: string, effect: string): Promise<string[]> {
+    return this.withOld(areaId, `protect.${secret}`, effect, () => this.lookAtNamed(areaId, secret, secret))
+  }
+  private refuseKey(areaId: string, secret: string): void {
+    if (this.deps.isKey?.(areaId, secret)) throw new SecretUnreadable('not_allowed', isAKey(secret))
+  }
+
+  /** The keys that a named secret had before and that still open what was locked with them (STP-1), the newest first. One that nobody can open any more is left out: the others open their texts all the same. */
+  async keptOf(areaId: string, secret: string): Promise<Array<{ id: string; value: string }>> {
+    const rows = await this.deps.store.inArea(areaId, (tx) => listKeptKeys(tx, secret), 'secrets.kept')
+    return rows.flatMap(({ id, ciphertext, keyId }) => {
+      try {
+        return [{ id, value: openSecret(this.deps.keys, ['secret', areaId, rowOfKept(secret, id)], { ciphertext, keyId }) }]
+      } catch (error) {
+        if (!(error instanceof SecretUnreadable)) throw error
+        this.deps.log.warn('kept_key_unreadable', { area: areaId, secret, key: id, why: error.message })
+        return []
+      }
+    })
+  }
+
   private async lookAtBoth(areaId: string, name: string): Promise<Looked> {
     const { instead } = this
     if (instead?.areaId === areaId && instead.row === name) return { secret: clean(instead.value), before: null, named: null, isNewer: false }
@@ -198,6 +228,7 @@ export class AreaSecrets {
       return { row, shared: row?.source === 'named' ? await getSecret(tx, rowOfNamed(row.reference!)) : null }
     }, 'secrets.read')
     if (!row) throw new SecretUnreadable('not_there', `The area has no secret "${name}".`)
+    if (row.source === 'named') this.refuseKey(areaId, row.reference!)
     return row.source === 'named' ? this.ofNamed(areaId, row.reference!, shared, name, isNewer) : { ...(await this.valueOf(areaId, row, name)), named: null, isNewer }
   }
 

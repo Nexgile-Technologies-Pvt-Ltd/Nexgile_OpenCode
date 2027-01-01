@@ -110,9 +110,9 @@ export function modelFamily(model: ModelDefinition | string): string {
  * The connection's models sorted into tiers, or null when it has fewer than two distinct models
  * (Auto then keeps the connection's only model). `needsImages`: prefer models that read images.
  */
-export function resolveAutoModelTiers(connection: RoutableConnection, options: { needsImages?: boolean } = {}): AutoModelTiers | null {
+export function resolveAutoModelTiers(connection: RoutableConnection, options: { needsImages?: boolean; sessionId?: string } = {}): AutoModelTiers | null {
   // Only models the organization allows (managed settings, issue #79) take part.
-  let models = filterAllowedModels(getRuntimeManagedSettings(), connection.models ?? [])
+  let models = filterAllowedModels(getRuntimeManagedSettings(options.sessionId), connection.models ?? [])
   if (options.needsImages) {
     const visual = models.filter(m => modelSupportsImages(connection, toId(m)))
     if (visual.length > 0) models = visual
@@ -165,10 +165,10 @@ export function resolveAutoModelTiers(connection: RoutableConnection, options: {
  * missed when it wrote it, and never a small one. The strong one first, then the mid-sized one, then the newest other of at least that
  * size. Undefined when there is none: the builder's own is asked.
  */
-export function modelBeside(connection: RoutableConnection, builder: string | undefined): string | undefined {
-  const tiers = resolveAutoModelTiers(connection)
+export function modelBeside(connection: RoutableConnection, builder: string | undefined, sessionId?: string): string | undefined {
+  const tiers = resolveAutoModelTiers(connection, { sessionId })
   if (!tiers) return undefined
-  const models = filterAllowedModels(getRuntimeManagedSettings(), connection.models ?? [])
+  const models = filterAllowedModels(getRuntimeManagedSettings(sessionId), connection.models ?? [])
   const rank = (id: string) => modelCapabilityRank(models.find(model => toId(model) === id) ?? id)
   const others = [tiers.strong, tiers.balanced, ...models.map(toId).filter(id => (rank(id) ?? 0) >= 2).sort((a, b) => (rank(b)! - rank(a)!) || compareVersions(versionOf(b), versionOf(a)))]
   return others.find((id): id is string => !!id && id !== builder && id !== tiers.fast)
@@ -191,11 +191,11 @@ export function modelForTier(tiers: AutoModelTiers, tier: TurnModelTier): string
 export function routeTurnModel(
   connection: RoutableConnection,
   rating: { demand: TurnDemand; source: 'decision' | 'heuristic'; reasons?: string[] },
-  options: { needsImages?: boolean } = {},
+  options: { needsImages?: boolean; sessionId?: string } = {},
 ): TurnModelRoute | null {
   const tiers = resolveAutoModelTiers(connection, options)
   if (!tiers) {
-    const managed = getRuntimeManagedSettings()
+    const managed = getRuntimeManagedSettings(options.sessionId)
     const allowedModels = filterAllowedModels(managed, connection.models ?? [])
     const only = (connection.defaultModel && isModelAllowed(managed, connection.defaultModel) ? connection.defaultModel : undefined)
       ?? (allowedModels[0] ? toId(allowedModels[0]) : undefined)

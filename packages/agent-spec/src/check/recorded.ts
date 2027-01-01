@@ -1,5 +1,5 @@
 /** Tests that hold what the business systems answered in a real case (docs/agents/tests.md#from-a-real-case): whether these answers still fit the package. */
-import { checkData, type DataSchema, filePath, fitData, HELD_KINDS, mayFindNothing, NOTHING_EXPECTED, type ObjectData, type OtherAnswer, OWN_KINDS, type PackageTest, type Recorded } from '../schema/index.ts'
+import { checkData, connectionsOfRead, type DataSchema, filePath, fitData, HELD_KINDS, mayFindNothing, NOTHING_EXPECTED, type ObjectData, type OtherAnswer, OWN_KINDS, type PackageTest, type Recorded } from '../schema/index.ts'
 import { otherCalls } from '../others/index.ts'
 import { madeUpRows } from '../own-tables/index.ts'
 import { type Add, HERE } from './finding.ts'
@@ -34,7 +34,7 @@ function checkTest(known: Known, test: PackageTest, recorded: readonly Recorded[
     // a function has no file in the package, and a name that is not there is said already
     if (name === undefined || !tool) continue
     const leadsTo = known.connection(tool.connection)?.kind
-    const asksMadeUp = made.has(tool.connection) && 'call' in tool && 'question' in tool.call
+    const asksMadeUp = read !== undefined && 'question' in read.call && connectionsOfRead(read).some((name) => made.has(name))
     if (asksMadeUp) {
       add({
         code: 'WRONG_CONNECTION', file, path: ['recorded', index, kind],

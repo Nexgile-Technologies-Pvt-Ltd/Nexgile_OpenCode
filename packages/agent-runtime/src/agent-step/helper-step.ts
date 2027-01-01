@@ -3,11 +3,12 @@
  * an agent step of its own, with its own tools and limits, and works for the time of this one call. What it gives back is a text to read for
  * the agent that asked, whatever stands in it, and a helper that fails is an answer too and not the end of the case.
  */
-import type { ObjectData } from '@nexgile/agent-spec/schema'
+import type { Lists, ObjectData } from '@nexgile/agent-spec/schema'
 import { type Actor, asHelperOf, type Json, type JsonObject, type Problem, recordedProblem, type RunEvent } from '../contracts/index.ts'
 import type { Decided } from '../knowledge/compare.ts'
 import type { SharedBudget } from './budget.ts'
-import { markAsData, shorten } from './data-text.ts'
+import { markAsData, MAX_TOOL_TEXT, shorten } from './data-text.ts'
+import { fitsShort } from './short-lists.ts'
 import { type OtherAnswer, type OtherHelper, ofOther } from './other-helper.ts'
 import type { Places } from './places.ts'
 import type { SameQuestions } from './same-questions.ts'
@@ -169,7 +170,7 @@ async function askOwn({ request, services, budgets, sameQuestions, places, leftM
   }
   const { output } = of.agent
   const decided = output && of.agent.tools.some(({ documents }) => documents?.use === 'decide') ? { output, answer: result.output } : null
-  return { outcome: { ...done(agentId, result.output), ms }, heard, decided, end: { output: result.output } }
+  return { outcome: { ...done(agentId, result.output, agent.lists), ms }, heard, decided, end: { output: result.output } }
 }
 
 /** One of another package: it takes from the budgets of whoever asks, and what it needed stands in its own run. */
@@ -187,7 +188,7 @@ async function askOther({ request, budgets, collects }: Asking, { helper: { agen
     things: collects && answer.kind === 'done' ? [ofOther(other, answer.output)] : [],
     overdue: answer.kind === 'overdue' ? OVERDUE : null,
   }
-  if (answer.kind === 'done') return { outcome: done(agentId, answer.output), heard, decided: null, end: { output: answer.output } }
+  if (answer.kind === 'done') return { outcome: done(agentId, answer.output, request.agent.lists), heard, decided: null, end: { output: answer.output } }
   const problem = answer.kind === 'overdue' ? { code: 'overdue', message: OVERDUE } : { code: answer.code, message: answer.message }
   if (problem.code === 'action_unknown') return { outcome: { kind: 'unknown', attemptId: null, message: problem.message, ms: 0 }, heard, decided: null, end: problem }
   return { outcome: failed(agentId, problem, mayHaveActed ? 'It may have changed something before that, and that stays done.' : NOTHING_DONE), heard, decided: null, end: problem }
@@ -197,8 +198,9 @@ const OVERDUE = 'The time of the run was over before the answer came.'
 const NOTHING_DONE = 'It has changed nothing.'
 
 /** Nothing in these texts may differ between two calls that gave the same: the agent that asks is told when it goes in circles. */
-function done(agentId: string, output: Json): ToolOutcome {
-  const { text } = shorten(JSON.stringify(output, null, 2))
+function done(agentId: string, output: Json, lists: Lists | undefined): ToolOutcome {
+  const all = JSON.stringify(output, null, 2)
+  const text = all.length > MAX_TOOL_TEXT && fitsShort(output, lists) ? all : shorten(all).text
   return { kind: 'told', text: `The helper is done. Its answer:\n${markAsData(`helper ${agentId}`, text)}`, isError: false, receipt: null, ms: 0 }
 }
 

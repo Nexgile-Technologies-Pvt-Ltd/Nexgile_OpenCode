@@ -5,10 +5,14 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { OrgTx } from '@nexgile/db'
+import { PACKAGE_HOSTS } from '@nexgile/platform-client'
 import { DEFAULT_ALLOWED_DOMAINS } from '@nexgile/shared/sandbox'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { loadConfig, TEST_MASTER_KEY, type PlatformConfig } from '../../config.ts'
 import type { Logger } from '../../observability/logger.ts'
+import { setClosed } from '../installation/gate.ts'
+import { usualHosts } from '../installation/workspaces.ts'
+import { takenHosts } from '../../relay/systems/rules.ts'
 import {
   egressAllowList,
   egressHostsOf,
@@ -68,6 +72,7 @@ function workspace(over: Partial<WorkspaceRow> = {}): WorkspaceRow {
     threadOf: null,
     specProjectId: null,
     nextWakeAt: null,
+    system: 'linux',
     resourceClass: 'small',
     idleStopMinutes: 30,
     timeZone: 'Asia/Kolkata',
@@ -88,6 +93,7 @@ function workspace(over: Partial<WorkspaceRow> = {}): WorkspaceRow {
     deletedAt: null,
     suspendedAt: null,
     ownMachineId: null,
+    ownMachinePoolId: null,
     ...over,
   }
 }
@@ -155,6 +161,21 @@ describe('runnerEnv (PLT-07 step 5)', () => {
     expect(runnerEnv(loadConfig(BASE), new FakeRunnerProvider(), ctx())).not.toHaveProperty('NEXGILE_RUNNER_OTLP_ENDPOINT')
   })
 
+  test('NEXGILE_RUNNER_EXTENSION_STORE_URL only when RUNNER_EXTENSION_STORE_URL is set', () => {
+    expect(runnerEnv(loadConfig({ ...BASE, RUNNER_EXTENSION_STORE_URL: 'https://extensions.example.com' }), new FakeRunnerProvider(), ctx()).NEXGILE_RUNNER_EXTENSION_STORE_URL).toBe('https://extensions.example.com')
+    expect(runnerEnv(loadConfig(BASE), new FakeRunnerProvider(), ctx())).not.toHaveProperty('NEXGILE_RUNNER_EXTENSION_STORE_URL')
+  })
+
+  test('NEXGILE_RUNNER_PHONES_ON_TRIAL only when RUNNER_PHONES_ON_TRIAL is set', () => {
+    expect(runnerEnv(loadConfig({ ...BASE, RUNNER_PHONES_ON_TRIAL: 'made-up' }), new FakeRunnerProvider(), ctx()).NEXGILE_RUNNER_PHONES_ON_TRIAL).toBe('made-up')
+    expect(runnerEnv(loadConfig(BASE), new FakeRunnerProvider(), ctx())).not.toHaveProperty('NEXGILE_RUNNER_PHONES_ON_TRIAL')
+  })
+
+  test('NEXGILE_RUNNER_LAYERS_URL only when RUNNER_LAYERS_URL is set', () => {
+    expect(runnerEnv(loadConfig({ ...BASE, RUNNER_LAYERS_URL: 'https://mirror.example.com/layers' }), new FakeRunnerProvider(), ctx()).NEXGILE_RUNNER_LAYERS_URL).toBe('https://mirror.example.com/layers')
+    expect(runnerEnv(loadConfig(BASE), new FakeRunnerProvider(), ctx())).not.toHaveProperty('NEXGILE_RUNNER_LAYERS_URL')
+  })
+
   test('NEXGILE_EGRESS_PRIVATE_ALLOW: staging and the test organisations only; never in production or development', () => {
     expect(['nexgile-load-1', 'nexgile-load-eu', 'nexgile-synthetic', 'nexgile-iso-a', 'nexgile-iso-b', 'e2e-', 'e2e-checkout'].every(mayReachPrivateTestHosts)).toBe(true)
     expect(['acme', 'nexgile', 'nexgile-load', 'nexgile-iso-c', 'nexgile-synthetic-2', 'my-e2e-org', 'E2E-x', ''].some(mayReachPrivateTestHosts)).toBe(false)
@@ -220,6 +241,8 @@ describe('the egress allow-list (RUN-09 step 3)', () => {
   test("the starting list is the desktop sandbox's DEFAULT_ALLOWED_DOMAINS plus the GitHub API and Anthropic", () => {
     expect([...STARTING_EGRESS_HOSTS]).toEqual([...DEFAULT_ALLOWED_DOMAINS, 'api.github.com', 'api.anthropic.com'])
     expect(Object.isFrozen(STARTING_EGRESS_HOSTS)).toBe(true)
+    // what a set of rules calls packages (CTL-6)
+    expect(STARTING_EGRESS_HOSTS.filter((host) => !/github|anthropic/.test(host))).toEqual([...PACKAGE_HOSTS])
   })
 
   test('order: starting list, organisation, kind, workspace; trimmed, lower-cased, de-duplicated; entries with a comma dropped', () => {
@@ -228,6 +251,82 @@ describe('the egress allow-list (RUN-09 step 3)', () => {
     expect(list.slice(0, STARTING_EGRESS_HOSTS.length)).toEqual([...STARTING_EGRESS_HOSTS])
     expect(list.slice(STARTING_EGRESS_HOSTS.length)).toEqual(['git.acme.example', 'kind.example.com', 'gitlab.acme.example:8443'])
     expect(runnerEnv(loadConfig(BASE), new FakeRunnerProvider(), ctx()).NEXGILE_EGRESS_ALLOWED_DOMAINS.split(',')).toEqual(egressAllowList(ctx()))
+  })
+
+  test('SCN-2: the runner of a search reaches the hosts of its workspace and nothing else: no registry, no host of the organisation', () => {
+    const config = loadConfig(BASE)
+    const provider = new FakeRunnerProvider()
+    const hosts = { orgEgressHosts: ['npm.acme.example'], workspaceEgressHosts: ['github.com', 'api.deepseek.com'] }
+    removers.push(registerRunnerEgressHosts('interactive', () => ['kind.example.com']))
+    const search = runnerEnv(config, provider, ctx({ workspace: workspace({ kind: 'search_agent' }), ...hosts }))
+    expect([search.NEXGILE_EGRESS_ALLOWED_DOMAINS, search.NEXGILE_EGRESS_ONLY_LISTED]).toEqual(['github.com,api.deepseek.com', '1'])
+    // with nothing known it reaches nothing, and not everything
+    expect(runnerEnv(config, provider, ctx({ workspace: workspace({ kind: 'search_agent' }) }))).toMatchObject({ NEXGILE_EGRESS_ALLOWED_DOMAINS: '', NEXGILE_EGRESS_ONLY_LISTED: '1' })
+    for (const kind of ['interactive', 'review_agent', 'specs_agent', 'studio_agent'] as const) {
+      const env = runnerEnv(config, provider, ctx({ workspace: workspace({ kind }), ...hosts }))
+      expect(env.NEXGILE_EGRESS_ONLY_LISTED, kind).toBeUndefined()
+      expect(env.NEXGILE_EGRESS_ALLOWED_DOMAINS, kind).toContain('registry.npmjs.org')
+    }
+    // and nothing opens the reader of public pages for it
+    expect(Object.keys(search).filter((name) => /BROWSE_SECRET|WEB_SEARCH/.test(name))).toEqual([])
+  })
+
+  describe('CTL-10: an installation for one organisation', () => {
+    const app = { appId: '1', slug: 'acme', clientId: 'x', clientSecret: 'x', privateKey: 'x', webhookSecret: 'x' } as never
+    const own = (github: Partial<ReturnType<typeof loadConfig>['github']> = {}) => {
+      const config = loadConfig(BASE)
+      return { ...config, singleOrg: true, github: { ...config.github, webUrl: 'https://github.com', apiUrl: 'https://api.github.com', ...github } }
+    }
+    const hosts = { orgEgressHosts: ['npm.acme.example'], workspaceEgressHosts: ['models.acme.example'] }
+    const listOf = (config: ReturnType<typeof own>, over = {}) => {
+      const env = runnerEnv(config, new FakeRunnerProvider(), ctx({ ...hosts, ...over }))
+      return [env.NEXGILE_EGRESS_ONLY_LISTED, env.NEXGILE_EGRESS_ALLOWED_DOMAINS]
+    }
+    const packages = PACKAGE_HOSTS.join(',')
+    afterEach(() => setClosed([]))
+
+    test('what the platform lists is all that there is: no GitHub where none is connected, and no AI provider that nobody named', () => {
+      expect(listOf(own())).toEqual(['1', `${packages},npm.acme.example,models.acme.example`])
+      expect(listOf(own({ app }))).toEqual(['1', `${packages},github.com,api.github.com,*.githubusercontent.com,npm.acme.example,models.acme.example`])
+      expect(listOf(own({ app, webUrl: 'https://ghe.acme.example', apiUrl: 'https://ghe.acme.example/api/v3' }))).toEqual(['1', `${packages},ghe.acme.example,npm.acme.example,models.acme.example`])
+    })
+
+    test('a kind that is closed takes its hosts along, in the shared product too', () => {
+      setClosed(['packages', 'git_host'])
+      expect(listOf(own({ app }))).toEqual(['1', 'npm.acme.example,models.acme.example'])
+      expect(listOf({ ...own({ app }), singleOrg: false })).toEqual(['1', 'npm.acme.example,models.acme.example'])
+      setClosed(['mail'])
+      expect(listOf({ ...own({ app }), singleOrg: false })[0]).toBeUndefined()
+    })
+
+    test('what every workspace reaches is the same list wherever it is told: to rules, to the setup of a workspace, and to a relay, which takes no name of it', () => {
+      const ghe = own({ app, webUrl: 'https://ghe.acme.example', apiUrl: 'https://ghe.acme.example/api/v3' })
+      expect(usualHosts(ghe)).toEqual([...PACKAGE_HOSTS, 'ghe.acme.example'])
+      expect(usualHosts({ ...ghe, singleOrg: false })).toEqual(STARTING_EGRESS_HOSTS)
+      const isTaken = takenHosts(ghe)
+      expect(['ghe.acme.example', 'github.com', 'registry.npmjs.org', 'packages.acme.example'].map(isTaken)).toEqual([true, true, true, false])
+    })
+
+    test("the company's proxy is the way out of a workspace in its cluster; a machine of its own has its own settings, and our own proxy is no business of a workspace", () => {
+      const proxy = { url: 'http://proxy.acme.example:3128', direct: '.acme.example' }
+      const config = own()
+      const whole = { ...config, installation: { ...config.installation, network: { ...config.installation.network, proxy } } }
+      const of = (c: PlatformConfig, name?: string): Array<string | null> => {
+        const env = runnerEnv(c, name ? Object.assign(new FakeRunnerProvider(), { name }) : new FakeRunnerProvider(), ctx())
+        return [env.NEXGILE_EGRESS_UPSTREAM ?? null, env.NEXGILE_EGRESS_UPSTREAM_DIRECT ?? null]
+      }
+      expect(of(whole)).toEqual([proxy.url, proxy.direct])
+      expect(of(whole, 'own-machines')).toEqual([null, null])
+      expect(of(config)).toEqual([null, null])
+    })
+
+    test('without a search page of the internet no workspace gets the reader of public pages; without monitoring none reports', () => {
+      const config = own()
+      const specs = () => Object.keys(runnerEnv({ ...config, runners: { ...config.runners, otlpEndpoint: 'https://otlp.acme.example' } }, new FakeRunnerProvider(), ctx({ workspace: workspace({ kind: 'specs_agent' }) })))
+      expect(specs()).toEqual(expect.arrayContaining(['NEXGILE_SPECS_WEB_SEARCH', 'NEXGILE_EGRESS_BROWSE_SECRET', 'NEXGILE_RUNNER_OTLP_ENDPOINT']))
+      setClosed(['web_search', 'telemetry'])
+      expect(specs().filter((name) => /WEB_SEARCH|BROWSE_SECRET|OTLP/.test(name))).toEqual([])
+    })
   })
 
   test("RUN-19: a connection's host as the runner reaches it: loopback names become host.docker.internal in a Docker runner, nothing else changes", () => {

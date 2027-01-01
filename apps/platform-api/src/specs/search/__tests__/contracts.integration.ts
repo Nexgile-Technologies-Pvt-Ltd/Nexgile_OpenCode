@@ -4,7 +4,7 @@
  * deletion are followed, a file that is no contract is found by its text, and another organisation finds nothing. Run
  * by `bun run test:platform` with TEST_DATABASE_URL.
  */
-import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import { SpecContract, type SpecsSearchPage, type SpecsSearchResult } from '@nexgile/platform-client'
 import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
@@ -70,6 +70,11 @@ beforeAll(async () => {
 afterAll(async () => {
   stopIndex?.()
   await x?.close()
+})
+
+// one person may search so often in a minute: all these tests together came to the limit when a minute began at the wrong moment
+beforeEach(() => {
+  x.w.clock.now += 60_000
 })
 
 /** The jobs that wait, as the worker runs them. */

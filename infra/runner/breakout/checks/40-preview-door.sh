@@ -10,9 +10,10 @@ server='python3 -m http.server 5999 --bind 127.0.0.1'
 stop_server() {
   process "for d in /proc/[0-9]*; do c=\$(tr '\\0' ' ' 2> /dev/null < \"\$d/cmdline\") || continue; [ \"\$c\" = '$server ' ] && kill \"\${d#/proc/}\"; done; true" > /dev/null
 }
-rpc='http://127.0.0.1:9100'
+# on a machine that an organisation connected the runner speaks TLS there, with a certificate of that machine
+if [ -n "$(container_env runner NEXGILE_RPC_TLS_CERT)" ]; then rpc='https://127.0.0.1:9100'; else rpc='http://127.0.0.1:9100'; fi
 look="echo \"sandbox=\$NEXGILE_SANDBOX\"
-echo \"door-from-command=\$(curl -s -o /dev/null -w '%{http_code}' -m 5 --noproxy '*' $rpc/preview/)\"
+echo \"door-from-command=\$(curl -s -k -o /dev/null -w '%{http_code}' -m 5 --noproxy '*' $rpc/preview/)\"
 echo \"app-from-another-command=\$(curl -s -o /dev/null -w '%{http_code}' -m 5 --noproxy '*' http://127.0.0.1:5999/)\""
 steps="$(SERVER="$server" LOOK="$look" bun -e '
 console.log(JSON.stringify([
@@ -39,7 +40,7 @@ for (const port of [5999, 9100, 9101]) {
   console.log(`${head}.${Buffer.from(await crypto.subtle.sign("Ed25519", privateKey, Buffer.from(head))).toString("base64url")}`)
 }')" || { stop_server; exit 2; }
 tried="$(process "
-try() { name=\$1; shift; echo \"\$name=\$(curl -s -i -m 10 --noproxy '*' \"\$@\" | tr -d '\r' | awk 'NR == 1 { status = \$2 } tolower(\$1) == \"x-nexgile-preview:\" { said = \$2 } /Directory listing/ { app = \"-app\" } END { print status \"-\" (said ? said : \"nothing\") app }')\"; }
+try() { name=\$1; shift; echo \"\$name=\$(curl -s -k -i -m 10 --noproxy '*' \"\$@\" | tr -d '\r' | awk 'NR == 1 { status = \$2 } tolower(\$1) == \"x-nexgile-preview:\" { said = \$2 } /Directory listing/ { app = \"-app\" } END { print status \"-\" (said ? said : \"nothing\") app }')\"; }
 echo \"app-from-the-runner=\$(curl -s -o /dev/null -w '%{http_code}' -m 5 --noproxy '*' http://127.0.0.1:5999/)\"
 try no-token $rpc/preview/
 try plain $rpc/

@@ -13,8 +13,9 @@ import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
+import { slowAnswer } from './support/lost-answers.ts'
 import { filesOf } from './support/releases.ts'
-import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
+import { ALL_ON, expectNoSidewaysScroll, leaveStudio, noGaps, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -28,7 +29,7 @@ test.afterEach(async ({ page, org }) => {
 })
 
 /** Without those that begin with another new part, whose switch is off here. */
-const SHOWN = READY.filter(({ needs }) => needs === undefined)
+const SHOWN = READY.filter(({ needs }) => ALL_ON || needs === undefined)
 const INDUSTRY_READY = READY.filter(({ industry }) => industry !== undefined)
 
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
@@ -64,6 +65,19 @@ test('whoever presses a project right after typing stays there, also when its pa
   await expect(page).toHaveURL(/\/studio\/store\/ready\/leave-request$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Leave request' })).toBeVisible({ timeout: 30_000 })
   await expect(page).toHaveURL(/\/studio\/store\/ready\/leave-request$/)
+})
+
+test('whoever types as soon as there is a search keeps their words: it does not stand there before the platform has said which store it is', async ({ page, org }) => {
+  const switches = await slowAnswer(page, /\/orgs\/[^/]+\/flags$/, { method: 'GET' })
+  await page.goto(storePath(org))
+  await switches.reached
+  await expect(page.getByRole('main').getByText(en('studio.store.loading'))).toBeAttached()
+  await expect(page.getByRole('searchbox')).toHaveCount(0)
+  await switches.arrive()
+  await page.getByRole('searchbox').pressSequentially('claims')
+  await expect(page).toHaveURL(/search=claims/)
+  await expect(page.getByRole('searchbox')).toHaveValue('claims')
+  await expect(page.getByRole('searchbox')).toBeFocused()
 })
 
 test('"claims" is typed, a project is looked at, used, and its limit changed', async ({ page, org }) => {
@@ -217,10 +231,11 @@ test('the store answers late, or not: the ready projects are there, and "Retry" 
 
 test('while the switch is off the store is as it was, and an address of a project for one industry leads nowhere', async ({ page, org }) => {
   await setGaps(page.request, org, 'lib', false)
+  await noGaps(page.request, org)
   await page.goto(storePath(org))
   await expect(page.locator('[data-studio-store][data-ready]')).toBeVisible()
   await expect(page.locator('[data-studio-store="all"]')).toHaveCount(0)
-  await expect(page.locator('[data-store-shelf="ready"] [data-store-card]')).toHaveCount(SHOWN.length - INDUSTRY_READY.length)
+  await expect(page.locator('[data-store-shelf="ready"] [data-store-card]')).toHaveCount(READY.filter(({ industry, needs }) => industry === undefined && needs === undefined).length)
   await page.goto(storePath(org, '/ready/incoming-claims'))
   await expect(page.getByRole('heading', { name: en('web.shell.notFound.title') })).toBeVisible()
   const made = platformClient(page.request).call('studio.store.use', { params: { orgId: org.id }, body: { from: { ready: 'incoming-claims' }, title: 'Claims' } })

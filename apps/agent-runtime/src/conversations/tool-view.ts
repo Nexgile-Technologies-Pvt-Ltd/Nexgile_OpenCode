@@ -8,9 +8,10 @@ import { CALCULATED } from '@nexgile/agent-runtime/calculations'
 import type { UsedInTalk } from '@nexgile/agent-runtime/conversations'
 import type { Json, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { OWN_DOCUMENTS } from '@nexgile/agent-runtime/connectors'
-import { getAttempt, getObservations, getRunFacts, type Kept, namesOfIds, placeOfQuery, placesOfReceipts, type ReceiptPlace } from '@nexgile/agent-runtime/store'
+import { allTexts, sourcesAsked } from '@nexgile/agent-runtime/record'
+import { getAttempt, getObservations, getRunFacts, type Kept, namesOfIds, placesOfQueries, placesOfReceipts, type ReceiptPlace } from '@nexgile/agent-runtime/store'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { NamedWayStep } from '@nexgile/agent-spec/studio-link'
+import { AskedSource, NamedWayStep, PutTogetherStep } from '@nexgile/agent-spec/studio-link'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { Time } from '../http/fields.ts'
@@ -83,6 +84,9 @@ export const ToolView = z.object({
     brief: z.string().optional(),
     way: z.array(NamedWayStep).optional(),
     documents: z.int().optional(),
+    /** Of a question over several sources: each of them. `sql` and `values` above then hold those of all of them, one after the other. Not there: one source was asked. */
+    sources: z.array(AskedSource).optional(),
+    together: PutTogetherStep.nullable().optional(),
     /** What it may read, and how many lines an answer has at the most. `bytes` is null for a database that does not say it before. */
     most: z.object({ rows: z.int(), bytes: z.number().nullable() }),
   }).nullable(),
@@ -101,10 +105,11 @@ export async function toolView(runtime: Runtime, area: string, caller: Caller, u
   if (!found) return null
   const title = used.tool.kind === 'code' ? CALCULATED : ((used.tool.kind === 'read' ? pack?.reads : pack?.actions)?.[used.tool.id]?.title ?? used.tool.id)
   const { question, data, documents, query = null, ...rest } = found
+  const readAll = (values: readonly string[]): Promise<string[]> => Promise.all(values.map((value) => used.read(value)))
   // the signs of what the area hides stay signs, but for the words of the person themselves
   const [asked, said] = [await inTexts(question, used.read), await inTexts(data, used.read)]
   const shown = await Promise.all(documents.map(async (one) => ({ ...one, texts: await Promise.all(one.texts.map(async ({ place, text }) => ({ place: await used.read(place), text: await used.read(text) }))) })))
-  const told = query && { ...query, values: await Promise.all(query.values.map((value) => used.read(value))) }
+  const told = query && { ...query, values: await readAll(query.values), ...(query.sources && { sources: await Promise.all(query.sources.map(async (one) => ({ ...one, values: one.values && (await readAll(one.values)) }))) }) }
   return { id: used.id, tool: used.tool, title, documents: shown, query: told, ...rest, ...readable(pack, { source: used.tool, question: asked, data: said }) }
 }
 
@@ -147,11 +152,20 @@ async function readView(runtime: Runtime, area: string, { runId, id, tool }: Use
 
 /** How a database was asked for this answer. */
 async function queryView({ store, record }: Runtime, area: string, place: ReceiptPlace, done: Extract<RunEvent, { type: 'action.done' }>, pack: AgentPackage | null): Promise<ToolView['query']> {
-  const number = await store.inArea(area, (tx) => placeOfQuery(tx, place), 'conversations.tool')
-  if (number === null) return null
-  const [asked] = await record.withNumbers({ areaId: area, runId: place.runId, numbers: [number], size: { ofOne: MOST_BYTES, ofAll: MOST_BYTES } })
-  if (asked?.event.type !== 'database.asked' || asked.personalDataDeleted || asked.leftOutBytes !== undefined) return null
-  const { system, sql, values, tables, numbers, person, today, limits, example, partly, brief, way } = asked.event
+  const numbersOf = await store.inArea(area, (tx) => placesOfQueries(tx, place), 'conversations.tool')
+  if (numbersOf.length === 0) return null
+  const views = await record.withNumbers({ areaId: area, runId: place.runId, numbers: numbersOf, size: { ofOne: MOST_BYTES, ofAll: MOST_BYTES } })
+  if (views.some((one) => one.personalDataDeleted || one.leftOutBytes !== undefined)) return null
+  const queries = views.flatMap(({ event }) => (event.type === 'database.asked' ? [event] : []))
+  const last = queries.at(-1)
+  if (!last) return null
+  const { system, numbers, person, today, limits, example, brief, way } = last
+  const together = views.map(({ event }) => event).findLast((event) => event.type === 'database.put_together') ?? null
+  const sources = last.part === undefined ? null : sourcesAsked(pack, queries, together)
+  const { sql, values } = sources ? allTexts(sources) : last
+  // of several sources: what each of them names, once
+  const tables = [...new Set(queries.flatMap((one) => one.tables))]
+  const partly = queries.some((one) => one.partly) ? [...new Set(queries.flatMap((one) => one.partly ?? []))] : undefined
   const { people } = await store.inArea(area, (tx) => namesOfIds(tx, { people: [person] }), 'conversations.tool')
   const used = 'used' in done ? done.used : null
   const named = (ids: readonly string[], all: Record<string, { title: string }> = {}) => ids.map((id) => ({ id, title: Object.hasOwn(all, id) ? all[id]!.title : id }))
@@ -159,6 +173,7 @@ async function queryView({ store, record }: Runtime, area: string, place: Receip
     system, sql, values, tables: named(tables, pack?.objects), numbers: named(numbers, pack?.numbers).map((one) => ({ ...one, ...meaningOf(pack, one.id) })), ...(example !== undefined && { example: named([example], pack?.examples)[0]! }), ...(partly && { partly: named(partly, pack?.objects) }), person: { id: person, name: people[person] ?? person }, today,
     ms: used?.ms ?? null, readBytes: used?.readBytes ?? null, statedBytes: used?.statedBytes ?? null, notes: 'notes' in done ? done.notes : [], most: limits,
     ...(brief !== undefined && { brief }), ...(way && { way: namedWay(way, pack?.objects ?? {}, values) }), ...(used && 'documents' in used && used.documents !== undefined && { documents: used.documents }),
+    ...(sources && { sources, together: together?.together ?? null }),
   }
 }
 

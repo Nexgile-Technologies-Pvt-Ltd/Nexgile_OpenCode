@@ -114,15 +114,15 @@ export function useArtifactCapabilityHost(options: CapabilityHostOptions): Capab
     let result = await send()
     if (!result.ok && result.error.code === 'needs_consent' && !mayAnswer) {
       toast.error(t('cloud.workspace.ownerOnlyRefused'), { id: 'artifact-owner-only' })
-      return capabilityError('not_granted', 'Only the owner of this workspace can allow this for the page.')
+      return capabilityError('not_granted', t('artifacts.capabilities.refused.onlyTheOwnerOfThisWorkspace'))
     }
     if (!result.ok && result.error.code === 'needs_consent') {
       const asked = ask(capability)
-      if (!asked) return capabilityError('busy', 'The page is already asking about something else.')
-      if (!(await asked)) return capabilityError('not_granted', 'Not allowed for this page.')
+      if (!asked) return capabilityError('busy', t('artifacts.capabilities.refused.thePageIsAlreadyAskingAbout'))
+      if (!(await asked)) return capabilityError('not_granted', t('artifacts.capabilities.refused.notAllowedForThisPage'))
       result = await send()
     }
-    if (!result.ok && result.error.code === 'needs_consent') return capabilityError('not_granted', 'Not allowed for this page.')
+    if (!result.ok && result.error.code === 'needs_consent') return capabilityError('not_granted', t('artifacts.capabilities.refused.notAllowedForThisPage'))
     // A page may say nothing about a refused change, so a person who can only view the workspace is told here
     if (!result.ok && result.error.code === 'read_only') toast.error(t('cloud.workspace.viewOnlyRefused'), { id: 'artifact-view-only' })
     return result as CapabilityOutcome
@@ -133,14 +133,14 @@ export function useArtifactCapabilityHost(options: CapabilityHostOptions): Capab
     if (!resolved.ok) return resolved
     const { capability } = resolved.value
     if (!frameLimiter.take(`${workspaceId}:${artifactId}`, method)) {
-      return capabilityError('rate_limited', 'This page made too many calls in the last minute. Try again shortly.')
+      return capabilityError('rate_limited', t('artifacts.capabilities.refused.thisPageMadeTooManyCalls'))
     }
 
     if (capability === 'artifact' && method === 'publish') {
-      if (!isLatest) return capabilityError('stale', 'This is an older version of the page; open the latest one to save.')
+      if (!isLatest) return capabilityError('stale', t('artifacts.capabilities.refused.thisIsAnOlderVersionOf'))
       const checked = validatePublishArgs(args)
       if (!checked.ok) return checked
-      if (busy.current.publish) return capabilityError('busy', 'The page is already saving.')
+      if (busy.current.publish) return capabilityError('busy', t('artifacts.capabilities.refused.thePageIsAlreadySaving'))
       busy.current.publish = true
       try {
         const result = await viaServer(capability, method, [checked.value.html])
@@ -157,7 +157,7 @@ export function useArtifactCapabilityHost(options: CapabilityHostOptions): Capab
     if (capability === 'downloads' && method === 'offer') {
       const checked = validateOfferArgs(args)
       if (!checked.ok) return checked
-      if (busy.current.offer) return capabilityError('busy', 'A Save dialog is already open.')
+      if (busy.current.offer) return capabilityError('busy', t('artifacts.capabilities.refused.stillSaving'))
       busy.current.offer = true
       try {
         const file = checked.value
@@ -169,7 +169,7 @@ export function useArtifactCapabilityHost(options: CapabilityHostOptions): Capab
           title: t('artifacts.capabilities.saveTitle'),
           ...(file.base64 !== undefined ? { content: file.base64, encoding: 'base64' as const } : { content: file.text ?? '' }),
         })
-        if (!saved) return capabilityError('cancelled', 'The file was not saved.')
+        if (!saved) return capabilityError('cancelled', t('artifacts.capabilities.refused.theFileWasNotSaved'))
         return { ok: true, value: { saved: true } }
       } finally {
         busy.current.offer = false

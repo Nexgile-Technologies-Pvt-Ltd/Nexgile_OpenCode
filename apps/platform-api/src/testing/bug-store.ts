@@ -87,7 +87,7 @@ const BUG_JOINS = (tx: OrgTx) => tx.fragment`
 /** A live bug of the organisation, locked for the transaction with `forUpdate`. */
 export async function readBug(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = {}): Promise<BugRow | null> {
   if (!UUID.test(id)) return null
-  const lock = opts.forUpdate ? tx.fragment`for update of b` : tx.fragment``
+  const lock = opts.forUpdate ? tx.fragment`for no key update of b` : tx.fragment``
   const rows = await tx.named('tests.bug_read')<BugRow>`
     select ${BUG_COLUMNS(tx)} from test_bugs b ${BUG_JOINS(tx)}
     where b.org_id = ${tx.orgId} and b.id = ${id} and b.deleted_at is null

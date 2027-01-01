@@ -27,6 +27,8 @@ and `break-glass.ts` records an owner's way past it. The routes' schemas are
 `packages/platform-client/src/schemas/sso.ts`. The web app's page is `apps/web/src/settings/pages/SsoPage.tsx`, with
 its rules in `sso-model.ts`.
 
+An organisation can also be reached only [from its own addresses](allowed-addresses.md), whatever way its people sign in.
+
 The [company's directory](directory.md) (SCIM) adds people, gives roles by group and takes away the access of those who leave.
 
 Setup guides: [Okta](single-sign-on-okta.md), [Microsoft Entra ID](single-sign-on-entra-id.md) and
@@ -319,6 +321,10 @@ PLT-04's `decide()` checks it for every request to the organisation's routes and
 | A member at any other domain (a contractor) | allowed: they keep the default provider |
 | An owner at a verified domain, not through the provider | allowed: the break-glass, below |
 | Service tokens, PLT-12's notifier and other system principals | not affected |
+
+**What is open already** ends too. When enforcement is turned on, or a domain is verified while it is on, the lines to workspaces (4106 `sso_required`), the
+documents that are written in together (4403 `sso_required`) and the event streams of the organisation end at once for everybody at a verified domain who signed
+in elsewhere. The gateway also looks again every minute. The page asks again by itself, and hears where to sign in.
 
 `details.signInUrl` is `/api/v1/auth/sso/<slug>?returnTo=/o/<slug>/agents`: the organisation's provider, back to its
 home page. The web app shows `web.signIn.ssoRequired`, replaces `returnTo` with the page the person was on, and goes

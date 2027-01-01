@@ -34,6 +34,8 @@ export function FeatureDesignsDialog({ client, orgId, orgSlug, project, onClose 
     if (sum || problem) answer.current?.scrollIntoView({ block: 'nearest' })
   }, [sum, problem])
   const designs = state.status === 'ready' ? state.data : []
+  /** The design, or its place (DGN-5). */
+  const designAt = ({ design, place }: FeatureDesign) => (design ?? place ? designDocPath(orgSlug, project.key, (design ?? place)!.name) : null)
   const wanted = picked ?? new Set(chosenAtFirst(designs))
   // what somebody else started, or finished, meanwhile is not asked for
   const chosen = designs.filter((d) => wanted.has(d.featureId) && canWrite(d)).map((d) => d.featureId)
@@ -75,7 +77,7 @@ export function FeatureDesignsDialog({ client, orgId, orgSlug, project, onClose 
             <DesignRow
               key={design.featureId}
               design={design}
-              href={design.design && designDocPath(orgSlug, project.key, design.design.name)}
+              href={designAt(design)}
               hasChoices={mayWrite}
               choice={mayWrite && canWrite(design) ? { isChosen: chosen.includes(design.featureId), isLocked: busy || (isFull && !chosen.includes(design.featureId)) } : null}
               onChoose={(isChosen) => setPicked(new Set(isChosen ? [...chosen, design.featureId] : chosen.filter((id) => id !== design.featureId)))}

@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { Dot } from '../../runs/pages/StateMark.tsx'
 import { nameOfRun } from '../../runs/name.ts'
-import { None } from '../../schedules/pages/ScheduleList.tsx'
+import { None } from '../../schedules/pages/None.tsx'
 import { useAfter } from '../../schedules/pages/use-soon.ts'
 import { areaPath } from '../../state/address.ts'
 import { EVERY_MS, useAnswer, useNow, useTexts } from '../../state/console.tsx'
@@ -115,7 +115,7 @@ function OneArrival({ area, address, arrival, asked, isOpen, mayAct, onTaken }: 
         <time dateTime={at}>{time}</time>
       </RowName>
       <Cell of="event">
-        <Link to={look} title={words} aria-current={isOpen ? 'true' : undefined} className={`wrap-anywhere underline underline-offset-2 hover:no-underline ${isOpen ? 'font-semibold' : ''}`}>
+        <Link to={look} title={words} data-more-inside aria-current={isOpen ? 'true' : undefined} className={`wrap-anywhere underline underline-offset-2 hover:no-underline ${isOpen ? 'font-semibold' : ''}`}>
           {shortEvent(texts, arrival)}
         </Link>
         {by && <span className="block text-secondary">{t(isExample ? 'addresses.event.example' : 'addresses.event.again', { who: by.name === null ? t('shell.somebody') : visible(by.name) })}</span>}

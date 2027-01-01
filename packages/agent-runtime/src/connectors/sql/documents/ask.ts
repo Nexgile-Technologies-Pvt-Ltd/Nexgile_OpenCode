@@ -71,12 +71,18 @@ async function sizeOf(db: Db, collection: string, options: Asked): Promise<Size 
 
 const goesThroughAll = (plan: unknown): boolean => typeof plan === 'object' && plan !== null && ((plan as { stage?: unknown }).stage === 'COLLSCAN' || Object.entries(plan).some(([name, inside]) => name !== 'rejectedPlans' && goesThroughAll(inside)))
 
+/** The database stops after so many documents. Null: something before the limit needs more of them than it lets through. */
+function endsAfter(stages: readonly Stage[]): number | null {
+  const at = stages.findIndex((stage) => '$limit' in stage)
+  return at >= 0 && stages.slice(0, at).every((stage) => '$project' in stage || '$set' in stage) ? Number(stages[at]!.$limit) : null
+}
+
 /** What the question would look at. Null: nobody can say it, and then only the limit of time holds. */
-async function lookedAt(db: Db, { collection, first, others }: PipelineQuestion, mostBytes: number, options: Asked, leftMs: () => number): Promise<Looked | null> {
+async function lookedAt(db: Db, { collection, stages, first, others }: PipelineQuestion, mostBytes: number, options: Asked, leftMs: () => number): Promise<Looked | null> {
   const [own, ...beside] = await Promise.all([collection, ...others].map((name) => sizeOf(db, name, options)))
   if (!own) return null
   const filter = first ? (bsonOf(first) as Document) : {}
-  let documents = own.documents
+  let documents = Math.min(own.documents, endsAfter(stages) ?? own.documents)
   if (first && documents > 0) {
     const explained = await db.command({ explain: { find: collection, filter, collation: EACH_LETTER }, verbosity: 'queryPlanner' }, options)
     if (!goesThroughAll(explained.queryPlanner)) {
@@ -96,19 +102,20 @@ const NO_ROOM: ReadonlySet<unknown> = new Set([146, 292, 4568, 10_334, 16_819, 1
 /** A collection that is spread over several machines, in a version that does not look into such a one. */
 const IS_SPREAD: ReadonlySet<unknown> = new Set([28_769, 51_069])
 
-export async function askMongo(db: Db, { question, limit, label, timeoutMs, mostBytes }: PipelineRequest, signal: AbortSignal): Promise<Omit<RawAnswer, 'behindSeconds'>> {
+export async function askMongo(db: Db, { question, limit, label, timeoutMs, mostBytes, into }: PipelineRequest, signal: AbortSignal): Promise<Omit<RawAnswer, 'behindSeconds'>> {
   const begin = performance.now()
   const leftMs = () => Math.max(1, Math.ceil(begin + timeoutMs - performance.now()))
   // it was looked at when it was made. Here it is about what leaves
   onlyAsks(question.stages, question.others)
   const looked = await lookedAt(db, question, mostBytes, { signal }, leftMs)
   if (looked && looked.bytes > mostBytes) throw tooManyBytes('MongoDB', looked.bytes, mostBytes)
-  const rows = new Rows(limit)
+  const rows = new Rows(limit, into)
   const cursor = db.collection(question.collection).aggregate(pipelineFrom(question.stages), { ...AS_KEPT, collation: EACH_LETTER, allowDiskUse: false, maxTimeMS: leftMs(), signal, ...(label && { comment: labelText(label) }) } as AggregateOptions)
   try {
     for await (const document of cursor) {
       const cells = docFrom(document)
       if (!rows.add(question.names.map((name) => cellOf(cells.get(name)).text))) break
+      if (rows.room) await rows.room
     }
   } catch (error) {
     if (error instanceof MongoServerError && NO_ROOM.has(codeOf(error))) throw new SqlFailure('refused', 'too_much', 'The database needs more memory for this question than it gives to one.')

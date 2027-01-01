@@ -28,11 +28,13 @@ export interface SettingsColumn<T> {
   cell(row: T): ReactNode
   /**
    * The header and cells of this column hide below 768 px (`true`), 1024 px (`lg`) or 1280 px (`xl`) of the window, or
-   * where the table itself has less than 672 px (`table`): for a table beside a panel that opens and closes. Hide a column
+   * where the table itself has less than 672 px (`table`) or 512 px (`small-table`): for a table beside a panel that opens and closes. Hide a column
    * with this, not with `className`: that is on the cells alone, and a screen reader would still read out the header
    * of a column without cells.
    */
-  wideOnly?: boolean | 'lg' | 'xl' | 'table'
+  wideOnly?: boolean | 'lg' | 'xl' | 'table' | 'small-table'
+  /** Of a table that can be sorted by its headers: how it is sorted by this column. */
+  sorted?: 'ascending' | 'descending' | 'none'
   /** On the cells, not on the header. */
   className?: string
 }
@@ -41,6 +43,7 @@ export interface SettingsColumn<T> {
 function hiddenBelow(wideOnly: SettingsColumn<unknown>['wideOnly']): string {
   if (!wideOnly) return ''
   if (wideOnly === 'table') return '@max-2xl:!hidden'
+  if (wideOnly === 'small-table') return '@max-lg:!hidden'
   return wideOnly === 'xl' ? 'max-xl:!hidden' : wideOnly === 'lg' ? 'max-lg:!hidden' : 'max-md:!hidden'
 }
 
@@ -152,7 +155,7 @@ export function SettingsTable<T>({ caption, columns, snapshot, rowKey, rowLabel,
             <thead className="bg-foreground/[0.03] text-foreground/70">
               <tr>
                 {columns.map(column => (
-                  <th key={column.key} scope="col" className={`px-3 py-2 font-medium ${hiddenBelow(column.wideOnly)}`}>{column.header}</th>
+                  <th key={column.key} scope="col" aria-sort={column.sorted} className={`px-3 py-2 font-medium ${hiddenBelow(column.wideOnly)}`}>{column.header}</th>
                 ))}
               </tr>
             </thead>

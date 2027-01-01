@@ -35,9 +35,10 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { assertionHolds, type AppCertificate } from './certificate.ts'
 import { createFakeAzureBuilds } from './fake-azure-builds.ts'
+import { azureNewsAnswer, endOfRun, RepositoryNews } from './fake-repository-news.ts'
 import { createFakeAzureBoards, type AzureMessage, type FakeAzureBoards } from './fake-azure-boards.ts'
 import { gitHttpBackend, isPushRequest } from '../../../../infra/dev/fake-github/git-http.ts'
-import { answerGit, completePullRequest, makePullRequest, policyConfigurations, policyEvaluations, type AzurePullRequestSeed, type FakePolicy, type FakePullRequest, type GitCaller, type GitContext, type GitPermission } from './fake-azure-git.ts'
+import { answerGit, completePullRequest, look, makePullRequest, policyConfigurations, policyEvaluations, type AzurePullRequestSeed, type FakePolicy, type FakePullRequest, type GitCaller, type GitContext, type GitPermission } from './fake-azure-git.ts'
 import { basicOf } from './fake-git-http.ts'
 import { createFakePeopleOAuth, type FakePeopleOAuth } from './fake-people-oauth.ts'
 import { FakeGitRepository, type FileContent } from './git-repository.ts'
@@ -92,6 +93,8 @@ export interface FakeAzureRepository {
   /** Its tags (`git.tag` makes one). */
   readonly tags: ReturnType<FakeGitRepository['tags']>
   locked: Set<string>
+  /** CTL-5: who may not read this one although their group may read the project. */
+  denyRead: Set<string>
   /** Identities (client ids, e-mail addresses) that may not push although their group may. */
   denyPush: Set<string>
   /** The same for pull requests with their comments and statuses. */
@@ -104,6 +107,8 @@ export interface FakeAzureRepository {
   /** One commit with these files on a branch, which is made when it is not there (from the default branch); the commit. */
   write(branch: string, files: Record<string, FileContent>, options?: { message?: string; at?: Date; from?: string }): string
   readonly pullRequests: readonly FakePullRequest[]
+  /** AUT-3: its builds that end, and what they deployed. */
+  readonly news: RepositoryNews
   pullRequest(seed: AzurePullRequestSeed): FakePullRequest
   /**
    * PRQ-8: a build of a branch's head with these jobs; its number. `policy`: the branch whose build policy asks for it, so that a pull
@@ -127,7 +132,8 @@ export interface FakeAzureOrganisation {
   /** `count` repositories `r-0001`, … in a project. */
   fill(project: string, count: number): void
   /** A service principal (by its client id) or a person (by e-mail address) as a user, with the projects it is in. */
-  user(identity: string, options?: { level?: AccessLevel; licensingSource?: string; projects?: Record<string, ProjectRole> }): void
+  /** Its id. */
+  user(identity: string, options?: { level?: AccessLevel; licensingSource?: string; projects?: Record<string, ProjectRole> }): string
   removeUser(identity: string): void
   /** PRQ-8: identities that may see no build and no test ("View builds"). */
   readonly noBuilds: Set<string>
@@ -335,7 +341,7 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
 
   const roleIn = (user: Membership, project: Project): ProjectRole | null => (user.level === 'stakeholder' || user.level === 'none' ? null : (user.projects.get(project.id) ?? (project.visibility === 'public' ? 'reader' : null)))
   const may = (user: Membership, project: Project, repo: FakeAzureRepository, permission: GitPermission): boolean => {
-    const role = roleIn(user, project)
+    const role = repo.denyRead.has(user.identity) ? null : roleIn(user, project)
     if (permission === 'GenericRead' || role !== 'contributor') return permission === 'GenericRead' && role !== null
     return !(permission === 'PullRequestContribute' ? repo.denyPullRequests : repo.denyPush).has(user.identity)
   }
@@ -358,7 +364,7 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
     }
   }
 
-  const sees = (user: Membership, org: Organisation, repo: { projectId: string }) => roleIn(user, org.projects.find((p) => p.id === repo.projectId)!) !== null
+  const sees = (user: Membership, org: Organisation, repo: Organisation['repositories'][number]) => !repo.denyRead.has(user.identity) && roleIn(user, org.projects.find((p) => p.id === repo.projectId)!) !== null
   const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
   function answer(request: SourceRequest, org: Organisation, user: Membership & { scopes: readonly string[] | null }, parts: string[]): SourceAnswer {
@@ -410,10 +416,15 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
       const repo = org.repositories.find((r) => r.id === query.get('repositoryId') && r.projectId === project.id && sees(user, org, r))
       return repo ? policyConfigurations(repo.context, repo.id, query.get('refName') ?? '') : failed(404, 'TF401019: The Git repository does not exist.', 'GitRepositoryNotFoundException')
     }
+    if (area === 'pipelines' && project && roleIn(user, project) !== null) {
+      const found = newsIn(org, project, user, parts.slice(at + 1), query)
+      return found ? listOf(found) : { status: 404, headers: { 'content-type': 'text/html' }, body: '<html><body>The resource cannot be found.</body></html>' }
+    }
     if ((area === 'build' || area === 'test') && project) {
       if (roleIn(user, project) === null) return failed(404, `TF200016: The following project does not exist: ${project.name}. Verify that the name of the project is correct and that the project exists on the specified Azure DevOps Server.`, 'ProjectDoesNotExistWithNameException')
       if (org.noBuilds.has(user.identity)) return failed(403, `TF215106: Access denied. ${user.identity} needs View builds permissions for build pipeline checks in team project ${project.name} to perform the action.`, 'AccessDeniedException')
-      return org.builds.answer(request, project.id, parts.slice(at + 1))
+      const found = request.method === 'GET' ? newsIn(org, project, user, parts.slice(at + 1), query) : undefined
+      return found?.length ? listOf(found.slice(0, countOf(query.get('$top'), 1000, 5000))) : org.builds.answer(request, project.id, parts.slice(at + 1))
     }
     if (area !== 'git' || resource !== 'repositories') return { status: 404, headers: { 'content-type': 'text/html' }, body: '<html><body>The resource cannot be found.</body></html>' }
     if (!id && request.method === 'POST') return makeRepository(org, user, JSON.parse(Buffer.from(request.body).toString()))
@@ -447,6 +458,10 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
   }
 
   /** The first branch of an empty repository becomes its default one. */
+  /** AUT-3: builds since a time, and environments; undefined: another part answers. */
+  const newsIn = (org: Organisation, project: Project, user: Membership, parts: string[], query: URLSearchParams) =>
+    azureNewsAnswer(org.repositories.filter((r) => r.projectId === project.id && sees(user, org, r)), `https://${DEVOPS_HOST}/${org.name}/${project.id}`, parts, query)
+
   function begun(repo: FakeAzureRepository): void {
     const names = Object.keys(repo.branches)
     repo.defaultBranch ??= names.includes('main') ? 'main' : (names[0] ?? null)
@@ -483,6 +498,12 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
     const push = isPushRequest(request.url.pathname, request.url.searchParams)
     if (push && (!may(user, project, repo, 'GenericContribute') || (!entra && !(personal ?? org.tokens.get(password))?.scopes.includes('vso.code_write')))) return { status: 403, headers: { 'content-type': 'text/plain' }, body: `TF401027: You need the Git 'GenericContribute' permission to perform this action. Details: identity '${user.identity}', scope 'repository'.` }
     if (repo.defaultBranch) repo.git.pointHeadAt(repo.defaultBranch)
+    // Azure DevOps keeps the merge of an open pull request at `refs/pull/<id>/merge`, and nothing at its head
+    for (const pr of repo.pullRequests) {
+      const [ref, target, head] = [`refs/pull/${pr.id}/merge`, repo.git.head(pr.target), repo.git.head(pr.source)]
+      const merge = pr.status === 'active' && target && head ? repo.git.merged(target, head, { message: `Merge pull request ${pr.id} from ${pr.source} into ${pr.target}` }) : null
+      if (merge) repo.git.setRef(ref, merge, repo.git.commitOf(ref))
+    }
     const { dir } = repo.git
     const answered = await gitHttpBackend(new Request(request.url.href, { method: request.method, headers: request.headers, ...(request.method === 'GET' ? {} : { body: request.body }) }), { gitRoot: dirname(dir), pathInfo: `/${basename(dir)}/${rest}`, remoteUser: user.identity })
     return { status: answered.status, headers: Object.fromEntries(answered.headers), body: new Uint8Array(await answered.arrayBuffer()) }
@@ -552,7 +573,7 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
           get tags() {
             return git?.tags() ?? []
           },
-          locked: new Set<string>(), denyPush: new Set<string>(), denyPullRequests: new Set<string>(), guarded: context.guarded as Set<string>, policies: context.policies,
+          locked: new Set<string>(), denyRead: new Set<string>(), denyPush: new Set<string>(), denyPullRequests: new Set<string>(), guarded: context.guarded as Set<string>, policies: context.policies,
           get git() {
             return context.git
           },
@@ -560,12 +581,16 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
             const from = context.git.head(branch) ?? context.git.head(w.from ?? repo.defaultBranch ?? 'main')
             const sha = context.git.write(branch, files, { message: w.message, at: w.at ?? new Date(now()), parent: from })
             if (!sha) throw new Error(`fake Azure DevOps: ${branch} moved`)
+            for (const pr of context.pulls) look(context, pr)
             return sha
           },
           pullRequests: context.pulls,
+          news: new RepositoryNews(now, 40_000 + 1_000 * org.repositories.length),
           pullRequest: (seed) => makePullRequest(context, seed),
           build(branch, jobs, b = {}) {
-            const id = org.builds.run({ projectId: project.id, repositoryId: repo.id, branch, commit: context.git.head(branch) ?? repo.branches[branch] ?? '', jobs, pipeline: b.pipeline })
+            for (const pr of context.pulls) look(context, pr)
+            const id = org.builds.run({ at: now(), projectId: project.id, repositoryId: repo.id, branch, commit: context.git.head(branch) ?? repo.branches[branch] ?? '', jobs, pipeline: b.pipeline })
+            repo.news.run({ id, branch, sha: context.git.head(branch) ?? repo.branches[branch] ?? '', by: { id: guidOf('olivia'), login: 'olivia@example.test', name: 'Olivia Owner' }, result: endOfRun(jobs), ...(b.pipeline ? { name: b.pipeline } : {}) })
             if (b.policy !== undefined) {
               const name = b.pipeline ?? 'checks'
               const status = BUILD_POLICY_STATUS[org.builds.stateOf(id)]
@@ -598,6 +623,7 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
         if (o.licensingSource) user.licensingSource = o.licensingSource
         if (o.projects) user.projects = new Map(Object.entries(o.projects).map(([name, role]) => [handle.project(name).id, role]))
         org.users.set(key, user)
+        return user.id
       },
       removeUser(identity) {
         org.users.delete(identity.toLowerCase())

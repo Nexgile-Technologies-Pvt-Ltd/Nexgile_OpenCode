@@ -15,8 +15,8 @@ In Nexgile open the project, then **Feedback** and **Connect**. There are two wa
   end of the `body` of each page. The copied lines have the address of your Nexgile and your key in them.
 
 ```html
-<script src="https://the-address-of-your-nexgile/button/feedback-1.0.3.js" async crossorigin="anonymous"
-  integrity="sha384-rCEw4h3IWoOGihqJSLk3bYFf3+rdnL+yFFJ/Wg317q90Nv44kjoypf9SPNkTQIP9"></script>
+<script src="https://the-address-of-your-nexgile/button/feedback-1.0.4.js" async crossorigin="anonymous"
+  integrity="sha384-W3d2mny4ClPY3j+KRGEHVSGl315htYJQuAnVBB9ho4ErG6NHKo/VbWljlfY5Ki9/"></script>
 <nexgile-feedback form="nfb_..."></nexgile-feedback>
 ```
 
@@ -127,6 +127,7 @@ working; to get a newer one, copy the two lines again.
 | Too many messages came from here. | 10 an hour from one IP address |
 | Thank you. Your words arrived, the picture did not. | **Try again** sends the picture for the same message |
 | A picture of this page cannot be made here. | See [above](#what-a-picture-does-not-show). The words can be sent without it |
+| Not sent yet (on the button) | The window was closed while the message was on its way, and it did not arrive. The next press shows the words again and says why |
 | Cannot be opened now (on the button) | The window could not be loaded: no connection, or your policy allows only the first file |
 
 ## A message from your own code

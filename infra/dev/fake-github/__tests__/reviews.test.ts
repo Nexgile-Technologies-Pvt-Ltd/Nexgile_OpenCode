@@ -1,5 +1,8 @@
 /** PRQ-1: the fake's reviews with comments beside the lines refuse what GitHub refuses, and its people answer, close and delete them. */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { signAppJwt } from '../keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../server.ts'
 
@@ -56,8 +59,83 @@ const graphql = async (query: string, by = auth) => {
 }
 const headOf = () => gh.state.headSha(gh.state.pull(REPO, number)!)!
 const review = (comments: unknown[], more: Record<string, unknown> = {}, by?: string) => api('POST', `pulls/${number}/reviews`, { commit_id: headOf(), event: 'COMMENT', body: 'Read.', comments, ...more }, by)
+/** What GitHub told of a pull request, without what it told of others. */
+const toldOf = async (of: number, want: number) => {
+  for (let i = 0; i < 100 && received.filter((r) => r.body.pull_request?.number === of).length < want; i++) await Bun.sleep(20)
+  return received.filter((r) => r.body.pull_request?.number === of).map((r) => `${r.event} ${r.body.action} ${r.body.pull_request.head.sha === gh.state.headSha(gh.state.pull(REPO, of)!)}`)
+}
+
+describe('a branch that moves (#2296)', () => {
+  const into = async (method: 'rest' | 'graphql') => {
+    const branch = gh.state.pull(REPO, number)!.head
+    const part = (await api('POST', 'pulls', { title: 'A repair', head: await branchWith(`repair-${method}-${n}`, branch), base: branch })).body
+    received = []
+    const was = headOf()
+    if (method === 'rest') expect((await api('PUT', `pulls/${part.number}/merge`, { merge_method: 'squash' })).status).toBe(200)
+    else expect((await graphql(`mutation { mergePullRequest(input: { pullRequestId: "${part.node_id}" }) { pullRequest { state } } }`)).errors).toBeUndefined()
+    expect(headOf()).not.toBe(was)
+    expect(await toldOf(number, 1)).toEqual(['pull_request synchronize true'])
+    expect(await toldOf(part.number, 1)).toEqual(['pull_request closed true'])
+    expect(received).toHaveLength(2)
+  }
+  /** A branch on top of another one, with one commit more. */
+  const branchWith = async (name: string, on: string) => {
+    await push(on, { 'src/repair.txt': `${name}\n` }, name)
+    return name
+  }
+  /** As somebody at a machine does it: clone, commit, push. */
+  const push = async (branch: string, files: Record<string, string>, to = branch) => {
+    const dir = mkdtempSync(join(tmpdir(), 'fake-github-push-'))
+    const git = async (...args: string[]) => {
+      const child = Bun.spawn(['git', '-c', 'user.name=Mia', '-c', 'user.email=mia@acme.test', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, stdout: 'pipe', stderr: 'pipe', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_TERMINAL_PROMPT: '0' } })
+      if (await child.exited !== 0) throw new Error(`git ${args[0]}: ${await new Response(child.stderr).text()}`)
+    }
+    try {
+      await git('clone', '-q', '--branch', branch, `${gh.apiUrl.replace('://', `://x-access-token:${auth}@`)}/${REPO}.git`, '.')
+      for (const [path, text] of Object.entries(files)) { mkdirSync(dirname(join(dir, path)), { recursive: true }); writeFileSync(join(dir, path), text) }
+      await git('add', '-A')
+      await git('commit', '-q', '-m', 'One more')
+      await git('push', '-q', 'origin', `HEAD:refs/heads/${to}`)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+
+  it('by a merge through the REST API: its open pull request is told of', () => into('rest'))
+  it('by a merge through GraphQL, as `gh` does it', () => into('graphql'))
+  it('by a `git push`, once, and a push to another branch tells nothing of it', async () => {
+    await push(gh.state.pull(REPO, number)!.head, { 'src/b.txt': 'b\n' })
+    expect(await toldOf(number, 1)).toEqual(['pull_request synchronize true'])
+    await push('main', { 'src/c.txt': `${n}\n` })
+    await api('POST', `issues/${number}/comments`, { body: 'Nothing moved' })
+    await Bun.sleep(100)
+    expect((await toldOf(number, 1)).filter((one) => one.startsWith('pull_request'))).toEqual(['pull_request synchronize true'])
+  })
+})
+
 const threads = async () =>
   (await graphql(`{ repository(owner: "acme-dev", name: "specs-demo") { pullRequest(number: ${number}) { isCrossRepository reviewThreads(first: 100) { nodes { id isResolved isOutdated line resolvedBy { login } comments(first: 10) { nodes { databaseId body author { login } } } } } } } }`)).data.repository.pullRequest.reviewThreads.nodes as any[]
+
+describe('PUT pulls/:n/reviews/:id/dismissals (PRQ-9)', () => {
+  it('takes an approval away with a reason; a comment has nothing to take away; a protected branch may refuse it', async () => {
+    const approval = await review([], { event: 'APPROVE', body: undefined })
+    expect(approval).toMatchObject({ status: 200, body: { state: 'APPROVED' } })
+    const at = (id: number) => `pulls/${number}/reviews/${id}/dismissals`
+    expect((await api('PUT', at(approval.body.id), { message: ' ' })).status).toBe(422)
+    expect((await api('PUT', at(approval.body.id), { message: 'x' }, await token({ pull_requests: 'read' }))).status).toBe(403)
+    const rule = (allowed: boolean) => fetch(`${gh.apiUrl}/_dev/repos/${REPO}/dismissals`, { method: 'POST', body: JSON.stringify({ allowed }) })
+    await rule(false)
+    expect((await api('PUT', at(approval.body.id), { message: 'A new commit.' })).status).toBe(403)
+    await rule(true)
+    expect(await api('PUT', at(approval.body.id), { message: 'A new commit.' })).toMatchObject({ status: 200, body: { id: approval.body.id, state: 'DISMISSED' } })
+    expect((await api('PUT', at(approval.body.id), { message: 'Again.' })).status).toBe(422)
+    expect((await api('PUT', at(1), { message: 'x' })).status).toBe(404)
+    const { body: comment } = await review([])
+    expect((await api('PUT', at(comment.id), { message: 'x' })).status).toBe(422)
+    const { data } = await graphql(`{ repository(owner: "acme-dev", name: "specs-demo") { pullRequest(number: ${number}) { reviewDecision } } }`)
+    expect(data.repository.pullRequest.reviewDecision).toBeNull()
+  })
+})
 
 describe('POST pulls/:n/reviews', () => {
   it('writes the comments at their lines, on either side, and lists those of the review', async () => {
@@ -156,6 +234,33 @@ describe('answers of a program', () => {
     expect((await mark('eyes', await token({ pull_requests: 'read' }))).status).toBe(403)
     expect((await api('POST', 'pulls/comments/1/reactions', { content: 'eyes' })).status).toBe(404)
     expect(gh.state.pull(REPO, number)!.reviewComments[0]!.reactions).toHaveLength(1)
+    expect((await api('GET', `pulls/${number}/comments`)).body[0].reactions).toMatchObject({ total_count: 1, eyes: 1, '+1': 0 })
+  })
+
+  it('DOR-9: a comment below the pull request is read alone, and has the same marks', async () => {
+    const { body: c } = await api('POST', `issues/${number}/comments`, { body: 'below' })
+    expect(await api('GET', `issues/comments/${c.id}`)).toMatchObject({ status: 200, body: { id: c.id, body: 'below' } })
+    expect((await api('GET', 'issues/comments/1')).status).toBe(404)
+    const mark = (content: string, by?: string) => api('POST', `issues/comments/${c.id}/reactions`, { content }, by)
+    expect([(await mark('eyes')).status, (await mark('eyes')).status, (await mark('ok')).status]).toEqual([201, 200, 422])
+    expect((await mark('eyes', await token({ pull_requests: 'read' }))).status).toBe(403)
+    expect((await api('GET', `issues/${number}/comments?since=${encodeURIComponent('2999-01-01T00:00:00Z')}`)).body).toEqual([])
+    expect((await api('GET', `issues/${number}/comments`)).body.map((x: { id: number }) => x.id)).toContain(c.id)
+    expect((await api('GET', `issues/comments/${c.id}`)).body.reactions).toMatchObject({ url: `${c.url}/reactions`, total_count: 1, eyes: 1, heart: 0 })
+  })
+
+  it('DOR-9: a review is read alone, and marked through GraphQL, for which the REST API has no route', async () => {
+    const { body: r } = await review([])
+    expect(await api('GET', `pulls/${number}/reviews/${r.id}`)).toMatchObject({ status: 200, body: { id: r.id, body: 'Read.', state: 'COMMENTED' } })
+    expect((await api('GET', `pulls/${number}/reviews/1`)).status).toBe(404)
+    expect((await api('POST', `pulls/${number}/reviews/${r.id}/reactions`, { content: 'eyes' })).status).toBe(404)
+    const mark = (id: string, content = 'EYES', by?: string) => graphql(`mutation { addReaction(input: { subjectId: "${id}", content: ${content} }) { reaction { content } } }`, by)
+    expect((await mark(r.node_id)).data.addReaction.reaction.content).toBe('EYES')
+    await mark(r.node_id)
+    expect(gh.state.pull(REPO, number)!.reviews.find((x) => x.id === r.id)!.reactions).toHaveLength(1)
+    expect((await mark(r.node_id, 'EYES', await token({ pull_requests: 'read' }))).errors?.[0]?.type).toBe('FORBIDDEN')
+    expect((await mark('PRR_none')).errors?.[0]?.type).toBe('NOT_FOUND')
+    expect((await mark(r.node_id, 'WAVE')).errors).toHaveLength(1)
   })
 })
 
@@ -171,6 +276,18 @@ describe('conversations', () => {
     expect((await threads())[0].resolvedBy.login).toBe(gh.state.app.slug)
     expect((await resolve('unresolveReviewThread')).data.unresolveReviewThread.thread.isResolved).toBe(false)
     expect((await graphql('mutation { resolveReviewThread(input: { threadId: "PRRT_none" }) { thread { id } } }')).errors?.[0]?.type).toBe('NOT_FOUND')
+  })
+
+  it('DOR-9: a person writes beside a line, or in the text of a review, and the webhook brings it', async () => {
+    const beside = await dev(`${REPO}/${number}/beside`, { path: 'src/a.txt', line: 10, body: '/nexgile help', login: 'acme-editor' })
+    expect(beside.status).toBe(200)
+    expect(received.at(-1)).toMatchObject({ event: 'pull_request_review_comment', body: { action: 'created', comment: { path: 'src/a.txt', line: 10, body: '/nexgile help', user: { login: 'acme-editor' } }, sender: { login: 'acme-editor' }, pull_request: { number }, installation: { id: 1001 } } })
+    expect(received.at(-1)!.body.comment.in_reply_to_id).toBeUndefined()
+    expect((await dev(`${REPO}/${number}/beside`, { path: 'src/a.txt', line: 400, body: 'x' })).status).toBe(422)
+    expect((await dev(`${REPO}/${number}/beside`, { path: 'src/none.txt', line: 1, body: 'x' })).status).toBe(422)
+    expect(received).toHaveLength(1)
+    await dev(`${REPO}/${number}/reviews`, { state: 'COMMENTED', body: '/nexgile help', login: 'acme-editor' })
+    expect(received.at(-1)).toMatchObject({ event: 'pull_request_review', body: { action: 'submitted', review: { state: 'commented', body: '/nexgile help', user: { login: 'acme-editor' } } } })
   })
 
   it('people answer in them, close them and delete comments, each with its webhook', async () => {

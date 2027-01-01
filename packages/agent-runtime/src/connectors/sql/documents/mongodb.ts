@@ -18,7 +18,7 @@ import type { ColumnKind } from '../values.ts'
 import { bytesOf, labelText } from '../warehouse/asked.ts'
 import { askMongo } from './ask.ts'
 import { AS_KEPT, codeOf, docFrom, fieldOf } from './bson.ts'
-import { type Declared, fieldsIn } from './fields.ts'
+import { type Declared, fieldsIn, unnamedIn } from './fields.ts'
 import { type Filter, filterOf, having, onlyCompares, without } from './filter.ts'
 import { fieldsOfList, listsOfDocuments, rowsOfList } from './lists.ts'
 import { at, cellOf, Cells, type Doc } from './value.ts'
@@ -185,7 +185,7 @@ class MongoSession implements Session {
         ...(label && { comment: labelText(label) }),
       }
       for (const filter of filtersOf(asked, this.filterOptions(collection))) {
-        const before = rows.all.length
+        const before = rows.count
         let isEmptyBefore = false
         const ask = (last: readonly string[]) =>
           this.each(collection, filter, { ...options, last, limit: limit + 1 - before, maxTimeMS: Math.max(1, Math.ceil(end - performance.now())) }, within, (document) => {
@@ -326,7 +326,6 @@ class MongoSession implements Session {
       const first = new Set<string>()
       const add = (document: Doc): boolean => rows.push(paths.map((path) => cellOf(at(document, path)).text)) < most
       const projection = { ...projectionOf(paths), _id: 1 as const }
-      const idOf = (document: Doc) => cellOf(document.get('_id')).text ?? ''
       const someOf = enoughOf(MOST_LOOKED_AT)
       const isAll = !(await this.each(collection, {}, { projection, limit: part + 1 }, signal, (document, kept) => first.size < part && someOf(kept) && (first.add(idOf(document)), add(document), true)))
       if (isAll || collection.isView) return { rows, all: isAll }
@@ -363,7 +362,7 @@ class MongoSession implements Session {
     const lookAt = (sort: Looks['sort'], room: number): Promise<boolean> => {
       const someOf = enoughOf(MOST_LOOKED_AT)
       return this.each(collection, {}, { projection, limit: most, ...(sort && { sort }) }, signal, (document, kept) => {
-        const id = cellOf(document.get('_id')).text ?? ''
+        const id = idOf(document)
         if (sort && first.has(id)) return true
         first.add(id)
         for (const row of rowsOfList(document, list)) if (rows.push(columns.map((column) => cellOf(row(column)).text)) >= room) return false
@@ -379,21 +378,24 @@ class MongoSession implements Session {
   private async tableIn({ collection, list }: PlaceOfRows, documents: number, signal: AbortSignal): Promise<TableDescription> {
     const { name, isView, rule } = collection
     const table: Omit<TableDescription, 'columns' | 'rows' | 'readable'> = { schema: this.settings.database, name, kind: isView ? 'view' : 'table', primaryKey: isView ? null : ['_id'], uniqueKeys: [], foreignKeys: [] }
-    const seen: Doc[] = []
+    // neither this nor the indexes are worth an error: a view has none, and an account can be without the right to see them
+    const count = isView ? null : await this.command({ count: name }, signal).then(({ n }) => Number(n), () => null)
+    // one of the newest documents can be among the first ones, and each counts once
+    const looked = new Map<string, Doc>()
+    const isAll = isView || (count !== null && count <= documents)
     const half = Math.ceil(documents / 2)
     const lookAt = async (options: Looks): Promise<boolean> => {
       const someOf = enoughOf(MOST_LOOKED_AT)
-      return this.each(collection, {}, options, signal, (document, kept) => seen.push(document) > 0 && someOf(kept))
+      return this.each(collection, {}, options, signal, (document, kept) => looked.set(idOf(document), document).size > 0 && someOf(kept))
     }
     try {
-      const isEnough = await lookAt({ limit: isView ? documents : half })
-      if (!isView && (isEnough || seen.length === half)) await lookAt({ sort: NEWEST, limit: half })
+      const isEnough = await lookAt({ limit: isAll ? documents : half })
+      if (!isView && (isEnough || (!isAll && looked.size === half))) await lookAt({ sort: NEWEST, limit: half })
     } catch (error) {
       if (!NO_RIGHT.has(codeOf(error))) throw error
       return { ...table, columns: [], rows: { count: null, how: 'unknown' }, readable: false }
     }
-    // neither is worth an error: a view has no indexes, and an account can be without the right to see them
-    const count = isView ? null : await this.command({ count: name }, signal).then(({ n }) => Number(n), () => null)
+    const seen = [...looked.values()]
     const indexes = isView ? [] : await this.command({ listIndexes: name }, signal).then(({ cursor }) => (cursor as { firstBatch: Index[] }).firstBatch, () => [])
     const declared = await this.held(collection, new Map(declaredIn(rule)), signal)
     if (!isView) declared.set('_id', { ...declared.get('_id'), isNeeded: true })
@@ -404,20 +406,20 @@ class MongoSession implements Session {
     if (list !== '') {
       const { columns, rows } = fieldsOfList(seen, list, declared)
       return {
-        ...table, name: `${name}.${list}`, columns, primaryKey: null, readable: true, ...known,
+        ...table, name: `${name}.${list}`, columns, primaryKey: null, readable: true, looked: seen.length, ...known,
         foreignKeys: isView ? [] : [{ name: 'document', columns: ['_id'], to: { schema: this.settings.database, name }, toColumns: ['_id'] }],
         rows: count === null || seen.length === 0 ? { count: null, how: 'unknown' } : { count: Math.round((count * rows) / seen.length), how: 'statistics' },
         list: { of: name, path: list, keys: isView ? [] : [['_id'], ...uniqueKeys], documents: count },
       }
     }
-    const lists = listsOfDocuments(seen)
+    const [lists, unnamed] = [listsOfDocuments(seen), unnamedIn(seen)]
     return {
       ...table,
       ...(typeof description === 'string' && description !== '' && { comment: description }),
       columns: fieldsIn(seen, declared),
       uniqueKeys,
       rows: count === null ? { count: null, how: 'unknown' } : { count, how: 'statistics' },
-      readable: true, ...known, ...(lists.length > 0 && { lists }),
+      readable: true, looked: seen.length, ...known, ...(lists.length > 0 && { lists }), ...(unnamed.length > 0 && { unnamed }),
     }
   }
 
@@ -535,6 +537,11 @@ interface Looks extends Pick<FindOptions, 'maxTimeMS' | 'comment'> {
   /** Fields of the order that go up and whose empty ones have to be the last. */
   last?: readonly string[]
 }
+/** By which a document is known again in a second look. Of an id that is a file nobody can say that, so it is like no other. */
+const idOf = (document: Doc): string => {
+  const { kind, text } = cellOf(document.get('_id'))
+  return kind === 'binary' || text === null ? crypto.randomUUID() : text
+}
 const NEWEST: NonNullable<Looks['sort']> = [['_id', -1]]
 
 /** `find` has no order in which nothing comes after something. This one goes through all documents that fit, so it is asked only when there are such ones. */
@@ -646,13 +653,13 @@ function* reasonsOf(error: unknown): Generator<{ code: unknown; name: string; me
 
 /** 11: of a certificate, the server says that it has no account with its subject. */
 const NOT_LET_IN: ReadonlySet<unknown> = new Set([11, 13, 18, 334, 391, 8000])
-function connectFailure(error: unknown, { host, replica_set: set, tls }: Settings, hasWorked = false): Error {
+function connectFailure(error: unknown, { host, replica_set: set, tls, sign_in: way = 'password', auth_database: at = 'admin' }: Settings, hasWorked = false): Error {
   if (error instanceof SqlFailure) return error
   const reasons = [...reasonsOf(error)]
   const words = reasons.map(({ code, message }) => `${String(code)} ${message}`).join(' ')
   const own = ownCertificateFailure(words)
   if (own) return own
-  if (reasons.some(({ code }) => NOT_LET_IN.has(code)) || /bad auth|authentication failed/i.test(words)) return refused('no_login', 'The database did not accept the account of the connection.')
+  if (reasons.some(({ code }) => NOT_LET_IN.has(code)) || /bad auth|authentication failed/i.test(words)) return refused('no_login', `The database did not accept the account of the connection.${way === 'password' ? ` MongoDB looked for it in its database "${at}". When it was made in another one, say which.` : ''}`)
   if (/ENOTFOUND|ENODATA|EAI_/.test(words)) return new SqlFailure('not_sent', 'not_reachable', 'The name of the machine of the database is not known.')
   const network = networkFailure(error, 'the database')
   if (network.code === 'not_trusted') return new SqlFailure('not_sent', 'not_trusted', `The certificate of the database is not trusted (${/[A-Z]{2,}(?:_[A-Z]+)+/.exec(words)?.[0] ?? 'no authority that is known'}). Put the certificate of your certificate authority into the settings of the connection.`)

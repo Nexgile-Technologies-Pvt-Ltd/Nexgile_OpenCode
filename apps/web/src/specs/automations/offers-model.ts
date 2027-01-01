@@ -30,7 +30,8 @@ export function about(usd: number): string {
 
 /** Why it is offered now, without the words "Offered now because". */
 export function causeWords(cause: AutomationOffer['cause'], now: number, locale: string, t: Say): string {
-  const when = (at: string) => relativeTime(at, now, locale) ?? formatDateTime(at)
+  // in the middle of a sentence "now" is no word for what was: "code was merged now"
+  const when = (at: string) => (Math.abs(now - Date.parse(at)) < 60_000 ? t('specs.automations.offers.because.momentAgo') : relativeTime(at, now, locale) ?? formatDateTime(at))
   switch (cause.kind) {
     case 'connected':
       return t('specs.automations.offers.because.connected')

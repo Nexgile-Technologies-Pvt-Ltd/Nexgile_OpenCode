@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { AREA_FACT_IDS, type AreaFactId, hasExceptions, PROOF_IDS } from '@nexgile/agent-spec/content-rules'
 import { Zip, ZipDeflate } from 'fflate'
 import { dayAfter, startOfDay } from '../ledger/index.ts'
-import { type AreaTx, changedAt, countProofDays, listAccessKeys, listAreaChanges, listExceptions, listProofDays, listRoleTimes, type RoleTime, type Span, type Store } from '../store/index.ts'
+import { type AreaTx, changedAt, countProofDays, listAccessKeys, listAreaChanges, listExceptions, listProofDays, listRequestsOfTime, listRoleTimes, type RoleTime, type Span, type Store } from '../store/index.ts'
 import { type CsvLanguage, csvRow, type CsvSeparator } from '../usage/csv.ts'
 import { CHANGE_GROUPS, shownChange } from './changes.ts'
 import { WORDS } from './words.ts'
@@ -102,8 +102,15 @@ function tables(store: Store, { area, from, to, language, runPage }: EvidenceQue
       yield [day, isWhole ? words.yes : words.no, ...PROOF_IDS.flatMap((kind) => (its?.[kind] ?? ['', '']).slice(0, hasExceptions(kind) ? 2 : 1).map((n) => n ?? '')), ...AREA_FACT_IDS.flatMap(range)]
     }
   }
+  async function* requests(): AsyncGenerator<Cell[]> {
+    const { what, by: came, answer, why } = words.requests
+    yield [c.number, c.kind, c.laws, c.came, c.cameBy, c.due, c.wasDue, c.answered, c.answer, c.whyNot, c.done]
+    for await (const one of pages((after: number | undefined) => inArea((tx) => listRequestsOfTime(tx, { from, to }, { after: after ?? 0, limit: PAGE })), ({ number }) => number)) {
+      yield [one.number, what[one.what], one.laws.join(', '), one.cameOn, came[one.cameBy], one.dueOn, one.wasDueOn ?? '', one.answeredOn ?? '', one.answer === null ? '' : answer[one.answer], one.why === null ? '' : why[one.why], one.doneOn ?? '']
+    }
+  }
   return [
-    { name: 'counts.csv', lines: counts() }, { name: 'exceptions.csv', lines: exceptions() }, { name: 'changes.csv', lines: changed() }, { name: 'roles.csv', lines: roles() }, { name: 'keys.csv', lines: keys() }, { name: 'days.csv', lines: days() },
+    { name: 'counts.csv', lines: counts() }, { name: 'exceptions.csv', lines: exceptions() }, { name: 'changes.csv', lines: changed() }, { name: 'roles.csv', lines: roles() }, { name: 'keys.csv', lines: keys() }, { name: 'days.csv', lines: days() }, { name: 'requests.csv', lines: requests() },
   ]
 }
 

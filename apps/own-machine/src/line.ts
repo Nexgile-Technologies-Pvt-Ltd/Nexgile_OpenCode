@@ -18,7 +18,7 @@ import { errorWords, type Log } from './log.ts'
 import { lineSocket, type Way } from './way.ts'
 
 /** What the platform asks: work, a WebSocket of a runner, or its health. */
-export type Asked = Extract<StreamOpen, { k: 'call' | 'ws' | 'health' }>
+export type Asked = Extract<StreamOpen, { k: 'call' | 'ws' | 'preview' | 'health' }>
 
 export interface LineOptions {
   way: Way
@@ -291,6 +291,7 @@ export class Line {
         return void this.move(held)
       case 'call':
       case 'ws':
+      case 'preview':
       case 'health':
         return this.o.onAsked(stream, read.data)
       default:

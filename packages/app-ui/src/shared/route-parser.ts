@@ -38,7 +38,7 @@ export interface ParsedRoute {
 // Compound Route Types (new format)
 // =============================================================================
 
-export type NavigatorType = 'sessions' | 'sources' | 'skills' | 'specs' | 'steering' | 'automations' | 'hooks' | 'projects' | 'pages' | 'artifacts' | 'workflows' | 'workItems' | 'settings'
+export type NavigatorType = 'sessions' | 'sources' | 'skills' | 'specs' | 'steering' | 'automations' | 'hooks' | 'projects' | 'pages' | 'artifacts' | 'workflows' | 'workItems' | 'allWork' | 'settings'
 
 export interface ParsedCompoundRoute {
   /** The navigator type */
@@ -268,6 +268,9 @@ export function parseCompoundRoute(route: string): ParsedCompoundRoute | null {
     return null
   }
 
+  // The list of all chats and threads (CLI-8)
+  if (first === 'all-work') return segments.length === 1 ? { navigator: 'allWork', details: null } : null
+
   // Pages navigator. The Pages home was replaced by the Artifacts gallery (ART-27 #260): a bare
   // `pages` (an old link, a saved place) lands on Artifacts; a page's own route still opens it.
   if (first === 'pages') {
@@ -458,6 +461,8 @@ export function buildCompoundRoute(parsed: ParsedCompoundRoute): string {
     return `workflows/run/${parsed.details.id}`
   }
 
+  if (parsed.navigator === 'allWork') return 'all-work'
+
   if (parsed.navigator === 'workItems') {
     if (!parsed.details) return 'work-items'
     return `work-items/item/${parsed.details.id}`
@@ -627,6 +632,8 @@ function convertCompoundToViewRoute(compound: ParsedCompoundRoute): ParsedRoute 
     }
     return { type: 'view', name: 'workflow-run', id: compound.details.id, params: {} }
   }
+
+  if (compound.navigator === 'allWork') return { type: 'view', name: 'all-work', params: {} }
 
   // Work items
   if (compound.navigator === 'workItems') {
@@ -843,6 +850,8 @@ function convertCompoundToNavigationState(compound: ParsedCompoundRoute): Naviga
     return { navigator: 'workflows', details: { type: 'run', workflowSlug, runId } }
   }
 
+  if (compound.navigator === 'allWork') return { navigator: 'allWork', details: null }
+
   // Work items
   if (compound.navigator === 'workItems') {
     return { navigator: 'workItems', details: workItemDetails(compound.details?.id) }
@@ -979,6 +988,8 @@ function convertParsedRouteToNavigationState(parsed: ParsedRoute): NavigationSta
       }
       return { navigator: 'workflows', details: null }
     }
+    case 'all-work':
+      return { navigator: 'allWork', details: null }
     case 'work-items':
       return { navigator: 'workItems', details: null }
     case 'work-item':
@@ -1139,6 +1150,8 @@ function navigationStateToCompoundRoute(state: NavigationState): ParsedCompoundR
       details: state.details ? { type: 'run', id: `${state.details.workflowSlug}/${state.details.runId}` } : null,
     }
   }
+
+  if (state.navigator === 'allWork') return { navigator: 'allWork', details: null }
 
   if (state.navigator === 'workItems') {
     return {

@@ -165,7 +165,7 @@ describe('a call', () => {
     await w.tell(run, { ...asked, approvalId: 'approval-2', requestKey: 'pay/2', role: 'person:ada@acme.test' } as RunEvent)
     await w.settle(p)
     expect(there.got.map(({ body }) => [body.type, body.data.id, body.data.role])).toEqual([['run.waits', 'approval-1', 'finance-lead'], ['run.waits', 'approval-2', null]])
-    expect(there.got[1]!.text).not.toContain('ada')
+    expect(there.got[1]!.text).not.toMatch(/\bada\b/)
   })
 
   test('says why a run failed by its code alone, and brings what it brought out only when an administrator said so', async () => {

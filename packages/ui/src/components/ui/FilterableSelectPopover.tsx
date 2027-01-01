@@ -189,7 +189,7 @@ export function FilterableSelectPopover<T>({
       >
         {!hasItems ? (
           <div className="p-3 text-xs text-muted-foreground select-none">
-            {emptyState ?? 'No items configured.'}
+            {emptyState ?? t('common.filterable.noItemsConfigured')}
           </div>
         ) : (
           <>
@@ -208,7 +208,7 @@ export function FilterableSelectPopover<T>({
             <div ref={listRef} className="max-h-[240px] overflow-y-auto p-1">
               {!hasResults ? (
                 <div className="px-3 py-2 text-xs text-muted-foreground select-none">
-                  {noResultsState ?? 'No matching items.'}
+                  {noResultsState ?? t('common.filterable.noMatchingItems')}
                 </div>
               ) : (
                 filteredItems.map((item, index) => {

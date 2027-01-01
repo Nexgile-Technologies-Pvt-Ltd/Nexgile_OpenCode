@@ -5,6 +5,7 @@
  * the work, and each of its calls is checked, counted and recorded in it. So the pages, the record, the limits for a case and a stop of a
  * run work for it as for every run.
  */
+import { choose, type ConnectionChoices, isSameChoice, type NamedChoices, saysWrong } from '../connection-choices/index.ts'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { type BudgetDesk, OverBudget, toldOf } from '../budgets/index.ts'
 import type { HidesInName } from '../content-checks/index.ts'
@@ -12,7 +13,7 @@ import type { ActionGateway, Approvals, Clock, RunScope } from '../contracts/ind
 import { CannotRun, checkedWorkflow, type Journal } from '../interpreter/index.ts'
 import { dayOf, keyedDigests } from '../ledger/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
-import { doorRun, doorRunById, doorRequest, doorRunOfCase, type DoorRunRow, findReleaseByDigest, getArea, letGoOfDoorCase, listOverdueDoorRuns, listSeenByRun, openDoorRun, releaseForNewRun, type Store, type WholeRoom } from '../store/index.ts'
+import { doorRun, doorRunById, doorRequest, doorRunOfCase, type DoorRunRow, findReleaseByDigest, getArea, getRun, letGoOfDoorCase, listOverdueDoorRuns, listSeenByRun, openDoorRun, releaseForNewRun, type Store, type WholeRoom } from '../store/index.ts'
 import { OpenDoor, type DoorRelease, type DoorRun, type DoorRuns, type OutsideAgent, type WaitingRequest } from './door.ts'
 
 /** An action rests on the last answers to so many different questions of its run. What was asked before these is not compared (docs/agents/open-door.md). */
@@ -35,10 +36,13 @@ export interface StoredDoorOptions {
   budgets?: BudgetDesk
   /** The storage of the whole Runtime, where it has a limit. */
   room?: WholeRoom | undefined
+  /** `StartsOptions.choices` */
+  choices?(areaId: string): ConnectionChoices
 }
 
 /** Nothing of the case is written. */
 class NoRoom extends Error {}
+class WrongChoiceOfCase extends Error {}
 
 export interface StoredDoor {
   door: OpenDoor
@@ -98,18 +102,25 @@ export function createStoredDoor(options: StoredDoorOptions): StoredDoor {
 class StoredDoorRuns implements DoorRuns {
   constructor(private readonly options: StoredDoorOptions) {}
 
-  async open(agent: OutsideAgent, release: DoorRelease, caseId: string | null): Promise<DoorRun | { overBudget: string } | 'runtime_full' | null> {
+  async open(agent: OutsideAgent, release: DoorRelease, caseId: string | null, named?: NamedChoices): Promise<DoorRun | { overBudget: string } | { wrongChoice: string } | 'runtime_full' | null> {
     const { store, clock, journal, budgets, room } = this.options
     const grant = { package: agent.package, agent: agent.agentId, workflow: agent.workflowId }
     // it can be read: without that the agent had no release, and so no door
     const { deadlineMs } = checkedWorkflow(release.pkg, agent.workflowId)
+    const chosen = choose(this.options.choices?.(agent.areaId) ?? {}, release.pkg, { part: 'agents', id: agent.agentId }, named, { roles: [], keys: [agent.keyId] })
     // twice: the run that is there may be over its time, and then the next one begins
     for (let round = 0; round < 2; round++) {
       const at = clock.now()
       const until = new Date(at.getTime() + deadlineMs)
       const there = await budgets?.ready(agent.areaId)
       const opened = await store.inArea(agent.areaId, async (tx) => {
-        const found = await openDoorRun(tx, { ...grant, key: caseId, runId: Bun.randomUUIDv7(), caseId: Bun.randomUUIDv7(), releaseId: release.id, accessKey: agent.keyId, at, deadlineAt: until })
+        // a case that is open goes on with what it has, whatever an administrator has changed since then
+        const held = 'wrong' in chosen && caseId !== null ? await doorRunOfCase(tx, grant, caseId) : null
+        if ('wrong' in chosen && !held) throw new WrongChoiceOfCase(`This has to say which connection it works with, in the header Nexgile-Connections. ${saysWrong(chosen.wrong)} This call did nothing.`)
+        const found = await openDoorRun(tx, { ...grant, key: caseId, runId: Bun.randomUUIDv7(), caseId: Bun.randomUUIDv7(), releaseId: release.id, accessKey: agent.keyId, connections: 'wrong' in chosen ? null : chosen.connections, at, deadlineAt: until })
+        if (named && found !== 'taken' && !found.isNew && !isSameChoice(named, (await getRun(tx, found.run.runId))?.connections ?? null)) {
+          throw new WrongChoiceOfCase('This case is open with another choice than the header Nexgile-Connections names. This call did nothing. Close the case first, or take another id for the other one.')
+        }
         if (found !== 'taken' && found.isNew && room?.hasRoom() === false) throw new NoRoom()
         if (there && found !== 'taken' && found.isNew) {
           // nobody can wait in a call: the agent hears it, and asks again later
@@ -119,11 +130,12 @@ class StoredDoorRuns implements DoorRuns {
         return found
       }, 'door.open').catch((error: unknown) => {
         if (error instanceof OverBudget) return error
+        if (error instanceof WrongChoiceOfCase) return { wrongChoice: error.message }
         if (error instanceof NoRoom) return 'runtime_full' as const
         throw error
       })
       if (opened === 'taken') return null
-      if (opened === 'runtime_full') return opened
+      if (opened === 'runtime_full' || 'wrongChoice' in opened) return opened
       if (opened instanceof OverBudget) {
         await budgets!.noteRefused(agent.areaId, opened.stop)
         return { overBudget: toldOf(opened.stop, { timeZone: there!.timeZone, does: 'refused' }).message }

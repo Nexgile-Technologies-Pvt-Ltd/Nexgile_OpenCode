@@ -4,8 +4,8 @@
  * POST /internal/v1/runner/specs-access   runner.specsAccess   the session token
  *
  * The workspace and its organisation come from the credential; the body names the person who works there. The answer
- * holds the projects that a repository of the workspace is connected to and that this person can open, and, when it is
- * asked for (`call: true`), an access for the calls of the person's sessions: a token of at most 15 minutes for the
+ * holds the projects that a repository of the workspace is connected to and that this person can open (in the workspace of
+ * their own chats, which has no repository, all that they can open), and, when it is asked for (`call: true`), an access for the calls of the person's sessions: a token of at most 15 minutes for the
  * Specs MCP server, which the runner keeps in its own memory and never gives to a program of the workspace.
  *
  * `state` is `none` both for a workspace without a connected project and for one whose projects the person cannot open,
@@ -18,7 +18,7 @@ import { z } from 'zod'
 /** The part of the route after `/internal/v1/runner/`. */
 export const SPECS_ACCESS_ROUTE = 'specs-access'
 
-/** The most projects an answer names (a workspace has at most five repositories). */
+/** The most projects an answer names. */
 export const SPECS_ACCESS_PROJECTS_MAX = 50
 
 /** The longest life of the access, in seconds. */
@@ -38,7 +38,7 @@ export const RunnerSpecsProject = z.object({
   name: z.string().min(1).max(200),
   /** The project's page as a path of the web app. A path, not an address: no answer to a runner holds an `http` URL but the access's own. */
   path: z.string().regex(/^\/o\/[^/?#\s]{1,100}\/specs\/[^/?#\s]{1,40}$/),
-  /** The full names of the workspace's repositories that are connected to it. */
+  /** The full names of the workspace's repositories that are connected to it. None in the workspace of a person's own chats. */
   repositories: z.array(z.string().max(300)).max(20),
 })
 export type RunnerSpecsProject = z.infer<typeof RunnerSpecsProject>

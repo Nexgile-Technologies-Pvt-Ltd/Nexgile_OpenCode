@@ -7,16 +7,19 @@
  *   once per 2 minutes by itself (a filter change, Refresh or a push reload at once).
  * - A push (`workItems:changed`, `cloudSpecs:changed`) reloads it; a 429 tries again after its `Retry-After`.
  * - Nothing here starts work: only the person's Start buttons do.
+ * - On a phone (the compact shell) it is one of the two at a time: the list, or the pressed item with a way back.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ListTodo, RefreshCw } from 'lucide-react'
+import { ChevronLeft, ListTodo, RefreshCw } from 'lucide-react'
 import { Spinner } from '@nexgile/ui'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
 import { Button } from '@/components/ui/button'
+import { PanelHeaderCenterButton } from '@/components/ui/PanelHeaderCenterButton'
 import { PanelHeaderRow } from '@/components/app-shell/PanelHeaderRow'
+import { cn } from '@/lib/utils'
 import { deriveConnectionStatus } from '@/components/ui/source-connection-status'
 import { NEXGILE_SPECS_SOURCE_SLUG } from '@nexgile/shared/cloud/config'
 import type { CloudSpecProject, CloudWorkItemSummary, WorkItemsListFilter, WorkItemsProblem } from '@nexgile/shared/cloud/work-items'
@@ -40,7 +43,7 @@ function listFilter(filters: WorkItemListFilters, cursor?: string): WorkItemsLis
 
 export function WorkItemsPage({ selected }: { selected: { organisation: string; key: string } | null }) {
   const { t } = useTranslation()
-  const { activeWorkspaceId } = useAppShellContext()
+  const { activeWorkspaceId, isCompactMode, leadingAction } = useAppShellContext()
   const { navigate } = useNavigation()
   const [filters, setFilters] = useState<WorkItemListFilters>(DEFAULT_FILTERS)
   const [items, setItems] = useState<CloudWorkItemSummary[]>([])
@@ -85,9 +88,18 @@ export function WorkItemsPage({ selected }: { selected: { organisation: string; 
     }
   }, [activeWorkspaceId, filters])
 
+  // What comes after the rows that are there is of the filter of before: it is asked for only once the new rows say where they end
+  const changeFilters = useCallback((next: WorkItemListFilters) => {
+    setFilters(next)
+    setNextCursor(null)
+  }, [])
+
   const loadMore = useCallback(async () => {
     if (!activeWorkspaceId || !nextCursor) return
+    // The next page belongs to the list that is there: after another choice it is not added to the new one
+    const seq = loadSeq.current
     const result = await window.electronAPI.listWorkItems(activeWorkspaceId, listFilter(filters, nextCursor))
+    if (seq !== loadSeq.current) return
     if (result.ok) {
       setItems(current => [...current, ...result.items.filter(item => !current.some(known => known.organisation === item.organisation && known.key === item.key))])
       setNextCursor(result.nextCursor)
@@ -168,6 +180,15 @@ export function WorkItemsPage({ selected }: { selected: { organisation: string; 
     <div className="flex h-full flex-col" data-testid="work-items-page">
       <PanelHeaderRow className="px-gutter" contentClassName="justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
+          {isCompactMode && (selected && !signIn ? (
+            <PanelHeaderCenterButton
+              icon={<ChevronLeft className="h-4 w-4" />}
+              onClick={() => navigate(routes.view.workItems())}
+              tooltip={t('common.backToList')}
+              className="panel-header-back"
+              data-testid="work-items-back"
+            />
+          ) : leadingAction)}
           <h1 className="min-w-0 truncate text-label-lg font-semibold">{t('specs.workItems.list.title')}</h1>
           {!signIn && loadedOnce && <span className="text-label-sm tabular-nums text-tertiary" data-testid="work-items-count">{items.length}{nextCursor !== null && '+'}</span>}
           {loading && <Spinner className="size-3" />}
@@ -187,7 +208,7 @@ export function WorkItemsPage({ selected }: { selected: { organisation: string; 
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 gap-4 px-gutter py-4">
-          <div className="flex w-[26rem] shrink-0 flex-col gap-2" role="region" aria-label={t('specs.workItems.list.title')}>
+          {(!isCompactMode || !selected) && <div className={cn('flex flex-col gap-2', isCompactMode ? 'min-w-0 flex-1' : 'w-[26rem] shrink-0')} role="region" aria-label={t('specs.workItems.list.title')}>
             {problem && <ProblemNote problem={problem} onRetry={reload} onSignIn={openSettings} compact />}
             {!loadedOnce ? (
               <span className="flex items-center gap-2 px-2 py-6 text-label text-tertiary"><Spinner /> {t('specs.workItems.list.loading')}</span>
@@ -196,7 +217,7 @@ export function WorkItemsPage({ selected }: { selected: { organisation: string; 
                 items={items}
                 projects={projects}
                 filters={filters}
-                onFiltersChange={setFilters}
+                onFiltersChange={changeFilters}
                 selected={selected}
                 onSelect={item => navigate(routes.view.workItems({ organisation: item.organisation, key: item.key }))}
                 loading={loading}
@@ -204,10 +225,11 @@ export function WorkItemsPage({ selected }: { selected: { organisation: string; 
                 onLoadMore={() => void loadMore()}
               />
             )}
-          </div>
-          <div className="flex min-w-0 flex-1 flex-col overflow-y-auto rounded-md border border-subtle">
+          </div>}
+          {(!isCompactMode || selected) && <div className="flex min-w-0 flex-1 flex-col overflow-y-auto rounded-md border border-subtle">
             {selected ? (
               <WorkItemDetail
+                key={`${activeWorkspaceId}/${selected.organisation}/${selected.key}`}
                 workspaceId={activeWorkspaceId}
                 organisation={selected.organisation}
                 itemKey={selected.key}
@@ -218,7 +240,7 @@ export function WorkItemsPage({ selected }: { selected: { organisation: string; 
             ) : (
               <div className="flex h-full items-center justify-center p-6 text-label text-tertiary">{t('specs.workItems.desktop.selectItem')}</div>
             )}
-          </div>
+          </div>}
         </div>
       )}
     </div>

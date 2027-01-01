@@ -407,7 +407,7 @@ test('who may do what, two people at once, 320 px, and the switch off', async ({
   await test.step('somebody of another organisation finds nothing', async () => {
     const context = await browser.newContext()
     const page = await context.newPage()
-    await signInAs(page, 'owner@globex.test', '/account')
+    await signInAs(page, 'owner@globex.test', '/unsubscribe')
     for (const path of ['goals', 'goals/requirements?view=open', 'goals/work']) expect((await page.request.get(`/api/v1/orgs/${team.orgId}/spec-projects/${target.project.id}/${path}`)).status()).toBe(404)
     await page.goto(goalsPath(team, target))
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()

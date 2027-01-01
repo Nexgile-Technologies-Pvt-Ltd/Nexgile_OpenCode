@@ -250,12 +250,6 @@ export async function testsOfVersion(tx: OrgTx, projectId: string | null, versio
   return row?.result ?? null
 }
 
-/** Who looks after the organisation. */
-export async function ownersAndAdmins(tx: OrgTx): Promise<string[]> {
-  const rows = await tx.named('studio.given.admins')<{ id: string }>`select user_id as id from memberships where org_id = ${tx.orgId} and role in ('owner', 'admin') and (ends_at is null or ends_at > now())`
-  return rows.map(({ id }) => id)
-}
-
 /** The projects of this organisation that were made from it and are there. */
 export const copiesHere = (tx: OrgTx, givenId: string): Promise<Array<{ projectId: string; name: string }>> =>
   tx.named('studio.given.copies')<{ projectId: string; name: string }>`

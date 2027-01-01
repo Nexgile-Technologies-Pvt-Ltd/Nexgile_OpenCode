@@ -11,6 +11,8 @@ export const HERE = EMBEDDING_MODEL.name
 const LEAST = 0.81
 /** Measured with 40 questions about what agents remember (#2081), in other words than the entries have: 39 of the right ones have 0.78 or more. */
 const LEAST_OF_SENTENCE = 0.78
+/** Measured with 20 pairs of what is remembered about a customer (#2167): two that say the same or contradict each other have 0.849 or more. So have many others, and a model has to look at them. */
+const LEAST_ALIKE = 0.82
 /**
  * Measured with the 60 questions of #944 and 20 that no document answers: even the nearest part of one of those has 0.756, and nine of ten right
  * parts have 0.916 or less. Two passages say the same from 0.9 on: one rule in other words has 0.906, two rules about one thing have at most 0.891.
@@ -61,6 +63,7 @@ export function modelHere({ folder, command, freeBytes, processes = processesFor
     labels: [],
     least: LEAST,
     leastOfSentence: LEAST_OF_SENTENCE,
+    leastAlike: LEAST_ALIKE,
     scale: SCALE,
     atOnce: 8,
     sideBySide: processes,

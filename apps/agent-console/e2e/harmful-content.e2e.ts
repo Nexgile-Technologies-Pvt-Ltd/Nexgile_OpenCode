@@ -214,6 +214,26 @@ test('beside the settings file nothing can be chosen that lets more through', as
   expect((await harmOf(page, bench, 'bastion')).places.input.hate.low).toBe('refuse')
 })
 
+test('what somebody opens before the settings are there stays open when they come', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Ada', { bastion: ['administrator'] })
+  let goOn = (): void => {}
+  const isTime = new Promise<void>((then) => (goOn = then))
+  await page.route('**/areas/bastion/settings', async (route) => {
+    await isTime
+    await route.fallback()
+  })
+  const rules = await open(page, bench, 'bastion')
+  await rules.getByText(MORE).click()
+  await expect(rules.locator('details')).toHaveAttribute('open')
+  await expect(rules.getByRole('combobox')).toHaveCount(0)
+  goOn()
+  await expect(rules.getByRole('combobox', { name: 'Hate' }).first()).toBeVisible()
+  await expect(rules.locator('details')).toHaveAttribute('open')
+  // and what somebody closes stays closed
+  await rules.getByText(MORE).click()
+  await expect(rules.locator('details')).not.toHaveAttribute('open')
+})
+
 test('two windows: whoever was slower is told, loses nothing by surprise, and sees what holds', async ({ page, context, bench }) => {
   await bench.tell('harm', { area: 'abode', harm: {} })
   await bench.signInAs(context, 'Ada', { abode: ['administrator'] })
@@ -226,7 +246,7 @@ test('two windows: whoever was slower is told, loses nothing by surprise, and se
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(rules.getByRole('combobox', { name: 'Hate' })).toHaveValue('note')
   // an alert when it comes after the dialog has closed. What came behind the dialog is said by the voice of the page and stands here without a role (`ui/open-dialog.ts`)
-  await expect(rules.getByText('Undo your changes to see what holds now.')).toBeVisible()
+  await expect(rules.getByText('Undo your changes to see what holds now.').filter({ visible: true })).toBeVisible()
   await rules.getByRole('button', { name: 'Undo my changes' }).click()
   await expect(rules.getByRole('combobox', { name: 'Threats' })).toHaveValue('refuse')
   await expect(rules.getByRole('combobox', { name: 'Hate' })).toHaveValue('let_through')

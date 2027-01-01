@@ -5,8 +5,10 @@
  */
 import { randomBytes } from 'node:crypto'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
+import { autoModeVerdict, isAutoModeReview, lastMessageRole, lastUserText, offeredToolName, type FakeTurn } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { deleteOrg, expect, type TestOrg } from './fixtures.ts'
 import { recordOrg } from './people.ts'
+import { landingPush, SHOW_BRANCH } from './scripted.ts'
 import { en } from './session-checks.ts'
 import { stack } from './stack.ts'
 import { addConnectionThroughForm, deleteWorkspaces, trustRepositories } from './workspace.ts'
@@ -17,6 +19,57 @@ export const DEV_GH_HOST = 'host.docker.internal:4112'
 /** The fixture's file whose line makes `greet("")` fail (OPS-01's `infra/dev/fixtures/hello-world`). */
 export const GREET_PATH = 'src/greet.ts'
 export const GREET_BROKEN = 'return `Hello, ${name}!`'
+
+/** The fix of the fixture's failing line. */
+const GREET_FIXED = "return `Hello, ${name.trim() || 'world'}!`"
+
+/** What the person asks for, and the name of the thread. */
+export const THREAD_TITLE = 'Fix the failing test'
+
+/** The coordinator and the thread, played by the test (the desktop's `project-thread-lifecycle.e2e.ts` does the same). */
+export function goldenModel(pageClosed: Promise<void>) {
+  let started = false
+  const coordinator = (body: unknown, startThread: string): FakeTurn => {
+    if (lastMessageRole(body) !== 'user') return { content: 'NO_REPLY' }
+    const text = lastUserText(body)
+    const at = text.lastIndexOf('<event source="person"')
+    if (!started && at >= 0 && text.slice(at).includes(THREAD_TITLE)) {
+      started = true
+      return { toolCalls: [{ name: startThread, arguments: { title: THREAD_TITLE, task: 'Fix the failing unit test.' } }] }
+    }
+    return { content: 'NO_REPLY' }
+  }
+  const thread = (body: { messages?: Array<{ role?: string }> }, report: string): FakeTurn => {
+    const edit = offeredToolName(body, /(^|_)edit$/)
+    const bash = offeredToolName(body, /(^|_)bash$/)
+    if (!edit || !bash) throw new Error(`the thread was not offered edit and bash: ${JSON.stringify(offeredNames(body))}`)
+    const results = (body.messages ?? []).filter(m => m?.role === 'tool').length
+    const role = lastMessageRole(body)
+    // The first turn waits until the page is closed, so the thread is still working when it goes
+    if (role === 'user' && results === 0) return { toolCalls: [{ name: edit, arguments: { path: GREET_PATH, edits: [{ oldText: GREET_BROKEN, newText: GREET_FIXED }] } }], holdUntil: pageClosed }
+    // #811: the commit, then the push of its own branch in a call of its own (Auto mode leaves a chained push with the person)
+    if (role === 'tool' && results === 1) return { toolCalls: [{ name: bash, arguments: { command: `git add -A && git commit -m "Fix the failing test" && ${SHOW_BRANCH}` } }] }
+    if (role === 'tool' && results === 2) return { toolCalls: [{ name: bash, arguments: { command: landingPush(body) } }] }
+    if (role === 'tool' && results === 3) {
+      return { toolCalls: [{ name: report, arguments: { outcome: 'finished', summary: 'Fixed greet so an empty or blank name greets the world, and pushed the branch.', did: 'Changed src/greet.ts, one commit, pushed.' } }] }
+    }
+    return { content: 'Reported.' }
+  }
+  return (body: unknown): FakeTurn | undefined => {
+    // The thread works in Auto mode: its shell command goes to the reviewer first, which allows it
+    if (isAutoModeReview(body)) return { content: autoModeVerdict('allow') }
+    const startThread = offeredToolName(body, /start_thread$/)
+    const report = offeredToolName(body, /report_to_project$/)
+    if (startThread && !report) return coordinator(body, startThread)
+    if (report) return thread(body as { messages?: Array<{ role?: string }> }, report)
+    return undefined
+  }
+}
+
+function offeredNames(body: unknown): string[] {
+  const tools = (body as { tools?: Array<{ function?: { name?: string }; name?: string }> })?.tools ?? []
+  return tools.map(t => t?.function?.name ?? t?.name ?? '?')
+}
 
 export interface Golden {
   org: TestOrg

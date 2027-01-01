@@ -75,7 +75,7 @@ function userOf(ctx: RequestContext): string {
 
 function roleOf(ctx: RequestContext) {
   if (!ctx.org) throw new Error(`route ${ctx.route.id} has no organisation scope`)
-  return ctx.org.role
+  return ctx.org.standing
 }
 
 export function codeIndexHandlers(deps: AppDeps): {

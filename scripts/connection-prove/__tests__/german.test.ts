@@ -21,7 +21,7 @@ const alters: Alters = async (_, answer) => {
 }
 
 /** Telegram says every no in English, and only its words tell one from the other: https://core.telegram.org/bots/api#making-requests */
-const ONLY_ENGLISH = ['telegram']
+const ONLY_ENGLISH = ['telegram', 'telegram-group']
 
 test.each(Object.keys(COPIES).filter((name) => !ONLY_ENGLISH.includes(name)))('%s', async (name) => {
   const { report } = await (await world.check(name, { copy: copyOf(await COPY_RECORDS[COPIES[name]!.system ?? name]!()), alters })).run()

@@ -14,8 +14,8 @@ export function takenIds(map: BusinessMap, kind: EntryKind): Set<string> {
 /** At most this many characters, as `PACKAGE_LIMITS.id`, with room for `-2` to `-9999`. */
 const ID_LENGTH = 59
 
-/** An id from a title: "Kunden-Rechnung (EU)" becomes `kunden-rechnung-eu`. A title without Latin letters becomes the kind, `object`. */
-export function idFrom(title: string, kind: EntryKind): string {
+/** An id from a title: "Kunden-Rechnung (EU)" becomes `kunden-rechnung-eu`. A title without Latin letters becomes the kind, `object`. `kind`: of an entry, or a word for what else has an id of this sort. */
+export function idFrom(title: string, kind: EntryKind | 'source'): string {
   const letters: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss', æ: 'ae', ø: 'o', å: 'a', œ: 'oe', ł: 'l', đ: 'd' }
   const id = title
     .replace(/([\p{Ll}\d])(\p{Lu})/gu, '$1-$2')

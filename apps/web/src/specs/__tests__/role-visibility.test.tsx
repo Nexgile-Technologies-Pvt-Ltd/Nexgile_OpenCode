@@ -9,7 +9,7 @@ import { PlaceEmpty } from '../help/PlaceEmpty'
 import { contentWords, projectsOnHome, PROJECTS_SHOWN, SpecsHomeView } from '../pages/SpecsHomePage'
 import { newChangeInBar, SpecList } from '../pages/SpecsSection'
 import { SETTINGS_TABS } from '../paths'
-import { addableRoles, canCreateProject, canInviteToOrg, isOnlyOwner, memberControls, onlyViews, orgRoleNote, projectAllows, settingsOpenedBy, visibleSettingsTabs } from '../permissions'
+import { addableRoles, canCreateProject, canInviteToOrg, isOnlyOwner, memberControls, onlyViews, orgRoleNote, projectAllows, settingsOpenedBy, visibleSettingsTabs, type InOrg } from '../permissions'
 import { ALLOWED, en, i18n, listItem, project, ready, render, spec, textOf } from './fixtures'
 import { SETTINGS_TABS_BY_ROLE } from './settings-tabs'
 
@@ -18,19 +18,22 @@ const rights = (role: SpecsRole) => ({ myRole: role, allowed: ALLOWED[role] })
 
 describe('organisation roles', () => {
   test('New project for owners, admins and editors, never the view-only role', () => {
-    expect(ORG_ROLES.map(canCreateProject)).toEqual([true, true, true, false])
+    expect(ORG_ROLES.map(role => canCreateProject({ role }))).toEqual([true, true, true, false])
   })
 
   test('"Invite someone" for owners and admins only', () => {
-    expect(ORG_ROLES.map(canInviteToOrg)).toEqual([true, true, false, false])
+    expect(ORG_ROLES.map(role => canInviteToOrg({ role }))).toEqual([true, true, false, false])
   })
 
   test('the members table labels the roles the organisation shapes', () => {
-    expect(ORG_ROLES.map(orgRoleNote)).toEqual(['orgOwner', 'orgAdmin', null, 'orgViewer'])
+    expect(ORG_ROLES.map(role => orgRoleNote({ role }))).toEqual(['orgOwner', 'orgAdmin', null, 'orgViewer'])
     expect(orgRoleNote(undefined)).toBeNull()
+    // CTL-3: what their own roles add
+    expect([orgRoleNote({ role: 'viewer', worksIn: ['specs'] }), orgRoleNote({ role: 'viewer', worksIn: ['cowork'] }), orgRoleNote({ role: 'editor', worksIn: ['all_specs'] })]).toEqual([null, 'orgViewer', 'orgOwnRole'])
+    expect([onlyViews({ role: 'viewer', worksIn: ['specs'] }, 'admin'), onlyViews(undefined, 'admin')]).toEqual([false, false])
     // Added as Admin with the view-only role in the organisation: the page says that they only look
-    expect(ORG_ROLES.map(r => onlyViews(r, 'admin'))).toEqual([false, false, false, true])
-    expect(onlyViews('viewer', 'viewer')).toBe(false)
+    expect(ORG_ROLES.map(role => onlyViews({ role }, 'admin'))).toEqual([false, false, false, true])
+    expect(onlyViews({ role: 'viewer' }, 'viewer')).toBe(false)
   })
 })
 
@@ -77,7 +80,7 @@ describe('project roles', () => {
 
   test('the only owner, as the server counts them: a deleted account does not count, nor somebody who only views things in the organisation', () => {
     const [olivia, adam, vic] = [{ userId: 'olivia', role: 'owner' }, { userId: 'adam', role: 'admin' }, { userId: 'vic', role: 'owner' }] as const
-    const roles = new Map<string, OrgRole>([['olivia', 'owner'], ['adam', 'admin'], ['vic', 'viewer']])
+    const roles = new Map<string, InOrg>([['olivia', { role: 'owner' }], ['adam', { role: 'admin' }], ['vic', { role: 'viewer' }]])
     const only = (member: Parameters<typeof isOnlyOwner>[0], members: Parameters<typeof isOnlyOwner>[1]) => isOnlyOwner(member, members, (id) => roles.get(id))
     expect(only(olivia, [olivia, adam])).toBe(true)
     expect(only(adam, [olivia, adam])).toBe(false)
@@ -89,6 +92,8 @@ describe('project roles', () => {
     expect(only(vic, [vic, adam])).toBe(true)
     // whose role in the organisation is not known counts: the server says no when it is so
     expect(isOnlyOwner(olivia, [olivia, vic], () => undefined)).toBe(false)
+    // CTL-3: a Viewer whose own role lets them work on projects counts
+    expect(isOnlyOwner(olivia, [olivia, vic], (id) => (id === 'vic' ? { role: 'viewer', worksIn: ['specs'] } : roles.get(id)))).toBe(false)
   })
 
   test('Add member offers the roles the person may give', () => {

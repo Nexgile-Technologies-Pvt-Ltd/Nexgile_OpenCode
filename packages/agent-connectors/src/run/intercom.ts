@@ -13,7 +13,7 @@ import { BadInput } from '../calls/fill.ts'
 import { asText } from '../calls/html.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
-import { asHtml, attemptAt, CLOCKS_MS, isNotThere, isSameText, isText, isTooEarly, squeezed } from './common.ts'
+import { asHtml, attemptAt, CLOCKS_MS, filled, inAnswer, isNotThere, isSameText, isText, isTooEarly, squeezed, textOrNull } from './common.ts'
 import { type FieldType, type KindName, noKind, type RecordField, type RecordKind, writtenFields } from './fields.ts'
 import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
 
@@ -134,7 +134,7 @@ function fieldOf({ name, label = name, description, data_type: type, options, in
   const names = options?.filter((one) => typeof one === 'string' || one.archived !== true).map((one) => (typeof one === 'string' ? one : one.label)) ?? input?.list_items?.map((one) => one.name)
   return {
     name: safe, ...(safe !== name && { key: name }), title: label, type: names ? 'choice' : Object.hasOwn(TYPES, type) ? TYPES[type]! : 'other',
-    ...(names && { choices: names.map((one) => ({ value: one, title: one })) }),
+    ...(names && { choices: names.filter(isText).map((one) => ({ value: one, title: one })) }),
     ...(isNeeded === true && { isNeeded: true as const }), ...(mayWrite === false && { isFixed: true as const }),
     ...(isText(description) && description !== label && { about: description }),
   }
@@ -225,7 +225,7 @@ const makeTicket: Prepare = async (parts) => {
 }
 /** The fields of another kind have the same names at times, and mean something else. */
 function isOfKind({ ticket_type: { id, name } }: Ticket, type: Json | undefined): void {
-  if (id !== type) throw new BadInput(`This ticket is of the kind ${id} ("${name}"), and not of the kind ${String(type)}.`)
+  if (inAnswer(id, 'the kind of the ticket') !== type) throw new BadInput(`This ticket is of the kind ${id}${filled` ("${name}")` ?? ''}, and not of the kind ${String(type)}.`)
 }
 async function changedTicket(parts: PrepareParts): Promise<JsonObject> {
   const { title, text, state, isOpen, assignee, team, more, type } = parts.input
@@ -270,7 +270,7 @@ const say = (place: Place, isPrivate: boolean): AppFunction => async (parts) => 
   // a ticket answers with the message, a conversation with everything in it
   const made = place === 'ticket' ? (value as unknown as Part) : partsIn(place, value).findLast((one) => isNote(one) === isPrivate && isOurText(text)(one))
   if (!made) throw new TypeError('The answer of Intercom does not have the message.')
-  return { message: String(made.id) }
+  return { message: textOrNull(made.id) }
 }
 const after = (run: FunctionParts['run']): number => Date.parse(attemptAt(run)) - CLOCKS_MS
 const said = (place: Place, isPrivate: boolean): AppFunction => async (parts) => {
@@ -280,7 +280,7 @@ const said = (place: Place, isPrivate: boolean): AppFunction => async (parts) =>
   const { value } = await ask({ method: 'GET', path: PATHS[place] })
   const young = partsIn(place, value).filter((one) => one.body !== null && one.author.type === 'admin' && isNote(one) === isPrivate && one.created_at * 1000 >= from)
   const ours = young.filter(isOurText(input.text))
-  if (ours.length > 0) return { found: ours.map(({ id }) => ({ message: String(id) })) }
+  if (ours.length > 0) return { found: ours.map(({ id }) => ({ message: textOrNull(id) })) }
   if (young.length > 0) {
     const admin = await adminOf(parts)
     // the text may have been changed over there: once more could tell the customer the same thing twice
@@ -291,7 +291,7 @@ const said = (place: Place, isPrivate: boolean): AppFunction => async (parts) =>
 const MOST_PARTS = 500
 const messagesOf = (parts: Part[]): JsonObject[] =>
   parts.filter(({ body }) => isText(body ?? undefined)).map((one) => ({
-    message: String(one.id), from: one.author.name ?? null, isFromCustomer: ['user', 'lead', 'contact'].includes(one.author.type), isPublic: !isNote(one), text: asText(one.body!), at: new Date(one.created_at * 1000).toISOString().replace('.000Z', 'Z'),
+    message: textOrNull(one.id), from: one.author.name ?? null, isFromCustomer: ['user', 'lead', 'contact'].includes(one.author.type), isPublic: !isNote(one), text: asText(one.body!), at: new Date(one.created_at * 1000).toISOString().replace('.000Z', 'Z'),
     files: (Array.isArray(one.attachments) ? one.attachments : []).filter(isObject).map(({ name, content_type: type, filesize: bytes }) => ({ name: name ?? '', ...(isText(type) && { type }), ...(typeof bytes === 'number' && { bytes }) })),
   }))
 const readConversation: AppFunction = async ({ ask, note }) => {

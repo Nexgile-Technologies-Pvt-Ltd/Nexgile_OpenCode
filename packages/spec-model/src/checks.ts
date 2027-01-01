@@ -145,6 +145,11 @@ export interface SpecChecksOptions {
   notNow?: readonly string[];
   /** SCP-10: the variants of the project. Without any, nothing is said about marks and criteria are compared as they stand. */
   variants?: ProjectVariants;
+  /**
+   * DPH-1: the page of a feature has the requirements of the product in the form of a spec's, so they are checked as there: the EARS form,
+   * words without a measure, what is written twice. Without it (`specs.full_depth` is off) nothing is said about them.
+   */
+  featureRequirements?: boolean;
 }
 
 export interface SpecFrontMatterCheck {
@@ -327,6 +332,45 @@ const SKILL_ISSUE_WORDS: Record<SkillIssue, { code: string; key: string; message
   },
 };
 
+/** The desktop's EARS linter and analysis over the requirements of one document, with 1-based lines. */
+function checkRequirements(parsed: ParsedRequirementsMd, file: 'requirements' | 'feature', variants: ProjectVariants | undefined) {
+  const findings: SpecCheckFinding[] = [];
+  const issues = lintEarsRequirements(parsed);
+  const earsIssues = issues.map((issue) => ({ ...issue, line: issue.line + 1 }));
+  for (const issue of earsIssues) {
+    // the grammar, which reads no feature, names these lines too (EARS007)
+    if (issue.language && file === 'requirements') continue;
+    findings.push({
+      code: issue.severity === 'error' ? 'EARS_FORM' : 'EARS_CASE',
+      source: 'ears',
+      severity: issue.severity,
+      file,
+      line: issue.line,
+      message: issue.message,
+      criterionId: issue.criterionId,
+    });
+  }
+  const raw = analyzeRequirements(parsed, { earsIssues: issues, variants });
+  const analysis: RequirementsAnalysis = { ...raw, findings: raw.findings.map((f) => (f.line === undefined ? f : { ...f, line: f.line + 1 })) };
+  for (const f of analysis.findings) {
+    if (f.category === 'ears') continue;
+    // the page of a feature has sections of its own, and none that is called an introduction
+    if (file === 'feature' && f.category === 'structure' && f.line === undefined) continue;
+    findings.push({
+      code: analysisCode(f),
+      source: 'analysis',
+      severity: f.severity,
+      file,
+      line: f.line ?? 1,
+      message: f.message,
+      ...(f.criterionId ? { criterionId: f.criterionId } : {}),
+      ...(f.suggestion ? { suggestion: f.suggestion } : {}),
+      ...(f.qualityTopic ? { qualityTopic: f.qualityTopic } : {}),
+    });
+  }
+  return { findings, earsIssues, analysis };
+}
+
 /** The checks of a spec's documents, or of one product, steering or skill document. Pure. */
 export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChecksOptions = {}): SpecChecksResult {
   const byKind = new Map<SpecCheckDocumentKind, string>();
@@ -380,37 +424,17 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
   const requirements = byKind.get('requirements');
   if (requirements !== undefined) {
     parsed = parseRequirementsMd(requirements, { language: options.language });
-    const issues = lintEarsRequirements(parsed);
-    earsIssues = issues.map((issue) => ({ ...issue, line: issue.line + 1 }));
-    for (const issue of earsIssues) {
-      // the grammar names these lines too (EARS007)
-      if (issue.language) continue;
-      findings.push({
-        code: issue.severity === 'error' ? 'EARS_FORM' : 'EARS_CASE',
-        source: 'ears',
-        severity: issue.severity,
-        file: 'requirements',
-        line: issue.line,
-        message: issue.message,
-        criterionId: issue.criterionId,
-      });
-    }
-    const raw = analyzeRequirements(parsed, { earsIssues: issues, variants: options.variants });
-    analysis = { ...raw, findings: raw.findings.map((f) => (f.line === undefined ? f : { ...f, line: f.line + 1 })) };
-    for (const f of analysis.findings) {
-      if (f.category === 'ears') continue;
-      findings.push({
-        code: analysisCode(f),
-        source: 'analysis',
-        severity: f.severity,
-        file: 'requirements',
-        line: f.line ?? 1,
-        message: f.message,
-        ...(f.criterionId ? { criterionId: f.criterionId } : {}),
-        ...(f.suggestion ? { suggestion: f.suggestion } : {}),
-        ...(f.qualityTopic ? { qualityTopic: f.qualityTopic } : {}),
-      });
-    }
+    const read = checkRequirements(parsed, 'requirements', options.variants);
+    ({ earsIssues, analysis } = read);
+    findings.push(...read.findings);
+  }
+
+  // DPH-1: the requirements on the page of a feature
+  const feature = options.featureRequirements ? byKind.get('feature') : undefined;
+  if (feature !== undefined) {
+    const page = parseRequirementsMd(feature, { language: options.language });
+    // a page without any (a folder, or rules of one line each) lacks nothing
+    if (page.requirements.length > 0) findings.push(...checkRequirements(page, 'feature', options.variants).findings);
   }
 
   // SCP-10: for whom each rule holds, and the values that differ

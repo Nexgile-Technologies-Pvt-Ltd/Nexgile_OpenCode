@@ -186,10 +186,13 @@ describe('the chips', () => {
     expect(chipText(mention({ target: 'feedback', title: 'Slow', status: 'new' }), t)).toBe('Slow · specs.feedback.status.new')
     expect(chipText(mention({ target: 'knowledge', title: 'a.md', status: 'ready' }), t)).toBe('a.md · specs.knowledge.status.ready')
     expect(chipText(mention({ target: 'document', title: 'House rules' }), t)).toBe('House rules')
+    // "Requirements" alone does not say of what: the feature's name of today stands before it
+    expect(chipText(mention({ target: 'document', title: 'Requirements', specTitle: 'Everything back' }), t)).toBe('Everything back: Requirements')
     // a status this version does not know is shown as written
     expect(chipText(mention({ title: 'X', status: 'someday' }), t)).toBe('X · someday')
     expect(chipText(mention({ found: false }), t)).toBe('specs.mentions.chip.notFound')
-    expect(chipText(mention({ target: 'document', found: false, title: 'House rules' }), t)).toBe('specs.mentions.chip.headingMissing')
+    expect(chipText(mention({ target: 'document', found: false, title: 'House rules', heading: 'timeout' }), t)).toBe('specs.mentions.chip.headingMissing')
+    expect(chipText(mention({ target: 'document', found: false, title: null }), t)).toBe('specs.mentions.chip.notFound')
     expect(statusKey('document', null)).toBeNull()
   })
 
@@ -221,6 +224,21 @@ describe('the chips', () => {
     expect(found.length).toBe(6)
     // nothing to show: no decorations at all
     expect(mentionDecorations(doc, 'requirements', new Map(), () => null, t, () => {}).find()).toEqual([])
+  })
+
+  test('beside a link that says the title already stands an arrow; a feature that was renamed since shows its new name', () => {
+    const chips = (text: string, specTitle: string) => {
+      const doc = docOf(`# T\n\nSee [${text}](design.md).\n`, 'requirements')
+      const m = mention({ href: 'design.md', target: 'document', documentId: DOC_ID, documentKind: 'design', specSlug: 'checkout', title: 'Design', specTitle })
+      const widgets = mentionDecorations(doc, 'requirements', new Map([[m.href, m]]), () => '/x', t, () => {}).find().map(d => (d as unknown as { spec: { key?: string } }).spec.key)
+      return widgets.filter(Boolean)
+    }
+    expect(chips('Checkout: Design', 'Checkout')).toEqual(['mention-document-true-Checkout: Design-/x-true'])
+    expect(chips('Design', 'Checkout')).toEqual(['mention-document-true-Checkout: Design-/x-true'])
+    expect(chips('Checkout: Design', 'Pay at the end')).toEqual(['mention-document-true-Pay at the end: Design-/x-false'])
+    // the link's text is cut at 200 characters, and says the same
+    const long = 'x'.repeat(220)
+    expect(chips(mentionLink(target({ kind: 'document', documentId: DOC_ID, documentKind: 'design', specSlug: 'checkout', specTitle: long, title: 'Design', path: '.nexgile/specs/checkout/design.md' }), AT)!.text, long)).toEqual([`mention-document-true-${long}: Design-/x-true`])
   })
 
   test('the plugin takes a new list through a meta and keeps it out of the document', () => {

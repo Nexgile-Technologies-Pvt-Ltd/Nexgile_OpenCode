@@ -1,5 +1,5 @@
 /**
- * People ask about CSV and Excel files of their own in a conversation (DAT-6), over HTTP: the example "targets" in the whole program, with the real gateway,
+ * People ask about CSV, Excel and JSON files of their own in a conversation (DAT-6), over HTTP: the example "targets" in the whole program, with the real gateway,
  * record and engine. Its model is made up. How a file is read is tested in packages/agent-spec/src/own-tables, and what a query may say in
  * packages/agent-spec/src/asked; here stands who can ask about which file, how they see it, and what becomes of a file that is no table.
  */
@@ -86,6 +86,30 @@ describe('a file that a person adds to a conversation', () => {
     const { view } = await asked(lena, asksTargets('select sum(l.stueck * t.preis) from bestand_lager l join bestand_teile t on l.teil = t.teil'), { files: [await give(lena, book, 'Bestand.xlsx')] })
     expect(view.data.rows).toEqual([['20.5']])
     expect(world.desk.heard.at(-1)!.answers.join('\n')).toContain('Bestand.xlsx, sheet "Lager"')
+  })
+
+  test('with JSON has a table for each list, and a question goes over the orders and their lines', async () => {
+    const orders = [
+      { no: 'R-1', customer: { name: 'Müller', country: 'DE' }, total: 120.5, lines: [{ sku: 'S-1', pieces: 2 }, { sku: 'S-2', pieces: 1 }] },
+      { no: 'R-2', customer: { name: 'Weiß', country: 'AT' }, total: 80, lines: [{ sku: 'S-1', pieces: 5 }] }, { no: 'R-3', customer: { name: 'Müller', country: 'DE' }, total: 0.25, lines: [] },
+    ]
+    const totals = 'select customer_country, sum(total) from returns group by customer_country order by 1'
+    const { view, views } = await asked(lena, ({ answers }): Says => [
+      { tool: 'ask-targets', input: { query: totals } }, { tool: 'ask-targets', input: { query: 'select r.customer_name, sum(l.pieces) from returns_lines l join returns r on l.no = r.no group by r.customer_name order by 1' } }, 'Both [source 1].',
+    ][answers.length] as Says, { files: [await give(lena, JSON.stringify(orders), 'returns.json')] })
+    expect(views.map(({ data }) => data.rows)).toEqual([[['AT', '80'], ['DE', '120.75']], [['Müller', '3'], ['Weiß', '5']]])
+    expect(view.data.columns).toMatchObject([{ title: 'customer.name' }, { title: 'pieces', kind: 'whole' }])
+    const words = world.desk.heard[0]!.asked.join('\n')
+    expect(words).toContain('## returns_lines: returns.json, list "lines"\n3 rows of a file that the person has added.')
+    expect(world.desk.heard.at(-1)!.answers.join('\n')).toContain('These rows stand in the file returns.json, list "lines"')
+    // one object on each line is the same, and so is another name for it
+    const lines = await asked(lena, asksTargets(totals.replace('returns', 'events')), { files: [await give(lena, orders.map((order) => JSON.stringify(order)).join('\n'), 'events.jsonl')] })
+    expect(lines.view.data.rows).toEqual([['AT', '80'], ['DE', '120.75']])
+  })
+
+  test('with JSON that breaks off is no table, and the model hears where', async () => {
+    await asked(lena, () => 'It is broken.', { files: [await give(lena, '{"no":1}\n{"no":2}\n{"no":\n', 'events.jsonl')] })
+    expect(world.desk.heard[0]!.asked.join('\n')).toContain('- events.jsonl: Line 3 is no complete JSON: character 7 of it does not fit.')
   })
 
   test('with a broken line is no table, and the model hears which line', async () => {

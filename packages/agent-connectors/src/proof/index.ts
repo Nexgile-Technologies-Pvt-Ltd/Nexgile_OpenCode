@@ -6,4 +6,4 @@ export { type Copy, type CopyRecord, copyOf, isKnown, Recorder, sayRecord, unlik
 export { Check, type CheckOptions, type Journal, type Made, type Said, versionOf, waitsFor } from './check.ts'
 export type { Account, DoorNeeds, Doors, DoorsOf, Heard, Order, Outcome, OwnFile, Seen, StartOrder } from './doors.ts'
 export { isSettled } from './settled.ts'
-export { differencesOf, reportText, sayDay, sayLength, sayMs, sayWhy, STATE_WORDS, testText } from './report.ts'
+export { differencesOf, NO_ACCOUNT, reportText, sayDay, sayLength, sayMs, sayWhy, STATE_WORDS, testText } from './report.ts'

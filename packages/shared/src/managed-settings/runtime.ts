@@ -8,6 +8,7 @@
  * RPC (`managedSettings:get`) and passes it to the matchers itself.
  */
 
+import { rulesOfSession, withRules } from '../rule-sets/in-force.ts';
 import type { ManagedSettings } from './types.ts';
 
 let provider: () => ManagedSettings = () => ({});
@@ -16,11 +17,13 @@ export function setManagedSettingsProvider(fn: () => ManagedSettings): void {
   provider = fn;
 }
 
-/** The enforced managed settings, or `{}` where no loader is registered. */
-export function getRuntimeManagedSettings(): ManagedSettings {
+/** The enforced managed settings, or `{}` where no loader is registered, with the rules that hold for this chat, or for the whole workspace without one (CTL-6). */
+export function getRuntimeManagedSettings(sessionId?: string | null): ManagedSettings {
+  let settings: ManagedSettings;
   try {
-    return provider();
+    settings = provider();
   } catch {
-    return {};
+    settings = {};
   }
+  return withRules(settings, rulesOfSession(sessionId));
 }

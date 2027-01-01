@@ -24,10 +24,13 @@ describe('Discord', () => {
     await notDone('send-message', { channel: BOARD, text: 'x' }, /An administrator/, 'value_not_allowed')
     await notDone('send-message', { channel: NOWHERE, text: 'x' }, /./, 'not_found')
     await notDone('send-message', { channel: 'general', text: 'x' }, /by its number/)
-    await notDone('send-message', { channel: GENERAL, text: ' \n ' }, /1 to 2,000/)
-    // the signs that keep an address in sight count too
-    await notDone('send-message', { channel: GENERAL, text: `${'x'.repeat(1991)}](https:/` }, /1 to 2,000/)
+    await notDone('send-message', { channel: GENERAL, text: ' \n ' }, /at least one sign that people can see/)
+    await notDone('send-message', { channel: GENERAL, text: 'x'.repeat(20_001) }, /./)
     await notDone('send-message', { channel: GENERAL, text: 'x', answerTo: NOWHERE }, /Unknown message/, 'server_refused')
+  })
+  test('of more than 2,000 characters becomes several, and the signs that keep an address in sight count too', async () => {
+    expect((await done('send-message', { channel: GENERAL, text: `${'x'.repeat(1990)}](https:/` })).messages ?? []).toHaveLength(0)
+    expect((await done('send-message', { channel: GENERAL, text: `${'x'.repeat(1991)}](https:/` })).messages).toHaveLength(2)
   })
   test('is there once after a lost answer: at once, later, and when Discord does not show its number', async () => {
     const { found, again } = await lost('send-message', { channel: GENERAL, text: 'Gate 4 is open' })

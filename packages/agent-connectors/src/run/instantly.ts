@@ -166,22 +166,18 @@ const hour = (value: Json | undefined, name: string): string | undefined => {
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value.trim())) throw new BadInput(`"${name}" is a time such as 09:00.`)
   return value.trim()
 }
-const dayIn = (value: Json | undefined, name: string): string | null | undefined => {
-  if (value === undefined || value === null) return value
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value)) || Number.isNaN(Date.parse(String(value)))) throw new BadInput(`"${name}" is no day.`)
-  return String(value)
-}
+/** A day, `null` for none, or nothing said about it. */
+const dayIn = (value: Json | undefined) => value as string | null | undefined
 
 /** Our text as Instantly sends it: every sign stays what it is, and a line stays a line. "Use <br/> tags for delivered email line breaks" */
 const asMail = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replace(/\r?\n/g, '<br/>')
 function stepsFrom(mails: Json[]): JsonObject[] {
   const all = mails as JsonObject[]
   if (all[0]!.after !== undefined && all[0]!.after !== 0) throw new BadInput('The first mail goes out as soon as it is its time, so nothing comes before it. Leave out "after" there.')
-  if (!isText(all[0]!.subject)) throw new BadInput('The first mail needs a subject.')
   return all.map(({ subject, text, alsoTry }, index) => {
     const next = all[index + 1]
     const variants = [{ subject, text }, ...((alsoTry as JsonObject[] | undefined) ?? [])].map((one) => ({ subject: isText(one.subject) ? one.subject.trim() : '', body: asMail(String(one.text)) }))
-    if (index === 0 && variants.some((one) => one.subject === '')) throw new BadInput('Every wording of the first mail needs a subject.')
+    if (index === 0 && variants.some((one) => one.subject === '')) throw new BadInput(variants.length > 1 ? 'Every wording of the first mail needs a subject.' : 'The first mail needs a subject.')
     return { type: 'email', delay: Number(next?.after ?? 0), delay_unit: String(next?.afterIn ?? 'days'), variants }
   })
 }
@@ -193,7 +189,7 @@ function scheduleFrom(input: JsonObject, before: Schedule | null, now: Date): Js
   const isAboutTimes = ['days', 'from', 'to', 'zone'].some((name) => input[name] !== undefined)
   if (isAboutTimes && old.length > 1) throw new BadInput(`This campaign has ${old.length} different times of sending. Such a one can only be changed in Instantly.`)
   const days = Array.isArray(input.days) ? (input.days as string[]) : null
-  const [first, last] = [dayIn(input.firstDay, 'firstDay'), dayIn(input.lastDay, 'lastDay')]
+  const [first, last] = [dayIn(input.firstDay), dayIn(input.lastDay)]
   const [start, end] = [first === undefined ? (before?.start_date ?? null) : first, last === undefined ? (before?.end_date ?? null) : last]
   if (start !== null && end !== null && end < start) throw new BadInput(`It would end on ${end}, before it begins on ${start}.`)
   const times = {
@@ -569,7 +565,7 @@ export const RUN: AppFunctions[string] = {
   },
   async 'numbers-of-campaign'(parts) {
     const { input } = parts
-    const [from, to] = [dayIn(input.from, 'from') ?? undefined, dayIn(input.to, 'to') ?? undefined]
+    const [from, to] = [dayIn(input.from) ?? undefined, dayIn(input.to) ?? undefined]
     if (from !== undefined && to !== undefined && to < from) throw new BadInput(`The last day, ${to}, lies before the first one, ${from}.`)
     const one = await campaignNamed(parts, input.campaign)
     // "Date-only values are interpreted as UTC midnight": the last day counts only when the range ends with the day after it

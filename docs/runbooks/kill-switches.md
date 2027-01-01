@@ -153,9 +153,33 @@ Work in Cowork that starts outside the app: the API, other AI tools, chat progra
   `cloud.tasks.start` off instead.
 - **What people see**: a start or a message from outside answers 403 `feature_disabled`, and nothing is kept. A thread that waited for
   a place ends with that code. The page [Security](../cloud/security-findings.md) of Cowork has no button to let an agent repair.
-- **What keeps working**: threads that work go on, and can be read and stopped from outside. In the app nothing changes.
+- **What keeps working**: threads that work go on, can be read and stopped from outside, and tell the address of their caller. To end the
+  calls to an address too, an owner or admin removes its host under **Settings**, **API tokens**. In the app nothing changes.
 - **Command and back on**: `kill cloud.start_outside` (or `set cloud.start_outside --deny-org <slug>` for one organisation), then
   `set cloud.start_outside --enabled true --allow-org <slug>`.
+
+### cloud.comment_commands
+
+- **For one organisation**: `set cloud.comment_commands --enabled true --allow-org <slug>`. It needs `cloud.start_outside` too, and is off as well
+  where `cloud.ai` is.
+- **When to take it away**: comments on pull requests start work that nobody wants, or our answers fill the pull requests. For one repository it is
+  enough that an owner or admin of the organisation switches the commands off ([Commands in pull requests](../cloud/pull-request-commands.md)).
+- **Command**: `bun run admin flags set cloud.comment_commands --remove-allow-org <slug> …`, or `bun run admin flags kill cloud.comment_commands …` for all.
+- **What people see**: a comment that begins with `/nexgile` gets no mark and no answer. **Settings**, **Git** does not show the commands.
+- **What keeps working**: `/nexgile fix` under a finding of the automatic review and `/nexgile drift` on GitHub, as before. Threads that work go on, and
+  our answers follow them; to end those, stop the threads.
+- **Back on**: `bun run admin flags set cloud.comment_commands --enabled true --allow-org <slug> …`. Comments that were written in between start nothing.
+
+### cloud.terminal_program
+
+- **For one organisation**: `set cloud.terminal_program --enabled true --allow-org <slug>`. Its people see **Account**, **Terminal**, with the download of
+  the terminal program, and can sign in with it ([Sign in with a code](../cloud/oauth.md#sign-in-with-a-code)).
+- **When to take it away**: somebody uses the sign-in with a code to trick people into allowing a program that is not theirs, or the download is wrong.
+- **Command**: `bun run admin flags set cloud.terminal_program --remove-allow-org <slug> …`, or `bun run admin flags kill cloud.terminal_program …` for all.
+- **What people see**: the page is gone, and a code is refused. Once nobody has the switch, the program hears that this address offers no sign-in with a code.
+- **What keeps working**: the program itself on each computer, and who is signed in. To end a sign-in, the person revokes the app under **Account**,
+  **Connected apps**; for all people see [OAuth](oauth.md).
+- **Back on**: `bun run admin flags set cloud.terminal_program --enabled true --allow-org <slug> …`.
 
 ### cloud.task_starts
 
@@ -168,6 +192,40 @@ Work in Cowork that starts outside the app: the API, other AI tools, chat progra
 - **What keeps working**: schedules, "Run now", and runs that a message started. Messages that wait for their workspace wait on, a day
   at most.
 - **Back on**: `bun run admin flags set cloud.task_starts --enabled true --allow-org <slug> …`; the same addresses work again.
+
+### cloud.ticket_agents
+
+- **For one organisation**: `set cloud.ticket_agents --enabled true --allow-org <slug>`. It needs `cloud.start_outside` too, and is
+  off as well where `cloud.ai`, `specs.trackers`, `specs.tracker_sync` or `specs.tracker_sending` is.
+- **When to take it away**: agents write into tickets what nobody wants there, tickets start more work than they should, or a tracker
+  is harmed by the comments. For one project it is enough that an owner or admin of the organisation switches **Assigned** and
+  **Mentioned** off ([Agents in tickets](../cloud/agents-in-tickets.md)).
+- **Command**: `bun run admin flags set cloud.ticket_agents --remove-allow-org <slug> …`, or `bun run admin flags kill cloud.ticket_agents …` for all.
+- **What people see**: the page Automations of the organisation has no part "Starts from a ticket". Nothing answers a ticket that is
+  assigned to the agent, and nobody is told so there.
+- **Linear** cannot be connected as a tracker while it is off, and the pages do not offer it. A connection that is there goes on: its tickets
+  are read and changed as before ([Tickets from Linear](../specs/linear.md)).
+- **What keeps working**: the label "build-it"; agents that work on a ticket go on, stop when it is closed or taken away, and write
+  their report. To stop those too, stop their threads, or use `cloud.tasks.start`.
+- **Back on**: `bun run admin flags set cloud.ticket_agents --enabled true --allow-org <slug> …`; the settings are as they were.
+
+### cloud.chat_programs
+
+- **For one organisation**: `set cloud.chat_programs --enabled true --allow-org <slug>`. It needs `cloud.start_outside` too, and is
+  off as well where `cloud.ai` is.
+- **When to take it away**: the bot writes into chats what nobody wants there or what not everybody there may read, messages start
+  more work than they should, or a chat program complains about the bot. For one program it is enough that an owner or admin of the
+  organisation presses **Pause** on its card, and for one channel that they change what it shows ([Chat programs](../cloud/chat-programs.md)).
+- **Command**: `bun run admin flags set cloud.chat_programs --remove-allow-org <slug> …`, or `bun run admin flags kill cloud.chat_programs …` for all.
+- **What people see**: the settings have no page "Chat programs". The bot is silent in every chat: what is written to it is not
+  kept, its buttons do nothing, and nobody is told so there. The chat program itself hears 404 and may show the bot as broken; an app in
+  Slack that gets more than 1,000 events an hour is switched off there after an hour of such answers, and then "Event Subscriptions" has
+  to be switched on again on its page. A line that the platform opened itself is closed within 15 seconds, and opened again when the switch is back on.
+- **What keeps working**: threads that began in a chat go on in the app, with their questions, their report and their pull request. To
+  stop those too, stop them in the app, or use `cloud.tasks.start`.
+- **Back on**: `bun run admin flags set cloud.chat_programs --enabled true --allow-org <slug> …`; programs, channels and linked accounts
+  are as they were. What was said meanwhile of threads that are still under way is written then, as it is by then; what somebody wrote to
+  the bot meanwhile is lost.
 
 ### cloud.browser_tool
 
@@ -185,6 +243,22 @@ Work in Cowork that starts outside the app: the API, other AI tools, chat progra
 - **What people see**: opening, typing into, resizing and restarting a terminal is answered `FEATURE_DISABLED`.
 - **What keeps working**: listing, reading output, closing and stopping terminals; the rest of the workspace.
 - **Back on**: `bun run admin flags set cloud.terminal --enabled true …`
+
+### cloud.platform_code_index
+
+Not a kill switch but one that is off until the owner opens it (WIS-1, [code-index-on-the-platform.md](../cloud/code-index-on-the-platform.md)): for everybody with
+`set cloud.platform_code_index --enabled true --percent 100`, for one organisation with `--enabled true --allow-org <slug>`. It is turned off as a kill switch is.
+
+- **When**: the machines that read the repositories take places that people need, their pushes ask a Git host too often (`hosted_code_builds_total`, `hosted_code.failed`
+  lines), the files fill the storage, or an answer shows code that somebody may not see.
+- **Command**: `bun run admin flags set cloud.platform_code_index --enabled false …`, or `--deny-org <slug>` for one organisation.
+- **What people see**: with the next flag read (10 seconds) the part "Index of your code" of Settings, Git goes, and its addresses answer 403 `feature_disabled`. Nothing is
+  built, and the machines of the index are deleted within a minute. The chat without a workspace reads no code any more: the line **Looks in** goes with the next load of the page, an answer
+  that is on its way is still finished, which takes a few minutes at most, and questions about code go to the workspaces, as before.
+- **What keeps working**: everything else. The files that were made stay, so that nothing has to be read again when the switch goes on; with a repository that is removed
+  its files go also while it is off.
+- **Back on**: `bun run admin flags set cloud.platform_code_index --enabled true …`. A push that came meanwhile is not known: **Build now**, or the next push, brings an index
+  up to date.
 
 ### cloud.code_graph
 
@@ -268,6 +342,37 @@ customer before the steps for RPO-9 in [#1104](https://github.com/Nexgile-Techno
   that a workspace already has.
 - **Back on**: `--allow-org <slug>` again. The next look (15 minutes) finds what was pushed to the default branches meanwhile.
 
+### cloud.signed_commits
+
+Not a kill switch: the rollout of signed commits (PRQ-7, [signed-commits.md](../cloud/signed-commits.md)), off by default. While it is on for an
+organisation, its Owners and Admins make a signing key under Settings, Git, or bring one, and every commit made in its workspaces is signed.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.signed_commits --allow-org <slug> …`.
+- **When to take it away**: commits fail because their signature cannot be made, or they carry a wrong committer. `bun run admin flags kill cloud.signed_commits …`,
+  or `--remove-allow-org <slug>` for one organisation. Workspaces hear of it with their next heartbeat (15 seconds), and commits are made without a signature
+  from then on, as before.
+- **What people see**: the card "Signed commits" under Settings, Git, the column "Signed" of the last commits and the own keys under Account, Git accounts are not there.
+- **What keeps working**: every commit and push. Commits that were signed stay verified at the Git server. An organisation whose server takes only signed
+  commits cannot push meanwhile, which its people see as the server's own words.
+- **If a private key may have leaked**: it is encrypted in our database only and is in no workspace, log or answer. The organisation presses **Change the key**, with
+  the new one from now on, and takes the old public half away at the Git server; at GitLab it presses **Revoke**, which makes what the old key signed unverified.
+
+### cloud.repository_rights
+
+Not a kill switch: the rollout of "Which repositories does a person see?" (CTL-5, [repository-rights.md](../cloud/repository-rights.md)), off by default. While it is
+on for an organisation, its Owners and Admins choose under Settings, Git whether everybody sees the repositories of the list, or each person what they may read at
+the Git host.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.repository_rights --allow-org <slug> …`.
+- **When to take it away**: people who may read a repository at its host do not see it here, or the questions slow the pages down. `bun run admin flags kill
+  cloud.repository_rights …`, or `--remove-allow-org <slug>` for one organisation. It counts at the next flag read (10 seconds).
+- **Turning it off opens what was closed.** The list holds for everybody again, as before: an organisation that chose the rights at the host shows its members every
+  connected repository, and within a minute each closed workspace is open again for the people of its access list. So tell its Owners before, and prefer the setting:
+  an Owner can choose the list under Settings, Git, for their own organisation.
+- **What people see**: the card is not there, no repository and no workspace is left out, and nobody is asked for an account.
+- **What keeps working**: everything else. What the organisation chose is kept, and counts again when it is back on: then each person is asked for anew.
+- **Where to look**: `repository_rights.swept` and `repository_rights.sweep_failed` in the log, and `workspace.access_held` in the organisation's audit log.
+
 ### cloud.person_commits
 
 Not a kill switch: the rollout of commits and pull requests in the person's name (PRQ-6, [person-git-tokens.md](../security/person-git-tokens.md)), off by
@@ -285,6 +390,40 @@ accounts under Account, Git accounts.
   the person under "Authorized GitHub Apps", ends it at GitHub. At another server, whoever manages the application there deletes it or makes a new
   secret: every access and renewal of it is then of no use.
 
+### cloud.dictation_languages
+
+Not a kill switch: the rollout of dictation in the person's language (EVR-3, [the guide](../cloud/dictation.md)), off by default. While it is on for an
+organisation, people choose the language, words appear while they speak, every long field has the microphone, and a person can have speech turned into text
+in the browser.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.dictation_languages --allow-org <slug> …`.
+- **When to take it away**: the microphone stops people from writing, or speech goes to a provider where it should not.
+  `bun run admin flags kill cloud.dictation_languages …`. It counts at the next flag read (10 seconds) for the routes, and in an open page when it asks for
+  its flags again.
+- **What people see**: the microphone of the chat as before, in English. Comments, Specs and the quick chat have none. **Settings, AI** has no section
+  Dictation.
+- **What keeps working**: the choice of an organisation where speech may go. Its workspaces keep to it, so that a rollback sends no speech to a provider
+  that somebody ruled out.
+- **To stop all speech to providers at once**: `update org_ai_policies set dictation = '{"kind":"browser"}', dictation_version = dictation_version + 1` for
+  the organisation, and raise `org_ai_settings.version`, or have an Owner choose **Only in the browser**.
+
+### cloud.voice_talk
+
+Not a kill switch: the rollout of talking with the agent (EVR-4, [the guide](../cloud/talk-with-the-agent.md)), off by default. While it is on for an
+organisation, people who may make a workspace have the page **Talk**: they ask aloud what waits for them and what their agents do, and answer, tell or start one
+after a clear yes.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.voice_talk --allow-org <slug> …`, together with `cloud.dictation_languages` (what
+  is said becomes text), `cloud.handoff` (the list of all chats and threads) and `cloud.start_outside` (starting a thread). Without the last two the talk says
+  what it cannot do.
+- **When to take it away**: a talk does something that nobody said yes to, a deed that cannot be undone went without a tap, or a voice goes to a provider where
+  it should not. `bun run admin flags kill cloud.voice_talk …`. It counts at the next flag read (10 seconds) for the routes and at the next sync of a runner
+  for the messages that a workspace takes.
+- **What people see**: no page and no button **Talk**; an open page says that it is off. Everything that a talk did stays in the chats and threads.
+- **What keeps working**: the list of all chats and threads, dictation, threads that a talk started.
+- **To stop voices at providers at once, and let the browser speak**: an Owner or Admin chooses **Only in the browser** under Settings, AI, Talk. What it costs is
+  counted as **Talking with the agent** in the use of AI, and the budgets hold it.
+
 ### cloud.own_machines
 
 Not a kill switch: the rollout of machines that an organisation connects itself (MCH-9, [the guide](../cloud/own-machines.md),
@@ -301,9 +440,22 @@ in their own network, and a new workspace can run on one. Do not turn it on for 
 - **What keeps working**: every workspace in our cloud. On the machines nothing is stopped or deleted: the programs ask again every 5 minutes.
 - **Back on**: the programs connect by themselves, and their workspaces go on.
 
+### cloud.gpu_size
+
+Not a kill switch: the rollout of the size with a graphics card in our own cloud (MCH-10, [the sizes](../cloud/workspaces-and-runners.md#resource-classes-and-limits)), off
+by default. It costs many times what the other sizes do, so an organisation needs this switch **and** a plan whose `runner.resource_classes` names `gpu`;
+a plan without a list has every size but this one. The installation needs nodes with a card
+([runner-hosting.md](../cloud/runner-hosting.md#nodes-with-a-graphics-card)).
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.gpu_size --allow-org <slug> …`, and the size in its plan.
+- **When to take it away**: the nodes cost more than they should, or a workspace reaches more of its node than its card. `bun run admin flags kill
+  cloud.gpu_size …`, or `--remove-allow-org <slug>` for one organisation.
+- **What people see**: the size is not offered any more. A workspace in our cloud that has it says at its next start that it needs another size.
+- **What keeps working**: a workspace that runs, until it stops, and the cards of an organisation's own machines, which are not ours.
+
 ### cloud.auto_review
 
-Not a kill switch: the rollout of the automatic review of pull requests (PRQ-1, [the guide](../cloud/automatic-review.md)), off by default. While it is on
+Not a kill switch: the rollout of the automatic review of pull requests with its rules, limits and numbers (PRQ-1, PRQ-2, [the guide](../cloud/automatic-review.md)), off by default. While it is on
 for an organisation, its Owners and Admins choose the repositories in Settings, Git; nothing is reviewed before that.
 
 - **To offer it**: to one organisation, `bun run admin flags set cloud.auto_review --allow-org <slug> …`. The organisation needs an AI connection.
@@ -314,6 +466,21 @@ for an organisation, its Owners and Admins choose the repositories in Settings, 
   Settings and the findings on the cards of pull requests are gone. Comments that stand on GitHub stay there.
 - **What keeps working**: `/review` in a chat, the drift checks of Specs, and everything else of pull requests.
 - **Back on**: `--allow-org <slug>` again. Pull requests are reviewed from their next commit on, or when somebody asks for it (Re-run on the check).
+
+### cloud.auto_approve
+
+Not a kill switch: the rollout of approving small pull requests by a rule (PRQ-9, [the guide](../cloud/approval-rules.md)), off by default. It does something only together with `cloud.auto_review`,
+in an organisation whose Owner opened the lock "Agents never approve", for a rule that watched for 14 days.
+
+- **To offer it**: to one organisation that has `cloud.auto_review`, `bun run admin flags set cloud.auto_approve --allow-org <slug> …`. Nothing is approved before the 14 days are over.
+- **When to take it away**: a pull request was approved that should not have been, or a code host refuses in numbers.
+  `bun run admin flags kill cloud.auto_approve …`, or `--remove-allow-org <slug>` for one organisation. An Owner or Admin stops it at once for their organisation in Settings, Automatic review,
+  **Close the lock**.
+- **What people see**: within ten minutes every approval that stands on a pull request that is open is taken back at the code host, with a line that says why. The rules, the lock and the record
+  in Settings are gone. What was merged stays merged.
+- **What keeps working**: the automatic review, and approvals by people.
+- **Back on**: `--allow-org <slug>` again. The rules are as they were. A commit whose approval was taken back is not approved again.
+
 ### cloud.thread_machines
 
 Not a kill switch: the rollout of the machines of threads (MCH-1, [ADR 0045](../adr/0045-a-thread-machine-is-a-hidden-workspace.md)), off by default. While it is
@@ -331,10 +498,212 @@ on for an organisation, a thread in a workspace can get a machine of its own ([t
 - **Before an older version of the platform is deployed**: turn it off and end every machine first. A version from before MCH-1 does not know the kind `thread` and
   does not delete their disks.
 
+### cloud.workstream_goal
+
+Not a kill switch: the rollout of goals that are a number (AUT-7, [the guide](../cloud/workstream-goals.md)), off by default. While it is on for an
+organisation, a workstream has the page **Goal**, and its workspace works for the goal each day or week.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.workstream_goal --enabled true --allow-org <slug> …`. Its workspaces need the
+  runner image of this version. Rounds wake a sleeping workspace, so they cost machine time as a scheduled task does.
+- **Turn it off when** rounds cost more than the week's money of their goals, begin work twice, or keep workspaces awake.
+  `bun run admin flags kill cloud.workstream_goal …`, or `--remove-allow-org <slug>` for one organisation.
+- **What stops**: the page is gone, its calls answer `FEATURE_DISABLED`, and no workspace begins a round or starts work for a goal: from its next
+  heartbeat on (30 seconds). A thread that works already goes on within the money of its week, and one that waits for the next week goes
+  on when that begins. Goals and their values stay in the workspace.
+- **[Workstreams that live in a channel](../cloud/workstreams-in-chat.md)** (AUT-8) need this switch and `cloud.chat_programs`. With one of them off they say
+  nothing there, what people write in the channel goes where it goes in every channel, and the card in the settings is gone. Where they live is kept.
+  A summary whose time passes meanwhile is not made up for. For one of them it is enough that an administrator presses **Take out** on that card.
+- **How to see that it works**: `round <n> of its goal` in the runner's log for each round, and `workspace.workstream_goal_changed` in the audit log for
+  what people did.
+
+### cloud.memory_tidy
+
+Not a kill switch: the rollout of the look through the notes of a memory (WIS-7, [the guide](../cloud/tidy-memory.md)), off by default. While it is on for an
+organisation, the page of a memory has **Tidy the memory**, and a note that looks like an order does not go to the chats of its workspaces.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.memory_tidy --enabled true --allow-org <slug> …`. Its workspaces need the runner image of
+  this version.
+- **Turn it off when** it names good notes as gone or as an order, costs more than it helps, or a look keeps a workspace busy.
+  `bun run admin flags kill cloud.memory_tidy …`, or `--remove-allow-org <slug>` for one organisation.
+- **What stops**: the part of the page is gone, its calls answer `FEATURE_DISABLED`, no weekly look begins, and every note goes to the chats again: from the next
+  heartbeat on (30 seconds). Notes that were changed stay as they are; what could be taken back can be again when it is on, within its 30 days.
+- **How to see that it works**: `memory tidy` in the runner's log for each look, with the number of notes and findings. What people changed stands on the page itself.
+
+### cloud.look_back
+
+Not a kill switch: the rollout of the look back at a chat (WIS-6, [the guide](../cloud/look-back.md)), off by default. While it is on for an organisation, a chat
+and a thread have **Look back**, and a workstream shows what its chats propose for the next time. An admin can switch it off for the organisation under
+Settings, AI.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.look_back --enabled true --allow-org <slug> …`. Its workspaces need the runner image of
+  this version. Chats from before show their cost as one sum, because nothing was kept of their steps.
+- **Turn it off when** its numbers differ from Usage, a look back costs more than 3 percent of its chat, or proposals are taken over that make the agents worse.
+  `bun run admin flags kill cloud.look_back …`, or `--remove-allow-org <slug>` for one organisation.
+- **What stops**: **Look back** is gone, its calls answer `FEATURE_DISABLED`, no chat is looked back at by itself, and nothing is kept of a step: from the next
+  heartbeat on (30 seconds). What people took over stays where it was written; it can be taken back when it is on again, within its 30 days.
+- **How to see that it works**: `look back` in the runner's log for each look back with the state of its words and what it cost, and `workspace.look_back_changed`
+  in the audit log for what people decided.
+
+### cloud.stacked_prs
+
+Not a kill switch: the rollout of stacks of pull requests (PRQ-10, [the guide](../cloud/stacked-pull-requests.md)), off by default. While it is on for an
+organisation, the coordinator of a workstream can plan a large change in parts that stand on each other, and a person merges them from below.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.stacked_prs --enabled true --allow-org <slug> …`. Its workspaces need the runner image of
+  this version.
+- **Turn it off when** a pull request shows what is not its own change, a part loses a commit, a request goes into a wrong branch, or a Git host limits us
+  because of it. `bun run admin flags kill cloud.stacked_prs …`, or `--remove-allow-org <slug>` for one organisation.
+- **What stops**: no stack is planned or started, and no branch is moved or brought up to date, from the next heartbeat on (30 seconds). **Merge stack from
+  below** and the other buttons are gone, and their channel answers `FEATURE_DISABLED`. The threads, their branches and pull requests stay as they are and are
+  worked on and merged like any other; by itself no part is merged before the one below it. A move that was cut off goes on when the switch is on again.
+- **How to see that it works**: the chat of the workstream says each move in a line, and each part of the stack shows what it waits for.
+
+### cloud.rule_sets
+
+Not a kill switch: the rollout of named sets of rules (CTL-6, [the guide](../cloud/rule-sets.md)), off by default. While it is on for an organisation,
+whoever may manage them gives sets of rules to repositories, groups, workspaces, scheduled tasks, automations and the doors for threads from outside.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.rule_sets --enabled true --allow-org <slug> …`.
+- **Turn it off when** a set holds where it was not given, or work is refused that no set speaks of. What an organisation says for everybody goes on
+  to hold; what only a set forbade is allowed again. `bun run admin flags kill cloud.rule_sets …`, or `--remove-allow-org <slug>` for one organisation.
+- **What stops**: 403 `feature_disabled` for the routes of the page, and no set holds: at once for what the platform decides, and in a running workspace
+  with its next heartbeat (30 seconds). The sets and where they were given stay stored.
+- **How to see that it works**: `runner_rules_refused` in the platform's log says that a machine did not take an answer, and why; the machine then goes on
+  with the rules that it had.
+
+### cloud.settings_api
+
+Not a kill switch: the rollout of the settings through the API (CLI-10, [the guide](../cloud/settings-api.md)), off by default. While it is on for an
+organisation, a token with the scopes of the settings reads and writes what Owners and Admins set on the pages, and the pages say what is kept in code.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.settings_api --enabled true --allow-org <slug> …`.
+- **Turn it off when** a program changes settings that nobody asked for. Revoking its token is better, because the pages and other programs go on:
+  the audit log names the token of each change. `bun run admin flags kill cloud.settings_api …`, or `--remove-allow-org <slug>` for one organisation.
+- **What stops**: 403 `feature_disabled` for every route below `/config`, at once, and the pages say nothing about code any more. What was set stays as it
+  is, and people change it on the pages as before.
+- **How to see that it works**: the rows of the audit log whose actor is an API token, and `settings.marked` for a setting that is kept in code.
+
+### cloud.customer_keys
+
+Not a kill switch: the rollout of an organisation's own key for its data (CTL-9, [customer-keys.md](../cloud/customer-keys.md)), off by default. While it is on for
+an organisation, its Owners name a key of their own account at Amazon, Google or Microsoft under Settings, Sign-in and data, and put the organisation's data under it.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.customer_keys --allow-org <slug> …`. The platform's identity address
+  (`PLATFORM_IDENTITY_ISSUER`) must be reached from the internet, because the customer's cloud reads our public keys there.
+- **When to take it away**: a change-over does harm, or the watch locks organisations whose key works. `bun run admin flags kill cloud.customer_keys …`, or
+  `--remove-allow-org <slug>` for one organisation. It counts at the next flag read (10 seconds).
+- **What it does not do**: it gives nobody's data back to the platform's key. Whoever has a key in use keeps it, with the lock, the watch, **Check** and **Change back to the
+  key of Nexgile**, and our public keys stay readable for their cloud. Otherwise turning the switch off would lock them out of their own data.
+- **What people see**: the card is not there for whoever has no key. Whoever has one sees it without the way to name another one.
+- **If organisations are locked that should not be**: [customer-keys.md](customer-keys.md), "Many at once".
+
+### cloud.identity_tokens
+
+Not a kill switch: the rollout of the sign-in to a cloud account without a saved key (MCH-13, [the guide](../cloud/cloud-sign-in.md)), off by default.
+While it is on for an organisation, whoever may manage its secrets says for which repositories and sets of rules commands may sign in to Amazon, Google,
+Azure or Vault with a token that lasts minutes.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.identity_tokens --enabled true --allow-org <slug> …`. The platform's address must be
+  one that a cloud can read (`PLATFORM_PUBLIC_URL`, or `PLATFORM_IDENTITY_ISSUER`): it reads the keys at `/.well-known/openid-configuration`.
+- **Turn it off when** a token says something wrong, or goes to a workspace that must not have it. Commands that need a cloud then fail, and nothing else.
+  `bun run admin flags kill cloud.identity_tokens …`, or `--remove-allow-org <slug>` for one organisation.
+- **What stops**: 403 `feature_disabled` for the routes of the page, no new token, and a running workspace takes its tokens away with its next heartbeat
+  (30 seconds). A token that was given stays good until its end, an hour at most. Off for everybody, the two public documents answer 404: clouds that keep
+  the keys for a while still take an old token until then. What was allowed stays stored.
+- **After a leak of the platform's key**: `bun scripts/keys.ts rotate-signing --identity --immediate` in the platform's machine. Every token that was given
+  is then refused as soon as a cloud reads the keys again.
+
+### cloud.personal_secrets
+
+Not a kill switch: the rollout of secrets of one person (CTL-8, [the guide](../cloud/personal-secrets.md)), off by default. While it is on for an organisation, people
+save passwords and keys for their own commands under Account, and an Owner or Admin says what is allowed.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.personal_secrets --enabled true --allow-org <slug> …`. A workspace whose runner is older than
+  the feature gives nobody anything until its next start.
+- **Turn it off when** a command shows a value of somebody else, or commands miss variables of the workspace. `bun run admin flags kill cloud.personal_secrets …`, or
+  `--remove-allow-org <slug>` for one organisation.
+- **What stops**: 403 `feature_disabled` for the routes of both pages, and a running workspace takes everything back with its next heartbeat (30 seconds): commands that
+  start from then on have none, programs that run already keep what they began with. Nothing is deleted. If a value came to somebody else, its person has to change it where
+  it is good.
+- **How to see that it works**: `personal_secret.delivered` in the audit log says which names of whom a workspace got.
+
+### cloud.languages
+
+Not a kill switch: the rollout of the app in other languages (EVR-5, [the guide](../translations.md)), off by default. While it is on for an organisation, its
+people choose the language of the app under Account, and an owner or admin the one it starts with. Specs and Studio stay in English.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.languages --enabled true --allow-org <slug> …`. The pages before the sign-in are in the
+  browser's language only when it is on for everybody.
+- **Turn it off when** a language says something wrong that people act on, or pages stay empty in it. `bun run admin flags kill cloud.languages …`, or
+  `--remove-allow-org <slug>` for one organisation. One wrong text is better repaired by itself ([the guide](../translations.md)).
+- **What stops**: every page, message and email is in English, for an open page after its next answer of `GET /api/v1/me`. What people chose stays stored.
+- **How to see that it works**: `GET /api/v1/me` of a person has `languages`, and `<html lang>` of their page is the language they chose.
+
+### cloud.message_rules
+
+Not a kill switch: the rollout of the rules for messages (CTL-13, [the guide](../cloud/message-rules.md)), off by default. While it is on for an
+organisation, whoever may manage its rules says what is looked for in messages, attachments, files and results before they go to a model, and what
+happens then.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.message_rules --enabled true --allow-org <slug> …`.
+- **Turn it off when** messages are refused or changed that no rule speaks of, or answers take much longer than before. A single rule is better
+  switched off by the organisation itself. `bun run admin flags kill cloud.message_rules …`, or `--remove-allow-org <slug>` for one organisation.
+- **What stops**: 403 `feature_disabled` for the routes of the page, and nothing is looked at any more: at once in the chat that needs no workspace, and in a
+  running workspace with its next heartbeat (30 seconds). **From then on everything goes to the models as it was written**, so tell the organisation
+  first. The rules and their record stay stored; a sign that stands in a chat stays there.
+- **How to see that it works**: `message_rules_service_away` in the platform's log says that a checking service of an organisation did not answer (with
+  the ids of the organisation and the rule, never an address or a text), `message_rules_no_model` that no model could be asked for a subject.
+
+### cloud.plugin_rules
+
+Not a kill switch: the rollout of the rules for plugins (CTL-14, [the guide](../cloud/plugin-rules.md)), off by default. While it is on for an organisation, whoever may
+manage its rules says which plugins may be used in its work, gives plugins to everybody, and takes over new versions after reading what they change.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.plugin_rules --enabled true --allow-org <slug> …`. Nothing changes for anybody until somebody there
+  says something: the rule is "all" and the list is empty.
+- **Turn it off when** plugins that are allowed do not load, or workspaces fetch the same one again and again. `bun run admin flags kill cloud.plugin_rules …`, or
+  `--remove-allow-org <slug>` for one organisation.
+- **What stops**: 403 `feature_disabled` for the routes of the page and of the desktop app, and with its next heartbeat (30 seconds) a running workspace goes back to using
+  every plugin as it lies, **also those that were forbidden**, and no longer has the ones that the organisation gave. So tell the organisation first. The list, its versions
+  and their files stay stored.
+- **How to see that it works**: `org_plugins.runner_bundle` in the platform's log says that a workspace fetched a plugin, `org_plugins.trouble` that one could not use it as
+  it was taken over (with what was wrong), `org_plugins.due` how many places were looked at.
+
+### cloud.org_sign_ins
+
+Not a kill switch: the rollout of sign-ins of the browser that hold for the whole organisation (SHW-9, [the guide](../cloud/browser-sign-ins.md)), off by default.
+While it is on for an organisation, its Owners and Admins share a sign-in at a test environment from the browser of a workspace, and every workspace whose approved
+project file names the same environment at the same address opens it signed in.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.org_sign_ins --allow-org <slug> …`. Nothing changes until an Owner or Admin shares one.
+- **When to take it away**: a workspace got a sign-in that is not for it, which must never happen; cookies or a password stood where they do not belong; or signing in
+  again by itself locks accounts at a test environment. `bun run admin flags kill cloud.org_sign_ins …`, or `--remove-allow-org <slug>` for one organisation. To stop
+  a single one, an Owner or Admin ends it under **Settings, Browser sign-ins**.
+- **What people see**: the page and the button **For the whole organisation** are gone. Within a minute the browsers that opened an environment with a shared
+  sign-in are signed out of it, and a workspace signs in for itself, as before.
+- **What keeps working**: the browser, the test accounts of each workspace, and the sign-ins that a workspace keeps for itself.
+- **Back on**: `--allow-org <slug>` again. What was shared is as it was, unless its days are over.
+
+### cloud.own_roles
+
+Not a kill switch: the rollout of roles that an organisation puts together itself (CTL-3, [the guide](../cloud/roles.md)), off by default. While it is
+on for an organisation, Settings has the page **Roles**, and the rights of an own role count for whoever has it.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.own_roles --enabled true --allow-org <slug> …`. Do it when its workspaces have
+  started with an image that knows the roles (built after 31 December 2026): in an older one an agent still merges for whoever may write to it.
+- **When to take it away**: somebody can do more than their roles say, or people of an organisation with own roles are refused what they may do
+  (`authz_denied_total` goes up there). `bun run admin flags kill cloud.own_roles …`, or `--remove-allow-org <slug>` for one organisation.
+- **What people see**: the page Roles and "What may this person do?" are gone, and the routes answer 403 `feature_disabled`. Everybody has what their
+  built-in role gives, from their next request on: somebody with the role Viewer and an own role is a Viewer again, also in the workspaces that they
+  have open, within a minute.
+- **What keeps working**: the built-in roles, "May approve in Studio" and "May read the audit log". The roles and who has them stay stored.
+- **Back on**: the same command as for the offer. The roles count again, as they were.
+
 ### cloud.person_budgets
 
-Not a kill switch: the rollout of budgets in money (CTL-1, [the guide](../cloud/budgets.md)), off by default. While it is on for an organisation, its
-Owners and Admins say what the organisation and each person may spend, and work that costs money stops at the end of a budget.
+Not a kill switch: the rollout of budgets in money (CTL-1 and CTL-2, [the guide](../cloud/budgets.md)), off by default. While it is on for an
+organisation, its Owners and Admins say what the organisation, each group and each person may spend, work that costs money stops at the end of a
+budget, and whoever is at the end asks for more.
 
 - **To offer it**: to one organisation, `bun run admin flags set cloud.person_budgets --enabled true --allow-org <slug> …`. The first use of a model, or
   the first look at the page, copies what the organisation used in the two months before.
@@ -344,7 +713,10 @@ Owners and Admins say what the organisation and each person may spend, and work 
 - **What people see**: the card "Budgets" is not on Settings, Usage and plan, nor a person's own budget under Account, Usage; the routes answer 403
   `feature_disabled`. Work that waited at the end of a budget goes on: a workspace hears of it with its next heartbeat, within 30 s.
 - **What keeps working**: the limits of the plan and the day limits of agents, and the page of the use.
-- **Back on**: the same command as for the offer. What was used while it was off is not counted for a person; the page of the use has it.
+- **Back on**: the same command as for the offer. What was used while it was off is not counted for a person or a group; the page of the use has it.
+  A request that nobody answered waits still, unless its last day is over, and what was given on top holds until its day.
+- **A yes does not help**: the answer says whose other budget is at its end. `budgets.raise_granted` in the audit log has the amount and until when; the
+  person's workspace hears of it with its next heartbeat, within 30 s.
 
 ### cloud.private_network
 
@@ -365,6 +737,39 @@ Not a kill switch: the rollout of systems in a customer's network for the comman
   `feature_disabled` for its list, and tries again every five minutes.
 - **What keeps working**: documents, Git servers and Jira through the same relay, and everything that a workspace reaches on the public internet.
 - **Back on**: `--allow-org <slug>` again. What was opened for whom is as it was, and so is the record of who used what.
+
+### cloud.ip_list
+
+Not a kill switch: the rollout of organisations that are reached from their own addresses alone (CTL-4, [the guide](../cloud/allowed-addresses.md)), off by
+default. While it is on for an organisation, its Owners and Admins say under **Settings**, **Sign-in and data** from which addresses.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.ip_list --allow-org <slug> …`. Nothing changes until an Owner or Admin saves a list and
+  turns it on. Check first that this deployment sees the address of a caller: the page says **You are at …** with your own address, and not one of the proxy.
+- **When to take it away**: people are refused who are in the list, or none of an organisation can come in and no Owner reads their email. Check who asks as for a
+  lost account. `bun run admin flags set cloud.ip_list --deny-org <slug> …` for that organisation, or `bun run admin flags kill cloud.ip_list …` for all.
+- **What people see**: the page in the settings is gone, and everybody comes in from everywhere, within seconds. That is less than the organisation chose: tell its Owners.
+- **An organisation turned the part off itself** under **Settings**: its list goes on. Only the operator's switch, or **Off** on the page, ends it.
+- **What keeps working**: sign-in, single sign-on, everything else. The audit log keeps what was written.
+- **Back on**: `--allow-org <slug>` again. The list is as it was, and counts at once.
+
+### cloud.personal_sign_ins
+
+Not a kill switch: the rollout of sources that each person signs in to with their own account (CTL-7, [the guide](../cloud/personal-sign-ins.md),
+[ADR 0049](../adr/0049-calls-with-a-persons-sign-in.md)), off by default. While it is on for an organisation, its Owners and Admins choose on the page of a
+source whether one sign-in is for all, each person has their own, or both. For a person it is on in the organisations where it is on.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.personal_sign_ins --allow-org <slug> …`. Nothing changes until an Owner or Admin
+  chooses for a source. For sources of Google, Microsoft and Slack the deployment needs its own clients (`GOOGLE_OAUTH_CLIENT_ID` and so on), as for the
+  sign-in of a workspace.
+- **When to take it away**: a call went out as somebody else, which must never happen; a token stood where it does not belong; or the calls slow the service
+  down (`person_source_calls_total`, and the log line `person_sources.call` with its duration).
+  `bun run admin flags kill cloud.personal_sign_ins …`, or `--remove-allow-org <slug>` for one organisation. To stop one source, an Owner or Admin signs
+  everybody out on its page.
+- **What people see**: the choice on the page of a source and the list under **Account**, **Connected apps** are gone. Within a minute each source has the
+  one sign-in of its workspace again. Where each person had their own there is none, and somebody signs in for the workspace. An answer that is under way
+  ends within 15 seconds.
+- **What keeps working**: every source with one sign-in for all.
+- **Back on**: `--allow-org <slug>` again. What was chosen and who is signed in is as it was.
 
 ### cloud.push
 
@@ -1025,7 +1430,10 @@ organisations are sent.
 
 ### specs.full_depth
 
-Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by default. While it is on for an organisation:
+The plan "Specs in full depth" (#2219): **on for every organisation** since 1 January 2027 (WLK-5, #2287), with the old way behind it until the flag expires.
+The change is commit `42519f284b`; its title speaks of the channels of workstreams by mistake. It is not listed as a kill
+switch, because it goes away with the code of before, but it is turned off like one: for one organisation, or for all, in seconds and without a deploy.
+Nothing that somebody wrote is lost by it, in either direction. While it is on:
 
 - **Update from the code** on the map of a project's system gives parts the names that people use, says what goes over an arrow, joins parts of
   several repositories, and says which repositories the person may not open and which build files do not read
@@ -1054,6 +1462,10 @@ Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by
 - **A new long recovery run reads the whole product first** ([../specs/recovery-runs.md](../specs/recovery-runs.md#how-the-tree-is-made)): agents read the
   code and the documents by themselves, as soon as somebody plans a run, and one of them makes that tree. Off, a new run is cut by folders as before. A run
   that began to read goes on until its tree is there; stop it on its page, or pause all with [`specs.recovery_runs`](#specsrecovery_runs).
+- **One page for each feature** ([../specs/features.md](../specs/features.md#one-page-for-each-feature)): Get started and New change write the requirements of a new
+  feature into its page, the tree shows each name once with the changes below it, and work items, design and tests come from that page. A card offers to join
+  features that have a second page of the same name (log lines `specs.one_page.*`). Off, new products get a feature and a spec again, the card is gone and joining is refused (403
+  `feature_disabled`). What was joined stays joined and its old address goes on leading to the feature; it can be taken back while the switch is on, for 30 days.
 - **Requirements in full depth** on the page of a feature: agents may propose a feature whose requirements have a story and numbered criteria
   ([../specs/features.md](../specs/features.md#a-requirement-in-full-depth)), people insert one from the page's menu, and numbers come by themselves
   (log line `specs.rule_numbers.given`). A finished spec suggests its requirements on its features word for word
@@ -1071,7 +1483,7 @@ Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by
   ([../specs/ask-the-agent.md](../specs/ask-the-agent.md#longer-work)). Off, a new request has one answer of 3 minutes, as before. Work that goes on at
   that moment ends with its part; what is on its cards stays and can be created.
 - **A page that the agent proposed** is made with its text in one step, and the pages of a chat or a run are listed with their flags before
-  ([../specs/ask-the-agent.md](../specs/ask-the-agent.md#take-over-pages-that-the-agent-wrote)). Off, **Create** makes the page with its title, and its text
+  ([../specs/ask-the-agent.md](../specs/ask-the-agent.md#take-over-what-the-agent-wrote)). Off, **Create** makes the page with its title, and its text
   arrives as suggestions, as before; the three lists are refused (403 `feature_disabled`). Pages that were made with their text stay as they are.
 - **A long recovery run** reads Knowledge and the copied tickets beside the code, each criterion says where it comes from, and what no code does stands under
   "Only on paper" ([../specs/recovery-runs.md](../specs/recovery-runs.md#what-a-run-reads)). Off, a run that began with it reads the code alone from its next
@@ -1080,16 +1492,26 @@ Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by
   ([../specs/work-items.md](../specs/work-items.md#the-work-that-is-already-done)). Off, nobody starts it (403 `feature_disabled`), a reading that
   runs pauses before its next step (`agent_unavailable`), and what an agent at work answers then is not used; what was read can be read, stopped and
   deleted. Nothing of it is corrected or becomes a work item then (403 `feature_disabled`). Work items that were made of it stay, with their mark, and can be taken back.
+- **Why the rules are as they are**: the tickets and change requests are compared with every rule of the project
+  ([../specs/rule-evidence.md](../specs/rule-evidence.md#why-the-rules-are-as-they-are)). Off, nobody starts it and nobody keeps or refuses a reason (403
+  `feature_disabled`), a comparison at work pauses before its next step (`agent_unavailable`), and none goes on by itself with what is new. What was found can be read, and
+  a reason that somebody kept stays among the sources of its rule.
 - A value, a name or a rule that changed in a page is noticed, and the panel **A value changed** lists every other place of the project that still
   has the old one ([../specs/value-changes.md](../specs/value-changes.md)). While it is off nothing is kept of a text before its change, the routes
   below `/value-changes` answer 403 `feature_disabled`, no agent job of the kind `same_value` starts, and writing that is under way ends after the
   page at hand. What was changed everywhere can still be taken back (`specs.valueChanges.back`). What changed while it was off is not looked at
   afterwards.
 
-- **For one organisation**: `set specs.full_depth --enabled true --allow-org <slug>`. It is off as well where `cloud.ai` is.
-- **When to take it away**: what it adds is wrong, or costs more than it should: `--remove-allow-org <slug>`, or `kill specs.full_depth` for all.
-- **What people see**: pages, runs and the agent work as before the plan. **Keeps working**: what was written with it stays readable.
-- **Back on**: `set specs.full_depth --enabled true --allow-org <slug>`.
+- **At the release that brings it**: look first with `get specs.full_depth`, because a rule with `enabled: false` keeps it off, then run
+  `set specs.full_depth --enabled true --percent 100`. The servers of before and the new ones then agree while both run. Without it, a job that a server of
+  before takes in these minutes ends with "not available", and **Try again** starts it again (measured with two servers for five minutes: nothing was lost).
+- **When to turn it off**: what it adds is wrong, or costs more than it should, and the narrower switches (`specs.recovery_runs`, `specs.agent_chat`,
+  [`specs.agent_writes`](#specsagent_writes), `specs.word_changes`) do not stop it.
+- **For one organisation**: `set specs.full_depth --deny-org <slug>`. **For all**: `kill specs.full_depth`. It is off as well where `cloud.ai` is.
+- **What people see**: pages, runs and the agent work as before the plan. **Keeps working**: what was written with it stays readable, and what is
+  at work ends as each part above says. Pages of a press on **Accept all** that are left are named with the reason, and **Try again** makes them once it is on.
+- **Back on**: `set specs.full_depth --remove-deny-org <slug>`, or `set specs.full_depth --enabled true` after `kill`. An `--allow-org` rule from the
+  rollout changes nothing for the others any more; `--remove-allow-org <slug>` tidies it up.
 
 ### specs.gitlab_code
 
@@ -2668,6 +3090,34 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
 - **Command and back on**: `kill specs.connected_systems` (or `set specs.connected_systems --deny-org <slug>` for one organisation), then
   `set specs.connected_systems --enabled true`. Agents ask there again with the next question.
 
+### specs.outside_actions
+
+A switch that is off by default. The owner decided on 1 January 2027: for two weeks it is on for our own organisation only
+([how it is opened, and what to look at after the two weeks](../specs/outside-actions-decision.md#how-it-is-opened)).
+
+- **When**: the list of what to do in other systems ([../specs/outside-actions.md](../specs/outside-actions.md)) misbehaves: something arrives there that nobody
+  saw, or twice, an account of a person is suspected to be misused, or the agent that makes the lists costs more than it should.
+- **What stops**: at once, nothing is written in another system, also when somebody said yes a second before, and nothing is put back there. No agent looks
+  (no job of the kind `outside_actions` starts), the page, its routes (403 `feature_disabled`) and the tool `look_what_follows` are gone. One call that
+  is under way at that second ends; whether it was done is looked for when the switch is on again.
+- **What people see**: the page **Actions in other systems**, its entry in the menu and the buttons beside a meeting, on a run and on a decided point are gone. What
+  was written over there stays, and so does an answer to a message in Feedback.
+- **What stays**: the lists, what an organisation allows, and people's accounts. An entry that somebody said yes to waits again for a yes after 15 minutes.
+- **Is it done?** `specs.outside_actions.approved`, `.done`, `.not_done` and `.taken_back` in the audit log say who, which kind and which connection, never the words.
+- **Command and back on**: `kill specs.outside_actions` (or `set specs.outside_actions --remove-allow-org <slug>` for one organisation), then
+  `set specs.outside_actions --enabled true --allow-org <slug>`.
+
+### specs.several_answers
+
+- **When**: **Ask several** ([../specs/ask-the-agent.md](../specs/ask-the-agent.md#ask-several)) misbehaves: questions cost more than was named before, they pile up in front
+  of other agent work, or a model provider limits us because three models are asked at once.
+- **What stops**: nobody is offered it, sending such a question and asking one again answer 403 `feature_disabled`, and one that is at work ends within 30 seconds. What was
+  answered until then is kept, and nothing more is paid for.
+- **What people see**: the button **Ask several** is gone. **Ask** works as before.
+- **What stays**: the questions that were answered, with the page of each.
+- **Command and back on**: `kill specs.several_answers` (or `set specs.several_answers --deny-org <slug>` for one organisation), then
+  `set specs.several_answers --enabled true`.
+
 ### specs.publishing
 
 - **When**: publishing approved specs to customers' Confluence or SharePoint (SRC-17) misbehaves: it writes pages it should not,
@@ -3160,9 +3610,11 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
 - **`studio.gaps.org`** (epic ORG, #1972) gates every route whose id begins with `studio.access.`, `studio.groups.`,
   `studio.locks.` or `studio.units.` ([members of a project](../agents/project-members.md), [locks](../agents/project-locks.md),
   [units](../agents/units.md)), and making a project
-  that only some people see. Take it away when changing who sees a project goes wrong, or when locks hold up work and nobody can
+  that only some people see. The routes of groups (`studio.groups.`) stay open while one of the parts of Cowork that name groups is on ([groups](../cloud/groups.md)).
+  Take it away when changing who sees a project goes wrong, or when locks hold up work and nobody can
   end them. **Keeps working**: a project that only some people see stays shut for everybody else, with the same people and groups
-  as before, and what belongs to a unit stays shut for everybody outside it. The database keeps the rule, and no switch opens a project. **Rests**: locks hold nothing while you have it off, because
+  as before, and what belongs to a unit stays shut for everybody outside it. The database keeps the rule, and no switch opens a project. The
+  members are a list of names and roles ([what each one uses](../agents/members.md), `orgs.people.*`), and no day on which somebody was here is written down. **Rests**: locks hold nothing while you have it off, because
   nobody could unlock, and hold again when it is on and their time is not over. When the organisation turned the part off itself, its locks still hold: whoever wants to end one turns it on again.
 
 The flags expire on 2027-06-20: the issue that opens a group for everyone removes its flag, and the last one this section.
@@ -3236,12 +3688,106 @@ sent: their addresses stand in `STUDIO_GIVEN_CHECKERS` of platform-api. What the
 Off by default until the owner turns it on (`set cloud.findings --enabled true`, or `--allow-org <slug>` for some organisations).
 
 - **When**: the list of [security findings](../cloud/security-findings.md) shows somebody a finding that they must not see, takes in wrong ones in
-  great number, or its jobs make the database slow.
+  great number, or its jobs make the database slow; an [other scanner](../cloud/other-scanners.md) is asked too often or gets wrong states; or [Are we affected?](../cloud/are-we-affected.md)
+  gives wrong answers or reads the repositories too often.
 - **Command and back on**: `set cloud.findings --enabled false`, or `set cloud.findings --deny-org <slug>` for one organisation, then
   `set cloud.findings --enabled true`. It counts at the next flag read (10 seconds).
 - **What people see**: the page Security is not in Cowork, and its addresses answer as if they were not there. Programs get 403 `feature_disabled`.
 - **What keeps working**: everything else. Searches, reviews and scanners go on, and bring nothing into the list meanwhile. What is in the list stays,
   with its states. A search of the whole repository after it is on again brings the list up to date.
+- **Other scanners and repair in groups**: no scanner is read or written to, and no further pull request of a group begins; those that are open stay. When it
+  is on again, each scanner is read within the hour, states that waited are written, and the groups go on.
+- **Are we affected?**: no repository is read and no message goes out. What was read stays, and the repositories are read again within a day after it is on, those with a push sooner. To keep the page and stop only the weaknesses of the
+  open database, start the platform with an empty `ADVISORIES_URL`.
+
+### cloud.public_code_check
+
+Off by default until the owner turns it on (`set cloud.public_code_check --enabled true`, or `--allow-org <slug>` for some organisations). An organisation is checked only when an
+owner or an admin of it turned the check on, too.
+
+- **When**: [the check of new code against public code](../cloud/public-code-check.md) keeps pull requests from being opened that should be, threads write good code anew
+  again and again, the set of fingerprints is wrong, or it takes too much memory of the service.
+- **Command and back on**: `set cloud.public_code_check --enabled false`, or `set cloud.public_code_check --deny-org <slug>` for one organisation, then
+  `set cloud.public_code_check --enabled true`. It counts at the next flag read (10 seconds).
+- **What people see**: the card "Copied from public code?" is not on the page Searches. Programs get 403 `feature_disabled`. A thread opens its pull request without a check, also one
+  that was told to write lines anew just before.
+- **What keeps working**: everything else. The checks that were made stay.
+- **Only the set is wrong**: `bun scripts/public-code-set.ts remove` in `apps/platform-api` takes it away, or `put` lays another one there; each instance sees it within 5 minutes.
+  Checks then say that nobody compared.
+
+### cloud.weakness_search
+
+Off by default until the owner turns it on (`set cloud.weakness_search --enabled true`, or `--allow-org <slug>` for some organisations). It needs `cloud.findings` too.
+
+- **When**: [searches of whole repositories](../cloud/code-searches.md), for weaknesses or [for speed, unused code, tests and barriers](../cloud/quality-searches.md), cost more than they should, take the places of other work, put many wrong findings into the list, or an
+  agent of theirs reaches something that it must not (then also tell the security contact).
+- **Command and back on**: `set cloud.weakness_search --enabled false`, or `set cloud.weakness_search --deny-org <slug>` for one organisation, then
+  `set cloud.weakness_search --enabled true`. It counts at the next flag read (10 seconds).
+- **What people see**: the page Searches is not in Cowork, and "Scan now" is not on the page Security. Programs get 403 `feature_disabled`. A search that runs ends its questions within some
+  seconds and stands still; what it cost by then is counted.
+- **What keeps working**: everything else. The list of findings with everything that searches found, reviews and scanners. The views of the four other searches stay as long as something of theirs is open.
+- **Only one of the five**: turn its schedule off in the settings of each repository. Taking away `cloud.code_graph` stops the search for unused code alone.
+- **After it is on again**: nobody has to do anything for the nights. A search that stood still goes on when somebody presses **Go on**, at the same place.
+
+### cloud.incident_agent
+
+Off by default until the owner turns it on (`set cloud.incident_agent --enabled true`, or `--allow-org <slug>` for some organisations). It needs `cloud.start_outside` too, which
+begins its threads.
+
+- **When**: [agents that look into alarms](../cloud/alerts-and-incidents.md) cost more than they should or take the places of other work, a channel gets wrong or too many
+  messages, or an agent of theirs reaches something that it must not (then also tell the security contact).
+- **Command and back on**: `set cloud.incident_agent --enabled false`, or `set cloud.incident_agent --deny-org <slug>` for one organisation, then
+  `set cloud.incident_agent --enabled true`. It counts at the next flag read (10 seconds).
+- **What people see**: the page of the incidents is not in Cowork, and links to it lead to "not found". Programs get 403 `feature_disabled`. No thread begins and nothing is told
+  to a channel. A thread that works already goes on until it is done: its page in the app stops it, and `cloud.start_outside` stops new ones of every door.
+- **What keeps working**: everything else. Alarms go on to arrive in Specs and are counted there.
+- **After it is on again**: the next alarm that arrives brings those of the last hour with it. Older ones are not looked into. Nobody has to do anything.
+
+### cloud.attack_tests
+
+Off by default until the owner turns it on (`set cloud.attack_tests --enabled true`, or `--allow-org <slug>` for some organisations). It needs `cloud.findings` too, which
+holds the list the findings go into. An owner of the organisation must also accept the agreement for a target with a fresh sign-in; the flag alone starts nothing.
+
+- **When**: an [attack test](../cloud/attack-tests.md) reaches an address that is not in its agreement, touches a trap, runs too fast against a target, costs more than it should, or
+  a run of theirs does something that it must not (then also tell the security contact).
+- **Command and back on**: `set cloud.attack_tests --enabled false`, or `set cloud.attack_tests --deny-org <slug>` for one organisation, then
+  `set cloud.attack_tests --enabled true`. It counts at the next flag read (10 seconds).
+- **What people see**: the page Attack test is not in Cowork, and links to it lead to "not found". Programs get 403 `feature_disabled`. No run begins, no request leaves its gateway,
+  and a run that works already stops: its own gateway is closed within a second and its findings so far stay.
+- **What keeps working**: everything else. Targets, agreements and the findings found before a run all stay; the list of findings, searches, reviews and scanners go on.
+- **After it is on again**: nothing runs by itself. A person starts a run again from the page, against a target whose proof still holds and whose agreement is still accepted.
+
+### cloud.containers
+
+Not a kill switch but one that is off until the owner opens it (MCH-5, [docker-in-a-workspace.md](../cloud/docker-in-a-workspace.md)): for everybody with
+`set cloud.containers --enabled true --percent 100`, for one organisation with `--enabled true --allow-org <slug>`. It is turned off as a kill switch is.
+
+- **When**: a container got out of its engine or past the workspace's network list (then at once, for everybody), or Docker takes the memory or the disk
+  that the rest of the workspaces need.
+- **Command**: `bun run admin flags set cloud.containers --enabled false …`, or `--deny-org <slug>` for one organisation. An owner or admin turns only
+  Docker off for their organisation under Settings, Workspaces.
+- **What people see**: with the next heartbeat (30 seconds) Docker ends in every workspace with its containers, `docker` is not found any more, and
+  `apt-get install` is refused as before. The settings and their addresses go (403 `feature_disabled`), and so does the card Docker of a project.
+- **What keeps working**: every workspace with its terminals, dev servers and agents. System packages that were added are not seen by commands while it is off.
+- **What stays**: images, containers and volumes, and the system packages, on the disks of the workspaces. They count to the disk.
+- **Back on**: `bun run admin flags set cloud.containers --enabled true …`. The next `docker` command starts Docker with what was there, and the
+  system packages are seen again.
+
+### cloud.phone_emulator
+
+Not a kill switch but one that is off until the owner opens it (MCH-8, [phone-apps.md](../cloud/phone-apps.md)): for everybody with
+`set cloud.phone_emulator --enabled true --percent 100`, for one organisation with `--enabled true --allow-org <slug>`. It is turned off as a kill switch is. A
+phone starts only after an owner or admin of the organisation has accepted the licence of the Android tools under Settings, Workspaces.
+
+- **When**: an app got out of its phone or past the workspace's network list (then at once, for everybody), or phones take the memory or the disk that
+  the rest of the workspaces need.
+- **Command**: `bun run admin flags set cloud.phone_emulator --enabled false …`, or `--deny-org <slug>` for one organisation.
+- **What people see**: with the next heartbeat (30 seconds) every phone ends, the panel Phone goes from the threads, and an agent that uses `phone_tool`
+  hears that phones are off. The setting and its addresses go (403 `feature_disabled`).
+- **What keeps working**: everything else of a workspace, also building and testing an app without a phone.
+- **What stays**: the Android tools, the phones as they were left and their films, on the disks of the workspaces, and who accepted the licence.
+- **Back on**: `bun run admin flags set cloud.phone_emulator --enabled true …`. The next start of a phone goes on with what it had. Nobody accepts the
+  licence again.
 
 ### cloud.environments
 
@@ -3274,6 +3820,50 @@ turned off as a kill switch is.
 - **Back on**: `bun run admin flags set cloud.desktop_screen --enabled true …`; the next program that opens a window
   starts the screen again.
 
+### cloud.side_services
+
+Not a kill switch but one that is off until the owner opens it (MCH-6, [databases-in-a-workspace.md](../cloud/databases-in-a-workspace.md)): for everybody with
+`set cloud.side_services --enabled true --percent 100`, for one organisation with `--enabled true --allow-org <slug>`.
+
+- **When**: the databases take the memory or the disk that the rest of a workspace needs, or one of the servers has a weakness that is used.
+- **Command**: `bun run admin flags set cloud.side_services --enabled false …`, or `--deny-org <slug>` for one organisation.
+- **What people see**: with the next heartbeat (30 seconds) the servers write everything to the disk and end, and the card goes. A command that starts then has no
+  `DATABASE_URL` of ours, and finds nothing at the ports. One that is connected loses its connection.
+- **What keeps working**: everything else in the workspace, Docker with databases of its own too.
+- **Back on**: `bun run admin flags set cloud.side_services --enabled true …`. What was chosen is on again with its data, and starts with the next connection.
+
+### cloud.code_completion
+
+Off by default until the owner turns it on (`set cloud.code_completion --enabled true`, or `--allow-org <slug>` for some organisations). The guide:
+[Suggestions while somebody types](../cloud/code-completion.md).
+
+- **When**: the suggestions cost more than they help, the provider's limit is reached by them, or something goes to a model that should not.
+- **Command and back on**: `set cloud.code_completion --enabled false`, or `set cloud.code_completion --deny-org <slug>` for one organisation, then
+  `set cloud.code_completion --enabled true`. It counts at the next flag read (10 seconds) on platform-api, on the runners at their next heartbeat, and in an
+  open page within a minute.
+- **What people see**: no grey text after the cursor, no line about it above and below the code, and no section under **Settings, AI**. The channels answer
+  `FEATURE_DISABLED`.
+- **What keeps working**: the code editor with everything else. What was taken stays in the file, and the settings are there when it is back on.
+
+### cloud.handoff
+
+Off by default until the owner turns it on (`set cloud.handoff --enabled true`, or `--allow-org <slug>` for some organisations). It is the switch of
+[chats that go on in the cloud, and of those that come back to a computer](../cloud/move-a-chat.md).
+
+- **When**: a workspace takes chats that it should not take, a move fills the disks of workspaces or the storage, or a chat arrives in another state than it left; or the list of all work
+  shows what it should not, or its calls are too much for the database.
+- **Command and back on**: `set cloud.handoff --enabled false`, or `set cloud.handoff --deny-org <slug>` for one organisation, then
+  `set cloud.handoff --enabled true`. It counts at the next flag read (10 seconds) on platform-api, and on the runners at their next heartbeat.
+- **What people see**: the desktop app does not offer **Go on in the cloud** any more. A move that is on its way ends with "This is switched off
+  now", and the chat on the computer is as it was. Chats that moved before stay, in the workspace and on the computer.
+- **What stops**: `chatMoves.targets`, `ask`, `begin`, `part`, `finish`, `get`, `look`, `out` and `content` answer 403 `feature_disabled`, the job `chat_moves.take` makes no chat, and a runner refuses to
+  make one or to store the file of one that goes to a computer. `chatMoves.drop` works, so that
+  what was sent can be thrown away, and `chatMoves.arrived`, so that a chat that is on a computer already can say so. The rest is deleted after a day.
+  The list of all work ([CLI-8](../cloud/all-work.md)): `allWork.list`, `allWork.waiting` and `allWork.answer` answer 403 too, no page names it, and the runners tell nothing of their chats. When it is
+  on again each runner tells its whole list anew.
+- **How to check**: `select state, failure, count(*) from chat_moves where created_at > now() - interval '1 day' group by 1, 2` shows how the moves of today
+  ended (add `way` for the two directions); the log lines are `chat_moved` and `chat_move_failed` (platform-api), `runner.chat_moved` and `runner.chat_given` (the runner).
+
 ### cloud.previews
 
 Off by default until the owner turns it on (`set cloud.previews --enabled true`, or `--allow-org <slug>` for some organisations). It also needs
@@ -3284,9 +3874,113 @@ Off by default until the owner turns it on (`set cloud.previews --enabled true`,
 - **Command and back on**: `set cloud.previews --enabled false`, or `set cloud.previews --deny-org <slug>` for one organisation, then
   `set cloud.previews --enabled true`. It counts at the next flag read (10 seconds) on platform-api, and on the runners at their next heartbeat.
 - **What people see**: every preview address answers like one that never was. What is open, a WebSocket too, ends within ten seconds. Nobody can make an
-  address; the routes answer 403 `feature_disabled`.
+  address, change one or write a comment; the routes answer 403 `feature_disabled`. **Share** and **Settings, Previews** are not there.
 - **What keeps working**: the workspaces, their apps and the Browser panel. The addresses stay as they are and work again when it is back, if their time is
-  not over.
+  not over. A pull request that names one keeps the line until it is back.
+- **Less than all of it**: an administrator ends one address, those of one person or all under **Settings, Previews**, and says there with whom people may share
+  (`owners` and `editors` at `nobody` keeps new ones from being made and ends the open ones).
+
+### cloud.local_folder
+
+Off by default until the owner turns it on (`set cloud.local_folder --enabled true`, or `--allow-org <slug>` for some organisations). It is the switch of
+[folders of own computers](../desktop/share-a-folder.md). An organisation has its own setting besides, which is off too.
+
+- **When**: a chat reaches something on a computer that its person did not open, a chat of somebody else gets to a computer, or the lines make platform-api slow
+  (`computer_lines_open`, `computer_calls_total`).
+- **Command and back on**: `set cloud.local_folder --enabled false`, or `set cloud.local_folder --deny-org <slug>` for one organisation, then
+  `set cloud.local_folder --enabled true`. It counts at the next flag read (10 seconds) on platform-api, and on the runners at their next heartbeat.
+- **What people see**: every line is closed within ten seconds, and a command that runs is ended. The desktop app says that the organisation does not allow it any
+  more. A chat has no tools for computers from its next message on, and says so when it had them before. **Own computers** is in no menu.
+- **What keeps working**: the chats and everything else in them. Each share is over: when the switch is back on, a person opens the folders again.
+- **Less than all of it**: an administrator says under **Settings, Own computers** how far it may go (`off` closes all computers of the organisation), a person presses
+  **Stop**, and `"allowCloudFolders": false` in the managed settings of a company's computers switches it off there.
+
+### cloud.published_creations
+
+Off by default until the owner turns it on (`set cloud.published_creations --enabled true`, or `--allow-org <slug>` for some organisations). It is the switch of
+[creations with an address](../cloud/published-creations.md).
+
+- **When**: a published page shows something to somebody who must not see it or harms its visitors, what visitors write fills the database
+  (`select pg_size_pretty(pg_total_relation_size('publication_rows'))`), or the pages make platform-api or the object storage slow.
+- **Command and back on**: `set cloud.published_creations --enabled false`, or `set cloud.published_creations --deny-org <slug>` for one organisation, then
+  `set cloud.published_creations --enabled true`. It counts at the next flag read (10 seconds) on platform-api, and on the runners at their next heartbeat.
+- **What people see**: every address answers like one that never was, also in a page that is open, within ten seconds. **Publish** is not offered on a creation, and
+  **Published pages** is in no menu.
+- **What keeps working**: the creations in their workspaces, with their exports. Nothing is deleted: pages, versions and notes are there again when it is back on, unless
+  their time is over. `publications.end` works whatever the switch says, so a page can be taken away for good.
+- **Less than all of it**: an administrator ends one page under **Published pages**, and says under **Settings, Published pages** how far people may publish. A narrower rule
+  holds back the pages that go further at once (`nobody` closes all of them for visitors).
+
+### cloud.shared_chats
+
+Off by default until the owner turns it on (`set cloud.shared_chats --enabled true`, or `--allow-org <slug>` for some organisations).
+
+- **When**: a [shared chat](../cloud/share-a-chat.md) shows somebody something that must not leave its workspace, a message of a reader does more than it may, or the copies
+  make platform-api or the runners slow.
+- **Command and back on**: `set cloud.shared_chats --enabled false`, or `set cloud.shared_chats --deny-org <slug>` for one organisation, then
+  `set cloud.shared_chats --enabled true`. It counts at the next flag read (10 seconds) on platform-api.
+- **What people see**: the page of a shared chat says that this is switched off, and one that is open closes within five seconds. **Share** is not at the chats. The routes
+  answer 403 `feature_disabled`, except the list of what is shared, ending it and the rule of the organisation.
+- **What keeps working**: the chats and their workspaces. What is shared stays as it is, with its day, and whoever shares it or an administrator can end it. The runners send
+  nothing while it is off, and bring the copies up to date when it is back. A message that waited for a workspace waits on.
+- **Less than all of it**: an administrator ends one shared chat, lets the organisation's people share for reading only, or not at all, under **Settings, Shared chats**.
+
+### cloud.web_editor
+
+Off by default until the owner turns it on (`set cloud.web_editor --enabled true`, or `--allow-org <slug>` for some organisations). It also needs
+`PLATFORM_PREVIEWS_ADDRESS` and, in the web app's build, `NEXGILE_WEB_PUBLIC_PREVIEWS_ADDRESS` ([VS Code in the browser](../cloud/web-editor.md#switch-it-on)). It
+does not need `cloud.previews`.
+
+- **When**: a hole in the editor or in an extension that many use becomes known, editors take the memory that the workspaces need (`web_editor.start` with
+  `no_memory`), or somebody gets into an editor that is not theirs.
+- **Command and back on**: `set cloud.web_editor --enabled false`, or `set cloud.web_editor --deny-org <slug>` for one organisation, then
+  `set cloud.web_editor --enabled true`. It counts at the next flag read (10 seconds) on platform-api, and on the runners at their next heartbeat.
+- **What people see**: **Open in VS Code** is not in the menus. An open editor ends within ten seconds; its panel goes at the next look of the page at the switches. The
+  routes answer 403 `feature_disabled`, except the one that deletes one's own settings.
+- **What keeps working**: the workspaces, the app's own code editor, terminals and previews. Saved files are saved. What was typed and not saved, settings and
+  extensions stay, and are there when it is back.
+- **`cloud.terminal` off** ends the editors too, because one can start programs in them.
+
+### cloud.tunnels
+
+Off by default until the owner turns it on (`set cloud.tunnels --enabled true`, or `--allow-org <slug>` for some organisations). People sign their program in with a code, which needs
+`cloud.terminal_program` too. The guide: [SSH into a workspace](../cloud/ssh.md).
+
+- **When**: a hole in OpenSSH, in the line or in the ticket becomes known; somebody has a shell who should not; or the lines take the memory or the network of platform-api (`tunnel_lines_open`,
+  `tunnel_bytes_total`).
+- **Command and back on**: `set cloud.tunnels --enabled false`, or `set cloud.tunnels --deny-org <slug>` for one organisation, then `set cloud.tunnels --enabled true`. It counts at the next
+  flag read (10 seconds) on platform-api, and on the runners at their next heartbeat.
+- **What people see**: every open connection ends within 15 seconds ("An administrator switched SSH into workspaces off"), and what runs in those shells ends too. `nexgile cloud ssh` and `forward` say the
+  same. The setting **SSH access** and **VS Code on your computer** are gone.
+- **What keeps working**: the workspaces, the terminal of the app, the editor in the browser, previews. Saved files stay. A job in tmux is gone.
+- **`cloud.terminal` off** ends these shells too.
+
+### cloud.page_edits
+
+Off by default until the owner turns it on (`set cloud.page_edits --enabled true`, or `--allow-org <slug>` for some organisations). It also needs
+`cloud.browser_tool`. The guide: [Change a page by hand](../cloud/page-edits.md).
+
+- **When**: the changes on a page disturb what people test there, or an agent writes something else into the code than what was shown.
+- **Command and back on**: `set cloud.page_edits --enabled false`, or `set cloud.page_edits --deny-org <slug>` for one organisation, then
+  `set cloud.page_edits --enabled true`. It counts at the next flag read (10 seconds) on platform-api, on the runners at their next heartbeat, and in an
+  open page within a minute.
+- **What people see**: **Select element** puts the element into the message box, as it did before. The panel beside the page and the list above the message
+  box are gone. The channels answer `FEATURE_DISABLED`, and the agent's browser tool has no `check-edits`.
+- **What keeps working**: the Browser panel with everything else. Nothing is lost in the code: a change by hand was never written there. What is still on an
+  open page goes when the page is loaded again.
+
+### cloud.prompt_hints
+
+- **For one organisation**: `bun run admin flags set cloud.prompt_hints --enabled true --allow-org <slug> …`
+- **When to take it away**: people say that the hints under the message box are wrong or in the way. One person ends them for
+  themselves with **Do not show again** in the line, or in a chat under Settings, Input.
+- **Command**: `bun run admin flags set cloud.prompt_hints --remove-allow-org <slug> …`, or `bun run admin flags kill cloud.prompt_hints …`
+  for all. An open page follows within a minute.
+- **What people see**: the message boxes are as they were before, and the row "Hints for a first message" is gone from Settings, Input.
+- **What keeps working**: everything else. No route, no table and no model is behind it. What a person chose in Settings stays in their
+  browser.
+- **Back on**: the first command again.
+
 ### cloud.repository_wiki
 
 Off by default until the owner turns it on (`set cloud.repository_wiki --enabled true`, or `--allow-org <slug>` for some organisations). It is off as well
@@ -3300,6 +3994,63 @@ where `cloud.ai` is.
   begins without the first page, and the tools that read it are not offered.
 - **What keeps working**: everything else. A question that is with a model at that moment is still answered and saved; the run then stands still and goes on
   when the switch is on again. Pushes meanwhile are not noted: the next one brings the pages up to date, or **Write it again**. The pages stay.
+
+### cloud.adoption_numbers
+
+Off by default until the owner turns it on (`set cloud.adoption_numbers --enabled true`, or `--allow-org <slug>` for some organisations).
+
+- **When**: the [page Benefit](../cloud/benefit.md) shows numbers that are wrong or that nobody may see, its look at the pull requests asks a Git host too
+  often, or its jobs (`benefit.run`, `benefit.due`) make the database slow.
+- **Command and back on**: `set cloud.adoption_numbers --enabled false`, or `set cloud.adoption_numbers --deny-org <slug>` for one organisation, then
+  `set cloud.adoption_numbers --enabled true`. It counts at the next flag read (10 seconds).
+- **What people see**: Benefit is not in Settings, and its addresses answer as if they were not there. Programs get 403 `feature_disabled`. The line on Usage
+  and plan that single people are listed is gone too, because nobody can see that list.
+- **What keeps working**: everything else. A look at a repository that is under way ends with the pull request it is at. Nothing is counted while it is off;
+  when it is on again, the next run makes up for the days between, with the same numbers. What was counted stays, for 25 months.
+
+### cloud.data_agent
+
+Off by default until the owner turns it on (`set cloud.data_agent --enabled true`, or `--allow-org <slug>` for some organisations).
+
+- **When**: the [databases that a chat can ask](../cloud/data-connections.md) give what nobody may see, their questions cost a customer more than the limits
+  say, or their jobs (`data.check`, `data.due`) make the database slow.
+- **Command and back on**: `set cloud.data_agent --enabled false`, or `set cloud.data_agent --deny-org <slug>` for one organisation, then
+  `set cloud.data_agent --enabled true`. It counts at the next flag read (10 seconds). To stop one connection only, pause it under Settings, Databases.
+- **What people see**: Data is not in Settings, and its addresses answer as if they were not there. Programs get 403 `feature_disabled`, and a chat is not
+  offered the tools that ask a database.
+- **What keeps working**: everything else. A question that runs at that moment ends by itself, within a minute and a half. Connections, their secrets and their
+  record stay, and nothing is checked until the switch is on again.
+
+### cloud.company_map
+
+Off by default until the owner turns it on (`set cloud.company_map --enabled true`, or `--allow-org <slug>` for some organisations). It is off as well where
+`cloud.ai` is, and its questions need `cloud.data_agent` too.
+
+- **When**: the [company map](../cloud/company-map.md) or its [graph](../cloud/company-map-graph.md) shows somebody an entry of a source that they may not ask, a draft counts as an answer, its numbers
+  are wrong, a [model that came in](../cloud/company-map-models.md) changed what people approved, [the agent that drafts](../cloud/company-map-drafts.md) asks a source too often or costs too much (the jobs `company_map.draft` and `company_map.draft_due`), [notes and terms](../cloud/company-map-notes.md) become wrong drafts (the jobs `company_map.notes_due` and `company_map.read_notes`), a [question](../cloud/company-map-ask.md) or a
+  [measurement](../cloud/company-map-quality.md) costs more than it should, [the agent that looks why an answer is wrong](../cloud/company-map-wrong-answers.md) asks too often or proposes nonsense (the jobs `company_map.wrong_look` and `company_map.wrong_due`), its lists make the database slow, [another AI tool](../cloud/company-map-from-other-tools.md) gets more than its person agreed to, or a [match of two lists](../agents/matching.md) (the jobs `company_map.match_due` and `company_map.match`) asks a source too often or takes the memory of the machine.
+- **Command and back on**: `set cloud.company_map --enabled false`, or `set cloud.company_map --deny-org <slug>` for one organisation, then
+  `set cloud.company_map --enabled true`. It counts at the next flag read (10 seconds).
+- **What people see**: Map is not in the top row, Home has no line to ask, and its addresses answer as if they were not there. Programs get 403 `feature_disabled`, and other AI tools have no tools for the map.
+- **What keeps working**: everything else: chats, Studio, Specs, the databases that a chat can ask and the answers that people kept. A question that is answered at that
+  moment ends by itself, within two and a half minutes. A measurement of questions with known answers waits, and so does what somebody said of a wrong answer; both go on when the switch is on again. No further match is made, and pairs that are kept stay, encrypted. What was written and approved in the map stays, and is there again when the switch is on; what people asked is deleted after 90 days as
+  always.
+- **What stays closed**: a rule about [who sees which rows](../cloud/data-rows.md) of a database holds with the switch off too, in every chat, page and automation, and can still be changed.
+  Turning the switch off gives nobody more rows.
+
+### cloud.pull_request_page
+
+Off by default until the owner turns it on (`set cloud.pull_request_page --enabled true`, or `--allow-org <slug>` for some organisations).
+
+- **When**: the [page that shows a pull request](../cloud/read-pull-requests.md) shows somebody what they may not open at the Git host, a [review](../cloud/review-pull-requests.md)
+  goes out in a wrong name or twice, a Git host limits us because of it, or one of its jobs (`pull_requests.look`, `pull_requests.explain`, `pull_requests.answer`,
+  `pull_requests.send_review`) makes the database slow or costs more for the model than it should.
+- **Command and back on**: `set cloud.pull_request_page --enabled false`, or `set cloud.pull_request_page --deny-org <slug>` for one organisation, then
+  `set cloud.pull_request_page --enabled true`. It counts at the next flag read (10 seconds).
+- **What people see**: Pull requests is not in Cowork, and its addresses answer as if they were not there. Programs get 403 `feature_disabled`.
+- **What keeps working**: everything else: the pull requests themselves at their Git host, the automatic review, and the pull requests of threads and work items. Nothing
+  is asked of a Git host for the list. What was kept stays until `pull_requests.sweep` takes it, and the files that people have read are still read when it is on again.
+  A review that is on its way does not go on, and the drafts are there again when it is on.
 
 ### Single sign-on enforcement (`PLATFORM_SSO_ENFORCEMENT_OFF`)
 

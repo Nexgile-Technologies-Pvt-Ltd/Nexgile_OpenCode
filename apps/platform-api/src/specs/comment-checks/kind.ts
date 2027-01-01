@@ -29,7 +29,7 @@ import { connectedRepositories, readingSplit } from '../agent-jobs/project-repos
 import { invalid, type AgentJobKind } from '../agent-jobs/service.ts'
 import type { AgentJobRow } from '../agent-jobs/store.ts'
 import { attachmentsOfComments } from '../attachments.ts'
-import { authorizeSpecs, projectPeople, findLiveProject } from '../authz.ts'
+import { authorizeSpecs, findLiveProject, ownsProject, projectPeople } from '../authz.ts'
 import { checkedPlace, placeOfInput, placesOf, stillFits, type StoredPlace } from '../comment-kinds.ts'
 import { insertReply, writtenByAgent, type CommentActor, type CommentRow } from '../comments.ts'
 import { passagesNow } from '../review-walk/passages.ts'
@@ -123,7 +123,7 @@ async function whoMightKnow(tx: OrgTx, job: { projectId: string; documentId: str
   for (const id of doc?.writers ?? []) add(id, 'changed the text of this document')
   for (const { id, why } of wrote) add(id, why)
   // a document that its last author left behind: somebody who runs the project knows whom to ask
-  if (people.size === 0) for (const person of all.values()) if (person.role === 'owner') add(person.id, 'runs the project')
+  if (people.size === 0) for (const person of all.values()) if (ownsProject(person.role)) add(person.id, 'runs the project')
   return [...people.values()]
 }
 
@@ -234,7 +234,7 @@ async function writeAnswer(env: CommentChecksEnv, job: AgentJobRow, actor: Comme
     return await env.db.withOrg(
       job.orgId,
       async (tx) => {
-        await tx.named('specs.comment_checks.hold_one')`select id from spec_comment_threads where org_id = ${tx.orgId} and id = ${threadId} for update`
+        await tx.named('specs.comment_checks.hold_one')`select id from spec_comment_threads where org_id = ${tx.orgId} and id = ${threadId} for no key update`
         const [thread] = await askedThreads(tx, { id: job.id, result: { threads: [threadId] } })
         if (!thread) return 'gone'
         if (!(await mayAllOpen(tx, await partReaders(tx, thread.projectId, thread.documentId), thread, places))) return 'not_for_all'

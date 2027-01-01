@@ -1,0 +1,17 @@
+id: refund
+title: Money paid back
+description: One row for each return whose money was paid back.
+table: dbo.ZRUECK
+key: [return_no]
+fields:
+  return_no: { type: string, title: Number of the return, column: RUECKNR, description: "Such as RMA0001001, the same as in the warehouse.", agents_may: [show, join] }
+  order_number: { type: string, title: Order number, column: AUBEL, agents_may: [show, join] }
+  paid_back_on: { type: string, format: date, title: Paid back on, column: BUDAT, agents_may: [show, group] }
+  amount: { type: string, format: decimal, title: Amount, column: BETRAG, description: "In the currency of the order.", agents_may: [show, add_up] }
+questions:
+  connection: erp
+  rows: [{ who: role:staff, all: true }]
+state: approved
+source: { kind: database, ref: erp, place: dbo.ZRUECK }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

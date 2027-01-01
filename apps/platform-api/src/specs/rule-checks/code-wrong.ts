@@ -30,6 +30,8 @@ interface Wrong {
   text: string
   right: string
   sentBy: string | null
+  /** Who says so and where, when it is not the person who writes it (EAS-6). */
+  source?: string | undefined
 }
 
 /** Null when there can be no point: a limit, a switch, a refused text. */
@@ -46,7 +48,7 @@ export async function unlessRefused<T>(write: () => Promise<T>): Promise<T | nul
  * The number of the point about a rule that the code has and that somebody who knows says is not right: a new one with
  * `right` on its other side, or the one that waits already, with a comment. `from`: who asked them, to decide it.
  */
-export async function pointAgainstCode(tx: OrgTx, env: OpenPointsEnv, actor: SpecsChangeActor, project: SpecsProjectRef, rule: Pick<Wrong, 'ruleId' | 'ref' | 'text' | 'right'>, from: string | null): Promise<number> {
+export async function pointAgainstCode(tx: OrgTx, env: OpenPointsEnv, actor: SpecsChangeActor, project: SpecsProjectRef, rule: Pick<Wrong, 'ruleId' | 'ref' | 'text' | 'right' | 'source'>, from: string | null): Promise<number> {
   const reader = { userId: actor.userId }
   const ownerId = from && (await allowedSpecsActions(tx, { userId: from }, project)).role ? from : null
   try {
@@ -56,6 +58,7 @@ export async function pointAgainstCode(tx: OrgTx, env: OpenPointsEnv, actor: Spe
         title: cut(`Is the code wrong here? ${rule.ref ?? rule.text}`, OPEN_POINT_LIMITS.titleChars),
         ruleId: rule.ruleId,
         sides: [{ target: { kind: 'statement', statement: cut(rule.right, REQUIREMENT_SOURCE_LIMITS.quoteChars) } }],
+        ...(rule.source ? { note: cut(rule.source, OPEN_POINT_LIMITS.noteChars) } : {}),
         ownerId,
       },
       links: [],
@@ -65,7 +68,7 @@ export async function pointAgainstCode(tx: OrgTx, env: OpenPointsEnv, actor: Spe
   } catch (err) {
     // found before anything was written
     if (!(err instanceof OpenPointExists)) throw err
-    await commentPoint(tx, env, reader, actor, project.id, err.point.number, cut(`The code does it wrong. This is right: ${rule.right}`, OPEN_POINT_LIMITS.commentChars))
+    await commentPoint(tx, env, reader, actor, project.id, err.point.number, cut(`The code does it wrong. This is right: ${rule.right}${rule.source ? `\n${rule.source}` : ''}`, OPEN_POINT_LIMITS.commentChars))
     return err.point.number
   }
 }
@@ -95,8 +98,8 @@ const INSTEAD: Readonly<Record<AnsweredState, string>> = {
   not_mine: 'Somebody else knows this.',
 }
 
-/** The person said something else since: the point that waits because of what they said before hears of it. */
-export async function takeCodeWrongBack(env: OpenPointsEnv, actor: SpecsChangeActor, orgId: string, projectId: string, before: Pick<CheckRow, 'openPointId' | 'openPoint' | 'openPointWaits' | 'codeWrong'>, now: AnsweredState): Promise<void> {
+/** The person, or with `source` the one they vouch for (EAS-6), said something else since: the point that waits because of what they said before hears of it. */
+export async function takeCodeWrongBack(env: OpenPointsEnv, actor: SpecsChangeActor, orgId: string, projectId: string, before: Pick<CheckRow, 'openPointId' | 'openPoint' | 'openPointWaits' | 'codeWrong'>, now: AnsweredState, source?: string): Promise<void> {
   if (!before.openPointId || before.openPoint === null || !before.openPointWaits || !before.codeWrong) return
   const number = before.openPoint
   await unlessRefused(() =>
@@ -104,7 +107,7 @@ export async function takeCodeWrongBack(env: OpenPointsEnv, actor: SpecsChangeAc
       orgId,
       async (tx: OrgTx) => {
         const [point] = await tx.named('specs.rule_checks.point_kind')<{ kind: string }>`select kind from open_points where org_id = ${tx.orgId} and id = ${before.openPointId}`
-        if (point?.kind === 'behaviour') await commentPoint(tx, env, { userId: actor.userId }, actor, projectId, number, `I changed my answer. ${INSTEAD[now]}`)
+        if (point?.kind === 'behaviour') await commentPoint(tx, env, { userId: actor.userId }, actor, projectId, number, source ? `${source} It is another answer than before: “${INSTEAD[now]}”` : `I changed my answer. ${INSTEAD[now]}`)
       },
       { userId: actor.userId, name: 'specs.rule_checks.code_right' },
     ),

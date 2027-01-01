@@ -36,6 +36,11 @@ describe('ThreadStartedLine', () => {
     expect(html).not.toContain('<b>')
     expect(html).toContain('&lt;b&gt;Ü &amp;amp; 😀&lt;/b&gt;')
   })
+  test('AUT-2: a run that one of the task\'s triggers started', () => {
+    const html = markup({ ...run, start: { id: 's1', kind: 'trigger', number: 42 } })
+    expect(words(html)).toBe('Started by a trigger of “Nightly check”')
+    expect(html).toContain('data-start-kind="trigger"')
+  })
   test('a kind that this release does not know', () => {
     expect(words(markup({ ...run, start: { id: 's1', kind: 'phone', number: 3 } }))).toBe('Started from outside for “Nightly check”')
   })

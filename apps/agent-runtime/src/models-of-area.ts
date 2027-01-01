@@ -2,8 +2,8 @@
 import type { PartSince } from '@nexgile/agent-runtime/area-settings'
 import { dayOf } from '@nexgile/agent-runtime/ledger'
 import type { ConnectionSettings, LevelModel, ModelChoice, ModelSettings } from '@nexgile/agent-runtime/models'
-import { ASKED_WITHIN_MS, DRAFT_ROLE, EMBEDDING_ROLE, knownLeftOut, lacksLabels, makesPictures, modelsInOrder, mostTemperature, PICTURE_ROLE, pricesFor, reportValuesOf, SLOW_AFTER_SECONDS, SORTING_ROLE, type StepInReason, testedAs, toolsIn, writesTexts } from '@nexgile/agent-runtime/models'
-import { type HeldRules, notAllowed } from '@nexgile/agent-runtime/organization-rules'
+import { ASKED_WITHIN_MS, DRAFT_ROLE, EMBEDDING_ROLE, knownLeftOut, lacksLabels, makesPictures, modelsInOrder, mostTemperature, PICTURE_ROLE, type PriceSource, pricesFor, reportValuesOf, SLOW_AFTER_SECONDS, SORTING_ROLE, type StepInReason, testedAs, toolsIn, toolsInList, writesTexts } from '@nexgile/agent-runtime/models'
+import { type HeldRules, type NotAllowed, notAllowed } from '@nexgile/agent-runtime/organization-rules'
 import { agentsWithTools, labelsMissing, modelsOf } from '@nexgile/agent-runtime/releases'
 import type { OpenStop } from '@nexgile/agent-runtime/stops'
 import { getArea, type LevelsOfMonth, levelsSince, type KnownModelRow, listModelTroubles, listSettingProposals, type ModelTestRow, type ModelTestState } from '@nexgile/agent-runtime/store'
@@ -41,7 +41,11 @@ export interface ModelOfRole {
   /** What the list that comes with the program says. */
   listed: { input: string; output: string } | null
   /** The most tokens that it reads and writes at once. Null: neither the settings nor the list say it. `listed`: what the list that comes with the program says. */
-  limits: { reads: number | null; writes: number | null; listed: { reads: number; writes: number } | null }
+  limits: { reads: number | null; writes: number | null; listed: { reads: number | null; writes: number | null } | null }
+  /** Who says what the list has, and when somebody read it. Null: it is the list that comes with the program (`PRICE_LIST`), or it does not have the model. */
+  source: PriceSource | null
+  /** Its maker says that it is there for tries, and can go without a word. */
+  onlyTries: boolean
   sees: { pictures: boolean; from: 'settings' | 'list' } | null
   doesNotTake: Array<'temperature' | 'top_p'>
   test: ModelTestRow | null
@@ -51,7 +55,7 @@ export interface ModelOfRole {
   stopped: { by: string | null; reason: string; allowsReserve: boolean } | null
   staysOut: 'not_tested' | 'test_failed' | 'no_price' | null
   /** The rules of the organisation keep it from every agent. `labels`: those that its connection lacks; empty: its name is not allowed. */
-  notAllowed: { labels: string[] } | null
+  notAllowed: NotAllowed | null
   notFor: NotFor[]
 }
 
@@ -62,6 +66,8 @@ export interface ModelOfLevel {
   knownAs: string | null
   price: ModelOfRole['price']
   listed: ModelOfRole['listed']
+  source: ModelOfRole['source']
+  onlyTries: boolean
   test: ModelTestRow | null
   isTesting: boolean
   stopped: ModelOfRole['stopped']
@@ -264,6 +270,8 @@ async function modelsOfRole({ area, role, inOrder, next, users, connections, kno
         writes: one.maxOutputTokens ?? listed?.maxOutputTokens ?? null,
         listed: listed && { reads: listed.contextTokens, writes: listed.maxOutputTokens },
       },
+      source: listed?.source ?? null,
+      onlyTries: listed?.onlyTries === true,
       sees: one.sees !== undefined ? { pictures: one.sees, from: 'settings' } : listed && { pictures: listed.sees, from: 'list' },
       doesNotTake: connection.kind === 'on-this-machine' ? [] : [...new Set([...knownLeftOut(connection, one, listed), ...((test?.leftOut ?? []) as Array<'temperature' | 'top_p'>)])],
       test,
@@ -273,7 +281,7 @@ async function modelsOfRole({ area, role, inOrder, next, users, connections, kno
       // each agent has a limit for its money, so a first one without a price does the work of nobody
       staysOut: index === 0 ? (prices || role === EMBEDDING_ROLE || one.pictures ? null : 'no_price') : test === null ? 'not_tested' : test.problem ? 'test_failed' : facts[0]!.prices && !prices ? 'no_price' : null,
       notAllowed: notAllowed(allowed, one, promised(name, connection)),
-      notFor: [...lacking, ...(index === 0 && test && toolsIn(test)?.calls === false ? users.flatMap(({ pkg }) => agentsWithTools(pkg, role).map((agent) => ({ package: pkg.manifest.name, agent, why: 'tools' as const, labels: [] }))) : []), ...tested.flatMap((release) => (index === 0 || release.with[index - 1] ? [] : [{ package: release.package, agent: null, why: 'tests' as const, labels: [] }]))],
+      notFor: [...lacking, ...(index === 0 && ((test && toolsIn(test)) ?? toolsInList(listed))?.calls === false ? users.flatMap(({ pkg }) => agentsWithTools(pkg, role).map((agent) => ({ package: pkg.manifest.name, agent, why: 'tools' as const, labels: [] }))) : []), ...tested.flatMap((release) => (index === 0 || release.with[index - 1] ? [] : [{ package: release.package, agent: null, why: 'tests' as const, labels: [] }]))],
     }
   })
 }
@@ -290,8 +298,8 @@ async function levelsOfRole(parts: Omit<RoleParts, 'inOrder' | 'next'>, choice: 
     const given = levels[level]
     if (!given) return null
     const [one] = await modelsOfRole({ ...parts, inOrder: [{ ...given, thinking, temperature, topP, agentsMaySet }], next: [] })
-    const { connection, model, knownAs, price, listed, test, isTesting, stopped, staysOut, notAllowed: isNotAllowed, notFor } = one!
-    return { connection, model, knownAs, price, listed, test, isTesting, stopped, staysOut: isNotAllowed ? 'not_allowed' : staysOut === null ? null : 'no_price', notFor }
+    const { connection, model, knownAs, price, listed, source, onlyTries, test, isTesting, stopped, staysOut, notAllowed: isNotAllowed, notFor } = one!
+    return { connection, model, knownAs, price, listed, source, onlyTries, test, isTesting, stopped, staysOut: isNotAllowed ? 'not_allowed' : staysOut === null ? null : 'no_price', notFor }
   }
   const [easy, hard, decides, ofReleases] = await Promise.all([
     modelOf('easy'), modelOf('hard'), modelOf('decides'),

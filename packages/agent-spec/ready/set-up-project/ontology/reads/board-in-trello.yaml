@@ -1,0 +1,22 @@
+id: board-in-trello
+title: Read a board in Trello
+object: board
+connection: trello
+call: { action: read-board, version: "1" }
+input:
+  type: object
+  properties:
+    board: { type: string, title: Number of the board, maxLength: 300 }
+  required: [board]
+output:
+  type: object
+  properties:
+    board: { type: string, title: Its number }
+    name: { type: string, title: Name }
+    labels: { type: array, title: Its labels, items: { type: object, properties: { label: { type: string }, name: { type: string } }, required: [label, name] } }
+    people: { type: array, title: Who is in, items: { type: object, properties: { person: { type: string }, name: { type: string }, account: { type: string } }, required: [person] } }
+  required: [board, name, labels, people]
+state: approved
+source: { kind: service, ref: trello, place: read-board }
+owner: role:project-lead
+valid: { from: 2026-01-01, until: null }

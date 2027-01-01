@@ -18,10 +18,12 @@ import { smallerWords } from '../question-answer.ts'
 import { ifUsable, WhichFirst } from '../which-first.ts'
 import { answerOf, KnownTables, madeFor, type MadeQuestion, unseenIn } from './asked.ts'
 import { askOver } from './asking.ts'
-import { MAX_READ_MS, type AccountReport, type Around, type RawAnswer, type Session } from './driver.ts'
+import { type Contents, contentsOf, describedContents, isAskedSystem } from './contents.ts'
+import { MAX_PART_MS, MAX_READ_MS, type AccountReport, type Around, type RawAnswer, type Session } from './driver.ts'
 import { noQueries, onlyFixedReads, SqlFailure } from './failure.ts'
 import { lookWith, type DatabaseLook, type DatabaseQuestions } from './look.ts'
-import { type AskedOperation, isAskedOperation } from './operation.ts'
+import { type AskedOperation, type AskedTable, isAskedOperation } from './operation.ts'
+import { partsOf } from './parts.ts'
 import { SessionPool } from './pool.ts'
 import { behindInWords, operationOf, personOf, questionOf, secondsInWords, type Operation } from './question.ts'
 import { shapeRows } from './rows.ts'
@@ -72,6 +74,13 @@ export interface SqlConnector extends ToolConnector {
    * the connections of the reads. They throw `ConnectionLost` and `SqlFailed`. Rejects with a `SqlFailure` when the settings are not right.
    */
   catalogue(areaId: string, connection: string, signal?: AbortSignal): Promise<ConnectedCatalogue>
+  /**
+   * Whether the database answers and takes the account now, over a connection of the reads. Null: nobody can say it at this moment, because all of them are
+   * in use, or because a question would wake up a warehouse, which costs money.
+   */
+  answers(areaId: string, connection: string, signal: AbortSignal): Promise<{ ok: true } | { ok: false; code: string } | null>
+  /** The names of its tables and columns with their keys, for a list that is kept (CMP-3). No row is read. Rejects as `catalogue` does. */
+  contents(areaId: string, connection: string, signal: AbortSignal): Promise<Pick<Contents, 'tables' | 'isCut' | 'hasKeys'>>
   /** Ends all connections. Reads that run end first. */
   close(): void
 }
@@ -96,6 +105,8 @@ const TOO_MUCH = new Set(['timeout', 'too_expensive', 'too_much'])
 /** One question of a draft, and what a table is like for a question of a model. */
 const QUESTION_MS = 15_000
 const WAY_MS = 10_000
+/** Of one database, in a list that is kept. */
+const MOST_TOLD = { mostTables: 10_000, mostColumns: 1_000 }
 
 /** The settings and the secret of a connection, read and found right. `secrets`: what must stand in no message. */
 interface Usable {
@@ -208,6 +219,8 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
     let secrets: string[] = []
     /** Whether a read has left for the database. */
     let hasLeft = false
+    /** Of a part of a question: whether somebody has rows of it already. */
+    let hasGiven = false
     /** The query of a question, when it has gone to the database. */
     const sent: { asked?: AskedDatabase } = {}
     try {
@@ -231,7 +244,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
         timer = endAt(begin + withinMs)
       }
       const end = begin + withinMs
-      const readMs = inCloud?.readMs(found.settings) ?? MAX_READ_MS
+      const readMs = inCloud?.readMs(found.settings) ?? (asks?.part ? MAX_PART_MS : MAX_READ_MS)
       const label = { area: call.areaId, agent: call.from?.agentId ?? null, run: call.from?.runId ?? null }
       for (let attempt = 1; ; attempt++) {
         const at = now()
@@ -240,6 +253,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
         try {
           made = asks && (await madeOf(asks, call.connection, found, over.signal))
           const question = made ? made.question : written!.question
+          const into = asks?.part && { mostBytes: call.rowsInto!.mostBytes, take: (rows: RawAnswer['rows']) => { hasGiven = true; return call.rowsInto!.take(made!.lines(rows)) } }
           const most = made ? { limit: made.limit, ...(made.question && made.allowed && { allowed: made.allowed }) } : { limit }
           let began = 0
           const answer = await found.pool.use(over.signal, (session) => {
@@ -248,21 +262,28 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
             if (made) sent.asked = made.asked
             const leftMs = Math.max(1, Math.floor(end - performance.now()))
             const timeoutMs = Math.min(readMs, leftMs, call.timeoutMs)
-            if (made?.pipeline) return asking(session).askDocuments({ question: made.pipeline, limit: made.limit, mostBytes: made.allowed.mostBytes, timeoutMs, label }, over.signal)
+            if (made?.pipeline) return asking(session).askDocuments({ question: made.pipeline, limit: made.limit, mostBytes: made.allowed.mostBytes, timeoutMs, label, ...(into && { into }) }, over.signal)
             // the time in which a warehouse wakes up is on top of the time of the question, and never a part of it
-            return session.read({ question: question!, person, ...most, timeoutMs, withinMs: leftMs, label }, over.signal)
+            return session.read({ question: question!, person, ...most, timeoutMs, withinMs: leftMs, label, ...(into && { into }) }, over.signal)
             // as in "Deadline": who comes to its turn late has no time left for the answer
           }, Math.max(0, end - performance.now() - withinMs / 2))
           // who asked in plain language wants to know what it took, also from a database that says nothing about it
           const used = answer.used ?? (made && { statedBytes: null, readBytes: null, ms: Math.round(performance.now() - began) })
           if (sizeOf(answer.rows) >= LARGE_BYTES) roomForLarge()
-          const { output, notes } = made ? { output: fitted(schema, answerOf(asks!, made, answer), 'the database'), notes: [...asks!.asks.notes, ...made.notes] } : shapeRows(answer, schema, { name: found.settings.time_zone ?? 'UTC', isGiven: found.settings.time_zone !== undefined })
+          if (made && asks!.part) {
+            if (answer.more && !(asks!.part.isFirstRows && made.limit === asks!.asks.limit)) throw new SqlFailure('refused', 'too_many_rows', `One question of this connection gives up to ${made.limit.toLocaleString('en-US')} rows, and there are more.`)
+            // a question to documents about no document at all can have a line too
+            const last = hasGiven ? [] : made.lines([])
+            if (last.length > 0) await call.rowsInto!.take(last)
+          }
+          const { output, notes } = made ? { output: asks!.part ? null : fitted(schema, answerOf(asks!, made, answer), 'the database'), notes: [...asks!.asks.notes, ...made.notes] } : shapeRows(answer, schema, { name: found.settings.time_zone ?? 'UTC', isGiven: found.settings.time_zone !== undefined })
           return { kind: 'done', output, at: at.toISOString(), version: null, more: answer.more, notes: [...notesAbout(operation ?? asks!, answer), ...notes], ...(used && { used }), ...sent }
         } catch (error) {
           if (!(error instanceof SqlFailure)) throw error
           // it was refused before it ran, or never arrived
           if (error.kind === 'not_sent' || error.code === 'too_expensive') delete sent.asked
-          if (attempt === TRIES) throw error
+          // whoever puts the rows together has some of them, and they cannot be taken back
+          if (attempt === TRIES || hasGiven) throw error
           // a column has another name or another sort since the database was asked what the table is like
           if (made?.isKept && GONE.has(error.code)) {
             found.tables.forget(asks!.tables)
@@ -278,7 +299,8 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
         }
       }
     } catch (error) {
-      const smaller = asks ? ` ${smallerWords(asks.asks)}` : ''
+      // of a part nobody knows here what would make the whole question smaller
+      const smaller = asks && !asks.part ? ` ${smallerWords(asks.asks)}` : ''
       if (error instanceof SqlFailure) return { kind: error.kind, code: error.code, message: `${withoutSecrets(error.message, secrets)}${TOO_MUCH.has(error.code) ? smaller : ''}`, ...sent }
       if (!(error instanceof OverError)) throw error
       if (error.code === 'canceled') return { kind: 'not_known', code: 'canceled', message: 'The read was canceled.', ...sent }
@@ -305,6 +327,34 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
   return {
     kind: 'sql',
     read,
+    async forParts({ areaId, connection, timeoutMs, wakeMs = 0, tables }, outer) {
+      let secrets: string[] = []
+      const over = new AbortController()
+      let timer = setTimeout(() => over.abort(new OverError('timeout')), timeoutMs)
+      const cancel = () => over.abort(new OverError('canceled'))
+      if (outer?.aborted) cancel()
+      outer?.addEventListener('abort', cancel, { once: true })
+      try {
+        over.signal.throwIfAborted()
+        const found = await untilOver(poolOf(areaId, connection), over.signal)
+        secrets = found.secrets
+        const { inCloud, title } = systemOf(found.settings)
+        if (found.settings.system === 'dynamodb') throw onlyFixedReads(title)
+        if (inCloud) {
+          clearTimeout(timer)
+          timer = setTimeout(() => over.abort(new OverError('timeout')), timeoutMs + wakeMs)
+        }
+        const { tables: described } = await untilOver(found.tables.of(tables as unknown as readonly AskedTable[], () => systemOf(found.settings).reader(asksOver(found, over.signal), connection)), over.signal)
+        return { ...partsOf(found.settings), rows: new Map([...described].map(([id, { rows }]) => [id, rows.count])) }
+      } catch (error) {
+        if (error instanceof SqlFailure) return { kind: error.kind, code: error.code, message: withoutSecrets(error.message, secrets) }
+        if (!(error instanceof OverError)) throw error
+        return { kind: 'not_known', code: error.code, message: error.code === 'canceled' ? 'The read was canceled.' : 'The database did not say in time what its tables are like.' }
+      } finally {
+        clearTimeout(timer)
+        outer?.removeEventListener('abort', cancel)
+      }
+    },
     write(call) {
       if (!isAskedOperation(call.operation)) operationOf(call.operation)
       return Promise.resolve({ kind: 'refused', code: 'read_only', message: 'A database is only read. Changes go through the system that owns the data.' })
@@ -358,6 +408,24 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
       const system = systemOf(settings)
       const connection = asksOver(found, signal)
       return { system: settings.system, title: system.title, zone: settings.time_zone ?? null, reader: system.reader(connection, name), rows: system.rows(connection) }
+    },
+    async answers(areaId, name, signal) {
+      try {
+        const found = await poolOf(areaId, name)
+        if (systemOf(found.settings).inCloud) return null
+        await found.pool.use(signal, (session) => session.inspect(signal), 0)
+        return { ok: true }
+      } catch (error) {
+        if (error instanceof SqlFailure) return error.code === 'too_many_calls' ? null : { ok: false, code: error.code }
+        if (signal.aborted) return { ok: false, code: 'timeout' }
+        throw error
+      }
+    },
+    async contents(areaId, name, signal) {
+      const found = await poolOf(areaId, name)
+      const { system } = found.settings
+      const connection = asksOver(found, signal)
+      return isAskedSystem(system) ? contentsOf(system, connection, MOST_TOLD) : describedContents(systemOf(found.settings).reader(connection, name), signal)
     },
     close() {
       for (const { pool } of pools.values()) pool.close()

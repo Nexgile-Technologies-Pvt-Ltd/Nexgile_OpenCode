@@ -7,7 +7,7 @@ export const person = (turn: number, text = `Message ${turn}`): PersonMessage =>
 
 export const answer = (turn: number, more: Partial<AnswerMessage> = {}): AnswerMessage => ({
   role: 'agent', number: turn * 2, turn, at: at(turn), isReadable: true, state: 'answered', problem: null, later: [], parts: [{ kind: 'text', text: `Answer ${turn}` }],
-  release: { package: 'helpdesk', version: '1.0.0' }, isNewer: false, canTryAgain: false, waitsFor: null, ...more,
+  release: { package: 'helpdesk', version: '1.0.0' }, isNewer: false, canTryAgain: false, waitsFor: null, reads: null, ...more,
 } as AnswerMessage)
 
 export const tool = (more: Partial<Part<'tool'>> = {}): Part<'tool'> => ({ kind: 'tool', id: 'o1', call: 'c1', tool: { kind: 'read', id: 'get-invoice' }, title: 'Read an invoice', state: 'read', ofTables: false, at: at(1), ms: 40, ...more })

@@ -98,7 +98,7 @@ export function SkillsBar({ org, project, items, deeds }: { org: CurrentOrg; pro
             onAddFromLibrary && { id: 'library', label: t('specs.skills.page.addFromLibrary'), icon: Library, onSelect: onAddFromLibrary, data: { 'data-add-library-open': '' }, ...full },
           ],
         },
-        { id: 'goTo', entries: [search, onAddFromLibrary && { id: 'openLibrary', label: t('specs.skills.page.addLibraryBrowse'), icon: ExternalLink, href: skillsLibraryPath(org.slug) }] },
+        { id: 'goTo', entries: [search, onAddFromLibrary && { id: 'openLibrary', label: t('specs.skills.page.addLibraryBrowse'), icon: ExternalLink, href: skillsLibraryPath(org.slug, 'specs_agent') }] },
       ]}
     />
   )

@@ -104,6 +104,19 @@ describe('a file of a scanner', () => {
     for (const format of ['csv', 'sarif']) expect((await file(`format=${format}`)).text).not.toContain(key)
   })
 
+  test('the files of five real scanners: everything they found, once, also when they come again', async () => {
+    let wanted = 0
+    for (const again of [false, true]) {
+      for (const [name, results] of [['bandit', 9], ['ruff', 9], ['flawfinder', 9], ['gosec', 34], ['zizmor', 8]] as const) {
+        const { status, body } = await send(await Bun.file(new URL(`./fixtures/${name}.sarif`, import.meta.url)).json())
+        expect([name, status, body.found, body.gone, body.leftOut]).toEqual([name, 200, results, 0, 0])
+        if (again) expect([name, body.added]).toEqual([name, 0])
+        else wanted += body.added
+      }
+      expect(await list()).toHaveLength(wanted)
+    }
+  })
+
   test('what is no such file is refused with the reason, and nothing comes in', async () => {
     const raw = async (body: Uint8Array | string, type: string) => {
       const response = await f.w.fetch(`${BASE}${at(`/file?repositoryId=${f.repository}`)}`, { method: 'POST', headers: { ...authHeaders(P().editor, new URL(BASE).origin), 'content-type': type }, body: body as string })

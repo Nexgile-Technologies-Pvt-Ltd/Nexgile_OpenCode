@@ -110,6 +110,68 @@ describe('runSpecChecks on a requirements document', () => {
   });
 });
 
+describe('the requirements on the page of a feature (DPH-1)', () => {
+  const page = (criteria: string[], more = '') =>
+    [
+      '# Reserve a tool',
+      '',
+      '## Overview',
+      '',
+      'A customer reserves a tool quickly.',
+      '',
+      '## Requirements',
+      '',
+      '### REQ-RT-001: Reserve a tool for a day',
+      '',
+      '**User Story:** As a customer, I want to reserve a tool, so that it is there when I come.',
+      '',
+      '#### Acceptance Criteria',
+      '',
+      ...criteria.map((text, i) => `${i + 1}. ${text}`),
+      '',
+      '## Rules',
+      '',
+      '- The shop answers quickly.',
+      '',
+      more,
+    ].join('\n');
+  const feature = (markdown: string, featureRequirements = true) => runSpecChecks([{ kind: 'feature', markdown }], { featureRequirements });
+  const GOOD = ['WHEN a customer reserves a free tool THEN THE shop SHALL show the number of the reservation within 2 seconds', 'IF the tool is out THEN THE shop SHALL refuse the reservation'];
+
+  it('are checked as those of a spec, each at its line, and nothing else of the page is', () => {
+    const { findings, analysis, traceability, languages } = feature(page(['WHEN a customer reserves a free tool THEN THE shop SHALL quickly confirm it', 'The tool is held for the customer, etc.']));
+    expect(findings.map((f) => [f.file, f.line, f.code, f.criterionId])).toEqual([
+      ['feature', 9, 'ANALYZE_MISSING_EDGE_CASE', undefined],
+      ['feature', 15, 'ANALYZE_AMBIGUITY', 'AC-RT-001.1'],
+      ['feature', 16, 'EARS_FORM', 'AC-RT-001.2'],
+      ['feature', 16, 'ANALYZE_AMBIGUITY', 'AC-RT-001.2'],
+    ]);
+    // these three are of the documents of a spec
+    expect([analysis, traceability, languages]).toEqual([null, null, []]);
+  });
+
+  it('say the same as in a spec', () => {
+    const said = (kind: 'feature' | 'requirements', markdown: string) => runSpecChecks([{ kind, markdown }], { featureRequirements: true }).findings.filter((f) => f.source !== 'grammar').map((f) => [f.line, f.code, f.severity, f.message]);
+    for (const criteria of [GOOD, ['WHEN x THEN THE shop SHALL be fast', 'WHEN x THEN THE shop SHALL be fast'], ['when a tool is out the shop shall say so'], ['THE shop SHALL <response>']]) {
+      expect(said('feature', page(criteria))).toEqual(said('requirements', page(criteria)));
+    }
+  });
+
+  it('nothing is said about good ones, nor about a page without any, nor while the option is not given', () => {
+    expect(feature(page(GOOD)).findings).toEqual([]);
+    expect(feature('# Tools\n').findings).toEqual([]);
+    expect(feature('# Tools\n\n## Requirements\n\n- REQ-T-001: The shop answers quickly.\n').findings).toEqual([]);
+    expect(feature(page(['The tool is held, etc.']), false).findings).toEqual([]);
+    expect(runSpecChecks([{ kind: 'system_design', markdown: page(['The tool is held, etc.']) }], { featureRequirements: true }).findings).toEqual([]);
+  });
+
+  it('in German too, with the lines after a front matter', () => {
+    const { findings } = feature('---\nlanguage: de\n---\n\n# Kasse\n\n## Anforderungen\n\n### REQ-KA-001: Zahlen\n\n**User Story:** Als Kunde möchte ich zahlen, damit ich fertig bin.\n\n#### Akzeptanzkriterien\n\n1. Die Kasse sollte schnell sein\n');
+    expect(findings.filter((f) => f.line === 15).map((f) => f.file)).toContain('feature');
+    expect(findings.every((f) => f.line >= 9)).toBe(true);
+  });
+});
+
 describe('runSpecChecks on a bugfix document', () => {
   it('places each section issue on its heading, a missing section on line 1', () => {
     const md = ['# Bugfix', '', '## Current Behaviour', '', 'It crashes.', '', '## Expected Behaviour', '', '<what should happen>', ''].join('\n');

@@ -11,6 +11,7 @@ import { MetricsRegistry } from '../../../observability/metrics.ts'
 import { authorizeRequest, STATE_MAX_LENGTH } from '../authorize.ts'
 import { createOAuthMetrics } from '../metrics.ts'
 import { s256 } from '../pkce.ts'
+import type { ToolScopes } from '../tool-scopes.ts'
 
 const URL_ = 'https://nexgile.example'
 const CHALLENGE = s256('a'.repeat(43))
@@ -28,7 +29,7 @@ const CLIENT = {
   disabled_at: null as Date | null,
 }
 
-function setup(client: typeof CLIENT | null = CLIENT) {
+function setup(client: typeof CLIENT | null = CLIENT, turnedOn: ToolScopes = { cowork: false, map: [] }) {
   const stored: unknown[][] = []
   const tx = {
     named: (name: string) => async (_s: TemplateStringsArray, ...values: unknown[]) => {
@@ -40,7 +41,7 @@ function setup(client: typeof CLIENT | null = CLIENT) {
   const db = { system: async (_task: string, fn: (t: Tx) => Promise<unknown>) => fn(tx) } as unknown as Db
   const metrics = createOAuthMetrics(new MetricsRegistry())
   const run = (q: OAuthAuthorizeQuery) =>
-    authorizeRequest({ db, publicUrl: URL_, extraSchemes: [], registrationOpen: true, metrics, log: createLogger({ env: 'test', version: 't', format: 'json', level: 'error', write: () => {} }), now: new Date('2026-12-02T10:00:00Z') }, q)
+    authorizeRequest({ db, publicUrl: URL_, extraSchemes: [], registrationOpen: true, turnedOn, metrics, log: createLogger({ env: 'test', version: 't', format: 'json', level: 'error', write: () => {} }), now: new Date('2026-12-02T10:00:00Z') }, q)
   return { run, stored, metrics }
 }
 
@@ -106,6 +107,31 @@ describe('authorize', () => {
       expect(stored).toEqual([])
     })
   }
+
+  test('the scopes of Cowork (DOR-3) are asked for while they are there for anybody, and left out otherwise', async () => {
+    const scopesFor = async (scope: string, cowork: boolean, map: ToolScopes['map'] = []) => {
+      const { run, stored } = setup(CLIENT, { cowork, map })
+      const { location } = await run({ ...ok, scope })
+      return (stored[0] as string[] | undefined)?.[3] ?? new URL(location).searchParams.get('error')
+    }
+    const all = 'specs:read specs:write cowork:read cowork:write'
+    expect(await scopesFor(all, true)).toBe('{"specs:read","specs:write","cowork:read","cowork:write"}')
+    // a client that read of them an hour ago signs in all the same, without them
+    expect(await scopesFor(all, false)).toBe('{"specs:read","specs:write"}')
+    expect(await scopesFor('cowork:read', true)).toBe('{"cowork:read"}')
+    expect(await scopesFor('cowork:read cowork:write', false)).toBe('invalid_scope')
+    // CLI-2: the word to approve is for our own programs
+    expect(await scopesFor('cowork:read cowork:approve', true)).toBe('invalid_scope')
+    // who asks for nothing gets what they always got
+    expect(await scopesFor('', true)).toBe('{"specs:read","specs:write"}')
+    // USE-8: each scope of the company map counts for itself
+    const withMap = 'specs:read company_map:read data:read company_map:write'
+    expect(await scopesFor(withMap, false, ['company_map:read', 'company_map:write', 'data:read'])).toBe('{"specs:read","company_map:read","company_map:write","data:read"}')
+    expect(await scopesFor(withMap, true, ['company_map:read', 'company_map:write'])).toBe('{"specs:read","company_map:read","company_map:write"}')
+    expect(await scopesFor(withMap, true)).toBe('{"specs:read"}')
+    expect(await scopesFor('company_map:read', true)).toBe('invalid_scope')
+    expect(await scopesFor('', true, ['company_map:read'])).toBe('{"specs:read","specs:write"}')
+  })
 
   test('without resource the request gets /mcp and is counted; without scope it gets both', async () => {
     const { run, stored, metrics } = setup()

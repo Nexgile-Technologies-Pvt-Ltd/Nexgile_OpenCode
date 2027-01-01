@@ -215,6 +215,8 @@ test('a program that people wrote and one of an agent are told in words, with wh
     { type: 'file.written', step: 'letter', name: 'letter.docx', size: 34_001, file: 'f2', version: 1, isNew: true, drawn: null },
     { type: 'file.written', step: 'letter-again', name: 'letter.docx', size: 34_001, file: 'f2', version: 1, isNew: false },
     { type: 'file.written', step: 'draw', name: 'Shelf.png', size: 1_100_200, file: 'f3', version: 1, isNew: true, drawn: { connection: 'drawing', model: 'draws', width: 1536, height: 1024, words: 'A shelf.' } },
+    { type: 'file.not_written', step: 'give', name: 'turnover.json', file: 'f4', misfits: 2 },
+    { type: 'file.not_written', step: 'give', name: 'turnover.json', file: 'f5', misfits: 1 },
     { type: 'sheet.made', step: 'analyst', sheet: 1, version: 1, kind: 'chart', basedOn: null, size: 2048 },
     { type: 'sheet.made', step: 'analyst', sheet: 1, version: 2, kind: 'chart', basedOn: 1, size: 2100 },
     { type: 'sheet.made', step: 'analyst', sheet: 2, version: 1, kind: 'code', basedOn: null, size: 90 },
@@ -242,6 +244,8 @@ test('a program that people wrote and one of an agent are told in words, with wh
     'INV-1 letter: wrote the file letter.docx, version 1 (35 kB)',
     'INV-1 letter-again: the file letter.docx is as it was, version 1',
     'INV-1 draw: a model made the picture Shelf.png, version 1 (1536 × 1024 dots, 1,101 kB)',
+    'INV-1 give: did not write the file turnover.json: 2 values do not fit its shape',
+    'INV-1 give: did not write the file turnover.json: one value does not fit its shape',
     'INV-1 analyst: put a chart beside the chat (sheet 1, version 1)',
     'INV-1 analyst: changed a chart beside the chat (sheet 1, version 2)',
     'INV-1 analyst: put code beside the chat (sheet 2, version 1)',
@@ -299,6 +303,8 @@ test('a rule is told with the row that decided, with all rows that fit, and with
     decided({ v: 2, row: null, rows: ['late', 'very-late'] }),
     decided({ v: 2, row: null, rows: ['late'] }),
     decided({ v: 2, row: null, rows: [] }),
+    decided({ v: 3, variant: 'austria', row: 'late', rows: null }),
+    decided({ v: 3, variant: null, row: null, rows: ['late', 'very-late'] }),
     { type: 'run.finished', result: 'done', output: null, costUsd: '0', problem: null },
   ]
   const lines: string[] = []
@@ -308,8 +314,11 @@ test('a rule is told with the row that decided, with all rows that fit, and with
   while (lines.length < events.length) await Bun.sleep(5)
   stop.abort()
   await following
-  const says = lines.slice(1, -1).map((line) => line.slice('INV-1 points: the rule delay-points says'.length))
-  expect(says).toEqual([' with the row late', '', ' with the row late', ' with the rows late, very-late', ' with the row late', ' without a row that fits'])
+  const says = lines.slice(1, -1).map((line) => line.slice('INV-1 points: the rule delay-points'.length))
+  expect(says).toEqual([
+    ' says with the row late', ' says', ' says with the row late', ' says with the rows late, very-late', ' says with the row late', ' says without a row that fits',
+    ', in its variant austria, says with the row late', ', in its basis, says with the rows late, very-late',
+  ])
 })
 
 test('what a step does with a knowledge base is told with the documents, also when there was nothing to do', async () => {

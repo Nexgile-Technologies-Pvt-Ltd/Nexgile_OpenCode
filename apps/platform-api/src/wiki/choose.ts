@@ -21,7 +21,7 @@ export const READ_LIMITS = {
 } as const
 
 const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1).toLowerCase()
-const folderOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf('/')))
+export const folderOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 const depthOf = (path: string): number => path.split('/').length - 1
 
 /** What tells how a project is built, started and tested. */

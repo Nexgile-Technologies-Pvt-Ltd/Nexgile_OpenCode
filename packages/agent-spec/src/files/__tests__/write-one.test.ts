@@ -22,7 +22,7 @@ describe('what one file says (ONT-6)', () => {
     expect(value(RULE)).toMatchObject({ id: 'refund-allowed', valid: { from: '2027-01-01' } })
   })
   test('nothing when nobody can read it', () => {
-    for (const [path, content] of [[RULE, 'id: a\nid: b\n'], [RULE, '\ta: 1'], [RULE, new Uint8Array([0xff])], ['ontology/things/a.yaml', 'id: a'], ['../a.yaml', 'id: a'], [RULE, new Uint8Array(1024 * 1024 + 1)]] as const) {
+    for (const [path, content] of [[RULE, 'id: a\nid: b\n'], [RULE, '\ta: 1'], [RULE, new Uint8Array([0xff])], ['ontology/sorts/a.yaml', 'id: a'], ['../a.yaml', 'id: a'], [RULE, new Uint8Array(1024 * 1024 + 1)]] as const) {
       expect(valueOfFile(path, typeof content === 'string' ? bytes(content) : content)).toBeUndefined()
     }
   })

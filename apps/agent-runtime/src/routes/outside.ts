@@ -280,7 +280,7 @@ export const outsideRoutes = [
     summary: 'A file that this person may open, or has given themselves.',
     params: FilePath,
     answer: { own: 'The bytes of the file, as `application/octet-stream` with its name' },
-    errors: ['not_signed_in', 'not_found', 'conflict'],
+    errors: ['not_signed_in', 'forbidden', 'not_found', 'conflict'],
     async handle(ctx) {
       const { runtime, params: { place, file } } = ctx
       await pageOf(ctx)

@@ -8,6 +8,7 @@ import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { HTTP_FILES, startHttpShop } from './http-shop.ts'
 import { killAll, killProcess, startProcess } from './own-process.ts'
+import type { Off } from './all-parts.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 import { openFilesIn, shopWorkflow } from './worker-shop.ts'
@@ -26,7 +27,7 @@ let lea: TestCaller
 let ada: TestCaller
 let bea: TestCaller
 
-const start = (change: (text: string) => string = (text) => text) => t.start({ fetch: undefined, env: t.env, repairTimes: { roundMs: 200, fineMs: 500 } }, t.settings(change))
+const start = (change: (text: string) => string = (text) => text, off?: Off) => t.start({ fetch: undefined, env: t.env, repairTimes: { roundMs: 200, fineMs: 500 } }, t.settings(change, off))
 beforeAll(async () => {
   vendors = await startVendors()
   t = await createInstallation((text) => (file = `${text.replace(/^( {2}finance:\n)/m, `$1    connectionHosts: [127.0.0.1]\n    ${ON}\n`)}models:
@@ -198,7 +199,7 @@ test('the connection is not there any more while a case is open: it waits, and g
   const { change } = await api(ada, 'GET', 'connections/shop')
   expect((await call(program, ada, 'POST', `${AREA}/settings/connections.shop/back`, { to: 0, replaces: change, reason: 'Not needed' })).body.error).toMatchObject({ reason: 'in_use' })
   await program.stop()
-  program = await start((text) => text.replace(ON, 'features: [connections]'))
+  program = await start((text) => text.replace(ON, 'features: [connections]'), 'as-written')
   const runId = await begin('looks', 'A-7')
   await waitsForShop(runId)
   expect((await run(runId)).waitsFor).toMatchObject([{ about: 'connection', name: 'shop', key: 'http' }])
@@ -210,7 +211,7 @@ test('the connection is not there any more while a case is open: it waits, and g
 test('where the part "connections" is off, a step fails as before', async () => {
   await program.stop()
   t.env.SHOP_KEY = 'key-2'
-  program = await start((text) => text.replace(ON, `connections:\n      shop: { kind: http, settings: { url: "${shop.url}", sign_in: bearer, test_path: /me }, secret: { env: SHOP_KEY } }`))
+  program = await start((text) => text.replace(ON, `connections:\n      shop: { kind: http, settings: { url: "${shop.url}", sign_in: bearer, test_path: /me }, secret: { env: SHOP_KEY } }`), 'as-written')
   await comesTo(await begin('looks', 'A-80'), 'done')
   shop.key = 'key-7'
   const runId = await begin('looks', 'A-8')

@@ -1,0 +1,14 @@
+id: board
+title: Board in Trello
+description: What an order is worked on, where the company works with Trello.
+key: [board]
+fields:
+  board: { type: string, title: Its number }
+  name: { type: string, title: Name }
+  about: { type: string, title: What it is about }
+  isArchived: { type: boolean, title: It was closed }
+  link: { type: string, title: Its address }
+state: approved
+source: { kind: document, ref: documents/how-we-set-up-projects.md, place: "One order, one project", quote: "Each order gets one project, in Asana or in Trello." }
+owner: role:project-lead
+valid: { from: 2026-01-01, until: null }

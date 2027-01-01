@@ -11,6 +11,9 @@ import { characterCount, fieldNameProblem, ID_PATTERN, idProblem } from '../sche
 import { readCondition, readResult } from '../tables/cell-text.ts'
 import type { Scalar, TableColumn, Whole } from '../tables/columns.ts'
 import type { DraftRow, TableDraft } from '../tables/draft.ts'
+import { fromView, newVariant, type VariantsDraft } from '../tables/variant-draft.ts'
+import { canonical } from '../changes/values.ts'
+import type { Json } from '../schema/values.ts'
 import { cellOf, type FeelKind, readLiteral, readTests, resultOf, valueIn } from './feel.ts'
 import { decodeXml } from '../xml/letters.ts'
 import { OWN, OWN_CELLS, POLICIES, decisionName } from './own.ts'
@@ -37,6 +40,10 @@ export type DmnNote =
   | { about: 'any' }
   /** The rows are counted, so nobody reads what they give. It stands in the notes of the rows. */
   | { about: 'counted'; column: string }
+  /** Studio wrote this table as a variant of `of`, and it cannot be one any more: the table is gone, or has other columns now. It is a table of its own. */
+  | { about: 'alone'; of: string }
+/** `variant`: the title of the variant in whose table this is. */
+export type DmnNoteOfTable = DmnNote & { variant?: string }
 
 export interface DmnTable {
   /** An id for the rule, out of its name. */
@@ -44,7 +51,7 @@ export interface DmnTable {
   title: string
   description: string
   draft: TableDraft & { columns: readonly TableColumn[] }
-  notes: DmnNote[]
+  notes: DmnNoteOfTable[]
 }
 
 export type DmnLeftWhy = 'policy' | 'no_table' | 'no_rows' | 'no_results' | 'uneven' | 'too_many_rows' | 'too_many_columns'
@@ -53,8 +60,9 @@ export interface DmnLeft { title: string; why: DmnLeftWhy; text: string }
 
 export type DmnRead = { ok: true; tables: DmnTable[]; left: DmnLeft[] } | { ok: false; why: 'too_large' | 'letters' | 'doctype' | 'not_xml' | 'no_dmn' | 'no_decision'; line?: number }
 
-/** Far more than 1,000 rows need. */
-export const MOST_DMN_BYTES = 10 * 1024 * 1024
+/** More than a table with 200 rows and 200 variants needs, each of which is a whole table in the file. */
+export const MOST_DMN_BYTES = 40 * 1024 * 1024
+const MOST_ELEMENTS = 1_000_000
 
 export interface DmnOptions {
   /** Only tables in which one row decides are taken over. */
@@ -65,7 +73,7 @@ export function readDmn(file: Uint8Array | string, { oneRow = false }: DmnOption
   if ((typeof file === 'string' ? file.length : file.byteLength) > MOST_DMN_BYTES) return { ok: false, why: 'too_large' }
   const text = typeof file === 'string' ? file : decodeXml(file)
   if (text === null) return { ok: false, why: 'letters' }
-  const xml = readXml(text)
+  const xml = readXml(text, { most: MOST_ELEMENTS })
   if (!xml.ok) return xml
   const { root } = xml
   if (root.name !== 'definitions' || !/^https?:\/\/www\.omg\.org\/spec\/DMN\//i.test(root.space)) return { ok: false, why: 'no_dmn' }
@@ -74,12 +82,62 @@ export function readDmn(file: Uint8Array | string, { oneRow = false }: DmnOption
   if (decisions.length === 0) return { ok: false, why: 'no_decision' }
   const ids = new Set<string>()
   const [tables, left]: [DmnTable[], DmnLeft[]] = [[], []]
+  const marks = new Map<DmnTable, Mark | null>()
   for (const decision of decisions) {
     const read = content.table(decision, ids, oneRow)
     if ('why' in read) left.push(read)
-    else tables.push(read)
+    else {
+      tables.push(read)
+      marks.set(read, content.markOf(decision))
+    }
   }
-  return { ok: true, tables, left }
+  return { ok: true, tables: withVariantsTogether(tables, marks), left }
+}
+
+/** What Studio wrote about a decision of a table with variants (`write.ts`). */
+type Mark = { is: 'basis'; id: string; by: string; whenNone: VariantsDraft['whenNone'] } | { is: 'variant'; of: string; id: string; title: string; values: string[] }
+
+/** The tables of the variants go back into the one that they belong to. What is the same as in its basis comes from there again. */
+function withVariantsTogether(tables: readonly DmnTable[], marks: ReadonlyMap<DmnTable, Mark | null>): DmnTable[] {
+  const found = new Map<string, DmnTable>()
+  for (const table of tables) {
+    const mark = marks.get(table)
+    if (mark?.is === 'basis' && !found.has(mark.id)) found.set(mark.id, { ...table, draft: { ...table.draft, variants: { by: mark.by, whenNone: mark.whenNone, of: [] } } })
+  }
+  const bases = new Map([...found].map(([id, table]) => [id, table.title]))
+  const alone = new Map<DmnTable, DmnTable>()
+  for (const table of tables) {
+    const mark = marks.get(table)
+    if (mark?.is !== 'variant') continue
+    const basis = found.get(mark.of)
+    const next = basis && withVariant(basis, table, mark)
+    if (next) found.set(mark.of, next)
+    else alone.set(table, { ...table, notes: [...table.notes, { about: 'alone', of: bases.get(mark.of) ?? '' }] })
+  }
+  return tables.flatMap((table) => {
+    const mark = marks.get(table)
+    if (mark?.is === 'variant') return alone.get(table) ?? []
+    const joined = mark?.is === 'basis' ? found.get(mark.id) : undefined
+    // none of its variants is in the file any more: a table like any other one
+    return joined && joined.draft.variants!.of.length > 0 ? [joined] : [table]
+  })
+}
+
+function withVariant(basis: DmnTable, { draft, description, notes }: DmnTable, { id, title, values }: Extract<Mark, { is: 'variant' }>): DmnTable | null {
+  const { columns, variants } = basis.draft
+  const typeOf = ({ kind, name, schema }: TableColumn): string => canonical({ kind, name, schema } as unknown as Json)
+  const places = columns.map((column) => draft.columns.findIndex((one) => typeOf(one) === typeOf(column)))
+  if (draft.fits !== basis.draft.fits || draft.columns.length !== columns.length || places.includes(-1) || variants!.of.some((one) => one.id === id) || values.length === 0) return null
+  const placed = (cells: readonly string[]): string[] => places.map((place) => cells[place] ?? '')
+  const added = { ...basis.draft, variants: { ...variants!, of: [...variants!.of, { ...newVariant(id, title, values), note: description }] } }
+  const next = fromView(added, id, { rows: draft.rows.map((row) => ({ ...row, cells: placed(row.cells) })), otherwise: draft.otherwise && placed(draft.otherwise) })
+  const known = new Set(basis.notes.map((note) => JSON.stringify(note)))
+  return {
+    ...basis,
+    // a result that one variant does not give is one that the table does not always give
+    draft: { ...next, columns: columns.map((column, index) => (draft.columns[places[index]!]!.isRequired ? column : { ...column, isRequired: false })) },
+    notes: [...basis.notes, ...notes.filter((note) => !known.has(JSON.stringify(note))).map((note) => ({ ...note, variant: title }))],
+  }
 }
 
 const attribute = (of: XmlElement | undefined, name: string): string => (of && attributeOf(of, name)?.trim()) ?? ''
@@ -145,6 +203,14 @@ class DmnFile {
     return label !== '' && name === decisionName(label, this.in(this.root, 'inputData').map((one) => attribute(one, 'name'))) ? label : name
   }
 
+  markOf(decision: XmlElement): Mark | null {
+    const [basis, variant] = [this.ownIn(decision, 'variants'), this.ownIn(decision, 'variant')]
+    if (basis) return { is: 'basis', id: attribute(decision, 'id'), by: attribute(basis, 'by'), whenNone: attribute(basis, 'when_none') === 'refuse' ? 'refuse' : 'basis' }
+    const [id, title] = [attribute(variant, 'id'), attribute(variant, 'title')]
+    if (!variant || idProblem(id) !== null || title === '') return null
+    return { is: 'variant', of: attribute(variant, 'of'), id, title, values: valuesIn(variant.text) }
+  }
+
   decisions(): XmlElement[] {
     return this.in(this.root).filter(({ name }) => name === 'decision' || name === 'businessKnowledgeModel')
   }
@@ -197,12 +263,15 @@ class DmnFile {
     this.dropCurrencies(columns)
 
     const rowIds = new Set<string>()
+    // no two elements of a file have the same id, so those of a variant have its name behind them
+    const mark = this.markOf(decision)
+    const ending = mark?.is === 'variant' ? `.${mark.id}` : ''
     const nothing = columns.map(() => 0)
     const isCounted = (place: number) => fits === 'count' && place >= inputs.length
     // Studio wrote the names of the rows there, for the programs that count what the rows give
     const isOwnCount = fits === 'count' && this.ownWhole(table) !== null
     const rows = rules.map((rule, index): DraftRow => {
-      const own = attribute(rule, 'id').replace(/^row_/, '')
+      const own = withoutEnding(attribute(rule, 'id').replace(/^row_/, ''), ending)
       const isOwn = attribute(rule, 'id').startsWith('row_') && ID_PATTERN.test(own) && idProblem(own) === null && !rowIds.has(own)
       const id = isOwn ? own : `row-${index + 1}`
       rowIds.add(id)
@@ -378,6 +447,18 @@ class DmnFile {
       const { currency_field: _gone, ...rest } = schema
       one.column = { ...one.column, schema: rest }
     }
+  }
+}
+
+const withoutEnding = (text: string, ending: string): string => (ending !== '' && text.endsWith(ending) ? text.slice(0, -ending.length) : text)
+
+/** The values for which a variant holds. */
+function valuesIn(text: string): string[] {
+  try {
+    const values: unknown = JSON.parse(text)
+    return Array.isArray(values) ? values.filter((one) => typeof one === 'string' || typeof one === 'number' || typeof one === 'boolean').map(String) : []
+  } catch {
+    return []
   }
 }
 

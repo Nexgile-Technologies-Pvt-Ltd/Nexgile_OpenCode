@@ -6,6 +6,7 @@
  * Only a Runtime tells it that holds a version of the content rules with such a set, and `studio.keepsBack: [proofs]` keeps all of it back.
  */
 import { z } from 'zod'
+import { REQUEST_ANSWERS, TOLD_REQUESTS_OF_A_DAY } from '../content-rules/sets/requests.ts'
 
 const Count = z.int().min(0).max(1_000_000_000)
 const Time = z.iso.datetime({ offset: true })
@@ -47,6 +48,23 @@ export type StudioLinkFact = z.infer<typeof StudioLinkFact>
 /** Of one area. */
 export const StudioLinkFacts = z.array(StudioLinkFact).max(100)
 
+/** What a person has asked about their own data, without who it was: a number, a kind, its laws and its days (docs/agents/requests-of-people.md). */
+export const StudioLinkRequest = z.object({
+  number: z.int().min(1).max(1_000_000_000),
+  /** `delete`, as in `REQUEST_KINDS`. A newer Runtime can tell of one that this side does not know. */
+  what: FactWord,
+  /** The ready sets of rules by which it is answered. */
+  laws: z.array(z.string().regex(/^[a-z][a-z0-9-]{0,39}$/)).max(20),
+  came: z.iso.date(),
+  due: z.iso.date(),
+  /** When the person got an answer. Null: not yet. */
+  answered: z.iso.date().nullable(),
+  answer: z.enum(REQUEST_ANSWERS).nullable(),
+  /** When nothing of it was open any more. */
+  done: z.iso.date().nullable(),
+})
+export type StudioLinkRequest = z.infer<typeof StudioLinkRequest>
+
 export const StudioLinkProofDay = z.object({
   /** In the time zone of the area. */
   day: z.iso.date(),
@@ -55,6 +73,8 @@ export const StudioLinkProofDay = z.object({
   counts: z.record(ProofWord, z.tuple([Count, Count.nullable()])).nullable(),
   /** The least and the most that each number was on this day. Null in it: without end. Null: no program looked on this day, so nobody can say how it stood. */
   facts: z.record(FactWord, z.tuple([Amount.nullable(), Amount.nullable()])).nullable(),
+  /** The requests that somebody noted, answered or ended on this day, as they stood then. `left`: so many more there were. Left out or null: there was none. */
+  requests: z.object({ list: z.array(StudioLinkRequest).max(TOLD_REQUESTS_OF_A_DAY), left: Count }).nullable().optional(),
   /** Counted after the day was over. */
   whole: z.boolean(),
 })

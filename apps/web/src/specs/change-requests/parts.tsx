@@ -81,8 +81,8 @@ export function SuggestionWords({ before, after }: { before: string; after: stri
   if (!before && !after) return <span>{t('specs.suggestions.panel.noText')}</span>
   return (
     <span className="min-w-0 wrap-anywhere" dir="auto">
-      {before && <><span className="sr-only">{t('specs.suggestions.panel.before')} </span><del className="text-foreground/70">{shownText(before, t)}</del> </>}
-      {after && <><span className="sr-only">{t('specs.suggestions.panel.after')} </span><ins className="underline decoration-2 underline-offset-2">{shownText(after, t)}</ins></>}
+      {before && <><span className="sr-only">{t('specs.suggestions.panel.before')} </span><del className="text-foreground/70">{shownText(before, t, after)}</del> </>}
+      {after && <><span className="sr-only">{t('specs.suggestions.panel.after')} </span><ins className="underline decoration-2 underline-offset-2">{shownText(after, t, before)}</ins></>}
     </span>
   )
 }

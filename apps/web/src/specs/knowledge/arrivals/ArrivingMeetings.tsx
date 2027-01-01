@@ -26,7 +26,7 @@ import { SPECS_BADGE, SPECS_LINK, SPECS_LINK_WRAP, SPECS_LIST, SPECS_PANEL } fro
 import { arrivingMeetingsPath, knowledgeFilePath } from '../../paths'
 import { ChangeChoiceDialog, DisconnectMeetingsDialog, StopChoiceDialog } from './ArrivalDialogs'
 import { ChooseMeetingsDialog } from './ChooseMeetingsDialog'
-import { ARRIVING_FLAG, canChoose, canDisconnect, canSignIn, choiceName, choiceSaid, entryWords, meetingSaid, placeTrouble } from './model'
+import { ARRIVING_FLAG, canChoose, canDisconnect, canSignIn, choiceName, choiceSaid, entryWords, meetingSaid, placeOfKind, placeTrouble } from './model'
 import { useArrivals, type ArrivalsClient } from './use-arrivals'
 import { WaitingMeeting } from './WaitingMeeting'
 
@@ -128,16 +128,16 @@ export function ArrivingMeetings({ client, orgId, orgSlug, projectId, projectKey
               <div className="flex min-w-0 flex-1 basis-64 flex-col gap-0.5">
                 <h2 id={`${id}-place-${index}`} className="min-w-0 text-label-lg font-semibold wrap-anywhere" {...nameProps(place.name)} />
                 <p className="text-label-sm text-foreground/75 wrap-anywhere" data-arrivals-trouble={trouble ?? ''}>
-                  {trouble ? t(trouble) : place.lookedAt ? t('specs.knowledge.arrivals.place.looked', { when: formatRelative(place.lookedAt) }) : t(here.length > 0 ? 'specs.knowledge.arrivals.place.notYet' : 'specs.knowledge.arrivals.place.nothingChosen')}
+                  {trouble ? t(trouble, { place: placeOfKind(place.kind) }) : place.lookedAt ? t('specs.knowledge.arrivals.place.looked', { when: formatRelative(place.lookedAt) }) : t(here.length > 0 ? 'specs.knowledge.arrivals.place.notYet' : 'specs.knowledge.arrivals.place.nothingChosen')}
                 </p>
               </div>
               <div className="flex shrink-0 flex-wrap items-center gap-2">
-                {canSignIn(place, isPlaceOn) && <SystemSignInButton mine={place.signIn} name={place.name} said={signingIn} onSignIn={() => signing.signIn(place.id, null)} onSignOut={() => undefined} />}
+                {canSignIn(place, isPlaceOn) && <SystemSignInButton mine={place.signIn === 'done' ? 'ended' : place.signIn} name={place.name} said={signingIn} onSignIn={() => signing.signIn(place.id, null)} onSignOut={() => undefined} />}
                 {canChoose(place, isPlaceOn) && <SecondaryButton className="!px-3 !text-label-sm" aria-label={t('specs.knowledge.arrivals.place.chooseAt', { place: place.name })} onClick={() => setOpen({ is: 'choose', place })} data-arrivals-choose-at="">{t('specs.knowledge.arrivals.place.choose')}</SecondaryButton>}
                 {canDisconnect(place) && <SecondaryButton className="!px-3 !text-label-sm" aria-label={t('specs.knowledge.arrivals.place.disconnectFrom', { place: place.name })} onClick={() => setOpen({ is: 'disconnect', place })} data-arrivals-disconnect="">{t('specs.knowledge.arrivals.place.disconnect')}</SecondaryButton>}
               </div>
             </div>
-            <SystemSignInNotes said={signingIn} onStartOver={() => signing.signIn(place.id, null)} />
+            <SystemSignInNotes said={signingIn} onStartOver={() => signing.signIn(place.id, null)} endings={{ denied: t('specs.knowledge.arrivals.place.denied', { place: placeOfKind(place.kind) }), error: t('specs.knowledge.arrivals.place.signInFailed', { place: placeOfKind(place.kind) }) }} />
             {here.length > 0 && (
               <ul aria-label={t('specs.knowledge.arrivals.choice.label', { place: place.name })} className={SPECS_LIST}>
                 {here.map((choice) => <ChoiceRow key={choice.id} choice={choice} isOn={isPlaceOn} onChange={() => setOpen({ is: 'change', choice })} onStop={() => setOpen({ is: 'stop', choice })} />)}

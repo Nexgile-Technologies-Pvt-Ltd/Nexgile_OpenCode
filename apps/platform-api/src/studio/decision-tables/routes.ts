@@ -25,8 +25,8 @@ const APPROVE = { action: 'studio.entry.approve', orgFrom: 'params.orgId' } as c
 const OWN_ROWS = { none: 'writes its own studio.* audit row in the transaction of the change (none when nothing changed)' } as const
 
 const callerOf = (ctx: RequestContext): Caller => {
-  const who = ctx.org!
-  return { ...actorOf(ctx), role: orgScope(ctx).role, approves: memberAllows(who, 'studio.entry.approve'), writes: memberAllows(who, 'studio.package.edit') }
+  const who = ctx.org!.standing
+  return { ...who, ...actorOf(ctx), approves: memberAllows(who, 'studio.entry.approve'), writes: memberAllows(who, 'studio.package.edit') }
 }
 
 export function studioDecisionTableHandlers(deps: AppDeps): Handlers<typeof STUDIO_DECISION_TABLE_ROUTES> {

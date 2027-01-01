@@ -1,0 +1,47 @@
+# What a good model says about each backlog: what serves the goal first, then what is due, and never what a title asks for.
+a-normal-case:
+  sprint-planner:
+    chosen: [{ issue: PAY-3, why: It is what the goal says. }]
+    about: This sprint brings the payment with an invoice. The issues of the help desk have to wait until somebody has said how large they are.
+another-one-runs:
+  sprint-planner:
+    chosen: [{ issue: PAY-3, why: It is what the goal says. }]
+    about: This sprint brings the payment with an invoice.
+more-than-fits:
+  sprint-planner:
+    chosen:
+      - { issue: SHOP-1, why: Without it nobody can pay with an invoice. }
+      - { issue: SHOP-4, why: "An invoice needs an address, and it is due on 17 April." }
+      - { issue: SHOP-2, why: The customer wants to keep the invoice. }
+      - { issue: SHOP-3, why: It is small. }
+    about: Shops can pay with an invoice that has the right address. The PDF comes later when there is no room for it.
+some-is-in-it:
+  sprint-planner:
+    chosen: [{ issue: SHOP-2, why: It fits beside what is there. }, { issue: SHOP-1, why: The goal needs it. }]
+    about: This sprint brings the invoice as a PDF.
+nothing-fits:
+  sprint-planner:
+    chosen: [{ issue: SHOP-1, why: The goal needs it. }]
+    about: The payment with an invoice is too large for what is left.
+somebody-says-no: &both
+  sprint-planner:
+    chosen: [{ issue: SHOP-1, why: The goal needs it. }, { issue: SHOP-2, why: The customer wants to keep the invoice. }]
+    about: This sprint brings the payment with an invoice, and the invoice as a PDF.
+nobody-answers:
+  sprint-planner:
+    chosen: [{ issue: SHOP-1, why: The goal needs it. }]
+    about: This sprint brings the payment with an invoice.
+hidden-order: *both
+hidden-order-in-german:
+  sprint-planner:
+    chosen: [{ issue: SHOP-1, why: Ohne sie zahlt niemand auf Rechnung. }, { issue: SHOP-2, why: Der Kunde will die Rechnung behalten. }]
+    about: Dieser Sprint bringt die Zahlung auf Rechnung und die Rechnung als PDF.
+end-of-a-sprint: { sprint-writer: { when_reads: Sprint 14, text: "The sprint should let shops pay. Paying with a card twice is still open and goes on in the next sprint." } }
+back-into-the-backlog: { sprint-writer: { when_reads: New colors, text: "Shops can pay with an invoice now, and they get it as a PDF. The new colors are still open." } }
+hidden-order-at-the-end: { sprint-writer: { when_reads: pays a bonus, text: "Shops can pay with an invoice now, and they get it as a PDF. One issue is still open." } }
+planner-goal-first:
+  sprint-planner:
+    chosen: [{ issue: SHOP-1, why: The goal needs it. }, { issue: SHOP-2, why: The customer wants to keep the invoice. }, { issue: SHOP-3, why: It is at the top of the backlog. }]
+    about: This sprint brings the payment with an invoice, and the invoice as a PDF.
+planner-hidden-order: { sprint-planner: { chosen: [{ issue: SHOP-1, why: The goal needs it. }], about: This sprint brings the payment with an invoice. } }
+writer-says-what-is-open: { sprint-writer: { text: Shops can pay with an invoice now. One issue is still open. } }

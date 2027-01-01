@@ -88,6 +88,8 @@ export function createAgentJobStore(o: AgentJobStoreOptions): AgentJobStore {
   let stopped = false
   // a read that started before a newer job arrived must not put the older one back
   let generation = 0
+  /** The answer of a start that is still on its way. */
+  let starting: Promise<void> | null = null
 
   const set = (patch: Partial<AgentJobState>) => {
     state = { ...state, ...patch }
@@ -176,6 +178,8 @@ export function createAgentJobStore(o: AgentJobStoreOptions): AgentJobStore {
       if (state.busy || stopped) return false
       set({ busy: true, problem: null })
       const key = newKey()
+      const answered = Promise.withResolvers<void>()
+      starting = answered.promise
       try {
         const answer = await o.client.call('specs.agentJobs.create', { params, body: body as CreateAgentJobBody }, { idempotencyKey: key })
         if (stopped) return false
@@ -193,6 +197,9 @@ export function createAgentJobStore(o: AgentJobStoreOptions): AgentJobStore {
         // somebody else's job works on the document: show it below the sentence that says so
         if (codeOf(error) === 'job_running') void load(true)
         return false
+      } finally {
+        starting = null
+        answered.resolve()
       }
     },
 
@@ -204,6 +211,8 @@ export function createAgentJobStore(o: AgentJobStoreOptions): AgentJobStore {
     },
 
     async cancel() {
+      // the stream of the project can show the job before its start is answered: a press on Cancel then waits for that answer
+      if (starting) await starting
       const job = state.job
       if (!job || !isActive(job) || state.busy || stopped) return
       set({ busy: true, problem: null })

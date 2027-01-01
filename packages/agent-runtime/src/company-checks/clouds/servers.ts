@@ -16,6 +16,21 @@ export interface AzureContentSafety extends Server {
   /** Whether Prompt Shields looks for hidden orders. */
   orders: boolean
 }
+/** https://learn.microsoft.com/en-us/azure/ai-services/language-service/personally-identifiable-information/overview */
+export interface AzureLanguage extends Server {
+  kind: 'azure-ai-language'
+  access: AzureAccess | { key: OuterPlace }
+  signInAddress: string
+  audience: string
+  /** Of the texts, such as `de`. `auto`: it sees for each text by itself. */
+  language: string
+  /** The kinds that it looks for, in its own words. Empty: those that it looks for when nobody names one. */
+  categories: readonly string[]
+  /** So sure it has to be, from 0 to 1. */
+  sure: number
+  /** Where the resource is, for people. */
+  region?: string
+}
 /** https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ApplyGuardrail.html */
 export interface BedrockGuardrail extends Server {
   kind: 'bedrock-guardrail'
@@ -39,9 +54,9 @@ export interface NemoGuardrails extends Server {
   model: string
   access: 'none' | { key: OuterPlace }
 }
-export type CloudServer = AzureContentSafety | BedrockGuardrail | ModelArmor | NemoGuardrails
+export type CloudServer = AzureContentSafety | AzureLanguage | BedrockGuardrail | ModelArmor | NemoGuardrails
 
-export const CLOUD_KINDS = ['azure-content-safety', 'bedrock-guardrail', 'model-armor', 'nemo-guardrails'] as const satisfies ReadonlyArray<CloudServer['kind']>
+export const CLOUD_KINDS = ['azure-content-safety', 'azure-ai-language', 'bedrock-guardrail', 'model-armor', 'nemo-guardrails'] as const satisfies ReadonlyArray<CloudServer['kind']>
 export type CloudKind = (typeof CLOUD_KINDS)[number]
 export const isCloudKind = (kind: string): kind is CloudKind => (CLOUD_KINDS as readonly string[]).includes(kind)
 export const isCloud = <S extends { kind: string }>(server: S): server is Extract<S, { kind: CloudKind }> => isCloudKind(server.kind)

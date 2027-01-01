@@ -311,6 +311,19 @@ export interface PastWorkSection {
   begins: readonly string[];
 }
 
+const NUMBERS = ['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'] as const;
+
+/**
+ * How finely a history is told: 45 items in about five phases, 100 in eight. Without a number an agent makes one phase of a whole first version, and
+ * two of a quiet year (measured with the shop of the plan #2219). Nothing for a time line that is too short to say it of.
+ */
+function sizeOfPhases(sections: readonly PastWorkSection[], most: number): string {
+  const items = sections.reduce((sum, s) => sum + s.items, 0);
+  const about = Math.min(Math.round(0.78 * Math.sqrt(items)), most, NUMBERS.length + 1);
+  if (about < 2 || sections.length < 2 * about) return '';
+  return `For this many items, about ${NUMBERS[about - 2]} phases are usual: where one would have many more items than the others, look inside it for the place where the work turned to something else, also in the first version. The time in which the team only makes safer, faster and clearer what is there is one phase, however long it lasts. `;
+}
+
 export function buildPastWorkPhasesPrompt(input: { sections: readonly PastWorkSection[]; before: string | null; most: number; names: readonly string[]; language: string }): string {
   const { sections, before, most, language } = input;
   const names = input.names.slice(0, L.names);
@@ -321,7 +334,7 @@ export function buildPastWorkPhasesPrompt(input: { sections: readonly PastWorkSe
     '',
     '## Task',
     '',
-    `1. Below is the time line, cut into sections where a phase could end: at a release, after a long pause, or where the team began to work on something else. Join neighbouring sections into phases: at least ${sections.length < 2 || most < 2 ? 'one' : 'two, when the work changed at all'}, at most ${most}. A phase is a time in which the work had one direction: a first version, a new group of functions, functions for other people than before, or making safer, faster and clearer what is there. Read the whole time line first and look for the few places where the direction changed. The days help: where many items in a week become one or two in a month, a version was finished and people began to use it. One or two years of a small team seldom have more than four phases. Few items alone are no reason for a phase, and neither is a release or a pause by itself.`,
+    `1. Below is the time line, cut into sections where a phase could end: at a release, after a long pause, or where the team began to work on something else. Join neighbouring sections into phases: at least ${sections.length < 2 || most < 2 ? 'one' : 'two, when the work changed at all'}, at most ${most}. A phase is a time in which the work had one direction: a first version, a new group of functions, functions for other people than before, or making safer, faster and clearer what is there. Read the whole time line first and look for the few places where the direction changed. The days help: where many items in a week become one or two in a month, a version was finished and people began to use it. ${sizeOfPhases(sections, most)}Few items alone are no reason for a phase, and neither is a release or a pause by itself.`,
     `2. Give each phase a name in ${language}, one to four words, that says what was made in it: "Foundation", "Basket and checkout", "Webhooks for partners". No version, no year, no word such as "Phase" or "Improvements", no person and no company. No two phases have the same name.`,
     ...(before === null ? [] : [`3. The phases before this time line are known. The last one is called "${data(before, L.phaseNameChars)}": when the first sections only go on with it, give them exactly that name.`]),
     ...(names.length > 1 ? ['', 'The names of the parts of the product were given piece by piece, and one part may have two names now. Say which mean the same, in lines that begin with `=`. Join only what is one part for the people who use the product: "Basket" and "Shopping basket" are one, "Basket" and "Checkout" are two.'] : []),

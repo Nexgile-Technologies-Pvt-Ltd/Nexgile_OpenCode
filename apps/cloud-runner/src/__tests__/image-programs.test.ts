@@ -26,11 +26,24 @@ describe('the programs of Pi’s tools', () => {
     test(`${name} is installed under a name that Pi looks for`, () => {
       const entry = table.slice(table.indexOf(`    ${name}: {`))
       expect(entry.slice(0, entry.indexOf('\n    },'))).toContain(`"${command}"`)
-      const install = read('infra/Dockerfile.runner').match(/apt-get install -y --no-install-recommends (ca-certificates .*);/)?.[1] ?? ''
+      // The stage that a workspace runs from; the ones before it only build
+      const dockerfile = read('infra/Dockerfile.runner')
+      const install = dockerfile.slice(dockerfile.indexOf(' AS runtime\n')).match(/apt-get install -y --no-install-recommends (ca-certificates .*);/)?.[1] ?? ''
       expect(install.split(' ')).toContain(debian)
       expect(read('infra/runner/smoke-test.sh')).toContain(`"${command} --version"`)
     })
   }
+})
+
+/** What a person's own computer finds in a workspace over SSH (CLI-4). Every workspace of an image with keys would have the same ones. */
+describe('the SSH server, tmux and rsync', () => {
+  test('are in the image that a workspace runs from, without a key of a machine', () => {
+    const dockerfile = read('infra/Dockerfile.runner')
+    const runtime = dockerfile.slice(dockerfile.lastIndexOf('\nFROM '))
+    const install = /apt-get install -y --no-install-recommends ([^;]*openssh-server[^;]*);([^]*?)(?=\n[A-Z])/.exec(runtime)!
+    expect(install[1]!.split(' ')).toEqual(expect.arrayContaining(['openssh-server', 'tmux', 'rsync']))
+    expect(install[2]).toContain('rm -f /etc/ssh/ssh_host_*')
+  })
 })
 
 /**

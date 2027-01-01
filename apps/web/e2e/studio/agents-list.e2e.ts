@@ -10,6 +10,7 @@
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { filesOfReady, type ReadyId } from '@nexgile/agent-spec/app-store'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -17,13 +18,13 @@ import { budgetCounts, percentile } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { makeProject, type TextFile } from './support/projects.ts'
-import { agentFile, dialog, filterBy, isReady, names as registryNames, note, openRegistry, registryOf, registryPath, rowOf, rows as registryRows } from './support/registry.ts'
+import { agentFile, dialog, filterBy, isReady, names as registryNames, note, openFilter, openRegistry, registryOf, registryPath, rowOf, rows as registryRows } from './support/registry.ts'
 import { as, EDITOR } from './support/releases.ts'
 import { closeStudio, expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
-  await openStudio(page.request, org)
+  await openStudio(page.request, org, { without: ['lib'] })
 })
 test.afterEach(async ({ page, org }) => leaveStudio(page, org))
 
@@ -194,7 +195,8 @@ test.describe('with folders, tags and people', () => {
   const folder = (page: Page, name: string) => page.locator('[data-registry-folder]').filter({ hasText: name })
   const helpers = (count: number, more: Record<string, unknown> = {}) => Array.from({ length: count }, (_, n) => agentFile(`helper-${n}`, `Helper ${n + 1}`, { ...more, ...(n < 5 && { tools: ['read:find-order'] }) }))
 
-  test('twelve agents into a folder, somebody who answers for them, found by a tool, and the list is kept', async ({ page, org }) => {
+  test('twelve agents into a folder, somebody who answers for them, found by a tool, and the list is kept', async ({ page, org, consoleGuard }) => {
+    consoleGuard.allow(/registry\/views|status of 500/)
     await openRegistry(page, org)
     await expect(page.locator('[data-agents-none]')).toBeVisible()
     await expectAccessible(page)
@@ -203,6 +205,7 @@ test.describe('with folders, tags and people', () => {
     await openRegistry(page, org)
     await expect(registryRows(page)).toHaveCount(14)
     await expect(page.locator('[data-registry-named] li').filter({ has: page.locator('[data-named="nobody"]') })).toContainText('14')
+    await expect(page.locator('[data-named="nobody"]')).toHaveAccessibleDescription(/14/)
 
     await filterBy(page, 'project', (await registryOf(page.request, org, { search: 'Helper' })).flatMap((item) => (item.kind === 'own' ? [item.agent.project.id] : []))[0]!)
     await expect(registryRows(page)).toHaveCount(12)
@@ -261,7 +264,7 @@ test.describe('with folders, tags and people', () => {
 
     const [download] = await Promise.all([page.waitForEvent('download'), page.locator('[data-registry-csv]').click()])
     expect(download.suggestedFilename()).toMatch(/\.csv$/)
-    const csv = readFileSync(await download.path(), 'utf8')
+    const csv = readFileSync(await savedAt(download), 'utf8')
     expect(csv.trim().split(/\r?\n/)).toHaveLength(6)
     expect(csv).toContain('Customer service')
     expect(csv).not.toContain('Letter writer')
@@ -277,6 +280,18 @@ test.describe('with folders, tags and people', () => {
     await expect(page.locator('[data-registry-sort]')).toHaveValue('owner')
     // It is the person's own: nobody else sees it
     expect((await platformClient(page.request).call('studio.registry.views', { params: { orgId: org.id } })).views).toHaveLength(1)
+    // It could not be read: the page says so, and does not look as if it was gone
+    await page.route('**/studio/registry/views', (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'a word of the service', requestId: 'r-1' } } }))
+    await page.reload()
+    await isReady(page)
+    await expect(registryRows(page)).toHaveCount(5)
+    const missing = page.locator('[data-field-missing]')
+    await expect(missing).toContainText(en('studio.registry.views.title'))
+    await expect(view).toHaveCount(0)
+    await page.unroute('**/studio/registry/views')
+    await missing.getByRole('button', { name: en('common.retry') }).click()
+    await expect(view).toBeVisible()
+    await expect(missing).toHaveCount(0)
     await page.locator('[data-delete-view]').click()
     await dialog(page, 'registry-view-delete').getByRole('button', { name: en('common.delete') }).click()
     await expect(view).toHaveCount(0)
@@ -286,22 +301,30 @@ test.describe('with folders, tags and people', () => {
     await makeProject(page.request, org, 'Orders', [...helpers(3), agentFile('writer', 'Letter writer', { mode: 'act', tools: ['action:send-letter'] })])
     await openRegistry(page, org)
     const key = (name: string) => page.keyboard.press(name)
-    const filter = page.locator('[data-registry-filter="does"] button')
-    await filter.focus()
+    const [add, filter] = [page.locator('[data-filter-add]'), page.locator('[data-registry-filter="does"] [data-filter-open]')]
+    await add.focus()
     await key('Enter')
     await expect(page.locator('[data-registry-choices]')).toBeVisible()
     await key('Escape')
     await expect(page.locator('[data-registry-choices]')).toHaveCount(0)
-    await expect(filter).toBeFocused()
+    await expect(add).toBeFocused()
     await key('ArrowDown')
-    await key('ArrowDown')
+    await page.keyboard.type(en('studio.registry.column.does').slice(0, 6))
+    await key('Enter')
+    await expect(page.locator('[data-registry-filter="does"] [role="listbox"]')).toBeFocused()
     await key('Enter')
     await expect(registryRows(page)).toHaveCount(1)
-    await expect(filter).toBeFocused()
-    await filter.press('Enter')
-    await key('Home')
-    await key('Enter')
+    // the list stays open for a second value, and Escape goes back to the filter
+    await key('ArrowDown')
+    await key(' ')
     await expect(registryRows(page)).toHaveCount(4)
+    await key(' ')
+    await expect(registryRows(page)).toHaveCount(1)
+    await key('Escape')
+    await expect(filter).toBeFocused()
+    await page.locator('[data-registry-filter="does"] [data-filter-take]').press('Enter')
+    await expect(registryRows(page)).toHaveCount(4)
+    await expect(add).toBeFocused()
 
     await rowOf(page, 'Letter writer').locator('[data-choose-agent]').focus()
     await key('Space')
@@ -481,6 +504,17 @@ test.describe('with folders, tags and people', () => {
     await expect(tags).toHaveCount(0)
     await expect(rowOf(page, 'Helper 2')).toContainText('pilot')
 
+    // The form for an agent of another platform: without the folders it would say that there is none
+    answer = 'broken'
+    await page.goto(`/o/${org.slug}/studio/agents/outside/new`)
+    await expect(page.locator('#outside-folder')).toBeVisible()
+    await expect(again).toHaveCount(1)
+    answer = 'fine'
+    await again.click()
+    await expect(again).toHaveCount(0)
+    await page.goto(registryPath(org))
+    await isReady(page)
+
     // The part is switched off while the page is open
     await setGaps(page.request, org, 'lib', false)
     await filterBy(page, 'does', 'looks')
@@ -507,9 +541,8 @@ test.describe('with folders, tags and people', () => {
         await expectNoSidewaysScroll(page, `folders at ${width} px`)
       }
       for (const filter of ['owner', 'project']) {
-        const button = page.locator(`[data-registry-filter="${filter}"] button`)
-        await button.click()
-        const box = (await page.locator('[data-registry-choices]').boundingBox())!
+        const panel = (await openFilter(page, filter)).locator('[data-registry-choices]')
+        const box = (await panel.boundingBox())!
         expect([box.x >= 0, box.x + box.width <= width], `${filter} at ${width} px`).toEqual([true, true])
         await expectNoSidewaysScroll(page, `${filter} at ${width} px`)
         await page.keyboard.press('Escape')
@@ -527,6 +560,12 @@ test.describe('with folders, tags and people', () => {
       }
       await shot(page, `width-${width}`)
     }
+    // on a small phone what the list is filtered by can be read whole, with the button that keeps the list below it
+    await page.setViewportSize({ width: 320, height: 800 })
+    await openRegistry(page, org, { owner: 'nobody', folder: 'none' })
+    await expect(page.locator('[data-registry-keep]')).toBeVisible()
+    await expect(page.locator('[data-filter-open] > span')).toHaveCount(2)
+    expect(await page.locator('[data-filter-open] > span').evaluateAll((all) => all.filter((one) => one.scrollWidth > one.clientWidth).map((one) => one.textContent)), 'cut off').toEqual([])
   })
 
   test('@speed a thousand agents: open within a second, found by words, and chosen all at once', async ({ page, org }, testInfo) => {

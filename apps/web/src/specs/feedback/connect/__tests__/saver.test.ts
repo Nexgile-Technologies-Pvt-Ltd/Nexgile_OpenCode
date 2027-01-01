@@ -21,8 +21,8 @@ interface Call {
 }
 const settled = () => new Promise<void>((done) => setTimeout(done, 0))
 
-/** A server that answers when the test says so. */
-function server() {
+/** A server that answers when the test says so. `onUnheard`: for what is refused when the page is not open any more. */
+function server(onUnheard?: ConstructorParameters<typeof SendersStore>[2]) {
   const calls: Call[] = []
   const client = {
     call: (id: string, input: Call['input'], options?: Call['options']) =>
@@ -30,7 +30,7 @@ function server() {
         calls.push({ id, input, options, answer: (value) => (resolve(value), settled()), refuse: (error) => (reject(error), settled()) })
       }),
   } as unknown as Pick<SpecsClient, 'call'>
-  const store = new SendersStore(client, { orgId: ORG_ID, projectId: PROJECT_ID })
+  const store = new SendersStore(client, { orgId: ORG_ID, projectId: PROJECT_ID }, onUnheard)
   const of = (id: string) => calls.filter((call) => call.id === id)
   const updates = () => of('specs.feedbackSenders.update')
   const creates = () => of('specs.feedbackSenders.create')
@@ -83,6 +83,27 @@ describe('a change', () => {
     s.store.change(SENDER_ID, { look: { color: '#111111' } })
     await saved(s.updates()[0]!)
     expect(s.updates()[1]!.input.body).toEqual({ look: { color: '#111111' } })
+  })
+
+  test('that is refused when nobody looks at the page any more is told elsewhere, and is sent again from there', async () => {
+    const unheard: string[] = []
+    const s = server(({ name }, { key }) => unheard.push(`${name}: ${key}`))
+    await s.read([sender()])
+    const leave = s.store.subscribe(() => {})
+    s.store.change(SENDER_ID, { look: { label: 'Tell us' } })
+    await s.updates()[0]!.refuse(refused('unavailable'))
+    expect([unheard, s.state().problem?.key]).toEqual([[], 'specs.project.errors.unavailable'])
+    void s.store.save()
+    leave()
+    await s.updates()[1]!.refuse(refused('unavailable'))
+    expect(unheard).toEqual(['Storefront checkout: specs.project.errors.unavailable'])
+    void s.store.save()
+    expect(s.updates()[2]!.input.body).toEqual({ look: { label: 'Tell us' } })
+    await saved(s.updates()[2]!)
+    // and a name that somebody else took meanwhile, with what goes on behind it
+    s.store.change(SENDER_ID, { name: 'Shop' })
+    await s.updates()[3]!.refuse(refused('name_taken'))
+    expect(unheard.slice(1)).toEqual(['Storefront checkout: specs.feedback.connect.problem.nameTaken'])
   })
 
   test('that is typed goes when the field is left, or after a pause, and once', async () => {

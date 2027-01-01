@@ -7,9 +7,10 @@
  * answers the actions of the caller's effective role:
  *
  * - The caller must be a member of the organisation (PLT-04 answers 404 otherwise, before any resolver runs).
- * - The effective role is the higher of the project membership role and what the organisation gives: an
- *   organisation owner or admin acts as at least `admin` on every project; a project with `visibility:
- *   'organisation'` gives every member at least `viewer`. An organisation `viewer` is capped at `viewer`.
+ * - The effective role is the higher of the project membership role and what the organisation gives: whoever has the
+ *   organisation's right `specs.manage` (an owner, an admin, or by an own role, CTL-3) acts as at least `admin` on every project; a
+ *   project with `visibility: 'organisation'` gives every member at least `viewer`. Without the right `specs.work` (an organisation
+ *   viewer) a role is capped at `viewer`.
  * - No effective role (a private project the person is not a member of), an archived project, or an id the
  *   organisation does not have: the resolver answers null, which PLT-04 answers 404, so project ids do not leak.
  * - SPJ-2: an organisation owner or admin may also archive any project (`project.delete`, a project owner's right),
@@ -60,11 +61,12 @@
  * `spec_comment_thread` and `spec_comment` SPC-05, `spec_document_version` SPC-06, `work_item` SPC-10, …).
  */
 import type { OrgTx, SpecProjectKind, Tx } from '@nexgile/db'
-import { SPEC_PROJECT_KEY_PATTERN, SPECS_ACTIONS, SPECS_ROLES, SPECS_SHARE_ROLES, type GuestRole, type OrgRole, type SpecsAction, type SpecsRole, type SpecsShareRole } from '@nexgile/platform-client'
+import { SPEC_PROJECT_KEY_PATTERN, SPECS_ACTIONS, SPECS_ROLES, SPECS_SHARE_ROLES, standingOf, type GuestRole, type SpecsAction, type SpecsRole, type SpecsShareRole } from '@nexgile/platform-client'
 import type { Action } from '../authz/actions.ts'
 import { callerOf, decide, decideGuest, defaultResourceGrants, deniedError, ResourceGrantRegistry, type Caller, scopesOf, type Authorizer, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
 import { guestDocument, guestProjectRole, guestStay } from '../authz/guest.ts'
-import { roleAllows } from '../authz/policy.ts'
+import { standingOfRow, type Who } from '../authz/own-roles.ts'
+import { memberAllows, type Standing } from '../authz/policy.ts'
 import { scopesCover } from '../authz/scopes.ts'
 import type { Principal } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
@@ -133,22 +135,33 @@ export const SPECS_MATRIX: Readonly<Record<SpecsAction, readonly SpecsRole[]>> =
 const RANK: Readonly<Record<SpecsRole, number>> = { owner: 5, admin: 4, editor: 3, commenter: 2, viewer: 1 }
 
 /**
- * ACC-2: whether a person of the organisation may set up its AI connections (PLT-04's `secret.org.manage`: owners and
- * admins), so that the agent's readiness tells them how to fix it. An organisation editor who is a project Admin may not.
+ * ACC-2: whether a person of the organisation may set up its AI connections (PLT-04's `secret.org.manage`: owners,
+ * admins, and an own role with it), so that the agent's readiness tells them how to fix it. An organisation editor who is a project Admin may not.
  */
-export function mayManageOrgAi(orgRole: OrgRole): boolean {
-  return roleAllows(orgRole, 'secret.org.manage')
+export function mayManageOrgAi(who: Who): boolean {
+  return memberAllows(who, 'secret.org.manage')
 }
 
 /** SPJ-1: whether a person of the organisation may make projects (`specs.project.create`), so may copy one they can view. */
-export function mayCreateProjects(orgRole: OrgRole): boolean {
-  return roleAllows(orgRole, 'specs.project.create')
+export function mayCreateProjects(who: Who): boolean {
+  return memberAllows(who, 'specs.project.create')
 }
 
 /** DSI-5: whether a person of the organisation may choose what is read through its connections (`knowledge.connect`). */
-export function mayChooseFromConnections(orgRole: OrgRole): boolean {
-  return roleAllows(orgRole, 'knowledge.connect')
+export function mayChooseFromConnections(who: Who): boolean {
+  return memberAllows(who, 'knowledge.connect')
 }
+
+/** SCP-9: whether a person of the organisation may say which repositories new ones are made from, as they say which Git hosts are connected (`git.installation.manage`). */
+export function mayManageGit(who: Who): boolean {
+  return memberAllows(who, 'git.installation.manage')
+}
+
+/** Whether somebody counts as an Admin of every project of the organisation, whether they were let into it or not. */
+export const managesProjects = (who: Who | null): boolean => who !== null && memberAllows(who, 'specs.manage')
+
+/** Whether somebody may do more in Specs than look, as far as a project lets them. */
+export const worksInSpecs = (who: Who | null): boolean => who !== null && memberAllows(who, 'specs.work')
 
 export function isSpecsRole(value: unknown): value is SpecsRole {
   return typeof value === 'string' && (SPECS_ROLES as readonly string[]).includes(value)
@@ -157,6 +170,21 @@ export function isSpecsRole(value: unknown): value is SpecsRole {
 export function roleAllowsSpecs(role: SpecsRole, action: SpecsAction): boolean {
   return SPECS_MATRIX[action].includes(role)
 }
+
+/** Changes the project's work items: its Editors and above. */
+export const writesWorkItems = (role: SpecsRole | null | undefined): boolean => !!role && roleAllowsSpecs(role, 'workItem.write')
+
+/** Runs the project: its Owners and Admins, who say who is in it and how it works. */
+export const runsProject = (role: SpecsRole | null | undefined): boolean => !!role && roleAllowsSpecs(role, 'project.manage')
+
+/** The project is theirs: of its Owners there is always one, and only an Owner makes another. */
+export const ownsProject = (role: SpecsRole | null | undefined): boolean => role === 'owner'
+
+/** The same two of a row of `spec_project_members`, in a statement. */
+export const runsProjectRow = (tx: Pick<Tx, 'fragment'>, pm = tx.fragment`pm`) => tx.fragment`(${pm}.role = any (${`{${specsRolesWith('project.manage').join(',')}}`}::text[]))`
+export const ownsProjectRow = (tx: Pick<Tx, 'fragment'>, pm = tx.fragment`pm`) => tx.fragment`(${pm}.role = 'owner')`
+/** A row of `spec_project_members` whose role may do `action` in the project. What the organisation lets the person do comes on top (`combineRoles`). */
+export const projectRowMay = (tx: Pick<Tx, 'fragment'>, action: SpecsAction, pm = tx.fragment`pm`) => tx.fragment`(${pm}.role = any (${`{${specsRolesWith(action).join(',')}}`}::text[]))`
 
 /** The roles that have `action`, for a statement that has to ask it of many people or projects at once (RPO-17). */
 export function specsRolesWith(action: SpecsAction): SpecsRole[] {
@@ -169,13 +197,13 @@ export function actionsOfSpecsRole(role: SpecsRole): SpecsAction[] {
 }
 
 /**
- * The actions a person has on a project from their effective role and their organisation role, sorted: the role's
- * actions, and `project.delete` for an organisation owner or admin (SPJ-2: they archive and restore any project of
+ * The actions a person has on a project from their effective role and who they are in the organisation, sorted: the role's
+ * actions, and `project.delete` for whoever manages the projects of the organisation (SPJ-2: they archive and restore any project of
  * the organisation, while their project role stays at least Admin).
  */
-export function specsActionsOf(role: SpecsRole, orgRole: OrgRole | null): SpecsAction[] {
+export function specsActionsOf(role: SpecsRole, who: Who | null): SpecsAction[] {
   const actions = actionsOfSpecsRole(role)
-  if ((orgRole === 'owner' || orgRole === 'admin') && !actions.includes('project.delete')) return [...actions, 'project.delete' as const].sort()
+  if (managesProjects(who) && !actions.includes('project.delete')) return [...actions, 'project.delete' as const].sort()
   return actions
 }
 
@@ -191,12 +219,12 @@ export function isSpecsShareRole(value: unknown): value is SpecsShareRole {
 }
 
 /**
- * The role a share gives a person with organisation role `orgRole` (EDT-7): none outside the organisation, at most
- * `viewer` for the organisation's view-only role, as `combineRoles` caps a project role.
+ * The role a share gives a person of the organisation (EDT-7): none outside the organisation, at most `viewer` for
+ * somebody who may only look in Specs, as `combineRoles` caps a project role.
  */
-export function shareRoleOf(orgRole: OrgRole | null, shareRole: SpecsShareRole | null): SpecsShareRole | null {
-  if (!orgRole || !shareRole) return null
-  return orgRole === 'viewer' ? 'viewer' : shareRole
+export function shareRoleOf(who: Who | null, shareRole: SpecsShareRole | null): SpecsShareRole | null {
+  if (!who || !shareRole) return null
+  return worksInSpecs(who) ? shareRole : 'viewer'
 }
 
 /** The actions a share of `role` gives on its document, sorted. */
@@ -217,15 +245,15 @@ export function lowerRole(a: SpecsRole, b: SpecsRole): SpecsRole {
 }
 
 /**
- * The project role a person has from their organisation role, their project membership and the project's
+ * The project role a person has from who they are in the organisation, their project membership and the project's
  * visibility (the rules at the top of this file). Pure: the database reads are in `effectiveRole`.
  */
-export function combineRoles(orgRole: OrgRole | null, projectRole: SpecsRole | null, visibility: 'private' | 'organisation'): SpecsRole | null {
-  if (!orgRole) return null
+export function combineRoles(who: Who | null, projectRole: SpecsRole | null, visibility: 'private' | 'organisation'): SpecsRole | null {
+  if (!who) return null
   let role = projectRole
-  if (orgRole === 'owner' || orgRole === 'admin') role = higherRole(role, 'admin')
+  if (managesProjects(who)) role = higherRole(role, 'admin')
   if (visibility === 'organisation') role = higherRole(role, 'viewer')
-  if (role && orgRole === 'viewer') role = lowerRole(role, 'viewer')
+  if (role && !worksInSpecs(who)) role = lowerRole(role, 'viewer')
   return role
 }
 
@@ -236,20 +264,20 @@ export function combineRoles(orgRole: OrgRole | null, projectRole: SpecsRole | n
 export const ofPeople = (tx: Pick<Tx, 'fragment'>, p = tx.fragment`p`) => tx.fragment`${p}.kind not in ('org_knowledge', 'private')`
 
 /**
- * The SQL condition "`combineRoles(orgRole, pm.role, p.visibility)` is not null" for project lists, where `p` is
- * the project row and `pm` the caller's membership row of it (left joined): an organisation owner or admin sees every
- * project, anyone else the organisation-wide ones and those they are a member of.
+ * The SQL condition "`combineRoles(who, pm.role, p.visibility)` is not null" for project lists, where `p` is
+ * the project row and `pm` the caller's membership row of it (left joined): whoever manages the projects of the organisation sees every
+ * one, anyone else the organisation-wide ones and those they are a member of.
  */
-export function viewableProjectCondition(tx: OrgTx, orgRole: OrgRole) {
+export function viewableProjectCondition(tx: OrgTx, who: Who) {
   // SGN-7: on a transaction made for it, with the projects the person has a role on a part of; `area_limit` shows no more of them
-  if (tx.areasOf && orgRole !== 'owner' && orgRole !== 'admin') return tx.fragment`(${ofPeople(tx)} and (p.visibility = 'organisation' or pm.role is not null or p.id = any (array(select a.project_id from area_projects_of(area_viewer()) a where ${areasOn(tx.orgId, tx.areasOf)} union all select o.id from guest_own_projects() o (id)))))`
-  return wholeProjectCondition(tx, orgRole)
+  if (tx.areasOf && !managesProjects(who)) return tx.fragment`(${ofPeople(tx)} and (p.visibility = 'organisation' or pm.role is not null or p.id = any (array(select a.project_id from area_projects_of(area_viewer()) a where ${areasOn(tx.orgId, tx.areasOf)} union all select o.id from guest_own_projects() o (id)))))`
+  return wholeProjectCondition(tx, who)
 }
 
 /** The same without the projects that the person sees only a part of (SHL-5): for numbers that are about a whole project. */
-export function wholeProjectCondition(tx: OrgTx, orgRole: OrgRole) {
+export function wholeProjectCondition(tx: OrgTx, who: Who) {
   // KB-3: the organisation's knowledge project is never listed, nor (KNW-3) a private area
-  if (orgRole === 'owner' || orgRole === 'admin') return ofPeople(tx)
+  if (managesProjects(who)) return ofPeople(tx)
   return tx.fragment`(${ofPeople(tx)} and (p.visibility = 'organisation' or pm.role is not null))`
 }
 
@@ -324,34 +352,35 @@ export async function effectiveRole(tx: OrgTx, actor: Caller, project: SpecsProj
 /** What somebody is to a project: their role now, and (RPL-9) the one they hold while it is read only (null: it is not). */
 export interface ProjectAccess {
   role: SpecsRole | null
-  orgRole: OrgRole | null
+  /** Who they are in the organisation; null: no member. */
+  who: Standing | null
   heldRole: SpecsRole | null
   /** SGN-7: `role` is for parts of the project only (`AREA_ACTIONS`), on a transaction that shows no more than those. */
   areas?: true
   /** SGN-10: a guest of the organisation, with this role on the whole project (`GUEST_PROJECT_ACTIONS`). */
   guest?: true
 }
-const NO_ACCESS: ProjectAccess = { role: null, orgRole: null, heldRole: null }
-function accessOf(row: { orgRole: OrgRole; projectRole: SpecsRole | null; readOnly: boolean }, project: SpecsProjectRef): ProjectAccess {
-  const role = combineRoles(row.orgRole, row.projectRole, project.visibility)
-  return row.readOnly && role ? { role: lowerRole(role, 'viewer'), orgRole: row.orgRole, heldRole: role } : { role, orgRole: row.orgRole, heldRole: null }
+const NO_ACCESS: ProjectAccess = { role: null, who: null, heldRole: null }
+function accessOf(row: { who: Standing; projectRole: SpecsRole | null; readOnly: boolean }, project: SpecsProjectRef): ProjectAccess {
+  const role = combineRoles(row.who, row.projectRole, project.visibility)
+  return row.readOnly && role ? { role: lowerRole(role, 'viewer'), who: row.who, heldRole: role } : { role, who: row.who, heldRole: null }
 }
 /** The actions this access gives on the project (`specsActionsOf`), and what the role keeps while it is read only. */
-const actionsOfAccess = ({ role, orgRole, heldRole }: ProjectAccess): SpecsAction[] => (role ? [...new Set([...specsActionsOf(role, orgRole), ...(heldRole ? heldWhileReadOnly(heldRole) : [])])].sort() : [])
+const actionsOfAccess = ({ role, who, heldRole }: ProjectAccess): SpecsAction[] => (role ? [...new Set([...specsActionsOf(role, who), ...(heldRole ? heldWhileReadOnly(heldRole) : [])])].sort() : [])
 
 /** RPL-9: the actions that somebody's role gives on the project also while it is read only: for closing it, and the dates of an archive. */
 export async function heldActionsOn(tx: OrgTx, actor: Pick<SpecsActor, 'userId'>, project: SpecsProjectRef): Promise<SpecsAction[]> {
-  const { role, heldRole, orgRole, areas } = await effectiveAccess(tx, actor, project)
-  return role && !areas ? specsActionsOf(heldRole ?? role, orgRole) : []
+  const { role, heldRole, who, areas } = await effectiveAccess(tx, actor, project)
+  return role && !areas ? specsActionsOf(heldRole ?? role, who) : []
 }
 
-/** `effectiveRole`, with the person's organisation role (null with it when they are not a member). */
+/** `effectiveRole`, with who the person is in the organisation (null with it when they are not a member). */
 export async function effectiveAccess(tx: OrgTx, actor: Caller, project: SpecsProjectRef): Promise<ProjectAccess> {
   if (tx.orgId !== project.orgId) throw new Error('effectiveRole: the transaction is for another organisation')
   if (project.kind === 'private') return privateAccess(tx, actor, project)
-  if (actor.serviceRole) return accessOf({ orgRole: actor.serviceRole, projectRole: null, readOnly: await isReadOnly(tx, project.id) }, project)
-  const rows = await tx.named('specs.authz.role')<{ orgRole: OrgRole; projectRole: SpecsRole | null; readOnly: boolean }>`
-    select m.role as "orgRole", pm.role as "projectRole", ${READ_ONLY(tx, project.id)}
+  if (actor.serviceRole) return accessOf({ who: standingOf(actor.serviceRole), projectRole: null, readOnly: await isReadOnly(tx, project.id) }, project)
+  const rows = await tx.named('specs.authz.role')<{ who: Standing; projectRole: SpecsRole | null; readOnly: boolean }>`
+    select ${standingOfRow(tx)} as who, pm.role as "projectRole", ${READ_ONLY(tx, project.id)}
     from memberships m
     join organizations o on o.id = m.org_id
     left join spec_project_members pm on pm.project_id = ${project.id} and pm.user_id = m.user_id
@@ -371,13 +400,13 @@ async function privateAccess(tx: OrgTx, actor: Caller, project: SpecsProjectRef)
   const may = at && (await privateAreaIn(tx, actor.userId, at))
   if (!may) return NO_ACCESS
   // no more than an Editor's organisation role, so that an organisation's owner has nothing here that another person has not
-  return { role: may === 'write' ? 'admin' : 'viewer', orgRole: 'editor', heldRole: null }
+  return { role: may === 'write' ? 'admin' : 'viewer', who: { role: 'editor' }, heldRole: null }
 }
 
 /** KNW-3: what the person may do in a private area of their own in the project, whether they have one yet or not; null: they have none there. */
 export async function privateAreaIn(tx: OrgTx, userId: string, project: SpecsProjectRef): Promise<'write' | 'read' | null> {
-  const { role, orgRole, heldRole, areas, guest } = await effectiveAccess(tx, { userId }, project)
-  if (!role || !orgRole || orgRole === 'viewer' || areas || guest) return null
+  const { role, who, heldRole, areas, guest } = await effectiveAccess(tx, { userId }, project)
+  if (!role || !worksInSpecs(who) || areas || guest) return null
   return heldRole ? 'read' : 'write'
 }
 
@@ -444,8 +473,8 @@ export async function effectiveDocumentAccess(
 ): Promise<ProjectAccess & { shareRole: SpecsShareRole | null }> {
   if (tx.orgId !== project.orgId) throw new Error('effectiveDocumentAccess: the transaction is for another organisation')
   if (project.kind === 'private') return { ...(await privateAccess(tx, actor, project)), shareRole: null }
-  const rows = await tx.named('specs.authz.role_shared')<{ orgRole: OrgRole; projectRole: SpecsRole | null; shareRole: SpecsShareRole | null; readOnly: boolean }>`
-    select m.role as "orgRole", pm.role as "projectRole", ds.role as "shareRole", ${READ_ONLY(tx, project.id)}
+  const rows = await tx.named('specs.authz.role_shared')<{ who: Standing; projectRole: SpecsRole | null; shareRole: SpecsShareRole | null; readOnly: boolean }>`
+    select ${standingOfRow(tx)} as who, pm.role as "projectRole", ds.role as "shareRole", ${READ_ONLY(tx, project.id)}
     from memberships m
     join organizations o on o.id = m.org_id
     left join spec_project_members pm on pm.project_id = ${project.id} and pm.user_id = m.user_id
@@ -454,7 +483,7 @@ export async function effectiveDocumentAccess(
   const row = rows[0]
   if (!row) return { ...(await guestAccess(tx, actor.userId, project)), shareRole: null }
   const access = await withAreaRole(tx, actor.userId, project, accessOf(row, project))
-  return { ...access, shareRole: row.readOnly && row.shareRole ? shareRoleOf(row.orgRole, 'viewer') : shareRoleOf(row.orgRole, row.shareRole) }
+  return { ...access, shareRole: row.readOnly && row.shareRole ? shareRoleOf(row.who, 'viewer') : shareRoleOf(row.who, row.shareRole) }
 }
 
 /** What a resolver needs to know about the object an id names. */
@@ -543,8 +572,8 @@ export async function findAnyProject(tx: OrgTx, projectId: string): Promise<Spec
 type FindProject = (tx: OrgTx, projectId: string) => Promise<SpecsProjectRef | null>
 
 /**
- * The specs actions a person has on an object (`info`): their project role's (with SPJ-2's `project.delete` of an
- * organisation owner or admin), and a share's of `info.sharedDocumentId` (EDT-7). Null when they have neither (or the
+ * The specs actions a person has on an object (`info`): their project role's (with SPJ-2's `project.delete` of
+ * whoever manages all projects), and a share's of `info.sharedDocumentId` (EDT-7). Null when they have neither (or the
  * project is not there for `findProject`): the object answers 404.
  */
 async function specsActionsOn(tx: OrgTx, caller: Caller, info: SpecsTargetInfo, findProject: FindProject = findLiveDocumentProject): Promise<SpecsAction[] | null> {
@@ -869,8 +898,8 @@ export interface ProjectPerson {
 export async function projectPeople(tx: OrgTx, project: SpecsProjectRef): Promise<Map<string, ProjectPerson>> {
   // KNW-3: nobody is given anything to do in a private area
   if (project.kind === 'private') return new Map()
-  const rows = await tx.named('specs.authz.people')<{ id: string; name: string | null; orgRole: OrgRole; projectRole: string | null; readOnly: boolean }>`
-    select m.user_id as id, left(u.display_name, 200) as name, m.role as "orgRole", pm.role as "projectRole", ${READ_ONLY(tx, project.id)}
+  const rows = await tx.named('specs.authz.people')<{ id: string; name: string | null; who: Standing; projectRole: string | null; readOnly: boolean }>`
+    select m.user_id as id, left(u.display_name, 200) as name, ${standingOfRow(tx)} as who, pm.role as "projectRole", ${READ_ONLY(tx, project.id)}
     from memberships m join users u on u.id = m.user_id left join spec_project_members pm on pm.org_id = m.org_id and pm.project_id = ${project.id} and pm.user_id = m.user_id
     where m.org_id = ${tx.orgId} and u.deleted_at is null`
   const out = new Map<string, ProjectPerson>()

@@ -70,6 +70,9 @@ export interface NewPull {
   draft: boolean
 }
 
+/** What an address in the server's API needs of a repository. */
+export type AtServer = Pick<PersonRepository, 'baseUrl' | 'fullName'>
+
 /** One request to the server as a person: about which repository, with their access. */
 export interface AsPerson {
   repository: PersonRepository

@@ -1,0 +1,26 @@
+id: put-in-sprint
+title: Put issues into the sprint
+description: They come out of the backlog and can go back there.
+object: issue
+connection: jira
+call: { action: move-to-sprint, version: "1" }
+input:
+  type: object
+  properties:
+    board: { type: string, title: Number of the board, minLength: 1, maxLength: 255 }
+    sprint: { type: string, title: Number of the sprint, minLength: 1, maxLength: 255 }
+    issues: { type: array, title: Which ones, minItems: 1, maxItems: 40, items: { type: string, minLength: 1, maxLength: 100 } }
+    # The same ones once more, so that the check can compare them with those that the sprint has
+    these: { type: array, title: The same ones for the check, minItems: 1, maxItems: 40, items: { type: object, properties: { issue: { type: string } }, required: [issue] } }
+  required: [board, sprint, issues, these]
+effect: compensated
+undo: put-back-in-backlog
+key_sent_as: connection
+key: ["${run.caseId}", "${input.sprint}", "${input.issues}"]
+check: { read: issues-of-sprint, with: { board: "${input.board}", sprint: "${input.sprint}" }, expect: 'len(merge(${input.these}, ${output}, "issue", "both")) == len(${input.these})' }
+limit: { count_of: actions, max: 20, per: day, for: workflow }
+approval: { when: never, reason: "The sprint is only planned, and the issues can go back into the backlog." }
+state: approved
+source: { kind: document, ref: documents/how-we-plan-sprints.md, place: How much, quote: "The team says how many points it can take on." }
+owner: role:product-owner
+valid: { from: 2026-01-01, until: null }

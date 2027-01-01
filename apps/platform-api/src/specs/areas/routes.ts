@@ -4,6 +4,7 @@ import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { writesWorkItems } from '../authz.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from '../http.ts'
 import { endRole } from '../members.ts'
 import { workItemsContext } from '../work-items/routes.ts'
@@ -30,7 +31,7 @@ export function areaHandlers(deps: AppDeps): Handlers<typeof SPECS_AREA_ROUTES> 
         const { tx } = orgScope(ctx)
         const member = await putAreaMember(tx, specsContext(deps, ctx), actorOf(ctx), params.projectId, params.userId, body)
         // nobody keeps an item to do that they no longer see, or may no longer change
-        await unassignRemovedMember(tx, workItemsContext(deps, ctx), params.projectId, params.userId, { outside: member.role === 'editor' })
+        await unassignRemovedMember(tx, workItemsContext(deps, ctx), params.projectId, params.userId, { outside: writesWorkItems(member.role) })
         return member
       },
     },

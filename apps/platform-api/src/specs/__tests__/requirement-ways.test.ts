@@ -15,7 +15,7 @@ import { skillWords } from '../agent-chat/skills.ts'
 import { JOBS_AND_REQUIREMENTS, REQUIREMENT_WAYS, RUN_STEPS_AND_REQUIREMENTS, TASKS_AND_REQUIREMENTS, TOOLS_AND_REQUIREMENTS, type RequirementWork } from '../requirement-ways.ts'
 
 const SRC = resolve(import.meta.dir, '../..')
-const files = new Map([...new Bun.Glob('**/*.ts').scanSync(SRC)].filter((f) => !f.includes('__tests__')).sort().map((f) => [f, readFileSync(resolve(SRC, f), 'utf8')]))
+const files = new Map([...new Bun.Glob('**/*.ts').scanSync(SRC)].map((f) => f.replaceAll('\\', '/')).filter((f) => !f.includes('__tests__')).sort().map((f) => [f, readFileSync(resolve(SRC, f), 'utf8')]))
 
 /** The names that a file gives its kinds of agent jobs: what `kind` is where the object of one begins. */
 function kindsIn(text: string): string[] {
@@ -60,7 +60,7 @@ describe('the list of the ways in which agents write requirements', () => {
 
   test('no skill is so long that its part for full depth is cut out of a prompt, in a project whose copy is older too', () => {
     const deep = BUILTIN_SKILLS.filter((k) => fullDepthPartOf(k.markdown) !== null)
-    expect(deep.map((k) => k.source).sort()).toEqual(['builtin/reverse-engineering', 'writing-rules/requirements'])
+    expect(deep.map((k) => k.source).sort()).toEqual(['builtin/get-started', 'builtin/reverse-engineering', 'writing-rules/requirements'])
     for (const k of deep) {
       for (const markdown of [k.markdown, withoutFullDepthPart(k.markdown), `${withoutFullDepthPart(k.markdown)}\n## House rules\n\n- Write short sentences.\n`]) {
         const lines = agentChatSkillLines({ id: 'x', name: k.name, title: k.title, instructions: skillWords({ markdown, source: k.source }, true) }, { toolsAvailable: true }).join('\n')

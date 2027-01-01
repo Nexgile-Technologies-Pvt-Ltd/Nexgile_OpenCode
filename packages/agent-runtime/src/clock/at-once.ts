@@ -32,3 +32,13 @@ export class AtOnce {
     }
   }
 }
+
+/** Does it for each of them, so many at the same time. When one fails, nothing else begins, what has begun comes to its end, and then this rejects with the first reason. */
+export async function eachOf<T>(items: readonly T[], most: number, work: (item: T) => Promise<void>): Promise<void> {
+  const waiting = [...items]
+  const failed: unknown[] = []
+  await Promise.all(Array.from({ length: Math.min(most, items.length) }, async () => {
+    while (waiting.length > 0 && failed.length === 0) await work(waiting.shift()!).catch((err: unknown) => void failed.push(err))
+  }))
+  if (failed.length > 0) throw failed[0]
+}

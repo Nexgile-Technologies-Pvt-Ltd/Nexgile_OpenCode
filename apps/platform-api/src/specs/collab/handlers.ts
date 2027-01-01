@@ -22,7 +22,7 @@ import { issueTicket } from './tickets.ts'
 export const TICKETS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 export const EVENT_STREAMS: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 
-const EVENT_ID = /^[0-9]{1,19}$/
+const EVENT_ID = /^[0-9]{1,18}$/
 
 /** The socket's URL: PLATFORM_PUBLIC_URL with `ws:` for `http:` and `wss:` for `https:`. */
 export function collabSocketUrl(publicUrl: string, orgId: string): string {

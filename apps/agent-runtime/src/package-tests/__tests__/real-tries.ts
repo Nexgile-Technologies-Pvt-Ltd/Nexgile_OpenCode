@@ -56,8 +56,8 @@ export async function realTry(bench: ProgramBench, { model }: OpenPackage<AgentP
 }
 
 /** The test that the page makes, and what the person adds to it as the page asks: what was there before the try. */
-export function testOfTry(pkg: OpenPackage<AgentPackage>, seen: OfTry, { start, memory, kept, person, faults, input, title }: PackageTest): { test: PackageTest; text: string } {
+export function testOfTry(pkg: OpenPackage<AgentPackage>, seen: OfTry, { start, recorded, memory, kept, person, faults, input, title }: PackageTest): { test: PackageTest; text: string } {
   const { text } = testOf(pkg, seen as SeenTry, { input, files: [] }, `Try of ${title}`, () => null)
   if (!text.ok) throw new Error(text.problem)
-  return { test: { ...(parse(text.text) as PackageTest), ...(start && { start }), ...(memory && { memory }), ...(kept && { kept }), ...(person && { person }), ...(faults && { faults }) }, text: text.text }
+  return { test: { ...(parse(text.text) as PackageTest), ...(start && { start }), ...(recorded && { recorded }), ...(memory && { memory }), ...(kept && { kept }), ...(person && { person }), ...(faults && { faults }) }, text: text.text }
 }

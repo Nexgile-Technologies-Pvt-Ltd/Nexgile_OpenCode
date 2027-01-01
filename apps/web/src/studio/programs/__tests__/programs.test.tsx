@@ -32,7 +32,7 @@ test('the address of the page', () => {
 
 describe('the rights', () => {
   test('ticked at first: to read and to write, as far as the role allows it', () => {
-    expect(Object.fromEntries(ORG_ROLES.map((role) => [role, chosenRights('', role)]))).toEqual({
+    expect(Object.fromEntries(ORG_ROLES.map((role) => [role, chosenRights('', { role })]))).toEqual({
       owner: ['studio:read', 'studio:write'], admin: ['studio:read', 'studio:write'], editor: ['studio:read', 'studio:write'], viewer: ['studio:read'],
     })
   })
@@ -41,8 +41,8 @@ describe('the rights', () => {
       ['?rights=read,release', 'editor', ['studio:read', 'studio:release']], ['?rights=release,read', 'editor', ['studio:read', 'studio:release']], ['?rights=', 'owner', []],
       ['?rights=read,write,release', 'viewer', ['studio:read']], ['?rights=org:read,studio:write,all', 'owner', []], ['?example=gitlab', 'editor', ['studio:read', 'studio:write']],
     ]
-    for (const [search, role, rights] of cases) expect([search, role, chosenRights(search, role)]).toEqual([search, role, rights])
-    for (const rights of [[], ['studio:release'], [...STUDIO_SCOPES]] as StudioScope[][]) expect(chosenRights(`?rights=${rightsInAddress(rights)}`, 'owner')).toEqual(rights)
+    for (const [search, role, rights] of cases) expect([search, role, chosenRights(search, { role })]).toEqual([search, role, rights])
+    for (const rights of [[], ['studio:release'], [...STUDIO_SCOPES]] as StudioScope[][]) expect(chosenRights(`?rights=${rightsInAddress(rights)}`, { role: 'owner' })).toEqual(rights)
   })
   test('each right and each thing that only people do has words of its own', () => {
     expect(PEOPLE_ONLY.map(([why]) => why)).toEqual([...STUDIO_PEOPLE_ONLY])
@@ -51,11 +51,11 @@ describe('the rights', () => {
     expect(new Set(said).size).toBe(STUDIO_SCOPES.length + STUDIO_PEOPLE_ONLY.length)
   })
   test('what the role does not allow is locked, and says why', () => {
-    const html = show(<Rights who="viewer" chosen={['studio:read']} onChoose={() => {}} tokens={null} />)
+    const html = show(<Rights who={{ role: 'viewer' }} chosen={['studio:read']} onChoose={() => {}} tokens={null} />)
     const boxes = [...html.matchAll(/<input[^>]*>/g)].map(([box]) => [box.includes('checked=""'), box.includes('disabled=""')])
     expect(boxes).toEqual([[true, false], [false, true], [false, true]])
     expect(html.match(/data-programs-locked/g)).toHaveLength(2)
-    expect(show(<Rights who="editor" chosen={[]} onChoose={() => {}} tokens={null} />)).not.toContain('data-programs-locked')
+    expect(show(<Rights who={{ role: 'editor' }} chosen={[]} onChoose={() => {}} tokens={null} />)).not.toContain('data-programs-locked')
   })
 })
 

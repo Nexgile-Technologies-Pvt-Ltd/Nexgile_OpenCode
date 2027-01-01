@@ -10,6 +10,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, type SpecImport, type SpecImportFile } from '@nexgile/platform-client'
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
+import { unlessGone } from '../specs-errors'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SkeletonRows } from '../components/parts'
@@ -150,7 +151,7 @@ export function ImportDialog({ client, orgId, projectId, repositories, repositor
   const discard = () =>
     run(async () => {
       if (!plan) return
-      await client.call('specs.imports.discard', { params: { orgId, importId: plan.id } })
+      await unlessGone(client.call('specs.imports.discard', { params: { orgId, importId: plan.id } }))
       if (open.current) setPhase({ kind: 'discarded' })
     })
 

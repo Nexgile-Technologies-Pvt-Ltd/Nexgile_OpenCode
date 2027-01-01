@@ -1,22 +1,28 @@
 /** The types of an expression. They come from the schemas of the package, before anything runs. */
 
+interface Openable {
+  /** A step `protect` has opened it, so a sign stands in its place in the run (`hidden.ts`). `readable`: agents get the true value. */
+  isHidden?: 'opened' | 'readable'
+}
+
 export type ExprType =
   /**
    * `oneOf` holds the only possible texts, when the schema names them. `most`: how many characters it can have, when the schema says it.
-   * `isFile`: the text is the number of a file that a person gave, and not what is in it.
+   * `isFile`: the text is the number of a file that a person gave, and not what is in it. `readable`: of one that was opened, the columns that
+   * agents may read.
    */
-  | { kind: 'text'; oneOf?: readonly string[]; most?: number; isFile?: true }
-  | { kind: 'whole' }
+  | (Openable & { kind: 'text'; oneOf?: readonly string[]; most?: number; isFile?: true; readable?: readonly string[] })
+  | (Openable & { kind: 'whole' })
   /** An exact number with digits after the point. In JSON it is a text such as `"12.50"`, never a number. */
-  | { kind: 'decimal' }
+  | (Openable & { kind: 'decimal' })
   /**
    * The same with a currency. `currency: null` when only the run knows it: then `currencyField` is the field beside it that says it. `lost`: a
    * step handed the amount on without its currency, which is this reference there.
    */
-  | { kind: 'money'; currency: string | null; currencyField?: string; lost?: string }
-  | { kind: 'boolean' }
-  | { kind: 'date' }
-  | { kind: 'time' }
+  | (Openable & { kind: 'money'; currency: string | null; currencyField?: string; lost?: string })
+  | (Openable & { kind: 'boolean' })
+  | (Openable & { kind: 'date' })
+  | (Openable & { kind: 'time' })
   /** `most` and `least`: how many items it can have, when the schema says it. `gaps`: an item may be null. */
   | { kind: 'list'; of: ExprType; most?: number; least?: number; gaps?: boolean }
   | { kind: 'object'; fields: Readonly<Record<string, ExprField>> }
@@ -56,6 +62,8 @@ export interface ExprTypes {
   opensFiles?: true
   /** True in a step `data`, whose expressions can use a hash key of the area. */
   hasHashKeys?: true
+  /** True where the true values of what a step `protect` has opened are known: in a step `data` and in a condition. */
+  knowsHidden?: true
   /** True in the words of an email that says something waits: `${deadline.day}`. */
   hasDeadline?: boolean
   /** The columns of one table, for a condition over its rows. Then a name without quotes is a column. */

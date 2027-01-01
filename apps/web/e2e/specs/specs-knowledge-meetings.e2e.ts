@@ -20,7 +20,7 @@ import { literal, systemSql } from './support/chat-turns.ts'
 import { connectModel } from './support/connect-model.ts'
 import { barAction, DESK, dialogOf, fileOf, noWiderThanScreen } from './support/knowledge-shop.ts'
 import { cardLines, cardOf, cards, keepRecording, meetingOf, meetingShop, panelOf, PRICES_MEETING, putFound, RETURNS_MEETING, uploadFile, uploadMeeting, WEEKLY_MEETING, type MeetingShop } from './support/meeting.ts'
-import { clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, reloadShown, specsPaths, test, testBefore, userIdOf } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -42,7 +42,7 @@ const PICTURE = [
   'Invoice payment | A new page, not before February | New, under Checkout / Payment | 3:20',
 ]
 
-test('a meeting becomes suggestions in the right pages with two presses, and a requirement leads back to its minute', async ({ browser, specsTeam }) => {
+testBefore('a meeting becomes suggestions in the right pages with two presses, and a requirement leads back to its minute', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const shop = await meetingShop(team, { [EDITOR]: 'editor' })
@@ -116,6 +116,25 @@ test('a meeting becomes suggestions in the right pages with two presses, and a r
       await cards(page).first().scrollIntoViewIfNeeded()
       await expect(cards(page).first()).toBeInViewport({ ratio: 1 })
     }
+  })
+
+  await test.step('a small phone and a low window show the button too; where there is no room for both, the chat waits until the points are taken (#2231)', async () => {
+    for (const [width, height, hasChat] of [[320, 568, false], [740, 500, false], [DESK.width, 620, true]] as const) {
+      await page.setViewportSize({ width, height })
+      const show = page.locator('[data-meeting-hint-open]')
+      await expect(panelOf(page).or(show).filter({ visible: true }).first()).toBeVisible()
+      if (!(await panelOf(page).isVisible())) await show.click()
+      // the size before ended at the chat, and the page stays where it was scrolled to
+      await cards(page).first().scrollIntoViewIfNeeded()
+      await expect(suggestButton(page), `at ${width} x ${height}`).toBeInViewport({ ratio: 1 })
+      await expect(page.locator('[data-chat-form]'), `the chat at ${width} x ${height}`).toBeVisible({ visible: hasChat })
+      // each card can be reached, and the page behind the panel does not become longer
+      await cards(page).last().scrollIntoViewIfNeeded()
+      await expect(cards(page).last()).toBeInViewport()
+      await expect(suggestButton(page), `at ${width} x ${height}, at the last card`).toBeInViewport({ ratio: 1 })
+      expect(await page.locator('main').evaluate((main) => main.scrollHeight - main.clientHeight), `the page at ${width} x ${height}`).toBeLessThanOrEqual(1)
+    }
+    await page.setViewportSize(DESK)
   })
 
   await test.step('the second press writes the ticked ones as suggestions, and nothing more', async () => {
@@ -294,7 +313,7 @@ test('another page for a decision, a contradiction with both sides, and what was
   })
 })
 
-test('who reads only has no buttons, who is asked has them, and another organisation finds nothing', async ({ browser, specsTeam }) => {
+testBefore('who reads only has no buttons, who is asked has them, and another organisation finds nothing', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
   const shop = await meetingShop(team, { [EDITOR]: 'editor', [VIEWER]: 'viewer' })
@@ -359,7 +378,7 @@ test('who reads only has no buttons, who is asked has them, and another organisa
   })
 })
 
-test('a reading that goes on, stops, goes on, is old, and found nothing', async ({ browser, specsTeam }) => {
+testBefore('a reading that goes on, stops, goes on, is old, and found nothing', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const shop = await meetingShop(team, { [EDITOR]: 'editor' })
@@ -431,7 +450,7 @@ test('a reading that goes on, stops, goes on, is old, and found nothing', async 
   })
 })
 
-test('slow and refused answers: a press counts once, says what went wrong, and goes again', async ({ browser, specsTeam }) => {
+testBefore('slow and refused answers: a press counts once, says what went wrong, and goes again', async ({ browser, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const shop = await meetingShop(team, { [EDITOR]: 'editor' })
@@ -489,7 +508,7 @@ test('slow and refused answers: a press counts once, says what went wrong, and g
   })
 })
 
-test('on a phone, in the dark, at 200 % and with the keyboard alone', async ({ browser, specsTeam }) => {
+testBefore('on a phone, in the dark, at 200 % and with the keyboard alone', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [])
   const shop = await meetingShop(team)

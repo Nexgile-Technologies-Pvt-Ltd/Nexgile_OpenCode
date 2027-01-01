@@ -12,7 +12,7 @@ import type { Json, JsonObject } from '../json.ts'
 import type { AppFile, AppFunction, AskedAnswer, AskHow, FunctionParts } from './index.ts'
 import { type Asks, instant, isAddress, timeIn } from './asking.ts'
 import { isText, squeezed } from './common.ts'
-import { wholeOf } from './files.ts'
+import { fits, goingOut, inParts, MOST_OF_A_FILE } from './files.ts'
 
 type Kind = 'file' | 'folder'
 type Tag = { '.tag'?: string } | undefined
@@ -36,8 +36,6 @@ interface Member { access_type?: Tag; is_inherited?: boolean; user?: { account_i
 interface Link { url: string; id?: string; link_permissions?: { effective_audience?: Tag; resolved_visibility?: Tag; require_password?: boolean } }
 
 const MB = 1024 * 1024
-/** As much as one file of a case can have. Dropbox takes 150 MB in one request. */
-const MOST = 50 * MB
 /** It changes nothing, although every question to Dropbox is a POST. */
 const QUESTION = { prepares: true, mayRepeat: true } as const satisfies AskHow
 
@@ -235,31 +233,35 @@ const readFacts: AppFunction = async (parts) => {
 }
 
 /** What Dropbox says of the bytes that it gives stands in a header beside them. */
-function besideFile({ headerOf }: AskedAnswer): JsonObject {
+function besideFile({ headerOf }: Pick<AskedAnswer, 'headerOf'>): JsonObject {
   try {
     return JSON.parse(headerOf('dropbox-api-result') ?? '') as JsonObject
   } catch {
     throw new TypeError('Dropbox does not say what this file is.')
   }
 }
+function exportedIn(answer: Pick<AskedAnswer, 'headerOf'>): { name: string; now: Json | undefined } {
+  const { export_metadata: as, file_metadata: now } = besideFile(answer) as unknown as { export_metadata?: { name?: string }; file_metadata?: Json }
+  if (!isText(as?.name)) throw new TypeError('Dropbox does not say what this file is.')
+  return { name: as.name, now }
+}
 const readFile: AppFunction = async (parts) => {
   const box = await dropboxOf(parts)
   const item = await itemIn(box, parts.input.file, 'file')
   const name = item.name ?? ''
-  if ((item.size ?? 0) > MOST) throw new BadInput(`"${name}" has ${Math.ceil(item.size! / MB)} MB, and a case takes at most ${MOST / MB} MB. Its link leads to it.`)
+  fits(item.size, `"${name}"`, ' Its link leads to it.')
   const arg = { path: item.id }
   if (item.is_downloadable === false) {
     // a document that lives only in Dropbox leaves it in the form that Dropbox names
     if (!isText(item.export_info?.export_as ?? undefined)) throw new BadInput(`"${name}" is no file that Dropbox gives out. Its link leads to it.`)
-    const answer = await box.move('GET', 'files/export', arg, { asFile: MOST })
-    const { export_metadata: as, file_metadata: now } = besideFile(answer) as unknown as { export_metadata?: { name?: string }; file_metadata?: Json }
-    if (!isText(as?.name)) throw new TypeError('Dropbox does not say what this file is.')
-    return { ...shown(itemOf(now), 'file'), version: itemOf(now).rev ?? null, content: parts.keep({ name: as.name, type: null, bytes: answer.file!.bytes }) }
+    const answer = await box.move('GET', 'files/export', arg, { asFile: MOST_OF_A_FILE, goesOn: (said) => ({ name: exportedIn(said).name, type: null }) })
+    const { now } = exportedIn(answer)
+    return { ...shown(itemOf(now), 'file'), version: itemOf(now).rev ?? null, content: parts.keep(answer.file!) }
   }
-  const answer = await box.move('GET', 'files/download', arg, { asFile: MOST })
   // it can be a newer one than a moment ago
+  const answer = await box.move('GET', 'files/download', arg, { asFile: MOST_OF_A_FILE, goesOn: (said) => ({ name: itemOf(besideFile(said)).name ?? name, type: null }) })
   const now = itemOf(besideFile(answer))
-  return { ...shown(now, 'file'), version: now.rev ?? null, content: parts.keep({ name: now.name ?? name, type: null, bytes: answer.file!.bytes }) }
+  return { ...shown(now, 'file'), version: now.rev ?? null, content: parts.keep(answer.file!) }
 }
 
 // ── Making ────────────────────────────────────────────────────────────────────────────
@@ -320,16 +322,18 @@ const makeFolder: AppFunction = async (parts) => {
 }
 
 const sha256 = async (bytes: Uint8Array): Promise<Uint8Array> => new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>))
+const SUMMED = 4 * MB
 /** The sum over the sums of each 4 MB: https://docs.dropboxapi.com/dropbox-api/docs/technical-reference/content-hash */
-export async function contentHash(bytes: Uint8Array): Promise<string> {
-  const sums = new Uint8Array(Math.ceil(bytes.length / (4 * MB)) * 32)
-  for (let at = 0; at * 4 * MB < bytes.length; at++) sums.set(await sha256(bytes.subarray(at * 4 * MB, (at + 1) * 4 * MB)), at * 32)
+async function contentHash(file: AppFile): Promise<string> {
+  const sums = new Uint8Array(Math.ceil(file.size / SUMMED) * 32)
+  for await (const { from, data } of inParts(file, SUMMED)) if (data.length > 0) sums.set(await sha256(data), (from / SUMMED) * 32)
   return [...(await sha256(sums))].map((one) => one.toString(16).padStart(2, '0')).join('')
 }
 /** Dropbox holds the sum against what has come. Null: another file is there, or another version of this one. */
 async function uploadOf(content: AppFile): Promise<{ hash: string; send(box: Dropbox, path: string, mode: Json): Promise<Item | null> }> {
-  const data = await wholeOf(content, MOST)
-  const hash = await contentHash(data)
+  // in one request, of which Dropbox takes 150 MB
+  const data = goingOut(content, MOST_OF_A_FILE)
+  const hash = await contentHash(content)
   return {
     hash,
     async send(box, path, mode) {

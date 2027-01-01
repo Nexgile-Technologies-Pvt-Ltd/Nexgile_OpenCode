@@ -22,7 +22,7 @@ import { getWorkbenchAllowedDirs } from './workbench'
 import { requestClientOpenFileDialog } from '@nexgile/server-core/transport'
 import { maxAttachmentBytes, runtimeMaxMessageBytes } from '@nexgile/shared/protocol'
 import { readTextBytes } from '@nexgile/shared/utils/text-file'
-import { writeWorkspaceUpload, type WorkspaceUploadInput } from './files-upload'
+import { addFileToFolder, writeWorkspaceUpload, type WorkspaceUploadInput } from './files-upload'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.file.EXISTS,
@@ -195,7 +195,10 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
     if (current && current !== workspaceId) throw new Error('Uploads go only to the workspace this window shows')
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
-    const { path, bytes } = await writeWorkspaceUpload(workspace.rootPath, file, { maxBytes: maxUploadBytes })
+    // SHW-8: into the folder of the workspace that the person chose in the Explorer
+    const { path, bytes } = file?.folder !== undefined
+      ? await addFileToFolder(file, { maxBytes: maxUploadBytes, allowedDirs: getWorkbenchAllowedDirs(deps, workspaceId) })
+      : await writeWorkspaceUpload(workspace.rootPath, file, { maxBytes: maxUploadBytes })
     // The size rounded to 1 MB, never the name (WEB-02 observability)
     deps.platform.logger.info(`[uploadToWorkspace] wrote an upload of about ${Math.round(bytes / 1048576)} MB`)
     return { path }

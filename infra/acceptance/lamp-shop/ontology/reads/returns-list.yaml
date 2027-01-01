@@ -1,0 +1,22 @@
+id: returns-list
+title: Returns list
+connection: microsoft-365
+call: { action: read-rows, version: "1", limit: 1000 }
+input:
+  type: object
+  properties:
+    file: { type: string, title: "Workbook: its number, or its path such as \"Invoices/List.xlsx\"", maxLength: 1000 }
+    fromRow: { type: integer, title: From this row on, minimum: 1, maximum: 1048576 }
+  required: [file]
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      row: { type: integer, title: Number of the row }
+      values: { type: array, title: Its cells, items: { type: string } }
+    required: [row, values]
+state: approved
+source: { kind: service, ref: microsoft-365, place: read-rows }
+owner: role:service-head
+valid: { from: 2026-12-31, until: null }

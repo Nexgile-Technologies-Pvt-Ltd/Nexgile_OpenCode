@@ -1,0 +1,12 @@
+id: returns
+title: Returns
+description: How many returns arrived at our sites.
+object: returned-parcel
+formula: count()
+unit: returns
+day: arrived_at
+known: { from: 2026-01-01, to: 2026-03-31, is: "2061" }
+state: approved
+source: { kind: person, ref: The lead of logistics }
+owner: role:logistics-head
+valid: { from: 2027-01-01, until: null }

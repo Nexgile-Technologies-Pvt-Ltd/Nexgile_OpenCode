@@ -10,13 +10,15 @@
  */
 import type { ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../../authz/authorize.ts'
+import { actingPerson } from '../../../http/acting.ts'
 import type { HandlerDef } from '../../../http/bind-routes.ts'
 import type { RequestContext } from '../../../http/context.ts'
 import type { AppDeps } from '../../../http/deps.ts'
 import { ApiError } from '../../../http/errors.ts'
 import { cut } from '../../identity/store.ts'
+import { repositoryRightsOn } from '../../repository-rights/rule.ts'
 import { linkEndLocation } from './places.ts'
-import { PERSON_COMMITS_FLAG, type Meta, type Who } from './service.ts'
+import { PERSON_COMMITS_FLAG, type Meta, type PersonGit, type Who } from './service.ts'
 import { removeSignIn, saveSignIn, signInsShown } from './sign-ins.ts'
 
 type Routes = typeof ROUTES
@@ -26,6 +28,14 @@ export const SIGN_INS_SAVED_PER_ORG_HOUR = 20
 
 export const metaOf = (ctx: RequestContext): Meta => ({ requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) })
 
+/** Who reads or changes this for the organisation (`git.installation.manage` was asked for before), while the feature is there for them; null: whatever is switched off. */
+export function managerHere(people: PersonGit | null, ctx: RequestContext, orgId: string): Who {
+  const who = { orgId, userId: actingPerson(ctx) }
+  if (people && !people.isOn(who)) throw new ApiError('feature_disabled', 'Commits in the name of a person are turned off for now.', { details: { flag: PERSON_COMMITS_FLAG } })
+  ctx.responseHeaders.set('Cache-Control', 'no-store')
+  return who
+}
+
 export function gitSignInHandlers(deps: AppDeps): {
   'git.signIns.list': HandlerDef<Routes['git.signIns.list']>
   'git.signIns.save': HandlerDef<Routes['git.signIns.save']>
@@ -33,13 +43,8 @@ export function gitSignInHandlers(deps: AppDeps): {
   'git.peopleCallback': HandlerDef<Routes['git.peopleCallback']>
 } {
   const people = deps.personGit
-  const manager = (ctx: RequestContext, orgId: string): Who => {
-    if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
-    const who = { orgId, userId: ctx.principal.userId }
-    if (!people.isOn(who)) throw new ApiError('feature_disabled', 'Commits in the name of a person are turned off for now.', { details: { flag: PERSON_COMMITS_FLAG } })
-    ctx.responseHeaders.set('Cache-Control', 'no-store')
-    return who
-  }
+  // people sign in for their name on commits, or for what they may read (CTL-5)
+  const manager = (ctx: RequestContext, orgId: string): Who => managerHere(repositoryRightsOn(orgId) ? null : people, ctx, orgId)
   return {
     'git.signIns.list': {
       authz: { action: 'git.installation.manage', orgFrom: 'params.orgId' },

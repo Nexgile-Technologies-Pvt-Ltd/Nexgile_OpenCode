@@ -4,6 +4,7 @@
  */
 import { randomBytes } from 'node:crypto'
 import type { AgentPackage, ObjectData } from '@nexgile/agent-spec/schema'
+import { choicesOfStart, choicesToSee, type ChoicesToSee, type ConnectionChoices } from '../connection-choices/index.ts'
 import type { Clock, ContentChecks, Json, JsonObject } from '../contracts/index.ts'
 import { CannotDecrypt, type RuntimeKeys } from '../record/case-keys.ts'
 import { addAreaEvent } from '../record/index.ts'
@@ -18,7 +19,7 @@ import { exampleOf, isBareSecret, type Message, needsCertificate, secretOfForm, 
 import { isOwnAddress, keyOfAddress, placeOfAddress } from './key.ts'
 import { type KeptMessage, messageOf, openMessage } from './kept.ts'
 import { type MadeUpMessage, madeUpMessage } from './example.ts'
-import { type AddressProblem, type EventLook, lookAtMessage, problemsOfSetting } from './look.ts'
+import { type AddressProblem, type EventLook, lookAtMessage, problemsOfChoice, problemsOfSetting } from './look.ts'
 import { readMessage, typeOfText } from './message.ts'
 import { readPlace } from './place.ts'
 import { type EventAddress, type EventAddresses, MOST_KEEP_DAYS, OLD_SECRET_MS, type Sign } from './setting.ts'
@@ -38,6 +39,8 @@ export interface AddressDeskOptions {
   hasSecretInFile(areaId: string, trigger: string): boolean
   /** As the door has it. */
   namedSecret?: NamedSecretOf
+  /** What the area has several of under one name (TOL-2). Left out: nothing. */
+  choices?(areaId: string): ConnectionChoices
 }
 
 /** `off`: the area says nothing about it, so it takes only what its package says. `no_secret`: it refuses everything until it has one. `gone`: no active release has its workflow any more. */
@@ -68,6 +71,8 @@ export interface AddressToSee {
   state: AddressState
   /** A value that every run of the workflow needs, and that nobody takes out of the message, for example since a new release. So every event is refused. */
   lacks: string | null
+  /** A connection of which the area has several and that neither this address nor the area says: every event is refused. */
+  lacksChoice: string | null
   secret: { /** Who makes it. */ madeBy: 'here' | 'there' | 'none'; /** The newest first. */ all: SecretToSee[]; /** The settings file names one too. */ inFile: boolean; /** The secret of the area that it uses in place of one of its own. */ named: string | null }
   /** Of the last 24 hours. */
   came: number
@@ -83,6 +88,8 @@ export interface WorkflowForEvents {
   title: string
   description: string | null
   input: ObjectData
+  /** What an address of it can say, where the area has several connections under one name. */
+  connections: ChoicesToSee[]
   whyNot: 'needs_person' | null
 }
 
@@ -134,7 +141,7 @@ export class AddressDesk {
       return { rows, secrets: await listEventSecretTimes(tx, now), counts: await countEventArrivals(tx, rows.map((row) => row.id), new Date(now.getTime() - DAY_MS)) }
     }, 'event_addresses.list')
     const packages = await this.packages(areaId)
-    return rows.map((row) => toSee(row, packages.get(row.package), secrets.filter(({ triggerId }) => triggerId === row.id), counts.get(row.id)!, hasSecretInFile(areaId, row.id)))
+    return rows.map((row) => toSee(row, packages.get(row.package), secrets.filter(({ triggerId }) => triggerId === row.id), counts.get(row.id)!, hasSecretInFile(areaId, row.id), this.options.choices?.(areaId)))
   }
 
   async one(areaId: string, id: string): Promise<AddressToSee | null> {
@@ -145,6 +152,7 @@ export class AddressDesk {
     const all = [...(await this.packages(areaId, only))].flatMap(([name, { pkg, version }]) =>
       Object.values(pkg?.workflows ?? {}).filter(({ id }) => whyNotByEvent(pkg!, id) !== 'no_such_workflow').map((workflow): WorkflowForEvents => ({
         package: name, packageTitle: pkg!.manifest.title, version, workflow: workflow.id, title: workflow.title, description: workflow.description ?? null, input: workflow.input,
+        connections: choicesToSee(choicesOfStart(this.options.choices?.(areaId) ?? {}, pkg!, { part: 'workflows', id: workflow.id }), 'area'),
         whyNot: whyNotByEvent(pkg!, workflow.id) as WorkflowForEvents['whyNot'],
       })),
     )
@@ -162,7 +170,7 @@ export class AddressDesk {
   async look(areaId: string, name: string, value: EventAddress, message?: { arrivalId: string } | { text: string }): Promise<{ problems: AddressProblem[]; events: EventLook[] | null; noMessage: NoMessage | 'not_there' | 'not_read' | null }> {
     const place = placeOfAddress(name)
     const pkg = (await this.packages(areaId, place.package)).get(place.package)?.pkg ?? null
-    const problems = problemsOfSetting(pkg, name, value)
+    const problems = problemsOfSetting(pkg, name, value, this.options.choices?.(areaId))
     const isUsable = pkg !== null && !problems.some(({ path }) => path.length === 0)
     if (!message || !isUsable) return { problems, events: null, noMessage: null }
     if ('text' in message) {
@@ -187,7 +195,7 @@ export class AddressDesk {
   /** What stands in the way of a setting, for whoever saves it. */
   async problems(areaId: string, name: string, value: EventAddress): Promise<AddressProblem[]> {
     const { package: from } = placeOfAddress(name)
-    return problemsOfSetting((await this.packages(areaId, from)).get(from)?.pkg ?? null, name, value)
+    return problemsOfSetting((await this.packages(areaId, from)).get(from)?.pkg ?? null, name, value, this.options.choices?.(areaId))
   }
 
   /** Brings what the settings of the area say to the door, as `ScheduleDesk.follow` does for the clock. `keepsSecrets`: the part of the area rests, and its addresses come again as they were. */
@@ -421,7 +429,7 @@ export function bodyOf(kept: KeptMessage): Json | undefined {
 
 /** Standard Webhooks and those that use its libraries want this form. For everybody else it is a text without signs that a form or a header would change. */
 const newSecret = (sign: Sign): string => (sign.form === 'standard' ? `whsec_${randomBytes(32).toString('base64')}` : randomBytes(32).toString('base64url'))
-function toSee(row: TriggerRow, active: ActivePackage | undefined, secrets: ReadonlyArray<Omit<EventSecretRow, 'ciphertext' | 'keyId'>>, { last, came, failed, lastSecret }: EventCounts, inFile: boolean): AddressToSee {
+function toSee(row: TriggerRow, active: ActivePackage | undefined, secrets: ReadonlyArray<Omit<EventSecretRow, 'ciphertext' | 'keyId'>>, { last, came, failed, lastSecret }: EventCounts, inFile: boolean, choices: ConnectionChoices = {}): AddressToSee {
   const value = addressPartOf(row)
   const pkg = active?.pkg
   const workflow = pkg && Object.hasOwn(pkg.workflows, row.workflow) ? pkg.workflows[row.workflow]! : null
@@ -432,6 +440,7 @@ function toSee(row: TriggerRow, active: ActivePackage | undefined, secrets: Read
   const named = value?.secret?.named ?? null
   return {
     lacks: (input && workflow?.input.required?.find((name) => !Object.hasOwn(input, name))) ?? null,
+    lacksChoice: (pkg && workflow && problemsOfChoice(pkg, value ?? {}, row, choices).map(({ path }) => String(path[1]))[0]) ?? null,
     id: row.id, name: keyOfAddress(row.id), title, isOwn: isOwn(row), value, proof, package: row.package, workflow: row.workflow,
     workflowTitle: workflow?.title ?? null, packageTitle: pkg?.manifest.title ?? null, version: active?.version ?? null,
     state: row.goneAt ? 'gone' : madeBy !== 'none' && named === null && secrets.length === 0 && !inFile ? 'no_secret' : 'on',

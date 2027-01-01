@@ -11,6 +11,7 @@ import type { Editor } from '@tiptap/core'
 import { AGENT_CHAT_CONTEXT_PAGES } from '@nexgile/platform-client'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
 import { parseSpecMarkdown, specSchema } from '@nexgile/spec-editor'
+import { flagsStore } from '../../../../shell/flags'
 import { en, render, textOf } from '../../../__tests__/fixtures'
 import { AgentDrawerHost, AgentDrawerTab, AGENT_DRAWER_ID, askAgentCode } from '../AgentDrawer'
 import {
@@ -626,6 +627,29 @@ describe('the drawer as drawn', () => {
     expect(starters({ canWrite: true }, itemsPage)).toBe(0)
     // a viewer asks, and is not offered what they cannot do
     expect(starters({ canWrite: false }, specsPage)).toBe(0)
+  })
+
+  test('in full depth the box of a new chat is at the lower end from the start, under the four offers; without the switch it follows them', () => {
+    const before = flagsStore.isSetOn
+    const drawn = (isOn: boolean) => {
+      flagsStore.isSetOn = (_scope, key) => isOn && key === 'specs.full_depth'
+      resetAgentDrawer()
+      setAgentProject({ ...project, canWrite: true }, { context: { kind: 'page', page: 'specs' }, label: 'Specs' })
+      openAgentDrawer()
+      const html = render(createElement(AgentDrawerHost, { client }))
+      return { html, dock: html.indexOf('data-chat-dock=""'), offers: html.lastIndexOf('data-spec-starter="'), box: html.indexOf('data-chat-question') }
+    }
+    try {
+      const inDepth = drawn(true)
+      expect(inDepth.offers).toBeGreaterThan(-1)
+      expect(inDepth.dock).toBeGreaterThan(inDepth.offers)
+      expect(inDepth.box).toBeGreaterThan(inDepth.dock)
+      const asBefore = drawn(false)
+      expect(asBefore.dock).toBe(-1)
+      expect(asBefore.box).toBeGreaterThan(asBefore.offers)
+    } finally {
+      flagsStore.isSetOn = before
+    }
   })
 
   test('the chip removed: the words say so and offer it back; a passage too long says why it is not sent', () => {

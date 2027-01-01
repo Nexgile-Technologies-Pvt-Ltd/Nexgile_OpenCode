@@ -25,12 +25,14 @@ export interface TransportBannerCopy {
  * them equal) that the desktop words for a cloud workspace.
  */
 export const GATEWAY_CLOSE = { starting: 4101, unavailable: 4102, rateLimited: 4105, sessionEnded: 4106 } as const
+/** MCH-9: the 4102 of a workspace on a customer's machine that has no connection now. */
+const MACHINE_AWAY_REASON = 'workspace_machine_away'
 /** HND-05: `session_ended` reasons about this workspace's access, not the sign-in (PLT-08's re-check). */
 const ACCESS_REASONS = ['access_removed', 'role_changed']
 
 /**
  * HND-05: the copy for a cloud workspace's connection (the window shows one opened from Nexgile Cloud), by the
- * gateway's close code: 4101 Starting your workspace, 4102 Workspace unavailable, 4105 too many connections, 4106
+ * gateway's close code: 4101 Starting your workspace, 4102 Workspace unavailable (or its machine is away), 4105 too many connections, 4106
  * Sign in again (or no access), and a token the main process could not give (the account needs a sign-in).
  */
 export function getCloudWorkspaceBannerCopy(state: TransportConnectionState): TransportBannerCopy {
@@ -41,6 +43,9 @@ export function getCloudWorkspaceBannerCopy(state: TransportConnectionState): Tr
   const reason = state.lastClose?.reason ?? ''
   if (code === GATEWAY_CLOSE.starting) {
     return { title: i18n.t('transport.cloud.starting'), description: i18n.t('transport.cloud.startingDesc'), showRetry: true, tone: 'info' }
+  }
+  if (code === GATEWAY_CLOSE.unavailable && reason === MACHINE_AWAY_REASON) {
+    return { title: i18n.t('transport.cloud.machineAway'), description: i18n.t('transport.cloud.machineAwayDesc'), showRetry: true, tone: 'warning' }
   }
   if (code === GATEWAY_CLOSE.unavailable) {
     return { title: i18n.t('transport.cloud.unavailable'), description: i18n.t('transport.cloud.unavailableDesc'), showRetry: true, tone: 'error' }
@@ -184,16 +189,17 @@ export function TransportConnectionBanner({
     >
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-sm font-medium truncate">{copy.title}</p>
-          <p className="text-xs opacity-90 truncate">{copy.description}</p>
+          <p className="break-words text-sm font-medium">{copy.title}</p>
+          {/* In the colour of the page's words: a paler tone of the banner's own colour is too weak to read */}
+          <p className="break-words text-xs text-foreground">{copy.description}</p>
         </div>
         {copy.showRetry && (
-          <Button size="sm" variant="outline" onClick={onRetry} className="titlebar-no-drag shrink-0 h-7">
+          <Button size="sm" variant="outline" onClick={onRetry} className="titlebar-no-drag h-7 shrink-0 pointer-coarse:h-11">
             {t('common.retry')}
           </Button>
         )}
         {copy.signIn && onSignIn && (
-          <Button size="sm" variant="outline" onClick={onSignIn} className="titlebar-no-drag shrink-0 h-7" data-testid="transport-sign-in">
+          <Button size="sm" variant="outline" onClick={onSignIn} className="titlebar-no-drag h-7 shrink-0 pointer-coarse:h-11" data-testid="transport-sign-in">
             {t('transport.cloud.signIn')}
           </Button>
         )}

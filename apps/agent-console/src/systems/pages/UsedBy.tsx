@@ -38,8 +38,24 @@ export function UsedBy({ area, connection: { name }, timeZone }: { area: AreaOfM
           </Link>
         </p>
       )}
+      {(known.data?.schedules.length ?? 0) > 0 && (
+        <section aria-labelledby="used-by-schedules" className="mb-3 max-w-3xl rounded-lg border bg-paper px-4 py-4 text-label">
+          <h2 id="used-by-schedules" className="mb-1 text-label-lg font-semibold">
+            {t('connections.uses.schedules')}
+          </h2>
+          <ul className="list-disc space-y-1 ps-5">
+            {known.data!.schedules.map(({ id, title }) => (
+              <li key={id} className="break-words">
+                <Link to={`${areaPath(area.id, 'starts', 'clock')}?${new URLSearchParams({ open: id }).toString()}`} className="underline underline-offset-2">
+                  {visible(title)}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {known.data?.packages.length === 0 ? (
-        known.data.bases.length === 0 && !known.data.index && <p>{t('connections.uses.none', { connection: name })}</p>
+        known.data.bases.length === 0 && known.data.schedules.length === 0 && !known.data.index && <p>{t('connections.uses.none', { connection: name })}</p>
       ) : (
         <ul className="max-w-3xl space-y-3">
           {known.data?.packages.map((one) => (
@@ -91,9 +107,9 @@ function Used({ area, use: { package: name, title, version, isActive, who, calls
               {some.map((one) => (
                 <li key={one.id} className="break-words">
                   {kind === 'workflow' ? (
-                    visible(one.title)
+                    <span id={`${id}-${kind}-${one.id}`}>{visible(one.title)}</span>
                   ) : (
-                    <Link to={areaPath(area.id, 'agents', name, one.id)} className="underline underline-offset-2">
+                    <Link id={`${id}-${kind}-${one.id}`} to={areaPath(area.id, 'agents', name, one.id)} className="underline underline-offset-2">
                       {visible(one.title)}
                     </Link>
                   )}
@@ -104,7 +120,7 @@ function Used({ area, use: { package: name, title, version, isActive, who, calls
                       {area.roles.includes('administrator') && (
                         <>
                           {' · '}
-                          <Link to={accessPath(area.id, { kind, package: name, id: one.id })} className="underline underline-offset-2">
+                          <Link to={accessPath(area.id, { kind, package: name, id: one.id })} aria-describedby={`${id}-${kind}-${one.id}`} className="underline underline-offset-2">
                             {t('connections.uses.giveAccess')}
                           </Link>
                         </>

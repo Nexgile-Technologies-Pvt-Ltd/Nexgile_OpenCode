@@ -154,6 +154,7 @@ describe('studioProblem', () => {
     expect(key(422, 'limit_reached', { details: { limit: 'something_else', max: 5 } }).key).toBe('web.common.unexpected')
     expect(key(429, 'rate_limited', { retryAfterSeconds: 12 })).toEqual({ key: 'web.common.rateLimited', values: { seconds: 12 } })
     expect(studioProblem({ code: 'timeout' })).toEqual({ key: 'cloud.common.offline' })
+    expect(studioProblem({ status: 0, code: 'network', details: { reason: 'answered_on_the_way' } })).toEqual({ key: 'studio.errors.onTheWay' })
     expect(key(500, 'internal')).toEqual({ key: 'web.common.unexpected' })
     expect(key(401, 'unauthenticated').silent).toBe(true)
     expect(studioProblem(new Error('x'))).toEqual({ key: 'web.common.unexpected' })

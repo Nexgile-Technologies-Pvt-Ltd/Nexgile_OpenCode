@@ -22,6 +22,10 @@ export interface ShownAct {
 export const actsOf = (events: readonly RunEventView[], step: string): ShownAct[] =>
   events.flatMap(({ event, number, at, actor, values }) => (event.type === 'computer.acted' && event.step === step ? [{ number, at, person: actor.kind === 'person' ? actor.id : null, act: event, values }] : [])).reverse()
 
+/** Where the browser of a step ran last. Null: on the own service, or it never had one. */
+export const placeOfBrowser = (events: readonly RunEventView[], step: string): string | null =>
+  events.reduce<string | null>((last, { event }) => (event.type === 'computer.opened' && event.step === step ? (event.place ?? null) : last), null)
+
 /** The files that the sites gave and that the agent wrote in this step, each once, as they were called last. */
 export function filesOf(events: readonly RunEventView[], step: string): Array<{ id: string; name: string }> {
   const found = new Map<string, string>()

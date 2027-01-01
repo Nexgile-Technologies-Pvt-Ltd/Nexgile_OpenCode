@@ -155,7 +155,8 @@ test('BRN-5: What is left to build after Link to code with agent on a design and
   await box(editor).fill(`${REQUEST}\n\nSurtout les remboursements 💶`)
   await runDocumentAction(editor, ACTION)
   await expect(box(editor)).toHaveValue(`${REQUEST}\n\nSurtout les remboursements 💶`)
-  await box(editor).focus()
+  // what stands in the box unsent is there again after the next load: taken out
+  await box(editor).fill('')
   await editor.keyboard.press('Escape')
   await expect(drawer(editor)).toHaveCount(0)
   await expectFocusAt(editor, ACTION)

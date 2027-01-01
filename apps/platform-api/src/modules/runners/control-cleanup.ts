@@ -7,9 +7,12 @@
  * - `runner_deliveries` older than 30 days;
  * - `runner_watches` of workspaces that were deleted (the rows of a stopped workspace stay: they wake it);
  * - the keys and certificates of customers' machines (MCH-9) that ended more than 30 days ago: what they did is in the audit log.
+ * - the list of all work (CLI-8): its rows of deleted workspaces, and the last words of chats that nobody went on with for 30 days.
  * `runner_heartbeats` keeps one row per instance and goes with the workspace (OPS-07).
  */
 import type { Db } from '@nexgile/db'
+import { sweepAllWork } from '../../cowork/all-work/store.ts'
+import { sweepTalkDays } from '../../cowork/talk/minutes.ts'
 
 export const RUNNER_EVENT_RETENTION_DAYS = 30
 /** How long a refused credential row is kept after it expired or was revoked. */
@@ -24,6 +27,8 @@ export interface RunnerControlCleanup {
   deliveries: number
   watches: number
   machines: number
+  work: number
+  talks: number
 }
 
 export async function cleanupRunnerControl(db: Db, now: Date, batchRows = CLEANUP_BATCH_ROWS): Promise<RunnerControlCleanup> {
@@ -98,5 +103,5 @@ export async function cleanupRunnerControl(db: Db, now: Date, batchRows = CLEANU
       { name: 'runners.machine_certificates_cleanup' },
     ),
   )
-  return { events, credentials, deliveries, watches, machines: keys + certificates }
+  return { events, credentials, deliveries, watches, machines: keys + certificates, work: await sweepAllWork(db, now), talks: await sweepTalkDays(db, now) }
 }

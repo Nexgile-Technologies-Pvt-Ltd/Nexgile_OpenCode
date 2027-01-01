@@ -46,7 +46,7 @@ export function useDirectoryPicker(
       const path = await window.electronAPI.openFolderDialog()
       if (path) onSelect(path)
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error'
+      const message = error instanceof Error ? error.message : t('common.unknownError')
       toast.error(t('toast.failedToOpenFolderPicker'), {
         description: message,
       })

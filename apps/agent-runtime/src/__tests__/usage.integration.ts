@@ -251,3 +251,11 @@ test('somebody who has left is a number at once, and their access key of before 
   expect(await named()).toMatch(/,gone,\d+,Gone: person \d+,,/)
   expect((await file(ada, 'by=person&language=de')).text).toMatch(/;Nicht mehr da: Person \d+;/)
 })
+
+test('an area that gets the part while the program works has its report a moment later, with what the record has from before', async () => {
+  const report = (path: string) => call(program, adam, 'GET', at(path, 'sales'))
+  expect([(await usage(adam, '', 'sales')).status, (await report('/usage/report?time=this_month&by=agent')).status]).toEqual([404, 404])
+  expect((await call(program, adam, 'POST', at('/new-parts', 'sales'), { parts: [{ part: 'usage', on: true, replaces: null }], reason: 'We begin with it today' })).status).toBe(200)
+  // the next round of the program would be an hour later
+  await until('the area is counted', async () => (await usage(adam, '', 'sales')).status === 200 && (await report('/usage/report?time=this_month&by=agent')).status === 200, 15_000)
+})

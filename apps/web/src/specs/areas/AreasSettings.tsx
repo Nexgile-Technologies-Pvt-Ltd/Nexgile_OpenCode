@@ -5,7 +5,8 @@
  */
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Member, OrgRole, SpecAreaMember, SpecAreaMembersList, SpecProjectDetail } from '@nexgile/platform-client'
+import { leadsSpecs, type Member, type SpecAreaMember, type SpecAreaMembersList, type SpecProjectDetail } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { formatList } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -17,7 +18,7 @@ import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/
 import { useQuietRead } from '../feature-rules/useQuietRead'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { loadOrgPeople, personLabel } from '../org-people'
-import { onlyViews } from '../permissions'
+import { onlyViews, type InOrg } from '../permissions'
 import { AccessDialog } from './AccessDialog'
 import { areasProblem } from './model'
 import { SeesDialog } from './SeesDialog'
@@ -29,7 +30,7 @@ interface RowActions {
 }
 
 /** The people with a part, apart from the requests (unit tests render it with `react-dom/server`). */
-export function PartsList({ list, orgRoles, ...actions }: { list: SpecAreaMembersList; orgRoles?: ReadonlyMap<string, OrgRole> } & RowActions) {
+export function PartsList({ list, orgRoles, ...actions }: { list: SpecAreaMembersList; orgRoles?: ReadonlyMap<string, InOrg> } & RowActions) {
   const { t, i18n } = useTranslation()
   if (list.items.length === 0) return <p className="text-label-sm text-foreground/70" data-parts-empty="">{t('specs.areas.empty')}</p>
   return (
@@ -101,10 +102,10 @@ export function AreasSettings({ org, project, client, onNotAllowed }: { org: Cur
 
   const list = state.status === 'ready' ? state.value : null
   const exclude = useMemo(
-    () => new Set([...members, ...(list?.items.map(m => m.userId) ?? []), ...(people.status === 'ready' ? people.value.people.filter(p => p.role === 'owner' || p.role === 'admin').map(p => p.userId) : [])]),
+    () => new Set([...members, ...(list?.items.map(m => m.userId) ?? []), ...(people.status === 'ready' ? people.value.people.filter(leadsSpecs).map(p => p.userId) : [])]),
     [members, list, people],
   )
-  const orgRoles = useMemo(() => new Map<string, OrgRole>(people.status === 'ready' ? people.value.people.map(p => [p.userId, p.role]) : []), [people])
+  const orgRoles = useMemo(() => new Map<string, InOrg>(people.status === 'ready' ? people.value.people.map(p => [p.userId, p]) : []), [people])
   const close = () => setDialog(null)
   const personOf = (member: SpecAreaMember) => ({ userId: member.userId, name: member.displayName || unnamed })
 
@@ -180,12 +181,7 @@ export function AreasSettings({ org, project, client, onNotAllowed }: { org: Cur
           onClose={close}
           onConfirm={async () => {
             const { member } = dialog
-            try {
-              await client.call('specs.areas.remove', { params: { orgId, projectId, userId: member.userId } })
-            } catch (error) {
-              // taken away meanwhile, in another tab or by somebody else: it is gone either way
-              if (!areasProblem(error).gone) throw error
-            }
+            await unlessGone(client.call('specs.areas.remove', { params: { orgId, projectId, userId: member.userId } }))
             close()
             setNotice(t('specs.areas.removed', { name: member.displayName || unnamed }))
             await reload(true)

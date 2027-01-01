@@ -1,7 +1,8 @@
-/** What a message of a GitHub or GitLab webhook proves and which ticket it is about (JSY-2.1); Azure DevOps has its own test beside its webhooks. No database. */
+/** What a message of a GitHub, GitLab or Linear webhook proves and which ticket it is about (JSY-2.1); Azure DevOps has its own test beside its webhooks. No database. */
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { createFakeGithubIssues, type FakeGithubIssues } from '../../../../test/fakes/fake-github-issues.ts'
 import { createFakeGitlabIssues, type FakeGitlabIssues } from '../../../../test/fakes/fake-gitlab-issues.ts'
+import { createFakeLinear, type FakeLinear } from '../../../../test/fakes/fake-linear.ts'
 import { WEBHOOK_SENDERS } from '../webhook.ts'
 
 const SECRET = 'made-up-secret'
@@ -81,5 +82,40 @@ describe('GitLab', () => {
     expect(ticketOf({ ...here, object_kind: 'merge_request', object_attributes: { id: 5 } }, project)).toBeNull()
     expect(ticketOf({ project: { id: 1 }, object_kind: 'issue', object_attributes: { id: 5 } }, project)).toBeNull()
     for (const odd of [null, [], 'text', {}, here, { ...here, object_kind: 'issue' }, { object_kind: 'issue', object_attributes: { id: 5 } }]) expect(ticketOf(odd, project)).toBeNull()
+  })
+})
+
+describe('Linear', () => {
+  const { header, check, ticketOf } = WEBHOOK_SENDERS.linear
+  const URL_HERE = 'https://app.nexgile.test/api/v1/webhooks/linear/1'
+  let linear: FakeLinear
+  let project: { externalId: string; key: string }
+  let secret = ''
+  beforeEach(async () => {
+    linear = createFakeLinear()
+    project = { externalId: await linear.team('SHOP'), key: 'SHOP' }
+    secret = await linear.hook('SHOP', URL_HERE)
+  })
+
+  test('an issue, a comment of it and one that goes to another team; the secret is the one that Linear thought of', () => {
+    linear.add('SHOP', { title: 'Another one' })
+    const issue = linear.add('SHOP', { title: 'Very secret title' })
+    linear.comment(issue, 'Very secret words')
+    linear.remove(issue)
+    linear.restore(issue)
+    linear.move(issue, 'OPS')
+    linear.add('OPS', { title: 'Of another team' })
+    const messages = linear.messages()
+    const about = messages.map((m) => {
+      const signed = m.headers[header.toLowerCase()] ?? null
+      expect(m.url).toBe(URL_HERE)
+      expect(check(bytes(m.body), signed, secret)).toBe('valid')
+      expect(check(bytes(m.body), signed, SECRET)).not.toBe('valid')
+      expect(check(bytes(`${m.body} `), signed, secret)).not.toBe('valid')
+      for (const other of [null, '', 'x', `${signed}0`]) expect(check(bytes(m.body), other, secret)).not.toBe('valid')
+      return ticketOf(JSON.parse(m.body), project)
+    })
+    expect(about.length).toBeGreaterThanOrEqual(5)
+    expect(new Set(about)).toEqual(new Set(['1', '2']))
   })
 })

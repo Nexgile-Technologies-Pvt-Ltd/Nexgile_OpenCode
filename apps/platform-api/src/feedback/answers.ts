@@ -27,9 +27,11 @@ import {
   type ThemeNext,
   type ThemeVerdictAnswerKind,
 } from '@nexgile/platform-client'
+import { memberMay } from '../authz/own-roles.ts'
 import { ApiError } from '../http/errors.ts'
 import type { SpecsNotifier } from '../notifications/producers.ts'
 import { recordSpecsEvent } from '../specs/activity.ts'
+import { projectRowMay, runsProjectRow } from '../specs/authz.ts'
 import type { SpecsChangeActor } from '../specs/store.ts'
 import { readItem } from '../specs/work-items/records.ts'
 import { addComment, createWorkItem, setByTicket, updateWorkItem, type WorkItemsContext } from '../specs/work-items/service.ts'
@@ -309,19 +311,18 @@ async function nameOf(tx: OrgTx, userId: string): Promise<string | null> {
 const ASKED_AT_MOST = 10
 
 /**
- * Who may start Cowork in the project besides `not`: those who may start a workspace of the organisation (its Owners, Admins and
- * Editors) and write the project's work items, and for whom runs in the cloud are on. Rank 0: who has the theme or the item;
+ * Who may start Cowork in the project besides `not`: those who may start a workspace of the organisation and write the project's work items, and for whom runs in the cloud are on. Rank 0: who has the theme or the item;
  * 1: the project's Owners and Admins; 2: the organisation's; 3: the other Editors of the project.
  */
 export async function whoMayStart(tx: OrgTx, about: { projectId: string; not: string; themeAssigneeId: string | null; itemId: string | null }, runsOn: (userId: string) => boolean): Promise<Array<{ userId: string; rank: number }>> {
   const rows = await tx.named('feedback.answer_starters')<{ userId: string; rank: number }>`
     select m.user_id as "userId", case
         when m.user_id = ${about.themeAssigneeId}::uuid or m.user_id = (select w.assignee_user_id from work_items w where w.org_id = ${tx.orgId} and w.id = ${about.itemId}::uuid) then 0
-        when p.role in ('owner', 'admin') then 1
-        when m.role in ('owner', 'admin') then 2
+        when ${runsProjectRow(tx, tx.fragment`p`)} then 1
+        when ${memberMay(tx, 'specs.manage')} then 2
         else 3 end as rank
     from memberships m left join spec_project_members p on p.org_id = m.org_id and p.project_id = ${about.projectId} and p.user_id = m.user_id
-    where m.org_id = ${tx.orgId} and m.user_id <> ${about.not} and m.role in ('owner', 'admin', 'editor') and (m.role in ('owner', 'admin') or p.role in ('owner', 'admin', 'editor'))
+    where m.org_id = ${tx.orgId} and m.user_id <> ${about.not} and ${memberMay(tx, 'workspace.create')} and ${memberMay(tx, 'specs.work')} and (${memberMay(tx, 'specs.manage')} or ${projectRowMay(tx, 'workItem.write', tx.fragment`p`)})
     order by rank, m.user_id limit 1000`
   return rows.filter((r) => runsOn(r.userId))
 }

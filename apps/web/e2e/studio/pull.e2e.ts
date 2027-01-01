@@ -164,6 +164,8 @@ test('a place that refuses the step says why, and letting go there, outside, or 
   expect(await steps(page)).toEqual(ORDER)
   expect((await flowOf(page, org, project)).version).toBe(1)
   // A press without a pull opens the step, also when the hand shakes a little
+  // in the middle of the picture: with every part on there is a row of buttons at its foot
+  await step(page, 'decide').evaluate((it) => it.scrollIntoView({ block: 'center' }))
   const { x, y } = await middleOf(step(page, 'decide'))
   await page.mouse.move(x, y)
   await page.mouse.down()

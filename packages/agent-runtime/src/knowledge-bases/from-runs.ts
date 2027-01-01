@@ -190,7 +190,7 @@ export class StepsInBases implements BaseDesk {
         const kept = (marks: readonly string[]): BroughtBy => ({ package: place.package, workflow: place.workflow, run: runId, case: caseId, step: place.id, ...(marks.length > 0 && { marks: [...marks] }) })
         const items = [
           ...put.map((document, index): NewItem => ({
-            what: 'put', name: document.key, title: document.title, address: null, changedOn: at, source: null, readers: document.readers ?? 'all', fields: document.fields, file: own[index]!, kept: kept(document.marks),
+            what: 'put', name: document.key, title: document.title, address: null, changedOn: at, madeOn: now.get(document.key)?.newest ? null : at, source: null, readers: document.readers ?? 'all', fields: document.fields, file: own[index]!, kept: kept(document.marks),
           })),
           ...remove.filter((name) => now.get(name)!.newest !== null || now.get(name)!.answers).map((name): NewItem => ({ what: 'remove', name })),
         ]

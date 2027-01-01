@@ -197,6 +197,8 @@ export function afterPart(work: Pick<StoredWork, 'kind' | 'part' | 'seen' | 'qui
   const final = FINAL[code]
   if (final) return { ends: final, ...same }
   if (code === 'timeout' || code === 'cost_limit' || code === 'context_full') return again(work.quiet, progressed)
+  // its calls failed again and again: once more from a new beginning when it had come further before that, and else it would only do the same
+  if (code === 'mistakes') return progressed ? again(work.quiet, true) : { ends: 'mistakes', ...same }
   // the model or the workspace did not answer. What never began is told at once, as any answer is; a server that went away in the first
   // seconds, as at each new version, takes no request with it
   if (work.part === 1 && !seen.began && code !== 'lost') return { ends: 'failed', ...same }

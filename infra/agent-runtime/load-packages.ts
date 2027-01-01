@@ -4,7 +4,7 @@
  */
 const NOT_NPM = /^(?:[./]|node:|bun(?::|$)|@nexgile\/)/
 const named = new Map<string, string>()
-for (const pattern of ['apps/agent-runtime/src/**/*.ts', 'packages/*/src/**/*.ts']) {
+for (const pattern of ['apps/agent-runtime/src/**/*.ts', 'packages/*/src/**/*.ts', 'infra/agent-runtime/browser/*.ts']) {
   for await (const file of new Bun.Glob(pattern).scan({ cwd: '/app' })) {
     const text = await Bun.file(`/app/${file}`).text()
     const found = [...text.matchAll(/^\s*(?:import|export)\s+(?!type\s)(?:[^'"`;]*?\sfrom\s+)?'([^'\n]+)'/gm), ...text.matchAll(/\bimport\('([^'\n]+)'\)/g)]

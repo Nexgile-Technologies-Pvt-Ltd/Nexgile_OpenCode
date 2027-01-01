@@ -41,6 +41,23 @@ describe('ruleNumbers', () => {
     expect([keys('2nd'), keys('the 10th'), keys('3D and 4th-gen')]).toEqual([['2'], ['10'], ['4']]);
   });
 
+  test('#2231: a word that multiplies belongs to its number', () => {
+    expect(['1 million', '1,000,000', 'a million', 'eine Million', '1 Mio.', 'one million'].map((t) => keys(t).at(-1))).toEqual(Array(6).fill('1000000'));
+    expect(['€2.5 million', '2,5 Millionen Euro', '2.5 Mio. €', '2500 k€'].map(keys)).toEqual(Array(4).fill(['2500000 EUR']));
+    expect(['3 thousand', '3 Tausend', '3k rows', 'three thousand'].map(keys)).toEqual(Array(4).fill(['3000']));
+    expect(['2 billion', '2 Milliarden', '2 Mrd.'].map(keys)).toEqual(Array(3).fill(['2000000000']));
+    // names, and words that only begin like one
+    expect([keys('4K screens'), keys('5 millionaires'), keys('1 million.')]).toEqual([[], ['5'], ['1000000']]);
+    expect(ruleNumbers('At most 1 million.')).toEqual([{ written: '1 million', key: '1000000' }]);
+  });
+
+  test('#2231: a number from 13 on in words is that number, written as the text has it', () => {
+    expect(ruleNumbers('Within thirty days.')).toEqual([{ written: 'thirty days', key: '2592000 s', word: true }]);
+    expect(['30 days', 'dreißig Tage', 'trente jours', 'eine 30-tägige Frist', 'dreißigtägig'].map((t) => keys(t).at(-1))).toEqual(Array(5).fill('2592000 s'));
+    expect(['a hundred and fifty euros', 'zweihundert Euro', 'twenty-one pieces', 'zwanzigmal'].map(keys)).toEqual([['150 EUR'], ['200 EUR'], ['21'], ['20']]);
+    expect([keys('5 per cent'), keys('cinq pour cent'), keys('fifty percent')]).toEqual([['5 %'], [], ['50 %']]);
+  });
+
   test('each number once, and nothing from a text without any', () => {
     expect(ruleNumbers('5 of 5, at most five')).toEqual([{ written: '5', key: '5' }]);
     expect([ruleNumbers(''), ruleNumbers('No number at all.')]).toEqual([[], []]);
@@ -58,6 +75,8 @@ describe('numbersThatDiffer', () => {
     ['12 months', '1 year'],
     ['1,5 Stunden', '90 minutes'],
     ['at 8:00', 'at 08:00'],
+    ['within thirty days', 'within 30 days'],
+    ['a file of 1 million rows', 'a file of 1,000,000 rows'],
     ['between 08:00 and 18:00', 'from 8 to 18'],
     ['open 08:00-18:00', 'open from 8 am to 6 pm'],
     ['geöffnet von 8 bis 18 Uhr', 'open 8:00 a.m. to 6:00 p.m.'],

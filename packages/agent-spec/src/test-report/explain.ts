@@ -28,7 +28,7 @@ export function explainReport(given: TestReportFile): string {
   const reserves = report.parts.filter(({ reserve_for }) => reserve_for !== null)
   return [
     `# ${pkg.name} ${pkg.version} ${RESULTS[report.result]}`,
-    `${sayDays(main)}, ${count(set.cases, 'case')} ran with ${sayModels(main)}. ${set.must} of them ${set.must === 1 ? 'has' : 'have'} to pass before a release${set.locked > 0 ? `, and ${set.locked} ${set.locked === 1 ? 'is' : 'are'} locked: the people who improve the agent do not see what is in ${set.locked === 1 ? 'it' : 'them'}` : ''}. ${main.before ? `Version ${main.before.version}, which was active then, ran the same cases with the same models.` : 'No version was active then, so there is nothing to compare with.'}`,
+    `${sayDays(main)}, ${count(set.cases, 'case')} ran with ${sayModels(main)}. ${set.must} of them ${set.must === 1 ? 'has' : 'have'} to pass before a release${set.locked > 0 ? `, and ${set.locked} ${set.locked === 1 ? 'is' : 'are'} outside the package, as each locked case is: this report has only ${set.locked === 1 ? 'its number' : 'their numbers'}` : ''}. ${main.before ? `Version ${main.before.version}, which was active then, ran the same cases with the same models.` : 'No version was active then, so there is nothing to compare with.'}`,
     '## The rules',
     table(['Question', 'Answer', 'Why'], main.decision.rules.map(({ rule, outcome, message }) => [QUESTIONS[rule], OUTCOMES[outcome], message])),
     ...sayRules(rules),
@@ -102,9 +102,9 @@ function sayFailures(cases: readonly ReportCase[]): string[] {
   if (bad.length === 0) return ['## What failed', 'Nothing. Every case passed in every run.']
   const why = ({ runs }: ReportCase): string => {
     const run = runs.find(({ failures }) => failures !== undefined) ?? runs.find(({ problem }) => problem !== undefined)
-    return run?.failures?.[0]?.message ?? run?.problem?.message ?? 'Nobody sees why: this case is locked.'
+    return run?.failures?.[0]?.message ?? run?.problem?.message ?? 'This report does not say it, because the case is not in the package.'
   }
-  const rows = bad.slice(0, MOST_CASES).map((one) => [one.title ?? 'A locked case', one.id, one.must ? 'yes' : 'no', `${one.runs.filter(({ result }) => result === 'passed').length} of ${one.runs.length}`, why(one)])
+  const rows = bad.slice(0, MOST_CASES).map((one) => [one.title ?? 'A case outside the package', one.id, one.must ? 'yes' : 'no', `${one.runs.filter(({ result }) => result === 'passed').length} of ${one.runs.length}`, why(one)])
   return ['## What failed', table(['Case', 'Id', 'Has to pass', 'Passed', 'The first reason'], rows), ...(bad.length > MOST_CASES ? [`${bad.length - MOST_CASES} more are in the report.`] : [])]
 }
 
@@ -134,7 +134,7 @@ function sayJudges(cases: readonly ReportCase[]): string[] {
   const locked = cases.filter((one) => one.locked).length
   return [
     '## What the judges say',
-    `A judge looks at what the agents wrote.${locked > 0 ? ` What it said about ${locked === 1 ? 'the locked case' : `the ${locked} locked cases`} is not here.` : ''}`,
+    `A judge looks at what the agents wrote.${locked > 0 ? ` What it said about ${locked === 1 ? 'the case outside the package' : `the ${locked} cases outside the package`} is not here.` : ''}`,
     table(['Judge', 'Good', 'On average', 'No result', 'Cost'], all.map(({ title, version, judged, good, none, average, least, most, cost, asksModel }) => [
       `${title}${version === null ? '' : ` (version ${version})`}`,
       judged === 0 ? 'nothing was judged' : `${good} of ${judged} (${percent(good / judged)})`,

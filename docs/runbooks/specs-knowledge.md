@@ -814,6 +814,8 @@ lines `knowledge.connection_checked`, `knowledge.connection_refused` and `knowle
   `/guides/connect-sharepoint`, `/guides/connect-google-drive`, `/guides/connect-notion`, `/guides/connect-confluence`, `/guides/connect-jira` and `/guides/connect-slack`. The connection's card names what is missing and which place is closed.
 - **`api_disabled`** (Google Drive): the Google Drive API is off in the customer's project of Google Cloud. **`policy_blocked`**: a
   rule of their Google administrator refuses the account. Both are theirs to change; the guide names where.
+- **`client_credentials_off`** (Linear): the customer's app may not sign in by itself. An admin of their workspace turns on **Client credentials tokens** in the settings of the app
+  ([the guide](../specs/connect-linear.md#make-the-app)). **`other_workspace`** (Linear, Slack): what was entered belongs to another workspace than the one that is connected.
 - **A shared drive is missing in the list**: the account is not a member of it. The drives are read from Google each time and
   are not entered by anybody; `config` holds only the first 50 for the card.
 - **`places_closed`** (Notion): nothing is shared with the connection. **`personal_token`** (Notion, Slack): somebody entered a person's own token,

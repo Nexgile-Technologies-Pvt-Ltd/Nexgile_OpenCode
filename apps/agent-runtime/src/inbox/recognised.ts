@@ -1,6 +1,6 @@
 /** How much was read of some files, for a list: of the scans and photos among them (FIL-2), and what is in the others (FIL-3). The words themselves are in `file-pages.ts`. */
 import { containerOf, formOfFile, isUnclear } from '@nexgile/agent-runtime/recognition'
-import { type AreaTx, countReadPages, type FileRow, readingsOf, type ReadPageRow } from '@nexgile/agent-runtime/store'
+import { type AreaTx, countPagePieces, countReadPages, type FileRow, readingsOf, type ReadPageRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { FileDesk } from '../files-part.ts'
 
@@ -23,11 +23,15 @@ export type PageState = z.input<typeof PageState>
 export const stateOf = (page: Pick<ReadPageRow, 'state' | 'words' | 'unsure' | 'certainty'>): PageState =>
   page.state === 'read' ? (isUnclear(page) ? 'unclear' : 'read') : page.state === 'blank' ? 'blank' : 'failed'
 
-/** By the numbers of the files, with one question to the database. */
+/** By the numbers of the files, with two questions to the database. A page on which more than its words was found (BLD-4) counts with both together. */
 async function recognisedIn(tx: AreaTx, files: readonly string[]): Promise<Map<string, Recognised>> {
-  const rows = await countReadPages(tx, files)
+  const [rows, found] = await Promise.all([countReadPages(tx, files), countPagePieces(tx, files)])
   return new Map([...rows].flatMap(([id, all]) => {
-    const pages = all.filter(({ state }) => state !== 'reading')
+    const more = new Map(found.get(id)?.map((page) => [page.page, page]))
+    const pages = all.filter(({ state }) => state !== 'reading').map((page): Pick<ReadPageRow, 'state' | 'words' | 'unsure' | 'certainty'> => {
+      const both = more.get(page.page)
+      return both ? { ...both, state: 'read' } : page
+    })
     if (pages.length === 0) return []
     const read = pages.filter((page) => stateOf(page) === 'read')
     const sum = (what: 'words' | 'unsure') => read.reduce((so, page) => so + page[what], 0)
@@ -62,7 +66,7 @@ export type Shows = Pick<FileDesk, 'printed'>
 
 export const isPrinted = ({ printed }: Shows, file: Looked): boolean => file.told === null && file.hasPassword !== true && printed.typeOf(file) !== null
 
-/** The same for several files, with two questions to the database. */
+/** The same for several files, with three questions to the database. */
 export async function seenInList(tx: AreaTx, shows: Shows, files: readonly Looked[]): Promise<(file: Looked) => SeenInList> {
   const [recognised, readings] = await Promise.all([recognisedIn(tx, files.map(({ id }) => id)), readingsOf(tx, files)])
   return (file) => {

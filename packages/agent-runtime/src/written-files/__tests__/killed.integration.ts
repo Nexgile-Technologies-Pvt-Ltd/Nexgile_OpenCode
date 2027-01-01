@@ -15,16 +15,24 @@ import { addTestRelease, addTestRun, createTestStore, openConnections, type Test
 import { known } from '../../testing/index.ts'
 
 const file = (name: string, kind: string, text: string) => ['write-file', { name, kind, text }] as const
+const turnover = (total: string) => ['write-turnover', { month: '2026-12-01', total }] as const
 const SCRIPT: Array<{ calls: Array<readonly [name: string, input: unknown]> } | { text: string }> = [
   { calls: [file('Letter', 'pdf', 'one')] },
   // two files of one answer with the same name are two versions
   { calls: [file('Notes', 'md', 'a'), file('Notes', 'md', 'b')] },
   { calls: [file('Letter', 'pdf', 'two'), file('Notes', 'md', 'b')] },
+  // the first JSON does not fit its shape, and what came of it is there until it is written
+  { calls: [file('Page', 'html', '# One'), turnover('a lot')] },
+  { calls: [turnover('10.00'), file('Notes', 'md', 'c')] },
+  { calls: [file('Page', 'html', '# Two'), turnover('12.50')] },
   { text: '{"amount":"600.00","reason":"late"}' },
 ]
-const WRITTEN = ['Letter.docx 1', 'Letter.pdf 1', 'Notes.md 1', 'Notes.md 2', 'Letter.docx 2', 'Letter.pdf 2', 'Notes.md 2 again']
-/** Four calls of the model with their events, and five files. */
-const STEPS = 4 * 2 + 5
+const WRITTEN = [
+  'Letter.docx 1', 'Letter.pdf 1', 'Notes.md 1', 'Notes.md 2', 'Letter.docx 2', 'Letter.pdf 2', 'Notes.md 2 again', 'Page.html 1', 'Turnover.json not written', 'Turnover.json 1', 'Notes.md 3', 'Page.html 2', 'Turnover.json 2',
+]
+const LEFT = ['Letter.docx 1', 'Letter.docx 2', 'Letter.pdf 1', 'Letter.pdf 2', 'Notes.md 1', 'Notes.md 2', 'Notes.md 3', 'Page.html 1', 'Page.html 2', 'Turnover.json 1', 'Turnover.json 2']
+/** Seven calls of the model with their events, and eleven calls of tools. Before and after each step, that are 50 places. */
+const STEPS = 7 * 2 + 11
 
 let t: TestStore
 let sql: SQL
@@ -81,14 +89,14 @@ test('whenever the process is killed, each version of a file is there once, and 
     for (let ended = false; !ended; ) {
       const settings: RealWorkerSettings = { url: t.ownerUrl, folder: t.folder, model: `http://127.0.0.1:${model.port}/v1`, workerId: `worker-${++processes}`, began, writesFiles: true }
       const worker = Bun.spawn([process.execPath, join(import.meta.dir, '../../agent-step/__tests__/real-worker.ts'), JSON.stringify(settings)], { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' })
-      const late = setTimeout(() => worker.kill('SIGTERM'), 40_000)
+      const late = setTimeout(() => worker.kill('SIGTERM'), 60_000)
       const [out, err] = await Promise.all([new Response(worker.stdout).text(), new Response(worker.stderr).text(), worker.exited])
       clearTimeout(late)
       ended = out.includes(ALL_RUNS_ENDED)
       if (!ended && worker.signalCode !== 'SIGKILL') throw new Error(`The worker ended by itself, or nothing went on:\n${out}\n${err}`)
     }
   }
-  await Promise.all([lane(), lane()])
+  await Promise.all([lane(), lane(), lane()])
   expect(Number((await sql`select count(*)::int as n from trial_deaths`)[0].n)).toBe(places.length)
   expect(Number((await sql`select count(*)::int as n from trial_steps where run_id = ${runs[0]!.scope.runId}`)[0].n)).toBe(STEPS)
 
@@ -98,19 +106,23 @@ test('whenever the process is killed, each version of a file is there once, and 
   for (const { name, scope } of runs) {
     const result = (await engine.result(scope.runId)) as Extract<RunResult, { status: 'done' }>
     const { output, use } = result.output as unknown as AgentStepResult & { output: unknown }
-    expect({ name, output, tools: use.toolCalls }).toEqual({ name, output: { amount: '600.00', reason: 'late' }, tools: 5 })
+    expect({ name, output, tools: use.toolCalls }).toEqual({ name, output: { amount: '600.00', reason: 'late' }, tools: 11 })
     const kept = (await record.read({ areaId: 'finance', runId: scope.runId, after: 0, limit: 200 })).map(({ event }) => known(event))
     expect(await verifyRecord({ store: t.store }, scope)).toMatchObject({ events: kept.length, problem: null })
     const said = kept.flatMap((event) => (event.type === 'file.written' ? [event] : []))
-    expect({ name, said: said.map(({ name: of, version, isNew }) => `${of} ${version}${isNew ? '' : ' again'}`) }).toEqual({ name, said: WRITTEN })
+    const all = kept.flatMap((event) => (event.type === 'file.written' ? [`${event.name} ${event.version}${event.isNew ? '' : ' again'}`] : event.type === 'file.not_written' ? [`${event.name} not written`] : []))
+    expect({ name, said: all }).toEqual({ name, said: WRITTEN })
     const rows = (await sql`select id, name, version, newer, state from files where run_id = ${scope.runId} order by name, version`) as Array<{ id: string; name: string; version: number; newer: string | null; state: string }>
-    expect({ name, rows: rows.map((row) => `${row.name} ${row.version} ${row.state}`) }).toEqual({ name, rows: ['Letter.docx 1 ready', 'Letter.docx 2 ready', 'Letter.pdf 1 ready', 'Letter.pdf 2 ready', 'Notes.md 1 ready', 'Notes.md 2 ready'] })
-    expect(rows.map(({ newer }) => newer)).toEqual([rows[1]!.id, null, rows[3]!.id, null, rows[5]!.id, null])
-    expect(new Set(said.map((event) => event.file))).toEqual(new Set(rows.map(({ id }) => id)))
+    const [there, gone] = [rows.filter(({ state }) => state !== 'gone'), rows.filter(({ state }) => state === 'gone')]
+    expect({ name, rows: there.map((row) => `${row.name} ${row.version}`) }).toEqual({ name, rows: LEFT })
+    expect({ name, gone: gone.map((row) => row.name) }).toEqual({ name, gone: ['[deleted]'] })
+    expect(there.every(({ state }) => state === 'ready')).toBe(true)
+    expect(there.map(({ newer }) => newer)).toEqual(there.map(({ name: of }, at) => (there[at + 1]?.name === of ? there[at + 1]!.id : null)))
+    expect(new Set(said.map((event) => event.file))).toEqual(new Set(there.map(({ id }) => id)))
   }
   await engine.close()
   // bytes of an attempt that did not count lie at most in the folder of a file that is there, and go with it
   const stored = readdirSync(t.folder, { recursive: true, encoding: 'utf8' }).filter((path) => path.includes('file-') && statSync(join(t.folder, path)).isFile())
   const named = ((await sql`select id from files`) as Array<{ id: string }>).map(({ id }) => id)
   expect(stored.filter((path) => !named.some((id) => path.includes(id)))).toEqual([])
-}, 170_000)
+}, 240_000)

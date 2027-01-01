@@ -22,7 +22,7 @@ import { Info_Alert, Info_Badge, Info_Page, Info_Section, Info_Table } from '@/c
 import { HookFormDialog } from '@/components/hooks-panel/HookFormDialog'
 import { hookActionTypeName, hookEventLabel, hookFileOpens, loadedHookMatcherText } from '@/components/hooks-panel/hook-format'
 import { formatShortRelativeTime } from '@/components/automations/utils'
-import { navigate, routes } from '@/lib/navigate'
+import { navigate, navigateFromHere, routes } from '@/lib/navigate'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useSharedWorkspace } from '@/host'
 import { canHookTriggerBlock, canHookTriggerConfirm, hookRunRecordOutcome, type HookRunOutcome, type HookRunRecord } from '@nexgile/shared/hooks/types'
@@ -173,10 +173,11 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
 
   const handleDelete = async () => {
     if (!fileScope) return
+    const goFromHere = navigateFromHere()
     try {
       await window.electronAPI.deleteHook(workspaceId, fileScope, hookId, workingDirectory)
       toast.success(t('hooks.detail.deleted', { name: def?.name ?? hookId }))
-      navigate(routes.view.hooks())
+      goFromHere(routes.view.hooks())
     } catch (err) {
       toast.error(t('hooks.detail.deleteFailed'), { description: errorMessage(err) })
     }
@@ -192,6 +193,7 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
   const handleConvert = async () => {
     if (!automation) return
     setConverting(true)
+    const goFromHere = navigateFromHere()
     try {
       let firstId: string | null = null
       for (const conversion of automation.conversions) {
@@ -203,7 +205,7 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
         firstId ??= saved.id
       }
       toast.success(t('hooks.automation.convertedToast'))
-      if (firstId) navigate(routes.view.hooks('project', firstId))
+      if (firstId) goFromHere(routes.view.hooks('project', firstId))
     } catch (err) {
       toast.error(t('hooks.automation.convertFailed'), { description: errorMessage(err) })
     } finally {

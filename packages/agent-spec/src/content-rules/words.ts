@@ -20,8 +20,48 @@ export const CONTENT_SHAPES = [
   'name', 'address', 'birth_date', 'user_name',
   'tax_id', 'national_id', 'health_id', 'passport', 'driving_licence', 'number_plate', 'bank_code',
   'ip_address', 'mac_address', 'location',
+  'link', 'date', 'time', 'age', 'device_number',
+  'town', 'country', 'region', 'organisation', 'job',
 ] as const
 export type ContentShape = (typeof CONTENT_SHAPES)[number]
+/**
+ * Those that belong to nearly every work (GRD-7). They are looked for only where somebody has named them one by one: whoever hides "all personal data", as the
+ * tests that are made from a case do, does not mean every date in it.
+ */
+export const SHAPES_BY_CHOICE = ['link', 'date', 'time', 'age', 'device_number', 'town', 'country', 'region', 'organisation', 'job'] as const satisfies readonly ContentShape[]
+
+/**
+ * What is left to read of a date that is hidden, from what tells the most to what tells nothing.
+ *
+ * - `moved`: another day. All days of a case move by the same number of weeks, so a model can still count with them, and a system gets the true ones
+ * - `year`: the year alone
+ * - `whole`: nothing, as of every other kind
+ */
+export const HIDDEN_DATES = ['moved', 'year', 'whole'] as const
+export type HiddenDates = (typeof HIDDEN_DATES)[number]
+/** The same of a link. `person`: only the part that names somebody goes, `https://shop.example/u/[link 1 kfzqt]`. */
+export const HIDDEN_LINKS = ['person', 'whole'] as const
+export type HiddenLinks = (typeof HIDDEN_LINKS)[number]
+export interface HiddenAs {
+  date: HiddenDates
+  link: HiddenLinks
+}
+export const WHOLLY_HIDDEN: HiddenAs = { date: 'whole', link: 'whole' }
+const HIDDEN_AS_ORDER = { date: HIDDEN_DATES, link: HIDDEN_LINKS } as const
+/** Whether `b` tells less of what is hidden than `a`. */
+export const hidesMore = <Kind extends keyof HiddenAs>(kind: Kind, a: HiddenAs[Kind], b: HiddenAs[Kind]): boolean => {
+  const order: readonly string[] = HIDDEN_AS_ORDER[kind]
+  return order.indexOf(b) > order.indexOf(a)
+}
+/** Of two sets of rules the one that tells less. While one of them hides the kind, the other one says something about it only if it hides it too. Who hides it and has not said how hides all of it. */
+export function joinHiddenAs(one: { as: Partial<HiddenAs> | undefined; hides(kind: keyof HiddenAs): boolean }, other: typeof one): HiddenAs {
+  const of = <Kind extends keyof HiddenAs>(kind: Kind): HiddenAs[Kind] => {
+    const hiding = [one, other].filter(({ hides }) => hides(kind)).map(({ as }) => as?.[kind] ?? WHOLLY_HIDDEN[kind])
+    const said = hiding.length > 0 ? hiding : [one, other].flatMap(({ as }) => as?.[kind] ?? [])
+    return said.reduce((a, b) => (hidesMore(kind, a, b) ? b : a), said[0] ?? WHOLLY_HIDDEN[kind])
+  }
+  return { date: of('date'), link: of('link') }
+}
 
 /**
  * What follows when a kind is found in a place, from what lets the most through to what lets the least.
@@ -78,8 +118,10 @@ export type TopicRule = (typeof TOPIC_RULES)[number]
 export const OUTSIDE_FAILS = ['note', 'approval', 'refuse'] as const
 export type OutsideFails = (typeof OUTSIDE_FAILS)[number]
 
+/** `opened`: what a step has decrypted with a key of the area. No rule finds it, and people read it only where the area says so. */
+export type KindForPeople = ContentShape | 'opened'
 /** What people may see behind a sign. A key or a token never: nobody has to read one to decide. */
-export const SHAPES_FOR_PEOPLE = CONTENT_SHAPES.filter((kind) => kind !== 'secret')
+export const KINDS_FOR_PEOPLE: readonly KindForPeople[] = [...CONTENT_SHAPES.filter((kind) => kind !== 'secret'), 'opened']
 
 /** The company, its products and its own people, which everybody may read: so many entries of this length. */
 export const READABLE_MOST = 2_000

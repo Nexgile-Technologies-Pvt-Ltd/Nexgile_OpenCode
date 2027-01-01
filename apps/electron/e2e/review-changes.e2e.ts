@@ -94,7 +94,7 @@ test('KR-36: accept and reject agent edits per hunk, per file and for the whole 
   await expect(window.getByText('3 changes to review')).toBeVisible()
 
   const nativeWindow = await app.browserWindow(window)
-  const closePreview = window.getByRole('button', { name: 'Close (Esc)', exact: true })
+  const closePreview = window.getByRole('button', { name: 'Close Esc', exact: true })
   const captions = window.locator('[data-window-caption]')
   for (const zoom of [1, 1.75, 2.5]) {
     await nativeWindow.evaluate((win, factor) => win.webContents.setZoomFactor(factor), zoom)

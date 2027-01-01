@@ -21,32 +21,32 @@ export function deputyHandlers(deps: AppDeps): Handlers<typeof SPECS_DEPUTY_ROUT
       rateLimit: READS,
       audit: null,
       async handle(ctx, { query }) {
-        const { tx, role } = orgScope(ctx)
-        return { items: await listDeputies(tx, { userId: actorOf(ctx).userId, orgRole: role }, query.projectId?.toLowerCase() ?? null, deps.now()) }
+        const { tx, standing } = orgScope(ctx)
+        return { items: await listDeputies(tx, { userId: actorOf(ctx).userId, who: standing }, query.projectId?.toLowerCase() ?? null, deps.now()) }
       },
     },
 
     'specs.deputies.set': {
       ...change,
       handle(ctx, { body }) {
-        const { tx, role } = orgScope(ctx)
-        return setDeputy(tx, context(), actorOf(ctx), role, body)
+        const { tx, standing } = orgScope(ctx)
+        return setDeputy(tx, context(), actorOf(ctx), standing, body)
       },
     },
 
     'specs.deputies.change': {
       ...change,
       handle(ctx, { params, body }) {
-        const { tx, role } = orgScope(ctx)
-        return changeDeputy(tx, context(), actorOf(ctx), role, params.deputyId.toLowerCase(), body)
+        const { tx, standing } = orgScope(ctx)
+        return changeDeputy(tx, context(), actorOf(ctx), standing, params.deputyId.toLowerCase(), body)
       },
     },
 
     'specs.deputies.end': {
       ...change,
       async handle(ctx, { params }) {
-        const { tx, role } = orgScope(ctx)
-        await endDeputy(tx, context(), actorOf(ctx), role, params.deputyId.toLowerCase())
+        const { tx, standing } = orgScope(ctx)
+        await endDeputy(tx, context(), actorOf(ctx), standing, params.deputyId.toLowerCase())
         return undefined
       },
     },

@@ -8,6 +8,7 @@
  *   `name_taken`). Where the company's sign-in is enforced for the person, a token of theirs would be refused on every
  *   route (PLT-18), so none is made (409 `sso_enforced`). While Studio takes no tokens (`studio.gaps.opn`, OPN-1), none is made with a
  *   right for it (403 `feature_disabled`).
+ *   One that may ask numbers of the company map (`company_map:ask`, USE-9) is made with these numbers, and not while the map is switched off.
  * - `orgs.apiTokens.*`: owners and admins (`api_token.service.manage`) list the organisation's service tokens and its
  *   members' personal tokens, create service tokens with a role no higher than their own (403 `role_above_creator`),
  *   at most the plan's `api_tokens.service.max` active ones (PLT-11; 402 `quota_exceeded`), and revoke any of them.
@@ -15,10 +16,15 @@
  * The secret is in the 201 answer only (`Cache-Control: no-store`); `Idempotency-Key` is refused on both create
  * routes. Every create and revoke is audited (`api_token.created`, `api_token.revoked`) in the change's transaction.
  */
-import { API_TOKEN_EXPIRY_DAYS, ORG_ROLES, PERSONAL_TOKENS_MAX, STUDIO_SCOPES, type ApiTokenScope, type OrgRole, type ROUTES } from '@nexgile/platform-client'
+import { API_TOKEN_EXPIRY_DAYS, type ApiTokenNumberChoice, ASK_NUMBERS_SCOPE, mayGiveRole, PERSONAL_TOKENS_MAX, STUDIO_SCOPES, type ApiTokenScope, type ROUTES } from '@nexgile/platform-client'
 import type { OrgTx, Tx } from '@nexgile/db'
 import { auditActor } from '../../audit/route-hook.ts'
 import { orgScope } from '../../authz/authorize.ts'
+import { type Who } from '../../authz/own-roles.ts'
+import { chooseNumbers, tokenIsOver } from '../../company-map/numbers/chosen.ts'
+import { chosenDetails } from '../../company-map/numbers/routes.ts'
+import { COMPANY_MAP_FLAG } from '../../company-map/flag.ts'
+import { dataEnv } from '../../data-connections/env.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -46,12 +52,8 @@ registerQuotaCounter('api_tokens.service.max', async (tx, { now }) => {
   return rows[0]?.n ?? 0
 })
 
-const RANK: Record<OrgRole, number> = Object.fromEntries(ORG_ROLES.map((r, i) => [r, ORG_ROLES.length - i])) as Record<OrgRole, number>
-
 /** Whether a service token of `requested` would have more rights than its creator (an admin may make an admin token). */
-export function roleAboveCreator(creator: OrgRole, requested: ServiceRole): boolean {
-  return RANK[requested] > RANK[creator]
-}
+export const roleAboveCreator = (creator: Who, requested: ServiceRole): boolean => !mayGiveRole(creator, requested)
 
 interface ListedRow {
   id: string
@@ -127,7 +129,7 @@ const conflict = (reason: 'token_limit' | 'name_taken' | 'sso_enforced', message
 
 /** Makes a token with its limits, its name and its audit row; also for the token of the company's directory (modules/directory/). */
 export function tokenMaker(deps: AppDeps) {
-  const audit = (ctx: RequestContext, tx: OrgTx, action: 'api_token.created' | 'api_token.revoked', row: { id: string; kind: 'personal' | 'service' }, details: Record<string, unknown>) => {
+  const audit = (ctx: RequestContext, tx: OrgTx, action: 'api_token.created' | 'api_token.numbers_chosen' | 'api_token.revoked', row: { id: string; kind: 'personal' | 'service' }, details: Record<string, unknown>) => {
     const a = auditActor(ctx.principal)
     return deps.auditSink.record(
       {
@@ -151,7 +153,7 @@ export function tokenMaker(deps: AppDeps) {
   async function create(
     ctx: RequestContext,
     tx: OrgTx,
-    input: { kind: 'personal' | 'service'; userId: string | null; name: string; scopes: readonly string[]; role: ServiceRole | null; expiresInDays: number; createdBy: string },
+    input: { kind: 'personal' | 'service'; userId: string | null; name: string; scopes: readonly string[]; role: ServiceRole | null; expiresInDays: number; createdBy: string; numbers?: readonly ApiTokenNumberChoice[] | undefined },
   ) {
     const now = new Date(deps.now())
     const active = (await tx.named('api_tokens.active_named')<{ n: number; named: number }>`
@@ -166,6 +168,10 @@ export function tokenMaker(deps: AppDeps) {
     const expiresAt = new Date(now.getTime() + input.expiresInDays * DAY)
     const { row, token } = await insertToken(tx, { kind: input.kind, userId: input.userId, name: input.name, scopes: input.scopes, serviceRole: input.role, createdBy: input.createdBy, createdAt: now, expiresAt })
     await audit(ctx, tx, 'api_token.created', row, { kind: row.kind, scopes: row.scopes, role: row.serviceRole, expires_at: expiresAt.toISOString(), source: 'api' })
+    if (input.numbers) {
+      await chooseNumbers(dataEnv(deps), tx, { tokenId: row.id, userId: input.createdBy, choices: input.numbers })
+      await audit(ctx, tx, 'api_token.numbers_chosen', row, chosenDetails(input.numbers))
+    }
     const names = await tx.named('api_tokens.creator_name')<{ name: string | null }>`select display_name as name from users where id = ${input.createdBy}`
     ctx.responseHeaders.set('Cache-Control', 'no-store')
     const displayName = names[0]?.name ?? null
@@ -197,6 +203,11 @@ export function apiTokenHandlers(deps: AppDeps): {
 } {
   const { audit, lockFor, create } = tokenMaker(deps)
 
+  /** USE-9: no token is made for the numbers of a map that is switched off. */
+  function mapIsOn(scopes: readonly string[], of: { orgId: string; userId: string }): void {
+    if (scopes.includes(ASK_NUMBERS_SCOPE) && !deps.flags.isEnabled(COMPANY_MAP_FLAG, of)) throw new ApiError('feature_disabled', 'The company map is switched off in this organisation, so no token can ask its numbers.', { details: { flag: COMPANY_MAP_FLAG } })
+  }
+
   async function revoke(ctx: RequestContext, tx: OrgTx, where: { id: string; userId?: string }): Promise<void> {
     const by = (ctx.principal as { userId?: string }).userId ?? null
     const found = await tx.named('api_tokens.find')<{ id: string; kind: 'personal' | 'service'; revoked_at: Date | null }>`
@@ -207,6 +218,7 @@ export function apiTokenHandlers(deps: AppDeps): {
     // Revoking twice changes nothing and writes no second row.
     if (row.revoked_at) return
     await revokeWhere(tx, { id: row.id }, 'revoked', by, new Date(deps.now()))
+    await tokenIsOver(tx, row.id)
     await audit(ctx, tx, 'api_token.revoked', row, { kind: row.kind, reason: 'revoked' })
   }
 
@@ -269,8 +281,9 @@ export function apiTokenHandlers(deps: AppDeps): {
           const off = deps.flags.firstDisabled(['studio.enabled', 'studio.gaps.opn'], { orgId: tx.orgId, userId })
           if (off) throw new ApiError('feature_disabled', 'Studio takes no API tokens in this organisation.', { details: { flag: off } })
         }
+        mapIsOn(body.scopes, { orgId: tx.orgId, userId })
         await lockFor(tx, userId)
-        return create(ctx, tx, { kind: 'personal', userId, name: body.name, scopes: body.scopes, role: null, expiresInDays: body.expiresInDays ?? API_TOKEN_EXPIRY_DAYS.default, createdBy: userId })
+        return create(ctx, tx, { kind: 'personal', userId, name: body.name, scopes: body.scopes, role: null, expiresInDays: body.expiresInDays ?? API_TOKEN_EXPIRY_DAYS.default, createdBy: userId, numbers: body.numbers })
       },
     },
 
@@ -305,12 +318,13 @@ export function apiTokenHandlers(deps: AppDeps): {
       async handle(ctx, { body }) {
         requireRecentAuth(ctx, RECENT_AUTH_SECONDS)
         const userId = signedInUserId(ctx)
-        const { tx, role } = orgScope(ctx)
-        if (roleAboveCreator(role, body.role)) {
+        const { tx } = orgScope(ctx)
+        if (roleAboveCreator(orgScope(ctx).standing, body.role)) {
           throw new ApiError('forbidden', 'A service token cannot have a higher role than yours.', { details: { reason: 'role_above_creator' } })
         }
+        mapIsOn(body.scopes, { orgId: tx.orgId, userId })
         await lockFor(tx, 'service')
-        return create(ctx, tx, { kind: 'service', userId: null, name: body.name, scopes: body.scopes, role: body.role, expiresInDays: body.expiresInDays ?? API_TOKEN_EXPIRY_DAYS.default, createdBy: userId })
+        return create(ctx, tx, { kind: 'service', userId: null, name: body.name, scopes: body.scopes, role: body.role, expiresInDays: body.expiresInDays ?? API_TOKEN_EXPIRY_DAYS.default, createdBy: userId, numbers: body.numbers })
       },
     },
 

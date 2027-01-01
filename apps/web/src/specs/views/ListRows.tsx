@@ -2,6 +2,7 @@
 import { memo, useCallback, useContext, useEffect, useRef, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { ChevronRight, LoaderCircle, Plus, RotateCw, X } from 'lucide-react'
 import { WORK_ITEM_LIMITS, type WorkItemListItem } from '@nexgile/platform-client'
 import { formatDay, formatLongDay } from '../../format'
@@ -379,8 +380,8 @@ export function NewLine({ line, group, rowIndex, stop, isFirst, isOver, writing,
   stop: StopOf
   isFirst: boolean
   isOver: boolean
-  /** Null: the field is closed. */
-  writing: { text: string } | null
+  /** Null: the field is closed. `isElsewhere`: it was begun in a group that is gone. */
+  writing: { text: string; isElsewhere?: boolean } | null
   waiting: readonly Written[]
   onWrite(text: string, isEnd: boolean): void
   onAgain(id: string): void
@@ -390,8 +391,11 @@ export function NewLine({ line, group, rowIndex, stop, isFirst, isOver, writing,
   const { t } = useTranslation()
   const field = useRef<HTMLInputElement>(null)
   const isOpen = writing !== null
+  const isElsewhere = writing?.isElsewhere === true
   useEffect(() => {
-    if (isOpen) field.current?.focus({ preventScroll: false })
+    // the group that it was written in is gone: whoever is somewhere else by now stays there
+    if (isOpen && (!isElsewhere || isFocusLost())) field.current?.focus({ preventScroll: false })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- when it opens, not when the group has a name again
   }, [isOpen])
   return (
     <>
@@ -438,6 +442,7 @@ export function NewLine({ line, group, rowIndex, stop, isFirst, isOver, writing,
                 }}
                 data-list-new-title=""
               />
+              {isElsewhere && <span role="status" className="shrink-0 text-label-sm text-secondary max-md:shrink wrap-anywhere" data-list-new-elsewhere="">{t('specs.views.list.newElsewhere')}</span>}
             </>
           ) : (
             <button type="button" tabIndex={-1} className="work-new" onClick={() => onWrite('', false)} aria-label={group ? t('specs.views.list.newIn', { group }) : undefined} data-list-new={line.section.id}><Plus aria-hidden="true" className="size-4 shrink-0" />{t('specs.workItems.new.title')}</button>

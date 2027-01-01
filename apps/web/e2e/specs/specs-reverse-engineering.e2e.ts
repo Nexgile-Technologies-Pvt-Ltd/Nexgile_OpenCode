@@ -39,7 +39,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts
 import { en } from '../support/session-checks.ts'
 import { buildSkillProject, untilIndexed, type BuiltSkillProject } from './support/skill-projects.ts'
 import { storedMarkdown } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, isInDepth, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
 const VIC = 'viewer@acme.test'
@@ -94,6 +94,14 @@ async function choose(page: Page, option: 'a' | 'b'): Promise<void> {
   await expect(card(page).locator(`[data-question-option="q1:${option}"] input`)).toBeChecked()
   await card(page).locator('[data-questions-submit]').focus()
   await page.keyboard.press('Enter')
+}
+
+/** Chooses the card's option `option` and waits for the next answer to finish (not the card's own answer). */
+async function chooseAndWait(page: Page, option: 'a' | 'b'): Promise<void> {
+  const before = await chat(page).locator('[data-chat-message="agent"]').count()
+  await choose(page, option)
+  await expect(chat(page).locator('[data-chat-message="agent"]')).toHaveCount(before + 1, { timeout: 30_000 })
+  await answered(page)
 }
 
 // ── the stack ────────────────────────────────────────────────────────────────
@@ -329,6 +337,9 @@ const evidenceOf = (f: Feature) => f.requirements.map((r) => ({ rule: r.id, path
 const designMarkdown = (f: Feature) =>
   [`The design of the feature document ${f.title} (\`${f.name}\`).`, '', '## Overview', '', `How ${f.title.toLowerCase()} is built.`, '', '## Components', '', ...f.files.map((x) => `- #[[file:${x}]]`), ...(f.folders ?? []).map((x) => `- #[[folder:${x}]]`)].join('\n')
 
+/** The rules for the pages that it proposes: a design's, and those for requirements, which the page of a feature has too where Specs is in full depth (DPH-4). */
+const writingRules = <T>(read: (skill: string) => T): T[] => ['design-writing-rules', 'requirements-writing-rules'].map(read)
+
 /** The messages after the person's last one: this answer's steps so far. */
 function sinceUser(body: any): any[] {
   const messages: any[] = Array.isArray(body?.messages) ? body.messages : []
@@ -417,7 +428,7 @@ function reResponder(runs: Map<string, Run>) {
       if (step === 4) return { toolCalls: [call('search_knowledge', { project: key, query: 'checkout' }), call('read_knowledge_file', { fileId: run.oldSpecFileId })] }
       if (step === 5) {
         record()
-        return { toolCalls: [state({ step: 'features', ...settled, steering: ['product', 'tech', 'structure'] }), call('read_skill', { project: key, skill: 'design-writing-rules' })] }
+        return { toolCalls: [state({ step: 'features', ...settled, steering: ['product', 'tech', 'structure'] }), ...writingRules((skill) => call('read_skill', { project: key, skill }))] }
       }
       if (step === 6) return { toolCalls: proposals() }
       if (step === 7) {
@@ -446,7 +457,7 @@ function reResponder(runs: Map<string, Run>) {
     if (said.includes('Is this the feature tree to write?')) {
       if (step === 0) return { toolCalls: [state({ step: 'steering', ...confirmed })] }
       if (step === 1) return { toolCalls: suggestions() }
-      if (step === 2) return { toolCalls: [state({ ...confirmed, step: 'features', steering: ['product', 'tech', 'structure'] }), call('read_skill', { project: key, skill: 'design-writing-rules' })] }
+      if (step === 2) return { toolCalls: [state({ ...confirmed, step: 'features', steering: ['product', 'tech', 'structure'] }), ...writingRules((skill) => call('read_skill', { project: key, skill }))] }
       if (step === 3) return { toolCalls: proposals() }
       if (step === 4) {
         record()
@@ -513,12 +524,17 @@ async function designDocs(team: SpecsTeam, projectId: string): Promise<Map<strin
 
 /**
  * The person reviews the documents the run proposed: they accept each suggestion on them (a created document holds its
- * title, and its sections as the agent's suggestions; the run itself accepts none).
+ * title, and its sections as the agent's suggestions, or its whole text in full depth; the run itself accepts none).
  */
 async function acceptAll(team: SpecsTeam, email: string, documentIds: string[]): Promise<void> {
   const client = clientOf(team, team.people[email]!)
   for (const id of documentIds) {
     const pending = await suggestionsOn(team, id, 'pending')
+    // in full depth Create makes the page with its text (BIG-2), and nothing of it waits
+    if (pending.length === 0 && (await isInDepth(team))) {
+      expect(await storedMarkdown(team, id), 'the page has its sections').toMatch(/^## \S/m)
+      continue
+    }
     expect(pending.length, "the document's sections are suggestions").toBeGreaterThan(0)
     expect(pending.every((x) => x.source === 'agent'), 'by the agent').toBe(true)
     for (const x of pending) await client.call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId: x.id } })
@@ -597,9 +613,8 @@ test.describe('BRN-1.3: Reverse engineering with runner containers', () => {
 
     // the mode card: Cooperative (recommended), chosen by keyboard
     await expect(answer(ana)).toContainText(`The code of ${DEMO.repository} is indexed.`)
-    await expect(card(ana).locator('[data-question-option="q1:a"]')).toContainText(`Cooperative ${en('specs.agent.chat.questions.recommended')}`)
-    await choose(ana, 'a')
-    await answered(ana)
+    await expect(card(ana).locator('[data-question-option="q1:a"]')).toContainText(new RegExp(`Cooperative\\s*${en('specs.agent.chat.questions.recommended')}`))
+    await chooseAndWait(ana, 'a')
 
     // the scope: its four parts and the drawn diagram, then its card; the step saved too early was refused
     for (const heading of ['Areas', 'Already covered', 'Left out', 'Estimated cost']) await expect(answer(ana).getByRole('heading', { name: heading })).toBeVisible()
@@ -613,8 +628,7 @@ test.describe('BRN-1.3: Reverse engineering with runner containers', () => {
     const cardBox = await card(ana).boundingBox()
     expect(cardBox!.x + cardBox!.width, 'the card fits 320 px').toBeLessThanOrEqual(320)
     await ana.setViewportSize(wide)
-    await choose(ana, 'a')
-    await answered(ana)
+    await chooseAndWait(ana, 'a')
 
     // the feature tree and its card; still nothing written
     await expect(answer(ana)).toContainText('The features, as a tree:')
@@ -625,8 +639,7 @@ test.describe('BRN-1.3: Reverse engineering with runner containers', () => {
       expect(await threadsOn(team, id)).toEqual([])
     }
     expect(await chat(ana).locator('[data-proposal-kind]').count(), 'no proposal before both cards are confirmed').toBe(0)
-    await choose(ana, 'a')
-    await answered(ana)
+    await chooseAndWait(ana, 'a')
 
     // the writes: a suggestion of the agent on each steering document, a feature and a design proposal
     await expect(answer(ana)).toContainText('The run is done')
@@ -690,7 +703,8 @@ test.describe('BRN-1.3: Reverse engineering with runner containers', () => {
       expect(run.offered).not.toContain('get_workflow_state')
       expect(run.offered).not.toContain('set_workflow_state')
       await expect(card(ana)).toContainText('How should I work?')
-      expect(capsOf(offChat)).toEqual([{ maxCostUsd: 0.5, workflow: 'none' }])
+      // in full depth a chat that is asked to write has the room of a long answer without a guided workflow too
+      expect(capsOf(offChat)).toEqual([(await isInDepth(team)) ? { maxCostUsd: 5, workflow: 'writing' } : { maxCostUsd: 0.5, workflow: 'none' }])
       expect(await savedRun(built.projectId)).toMatchObject({ step: 'done', mode: 'cooperative', featureTreeConfirmed: true })
     } finally {
       await setFlag('specs.agent_workflows', '--remove-deny-org', team.orgSlug)
@@ -932,7 +946,7 @@ function areaResponder(runs: Map<string, AreaRun>) {
       const plan = [
         () => ({ toolCalls: [state({ step: 'steering', ...confirmed })] }),
         ...(at === 0 ? [() => ({ toolCalls: [call('suggest_spec_change', { document: run.steering.product, kind: 'replace', quote: { exact: GUIDANCE.product }, text: SHOP.steering.product, note: 'From the code: what the product does.' })] })] : []),
-        () => ({ toolCalls: [state({ ...confirmed, step: 'features', ...(at === 0 ? { steering } : {}) }), call('read_skill', { project: key, skill: 'design-writing-rules' })] }),
+        () => ({ toolCalls: [state({ ...confirmed, step: 'features', ...(at === 0 ? { steering } : {}) }), ...writingRules((skill) => call('read_skill', { project: key, skill }))] }),
         () => ({ toolCalls: proposalsOf(at === 0 ? AREAS[0]!.features : [AREAS[1]!.features[0]!]) }),
         () => {
           record()
@@ -951,7 +965,7 @@ function areaResponder(runs: Map<string, AreaRun>) {
     }
     // the second run's next feature: saved as done, then the person stops the answer
     if (said.includes(RE_NEXT)) {
-      if (step === 0) return { toolCalls: [call('get_workflow_state', { project: key, workflow: 'reverse_engineering' }), call('read_skill', { project: key, skill: 'design-writing-rules' })] }
+      if (step === 0) return { toolCalls: [call('get_workflow_state', { project: key, workflow: 'reverse_engineering' }), ...writingRules((skill) => call('read_skill', { project: key, skill }))] }
       if (step === 1) return { toolCalls: proposalsOf([AREAS[1]!.features[1]!]) }
       if (step === 2) return { toolCalls: [state({ ...confirmed, step: 'features', features: areaTree(1, ['Cart', 'Checkout']) })] }
       return { content: WRITING_CHECKOUT, delayMs: 240_000 }
@@ -978,7 +992,7 @@ function areaResponder(runs: Map<string, AreaRun>) {
         return { content: `I proposed the run's report: press Create on it to add it to the project's knowledge. ${/^- .+ files? covered.*$/m.exec(run.report ?? '')?.[0] ?? ''} The run is done.` }
       }
       // a new chat on the stopped run: the documents the stopped answer proposed are missing, so they are proposed again
-      if (step === 0) return { toolCalls: [call('get_workflow_state', { project: key, workflow: 'reverse_engineering' }), call('read_skill', { project: key, skill: 'design-writing-rules' })] }
+      if (step === 0) return { toolCalls: [call('get_workflow_state', { project: key, workflow: 'reverse_engineering' }), ...writingRules((skill) => call('read_skill', { project: key, skill }))] }
       if (step === 1) {
         record()
         const again = [...(/Features to propose again \(their documents are missing\): (.+)\.$/m.exec(last('get_workflow_state'))?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((m) => m[1]!)
@@ -993,14 +1007,6 @@ function areaResponder(runs: Map<string, AreaRun>) {
     }
     return undefined
   }
-}
-
-/** Chooses the card's option `option` and waits for the next answer to finish (not the card's own answer). */
-async function chooseAndWait(page: Page, option: 'a' | 'b'): Promise<void> {
-  const before = await chat(page).locator('[data-chat-message="agent"]').count()
-  await choose(page, option)
-  await expect(chat(page).locator('[data-chat-message="agent"]')).toHaveCount(before + 1, { timeout: 30_000 })
-  await answered(page)
 }
 
 test.describe('BRN-2.2: Reverse engineering one area at a time, with runner containers', () => {

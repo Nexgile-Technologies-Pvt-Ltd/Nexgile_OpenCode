@@ -3,7 +3,7 @@
  * that the package names for its tests (`test_documents`), approved, so that agents may decide by them too. One that the developer has made
  * there stays as it is.
  */
-import { type AgentPackage, basesAsOne, type PackageDocument } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, basesAsOne, type PackageDocument, testDocumentsIn } from '@nexgile/agent-spec/schema'
 import { approveBase, basesOf, bring, isOpenTo, makeBase, setBase } from '../bases.ts'
 import { count } from '../text.ts'
 import type { Person } from './people.ts'
@@ -19,22 +19,22 @@ interface Needed {
 }
 
 /**
- * Two connections can lead to one base, and one to several. The documents of the package stand in the first of these then. With a label, a base is made that is
+ * Two connections can lead to one base, and one to several. A document of the package that is called like one of these stands in that one, and every other in the first. With a label, a base is made that is
  * called like it.
  */
 export function neededBases(pkg: Pick<AgentPackage, 'connections' | 'documents'>): Map<string, Needed> {
   const needed = new Map<string, Needed>()
   for (const [name, connection] of Object.entries(pkg.connections?.connections ?? {})) {
-    const { kind, base, title, test_documents: own = [] } = connection
+    const { kind, base, title } = connection
     if (kind !== 'knowledge') continue
     const group = basesAsOne(connection)
     const ids = group === null ? [base!] : 'bases' in group ? group.bases : [group.label]
-    for (const [at, id] of ids.entries()) {
+    for (const id of ids) {
       const one: Needed = needed.get(id) ?? { title: (group === null ? title : undefined) ?? id, connections: [], labels: [], documents: new Map() }
       needed.set(id, one)
       one.connections.push(name)
       if (group && 'label' in group) one.labels = [...new Set([...one.labels, group.label])]
-      if (at === 0) for (const document of own) if (Object.hasOwn(pkg.documents, document)) one.documents.set(document, pkg.documents[document]!)
+      for (const document of testDocumentsIn(connection, id)) if (Object.hasOwn(pkg.documents, document)) one.documents.set(document, pkg.documents[document]!)
     }
   }
   return needed

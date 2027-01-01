@@ -15,7 +15,7 @@
  * When OPS-07 deletes a person's account, the deletion step `feedback.person` keeps their items (they belong to the
  * organisation) and sets the submitter's `userId` to null, so the item shows "Deleted user".
  *
- * Exports: the organisation export gets `specs/<project key>/feedback.json` (an alarm with what it has besides, BTN-4), `themes.json`, `feedback-links.json` and
+ * Exports: the organisation export gets `specs/<project key>/feedback.json` (an alarm with what it has besides, BTN-4; what the team answered, NXT-1), `themes.json`, `feedback-links.json` and
  * `feedback-quotes.json` (FB-1) of every project with feedback, and `theme-cases.json`, the business cases with every
  * decision (SCP-8), `theme-verdicts.json`, what each theme was found to be (FDB-1), and `theme-answers.json`, what people
  * decided should happen with it (FDB-2), and `theme-lives.json`, when each theme was live, what was sent to the people who
@@ -203,6 +203,7 @@ interface ItemExportRow {
   times?: number
   last_at?: Date | null
   alarm?: Record<string, unknown> | null
+  replies?: Array<{ text: string; by?: string | null; at: string }> | null
   created_at: Date
   updated_at: Date
 }
@@ -221,6 +222,8 @@ const itemExport = (r: ItemExportRow, withTriage: boolean) => ({
   status: r.status,
   // BTN-1: what an application's message has besides
   ...(withTriage ? { themeId: r.theme_id, duplicateOf: r.duplicate_of, kind: r.kind ?? null, errors: r.errors ?? [], times: r.times ?? 1, lastAt: iso(r.last_at ?? r.created_at), ...(r.alarm ? { alarm: r.alarm } : {}) } : {}),
+  // NXT-1: what the team answered to who wrote it
+  ...(r.replies ? { replies: r.replies } : {}),
   createdAt: iso(r.created_at),
   updatedAt: iso(r.updated_at),
 })
@@ -250,7 +253,8 @@ export async function feedbackOrgPart(ctx: ExportPartContext): Promise<void> {
             (select jsonb_build_object('tool', a.tool, 'state', a.state, 'service', a.service, 'environment', a.environment, 'severity', a.severity, 'latestText', a.latest_text, 'link', a.link,
               'beganAt', a.began_at, 'resolvedAt', a.resolved_at, 'follows', a.follows, 'merges', a.merges,
               'others', (select jsonb_agg(jsonb_build_object('title', o ->> 't', 'state', o ->> 's', 'times', o -> 'n')) from jsonb_array_elements(a.others -> 'alarms') o))
-              from feedback_alarms a where a.org_id = i.org_id and a.item_id = i.id) as alarm
+              from feedback_alarms a where a.org_id = i.org_id and a.item_id = i.id) as alarm,
+            (select jsonb_agg(jsonb_build_object('text', r.text, 'by', r.replied_by, 'at', r.replied_at) order by r.replied_at, r.id) from feedback_replies r where r.org_id = i.org_id and r.item_id = i.id) as replies
           from feedback_items i where i.org_id = ${orgId} and i.project_id = ${p.id} order by i.number`,
         themes: await tx.named('feedback.export_themes')<Record<string, unknown>>`
           select id, org_id, project_id, number, title, description, status, type, priority, feature_id, assignee_id, brief, created_by, created_at, updated_at
@@ -484,7 +488,8 @@ export async function feedbackPersonalPart(ctx: ExportPartContext): Promise<void
       ...(await ctx.db.withOrg(
         org_id,
         (tx) => tx.named('feedback.export_mine')<ItemExportRow>`
-          select id, org_id, project_id, number, title, body, source, submitter, metadata, status, theme_id, duplicate_of, kind, errors, times, last_at, created_at, updated_at
+          select id, org_id, project_id, number, title, body, source, submitter, metadata, status, theme_id, duplicate_of, kind, errors, times, last_at, created_at, updated_at,
+            (select jsonb_agg(jsonb_build_object('text', r.text, 'at', r.replied_at) order by r.replied_at, r.id) from feedback_replies r where r.org_id = feedback_items.org_id and r.item_id = feedback_items.id) as replies
           from feedback_items
           where org_id = ${tx.orgId} and submitter->>'kind' in ('member', 'api_token', 'mcp_client') and submitter->>'userId' = ${ctx.userId}
           order by created_at, id`,

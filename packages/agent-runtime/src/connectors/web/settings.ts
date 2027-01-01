@@ -8,18 +8,21 @@ import { CONTENT_SHAPES, type ContentShape } from '../../contracts/index.ts'
 import type { HttpSettings } from '../http/settings.ts'
 import { addressSchema, encryptionProblem, problemIn, TlsSchema } from '../settings.ts'
 
-/** Two services that only search, and the search of two providers of models. */
-export const SEARCHES = ['brave', 'tavily', 'anthropic', 'openai'] as const
+/** Three services that search, and the search of two providers of models. */
+export const SEARCHES = ['brave', 'tavily', 'perplexity', 'anthropic', 'openai'] as const
 export type SearchName = (typeof SEARCHES)[number]
 const BY_MODEL: readonly SearchName[] = ['anthropic', 'openai']
+/** It answers a question with a model, and has one that it takes when nobody names another. */
+const MAY_NAME_MODEL: readonly SearchName[] = [...BY_MODEL, 'perplexity']
 
 /** What a person knows it by. */
-export const NAME_OF_SEARCH: Readonly<Record<SearchName, string>> = { brave: 'Brave Search', tavily: 'Tavily', anthropic: 'The web search of Anthropic', openai: 'The web search of OpenAI' }
+export const NAME_OF_SEARCH: Readonly<Record<SearchName, string>> = { brave: 'Brave Search', tavily: 'Tavily', perplexity: 'Perplexity', anthropic: 'The web search of Anthropic', openai: 'The web search of OpenAI' }
 
 /** Where each of them is, and how it takes its key. */
 export const USUAL_PLACE: Readonly<Record<SearchName, { url: string; signIn: 'bearer' | { header: string } }>> = {
   brave: { url: 'https://api.search.brave.com/res/v1', signIn: { header: 'X-Subscription-Token' } },
   tavily: { url: 'https://api.tavily.com', signIn: 'bearer' },
+  perplexity: { url: 'https://api.perplexity.ai', signIn: 'bearer' },
   anthropic: { url: 'https://api.anthropic.com/v1', signIn: { header: 'x-api-key' } },
   openai: { url: 'https://api.openai.com/v1', signIn: 'bearer' },
 }
@@ -67,7 +70,7 @@ export const WebSettingsSchema = z
   .strictObject({
     /** Without it nothing is searched, and pages can still be opened. */
     search: z.enum(SEARCHES).optional(),
-    /** Which model searches, when a provider of models does it. */
+    /** Which model searches, when a provider of models does it, or answers the questions at Perplexity. */
     model: z.string().min(1).max(200).optional(),
     /** Only when the search is somewhere else than usual, such as behind a gateway of the company. */
     url: addressSchema('https://search.example.com/v1').optional(),
@@ -108,7 +111,7 @@ export const WebSettingsSchema = z
     // a connection that only gives packages opens no site
     if (sites.length === 0 && (packages === undefined || search !== undefined || browser || programs)) issue(['sites'], 'Name at least one site, such as "customs.example.com". "*" is every site of the internet.')
     if (search !== undefined && BY_MODEL.includes(search) && model === undefined) issue(['model'], 'Here a model searches. Say which one, as its provider calls it.')
-    if (model !== undefined && (search === undefined || !BY_MODEL.includes(search))) issue(['model'], 'Only the search of a provider of models has a model.')
+    if (model !== undefined && (search === undefined || !MAY_NAME_MODEL.includes(search))) issue(['model'], 'Only the search of a provider of models has a model, and Perplexity for its answers.')
     if (url !== undefined && search === undefined) issue(['url'], 'This is the address of the search, and none is named.')
     if (programs && sites.includes(EVERY_SITE)) issue(['programs'], 'Commands reach only sites with a name. Name them in "sites", or make a second connection for them.')
     if (search === undefined && sites.includes(EVERY_SITE)) issue(['search'], 'Without a search, name the sites: nobody would know what there is to open.')

@@ -7,7 +7,7 @@
 import { z } from 'zod'
 import { AUTOMATION_LABEL_STARTER_ROLES, AUTOMATION_LIMITS } from '../automations.ts'
 import { Id, Timestamp } from './common.ts'
-import { TRACKER_CONNECTION_KINDS } from './knowledge-connections.ts'
+import { TRACKER_CONNECTION_KINDS } from './limits-and-names.ts'
 
 /** The label the item has while the agent works on it, in the place of the one that started it. */
 export const AGENT_WORKS_LABEL = 'agent works'

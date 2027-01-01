@@ -2,6 +2,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { RuleSample, RuleSampleHead, RuleSampleLayer, RuleSampleNow, RuleSampleRules, RuleSampleShow, RuleSampleState, RuleToGrade } from '@nexgile/platform-client'
 import { figureOf, GRADES_BETWEEN, goalStand, type LayerGrades } from '@nexgile/spec-model/rule-samples'
+import { expertKey } from '@nexgile/spec-model/verdict-words'
 import { projectPeople, type SpecsProjectRef } from '../authz.ts'
 import { syncProjectRules } from '../feature-rules.ts'
 import { peopleOf } from '../parity/reads.ts'
@@ -10,7 +11,7 @@ import { codeKey, decidingLines, rulesWithCode } from '../rule-verdicts/evidence
 import { newWordsOf } from '../rule-verdicts/marks.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { countGrades, countReworded, gradersOf, gradesOfRules, layersOfSample, placesOf, sampleRules, type LayerRow, type SampleRow } from './store.ts'
-import { countingGrade, gradesOf, nobodyKnows, openTo, shownFigure, type Grader, type Place } from './turn.ts'
+import { countingGrade, gradesOf, nobodyKnows, openTo, shownFigure, type GradeNow, type Grader, type Place } from './turn.ts'
 
 export interface SampleViewer {
   userId: string
@@ -65,6 +66,12 @@ export function layersJson(layers: readonly LayerRow[], { sample, places }: Pick
   })
 }
 
+const isRight = (g: Pick<GradeNow, 'answer'>) => g.answer === 'right'
+const everybody = (p: Pick<Place, 'grades' | 'late'>) => [...p.grades, ...p.late]
+const knownOf = (p: Pick<Place, 'grades' | 'late'>) => everybody(p).filter((g) => g.answer !== 'unknown')
+/** Some say that the rule is right, and others that it is not. */
+const isMixed = (g: readonly GradeNow[]) => g.some(isRight) && !g.every(isRight)
+
 export async function sampleJson(tx: OrgTx, project: SpecsProjectRef, { sample, places, graders }: SampleNow, viewer: SampleViewer, at: Date): Promise<RuleSample> {
   const layers = await layersOfSample(tx, sample.id)
   const sizes = layers.map((l) => l.size)
@@ -74,7 +81,7 @@ export async function sampleJson(tx: OrgTx, project: SpecsProjectRef, { sample, 
   const count = (answer: (typeof said)[number]) => said.filter((a) => a === answer).length
   const inUse = places.filter((p) => p.place <= sample.size)
   const more = sample.endedBecause === null ? inUse.filter((p) => countingGrade(p) === null && !nobodyKnows(p, graders)) : []
-  const both = places.map((p) => p.grades.filter((g) => g.answer !== 'unknown')).filter((g) => g.length > 1)
+  const both = places.map(knownOf).filter((g) => g.length > 1)
   const people = await peopleOf(tx, [sample.createdBy, sample.endedBy])
   const isOver = sample.endedBecause !== null && sample.endedBecause !== 'person'
   // only who can draw a new one is told that rules were rewritten since
@@ -83,10 +90,11 @@ export async function sampleJson(tx: OrgTx, project: SpecsProjectRef, { sample, 
   const isAsked = viewer.mayGrade && graders.some((g) => g.userId === viewer.userId)
   const byPerson = new Map<string, number>()
   for (const g of places.flatMap((p) => p.grades)) if (g.userId !== null) byPerson.set(g.userId, (byPerson.get(g.userId) ?? 0) + 1)
-  const everybody = viewer.mayDraw ? await projectPeople(tx, project) : new Map()
+  const inProject = viewer.mayDraw ? await projectPeople(tx, project) : new Map()
   // who was taken out and graded before stays in the list
   const listed = viewer.mayDraw ? [...new Set([...graders.map((g) => g.userId), ...byPerson.keys()])] : []
   const names = await peopleOf(tx, listed)
+  const outside = viewer.mayDraw ? Map.groupBy(places.flatMap((p) => everybody(p).filter((g) => g.expert !== null)), (g) => expertKey(g.expert!)) : new Map<string, GradeNow[]>()
   return {
     ...head,
     createdBy: person(people, sample.createdBy),
@@ -102,8 +110,9 @@ export async function sampleJson(tx: OrgTx, project: SpecsProjectRef, { sample, 
     stand: head.figure && isOver ? goalStand(head.figure, sample.goal) : null,
     answers: { right: count('right'), nearly: count('nearly'), wrong: count('wrong'), handbook: count('handbook') },
     layers: layersJson(layers, { sample, places }),
-    twice: { graded: both.length, agree: both.filter(([a, b]) => (a!.answer === 'right') === (b!.answer === 'right')).length },
-    people: listed.map((id) => ({ id, name: names(id)?.name?.slice(0, 200) ?? null, graded: byPerson.get(id) ?? 0, mayGrade: graders.some((g) => g.userId === id) && mayAnswer(everybody.get(id)) })),
+    twice: { graded: both.length, agree: both.filter((g) => !isMixed(g)).length },
+    people: listed.map((id) => ({ id, name: names(id)?.name?.slice(0, 200) ?? null, graded: byPerson.get(id) ?? 0, mayGrade: graders.some((g) => g.userId === id) && mayAnswer(inProject.get(id)) })),
+    experts: [...outside.values()].map((g) => ({ name: g[0]!.expert!, graded: g.length })).toSorted((a, b) => b.graded - a.graded || (a.name < b.name ? -1 : 1)),
     mine: { isAsked, graded: byPerson.get(viewer.userId) ?? 0, left: isAsked && sample.endedBecause === null ? openTo(places, sample.size, viewer.userId, graders, at).length : 0 },
   }
 }
@@ -147,24 +156,30 @@ export async function rulesJson(tx: OrgTx, projectId: string, { sample, places }
         newWords: (state === 'same' || state === 'code') ? newWords.get(today!.id) ?? null : null,
         answers: answers
           .filter((g) => g.sampleRuleId === id)
-          .map((g) => ({ by: person(people, g.userId), answer: g.answer, right: g.right, at: g.at.toISOString(), counts: counting.has(g.id), replacedAt: g.replacedAt?.toISOString() ?? null })),
+          .map((g) => ({
+            by: person(people, g.userId),
+            expert: g.expert === null || g.file === null ? null : { name: g.expert, file: g.file.name, fileId: g.file.id },
+            sure: g.sure,
+            remark: g.remark,
+            answer: g.answer,
+            right: g.right,
+            at: g.at.toISOString(),
+            counts: counting.has(g.id),
+            replacedAt: g.replacedAt?.toISOString() ?? null,
+          })),
       },
     ]
   })
 }
 
-const isRight = (g: { answer: string }) => g.answer === 'right'
 const SHOWN: Readonly<Record<RuleSampleShow, (p: Place, now: SampleNow, userId: string) => boolean>> = {
   mine: (p, _, userId) => p.grades.some((g) => g.userId === userId),
-  all: (p) => p.grades.length > 0,
+  all: (p) => everybody(p).length > 0,
   not_right: (p) => {
     const grade = countingGrade(p)
     return grade !== null && !isRight(grade)
   },
-  differ: (p) => {
-    const known = p.grades.filter((g) => g.answer !== 'unknown')
-    return known.some(isRight) && !known.every(isRight)
-  },
+  differ: (p) => isMixed(knownOf(p)),
   unknown: (p, now) => nobodyKnows(p, now.graders),
 }
 

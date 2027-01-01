@@ -109,6 +109,14 @@ const phase = async (name: string): Promise<{ id: string; name: string }> => {
   return { id, name }
 }
 const phaseNamed = (name: string) => one<{ id: string }>(w.t.admin`select id from spec_project_phases where project_id = ${projectId} and name = ${name}`)
+/** Until so many wait for a row that somebody else has. */
+async function waitingFor(n: number): Promise<void> {
+  for (let i = 0; i < 400; i++) {
+    if ((await one<{ n: number }>(w.t.admin`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`))!.n >= n) return
+    await Bun.sleep(25)
+  }
+  throw new Error(`not ${n} transactions wait for a lock`)
+}
 const label = (i: WorkItem) => ({ id: i.id, key: i.key, title: i.title })
 const keysOf = (p: { applied: { workItems?: Array<{ key: string }> } | null }) => (p.applied?.workItems ?? []).map((i) => i.key)
 
@@ -315,6 +323,88 @@ describe('the changes of a card', () => {
     const again = await pressed(a, 'apply', 'work_item_changes')
     expect(again.applied!.changed).toHaveLength(5)
     expect((await read(moved.key))!.phaseId).toBe(late.id)
+  })
+
+  test('#2487: a plan is applied in the moment in which somebody changes two of its items together: neither waits for the other for good', async () => {
+    const [early, late] = [await phase('First steps'), await phase('Last steps')]
+    const [first, second] = [await made('Made first'), await made('Made second')]
+    const moves = (i: WorkItem, to: { id: string; name: string }) => ({ item: label(i), version: i.version, reason: 'Because.', phase: to })
+    // phase by phase, the newer item comes first
+    const a = await answered(P.editor, changesCard([moves(second, early), moves(first, late)]))
+    const together = () => w.call(P.owner, 'PATCH', at(`/spec-projects/${projectId}/work-items/bulk`), { items: [first, second].map((i) => ({ key: i.key, version: i.version })), set: { priority: 'high' } })
+    const begun: Array<Promise<{ status: number }>> = []
+    await w.t.admin.begin(async (held) => {
+      await held`select 1 from work_items where id = ${second.id} for update`
+      for (const go of [() => press(a, 'apply'), together]) {
+        begun.push(go())
+        await waitingFor(begun.length)
+      }
+    })
+    // whoever came second is told that the items changed
+    expect((await Promise.all(begun)).map((r) => r.status)).toEqual([200, 409])
+    expect([(await read(second.key))!.phaseId, (await read(first.key))!.phaseId]).toEqual([early.id, late.id])
+    expect(w.lines.filter((l) => l.includes('deadlock'))).toEqual([])
+  })
+
+  test('#2231: the phases that a plan brings are made with it, in their order, and go again with it; one that is there by then is the one', async () => {
+    const [one1, two, three] = [await made('Take in'), await made('Give back'), await made('Write to people')]
+    const card = (names: string[]) => names.map((name) => ({ id: Bun.randomUUIDv7(), name }))
+    const plan = card(['Somebody can use it', 'Messages', 'For later'])
+    const put = (i: WorkItem, n: number) => ({ item: label(i), version: i.version, phase: plan[n]!, reason: 'It comes then.' })
+    const a = await answered(P.editor, { ...changesCard([put(one1, 0), put(two, 0), put(three, 1), put(await made('A game'), 2)]), newPhases: plan })
+    const there = await phase('For later')
+    await pressed(a, 'apply', 'work_item_changes')
+    const order = ((await w.t.admin`select name from spec_project_phases where project_id = ${projectId} order by position`) as Array<{ name: string }>).map((p) => p.name)
+    expect(order.slice(-3)).toEqual(['For later', 'Somebody can use it', 'Messages'])
+    const first = (await phaseNamed('Somebody can use it'))!.id
+    expect([(await read(one1.key))!.phaseId, (await read(two.key))!.phaseId]).toEqual([first, first])
+    expect(first).not.toBe(plan[0]!.id)
+
+    // somebody plans one of them: it stays, and the empty one goes
+    const own = await made('Mine', { phaseId: (await phaseNamed('Messages'))!.id })
+    expect((await pressed(a, 'take-back', 'work_item_changes')).takenBack).toMatchObject({ gone: 4, stays: [] })
+    expect([(await read(one1.key))!.phaseId, (await phaseNamed('Somebody can use it'))?.id ?? null, (await phaseNamed('For later'))!.id]).toEqual([null, null, there.id])
+    expect((await phaseNamed('Messages'))!.id).toBe((await read(own.key))!.phaseId!)
+    await pressed(a, 'apply', 'work_item_changes')
+    expect((await read(three.key))!.phaseId).toBe((await phaseNamed('Messages'))!.id)
+  })
+
+  test('WLK-6: lines are added behind those that stand there now, once; taken back they go, unless somebody wrote there since', async () => {
+    const line = (...addDoneWhen: string[]) => (i: WorkItem) => ({ item: label(i), version: i.version, addDoneWhen, reason: 'It says too little.' })
+    const doneWhen = async (i: WorkItem) => (await read(i.key))!.description.acceptance
+    const items = { has: await made('Has two', { description: { acceptance: ['One.', 'Two.'] } }), none: await made('Has none'), known: await made('Knows it', { description: { acceptance: ['Three.'] } }) }
+    const a = await answered(P.editor, changesCard([line('Three.', 'Four.')(items.has), line('Three.')(items.none), line('Three.')(items.known)]))
+    // somebody writes more, and one of the same lines, before the person presses
+    await change(P.owner, items.has.key, { description: { acceptance: ['One.', 'Two, as we agreed.', 'three'] } })
+    const done = await pressed(a, 'apply', 'work_item_changes')
+    expect(done.applied!.changed!.map((c) => c.key)).toEqual([items.has.key, items.none.key, items.known.key])
+    expect([await doneWhen(items.has), await doneWhen(items.none), await doneWhen(items.known)]).toEqual([['One.', 'Two, as we agreed.', 'three', 'Four.'], ['Three.'], ['Three.']])
+    // the history has the person who pressed
+    const by = (await w.t.admin`select actor_user_id as actor, source from work_item_events where item_id = ${items.none.id} and field = 'acceptance'`) as Array<Record<string, string>>
+    expect(by).toEqual([{ actor: P.editor.userId, source: 'person' }])
+
+    const back = await pressed(a, 'take-back', 'work_item_changes')
+    expect(back.takenBack).toMatchObject({ stays: [] })
+    expect([await doneWhen(items.has), await doneWhen(items.none), await doneWhen(items.known)]).toEqual([['One.', 'Two, as we agreed.', 'three'], [], ['Three.']])
+
+    // applied again, and somebody writes one more below: that item keeps all of it
+    await pressed(a, 'apply', 'work_item_changes')
+    await change(P.owner, items.none.key, { description: { acceptance: ['Three.', 'And mine.'] } })
+    const second = await pressed(a, 'take-back', 'work_item_changes')
+    expect(second.takenBack!.stays.map((s) => s.name)).toEqual([items.none.key])
+    expect([await doneWhen(items.has), await doneWhen(items.none)]).toEqual([['One.', 'Two, as we agreed.', 'three'], ['Three.', 'And mine.']])
+  })
+
+  test('WLK-6: lines for an item that was canceled or that is full by now change nothing, and the answer names it', async () => {
+    const lines = (n: number) => Array.from({ length: n }, (_, i) => `Line ${i}.`)
+    const [free, canceled, full] = [await made('Free'), await made('Canceled since'), await made('Full since')]
+    const add = (i: WorkItem) => ({ item: label(i), version: i.version, addDoneWhen: ['One.', 'Two.'], reason: 'It says nothing yet.' })
+    const [one, two] = [await answered(P.editor, changesCard([add(free), add(canceled)])), await answered(P.editor, changesCard([add(free), add(full)]))]
+    expect((await w.call(P.owner, 'POST', at(`/work-items/${canceled.key}/cancel`), { version: canceled.version })).status).toBe(200)
+    await change(P.owner, full.key, { description: { acceptance: lines(99) } })
+    expect(errorOf(await press(one, 'apply'))).toEqual([409, 'conflict', 'item_canceled'])
+    expect(errorOf(await press(two, 'apply'))).toEqual([409, 'conflict', 'done_when_full'])
+    expect((await read(free.key))!.description.acceptance).toEqual([])
   })
 
   test('what somebody set since stays; a change of something else does not matter; a deleted item and a deleted phase', async () => {

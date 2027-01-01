@@ -376,6 +376,100 @@ export const READ_ONLY_ARGUMENT_INSPECTORS: Record<string, ArgumentInspector> = 
 };
 
 // ============================================================
+// Options that take a command that reads to another place
+// ============================================================
+
+/**
+ * kubectl sends the credentials of its cluster to the server that it is told, and a settings file can name a program that runs to
+ * sign in (`users[].user.exec`). `-s` is `--server`.
+ * https://kubernetes.io/docs/reference/kubectl/generated/kubectl_options/
+ * https://kubernetes.io/docs/reference/access-authn-authz/authentication/#client-go-credential-plugins
+ */
+const KUBECTL_ELSEWHERE: Record<string, string> = {
+  kubeconfig: 'takes its settings from another file, which can run a program', kuberc: 'takes its settings from another file, which can run a program',
+  server: 'sends the sign-in of the cluster to another address', s: 'sends the sign-in of the cluster to another address',
+  'profile-output': 'writes a file', 'cache-dir': 'writes files', 'log-file': 'writes a file', 'log-dir': 'writes files',
+};
+
+/** Whether a group of kubectl's short options holds `-s`, as `-fs https://…` does. The first one that takes a value takes the rest of the group. */
+function holdsServer(group: string, readsLogs: boolean): boolean {
+  for (const letter of group.slice(1)) {
+    if (letter === 's') return true;
+    if (!'AwRph'.includes(letter) && !(letter === 'f' && readsLogs)) return false;
+  }
+  return false;
+}
+
+/** What one word of an option's name says, for a program that is not known here. Each holds as a part of a longer name, too: `--output-file`, `--plugin-dir`. */
+const SETTINGS_WORDS = new Set(['config', 'conf', 'cfg', 'kubeconfig', 'kuberc', 'configuration', 'settings', 'rcfile', 'credential', 'credentials', 'plugin', 'plugins', 'extension', 'extensions']);
+const RUNNING_WORDS = new Set(['exec', 'execute', 'command', 'cmd', 'shell', 'eval', 'script', 'hook', 'pager', 'editor', 'browser', 'renderer']);
+const WRITING_WORDS = new Set([
+  'outfile', 'write', 'save', 'download', 'upload', 'import', 'vacuum', 'rotate', 'flush', 'clear', 'clean', 'purge', 'delete', 'remove', 'rm', 'truncate', 'reset', 'inplace', 'ack', 'acknowledge', 'resolve', 'silence', 'mute',
+]);
+const ADDRESS_WORDS = new Set(['server', 'host', 'hostname', 'endpoint', 'url', 'uri', 'addr', 'address', 'proxy', 'apiserver', 'gateway']);
+/** Whole names whose words say nothing by themselves. */
+const SETTINGS_FILES = /^(?:flags|env|options|defaults|defaults-extra|init)-file$/;
+const WRITTEN_FILES = /^(?:out|output|log|cache|download|profile)-(?:file|dir|directory|path|folder)$|^(?:cachedir|logdir|outdir|profile-output|part-path-prefix|in-place)$/;
+/** `https://…`, `web-1.shop.test`, `10.0.0.1:80`, `[::1]` and an address written as one number; a name such as `web-1` only filters */
+const ADDRESS = /[.:@[]|^(?:0x[\da-f]+|\d{8,})$/i;
+/** `/tmp/x`, `./x`, `a/b`, `x.txt`; not `json`, `jsonpath={.items}` or `custom-columns=NAME:.metadata.name` */
+const FILE_PATH = /^[^={]*\/|^[~.]|^[\w-]+\.\w{1,5}$/;
+
+/** Whether `given` is `name`, or its beginning in at least four letters: many programs take an option cut short. */
+const isOneOf = (words: ReadonlySet<string>, given: string): boolean => words.has(given) || (given.length >= 4 && [...words].some(word => word.startsWith(given)));
+
+/**
+ * Why the words of a command that reads take it to another place: another server, which gets its sign-in, another settings file, a
+ * program that it runs, a file that it writes. The list of the read-only mode names commands by their beginning, and who reads a log
+ * could be talked into the rest.
+ *
+ * `named`: how many words somebody wrote down for this thread (AUT-6, `readCommands`). What they wrote is theirs, also
+ * `kubectl --kubeconfig ops/logs.yaml logs`; each word behind it is looked at, for every program. Absent: a pattern of the
+ * read-only list, where only the programs that are known here are looked at.
+ */
+export function getElsewhereReason(commandParts: string[], named?: number): string | null {
+  const name = commandParts[0] ?? '';
+  const args = commandParts.slice(named ?? 1);
+  const isKubectl = /^(?:.*\/)?(?:kubectl|oc)$/i.test(name);
+  if (named === undefined && !isKubectl) return null;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    const [, dashes, option = '', inline] = /^(--?)([A-Za-z][\w.-]*)(?:=([\s\S]*))?$/.exec(arg) ?? [];
+    const refuse = (does: string) => `${name} ${dashes ? `${dashes}${option}` : arg} ${does}`;
+    if (isKubectl) {
+      if (dashes === '--' && KUBECTL_ELSEWHERE[option]) return refuse(KUBECTL_ELSEWHERE[option]);
+      if (/^-[A-Za-z]/.test(arg) && holdsServer(arg, commandParts.includes('logs'))) return `${name} -s ${KUBECTL_ELSEWHERE.s}`;
+    }
+    if (named === undefined) continue;
+
+    if (/^(?:-{1,2}[\w.-]+=)?["']?[a-z][a-z\d+.-]*:\/\//i.test(arg)) return refuse('names an address or a file of its own');
+    if (!dashes) {
+      // `-o/tmp/x`, `-Htcp://…`
+      if (/^-[A-Za-z][~./]/.test(arg)) return refuse('names a file of its own');
+      if (/^-[A-Za-z]+:\/\//.test(arg)) return refuse('names an address of its own');
+      if (arg.startsWith('@')) return refuse('takes what it does from a file');
+      continue;
+    }
+    const whole = option.toLowerCase().replaceAll('_', '-');
+    if (whole.startsWith('no-')) continue;
+    const words = whole.split(/[-.]/);
+    const has = (list: ReadonlySet<string>) => words.some(word => list.has(word)) || isOneOf(list, whole);
+    const value = inline ?? args[i + 1] ?? '';
+    if (dashes === '-' && option.length === 1) {
+      if (option === 'o' && FILE_PATH.test(value)) return refuse('writes a file');
+      if ('hH'.includes(option) && ADDRESS.test(value)) return refuse('goes to another address');
+      continue;
+    }
+    if (has(SETTINGS_WORDS) || SETTINGS_FILES.test(whole)) return refuse('takes its settings from another place');
+    if (has(RUNNING_WORDS)) return refuse('can run a program');
+    if (has(WRITING_WORDS) || WRITTEN_FILES.test(whole)) return refuse('does more than read');
+    if (/^out(?:put)?$/.test(whole) && FILE_PATH.test(value)) return refuse('writes a file');
+    if (has(ADDRESS_WORDS) && ADDRESS.test(value)) return refuse('goes to another address');
+  }
+  return null;
+}
+
+// ============================================================
 // git: subcommands that list and change
 // ============================================================
 

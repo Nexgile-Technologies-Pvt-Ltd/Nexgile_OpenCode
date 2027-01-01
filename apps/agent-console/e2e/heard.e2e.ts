@@ -61,6 +61,8 @@ const LISTS: Record<string, { at: string; roles: string[]; field: string; nothin
 for (const [name, { at, roles, field, nothing }] of Object.entries(LISTS)) {
   test(`the list of ${name} says what a search has brought`, async ({ bench, context }) => {
     const [area] = at.split('/') as [string]
+    // the table of runs has another place for its words (`run-table.e2e.ts`)
+    if (name === 'runs') await bench.asWritten(area)
     await bench.tell('bookings', { area: 'echo' })
     // what waits for everybody would come into the way of the other tests
     const role = `lead-${crypto.randomUUID().slice(0, 8)}`

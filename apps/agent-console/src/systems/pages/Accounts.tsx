@@ -42,7 +42,7 @@ function Account(props: AccountProps) {
         <h2 id={`account-${name}`} tabIndex={-1} className="min-w-0 text-label-lg font-semibold break-words">
           {name}
         </h2>
-        <StatePill state={stateOf(props.connection)} />
+        <StatePill state={stateOf(props.connection)} isFree={props.connection.ready.way === 'none'} />
       </div>
       {settings.length > 0 && (
         <p className="text-label break-words">{settings.map(([field, value]) => `${app.settings?.[field]?.title[language] ?? field}: ${visible(value)}`).join(' · ')}</p>

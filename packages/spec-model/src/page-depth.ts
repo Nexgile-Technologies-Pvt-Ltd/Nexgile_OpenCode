@@ -45,7 +45,7 @@ const NOTHING: PageDepth = { requirements: 0, criteria: 0, open: 0, unchecked: 0
 export function depthOf({ requirements, criteria, cases }: PageCounts, caseIds: Iterable<string>): PageDepth {
   let open = 0;
   let unchecked = 0;
-  for (const id of new Set(caseIds)) {
+  for (const id of caseIds instanceof Set ? caseIds : new Set(caseIds)) {
     const [settled, asked, missing] = (Object.hasOwn(cases, id) && cases[id]) || [0, 0, 0];
     open += asked + missing;
     unchecked += Math.max(0, requirements - settled - asked - missing);

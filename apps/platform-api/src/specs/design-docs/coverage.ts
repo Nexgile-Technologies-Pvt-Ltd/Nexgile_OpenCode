@@ -389,16 +389,21 @@ export async function headCode(env: Omit<CoverageEnv, 'enabled' | 'githubConfigu
 
 /** The same as `headCode` at what a release names in the repository (see the file comment). */
 export async function releaseCode(env: Omit<CoverageEnv, 'enabled' | 'githubConfigured' | 'hostOn'>, orgId: string, repo: ProjectRepository, at: CodeReleaseRef): Promise<{ tree: RepositoryTree; code: RepositoryCode }> {
+  const tree = await treeOfCommit(env, orgId, repo, at)
+  return { tree, code: await repositoryCode(env, orgId, env.host(orgId, repo), repo, tree) }
+}
+
+/** The files of the repository at what a release names. */
+export async function treeOfCommit(env: Pick<CoverageEnv, 'host' | 'trees'>, orgId: string, repo: ProjectRepository, at: CodeReleaseRef): Promise<RepositoryTree> {
   const ref: RepoRef = { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }
   const host = env.host(orgId, repo)
   const commit = await host.getReleaseCommit(ref, at)
   if (!commit) throw new ReleaseGoneError()
-  let tree = env.trees.tree(repo.id, commit.commitSha)
-  if (!tree) {
-    tree = treeOf(repo.id, commit.commitSha, host.readTreePage ? await firstPages(host, ref, commit.commitSha) : await host.readTreeListing(ref, commit.treeSha))
-    env.trees.putTree(tree)
-  }
-  return { tree, code: await repositoryCode(env, orgId, host, repo, tree) }
+  const known = env.trees.tree(repo.id, commit.commitSha)
+  if (known) return known
+  const tree = treeOf(repo.id, commit.commitSha, host.readTreePage ? await firstPages(host, ref, commit.commitSha) : await host.readTreeListing(ref, commit.treeSha))
+  env.trees.putTree(tree)
+  return tree
 }
 
 async function firstPages(host: GitHostClient, ref: RepoRef, commitSha: string): Promise<{ entries: GitTreeEntry[]; truncated: boolean }> {

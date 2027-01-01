@@ -9,33 +9,47 @@
  * the stack's generated metrics token from `infra/.env.local` (never printed).
  */
 import { execFile } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { oneProgram } from './one-program.ts'
 import { REPO_ROOT } from './people.ts'
 
 const run = promisify(execFile)
-const PLATFORM_DIR = join(REPO_ROOT, 'apps', 'platform-api')
+export const PLATFORM_DIR = join(REPO_ROOT, 'apps', 'platform-api')
 
 const ENV_FILE = '--env-file=../../infra/.env.local'
 
 // A small database pool: Bun's pool opens its connections eagerly (20 by default), and with platform-api's own
-// pools and two workers' scripts at once the stack's PostgreSQL (100 connections) answered "too many clients"
+// pools and the scripts of two workers at once the stack's PostgreSQL (100 connections) answered "too many clients"
 const platformEnv = (): NodeJS.ProcessEnv => ({ ...process.env, NEXGILE_REPO_ROOT: REPO_ROOT, DATABASE_POOL_MAX: process.env.DATABASE_POOL_MAX ?? '4' })
 
-export async function platformScript(args: string[]): Promise<string> {
-  const { stdout } = await run('bun', [ENV_FILE, ...args], { cwd: PLATFORM_DIR, env: platformEnv(), timeout: 60_000 })
+export async function platformScript(args: string[], { timeout = 60_000 }: { timeout?: number } = {}): Promise<string> {
+  const { stdout } = await run('bun', [ENV_FILE, ...args], { cwd: PLATFORM_DIR, env: platformEnv(), timeout })
   return stdout
 }
 
-/** One for each worker: a start of the CLI costs more than two seconds of a processor, and a test sets several flags. */
-let flags: ReturnType<typeof oneProgram> | undefined
-
-export function setFlag(key: string, ...options: string[]): Promise<string> {
-  flags ??= oneProgram('bun', [ENV_FILE, 'scripts/flags-program.ts'], { cwd: PLATFORM_DIR, env: platformEnv() })
-  return flags([key, ...options, '--reason', 'e2e', '--operator', 'e2e@example.test'])
+/** One for each worker: a start costs two to five seconds of a processor, and a test sets several switches and texts. */
+let program: ReturnType<typeof oneProgram> | undefined
+const ask = (...args: string[]): Promise<string> => {
+  program ??= oneProgram('bun', [ENV_FILE, 'scripts/e2e-program.ts'], { cwd: PLATFORM_DIR, env: platformEnv() })
+  return program(args)
 }
+
+export const setFlag = (key: string, ...options: string[]): Promise<string> => ask('flag', key, ...options, '--reason', 'e2e', '--operator', 'e2e@example.test')
+
+/** The file of weaknesses of one system of packages is read now, and not tomorrow, and every repository of the organisation is compared with it (SCN-4). */
+export async function readWeaknesses(orgId: string, system = 'npm'): Promise<void> {
+  await ask('weaknesses', system)
+  for (const until = Date.now() + 150_000; (await ask('weaknesses', system, orgId)).trim() !== 'compared'; ) {
+    if (Date.now() > until) throw new Error(`the repositories were not compared with the weaknesses of ${system} within 150 seconds`)
+    await new Promise((resolve) => setTimeout(resolve, 500))
+  }
+}
+
+/** `seed`, `seed-all` and `lock` of platform-api's `scripts/spec-document.ts`. */
+export const documentTexts = (command: 'seed' | 'seed-all' | 'lock', ...options: string[]): Promise<string> => ask(command, ...options)
 
 /** The value `key` has in `infra/.env.local` (the stack's settings and generated secrets), or undefined. */
 export function stackSetting(key: string): string | undefined {
@@ -56,4 +70,17 @@ export async function internalMetric(name: string): Promise<number> {
   // A gauge never set has no sample yet
   if (lines.some(l => l.startsWith(`# TYPE ${name} `))) return 0
   throw new Error(`no ${name} on the internal /metrics`)
+}
+
+/** The platform ends in the middle of its work and begins anew, as with a new version of it: the stack starts its service again when one of its files was written. */
+export async function renewPlatform(): Promise<void> {
+  const answers = () => internalMetric('process_cpu_seconds_total').then(() => true, () => false)
+  const file = join(PLATFORM_DIR, 'src', 'index.ts')
+  writeFileSync(file, readFileSync(file))
+  for (const isBack of [false, true]) {
+    for (const end = Date.now() + 60_000; await answers() !== isBack;) {
+      if (Date.now() > end) throw new Error(isBack ? 'the platform did not come back' : 'the platform did not end')
+      await wait(100)
+    }
+  }
 }

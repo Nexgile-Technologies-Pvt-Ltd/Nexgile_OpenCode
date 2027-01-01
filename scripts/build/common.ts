@@ -226,7 +226,7 @@ export async function unzipInto(zipPath: string, dir: string, extracted: () => b
 /**
  * Find the first matching file recursively under a directory.
  */
-function findFileRecursive(root: string, fileName: string): string | null {
+export function findFileRecursive(root: string, fileName: string): string | null {
   const entries = readdirSync(root, { withFileTypes: true });
   for (const entry of entries) {
     const fullPath = join(root, entry.name);
@@ -365,7 +365,7 @@ export async function installDependencies(config: BuildConfig): Promise<void> {
  * Since SDK 0.2.113 the SDK ships only `sdk.mjs` + types; the native CLI
  * lives in a per-arch sibling package (`@anthropic-ai/claude-agent-sdk-{platform}-{arch}`).
  */
-function platformBinaryPkg(config: BuildConfig): string {
+export function platformBinaryPkg(config: BuildConfig): string {
   const { platform, arch } = config;
   if (platform === 'darwin') return `claude-agent-sdk-darwin-${arch}`;
   if (platform === 'win32') return `claude-agent-sdk-win32-${arch}`;
@@ -513,7 +513,7 @@ export function ripgrepPrebuiltAsset(platform: Platform, arch: Arch, version: st
   return `ripgrep-${version}-${target}.${platform === 'win32' ? 'zip' : 'tar.gz'}`;
 }
 
-function downloadRipgrepPrebuilt(config: BuildConfig, binDir: string): void {
+export function downloadRipgrepPrebuilt(config: BuildConfig, binDir: string): void {
   const version = ripgrepPrebuiltVersion(config.rootDir);
   const asset = ripgrepPrebuiltAsset(config.platform, config.arch, version);
   const url = `https://github.com/microsoft/ripgrep-prebuilt/releases/download/${version}/${asset}`;
@@ -524,7 +524,9 @@ function downloadRipgrepPrebuilt(config: BuildConfig, binDir: string): void {
   try {
     const archive = join(temp, asset);
     execFileSync('curl', curlDownloadArgs(url, archive), { stdio: 'inherit' });
-    if (asset.endsWith('.zip')) {
+    if (asset.endsWith('.zip') && process.platform !== 'win32') {
+      execFileSync('unzip', ['-q', archive, '-d', temp], { stdio: 'inherit' });
+    } else if (asset.endsWith('.zip')) {
       execSync(`powershell -NoProfile -Command "Expand-Archive -LiteralPath '${archive}' -DestinationPath '${temp}' -Force"`, { stdio: 'inherit' });
     } else {
       execSync(`tar -xzf "${archive}" -C "${temp}"`, { stdio: 'inherit' });

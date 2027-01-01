@@ -65,6 +65,15 @@ async function say(url: string, ...texts: string[]): Promise<void> {
   }
 }
 
+/** A database in the PostgreSQL of the tests that belongs to an account of its own, and has pgvector. */
+export async function databaseWithVectors(password: string): Promise<{ url: string; name: string; drop(): Promise<void> }> {
+  const admin = new URL(process.env.TEST_DATABASE_URL ?? 'postgres://127.0.0.1/postgres')
+  const name = `nexgile_test_index_${crypto.randomUUID().slice(0, 8)}`
+  await say(admin.href, `create role ${name} login password '${password}'`, `create database ${name} owner ${name}`)
+  await say(Object.assign(new URL(admin), { pathname: `/${name}` }).href, 'create extension vector')
+  return { name, url: `postgres://${name}:${encodeURIComponent(password)}@${admin.host}/${name}`, drop: () => say(admin.href, `drop database if exists ${name} with (force)`, `drop role if exists ${name}`) }
+}
+
 /** YugabyteDB is made of the PostgreSQL of the tests, and only where that has pgvector. */
 export async function openDatabases(): Promise<Databases> {
   if (areReal) return theReal()
@@ -74,15 +83,12 @@ export async function openDatabases(): Promise<Databases> {
   const all = [inDatabase('neo4j', neo4j.url), inDatabase('singlestore', singlestore.url), inDatabase('arangodb', arangodb.url, reader)]
   const closing: Array<() => unknown> = [() => neo4j.close(), () => singlestore.close(), () => arangodb.close()]
   if (await serverHasVector()) {
-    const admin = new URL(process.env.TEST_DATABASE_URL ?? 'postgres://127.0.0.1/postgres')
-    const own = `nexgile_test_index_${crypto.randomUUID().slice(0, 8)}`
-    await say(admin.href, `create role ${own} login password '${reader.password}'`, `create database ${own} owner ${own}`)
-    await say(Object.assign(new URL(admin), { pathname: `/${own}` }).href, 'create extension vector')
-    const yugabytedb = await startYugabyte({ database: `postgres://${own}:${encodeURIComponent(reader.password)}@${admin.host}/${own}` })
+    const own = await databaseWithVectors(reader.password)
+    const yugabytedb = await startYugabyte({ database: own.url })
     all.push(inDatabase('yugabytedb', yugabytedb.url))
     closing.push(async () => {
       await yugabytedb.close()
-      await say(admin.href, `drop database if exists ${own} with (force)`, `drop role if exists ${own}`)
+      await own.drop()
     })
   }
   return { all, async close() { for (const one of closing) await one() } }

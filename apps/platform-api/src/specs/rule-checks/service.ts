@@ -208,10 +208,13 @@ interface Seen {
   nth: number
 }
 
+/** Whose answer a person gives: their own; with `isOutside` that of somebody without an account, for whom they vouch. */
+const answersFor = (check: Pick<CheckRow, 'expertId' | 'broughtBy'>, userId: string, isOutside: boolean): boolean => (isOutside ? check.broughtBy : check.expertId) === userId
+
 /** The person's check with its rule as it is now. 404 for another person's. */
-async function seenCheck(tx: OrgTx, projectId: string, checkId: string, userId: string, now: Date): Promise<Seen> {
+async function seenCheck(tx: OrgTx, projectId: string, checkId: string, userId: string, isOutside: boolean, now: Date): Promise<Seen> {
   const check = (await checksById(tx, [checkId])).get(checkId)
-  if (!check || check.expertId !== userId) throw new ApiError('not_found')
+  if (!check || !answersFor(check, userId, isOutside)) throw new ApiError('not_found')
   if (!(await syncFeatureRules(tx, check.documentId, now))) throw conflict('not_in_text')
   const rules = await checkableRules(tx, projectId, [check.documentId])
   const rule = rules.find((r) => r.id === check.ruleId)
@@ -223,18 +226,23 @@ async function seenCheck(tx: OrgTx, projectId: string, checkId: string, userId: 
   return { check, rule, nth: rules.filter((r) => r.ref === rule.ref && r.textKey === rule.textKey && r.position < rule.position).length }
 }
 
+/** The expert without an account whose check this is (EAS-6). */
+const outsideOf = (c: Pick<CheckRow, 'expertKey' | 'expertName'>) => (c.expertKey === null ? undefined : { key: c.expertKey, name: c.expertName! })
+
 /** Whether the check says this already, about these words. */
 const isSame = (check: CheckRow, rule: Pick<CheckableRule, 'textKey'>, a: Pick<NewAnswer, 'state' | 'rightKey' | 'codeWrong'>): boolean =>
   check.state === a.state && (check.wordingKey === rule.textKey || a.state === 'unknown' || a.state === 'not_mine') && check.rightKey === a.rightKey && check.codeWrong === a.codeWrong
 
-export async function answerCheck(env: RuleChecksEnv, principal: Principal, actor: SpecsChangeActor, orgId: string, projectId: string, checkId: string, body: Answer): Promise<AnsweredRuleCheck> {
+/** `source`: the answer is that of somebody without an account (EAS-6), who gave it there: "Kim says so in verdicts.xlsx, row 12." */
+export async function answerCheck(env: RuleChecksEnv, principal: Principal, actor: SpecsChangeActor, orgId: string, projectId: string, checkId: string, body: Answer, source?: string): Promise<AnsweredRuleCheck> {
+  const isOutside = source !== undefined
   const run = { userId: actor.userId }
   const now = () => new Date(env.now())
   const read = await env.db.withOrg(
     orgId,
     async (tx) => {
       const project = await projectOf(tx, projectId)
-      const seen = await seenCheck(tx, projectId, checkId, actor.userId, now())
+      const seen = await seenCheck(tx, projectId, checkId, actor.userId, isOutside, now())
       const access = await documentActionsOf(tx, principal, seen.check.documentId)
       if (!access) throw new ApiError('not_found')
       if (!access.actions.has('specs.document.suggest')) throw new ApiError('forbidden')
@@ -271,12 +279,12 @@ export async function answerCheck(env: RuleChecksEnv, principal: Principal, acto
   // the correction's suggestion comes first: an answer that is kept has it
   const proposed = !raises && rightKey !== null && proposal?.text && wordingKey(proposal.text) === rightKey ? proposal.suggestionId : null
   const keeps = proposed ?? (!raises && check.state === 'corrected' && check.rightKey === rightKey && check.wordingKey === rule.textKey ? check.suggestionId : null)
-  if (check.suggestionId && check.suggestionId !== keeps && check.suggestionStatus === 'pending') await takeBack(env, actor, orgId, check.suggestionId)
+  if (check.suggestionId && check.suggestionId !== keeps && check.suggestionStatus === 'pending') await takeSuggestionBack(env, actor, orgId, check.suggestionId, isOutside)
   let madeNow: string | null = null
   if (right && rightKey && !raises) {
     if (keeps) answer.suggestionId = keeps
     else {
-      const made = await suggest(env, actor, orgId, read, right, rightKey)
+      const made = await suggest(env, actor, orgId, read, right, rightKey, source)
       if ('id' in made) madeNow = answer.suggestionId = made.id
       else notSuggested = made.because
     }
@@ -295,7 +303,7 @@ export async function answerCheck(env: RuleChecksEnv, principal: Principal, acto
           if (!locked || locked.gone) throw conflict('not_in_text')
           if ('text' in body && locked.textKey !== rule.textKey) throw conflict('reworded')
           const mine = (await lockChecks(tx, check.ruleId)).find((c) => c.id === check.id)
-          if (mine?.expertId !== actor.userId) throw new ApiError('not_found')
+          if (!mine || !answersFor(mine, actor.userId, isOutside)) throw new ApiError('not_found')
           // the same answer from another tab meanwhile
           if (mine.proposal || !isSame(mine, rule, answer)) {
             await writeAnswer(tx, { id: check.id, projectId }, actor.userId, answer, at)
@@ -312,7 +320,7 @@ export async function answerCheck(env: RuleChecksEnv, principal: Principal, acto
           } else if (answer.suggestionId && mine.suggestionId !== answer.suggestionId) {
             await tx.named('specs.rule_checks.suggestion')`update rule_checks set suggestion_id = ${answer.suggestionId}::uuid, updated_at = ${at} where org_id = ${tx.orgId} and id = ${check.id}`
           }
-          await settleRule(tx, env.events, locked, { personId: actor.userId, actor }, at)
+          await settleRule(tx, env.events, locked, { personId: actor.userId, expert: outsideOf(mine), actor }, at)
           if (read.passTo) {
             const asked = await ask(tx, [{ ruleId: check.ruleId, personId: read.passTo.id, needed: mine.needed, evidenceKey: rule.evidenceKey }], { sentBy: check.sentBy ?? actor.userId, passedBy: actor.userId }, at)
             const more = mine.proposal ? await propose(tx, [{ ruleId: check.ruleId, personId: read.passTo.id, ...mine.proposal }], check.sentBy, at) : []
@@ -330,12 +338,12 @@ export async function answerCheck(env: RuleChecksEnv, principal: Principal, acto
     }
   } catch (err) {
     // no answer was kept: nor is its suggestion
-    if (madeNow) await takeBack(env, actor, orgId, madeNow)
+    if (madeNow) await takeSuggestionBack(env, actor, orgId, madeNow)
     throw err
   }
   if (proposal && read.mayDecide && answer.state === 'confirmed') await rejectProposal(env, actor, orgId, proposal.suggestionId)
-  if (!same) await takeCodeWrongBack(env.openPoints, actor, orgId, projectId, raises ? { ...check, codeWrong: null } : check, answer.state)
-  if (raises && (!same || check.openPointId === null)) await raiseCodeWrong(env.openPoints, actor, orgId, check.id, { projectId, documentId: check.documentId, ruleId: check.ruleId, ref: rule.ref, text: rule.text, right: right!, sentBy: check.sentBy })
+  if (!same) await takeCodeWrongBack(env.openPoints, actor, orgId, projectId, raises ? { ...check, codeWrong: null } : check, answer.state, source)
+  if (raises && (!same || check.openPointId === null)) await raiseCodeWrong(env.openPoints, actor, orgId, check.id, { projectId, documentId: check.documentId, ruleId: check.ruleId, ref: rule.ref, text: rule.text, right: right!, sentBy: check.sentBy, source })
   if (answer.state !== 'unknown' && answer.state !== 'not_mine') await openDisagreement(env.openPoints, actor, orgId, check.documentId, check.ruleId)
 
   return env.db.withOrg(
@@ -351,14 +359,14 @@ export async function answerCheck(env: RuleChecksEnv, principal: Principal, acto
 }
 
 /** Writes the correction as a suggestion of the person's, or says why there is none. */
-async function suggest(env: RuleChecksEnv, actor: SpecsChangeActor, orgId: string, { check, rule, nth }: Seen, right: string, rightKey: string): Promise<{ id: string } | { because: 'overlap' | 'full' }> {
+async function suggest(env: RuleChecksEnv, actor: SpecsChangeActor, orgId: string, { check, rule, nth }: Seen, right: string, rightKey: string, note: string | undefined): Promise<{ id: string } | { because: 'overlap' | 'full' }> {
   const made = suggestionIdOf(check, rule, rightKey)
   const there = () => env.db.withOrg(orgId, (tx) => getSuggestion(tx, made), { userId: actor.userId, name: 'specs.rule_checks.suggested' })
   const before = await there()
   if (before?.status === 'pending' || before?.status === 'accepted') return { id: made }
   const id = before ? Bun.randomUUIDv7() : made
   try {
-    const written = await createWrittenSuggestion(env.suggestions, actor, orgId, check.documentId, { id, write: correctRule({ ref: rule.ref, key: rule.textKey, nth }, right) })
+    const written = await createWrittenSuggestion(env.suggestions, actor, orgId, check.documentId, { id, write: correctRule({ ref: rule.ref, key: rule.textKey, nth }, right), ...(note ? { note } : {}) })
     if (!('skipped' in written)) return { id: written.row.id }
   } catch (err) {
     if (err instanceof ApiError && err.code === 'limit_reached') return { because: 'full' }
@@ -378,8 +386,19 @@ async function unlessDecided(change: () => Promise<unknown>): Promise<void> {
   }
 }
 
-/** Takes the person's pending suggestion back; one of the agent's that they stood behind stays. */
-const takeBack = (env: RuleChecksEnv, actor: SpecsChangeActor, orgId: string, id: string): Promise<void> => unlessDecided(() => withdrawSuggestion(env.suggestions, actor, orgId, id))
+/**
+ * Takes the person's pending suggestion back; one of the agent's that they stood behind stays. That of an expert without an account may be in the name of
+ * somebody else who brought their verdicts before (EAS-6): whoever may decide it rejects it.
+ */
+export const takeSuggestionBack = (env: RuleChecksEnv, actor: SpecsChangeActor, orgId: string, id: string, isOutside = false): Promise<void> =>
+  unlessDecided(async () => {
+    try {
+      await withdrawSuggestion(env.suggestions, actor, orgId, id)
+    } catch (err) {
+      if (!isOutside || !(err instanceof ApiError && err.code === 'forbidden')) throw err
+      await decideSuggestion(env.suggestions, actor, orgId, id, 'reject')
+    }
+  })
 
 /** The old words are right: the agent's others go. */
 const rejectProposal = (env: RuleChecksEnv, actor: SpecsChangeActor, orgId: string, id: string): Promise<void> => unlessDecided(() => decideSuggestion(env.suggestions, actor, orgId, id, 'reject'))
@@ -404,8 +423,8 @@ export async function followCorrections(tx: OrgTx, env: Pick<RuleChecksEnv, 'eve
     landed += mine.length
     await tx.named('specs.rule_checks.landed')`
       update rule_checks set landed_at = ${now}, updated_at = ${now} where org_id = ${tx.orgId} and rule_id = ${ruleId} and state = 'corrected' and landed_at is null and right_key = ${rule.textKey}`
-    const by = mine.find((c) => c.expertId !== null)
-    const confirmed = by ? await settleRule(tx, env.events, rule, { personId: by.expertId!, actor: null }, now) : false
+    const by = mine.find((c) => c.expertId !== null || c.broughtBy !== null)
+    const confirmed = by ? await settleRule(tx, env.events, rule, { personId: (by.expertId ?? by.broughtBy)!, expert: outsideOf(by), actor: null }, now) : false
     if (!confirmed) {
       // who said right of the old words is asked about the new ones
       await tx.named('specs.rule_checks.again')`

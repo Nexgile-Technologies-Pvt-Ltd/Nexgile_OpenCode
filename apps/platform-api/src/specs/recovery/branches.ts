@@ -6,6 +6,8 @@
  * branch; another one may read it. A branch knows its neighbours in the tree, so that a page links to another one in place
  * of describing it again.
  */
+import { PAGES_OF_A_BRANCH } from '@nexgile/spec-model/product-tree'
+
 export interface FeatureToCut {
   id: string
   parentId: string | null
@@ -34,7 +36,7 @@ export interface CutLimits {
   neighbours: number
   nameChars: number
 }
-export const CUT_LIMITS: CutLimits = { pages: 6, files: 100, neighbours: 40, nameChars: 200 }
+export const CUT_LIMITS: CutLimits = { pages: PAGES_OF_A_BRANCH, files: 100, neighbours: 40, nameChars: 200 }
 
 interface Piece {
   features: FeatureToCut[]
@@ -73,10 +75,11 @@ export function branchesOf(features: readonly FeatureToCut[], limits: CutLimits 
   const pieces = packed((below.get(null) ?? []).flatMap(piecesOf), (a, b) => isSmall(a) && isSmall(b))
 
   const byId = new Map(features.map((f) => [f.id, f]))
-  return pieces.map(({ features: own, files }) => ({ name: nameOf(own, limits.nameChars), features: own.map((f) => f.id), files, neighbours: neighboursOf(own, features, byId, below, limits.neighbours) }))
+  return pieces.map(({ features: own, files }) => ({ name: familyName(own, limits.nameChars), features: own.map((f) => f.id), files, neighbours: neighboursOf(own, features, byId, below, limits.neighbours) }))
 }
 
-function nameOf(own: readonly FeatureToCut[], max: number): string {
+/** What features are called together: those that stand under none of the others. */
+export function familyName(own: readonly Pick<FeatureToCut, 'id' | 'name' | 'parentId'>[], max = CUT_LIMITS.nameChars): string {
   const ids = new Set(own.map((f) => f.id))
   const tops = own.filter((f) => f.parentId === null || !ids.has(f.parentId))
   let name = tops[0]!.name

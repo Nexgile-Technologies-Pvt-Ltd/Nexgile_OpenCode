@@ -12,6 +12,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import { nameOfRun, workflowOfRun } from '../name.ts'
+import { isOfCall } from '../of-call.ts'
 import { Cost } from './Cost.tsx'
 import { PartOf } from './PartOf.tsx'
 import { StateMark } from './StateMark.tsx'
@@ -106,7 +107,7 @@ export function RunList({ area }: Pick<ConsolePageProps, 'area'>) {
                     {visible(nameOfRun(run))}
                   </Link>
                   <p className="text-label break-words text-secondary">
-                    {visible(workflowOfRun(t, run))} · {run.package}
+                    {visible(workflowOfRun(t, run))}{!isOfCall(run) && ` · ${run.package}`}
                     <PartOf run={run} />
                     {run.isTest && ` · ${t('runs.test')}`}
                     {run.door && ` · ${t(run.door.namedCase ? 'runs.door' : 'runs.door.noCase')}`}

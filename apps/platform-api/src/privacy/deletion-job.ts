@@ -34,6 +34,7 @@ import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { PlatformConfig } from '../config.ts'
 import type { AuditSink } from '../audit/sink.ts'
 import { eraseOrgAudit, NOT_IN_PARTS } from '../audit/erase.ts'
+import { isOwnerRow } from '../authz/own-roles.ts'
 import type { JobRegistry } from '../jobs/registry.ts'
 import type { Logger } from '../observability/logger.ts'
 import type { GitServices } from '../modules/git/index.ts'
@@ -46,6 +47,7 @@ import type { InOrg, LeftThere } from '../modules/runners/machines.ts'
 import { getWorkspace, lockWorkspace, setDesiredState } from '../modules/runners/store.ts'
 import type { VolumeSnapshots } from '../modules/runners/volume-snapshots.ts'
 import type { DeletionHooks } from '../modules/storage/deletion.ts'
+import { ownsProjectRow } from '../specs/authz.ts'
 import { privacyClock } from './clock.ts'
 import { deleteInParts } from './in-parts.ts'
 import type { PrivacyMetrics } from './metrics.ts'
@@ -373,7 +375,7 @@ async function githubStep(ctx: DeletionStepContext): Promise<StepResult> {
   let gone = 0
   for (const row of mine) {
     try {
-      await deps.git.client.request({ endpoint: 'app.installation_delete', method: 'DELETE', path: `/app/installations/${encodeURIComponent(row.external_id)}`, auth: { kind: 'jwt', jwt: await signer.jwt() }, rateLimitKey: 'app' })
+      await deps.git.client.request({ endpoint: 'app.installation_delete', method: 'DELETE', path: `/app/installations/${encodeURIComponent(row.external_id)}`, auth: await signer.auth(), rateLimitKey: 'app' })
       uninstalled++
     } catch (err) {
       // Uninstalled already (on GitHub, or by an earlier attempt of this step).
@@ -445,7 +447,7 @@ async function workspaceRowsStep(ctx: DeletionStepContext): Promise<StepResult> 
 /** The first owner of an organisation other than `userId`, or null. */
 async function otherOwner(tx: OrgTx, userId: string): Promise<string | null> {
   const rows = await tx.named('privacy.other_owner')<{ user_id: string }>`
-    select user_id from memberships where org_id = ${tx.orgId} and role = 'owner' and user_id <> ${userId} order by created_at, user_id limit 1`
+    select m.user_id from memberships m where m.org_id = ${tx.orgId} and ${isOwnerRow(tx)} and m.user_id <> ${userId} order by m.created_at, m.user_id limit 1`
   return rows[0]?.user_id ?? null
 }
 
@@ -554,11 +556,11 @@ async function authorsStep(ctx: DeletionStepContext): Promise<StepResult> {
             with sole as (
               select p.org_id, p.id as project_id from spec_projects p join organizations o on o.id = p.org_id
               where o.deleted_at is null
-                and exists (select 1 from spec_project_members m where m.project_id = p.id and m.user_id = ${id} and m.role = 'owner')
-                and not exists (select 1 from spec_project_members m where m.project_id = p.id and m.user_id <> ${id} and m.role = 'owner')
+                and exists (select 1 from spec_project_members m where m.project_id = p.id and m.user_id = ${id} and ${ownsProjectRow(tx, tx.fragment`m`)})
+                and not exists (select 1 from spec_project_members m where m.project_id = p.id and m.user_id <> ${id} and ${ownsProjectRow(tx, tx.fragment`m`)})
             ), heir as (
               select s.org_id, s.project_id,
-                (select ms.user_id from memberships ms where ms.org_id = s.org_id and ms.role = 'owner' and ms.user_id <> ${id} order by ms.created_at, ms.user_id limit 1) as user_id
+                (select ms.user_id from memberships ms where ms.org_id = s.org_id and ${isOwnerRow(tx, tx.fragment`ms`)} and ms.user_id <> ${id} order by ms.created_at, ms.user_id limit 1) as user_id
               from sole s
             )
             insert into spec_project_members (org_id, project_id, user_id, role, added_by, created_at, updated_at)
@@ -570,6 +572,9 @@ async function authorsStep(ctx: DeletionStepContext): Promise<StepResult> {
         // SGN-9: what they left stays, as left by an account that is gone
         await n('handover_things', tx.named('privacy.authors_handover')`update handover_things set from_user_id = null, from_name = null where from_user_id = ${id} returning id`),
         await n('workspace_access', tx.named('privacy.authors_access')`update workspace_access set added_by = null where added_by = ${id} returning workspace_id`),
+        // CTL-5: who may use a workspace stays as it was, by whoever it was
+        await n('workspace_access_held', tx.named('privacy.authors_access_held')`update workspace_access_held set added_by = null where added_by = ${id} returning workspace_id`),
+        await n('workspace_repository_allowances', tx.named('privacy.authors_allowances')`update workspace_repository_allowances set allowed_by = null where allowed_by = ${id} returning workspace_id`),
         await n('api_tokens', tx.named('privacy.authors_tokens')`update api_tokens set revoked_by = null where revoked_by = ${id} returning id`),
         await n('runner_events', tx.named('privacy.authors_runner_events')`update runner_events set user_id = null where user_id = ${id} returning id`),
         await n('usage_events', tx.named('privacy.authors_usage')`update usage_events set user_id = null where user_id = ${id} returning id`),
@@ -580,7 +585,20 @@ async function authorsStep(ctx: DeletionStepContext): Promise<StepResult> {
         await n('spend_budgets_by', tx.named('privacy.authors_spend_budgets')`
           update spend_budgets set created_by = nullif(created_by, ${id}), updated_by = nullif(updated_by, ${id}) where created_by = ${id} or updated_by = ${id} returning id`),
         await n('spend_buckets', tx.named('privacy.spend_buckets')`delete from spend_buckets where org_id in (select id from organizations) and subject = ${`user:${id}`} returning org_id`),
+        await n('spend_places', tx.named('privacy.spend_places')`delete from spend_places where user_id = ${id} returning session_id`),
         await n('spend_notices', tx.named('privacy.spend_notices')`delete from spend_notices where subject = ${`user:${id}`} returning budget_id`),
+        // CTL-2: what they asked for goes with its reasons; what they decided about others stays, without them
+        await n('spend_requests', tx.named('privacy.spend_requests')`delete from spend_requests where user_id = ${id} returning id`),
+        await n('spend_requests_by', tx.named('privacy.authors_spend_requests')`
+          update spend_requests set first_user_id = nullif(first_user_id, ${id}), decided_by = nullif(decided_by, ${id}) where first_user_id = ${id} or decided_by = ${id} returning id`),
+        await n('spend_group_budgets', tx.named('privacy.authors_spend_group_budgets')`
+          update spend_group_budgets set owner_user_id = nullif(owner_user_id, ${id}), created_by = nullif(created_by, ${id}), updated_by = nullif(updated_by, ${id})
+          where owner_user_id = ${id} or created_by = ${id} or updated_by = ${id} returning id`),
+        await n('spend_group_choices', tx.named('privacy.spend_group_choices')`delete from spend_group_choices where user_id = ${id} returning org_id`),
+        await n('spend_group_choices_by', tx.named('privacy.authors_spend_group_choices')`update spend_group_choices set chosen_by = null where chosen_by = ${id} returning org_id`),
+        await n('spend_group_notices', tx.named('privacy.spend_group_notices')`delete from spend_group_notices where subject = ${`user:${id}`} returning budget_id`),
+        // DOR-4: who may start threads from a channel, when they are named one by one
+        await n('cowork_chat_rooms', tx.named('privacy.authors_chat_rooms')`update cowork_chat_rooms set people = array_remove(people, ${id}::uuid) where people @> array[${id}::uuid] returning id`),
         await n('gateway_connections', tx.named('privacy.authors_gateway')`delete from gateway_connections where user_id = ${id} returning id`),
         await n('spec_projects', tx.named('privacy.authors_spec_projects')`update spec_projects set created_by = null where created_by = ${id} returning id`),
         await n('spec_project_members', tx.named('privacy.authors_spec_members')`update spec_project_members set added_by = null where added_by = ${id} returning user_id`),
@@ -613,8 +631,8 @@ async function userRowsStep(ctx: DeletionStepContext): Promise<StepResult> {
       // it goes with that organisation, and deleting the person first would leave it without an owner.
       const sole = await tx.named('privacy.user_sole_spec_owner')<{ n: number }>`
         select count(*)::int as n from spec_project_members m
-        where m.user_id = ${r.subjectId} and m.role = 'owner'
-          and not exists (select 1 from spec_project_members o where o.project_id = m.project_id and o.user_id <> m.user_id and o.role = 'owner')`
+        where m.user_id = ${r.subjectId} and ${ownsProjectRow(tx, tx.fragment`m`)}
+          and not exists (select 1 from spec_project_members o where o.project_id = m.project_id and o.user_id <> m.user_id and ${ownsProjectRow(tx, tx.fragment`o`)})`
       if ((sole[0]?.n ?? 0) > 0) throw new StepWaiting('organisation deletion requests')
       const users = await tx.named('privacy.user_delete')`delete from users where id = ${r.subjectId} returning id`
       return { users: users.length }

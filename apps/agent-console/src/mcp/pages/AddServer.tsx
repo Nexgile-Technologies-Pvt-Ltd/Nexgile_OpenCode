@@ -1,8 +1,9 @@
 /** `connections/new-mcp`: an administrator looks at a server, chooses what of it agents may use, and saves the connection. */
 import { useState } from 'react'
+import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
-import { type Shown, useConsole, useTexts } from '../../state/console.tsx'
+import { type Shown, useTexts, useWayOn } from '../../state/console.tsx'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
@@ -13,7 +14,7 @@ import { ServerForm } from './ServerForm.tsx'
 
 export function AddServer({ area, known }: { area: AreaOfMe; known: Shown<Servers> }) {
   const { t } = useTexts()
-  const { address } = useConsole()
+  const leadOn = useWayOn()
   const [waits, setWaits] = useState<string | null>(null)
   const focusOn = useFocusAfterDrawing()
   return (
@@ -31,7 +32,7 @@ export function AddServer({ area, known }: { area: AreaOfMe; known: Shown<Server
                 connection={null}
                 mayChange
                 onSaved={({ name, state }) => {
-                  if (state === 'changed') return address.go(serverPath(area.id, name), { replace: true, isByPerson: true })
+                  if (state === 'changed') return leadOn(serverPath(area.id, name), { replace: true, isByPerson: true })
                   setWaits(name)
                   focusOn(() => document.querySelector<HTMLElement>('main h1'))
                 }}
@@ -48,7 +49,7 @@ export function AddServer({ area, known }: { area: AreaOfMe; known: Shown<Server
               </div>
             )
           ) : (
-            <Notice>{t('mcp.onlyFile')}</Notice>
+            <Notice><SettingsOff area={area} says="mcp.onlyFile" /></Notice>
           ))}
       </Page>
     </>

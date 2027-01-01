@@ -37,7 +37,7 @@ export function SpecsScreen({ orgSlug, title, description, search, children, ...
           <h1 ref={heading} tabIndex={-1} className="text-3xl font-semibold tracking-tight outline-none">{title}</h1>
           {description && <p className="max-w-3xl text-label text-muted-foreground sm:text-copy">{description}</p>}
         </div>
-        {search && <div className="min-w-0 lg:w-80 lg:shrink-0 xl:w-96">{search}</div>}
+        {search && <div className="min-w-0 empty:hidden lg:w-80 lg:shrink-0 xl:w-96">{search}</div>}
       </header>
       {children}
     </div>

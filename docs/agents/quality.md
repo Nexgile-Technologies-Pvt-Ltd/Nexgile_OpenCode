@@ -29,7 +29,7 @@ Without it no run is judged, and its routes are not there.
 | Field | Means |
 | --- | --- |
 | `package`, `agent` | Whose work. An agent has one entry |
-| `judges` | One to ten. `judge` names a file in `judges/` of the package: each run is judged with the file of **its own release**. `ready` names a [ready judge](judges.md#ready-judges) with its version, and the package needs no file for it. `same-meaning` compares with an answer that is known to be right, so it cannot judge a real case. Each can have a `severity` ([how bad a finding is](#how-bad-a-finding-is)) |
+| `judges` | One to ten. `judge` names a file in `judges/` of the package: each run is judged with the file of **its own release**. `ready` names a [ready judge](judges.md#ready-judges) with its version, and the package needs no file for it. `same-meaning` compares with an answer that is known to be right, so it cannot judge a real case. Each can have a `severity` ([how bad a finding is](#how-bad-a-finding-is)), and one that is a program can have [its own values](#own-values-of-a-program) |
 | `percent` | So many of the runs of a day, chosen by lot |
 | `atLeast`, `atMost` | But no fewer than `atLeast` (0 without it), as far as there are so many, and no more than `atMost` (1,000 at most) |
 | `money` | What the judges may cost in a day, in US dollars, as text: `"1.00"`. It is money of its own: no run waits for it or pays for it, and it is not in the page **Cost** |
@@ -101,6 +101,17 @@ Each judge has its own scale. All of them are brought to **1 to 5**: `yes or no`
 
 A run has a **low score** when one of its judges does not find it good, which its `good_from` says. So one bad judgement among five is not hidden by the average.
 
+### Own values of a program
+
+A judge can be a [program of the package](judges.md#a-program-of-your-own), such as one that adds the lines of a bill. What is different from one place to the next stands beside it as a value, and an entry can set another one for its agent, without a new release:
+
+```yaml
+judges:
+  - { judge: sums, values: { tolerance: "0.05" } }
+```
+
+Only a value that the file of the judge names can be set, and only with one of the same kind: a text, a whole number, true or false, or a list of texts. The others stay as the file has them. When a later release does not have the value any more, or has it with another kind, the one of the file counts. The Console shows the values of the file, and asks for a reason as with every setting. Such a judge costs no money and is not held by the money of a day. A round over [runs that you choose](#judge-the-runs-that-you-choose) takes its own values in the same way.
+
 ### How bad a finding is
 
 An average hides the one answer that must not happen: 4.8 of 5, and one letter with the account number of somebody else. So a judge says [how bad a finding is](judges.md#how-bad-a-finding-is): `critical`, `high`, `medium` or `low`. For real work it stands in the file of the judge, in the release of the run, or in the entry:
@@ -128,6 +139,9 @@ A day on which nobody could judge has **a gap, and never a zero**. The answer sa
 | `judge_away` | The model that judges does not answer. It is asked again after one minute, five minutes, a quarter of an hour, and then every hour |
 | `no_judge` | Nobody has set up a [model](models.md) for the role `judge` in this area |
 | `no_price` | Nobody knows what the model costs, so nobody can keep to a sum of money. Write its price in the settings |
+| `no_box` | The judge is a [program](judges.md#a-program-of-your-own), and this area has no [sealed box](sealed-box.md#allow-it-in-an-area), or nobody has allowed code in it. Turn it on, and the next runs are judged |
+| `box_away` | The service of the sealed boxes does not answer, or all boxes are at work. It is asked again as a model is, so the sample of the night is judged later |
+| `code_failed`, `code_mark`, `code_refused` | The program of the judge has a mistake, was broken off at a limit, or gave no mark. The page says in which line |
 | `gone` | The data of the run was deleted before it was judged |
 | `refused_by_rules` | The rules of the area for personal data and hidden orders do not let the text go to a model |
 | `no_such_judge`, `nothing_there`, `does_not_fit` | The release of the run has no such file, or the judge finds nothing in it that it can look at, such as a judge of searches where nothing was searched |
@@ -174,9 +188,9 @@ The page **Quality** of the [Console](console.md#quality) shows all of this, for
 
 The daily sample answers "how good is the work". Another question comes in the middle of a day: a model is new since noon, a customer complains about one kind of letter, or a judge is new and has said nothing yet. So builders, operators and administrators choose runs and judges, and the runs are judged now.
 
-1. On the page **Runs**, filter the list, or tick up to 100 runs of it, and press **Judge these runs**. **Choose runs to judge** on the page **Quality** leads there too.
+1. On the page **Runs**, filter the list, or tick up to 100 runs of it, and press **Judge these runs**. The page has them with the part [`runs`](runtime.md) of the area. **Choose runs to judge** on the page **Quality** leads there too, and without that part to all runs of the last seven days.
 2. The next page says how many of the runs can be judged. **As many as you like, up to 500.** Of more, a lot draws as many as you say, and the same filter over the same time draws the same runs again.
-3. Switch the judges on that shall look at them: those of the daily sample are on already. Each says before what it costs with the model that it asks now, about how long it takes, and what is left of the money of the day.
+3. Switch the judges on that shall look at them: those of the daily sample are on already. Each says before what it costs with the model that it asks now, about how long it takes, and what is left of the money of the day. A judge of the package is the one of the release in use, and it looks at the runs of older releases too, also when it is a program.
 4. **Judge them.** You can close the page: the round goes on by itself, and you are told by email when it is over.
 
 | Not judged | Why |

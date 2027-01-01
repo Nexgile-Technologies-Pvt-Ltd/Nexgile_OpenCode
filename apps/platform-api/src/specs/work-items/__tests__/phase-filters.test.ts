@@ -113,7 +113,7 @@ describe('resolvePhaseFilter', () => {
     } as unknown as OrgTx
     return { tx, asked }
   }
-  const scope = (over: Partial<QueryScope> = {}): QueryScope => ({ projectId: P1, viewer: { userId: 'u', orgRole: 'member' as never }, today: '2027-03-14', ...over })
+  const scope = (over: Partial<QueryScope> = {}): QueryScope => ({ projectId: P1, viewer: { userId: 'u', who: 'editor' }, today: '2027-03-14', ...over })
 
   test('a filter without a relative value is returned as it is, and reads nothing', async () => {
     const { tx, asked } = fakeTx(SPRINTS)

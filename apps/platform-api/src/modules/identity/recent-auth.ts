@@ -9,6 +9,8 @@
  * refuses a session that came from anywhere else. Users: OPS-07 account deletion (5 minutes), PLT-04 organisation deletion and ownership transfer
  * (5 minutes), PLT-14 API token creation (15 minutes), PLT-18 single sign-on settings (5 minutes).
  */
+import { SETTINGS_PROTECTED_SCOPE } from '@nexgile/platform-client'
+import { protectedForToken } from '../../http/acting.ts'
 import type { RequestContext } from '../../http/context.ts'
 import { ApiError } from '../../http/errors.ts'
 import { safeReturnTo } from './return-to.ts'
@@ -36,9 +38,15 @@ export function reauthSignInUrl(returnTo: string, { signInWay, signInOrgSlug }: 
 
 /**
  * Throws 401 `reauth_required` (with `details.signInUrl`) when the person signed in more than `maxAgeSeconds` ago,
- * and 401 `unauthenticated` when the caller is not a signed-in person.
+ * and 401 `unauthenticated` when the caller is not a signed-in person. A token of the settings API (CLI-10) has a scope of its own in place of the fresh
+ * sign-in, for a day at most: without it 403 with the name of the scope.
  */
 export function requireRecentAuth(ctx: RequestContext, maxAgeSeconds: number, options: { returnTo?: string } = {}): void {
+  const isProtected = protectedForToken(ctx)
+  if (isProtected === true) return
+  if (isProtected === false) {
+    throw new ApiError('forbidden', 'The page asks a person to sign in again for this, so a token needs the scope settings_protected:write besides, which lasts a day at most.', { details: { requiredScopes: [SETTINGS_PROTECTED_SCOPE] } })
+  }
   const session = sessionOf(ctx.principal)
   if (!session) throw new ApiError('unauthenticated')
   const ageSeconds = (session.now() - session.authenticatedAt.getTime()) / 1000

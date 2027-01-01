@@ -59,8 +59,8 @@ health on `127.0.0.1:9101`. Clients connect with the dev token:
 
 ```bash
 curl -s localhost:9101/ready      # {"status":"not_ready",...} for a moment, then {"status":"ok"}
-bun run apps/cli/src/index.ts --validate-server --url ws://127.0.0.1:9100 --token "$(cat /tmp/runner-dev-token)"
-bun run apps/cli/src/index.ts run --url ws://127.0.0.1:9100 --token "$(cat /tmp/runner-dev-token)" \
+bun run apps/test-client/src/index.ts --validate-server --url ws://127.0.0.1:9100 --token "$(cat /tmp/runner-dev-token)"
+bun run apps/test-client/src/index.ts run --url ws://127.0.0.1:9100 --token "$(cat /tmp/runner-dev-token)" \
   --provider deepseek --api-key "$DEEPSEEK_API_KEY" --model deepseek-chat "hello"
 ```
 
@@ -88,7 +88,7 @@ set -a; . /tmp/fake-platform/runner.env; set +a
 NEXGILE_RUNNER_MODE=platform NEXGILE_ENV=development NEXGILE_RUNNER_DATA_DIR=/tmp/runner-data \
   NEXGILE_CONFIG_DIR=/tmp/runner-data/config HOME=/tmp/runner-data/home \
   NEXGILE_WORKSPACE_ROOT=/tmp/runner-data/workspace bun run --cwd apps/cloud-runner start
-bun run apps/cli/src/index.ts ping --url ws://127.0.0.1:9100 \
+bun run apps/test-client/src/index.ts ping --url ws://127.0.0.1:9100 \
   --token "$(bun run apps/cloud-runner/scripts/dev-platform.ts mint --dir /tmp/fake-platform --role editor)"
 ```
 
@@ -107,7 +107,7 @@ NEXGILE_RUNNER_MODE=platform NEXGILE_ENV=development NEXGILE_RUNNER_DATA_DIR=/tm
   NEXGILE_CONFIG_DIR=/tmp/runner-data/config HOME=/tmp/runner-data/home NEXGILE_WORKSPACE_ROOT=/tmp/runner-data/workspace \
   NEXGILE_DEV_GH_HOST=localhost:4112 NEXGILE_DEV_GH_CA_FILE="$PWD/infra/.data/fake-github/tls/cert.pem" \
   NEXGILE_GIT_CREDENTIAL_SOCKET=/tmp/runner-data/git.sock bun run --cwd apps/cloud-runner start
-bun run apps/cli/src/index.ts invoke cloud-workspace:get-status --url ws://127.0.0.1:9100 \
+bun run apps/test-client/src/index.ts invoke cloud-workspace:get-status --url ws://127.0.0.1:9100 \
   --token "$(bun run apps/cloud-runner/scripts/dev-platform.ts mint --dir /tmp/fake-platform --role viewer)"
 ```
 
@@ -206,6 +206,9 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_RUNNER_SHUTDOWN_MS` | `25000` | Hard limit for a graceful stop (1,000 to 600,000) |
 | `NEXGILE_RUNNER_MAX_CLIENTS` | `50` | Concurrent WebSocket clients (1 to 10,000); one more is closed with 4008 |
 | `NEXGILE_RUNNER_MAX_TURN_MINUTES` | `240` | OPS-13: the longest one turn (one task's run from a message to its answer) may run, 1 to 1,440 minutes; PLT-07 passes platform-api's `RUNNER_MAX_TURN_MINUTES`. A longer turn gets the `cloud.task.durationLimit` notice ("This task was stopped at the N-minute limit…") and is stopped as the person's Stop stops it: what the agent wrote stays and the next message continues the chat. Logged at start (`runner.turn_time_limit`); any other value exits 78 |
+| `NEXGILE_RUNNER_LAYERS_URL` | their publishers | SHW-6: a mirror of the programs that a workspace fetches only when somebody asks for them, an `https` address with the archives under their own names; what comes is checked against the size and the SHA-256 in the code |
+| `NEXGILE_RUNNER_PHONES_ON_TRIAL` | none | MCH-8, development and test only: `made-up` (needs `NEXGILE_RUNNER_LAYERS_URL`) or `without-kvm`, phones where the machine has no `/dev/kvm` ([phone-apps.md](../../docs/cloud/phone-apps.md#operating-it)). |
+| `NEXGILE_RUNNER_EXTENSION_STORE_URL` | `https://open-vsx.org` | SHW-6: another store for the extensions of the editor in the browser, an `https` address that answers as Open VSX does |
 | `NEXGILE_RUNNER_TEST_HANDLERS` | `0` | `1` registers `test:echo`, `test:whoami`, `test:pushBoth`, `test:childEnvNames`, `test:timeContext` (RUN-08: the date line, the zone `schedule_task` stores, a plain time and a 09:00 task's next run) and RUN-12's hooks (`test:crash`, `test:reject`, `test:logError`, `test:logFlood`, `test:metrics`) for tests and manual checks; refused on `staging` and `production` (exit 78) |
 | `NEXGILE_RUNNER_TEST_HOOKS` | `0` | RUN-12's name for the same switch: either one turns the test handlers on, and either is refused on `staging` and `production` |
 | `NEXGILE_RUNNER_TEST_USAGE_KILL_AT` | none | Tests only, with the test handlers: `noted`, `session_saved`, `marks_written`, `queued` or `sent` kills the runner (SIGKILL) at that point of a turn's usage event ("Telemetry") |
@@ -364,6 +367,11 @@ The machine of a thread starts on a copy of its workspace's volume. platform-api
   home folder in which programs and caches live. So `/data/config` with the chats, the other threads, their worktrees and
   `credentials.enc` goes, as do `~/.ssh`, `~/.config`, the shell's history and the files in which package managers keep a
   sign-in.
+- The databases beside the workspace ([guide](../../docs/cloud/databases-in-a-workspace.md)) stay with their data. Their servers stood still while the volume was copied, so each opens
+  its files as after a crash. Before that they get new passwords, and after it the databases of the other threads go (`strangers` in `src/side-services/one-service.ts`). A workspace that
+  begins with a build of an environment gets them in the same way. `bun infra/runner/databases-smoke.ts --copy` tries it with real servers that are written to meanwhile.
+- What Git ignores in a checkout gets a second name in the worktree of the thread (`withIgnored` in `packages/server-core/src/threads/worktrees.ts`): hard links, so that
+  a large `node_modules` is there at once.
 - In each repository go the records and branches of the other threads' worktrees, and every credential in a remote's
   address or in Git's settings. A rebase that somebody had begun in the checkout stays as it is.
 - The identity of this machine is written last. A start that was cut off cleans again, and
@@ -686,6 +694,48 @@ address of the answer must be on the repository's own host, or a public one over
 the token. At most 50 MB, of source and documents by their name. The content is written only when its size and SHA-256 are the
 pointer's, and the file is marked (`--assume-unchanged`) so that Git goes on seeing the pointer.
 
+### Whose name and whose signature a commit has (PRQ-6, PRQ-7)
+
+Where the organisation puts its people's names on commits, or has a key that signs them, each session gets a folder of its own
+under `/tmp/.nexgile-git/` (`src/person-git/`, whose `index.ts` says what is in it; `/run/nexgile` is too small for many chats): Git settings that count more than a checkout's own, the
+credential socket with the session's rights, GitHub's API for `gh`, and `signing.sock`. What is allowed is the platform's to say each
+time ([person-git-tokens.md](../../docs/security/person-git-tokens.md), [signed-commits.md](../../docs/cloud/signed-commits.md)).
+
+**A signature.** Git runs `git-sign-nexgile` in place of `ssh-keygen`, which asks `signing.sock` with the text of the commit; the runner
+asks `POST commit-signing/sign`, and the platform signs. No private key comes to a workspace. A platform that does not answer is asked
+again for a minute, and then Git makes no commit. Only checkouts of the workspace's repositories are signed. What the runner commits by itself (the merge
+of the branches that a thread waited for, **Update from base**) gets the same settings from a folder without a person (`ownEnv`). `git.sign` lines have the
+result, the repository's id and the time, never the text.
+
+### The sign-in to the organisation's cloud accounts (MCH-13)
+
+While `cloud.identity_tokens` is on and a sign-in can count in the workspace (`cloudSignInsVersion` of the heartbeat), each chat and thread, and the shells of each,
+has a folder under `/tmp/.nexgile-cloud/` (`src/cloud-sign-in/`; `/run/nexgile` is too small for many chats): a token for each sign-in, which `POST identity-tokens` gives and which is renewed in its place at half of its
+time, `env.json` with the variables that the clouds' tools read, and `identity.sock` for `nexgile identity` (`infra/runner/bin/nexgile`). A command sees its own folder alone
+and cannot write into it. Language servers, scripts that run in every permission mode, the engines and the runner's own Git get none. The folder goes an hour after
+the last command of its work. The guide is [cloud-sign-in.md](../../docs/cloud/cloud-sign-in.md).
+
+### The own secrets of people (CTL-8)
+
+While the heartbeat has a `personalSecretsVersion`, the commands of a chat or thread have the secrets of the one person who asked for the work of its turn, and the
+shell of a person has theirs (`src/own-secrets/`). They come from `POST personal-secrets`, which names one person, and lie in files below `/tmp/.nexgile-own/`, never in
+the environment of an agent's program: one folder for each session and shell, in it one for each person, and only that of the person of now is shown to a command, as
+`NEXGILE_OWN_SECRETS`. A bash reads `env.sh` there when it starts (`infra/runner/etc/commands.sh`), a shell at each prompt.
+
+- **Whose it is** says the session (`ownSecretsPersonOf`, `packages/server-core`): nobody's when a schedule, an event, a door or a token of the organisation started the
+  work, or as soon as a second person writes into the turn. 20 seconds after a turn the file has no values: a command that was started in the background at its very end still gets them, and
+  a program that goes on keeps what it has. With a second person the file is deleted in the step that hands the words to the agent, and the agent's program starts anew with the next turn of
+  another person.
+- **A terminal of one's own:** while they are on, each person has a shell of their own in a session, which nobody else can open, read or write into, with a history of
+  its own (`/data/home/.terminal/people/`). The app names it by the session's id, as before (`terminal.ts`). A shell that everybody used goes on until it ends or somebody restarts it, and has
+  nobody's secrets. Neither have dev servers, hooks, setup commands, tool servers and checks.
+- **When the platform does not answer,** what is known stays only as long as heartbeats say that nothing changed. After that, or 75 seconds without a heartbeat, the
+  commands start without, and say on their standard error which name is missing.
+- **In what tools answer** the values are replaced by `[secret NAME]`, in every chat of the workspace: `known.json` in the same folder has everything that was handed out since the start. The app opens no file there for anybody (`isClosedInCloud`).
+- **What the engines write down of a command's output:** the one for all models hides the values while the command prints, before it cuts the text or keeps it in a file
+  (`hidden-values.ts` in `packages/pi-agent-server`). The Claude engine writes them as they are, so each chat has a folder of its own for that, `/tmp/.nexgile-claude/<session>`, which the
+  commands and file tools of other chats do not see; a file tool that reads there, or in `~/.claude/projects`, answers with the values hidden (`showsSecrets`), and no page of the app opens either.
+
 ### GitLab and other Git hosts (RUN-19)
 
 A workspace's repositories can also come from a GitLab connection or a generic Git server (PLT-06,
@@ -975,6 +1025,12 @@ with it.
   service reads the files of the index's worktree once for them (`@nexgile/shared/codebase-index/api-calls`, rules and no model). The
   answer has routes, files, lines, routines, keys of settings and field names, never a line of code, an address or a value. It answers
   `building` while the first build runs, and says when a repository was too large to read whole.
+- **The index and the graph as files** (WIS-1, `src/code-packs.ts`). `codebaseIndex:pack` (`{ repositoryId, kind: index|graph, commit?, ask }`)
+  makes one file of a repository, a main one or one that is opened on demand, and answers at once: `making` with its step, `ready` with
+  commit, size and SHA-256, or `failed` with a code. The same `ask` again joins the work and never starts it twice. `codebaseIndex:packRead`
+  gives a piece of up to 4 MB. The files are in `<config>/code-packs`, one for each repository and kind, gone after 30 minutes without a
+  reader and at each start. The runner counts as busy while it makes one. Log line: `code_index.pack`. See
+  [docs/cloud/code-index-on-the-platform.md](../../docs/cloud/code-index-on-the-platform.md).
 
 ## Repositories opened on demand
 
@@ -1215,7 +1271,8 @@ override whose channel the engine never registered.
   `#folder` context, Library copies, artifact exports to a folder and shared-artifact imports, and every settings channel
   that takes a working folder: skills, specs, steering, agents, modes, hooks, design systems, plugin commands) accept only
   paths inside the workspace's folders (its root, its working folder, its sessions' working and extra folders) or the
-  temporary folder, by real path. Anything else answers `This path is outside the workspace's folders. …` and
+  temporary folder, by real path, and there nothing that is or holds what an agent's file tools may not read either
+  (`isClosedInCloud`: what the runner keeps for itself or for one person). Anything else answers `This path is outside the workspace's folders. …` and
   logs `rpc.path_refused` (the channel only). The full list is `CONFINED_PATH_CHANNELS`. A session's, project's
   or task's working folder and the workspace's default are confined to the checkouts folder (RUN-03,
   `WORKING_FOLDER_CHANNELS`, "Working folders" above).
@@ -1242,7 +1299,11 @@ never through the gateway. `file:importTransfer(workspaceId, { transferId })` (e
 storage: the runner reads it in 5 MiB pieces from platform-api's internal API (`GET /internal/v1/runner/file-transfers/:id/content?offset=n`),
 writes a hidden temporary file in its own `<workspace>/.nexgile/uploads/<uuid>/` folder while hashing it, checks the
 size and SHA-256 the platform declares, renames it to its name (WEB-02's rules) and reports `claimed`, after which the
-platform deletes the object. `file:exportTransfer(workspaceId, { path })` (viewer, its path confined like the channels
+platform deletes the object. With `folder` in place of the uploads (SHW-8) the file goes into that folder of the workspace under its own name,
+or `name (2).ext` where the name is taken (`files-place.ts` of server-core); the finished file is linked to its name, so nothing is ever overwritten. An
+import is written down in `<config>/file-imports/<id>.json` before it has a name: the same import asked again, also after the
+runner was killed in the middle, joins the one that runs or answers the same path, and a start of the runner ends what was left
+open. `file:transferRoom(workspaceId)` (editor) answers the bytes that the volume still takes before it counts as full, and the largest file. `file:exportTransfer(workspaceId, { path })` (viewer, its path confined like the channels
 above) sends a regular file of at most 2 GiB in 5 MiB parts, each with its SHA-256, then `complete` with the whole
 file's; the browser downloads it from a signed URL. Two transfers run at a time and eight wait; one more answers
 `HANDLER_ERROR` with `data.reason: 'busy'`. A failure answers a `data.reason` (`disk_full` with `DISK_FULL` for
@@ -1263,6 +1324,8 @@ scheduled tasks the workspace has (`POST /internal/v1/runner/tasks`): when it st
 them: name, project, on or off, what a run is, and the names of the fields that the instructions ask for, never the instructions. What came in is handed over with
 `automations:startTasks` (the platform service `task-starts` only), which answers for each id with its run; the same id starts one run. The answer to the tasks names
 runs that the platform has heard nothing of for a while, and each is told again. Nothing of it happens while `cloud.task_starts` is off.
+The answer names the tasks with a check before a run begins too (AUT-4, [only when](../../docs/cloud/start-a-task.md#only-when)): an event of GitHub that such a task looks for itself starts nothing here, but goes up as
+`task_event.seen` and comes back as a message when the check says yes. The platform asks for the script of a check with `automations:checkStarts` (the same service), which runs it in the sandbox.
 
 **The trash** (`src/platform.ts`). The runner's `PlatformServices` add `trashItem`: a deleted custom mode's file
 (`modes:delete`) moves to `${NEXGILE_CONFIG_DIR}/.trash/<yyyy-mm-dd>/` (UTC day), never overwriting (`name (2).ext`),
@@ -1278,6 +1341,8 @@ across volumes by copy then delete, and logs `runner.trash` with the name and da
 | `threadsFocus` | installed | Returns `{ focused: false, clientId: null }`, so no notice is dropped; WEB-15 avoids double alerts in the browser. |
 | `captureException` | installed | The platform's `captureError`: an `error` line with the stack (RUN-12). |
 | `keepThreadsAwake` | installed | The activity tracker (RUN-08): a thread that keeps the computer awake keeps the runner busy, so an idle stop waits. |
+| `memoryTidy` | installed | The look through the notes of a memory (WIS-7): whether it is on (`cloud.memory_tidy`), and whether whoever turned the weekly look on may still start work here. The desktop installs none: there it is on. |
+| `lookBack` | installed | The look back at chats (WIS-6, `look-back.ts`): whether it is on (`cloud.look_back`, and the organisation did not switch it off), whether whoever wrote last may still start work here, what a model costs, the databases beside the workspace, and what people decided, which goes to the platform for the audit log. The desktop installs none: there it is on. |
 | `onSessionStarted`, `onSessionStopped` | installed | The activity tracker (RUN-08): a session's turn keeps the runner busy. |
 | `notifyThreads` | installed | Runner events to PLT-15 (RUN-08), turned into notifications by PLT-12 and shown by WEB-15. |
 | `threadWaitOver` | installed | Runner-only: a thread does not wait on the person any more, as the runner event `thread.wait_over` (EVR-1), which takes the message about it off their phone. The desktop installs none. |
@@ -1285,11 +1350,18 @@ across volumes by copy then delete, and logs `runner.trash` with the name and da
 | `workItemThreadStepsChanged` | installed | Runner-only: the steps of a work item thread's run as the runner event `work_item_thread.steps` (CWK-2). The desktop installs none. |
 | `workItemThreadTried` | installed | Runner-only: how a work item thread's change was tried out in the running application, as the runner event `work_item_thread.tried` (CWK-4), and the film of it in parts (CWK-5, `run-films.ts`). The desktop installs none. |
 | `taskRunChanged` | installed | Runner-only: how the run stands that a message to a task's address started, as the runner event `task_start.changed` (AUT-1, `task-starts.ts`). The desktop installs none. |
+| `taskEventSeen` | installed | Runner-only: an event of GitHub that a task with a check looks for itself, as the runner event `task_event.seen` (AUT-4, `task-starts.ts`): the platform asks the check before a run begins. The desktop installs none, and starts the task at once. |
+| `taskLimitReached`, `taskLimitsSet`, `taskFullChanged` | installed | Runner-only: the limits of the tasks (AUT-5, `task-starts.ts`): a message for the owners of the workspace (`task_limits.reached`), what a person changed for the audit log (`task_limits.changed`), and which tasks are full now, for the platform (`POST /internal/v1/runner/tasks`). The desktop shows the first one as a notification of the system and installs neither of the others. |
+| `stackedPullRequests` | installed | Stacks of pull requests (PRQ-10, `stacked-prs.ts`): whether they are on (`cloud.stacked_prs`). The desktop installs none: there they are on. |
+| `workstreamGoals` | installed | Runner-only: goals of workstreams that are a number (AUT-7, `workstream-goals.ts`): whether they are on (`cloud.workstream_goal`), whether whoever set one may still start work here, and what people do with one, as the runner event `workstream_goal.changed`. The desktop installs none. |
+| `workstreamTold` | installed | Runner-only: news of a workstream that lives in a channel of a chat program, as the runner event `workstream.news` (AUT-8, `workstream-news.ts`). The desktop installs none. |
 | `outsideThreadChanged` | installed | Runner-only: the changes of a thread that somebody started from outside the app, as the runner event `outside_thread.changed` (DOR-1). The desktop installs none. |
 | `outsideThreadsOff` | installed | Runner-only: whether the platform switched work from outside the app off (`cloud.start_outside`, DOR-1). The desktop installs none. |
+| `platformAddress` | installed | Runner-only: the public address of the platform. A thread from outside the app that calls the platform's own MCP server says which one it is (DOR-3). The desktop installs none. |
 | `setBrowserPaneManager`, `setProjectFolderResolver` | installed | The agent's browser on headless Chromium (RUN-06): `browser.ts`, set up by index.ts, with the project folder from the session's workspace. |
 | `setChromeBrowserBridge`, `setBrowserPaneFnsOverride`, `setArtifactWebHost` | not installed | The person's Chrome and the desktop's artifact web host are not offered. |
 | `setComputerUseHost` | installed | The workspace's own screen (MCH-7): `screen/computer-use-host.ts`, set by index.ts once the switch `cloud.desktop_screen` gives the workspace one. |
+| `setPhoneToolHost` | installed | The phones of the workspace (MCH-8): `phone/tool.ts`, set by index.ts; `phone_tool` is offered while the switch `cloud.phone_emulator` and the machine give the workspace one. The desktop has none. |
 | `setPageThumbnailer`, `setArtifactThumbnailer`, `setArtifactVisualExporter`, `setArtifactRenderChecker` | installed | Sealed pages on a Chromium of their own (RUN-15): `artifacts.ts` `installRunnerArtifactHosts`, set up by index.ts with the session manager; posters push the same events as on desktop. |
 | `setDevServerHost` | installed | The runner's terminals (RUN-07): `terminal.ts`, set by index.ts; the `dev_server` tool, thread apps and a project's Run start their commands in terminals in the sandbox. |
 | `setOsSecretProtector` | installed | The cloud secret protector (RUN-04), registered before the engine reads the store. |
@@ -1338,6 +1410,34 @@ server (`infra/dev/fake-oauth-mcp.ts`, `docs/cloud/local-stack.md`). `source-oau
 MCP server, an API source discovered from `baseUrl` and an API source with an `api.oauth` block through the exchange, a
 refresh before each use near expiry (rotation checked), an expired token, the owner's revoke at the server (editors and
 viewers refused) and a grant revoked at the server behind the runner's back.
+
+### Sign-ins of the browser for the whole organisation (SHW-9)
+
+An Owner or Admin can share a sign-in at a test environment with every workspace ([browser-sign-ins.md](../../docs/cloud/browser-sign-ins.md)).
+`src/browser-sign-ins.ts` is the connection to the platform; what a browser does with a sign-in is in `packages/browser-host/src/shared-sign-ins.ts`:
+
+- **The heartbeat** brings `browserSignInsVersion`, another word whenever something changed. Then the runner says which sign-ins its browsers have, and takes those out that
+  ended. While the platform is away the browsers keep what they have, and the next heartbeat asks again. No version: it is switched off, and all of them go out.
+- **A question of the browser** (what is there for this environment, the test account by its name) is asked three times at most, because a person or an agent waits. What
+  this runner made anew is brought to the platform for as long as its turn lasts, 90 seconds.
+- **`browser-sign-ins.json`** of the config folder names the sign-ins that the profiles on disk have, by their numbers: so one that ended while the workspace slept is
+  taken out when it wakes. No cookie and no password is in it, nor in a line of the log (`browser_sign_ins.*`).
+
+### Sources that each person signs in to themselves (CTL-7)
+
+An Owner or Admin can choose for a source that each person uses their own account there
+([personal-sign-ins.md](../../docs/cloud/personal-sign-ins.md)). `src/person-sources/` is the runner's side:
+
+- `report.ts` tells the platform which sources there are: the name, the address and how one signs in, never a secret. The answer says for which addresses
+  somebody chose something. It is kept in `person-sources.json` of the config folder, so a runner that starts while the platform is away goes on with it.
+- `connection.ts` makes the calls: each goes to the platform, which adds the sign-in and calls the source. No sign-in is ever in the runner. A call that did not
+  reach the platform waits up to 45 seconds and goes out once. One whose answer got lost is not repeated when it may have done something; the agent hears that.
+- `index.ts` holds what chats wait for, in the same file. It looks every 5 seconds, after ten minutes every 15 seconds and after an hour every minute, and tells
+  a chat until the chat's next turn has begun. After seven days it stops looking.
+- Where each has their own, the sign-in of the workspace is ended at the source and deleted, and `oauth:start` and `sources:saveCredentials` refuse a new one.
+
+The engine asks for whom a call is at each call (`packages/shared/src/sources/own-sign-ins.ts`), and shows the card in the chat
+(`packages/server-core/src/sessions/session-manager/own-sign-ins.ts`).
 
 ## AI providers (RUN-11)
 
@@ -1537,7 +1637,7 @@ network namespace). The runner refuses first, in every mode: other schemes, port
 `localhost`, and loopback, private, link-local or metadata addresses typed in, except that `localhost`, `127.0.0.1`
 and `[::1]` on any port reach the workspace's dev servers in their sandboxes ("Dev servers and the browser"), and that
 with `NEXGILE_ENV=development` `host.docker.internal` on the stack's own ports (`DEV_HOST_PORTS`: 4100, 4101, 4110, 4111,
-4112, 4120, 4130) goes on to the gateway, which lets it out only when its development list names that `host:port`
+4112, 4120, 4130, 4146) goes on to the gateway, which lets it out only when its development list names that `host:port`
 (TST-4.3: the fake model front serves a test's fixture web app there,
 [local-stack.md](../../docs/cloud/local-stack.md#a-test-site-the-runners-browser-reaches)). Then:
 
@@ -1905,7 +2005,7 @@ or a lost pty host keeps it). The history may hold anything a member typed, a pa
 is deleted with the workspace's volume (OPS-07's data inventory lists it). The runner keeps no terminal output beyond
 each terminal's screen in memory. `git status` and `git push` work as in any command, through the credential socket.
 
-**Who sees what.** `terminal:list`, `terminal:getOutput` and the pushes need `viewer`; `open`, `write`, `resize`,
+**Who sees what** (but for terminals of one's own, [above](#the-own-secrets-of-people-ctl-8)). `terminal:list`, `terminal:getOutput` and the pushes need `viewer`; `open`, `write`, `resize`,
 `restart`, `close` and `stop` need `editor` (RUN-10's rows). A terminal belongs to the workspace, so any editor may
 open and type into any terminal; `terminal:data` and `terminal:exit` go only to the clients that opened or restarted
 that terminal (a client that disconnects is detached), while `terminal:listChanged` goes to every client. A write
@@ -2038,7 +2138,7 @@ in the Browser panel; infra/runner/README.md), RUN-09's break-out check 27
 inbound socket, and check 37 (`37-terminal-server.sh`) that a terminal's server is reached by the workspace's browser
 only: not by the runner, the gateway, another workspace or the host, and not after the shell's `exit`.
 
-## Visitors of an app (SHW-1)
+## Visitors of an app (SHW-1, SHW-2)
 
 An app of the workspace can have an address outside of it ([docs/cloud/previews.md](../../docs/cloud/previews.md)). platform-api lets
 the visitor in and brings the request to the runner's RPC port (`9100`), where `src/previews.ts` takes it. No other port is opened.
@@ -2058,14 +2158,77 @@ the visitor in and brings the request to the runner's RPC port (`9100`), where `
    is not reached any more, and `session.deleted` tells platform-api, which ends the address. Which chats have one is kept in `preview-chats.json` in the
    configuration folder, so that this also holds after a restart.
 7. **Awake.** platform-api keeps a workspace awake while somebody really uses the app; a page that is only left open does not.
+8. **What it shows.** Every answer says the branch and the commit of the app's folder (`X-Nexgile-Preview-Branch`, `-Commit`), read from the files of the
+   repository without starting Git (`src/git-state.ts`). The visitor's bar shows them.
 
-`previews:describe` (platform-api's service `previews` only) says which app listens on a port: its chat, its title and the command that started it.
+platform-api's service `previews`, and nobody else, calls these channels:
+
+| Channel | What it does |
+| --- | --- |
+| `previews:describe` | which app listens on a port: its chat, its title, its branch and the command that started it |
+| `previews:apps` | every app that runs now, without databases and debuggers |
+| `previews:start` | starts a shared app that does not run, as it was started before (`src/preview-apps.ts`, `src/preview-starters.ts`), and says how far it is. The caller names the app and never a command: those are kept in `preview-apps.json` in the configuration folder |
+| `previews:comment` | puts what a visitor wrote into the app's chat, or gives it to its thread, once for each id |
+| `previews:link` | the address for the text of the thread's pull request, or that it ended |
+
+The other way round, a thread whose workstream wants it asks for an address itself when its pull request opens: `POST /internal/v1/runner/previews` with the
+session token (`threads-previews.ts` in server-core).
 
 Logs: `preview.call`. Metric: `runner_preview_calls_total{kind,result}`.
 
-**Tests.** `src/__tests__/previews.test.ts` (the token, the headers, the limits, WebSockets, the end),
+**Tests.** `src/__tests__/previews.test.ts` (the token, the headers, the limits, WebSockets, the end), `preview-apps.test.ts`, `preview-starters.test.ts`,
+`git-state.test.ts`, `packages/server-core/src/handlers/rpc/__tests__/threads-previews.test.ts`,
 `packages/shared/src/sandbox/__tests__/http-relay.test.ts`, `packages/server-core/src/transport/__tests__/take-upgrade.test.ts`, and with platform-api
 `apps/platform-api/test/previews.integration.ts`.
+
+
+## The editor in the browser (SHW-6)
+
+A person who may write in the workspace can open an open build of VS Code beside the app
+([docs/cloud/web-editor.md](../../docs/cloud/web-editor.md), why this one: [ADR 0051](../../docs/adr/0051-vs-code-in-the-browser.md)). It is not in the image.
+
+1. **The program** is a layer (`src/layers/layer.ts`): an archive of its publisher with a fixed version, size and SHA-256 (`src/web-editor/version.ts`), fetched
+   through the workspace's proxy the first time somebody asks, unpacked in `<data>/.nexgile-editor/layers` and read-only for everything in the workspace. A half or a
+   changed archive is thrown away. An older version goes when the new one is there and nobody uses the old one.
+2. **One for each person** (`src/web-editor/editors.ts`): their own program in a sandbox like a terminal's, with the terminal's variables, Git sign-in and
+   network list, their own folder `<data>/.nexgile-editor/people/<id>` and nobody else's. `front.mjs` runs there before the editor: it lets in only who has the
+   key of this start, puts the workspace's settings into the page, removes what the page would tell its makers, and stands between the page and the store.
+3. **How it is reached.** Through the door of "Visitors of an app": a token with the owner `editor:<person>` and that same person. No port is opened.
+4. **Settings and extensions** are the person's: they come with `webEditor:open`, every change goes to platform-api
+   (`POST /internal/v1/runner/editor-profile`), and what the person has elsewhere is installed here beside the open window.
+5. **Limits.** At most eight at once in a workspace. The memory that one needs is asked for first (`problem: 'memory'`). It ends when the person closes it, when no window was open for
+   30 minutes, when `cloud.web_editor` or the terminal is switched off, and with the runner. What was not saved is there again after each of these.
+
+platform-api's service `web-editor`, and nobody else, calls these channels:
+
+| Channel | What it does |
+| --- | --- |
+| `webEditor:open` | starts the editor of one person, or opens a file in the one that runs |
+| `webEditor:state` | how it is: its start, its memory, its windows, its extensions |
+| `webEditor:close` | ends it |
+
+**Tests.** `src/web-editor/__tests__/front.test.ts` (the key, the page, the store, the settings), `editors.test.ts` (the start, the limits, the end, two
+people), `src/layers/__tests__/layer.test.ts`, and in real containers `apps/web/e2e/web-editor.e2e.ts`.
+
+## Shells and ports over SSH (CLI-4)
+
+A person who may write in the workspace and use its terminal reaches it with the SSH of their own computer, and its ports ([docs/cloud/ssh.md](../../docs/cloud/ssh.md)). Behind
+`cloud.tunnels`; with the terminal switched off it is off too.
+
+1. **How it is reached.** platform-api opens a WebSocket with a token for this workspace, this person and what they want: SSH with one public key, or one port
+   (`src/tunnels/index.ts`). Nothing else gets in, and no port is opened.
+2. **One sandbox for each person** (`src/tunnels/shells.ts`), made like a terminal's: the same user, the workspace's variables, Git sign-in and network list. `door.mjs` is the program it
+   starts with. It hands each connection to OpenSSH's own server (`sshd -i`, as the sandbox's user, without root rights), which lets in the key of that connection and no other.
+   `session.sh` gives the session the variables of a terminal.
+3. **What a person keeps** lies in `<data>/.nexgile-ssh/people/<id>`, which no other command sees: the key by which their programs know the workspace again, the history of their shells, and
+   what an editor copies here (`~/.vscode-server` and others).
+4. **Ports.** First what listens in the person's own sandbox, where the workspace's databases and containers are too, then the port router of "Dev servers and the browser". Both reach
+   sandboxes by their sockets and never connect to an address, so the runner's own ports are out of reach. Ports below 1024 and the door's own one are refused.
+5. **The end.** When the platform says that the person may not be there any more, their last connection takes everything that they left running with it. Otherwise it goes on without
+   them: 30 minutes when nothing runs, 12 hours with a job in `tmux`. It ends at once when it is switched off, and with the runner. At most 16 people at once.
+
+**Tests.** `src/tunnels/__tests__/` (the token, the lines, the shells; `ssh.test.ts` with the real `ssh`, `scp`, `rsync` and `tmux` in the image),
+`apps/platform-api/test/tunnels.integration.ts`, and in real containers `apps/web/e2e/ssh-into-a-workspace.e2e.ts`.
 
 ## Language servers and debugger (RUN-13)
 
@@ -2136,7 +2299,8 @@ metrics) and `src/__tests__/editor-services.integration.test.ts` (a real runner 
 
 ## Processes
 
-What the runner starts for an agent, a hook or an MCP server runs at nice 10, with `oom_score_adj` 1000 and at
+What the runner starts for an agent, a hook or an MCP server runs at nice 10, with `oom_score_adj` 1000 (500 for
+the Pi agent's own subprocess, so that a command that takes the last memory is ended, and not the agent) and at
 most the container's PID limit minus 256 processes (`RLIMIT_NPROC`, which counts per user id: where runners share
 the host's user ids they count together, and the start log says so), through `bin/limit-run`
 (`/opt/nexgile/bin/limit-run` in the image; `src/process-limits.ts`). The PID limit is the cgroup's `pids.max`, or
@@ -2178,6 +2342,14 @@ do thread starts; every client gets the push `cloud-workspace:status-changed` wi
 the log `runner.disk` at error. Below 90% the refusal is lifted (`{ "diskFull": false }`, `runner.disk` at
 info); in between nothing changes. Existing sessions keep working, so the agent or the person can delete files.
 The status heartbeat (with a platform) carries `diskFull` from the same watcher, and a change sends one at once.
+
+`/tmp` is a gigabyte of memory in the container, and every chat and thread of the workspace shares it. The engine writes the whole of a long
+command output there and tells the agent where; it never deletes such a file. So two things keep it small (LST-4):
+
+- Of one command at most its first 16 MB and its last 1 MB are kept (`packages/pi-agent-server/src/bounded-output.ts`). The file says how much is
+  missing between the two, and the agent still gets the end of the output.
+- Every 5 s the runner takes the oldest of these files away until the others are within 256 MB (`src/output-files.ts`, the log
+  `runner.output_files`); files of the last 15 s stay. Only in the image: a runner on a developer's machine shares `/tmp` with other programs.
 
 ## Exit codes
 
@@ -2313,6 +2485,11 @@ asked; once a minute for the same three), never a path, a header or a request ("
 SHW-1 adds `preview.call` (debug: `kind`, `result`, `ms`, the preview's id, the port and the status of each request of a visitor; error when
 something in the runner failed), never a path, a header or a body ("Visitors of an app").
 
+SHW-6 adds `layer.fetch` (`layer`, `version`, `result`, `ms`, the `bytes`), `web_editor.start` (`person`, `result`, `ms`, `readyMs`),
+`web_editor.end` (`why`: `closed`, `idle`, `switched_off`, `runner_stopped`, or `ended` at warn when it ended by itself),
+`web_editor.settings` (warn: what a person set could not be handed on yet) and `web_editor.extensions` (warn: how many did not come along), never a
+file's name, a setting or a text ("The editor in the browser").
+
 RUN-13 adds `lsp.server_state` and `debug.session` ("Language servers and debugger").
 
 WEB-17 adds (component `providers`) `org_ai_settings.fetch`, `org_ai_settings.apply`, `org_ai_settings.restore` and
@@ -2326,7 +2503,9 @@ load, `code` of a failure; `step: list` for a start whose list failed), never a 
 WEB-16 adds `source.signin` (`step` `start` or `complete`, `sourceSlug`, `flowId`, `result`: `recorded`, `joined`,
 `refused` or `record_failed` for a start, `ok` or a `CompleteHostedResult` reason for a completion; `reason` (`callback_port`,
 `callback_url`, `no_hosted_callback`, `invalid_record`, `another_person` or `starter_unknown`), `status` of a refused record, `sub` or `actingFor`) and
-`source.folder_refused` (warn: `sub`), never a state, code, token or path ("Source sign-ins").
+`source.folder_refused` (warn: `sub`), never a state, code, token or path ("Source sign-ins"). CTL-7 adds `person_sources.rules` (`result`, and how many
+`sources` have a choice), `person_sources.for_all` (the sign-in of the workspace was taken out, or why not) and `person_sources.file` (warn: the file could not be
+read or written), never a name, an address or a person.
 
 The egress gateway (`bun run src/egress-gateway.ts`, the same image) writes the same JSON lines (`egress.listening`,
 `egress.decision`, `egress.closed`, `egress.relay`, `egress.stopping`), and exports its own metrics with

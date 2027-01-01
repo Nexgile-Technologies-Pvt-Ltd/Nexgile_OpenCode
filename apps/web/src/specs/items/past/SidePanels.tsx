@@ -1,13 +1,13 @@
-/** PAS-2: beside the phases: what this is good for, how sure the items are, what is left to build, and the work that is not told. */
+/** PAS-2: beside the phases: what this is good for, how sure the items are, the features by year (PAS-3), what is left to build, and the work that is not told. */
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { PAST_WORK_CERTAINTIES, type PastWork, type PastWorkLeft } from '@nexgile/platform-client'
+import { PAST_WORK_CERTAINTIES, type PastWork, type PastWorkLeft, type PastWorkYears } from '@nexgile/platform-client'
 import { formatNumber } from '../../../format'
 import { PrimaryButton } from '../../../pages/page-parts'
 import type { Loaded } from '../../../settings/components/use-loaded'
 import { SPECS_SIDE } from '../../components/specs-styles'
 import { openSheet } from '../../components/sheet-address'
-import { CERTAINTY_KEYS, countOf, LEFT_OUT_KEYS, LEFT_OUT_SHEET, type PastShow } from './model'
+import { CERTAINTY_KEYS, countOf, everyYear, LEFT_OUT_KEYS, LEFT_OUT_SHEET, type PastShow } from './model'
 
 function Panel({ name, title, children }: { name: string; title: string; children: ReactNode }) {
   const id = useId()
@@ -32,7 +32,39 @@ function Line({ label, count, isShown, onShow, ...data }: { label: string; count
   )
 }
 
-export function SidePanels({ past, show, onShow, left, canMake, onMake }: { past: PastWork; show: PastShow; onShow(show: PastShow): void; left: Loaded<PastWorkLeft>; canMake: boolean; onMake(): void }) {
+/** How many features each year brought: a bar for each, from the first year to the last, and its number at the end. */
+function FeatureYears({ years }: PastWorkYears) {
+  const { t, i18n } = useTranslation()
+  const locale = i18n.language || 'en'
+  const rows = everyYear(years)
+  const most = Math.max(...rows.map((r) => r.features))
+  if (rows.length === 0) return null
+  // a year is a name here: 2024, never 2,024
+  const words = ({ year, features }: (typeof rows)[number]) => ({ year: String(year), count: features, number: formatNumber(features, { locale }) })
+  return (
+    <Panel name="years" title={t('specs.pastWork.years.title')}>
+      {rows.length === 1 ? (
+        <p className="text-label-sm" data-past-year={rows[0]!.year}>{t('specs.pastWork.years.one', words(rows[0]!))}</p>
+      ) : (
+        <ul className="past-years">
+          {rows.map((row) => (
+            <li key={row.year} data-past-year={row.year}>
+              <span className="sr-only">{t('specs.pastWork.years.line', words(row))}</span>
+              <span aria-hidden="true" className="text-muted-foreground tabular-nums">{row.year}</span>
+              <span aria-hidden="true" className="past-year-room">
+                {row.features > 0 && <span className="past-year-bar" style={{ width: `${(row.features / most) * 100}%` }} />}
+                <span className="font-semibold tabular-nums">{words(row).number}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-label-sm text-muted-foreground">{t('specs.pastWork.years.text')}</p>
+    </Panel>
+  )
+}
+
+export function SidePanels({ past, show, onShow, years, left, canMake, onMake }: { past: PastWork; show: PastShow; onShow(show: PastShow): void; years: Loaded<PastWorkYears>; left: Loaded<PastWorkLeft>; canMake: boolean; onMake(): void }) {
   const { t, i18n } = useTranslation()
   const n = (count: number) => ({ count, number: formatNumber(count, { locale: i18n.language || 'en' }) })
   const line = (of: Exclude<PastShow, ''>, label: string) => <Line key={of} label={label} count={countOf(of, past)} isShown={show === of} onShow={() => onShow(show === of ? '' : of)} data-past-show={of} />
@@ -50,6 +82,7 @@ export function SidePanels({ past, show, onShow, left, canMake, onMake }: { past
         </ul>
         <p className="text-label-sm text-muted-foreground">{t('specs.pastWork.sure.text')}</p>
       </Panel>
+      {years.status === 'ready' && <FeatureYears years={years.data.years} />}
       {criteria > 0 && left.status === 'ready' && (
         <Panel name="left" title={t('specs.pastWork.left.heading')}>
           <p className="text-label-sm" data-past-left-criteria={criteria}>{t('specs.pastWork.left.criteria', n(criteria))}</p>

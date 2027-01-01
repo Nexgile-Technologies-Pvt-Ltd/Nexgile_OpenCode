@@ -7,7 +7,7 @@ import { callerPlace, type CodePlace } from './place.ts'
 export const ENTRY = Symbol('nexgile.adk.entry')
 
 /** The kinds of files that a function of the kit can describe, by their name in the format. */
-export type EntryPart = 'objects' | 'links' | 'numbers' | 'examples' | 'reads' | 'rules' | 'actions' | 'agents' | 'workflows' | 'skills' | 'templates' | 'documents' | 'tables' | 'facts' | 'policies' | 'tests' | 'judges' | 'personas' | 'wishes' | 'python' | 'javascript'
+export type EntryPart = 'objects' | 'links' | 'things' | 'words' | 'numbers' | 'examples' | 'reads' | 'rules' | 'actions' | 'agents' | 'workflows' | 'skills' | 'templates' | 'documents' | 'tables' | 'facts' | 'policies' | 'tests' | 'judges' | 'personas' | 'wishes' | 'python' | 'javascript'
 
 /** What an entry needs when it is written: the other entries that it names. */
 export interface Compiler {
@@ -131,6 +131,12 @@ export interface EntryFields {
   approved?: { by: Person; at: string; digest: Sha256; tested: boolean; note?: string }
 }
 
+/** What an entry says besides, when it can be a copy from the company map: an object, a link, a number, a thing or a word. */
+export interface CopyFields {
+  /** This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. */
+  companyMap?: string
+}
+
 /** `book-refund` as a title: `Book refund`. */
 export function titleOf(id: string): string {
   const words = String(id).replaceAll('-', ' ').trim()
@@ -142,7 +148,8 @@ export function said<T extends object>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as T
 }
 
-function sourceOf(source: SourceSpec) {
+/** Where something comes from, in the words of the format. */
+export function sourceOf(source: SourceSpec) {
   only(source, '"source"', SOURCE_FIELDS)
   const { kind, ref, place, quote, digest, readAt, foundBy } = source
   return said({ kind, ref, place, quote, digest, read_at: readAt, found_by: foundBy && said({ ...foundBy }) })
@@ -152,11 +159,14 @@ const SOURCE_FIELDS = ['kind', 'ref', 'place', 'quote', 'digest', 'readAt', 'fou
 /** The first fields of an entry of the map, in the words of the format. */
 export const headOf = (id: string, spec: { title?: string; description?: string }) => said({ id, title: spec.title ?? titleOf(id), description: spec.description })
 
+/** Who approved something, in the words of the format. */
+export const approvedOf = (approved: EntryFields['approved']) => approved && said({ ...approved })
+
 /** The last fields of an entry of the map, in the words of the format. */
-export function fieldsOf(spec: EntryFields) {
+export function fieldsOf(spec: EntryFields & CopyFields) {
   needs(spec, 'state', 'source', 'owner', 'valid')
   const source = Array.isArray(spec.source) ? (spec.source as SourceSpec[]).map(sourceOf) : sourceOf(spec.source as SourceSpec)
-  return said({ state: spec.state, source, owner: spec.owner, valid: spec.valid && { ...spec.valid }, approved: spec.approved && said({ ...spec.approved }) })
+  return said({ company_map: spec.companyMap, state: spec.state, source, owner: spec.owner, valid: spec.valid && { ...spec.valid }, approved: approvedOf(spec.approved) })
 }
 
 /** What to do when a value of another file is not there yet. */

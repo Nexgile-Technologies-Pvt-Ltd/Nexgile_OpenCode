@@ -23,10 +23,12 @@ interface Asked {
 export class CompanySystems extends Plant<Company, { do: 'asked' }> {
   /** Other parts than the company's, such as a second name for the same system, or a thousand of them. */
   more: object[] = []
+  /** The addresses of those that the relay may call. */
+  hosts: string[] = []
   private ended: Promise<number | null> = Promise.resolve(null)
 
   constructor(options: { database?: boolean; mirror?: boolean; tools?: boolean } = {}) {
-    super({ system: NETWORK, args: [...(options.database ? [] : ['--no-database']), ...(options.mirror ? ['--mirror'] : []), ...(options.tools ? ['--tools'] : [])], tokens: [], named: ({ at }) => ({ ...at.relay, systems: [...at.relay.systems, ...this.more] }) })
+    super({ system: NETWORK, args: [...(options.database ? [] : ['--no-database']), ...(options.mirror ? ['--mirror'] : []), ...(options.tools ? ['--tools'] : [])], tokens: [], named: ({ at }) => ({ ...at.relay, hosts: [...at.relay.hosts, ...this.hosts], systems: [...at.relay.systems, ...this.more] }) })
   }
   asked(): Promise<Asked> {
     return this.ask<Asked>({ do: 'asked' })

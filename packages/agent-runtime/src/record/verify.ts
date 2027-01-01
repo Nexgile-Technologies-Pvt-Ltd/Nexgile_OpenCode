@@ -138,6 +138,39 @@ async function checkList({ store, verifier, copies }: CheckOptions, areaId: stri
   return null
 }
 
+/** Every event of the record of the area itself, beside what its newest list says. */
+async function checkOwnEvents(store: Store, areaId: string, last: RecordListRow | null): Promise<{ events: number; problems: RecordProblem[] }> {
+  const areaEnd = await store.inArea(areaId, getAreaRecordEnd, 'record.check')
+  if (!areaEnd) throw new TypeError(`There is no area ${JSON.stringify(areaId)}`)
+  const listedEnd = last?.areaEventDigest ? { number: last.areaEventNumber, digest: last.areaEventDigest, list: last.number } : undefined
+  const areaProblem = await followArea(store, areaId, BEFORE_THE_FIRST, areaEnd, listedEnd)
+  const problems = areaProblem ? [areaProblem] : []
+  const isInOrder = areaProblem === null || areaProblem.code === 'newer'
+  if (isInOrder && listedEnd && listedEnd.number > areaEnd.number) problems.push(problemOf({ areaId, runId: null }, areaEnd.number + 1, 'missing', `it is missing. The signed list ${listedEnd.list} names ${listedEnd.number} events.`))
+  else if (isInOrder && areaEnd.highest > areaEnd.number) problems.push(problemOf({ areaId, runId: null }, areaEnd.number + 1, 'added', 'it was added, and the area does not know it.'))
+  return { events: areaEnd.number, problems }
+}
+
+export interface OwnCheck {
+  events: number
+  /** How many of them no signed list covers yet. */
+  notListed: number
+  /** The newest signed list. Null: there is none yet. */
+  signed: { number: number; at: Date } | null
+  /** As for a run (`RunCheck.problem`). */
+  problem: RecordProblem | null
+}
+
+/** Checks the record of the area itself, without those of its runs: what people changed in it, and its signed lists as `verifyRecord` does. */
+export async function verifyOwnRecord(options: CheckOptions, areaId: string): Promise<OwnCheck> {
+  const { store } = options
+  const last = await store.inArea(areaId, lastRecordList, 'record.check')
+  const { events, problems } = await checkOwnEvents(store, areaId, last)
+  const count = { events, notListed: Math.max(0, events - (last?.areaEventNumber ?? 0)), signed: last && { number: last.number, at: last.at } }
+  const wrong = problems.find(({ code }) => code !== 'newer')
+  return { ...count, problem: wrong ?? (last && (await checkList(options, areaId, last))) ?? (await checkOtherLists(options, areaId)) ?? problems[0] ?? null }
+}
+
 export interface AreaCheck {
   runs: number
   /** Those of them whose records were deleted after their time. */
@@ -180,15 +213,9 @@ export async function verifyArea(options: CheckOptions, areaId: string, { most =
   }
   if (options.copies) note(await checkNoLaterCopy(store, options.copies, areaId, nextNumber(result.lostLists, last?.number ?? 0)))
 
-  const areaEnd = await store.inArea(areaId, getAreaRecordEnd, 'record.check')
-  if (!areaEnd) throw new TypeError(`There is no area ${JSON.stringify(areaId)}`)
-  result.areaEvents = areaEnd.number
-  const listedEnd = last?.areaEventDigest ? { number: last.areaEventNumber, digest: last.areaEventDigest, list: last.number } : undefined
-  const areaProblem = await followArea(store, areaId, BEFORE_THE_FIRST, areaEnd, listedEnd)
-  if (areaProblem) note(areaProblem)
-  const isInOrder = areaProblem === null || areaProblem.code === 'newer'
-  if (isInOrder && listedEnd && listedEnd.number > areaEnd.number) note(problemOf({ areaId, runId: null }, areaEnd.number + 1, 'missing', `it is missing. The signed list ${listedEnd.list} names ${listedEnd.number} events.`))
-  else if (isInOrder && areaEnd.highest > areaEnd.number) note(problemOf({ areaId, runId: null }, areaEnd.number + 1, 'added', 'it was added, and the area does not know it.'))
+  const own = await checkOwnEvents(store, areaId, last)
+  result.areaEvents = own.events
+  for (const problem of own.problems) note(problem)
 
   for (const lost of await store.inArea(areaId, (tx) => listLostRuns(tx, Math.min(most, 200)), 'record.check')) {
     note({ code: 'run_missing', areaId, runId: lost.runId, number: null, message: `Run ${lost.runId}: it is on a signed list with ${lost.number} events, and it is not in the area any more.` })

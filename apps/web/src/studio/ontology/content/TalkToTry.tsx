@@ -59,7 +59,9 @@ export function TalkToTry({ client, org, projectId, unsaved }: { client: StudioC
       setBusy(false)
     }
   }
-  const isByMeaning = talk.some(({ tried }) => tried?.fit && asksForModel(tried.fit))
+  const asksRuntime = talk.some(({ tried }) => tried?.fit && asksForModel(tried.fit))
+  // how good the search by meaning is says something only to whoever has an answer of it
+  const isByMeaning = talk.some(({ tried }) => tried?.fit?.topics?.by === 'meaning')
   return (
     <Card title={t('studio.contentRules.try.pageTitle')} name="talk-to-try" aside={talk.length > 0 && <SecondaryButton onClick={() => { setTalk([]); setHeard(t('studio.contentRules.talk.emptied')); field.current?.focus() }} className={SMALL_BUTTON} data-try-anew="">{t('studio.contentRules.talk.empty')}</SecondaryButton>}>
       <p className="text-label-sm text-secondary">{t('studio.map.content.tryAbout')}</p>
@@ -90,9 +92,9 @@ export function TalkToTry({ client, org, projectId, unsaved }: { client: StudioC
         <Refused error={error} problemOf={tryProblem} stays />
         <PrimaryButton type="submit" disabled={isBusy} className="self-start" data-try-send="">{t(isBusy ? 'studio.contentRules.try.checking' : by === 'agent' ? 'studio.contentRules.talk.add' : 'studio.contentRules.try.check')}</PrimaryButton>
       </form>
-      {isByMeaning && (
-        <p className="text-label-sm text-secondary" data-try-by-meaning="">
-          {t('studio.map.content.byMeaning', { right: formatNumber(TOPICS_BY_MEANING.right), of: formatNumber(TOPICS_BY_MEANING.of) })}{' '}
+      {asksRuntime && (
+        <p className="text-label-sm text-secondary" data-try-by-meaning={isByMeaning}>
+          {isByMeaning ? t('studio.map.content.byMeaning', { right: formatNumber(TOPICS_BY_MEANING.right), of: formatNumber(TOPICS_BY_MEANING.of) }) : t('studio.map.content.noMeaning')}{' '}
           <ShellLink href={studioRulesTryPath(org.slug, { project: projectId })} className={LINK}>{t('studio.map.content.toRuntime')}</ShellLink>
         </p>
       )}

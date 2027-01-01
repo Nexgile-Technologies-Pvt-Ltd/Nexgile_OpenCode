@@ -26,7 +26,7 @@ These are decisions that no setting makes for you:
 3. Open the switch, for some organisations first:
 
    ```sh
-   bun run admin flags set studio.given_projects --enabled true --allow-org <slug>
+   bun run admin flags set studio.given_projects --enabled true --allow-org <slug> --reason "<text>" --operator <email>
    ```
 
    For everybody `--percent 100`. `studio.enabled` and `studio.gaps.lib` have to be open too.

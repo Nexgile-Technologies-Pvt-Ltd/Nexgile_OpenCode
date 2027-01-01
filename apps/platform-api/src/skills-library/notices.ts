@@ -4,6 +4,7 @@
  * written in the transaction of its step and names the skill, the version and the person, nothing of what the skill says.
  */
 import type { OrgTx } from '@nexgile/db'
+import { peopleWho } from '../authz/own-roles.ts'
 import type { NotificationPayload } from '../notifications/catalogue.ts'
 import type { Notifier } from '../notifications/notify.ts'
 
@@ -27,13 +28,12 @@ async function about(tx: OrgTx, actorId: string, { skillId, name, version }: Ver
  * send five emails, and the first version after a decision is told at once.
  */
 export async function tellReviewers(env: Env, tx: OrgTx, actorId: string, told: VersionTold): Promise<void> {
-  const reviewers = await tx.named('skills_library.reviewer_ids')<{ id: string }>`select user_id as id from memberships where org_id = ${tx.orgId} and role in ('owner', 'admin')`
   const [decided] = await tx.named('skills_library.last_decided')<{ version: number; day: string }>`
     select coalesce(max(version), 0)::int as version, to_char(now() at time zone 'utc', 'YYYY-MM-DD') as day from library_skill_versions where org_id = ${tx.orgId} and skill_id = ${told.skillId} and review <> 'pending'`
   await env.notifier.notify(tx, {
     type: 'skills.version.waits',
     orgId: tx.orgId,
-    recipients: reviewers.map((r) => r.id),
+    recipients: await peopleWho(tx, 'skills.review'),
     actorId,
     dedupeKey: `skills:waits:${told.skillId}:${decided!.version}:${decided!.day}`,
     payload: await about(tx, actorId, told),

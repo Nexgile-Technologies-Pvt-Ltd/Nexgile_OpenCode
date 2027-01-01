@@ -10,7 +10,7 @@ import { sizeOf } from '@nexgile/agent-spec/expr'
 import { personalReadsOf } from '../agent-step/index.ts'
 import type { ContentNote } from '../content-checks/note.ts'
 import { LABELS, signsIn } from '../content-checks/signs.ts'
-import { type Json, type JsonObject, NotNow, ORDER_MARKS, type SentFile } from '../contracts/index.ts'
+import { type Json, type JsonObject, NotNow, ORDER_MARKS, type SentFile, isHiddenFromAgents } from '../contracts/index.ts'
 import { checkedFile } from '../gateway/in-files.ts'
 import { type BaseDesk, type BaseOfStep, baseSignal, type DoneInBase, fieldsOfStep, type KeptDocument, type LookedUp, NotKept, type PlaceOfStep } from '../knowledge-bases/from-runs.ts'
 import { titleOf, whyNotRead } from '../knowledge-bases/words.ts'
@@ -277,7 +277,9 @@ async function filesOf(run: WorkflowRun, work: Work<KeepStep>, all: readonly Sai
   const [found, rules] = [await filesToSend.of(scope, asked.map(({ id }) => id)), await filesToSend.rulesFor(scope)]
   for (const { key, id } of asked) {
     const file = found.get(id)
-    if (!file) throw new StepProblem('no_file', `This case has no file for the document "${key}" that can be kept: there is none with this number, or somebody still looks into it, or it was refused.`)
+    if (!file) throw new StepProblem('no_file', (await filesToSend.elsewhere?.(scope, [id])) ?? `This case has no file for the document "${key}" that can be kept: there is none with this number, or somebody still looks into it, or it was refused.`)
+    // everybody who may search there, and each agent that works with this base, could read it
+    if (isHiddenFromAgents(file)) throw new StepProblem('content_refused', `The file "${file.name}" was opened with a key of the area, and agents may not read it. So it does not come into a knowledge base. Take what may stand there out of it with a step "data".`)
     if (work.step.hide !== undefined || file.isTold) {
       const texts = await filesToSend.textsOf(scope, id, signal)
       const text = texts?.join('\n\n') ?? ''

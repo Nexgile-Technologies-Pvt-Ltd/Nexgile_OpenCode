@@ -5,7 +5,7 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { BrowserContext } from '@playwright/test'
-import { expect, test as base, type Bench } from './support/bench.ts'
+import { ALL_ON, expect, test as base, type Bench } from './support/bench.ts'
 
 /** A site of somebody else, which shows what a test gives it. */
 class OtherSite {
@@ -110,6 +110,9 @@ test.describe('another site', () => {
 })
 
 test('W2 a script in every text that somebody can bring in: on no page of the Console does it run, or become a part of the page', async ({ browser, bench }) => {
+  // every part has pages of its own, so the way to all of them is longer
+  if (ALL_ON) test.setTimeout(600_000)
+  const most = ALL_ON ? 200 : 40
   const context = await browser.newContext({ locale: 'en-GB' })
   let count = 0
   /** Another one for each place, so that a hit says where it was. */
@@ -143,7 +146,7 @@ test('W2 a script in every text that somebody can bring in: on no page of the Co
   const open = [`${bench.address}/areas/finance`, `${bench.address}/areas/finance/runs/${run}`, `${bench.address}/areas/finance/runs?search=${encodeURIComponent(evil('search'))}`, `${bench.address}/areas/finance/${encodeURIComponent(evil('page'))}`]
   const seen = new Set<string>()
   const shown = new Set<string>()
-  while (open.length > 0 && seen.size < 40) {
+  while (open.length > 0 && seen.size < most) {
     const address = open.shift()!
     // a run of another test has nothing for this one
     if (seen.has(address) || (/\/runs\/[0-9a-f-]{36}/.test(address) && !address.includes(run))) continue

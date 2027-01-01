@@ -42,9 +42,10 @@ import type { ConsoleGuard } from '../support/guards.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { holds } from '../support/waits.ts'
 import { en } from '../support/session-checks.ts'
+import { answerQuestions, SKIP } from './support/question-card.ts'
 import { buildSkillProject, type BuiltSkillProject } from './support/skill-projects.ts'
 import { storedMarkdown, untilStored } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createSpec, expect, specsPaths, test, testBefore, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
 
 const ANA = 'editor@acme.test'
@@ -213,9 +214,7 @@ function openingTurn(j: Journey): Step[] {
 async function answerCard(page: Page, choices: Record<string, string>, texts: Record<string, string> = {}): Promise<void> {
   const c = card(page)
   await expect(c).toHaveAttribute('data-questions-state', 'open', { timeout: 300_000 })
-  for (const [q, letter] of Object.entries(choices)) await c.locator(`[data-question-option="${q}:${letter}"] input`).check()
-  for (const [q, text] of Object.entries(texts)) await c.locator(`[data-question-text="${q}"]`).fill(text)
-  await c.locator('[data-questions-submit]').click()
+  await answerQuestions(c, choices, texts)
   await expect(c).toHaveAttribute('data-questions-state', 'answered', { timeout: 30_000 })
 }
 
@@ -325,7 +324,7 @@ test.describe('Get started with runner containers', () => {
     await expect(answer(ana)).toContainText('Neighbour interviews')
     await expect(answer(ana)).toContainText('Pilot plan')
     await expect(card(ana)).toHaveAttribute('data-questions-state', 'open')
-    await expect(card(ana).getByRole('group', { name: '1. Is this a new product, or an existing product with code?' })).toBeVisible()
+    await expect(card(ana)).toContainText('Is this a new product, or an existing product with code?')
     // the run was saved at its first step: the strip says Product overview
     await expect.poll(() => stripStage(ana), { timeout: 30_000 }).toBe('overview')
     await expect(strip(ana)).toContainText(en('specs.agent.getStarted.stage.workItems'))
@@ -352,7 +351,7 @@ test.describe('Get started with runner containers', () => {
     console.log(`[grn-1.3] first card: ${script.requests} model request(s)`)
   })
 
-  test('the whole journey with a scripted model: cards answered, suggestions accepted by a person, resumed in a new chat, items created in their phases with their assignees; the agent never approves', async ({ browser, browserName, specsTeam, scriptedModel, fakeGithub, consoleGuard }) => {
+  testBefore('the whole journey with a scripted model: cards answered, suggestions accepted by a person, resumed in a new chat, items created in their phases with their assignees; the agent never approves', async ({ browser, browserName, specsTeam, scriptedModel, fakeGithub, consoleGuard }) => {
     test.skip(browserName !== 'chromium', 'the journey runs in Chromium; Firefox and WebKit run the button and the first card')
     test.setTimeout(1_500_000)
     const started = Date.now()
@@ -448,9 +447,12 @@ test.describe('Get started with runner containers', () => {
     }
     const spec = await client.call('specs.specs.getBySlug', { params: { orgId: team.orgId, projectId, slug: 'tool-catalogue' } })
     const requirements = spec.documents.find((d: { kind: string }) => d.kind === 'requirements')!
-    expect(await acceptAll(team, ANA, requirements.id)).toBe(2)
+    // where Specs is in full depth Create makes a page with the text that stood on its card; before, the text waits for her as suggestions
+    const waited = await acceptAll(team, ANA, requirements.id)
+    expect([0, 2]).toContain(waited)
     const feature = (await client.call('specs.projectDocs.list', { params: { orgId: team.orgId, projectId }, query: { kind: 'feature' } })).items.find((d: { name: string }) => d.name === 'tool-catalogue')!
-    expect(await acceptAll(team, ANA, feature.id)).toBeGreaterThan(0)
+    expect((await acceptAll(team, ANA, feature.id)) > 0, 'both pages in the same way').toBe(waited > 0)
+    expect(await storedMarkdown(team, feature.id)).toContain('a household that lists a tool')
     const reqMarkdown = await storedMarkdown(team, requirements.id)
     expect(lintEarsRequirements(parseRequirementsMd(reqMarkdown)), 'the accepted requirements pass the EARS check').toEqual([])
     expect((await phaseOf(team, spec.id, 'requirements')).state, 'the agent approved nothing').not.toBe('approved')
@@ -482,7 +484,7 @@ test.describe('Get started with runner containers', () => {
     expect(chats.map(c => c.id).sort()).toEqual([firstChat, expect.any(String)].sort())
     const resumed = chats.find(c => c.id !== firstChat)!
     expect((await messagesOf(team, ANA, resumed.id))[0]!.skills ?? [], 'no skill chosen: the agent found it').toEqual([])
-    await expect(card(ana).getByRole('group', { name: '1. What kind of app is it?' })).toBeVisible()
+    await expect(card(ana)).toContainText('What kind of app is it?')
     await expect(answer(ana)).toContainText('Get started is at the design')
     await expect(answer(ana).locator('[data-chat-proposal]')).toHaveCount(0)
 
@@ -598,7 +600,7 @@ const question = (page: Page) => chat(page).locator('[data-chat-question]')
 test.describe('Get started for a product partly built, partly new', () => {
   test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
 
-  test('the areas of the shop asked and answered, a folder for each, the next step of each on the home until done or dismissed, and the answers changed without a second folder', async ({ browser, browserName, specsTeam, scriptedModel, fakeGithub, consoleGuard }) => {
+  testBefore('the areas of the shop asked and answered, a folder for each, the next step of each on the home until done or dismissed, and the answers changed without a second folder', async ({ browser, browserName, specsTeam, scriptedModel, fakeGithub, consoleGuard }) => {
     test.skip(browserName !== 'chromium', 'the journey runs in Chromium')
     test.setTimeout(1_200_000)
     const { model, script } = await getStartedModel(scriptedModel)
@@ -626,7 +628,7 @@ test.describe('Get started for a product partly built, partly new', () => {
       { calls: [shp('get_code_coverage', { lastChanged: ['src/catalog', 'src/checkout', 'src/accounts', 'src/not-there'] })] },
       { text: 'The code has three areas: Catalogue, Cart and checkout, and Accounts.', calls: [['ask_questions', { questions: [...SHOP_AREAS.slice(0, 3).map(a => ({ question: `What happens with ${a.name}?`, options: AREA_OPTIONS })), { question: 'Is there an area that is new and has no code yet? Write one on each line, or leave it empty.' }] }]] },
     ]
-    await answerCard(ana, { q1: 'c' })
+    await answerCard(ana, { q1: 'c', q2: SKIP, q3: SKIP, q4: SKIP })
     await settled(ana)
     // the days came from the repository's own history
     for (const path of ['src/catalog', 'src/checkout', 'src/accounts']) expect(script.read).toMatch(new RegExp(`${path}[^\\n]{0,80}last changed on \\d{4}-\\d{2}-\\d{2}`))

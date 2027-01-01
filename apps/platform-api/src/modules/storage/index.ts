@@ -87,11 +87,13 @@ export function createReplicaStore(config: StorageConfig): ObjectStore | null {
   })
 }
 
-/** Problems with both buckets (startup and the readiness check); empty when both answer. */
-export async function storageProblems(store: ObjectStore): Promise<string[]> {
-  const results = await Promise.all((['objects', 'exports'] as const).map((b) => store.check(b)))
-  return results.flatMap((r) => (r.ok ? [] : [r.problem]))
+/** Problems with both buckets (startup and the readiness check); none when both answer. `isAway`: the store has trouble of its own, and nothing here is set wrong. */
+export async function storageState(store: ObjectStore): Promise<{ problems: string[]; isAway: boolean }> {
+  const bad = (await Promise.all((['objects', 'exports'] as const).map((b) => store.check(b)))).flatMap((r) => (r.ok ? [] : [r]))
+  return { problems: bad.map((r) => r.problem), isAway: bad.length > 0 && bad.every((r) => r.isAway === true) }
 }
+
+export const storageProblems = async (store: ObjectStore): Promise<string[]> => (await storageState(store)).problems
 
 /** Startup stops when a bucket does not answer (PLT-17 step 2): the problems name each bucket, never a credential. */
 export class ObjectStorageUnusableError extends Error {
@@ -126,10 +128,14 @@ export function unavailableStore(reason = 'no object store is configured'): Obje
   }
 }
 
-/** GET /readyz `object_storage` (PLT-17 step 2): both buckets answer (the registry gives the check 2 s). */
+/**
+ * GET /readyz `object_storage` (PLT-17 step 2): both buckets answer (the registry gives the check 2 s). Every instance has the same store, so one that
+ * reached it before stays in rotation while it is away: people read and write their chats, and only what needs a file says that it cannot (LST-4).
+ */
 export function registerObjectStorageReadiness(readiness: ReadinessRegistry, store: ObjectStore): void {
   readiness.register({
     name: 'object_storage',
+    isSharedByAll: true,
     async check() {
       const problems = await storageProblems(store)
       if (problems.length > 0) throw new ObjectStorageUnusableError(problems)

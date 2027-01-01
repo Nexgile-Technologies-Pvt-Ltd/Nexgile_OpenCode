@@ -113,9 +113,14 @@ export function usesOfRule(files: PackageFiles, rule: string, { kind, name }: Pa
   return [...uses, ...ofList]
 }
 
+/** Where a test says what it expects of the output: once for all, and for single variants of a table. */
+const expecting = ({ expect, variants }: Fields): { path: StepPath; holder: Fields }[] => [
+  ...(isFields(expect) ? [{ path: ['expect'], holder: expect }] : []),
+  ...(isFields(variants) && isFields(variants.but) ? Object.entries(variants.but).flatMap(([id, holder]) => (isFields(holder) ? [{ path: ['variants', 'but', id], holder }] : [])) : []),
+]
 /** What a test expects of the output, each with its place. */
-const expectationsOf = ({ expect }: Fields): { path: StepPath; text: string }[] =>
-  isFields(expect) && Array.isArray(expect.output) ? expect.output.flatMap((text, index) => (typeof text === 'string' ? [{ path: ['expect', 'output', index], text }] : [])) : []
+const expectationsOf = (test: Fields): { path: StepPath; text: string }[] =>
+  expecting(test).flatMap(({ path, holder: { output } }) => (Array.isArray(output) ? output.flatMap((text, index) => (typeof text === 'string' ? [{ path: [...path, 'output', index], text }] : [])) : []))
 
 /** Whether the program made this test and nobody has changed it since. */
 const isAsMade = async (test: Fields): Promise<boolean> => isFields(test.made_from) && !(await isChangedByHand(test as unknown as PackageTest))
@@ -155,9 +160,7 @@ export async function withRuleNames(files: PackageFiles, rule: string, names: Ne
     }
     const isMade = await isAsMade(value)
     if (isFields(value.input)) value.input = withNewKeys(value.input, names.input)
-    if (isFields(value.expect) && value.expect.output !== undefined) {
-      value.expect.output = changeTexts(value.expect.output, (text) => withNewFields(about(text, 'output'), 'input', names.input))
-    }
+    for (const { holder } of expecting(value)) if (holder.output !== undefined) holder.output = changeTexts(holder.output, (text) => withNewFields(about(text, 'output'), 'input', names.input))
     for (const field of SENTENCES) if (typeof value[field] === 'string') value[field] = withNewRows(value[field], names.rows)
     if (JSON.stringify(value) === before) continue
     next.set(file, isMade ? await signedAgain(value) : value)

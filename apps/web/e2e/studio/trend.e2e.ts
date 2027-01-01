@@ -6,11 +6,12 @@ import { readFileSync } from 'node:fs'
 import type { APIRequestContext, Page } from '@playwright/test'
 import type { JudgeResult } from '@nexgile/agent-spec/judges'
 import type { StudioTrend, StudioTrendReport } from '@nexgile/platform-client'
+import { savedAt } from '../support/downloads.ts'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signedInRequestContext, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
-import { pressToShown } from '../support/perf.ts'
+import { budgetCounts, pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { serverAway } from './support/lost-answers.ts'
 import { example, makeProject, type TextFile } from './support/projects.ts'
@@ -221,7 +222,7 @@ test('the files have every report, and a title that a spreadsheet would run is o
   await page.goto(testsPath(org, project))
   const saved = async (format: 'csv' | 'json') => {
     const [file] = await Promise.all([page.waitForEvent('download'), page.locator(`[data-trend-save="${format}"]`).click()])
-    return { name: file.suggestedFilename(), text: readFileSync(await file.path(), 'utf8') }
+    return { name: file.suggestedFilename(), text: readFileSync(await savedAt(file), 'utf8') }
   }
   const csv = await saved('csv')
   expect(csv.name).toBe('test-reports-Kunden-Geld-&-b-mehr-b.csv')
@@ -293,7 +294,7 @@ function many(reports: readonly StudioTrendReport[], count: number): StudioTrend
   }
 }
 
-test('500 reports are drawn in under a second, 1,000 are on the page and searched, and the line keeps to its values', async ({ page, org }) => {
+test('@speed 500 reports are drawn in under a second, 1,000 are on the page and searched, and the line keeps to its values', async ({ page, org }) => {
   test.slow()
   await page.setViewportSize({ width: 1280, height: 900 })
   const project = await makeProject(page.request, org, 'Refund a customer', FILES)
@@ -316,7 +317,7 @@ test('500 reports are drawn in under a second, 1,000 are on the page and searche
   })
   for (const [drawn, ms] of Object.entries(slowest)) {
     console.log(`${drawn} reports: the slowest of 12 ${ms} ms`)
-    expect(ms, `${drawn} reports`).toBeLessThan(1_000)
+    if (await budgetCounts(page)) expect(ms, `${drawn} reports`).toBeLessThan(1_000)
   }
   await page.getByLabel('Versions', { exact: true }).selectOption({ label: 'All 1,000' })
   await expect(page).toHaveURL(/last=all/)

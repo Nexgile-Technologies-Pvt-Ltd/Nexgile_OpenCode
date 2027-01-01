@@ -29,7 +29,7 @@ import { SealedPageLost, type SealedJob, type SealedPage, type SealedPages } fro
 
 /** What `buildVisualExport` asks of its host (`@nexgile/ui/artifacts/visual-export` `VisualExportHost`). */
 export interface VisualExportHost {
-  rasterize(svg: string, width: number, height: number, scale: number): Promise<Uint8Array>
+  rasterize(svg: string, width: number, height: number, scale: number, within?: number): Promise<Uint8Array>
   printPdf(html: string, options: { cssPageSize: boolean }): Promise<Uint8Array>
   renderMermaid(source: string): Promise<{ svg: string; width: number; height: number }>
   readKitFile?(file: string): Promise<Uint8Array | undefined>
@@ -58,8 +58,14 @@ export function notPrintedText(ms: number): string {
   return `The page did not finish drawing in ${Math.round(ms / 1000)} s, so it could not be printed. A script on it may never stop.`
 }
 
-/** The script that draws an SVG on a canvas and answers with the PNG as a data URL (the desktop's). */
-export function rasterScript(svg: string, width: number, height: number): string {
+/** How a picture gets smaller until it fits: of the full size, and WebP's quality. The last one is what it is. */
+const SMALLER = [[1, 0.9], [0.5, 0.9], [0.5, 0.75], [0.4, 0.6], [0.3, 0.45]] as const
+
+/**
+ * The script that draws an SVG on a canvas and answers with the PNG as a data URL (the desktop's); with `within`, with a WebP of at most that many bytes.
+ * The canvas is emptied at the end: a deck draws one for each slide, and a page keeps the memory of those that are not collected yet.
+ */
+export function rasterScript(svg: string, width: number, height: number, within?: number): string {
   return `(async () => {
     const svg = ${JSON.stringify(svg)};
     const img = new Image();
@@ -70,7 +76,23 @@ export function rasterScript(svg: string, width: number, height: number): string
     canvas.height = ${Math.max(1, Math.round(height))};
     const g = canvas.getContext('2d');
     g.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/png');
+    let url = '';
+    if (${within === undefined}) url = canvas.toDataURL('image/png');
+    else for (const [size, quality] of ${JSON.stringify(SMALLER)}) {
+      const small = size === 1 ? canvas : document.createElement('canvas');
+      if (small !== canvas) {
+        small.width = Math.max(1, Math.round(canvas.width * size));
+        small.height = Math.max(1, Math.round(canvas.height * size));
+        const s = small.getContext('2d');
+        s.imageSmoothingQuality = 'high';
+        s.drawImage(canvas, 0, 0, small.width, small.height);
+      }
+      url = small.toDataURL('image/webp', quality);
+      if (small !== canvas) small.width = small.height = 0;
+      if ((url.length - url.indexOf(',')) * 0.75 <= ${within ?? 0}) break;
+    }
+    canvas.width = canvas.height = 0;
+    return url;
   })()`
 }
 
@@ -121,7 +143,8 @@ export function pageErrorText(error: unknown): string {
 export interface BrowserExportHostOptions {
   /** The kit Mermaid and a deck's fonts come from (the bundled kit unless given; tests: the kit built from source). */
   kit?: KitReader
-  /** For tests: a drawing's and a print's limits. */
+  /** For tests: how large an export may be, a drawing's and a print's limits. */
+  maxBytes?: number
   drawTimeoutMs?: number
   printTimeoutMs?: number
 }
@@ -155,10 +178,10 @@ export function createBrowserExportHost(job: SealedJob, options: BrowserExportHo
   }
 
   return {
-    rasterize: (svg, width, height, scale) => call(async () => {
+    rasterize: (svg, width, height, scale, within) => call(async () => {
       const size = canvasSize(width, height, scale)
       const page = await pageFor('raster', drawMs)
-      const url = await page.evaluate<string>(rasterScript(svg, size.width, size.height), drawMs, 'Drawing a PNG')
+      const url = await page.evaluate<string>(rasterScript(svg, size.width, size.height, within), drawMs, 'Drawing a PNG')
       return new Uint8Array(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'))
     }),
     renderMermaid: (source) => call(async () => {
@@ -193,6 +216,9 @@ export function createBrowserExportHost(job: SealedJob, options: BrowserExportHo
   }
 }
 
+/** What the pictures of one export may have together. A workspace has 2 GB of memory, and they are held in it until the last one is drawn. */
+export const EXPORT_MAX_BYTES = 200 * 1024 * 1024
+
 type BuildVisualExport = (request: ArtifactVisualExportRequest, host: VisualExportHost) => Promise<ArtifactExportFile[]>
 
 const VISUAL_EXPORT_MODULE: string = '@nexgile/ui/artifacts/visual-export'
@@ -214,7 +240,11 @@ function visualExport(): Promise<BuildVisualExport> {
 export function createBrowserVisualExporter(pool: SealedPages, options: BrowserExportHostOptions = {}): (request: ArtifactVisualExportRequest) => Promise<ArtifactExportFile[]> {
   return async (request) => {
     const build = await visualExport()
-    return pool.run('export', (job) => build(request, createBrowserExportHost(job, options)))
+    const onBytes = (total: number) => {
+      request.onBytes?.(total)
+      if (total > (options.maxBytes ?? EXPORT_MAX_BYTES)) throw new Error('The pictures of this export are too large together for this workspace. Export it as a PDF, or with fewer slides.')
+    }
+    return pool.run('export', (job) => build({ ...request, onBytes }, createBrowserExportHost(job, options)))
   }
 }
 

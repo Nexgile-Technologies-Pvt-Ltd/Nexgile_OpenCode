@@ -5,6 +5,10 @@ import type { ConnectionSession } from '../knowledge/connections/session.ts'
 export class NotAllowed extends Error {}
 
 export interface TrackerWebhooks {
+  /** The tracker thinks of the secret of a webhook that a person makes there: the person brings it to Nexgile, and none goes the other way. */
+  makesSecret?: true
+  /** Only a person may have one made: an app that signs in by itself is refused, whatever it asks for. */
+  notByApps?: true
   /** Makes the webhook for the tickets of one project and answers its id there. */
   make(session: ConnectionSession, hook: { url: string; secret: string; project: string }): Promise<string>
   /** `off`: a person turned it off; `gone`: a new one is needed. */

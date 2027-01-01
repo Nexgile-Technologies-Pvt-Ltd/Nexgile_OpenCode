@@ -184,8 +184,8 @@ export function MarkdownImageBlock({ code, className, onCreateRegionAnnotation: 
         if (failedCount > 0) {
           setError(
             failedCount === pendingItems.length
-              ? 'Failed to load image files'
-              : `Failed to load ${failedCount} image${failedCount > 1 ? 's' : ''}`
+              ? t('markdownBlocks.failedToLoadImageFiles')
+              : t('markdownBlocks.failedToLoadImages', { count: failedCount })
           )
         }
       })
@@ -200,7 +200,7 @@ export function MarkdownImageBlock({ code, className, onCreateRegionAnnotation: 
 
   const handleLoadDataUrl = React.useCallback(async (path: string) => {
     if (contentCache[path]) return contentCache[path]
-    if (!onReadFileDataUrl) throw new Error('Cannot load image')
+    if (!onReadFileDataUrl) throw new Error(t('markdownBlocks.cannotLoadImage'))
     const dataUrl = await onReadFileDataUrl(path)
     setContentCache((prev) => ({ ...prev, [path]: dataUrl }))
     return dataUrl
@@ -217,7 +217,7 @@ export function MarkdownImageBlock({ code, className, onCreateRegionAnnotation: 
       src: dataUrl,
       label: item.label,
       ratio: item.ratio ?? ratioCache[item.src],
-      alt: item.label || `Image ${index + 1}`,
+      alt: item.label || t('markdownBlocks.image', { index: index + 1 }),
     })
     return acc
   }, [])

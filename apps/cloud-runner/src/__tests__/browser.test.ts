@@ -18,6 +18,8 @@ import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BROWSER_SWITCHED_OFF, BrowserMetrics, NO_GATEWAY_MESSAGE } from '@nexgile/browser-host'
+import { setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
+import { onRefusedWork, type RefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import { DEV_HOST_PORTS, GATEWAY_START_ALLOW_LIST } from '../egress-allow-list.ts'
 import {
   BROWSER_PORTS, BROWSER_TOOL_FEATURE, CHROMIUM_WRAPPER, chromiumExecutable, createHeadlessBrowserHost, directAllowList,
@@ -427,6 +429,28 @@ describe('the direct mode (development, no gateway)', () => {
     expect(network.network.upstreamRefusal!('a.docs.test')).toMatchObject({ reason: 'private_address' })
     expect(metrics.snapshot().refused).toEqual({ private_address: 2 })
     expect(lines.find(l => l.includes(' runner.browser_refused '))).toContain('"by":"browser_proxy"')
+  })
+
+  it('what the rules of the chat keep it from is refused before the name is looked up, and told on; what the list refuses is not (CTL-6, LST-3)', async () => {
+    const lookups: string[] = []
+    const told: RefusedWork[] = []
+    const network = await started({
+      runnerMode: 'dev',
+      browser: { mode: 'allowlist', gateway: null, browsePort: 3129 },
+      allowedDomains: 'listed.test,npm.test',
+      metrics: new BrowserMetrics(),
+      lookup: async (host) => { lookups.push(host); return [{ address: '10.0.0.5', family: 4 }] },
+    })
+    setRulesOfSessions(() => ({ rules: { network: ['npm.test', 'unlisted.test'] }, saidBy: {} }))
+    onRefusedWork(one => { told.push(one) })
+    try {
+      for (const host of ['listed.test', 'npm.test', 'unlisted.test']) expect(await connect(network, `${host}:443`, credentialOf(network))).toMatch(/^HTTP\/1\.1 403/)
+      expect(lookups).toEqual(['npm.test'])
+      expect(told).toEqual([{ by: 'rules', what: 'network', host: 'listed.test' }])
+    } finally {
+      setRulesOfSessions(null)
+      onRefusedWork(null)
+    }
   })
 
   it('takes any public host in public mode', async () => {

@@ -1,0 +1,7 @@
+id: two-with-one-name
+title: Two open projects have this name, so none is put away
+workflow: put-away
+input: { name: Fair, where: asana }
+recorded:
+  - { read: projects-in-asana, gave: [{ project: p-1, name: Fair, isArchived: false, link: "https://asana.test/p-1" }, { project: p-2, name: FAIR, isArchived: false, link: "https://asana.test/p-2" }] }
+expect: { result: open, actions: [{ action: put-away-in-asana, times: 0 }] }

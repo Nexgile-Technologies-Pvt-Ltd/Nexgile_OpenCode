@@ -14,10 +14,12 @@
  * first, with their linked pull requests (`doneItemsOf`, `pullRequestsOf`).
  */
 import type { OrgTx, SpecDocumentKindName, SpecRow } from '@nexgile/db'
-import type { OrgRole, WorkItemPriority, WorkItemStatus, WorkItemType } from '@nexgile/platform-client'
+import type { WorkItemPriority, WorkItemStatus, WorkItemType } from '@nexgile/platform-client'
+import type { Who } from '../authz/own-roles.ts'
 import { decodeCursor, encodeCursor } from '../modules/orgs/store.ts'
 import { viewableProjectCondition } from '../specs/authz.ts'
 import { inTreeOrder, type TreeFeatureRow } from '../specs/feature-tree.ts'
+import { ofToday } from '../specs/past-work/today.ts'
 
 export interface McpItemRow {
   id: string
@@ -68,7 +70,7 @@ export interface McpItemFilter {
 const textArray = (values: readonly string[]) => `{${values.join(',')}}`
 
 /** One organisation's page of `list_work_items` (`limit + 1` rows tell whether more follow). */
-export async function listItemsForPerson(tx: OrgTx, userId: string, orgRole: OrgRole, f: McpItemFilter): Promise<McpItemRow[]> {
+export async function listItemsForPerson(tx: OrgTx, userId: string, who: Who, f: McpItemFilter): Promise<McpItemRow[]> {
   const after = decodeCursor(f.cursor)
   const assignee = f.assignee && f.assignee !== 'none' ? f.assignee : null
   const before = (state: 'waits' | 'finished') => tx.fragment`array(
@@ -88,7 +90,7 @@ export async function listItemsForPerson(tx: OrgTx, userId: string, orgRole: Org
     left join specs s on s.id = w.spec_id and s.org_id = w.org_id
     left join spec_work_item_statuses st on st.id = w.status_id and st.org_id = w.org_id
     left join spec_project_phases ph on ph.id = w.phase_id and ph.org_id = w.org_id
-    where w.org_id = ${tx.orgId} and p.archived_at is null and ${viewableProjectCondition(tx, orgRole)}
+    where w.org_id = ${tx.orgId} and p.archived_at is null and ${viewableProjectCondition(tx, who)}
       and s.deleted_at is null
       and (${f.projectId ?? null}::uuid is null or w.project_id = ${f.projectId ?? null}::uuid)
       and w.status = any(${textArray(f.statuses)}::text[])
@@ -269,7 +271,7 @@ export async function doneItemsOf(tx: OrgTx, f: McpDoneItemFilter): Promise<McpD
       left join users ua on ua.id = w.assignee_user_id
       left join specs s on s.id = w.spec_id and s.org_id = w.org_id
       left join spec_work_item_statuses st on st.id = w.status_id and st.org_id = w.org_id
-      where w.org_id = ${tx.orgId} and w.project_id = ${f.projectId} and w.status = 'done' and not w.from_past and w.updated_at >= ${f.from}
+      where w.org_id = ${tx.orgId} and w.project_id = ${f.projectId} and w.status = 'done' and ${ofToday(tx)} and w.updated_at >= ${f.from}
         and s.deleted_at is null
         and (${f.spec ?? null}::text is null or s.slug = ${f.spec ?? null} or s.id::text = ${f.spec ?? null})
     ) d

@@ -1,5 +1,5 @@
 /** How much is in a file that was written, as a reader of files counts it too: a list of files says so before somebody opens one. */
-import type { TemplateKind } from '../schema/written-files.ts'
+import type { OfficeKind } from '../schema/written-files.ts'
 import { OfficeFile } from './office-file.ts'
 
 export interface Counted {
@@ -11,7 +11,7 @@ export interface Counted {
 const ROW = /<(?:\w+:)?row\b[^>]*(?<!\/)>(?:(?!<\/(?:\w+:)?row>)[\s\S])*?<(?:\w+:)?(?:v|f|is)\b/g
 
 /** Of Word: nothing. How many pages a document has is known when it is printed. */
-export function countsIn(kind: TemplateKind, bytes: Uint8Array): Counted[] {
+export function countsIn(kind: OfficeKind, bytes: Uint8Array): Counted[] {
   const file = kind === 'docx' ? null : OfficeFile.open(bytes)
   if (!file) return []
   if (kind === 'pptx') return [{ what: 'slides', count: file.partsOf('presentationml.slide+xml').length }]

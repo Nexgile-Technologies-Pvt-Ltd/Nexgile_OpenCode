@@ -25,8 +25,13 @@ import { projectModelChoiceSchema } from './project-settings.ts'
 import { THINKING_LEVEL_IDS } from '../agent/thinking-levels.ts'
 import { REPLY_QUOTE_MAX } from '../sessions/reply-to.ts'
 import type { RequestsBy } from './pull-requests.ts'
+import { threadMachineSchema, threadMemoryNoteSchema, threadWorksOnSchema, type ThreadMachinesOffer } from './machines.ts'
+import { incidentReportSchema } from './incident-report.ts'
+import { MEASURE_LIMITS, measurementSchema } from '../security-scan/measure.ts'
 import { runModelsSchema } from './run-models.ts'
 import { threadRunStepsSchema } from './run-steps.ts'
+import { BOT_REASONS } from '../git/person-git.ts'
+import { plannedStackSchema, stackNewsSchema, stackPlaceSchema, stackSizeSchema } from './stack-place.ts'
 
 /** The version of `threads.json`; a newer one is refused, never half-read or overwritten. */
 export const THREADS_STATE_VERSION = 1
@@ -38,7 +43,7 @@ const nonEmpty = z.string().min(1)
 const isoTime = z.string().min(1)
 
 /** AUT-1: the start from outside that a run came from (`TaskStartMark`). A kind that this release does not know is kept as it is. */
-const taskStartMarkSchema = z.object({ id: nonEmpty, kind: nonEmpty, number: z.number().int().min(1), title: z.string().max(200).optional() })
+const taskStartMarkSchema = z.object({ id: nonEmpty, kind: nonEmpty, number: z.number().int().min(1), trigger: z.string().max(64).optional(), title: z.string().max(200).optional() })
 
 // ─── Threads ────────────────────────────────────────────────────────────────
 
@@ -149,7 +154,7 @@ export const threadReportSchema = z.object({
 export type ThreadReport = z.infer<typeof threadReportSchema>
 
 /** Why a thread stopped without reporting (the reference's `threadStopReasonSchema`, the reasons used here). */
-export const threadStopReasonSchema = z.enum(['person', 'coordinator', 'app_closed', 'cost_limit', 'error', 'paused', 'rewound', 'archived'])
+export const threadStopReasonSchema = z.enum(['person', 'coordinator', 'app_closed', 'cost_limit', 'error', 'paused', 'rewound', 'archived', 'rules'])
 export type ThreadStopReason = z.infer<typeof threadStopReasonSchema>
 
 /**
@@ -263,6 +268,8 @@ export const threadPrSchema = z.object({
   review: z.enum(THREAD_PR_REVIEWS),
   /** Whether it merges into its base cleanly; absent or `unknown` while GitHub works it out. */
   mergeable: z.enum(['mergeable', 'conflicting', 'unknown']).optional(),
+  /** PRQ-10: the branch it goes into, as its host says. */
+  into: nonEmpty.optional().catch(undefined),
   /**
    * PRQ-8: what failed, while `checks` is `failing`: the jobs that have to be repaired, `count` of `of` (the first few by name; a host
    * without jobs says its checks).
@@ -275,6 +282,8 @@ export const threadPrSchema = z.object({
   /** PRQ-8: the right that the connection lacks to read the jobs and their logs, as its host names it: `Build (Read)`. */
   logsLack: z.string().optional(),
   at: isoTime,
+  /** A bot opened it, as the Git server says (GitHub only). */
+  isBots: z.literal(true).optional().catch(undefined),
   /**
    * THR-16: the PR card's switch **Tell the thread about failing checks and review comments**,
    * turned off by the person (absent: on). The card still follows the PR.
@@ -282,8 +291,16 @@ export const threadPrSchema = z.object({
   watch: z.literal(false).optional(),
   /** THR-16: the PR card's switch **Merge when ready**, turned on by the person (absent: off). */
   mergeWhenReady: z.literal(true).optional(),
+  /** CTL-3: who turned it on (their id in a shared workspace): it merges only while they may. */
+  mergeWhenReadyBy: z.string().max(200).optional(),
 })
 export type ThreadPr = z.infer<typeof threadPrSchema>
+
+/** PRQ-6: `PullRequestName`. A reason that this app does not know is left out. */
+const pullRequestNameSchema = z.union([
+  z.object({ as: z.literal('person'), name: nonEmpty }),
+  z.object({ as: z.literal('bot'), why: z.enum(BOT_REASONS).optional().catch(undefined), beside: nonEmpty.optional() }),
+])
 
 /**
  * THR-13: one more repository of a thread across several: its worktree and branch there, and its
@@ -370,6 +387,18 @@ export type ThreadInsights = z.infer<typeof threadInsightsSchema>
 export const THREAD_INSIGHTS_REASONS = ['failed', 'blocked', 'verify_rounds', 'changes_requested'] as const
 export type ThreadInsightsReason = (typeof THREAD_INSIGHTS_REASONS)[number]
 
+/** AUT-7: the workstream's goal (`goals.ts`) that a card or a thread is for, and the round that it came from. */
+export const goalRefSchema = z.object({ id: nonEmpty, round: z.number().int().min(0) })
+export type GoalRef = z.infer<typeof goalRefSchema>
+/**
+ * AUT-7: a thread that works for the goal: the goal pays for it. `usd`: what it may spend so far, from its beginning on. The goal gives that in parts, as long as its
+ * week has money. At its end the thread asks nobody: it waits until there is more, at the latest when the next week begins (`resetsAt`, in the goal's `timeZone`).
+ */
+export const threadGoalSchema = goalRefSchema.extend({ usd: z.number().min(0), resetsAt: isoTime, timeZone: z.string().max(100) })
+export type ThreadGoal = z.infer<typeof threadGoalSchema>
+/** AUT-7: what the chat says of a goal. `waiting`: a round that asked nobody, because the work of the last ones still waits; `not_measured`: with the reason. */
+export const GOAL_NEWS = ['set', 'changed', 'paused', 'resumed', 'ended', 'reached', 'no_change', 'until', 'money', 'waiting', 'not_measured', 'counted'] as const
+
 /** THR-10: a thread's budget (the reference's "A thread's budget"). */
 export const threadBudgetSchema = z.object({
   /** What it may spend now, in USD. */
@@ -405,7 +434,7 @@ export const threadDoneWhenTurnSchema = z.object({ at: isoTime, lines: z.array(n
 export const THREAD_PERSON_SAID_KEPT = 10
 export const THREAD_PERSON_SAID_MAX = 2_000
 /** CTL-1: which budget in money is used up, as a project's files say it: without its amount, which is one person's to know. */
-export const threadBudgetEndSchema = z.object({ scope: z.enum(['organization', 'person']), work: z.string().max(40), period: z.enum(['day', 'week', 'month']), resetsAt: isoTime, timeZone: z.string().max(100), person: z.string().max(100).optional(), isCut: z.boolean().optional() })
+export const threadBudgetEndSchema = z.object({ scope: z.enum(['organization', 'person', 'group', 'goal']), work: z.string().max(40), period: z.enum(['day', 'week', 'month']), resetsAt: isoTime, timeZone: z.string().max(100), person: z.string().max(100).optional(), isCut: z.boolean().optional() })
 /** THR-24: a thread trying its failed request again by itself; CTL-1 (`budget`): one that waits because a budget in money is used up. */
 export const THREAD_RETRY_KINDS = ['failed', 'provider_limit', 'budget'] as const
 export const threadRetrySchema = z.object({
@@ -503,10 +532,20 @@ export const threadRewoundSchema = z.object({
     doneWhenTurns: z.array(threadDoneWhenTurnSchema).optional(),
     personSaid: z.array(threadSaidSchema).optional(),
     turnStart: threadTurnStartSchema.optional(),
-    stopped: z.object({ reason: threadStopReasonSchema, at: isoTime, why: z.string().optional() }).optional(),
+    stopped: z.object({ reason: threadStopReasonSchema, at: isoTime, why: z.string().optional(), model: z.string().optional() }).optional(),
   }).optional().catch(undefined),
 })
 export type ThreadRewound = z.infer<typeof threadRewoundSchema>
+
+/** CTL-6: a set of rules says how many threads of the workspace work at the same time, and there is no place for this one now. */
+export const threadHeldBackSchema = z.object({
+  atOnce: z.number().int().min(0),
+  /** The sets that say so. */
+  sets: z.array(z.string().max(200)).max(200),
+  /** What waits for the machine of a thread that has one of its own (`NoteBody` of threads/far/protocol.ts). */
+  waits: z.array(z.record(z.string(), z.unknown())).max(50).optional(),
+})
+export type ThreadHeldBack = z.infer<typeof threadHeldBackSchema>
 
 /** One thread of a project (the reference's `threadRecordSchema`, the fields OpenCode uses). */
 /** THR-17: an attempts card has 2 to 4 attempts at one task. */
@@ -568,6 +607,10 @@ export const threadRecordSchema = z.object({
   pr: threadPrSchema.optional(),
   /** THR-15: its branch is on the remote (`origin`): an idle thread with no PR shows **Create PR**. */
   pushed: z.boolean().optional(),
+  /** It reported, and its pull request was not looked for yet: how often that failed. Absent once it was: a restart or a host that is away loses none. */
+  prLookup: z.number().int().min(0).optional(),
+  /** SCN-7: the commits about which it was told that their new lines are like public code, so that no pull request was opened (the newest last). */
+  codeTold: z.array(z.string()).optional(),
   /** Threads of this project it waits for. */
   waitsFor: z.array(nonEmpty),
   /** How its result is checked, one line each. */
@@ -610,15 +653,25 @@ export const threadRecordSchema = z.object({
   /** Its latest report. */
   lastReport: z.object({ at: isoTime, report: threadReportSchema }).optional(),
   /** Why it stopped without reporting; cleared when it works again. */
-  stopped: z.object({ reason: threadStopReasonSchema, at: isoTime, why: z.string().optional() }).optional(),
+  stopped: z.object({
+    reason: threadStopReasonSchema,
+    at: isoTime,
+    why: z.string().optional(),
+    /** CTL-6: the model that a set of rules does not allow: the thread goes on by itself once it is allowed again. */
+    model: z.string().optional(),
+  }).optional(),
+  /** CTL-6: what it comes from (`SessionWork.from`): the named sets of rules of the people, the scheduled task or the door behind it hold for it. */
+  from: z.array(nonEmpty.max(200)).max(200).optional().catch(undefined),
+  /** CTL-6: it waits, because a set of rules says how many threads of the workspace work at the same time. `sets`: which ones say so. */
+  heldBack: threadHeldBackSchema.optional().catch(undefined),
   /** RUN-08: when the cloud runner resumed it by itself after a stop cut it off, oldest first (the last 10). */
   autoResumes: z.array(isoTime).max(10).optional().catch(undefined),
   /**
-   * SHW-2: the address at which others open its app, for the text of its pull request and its report; `previewComments`: the ids of the comments
+   * SHW-2: the address at which others open its app, and the commit that it shows, for the text of its pull request and its report; `previewComments`: the ids of the comments
    * from there that it has, also after the address went. `previewShared`: the app was shared once by itself, as the workstream says; whoever ends
    * that address means it.
    */
-  preview: z.object({ url: nonEmpty.max(400), until: isoTime }).optional().catch(undefined),
+  preview: z.object({ url: nonEmpty.max(400), until: isoTime, commit: nonEmpty.max(64).optional().catch(undefined) }).optional().catch(undefined),
   previewComments: z.array(nonEmpty).max(1_000).optional().catch(undefined),
   previewShared: z.boolean().optional().catch(undefined),
   /** Resolved: by the person, by the coordinator, or after 7 idle days. */
@@ -649,6 +702,12 @@ export const threadRecordSchema = z.object({
   profile: projectModelChoiceSchema.optional().catch(undefined),
   /** THR-07: what **What went wrong?** found, kept so its pane shows it again. */
   insights: threadInsightsSchema.optional().catch(undefined),
+  /** MCH-2: where the person said that it works, before it started. Absent: as its workstream says. */
+  worksOn: threadWorksOnSchema.optional().catch(undefined),
+  /** MCH-2: it works on a machine of its own. What its record says of its work is what that machine told the workspace. */
+  machine: threadMachineSchema.optional().catch(undefined),
+  /** MCH-2: what it wrote into the workstream's memory on that machine, until a person decides. */
+  wantsToRemember: z.array(threadMemoryNoteSchema).optional().catch(undefined),
   /**
    * HND-02: the work item this thread works on, and the run that started it (**Run in cloud**, or HND-03 on the
    * desktop). Its PR body names the item; its state changes are sent to the platform as `work_item_thread.changed`.
@@ -680,7 +739,24 @@ export const threadRecordSchema = z.object({
     waiting: z.array(z.object({ id: nonEmpty, text: z.string() })).optional().catch(undefined),
     /** The permission mode that the door asked for: it narrows what the workstream's threads do anyway. */
     permissionMode: z.enum(['safe', 'ask', 'guarded']).optional().catch(undefined),
+    /** DOR-7: the door shows the steps of its plan, which are its to-do list as it stands (`outsidePlanOf`). */
+    tellsPlan: z.boolean().optional().catch(undefined),
+    plan: z.array(z.object({ text: nonEmpty, state: z.enum(['waits', 'now', 'done']) })).optional().catch(undefined),
+    /** AUT-6: it looks into an alarm, and what it found out so far (`readIncidentReport`). */
+    tellsIncident: z.boolean().optional().catch(undefined),
+    incident: incidentReportSchema.optional().catch(undefined),
+    /** SCN-5: its repair is proved by numbers, and those that it has so far (`withMeasurement`). */
+    tellsMeasured: z.boolean().optional().catch(undefined),
+    measured: z.array(measurementSchema).max(MEASURE_LIMITS.kept).optional().catch(undefined),
+    /** The only secrets that its commands get, by name. One that cannot be read is none at all. */
+    secrets: z.array(nonEmpty).optional().catch([]),
+    /** Commands that only read, which it may run in the mode `safe` too. */
+    readCommands: z.array(nonEmpty).optional().catch(undefined),
+    /** CLI-2: what its person had not pushed: the commit its branch starts at, and the file with the patch that its folder begins with. */
+    changes: z.object({ base: nonEmpty, file: nonEmpty }).optional().catch(undefined),
   }).optional().catch(undefined),
+  /** AUT-8: the messages that it has from a channel in which its workstream lives, by the platform's ids (the last ones). */
+  channelTaken: z.array(nonEmpty).optional().catch(undefined),
   /**
    * CWK-2: the steps of its cloud run, in the round it is in (`run-steps.ts`); a run without steps has none. They are sent to the
    * platform as `work_item_thread.steps`. One that cannot be read is dropped: the thread goes on, and its run shows the last it heard.
@@ -704,10 +780,20 @@ export const threadRecordSchema = z.object({
    */
   opensPullRequest: z.literal(true).optional().catch(undefined),
   /**
+   * DOR-9: its commits go onto the branch of a pull request that is open already, the one it started from, instead of into a request of
+   * their own (`landingOfThread`). `from`: the commit that branch stood at then, which its changes are compared with. `commit`: the
+   * newest of its commits that the branch has at the host.
+   */
+  landsOn: z.object({ branch: nonEmpty, from: nonEmpty.optional(), commit: nonEmpty.optional() }).optional().catch(undefined),
+  /** PRQ-10: its place in a stack of pull requests (`stacks.ts`). One that cannot be read is dropped: its branch and its pull request stay as they are. */
+  stack: stackPlaceSchema.optional().catch(undefined),
+  /**
    * HND-02: the only sources its session may use (`enabledSourceSlugs` of its session, an automation's restrictions);
    * absent: the session's own default.
    */
   sources: z.array(nonEmpty).max(100).optional().catch(undefined),
+  /** AUT-7: it works for the workstream's goal. */
+  goal: threadGoalSchema.optional().catch(undefined),
   /**
    * THR-20: a run of one of the project's scheduled tasks started this thread: the task (its
    * automation id and name when the run started) and what started it (its time, the person's
@@ -820,7 +906,7 @@ export const threadsIndexSchema = z.object({
    * they wait for it. A start that still finds them, with the process that held them (`pid`) gone, knows that nobody
    * answers them any more.
    */
-  coordinatorOwes: z.object({ messages: z.array(nonEmpty), answering: z.boolean().optional(), pid: z.number().int() }).optional(),
+  coordinatorOwes: z.object({ messages: z.array(nonEmpty), answering: z.boolean().optional(), pid: z.number().int(), born: z.number().int().optional() }).optional(),
   /** CTL-1: a budget in money is used up, and the coordinator goes on with what waits then (a workspace that sleeps is woken for it). */
   coordinatorWaitsUntil: isoTime.optional().catch(undefined),
   /** THR-24: the chat this project continues (Continue This Chat as a Project). */
@@ -830,6 +916,10 @@ export const threadsIndexSchema = z.object({
    * started; a board the person deleted is not made again.
    */
   statusBoardId: nonEmpty.optional(),
+  /** AUT-8: the channels of chat programs in which it lives, as the platform said last. */
+  channelHomes: z.array(z.object({ id: nonEmpty, room: nonEmpty })).optional().catch(undefined),
+  /** AUT-8: the last entry of the chat that those channels have heard of. */
+  channelSeen: nonEmpty.optional().catch(undefined),
 })
 export type ThreadsIndex = z.infer<typeof threadsIndexSchema>
 
@@ -840,6 +930,9 @@ export type ThreadsIndex = z.infer<typeof threadsIndexSchema>
  * (the reference's `plannedThreadSchema`). `waitsFor` names other threads of the same card by key.
  */
 export const plannedThreadSchema = z.object({
+  /** PRQ-10: of a branch that is taken apart: the files that are this part's (`stack-parts.ts`), and how many lines they change. */
+  files: z.array(nonEmpty).max(5_000).optional().catch(undefined),
+  size: stackSizeSchema.optional().catch(undefined),
   key: nonEmpty,
   title: nonEmpty,
   task: nonEmpty,
@@ -848,6 +941,8 @@ export const plannedThreadSchema = z.object({
   mode: z.string().optional(),
   /** Its budget in USD, when the person gave one. */
   budgetUsd: z.number().positive().optional(),
+  /** MCH-2: where it will work, when somebody chose that for it; else as the workstream says. */
+  worksOn: threadWorksOnSchema.optional().catch(undefined),
 })
 export type PlannedThread = z.infer<typeof plannedThreadSchema>
 
@@ -966,6 +1061,17 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     }).optional(),
     /** Who wrote it, where several people share the workspace: absent on the desktop. */
     author: z.object({ id: nonEmpty, name: nonEmpty }).optional().catch(undefined),
+    /** CTL-13: what the organisation's rules for messages did with it. */
+    underRules: z.object({ did: z.enum(['hid', 'asks', 'let_through', 'refused']), rules: z.array(z.string()), contact: z.string().optional() }).optional().catch(undefined),
+    /** What the person let through in it, as digests, for the coordinator's own chat. */
+    letThrough: z.array(nonEmpty).optional().catch(undefined),
+    /**
+     * AUT-8: the person wrote it in a channel in which the workstream lives (`outside-workstream.ts`): the platform's ids of the message, of the channel and
+     * of the conversation that the answer goes to, the channel as people read it, and what stood there before, which asks for nothing.
+     */
+    channel: z.object({ key: nonEmpty, home: nonEmpty, conversation: nonEmpty, room: nonEmpty, before: z.string().optional() }).optional().catch(undefined),
+    /** AUT-8: the coordinator wrote it down in the memory of the workstream. */
+    remembered: z.literal(true).optional().catch(undefined),
   }),
   entry('coordinator_message', {
     text: z.string(),
@@ -976,6 +1082,11 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
      * post is shown with that thread's card, after its report (`orderProjectChat`).
      */
     aboutThread: nonEmpty.optional(),
+    /**
+     * AUT-7: it is the report of a round for the workstream's goal. `measured` and `target` are the app's own numbers with their unit; `leftOut`: sentences of
+     * the coordinator that claimed a better value than the measured one are not in the text.
+     */
+    aboutGoal: z.object({ id: nonEmpty, round: z.number().int(), measured: z.string().optional(), target: z.string().optional(), leftOut: z.array(z.string()).optional() }).optional().catch(undefined),
     /** The artifacts the coordinator made or changed in the turn, each at the last version it wrote (cards under the reply). */
     artifacts: z.array(z.object({ id: nonEmpty, version: z.number().int().positive(), name: nonEmpty, type: z.string().optional() })).max(50).optional().catch(undefined),
     /** The person's emoji reactions on it. */
@@ -996,6 +1107,8 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
    */
   entry('suggested_threads', {
     threads: z.array(plannedThreadSchema).min(1),
+    /** AUT-7: work for the workstream's goal: the threads that it starts count for that goal. */
+    goal: goalRefSchema.optional().catch(undefined),
     replyTo: nonEmpty.optional(),
   }),
   /**
@@ -1006,6 +1119,8 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     summary: z.string(),
     threads: z.array(plannedThreadSchema).min(1),
     replyTo: nonEmpty.optional(),
+    /** PRQ-10: the threads are the parts of a stack, from below: each one's pull request goes into the branch of the one before. */
+    stack: plannedStackSchema.optional().catch(undefined),
   }),
   /**
    * THR-08: a **Decision** card: one question, two to four options, one recommended. `threadId`: a
@@ -1124,13 +1239,33 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     by: z.literal('person').optional(),
     /** THR-13: the PR is in this one of the thread's other repositories (its folder), not its own. */
     repo: z.string().optional(),
+    /** PRQ-6: whose name it has at the Git server, where the organisation asked for that of the person. */
+    name: pullRequestNameSchema.optional().catch(undefined),
   }),
   entry('event', {
     event: z.enum([
       'first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted', 'coordinator_stopped', 'insights_offer', 'folder_added', 'pr_watch', 'messaging_loop', 'moved_to_thread', 'moved_to_folder', 'folder_answer',
       'daily_cap', 'cost_limit', 'idle_wake', 'paused', 'resumed', 'continued_from_chat', 'attempt_kept',
-      'rewound', 'rewind_undone', 'app_port', 'work_item_run', 'budget_end',
+      'rewound', 'rewind_undone', 'app_port', 'work_item_run', 'budget_end', 'goal', 'channel_report', 'stack',
     ]),
+    /** PRQ-10 `stack`: what happened to a part of a stack (`threadId`; `detail`: the same in words, for an app that is older). */
+    stack: stackNewsSchema.optional().catch(undefined),
+    /** AUT-8 `channel_report`: what the platform reported in a channel in which the workstream lives (`detail`): its id there, the channel, and when that was. */
+    channel: z.object({ home: nonEmpty, report: nonEmpty, room: nonEmpty, at: isoTime }).optional().catch(undefined),
+    /**
+     * AUT-7 `goal`: what happened to the workstream's goal (`detail`: the same in words, for an app that is older). `by`: the name of the person who did it;
+     * `value`, `target`: with their unit, as people read them.
+     */
+    goal: z.object({
+      id: nonEmpty,
+      what: z.enum(GOAL_NEWS),
+      round: z.number().int().optional(),
+      title: z.string().optional(),
+      value: z.string().optional(),
+      target: z.string().optional(),
+      by: z.string().optional(),
+      why: z.string().optional(),
+    }).optional().catch(undefined),
     /** CTL-1 `budget_end`: the coordinator waits for money (`detail`: the same in words, for an app that is older). */
     budgetEnd: threadBudgetEndSchema.optional().catch(undefined),
     folder: z.string().optional(),
@@ -1199,6 +1334,10 @@ export interface ProjectThreadsState {
   coordinatorSessionId?: string
   /** THR-14: the project has a run command and apps can run here: its threads' cards offer **Run**. */
   appsAvailable?: boolean
+  /** MCH-2: threads may work on machines of their own here. */
+  machines?: ThreadMachinesOffer
+  /** PRQ-10: stacks of pull requests are on here: their buttons are shown. */
+  stacks?: boolean
   /**
    * THR-09: the coordinator has worked on one turn for over 5 minutes: the chat shows "The
    * coordinator hasn't responded in over 5 minutes" with **Restart**.
@@ -1216,6 +1355,8 @@ export interface ProjectThreadsState {
   coordinatorHeard?: number
   /** THR-24: the project is paused (Threads: Pause), since this time. */
   pausedAt?: string
+  /** AUT-8: the channels of chat programs in which it lives (`outside-workstream.ts`), as people read them. */
+  channels?: Array<{ id: string; room: string }>
   /**
    * THR-23: another window of the app runs this project (the first window that opened it): this
    * one shows it read-only, and nothing typed here is sent until that window closes.
@@ -1245,8 +1386,14 @@ export interface ProjectThreadsSettingsInfo {
    * **Base branch** picker offers (local and `origin`'s, by name).
    */
   folder: { path: string; isGit: boolean; branches?: { default: string; names: string[] } } | null
+  /** MCH-2: threads may work on machines of their own here (**Threads work on**). */
+  machines?: ThreadMachinesOffer
+  /** PRQ-10: stacks of pull requests are on here: how their parts are kept up to date can be chosen. */
+  stacks?: boolean
   /** Why **New issues start threads** starts none now, in `gh`'s or the app's words (not translated); absent when it does. */
   issueThreadsProblem?: string
+  /** AUT-8: the channels of chat programs in which it lives, as people read them. */
+  channels?: string[]
 }
 
 /** Pushed on `threads:changed` when a project's chat or threads change. */

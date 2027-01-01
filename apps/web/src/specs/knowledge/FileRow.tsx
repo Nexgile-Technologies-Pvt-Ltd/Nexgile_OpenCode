@@ -146,7 +146,7 @@ export interface FileRowProps {
 }
 
 /** KB-3's Open as a link: the look of a primary button. */
-const OPEN_LINK = 'inline-flex items-center justify-center rounded-md bg-accent-solid px-4 py-1.5 text-label font-medium text-on-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background'
+const OPEN_LINK = 'inline-flex pointer-coarse:min-h-11 items-center justify-center rounded-md bg-accent-solid px-4 py-1.5 text-label font-medium text-on-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background'
 
 /** The description of an image (KB-1): what it shows, at most 2,000 characters; empty takes it away. */
 export function DescriptionForm(p: { name: string; initial: string | null; busy: boolean; error: string | null; onSave(text: string): void; onCancel(): void }) {

@@ -121,7 +121,7 @@ describe('the tests of the company', () => {
 
 test('why nobody can choose a model: the rules come first', () => {
   expect(whyNot(model('a'))).toBeNull()
-  expect(whyNot(model('a', { notAllowed: { labels: [] }, lacks: ['eu'] }))).toBe('not_allowed')
+  expect(whyNot(model('a', { notAllowed: { labels: [], makers: [], places: [] }, lacks: ['eu'] }))).toBe('not_allowed')
   expect(whyNot(model('a', { lacks: ['eu'] }))).toBe('lacks')
   expect(whyNot(model('a', { writes: 'vectors' as never }))).toBe('search')
   expect(whyNot(model('a', { writes: 'pictures' as never }))).toBe('pictures')
@@ -152,7 +152,7 @@ describe('a model that comes to a role', () => {
 describe('the way to the chat of Studio', () => {
   const place = (more: Partial<PlaceToTry> = {}): PlaceToTry => ({ id: 'try-out', name: 'Try out', models: [{ role: 'main', connection: 'house', model: 'a' }], connections: ['house'], ...more }) as unknown as PlaceToTry
   test('each model has a role there, or a reason why it has none', () => {
-    const ready = readyIn(place(), [model('a'), model('b'), model('c', { connection: 'away' }), model('d', { price: null }), model('a', { notAllowed: { labels: [] } })])
+    const ready = readyIn(place(), [model('a'), model('b'), model('c', { connection: 'away' }), model('d', { price: null }), model('a', { notAllowed: { labels: [], makers: [], places: [] } })])
     expect(ready.map((one) => one.role ?? one.why)).toEqual(['main', 'no_role', 'no_provider', 'no_price', 'not_allowed'])
   })
   test('the role that it gets has the name of the model, and the next number when that one is taken', () => {

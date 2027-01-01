@@ -2,11 +2,10 @@
  * What a round is going to cost, worked out before its first message (QUA-4). How long people and agents write is a guess, so whoever has the
  * costs of an earlier round of the same agent takes those. The limit of the round holds in any case.
  */
-import { JUDGE_ROLE, judgementsOf, judgeOf, type ModelJudge, OF_WORK_SEEN, seenText } from '@nexgile/agent-spec/judges'
+import { JUDGE_ROLE, judgementsOf, judgeOf, type ModelJudge, OF_WORK_SEEN, seenText, toldTo } from '@nexgile/agent-spec/judges'
 import { agentsAtWork } from '@nexgile/agent-spec/one-agent'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { PlannedTalk } from '@nexgile/agent-spec/simulate'
-import { toldTo } from '../evals/judges.ts'
 import type { JudgingPrices } from '../evals/judging-cost.ts'
 import { INSTRUCTIONS, textFor } from '../evals/rate.ts'
 import { AGENT_IN_TALK, type JudgedMessage } from '../evals/types.ts'

@@ -223,6 +223,65 @@ describe('quitting the app mid-thread', () => {
     expect(Date.now() - Date.parse(resumes[0]!)).toBeLessThan(10_000)
     expect(threadState(record(project.slug, cut.id))).toBe('working')
   })
+
+  /** A cut-off thread that is just being carried on: where its turn starts is kept until `go`, as Git does on a busy machine. */
+  async function carriedOn() {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const cut = addThread(root, project.slug, { title: 'Cut off', sessionId: 'old-session', running: true })
+    await service.runner.schedule('ws', project.id)
+    const { runner } = service
+    const mark = runner.markTurnStart.bind(runner)
+    let go = () => {}
+    let fall = (_: Error) => {}
+    const gate = new Promise<void>((resolve, reject) => { go = resolve; fall = reject })
+    let begun = false
+    runner.markTurnStart = async (...args) => { begun = true; await gate; return mark(...args) }
+    const resumed = runner.resumeStopped('ws', project.id, [cut.id], { automatic: true })
+    await until(() => begun)
+    return { project, cut, go, fall, resumed }
+  }
+
+  it('words written while the thread is just being carried on reach it after the message that carries it on', async () => {
+    const { project, cut, go, resumed } = await carriedOn()
+    expect(await service.sendToThread('ws', project.id, cut.id, 'Also check the cart.')).toBe('steered')
+    expect(await service.sendToThread('ws', project.id, cut.id, 'And the footer.')).toBe('steered')
+    await new Promise(r => setTimeout(r, 30))
+    // Nothing overtakes the turn that is being started
+    expect(sessions.sentTo('old-session')).toHaveLength(0)
+    const handed = service.runner.handed(cut.id)
+    go()
+    expect(await resumed).toEqual([cut.id])
+    await handed
+    const told = sessions.sentTo('old-session').map(sent => sent.text)
+    expect(told).toHaveLength(3)
+    expect(told[0]).toStartWith('The cloud runner stopped while you were working')
+    expect(told.slice(1)).toEqual(['Also check the cart.', 'And the footer.'])
+    expect(threadState(record(project.slug, cut.id))).toBe('working')
+  })
+
+  it('words written then start its next turn themselves when that turn could not start and would be tried again', async () => {
+    const { project, cut, fall, resumed } = await carriedOn()
+    expect(await service.sendToThread('ws', project.id, cut.id, 'Also check the cart.')).toBe('steered')
+    fall(new Error('no space left on device'))
+    await resumed
+    await service.runner.handed(cut.id)
+    expect(sessions.sentTo('old-session').map(sent => sent.text)).toEqual(['Also check the cart.'])
+    expect(threadState(record(project.slug, cut.id))).toBe('working')
+    // No second turn comes after them
+    expect(record(project.slug, cut.id).retry).toBeUndefined()
+  })
+
+  it('words written then are kept for its next turn when that turn could not start and the thread stopped there', async () => {
+    const { project, cut, fall, resumed } = await carriedOn()
+    ;(service.runner as unknown as { host: { retries?: boolean } }).host.retries = false
+    expect(await service.sendToThread('ws', project.id, cut.id, 'Also check the cart.')).toBe('steered')
+    fall(new Error('no space left on device'))
+    await resumed
+    await service.runner.handed(cut.id)
+    expect(sessions.sentTo('old-session')).toHaveLength(0)
+    expect(record(project.slug, cut.id).running).toBeUndefined()
+    expect(record(project.slug, cut.id).pendingNotes).toEqual(['Also check the cart.'])
+  })
 })
 
 describe('several windows', () => {

@@ -33,6 +33,23 @@ export function inputOf(mapping: Mapping | undefined, event: FoundEvent, message
   return input
 }
 
+/**
+ * Which connections the run works with, as the area says for this address. A word that nobody has written down names no choice, and the start is refused:
+ * with the usual one, the event of one company would be done with the account of another one.
+ */
+export function choicesOfEvent(all: EventAddress['connections'], event: FoundEvent, message: Pick<Message, 'headerOf'>): Record<string, string> | undefined {
+  if (all === undefined) return undefined
+  return Object.fromEntries(Object.entries(all).flatMap(([name, { key, from, keys = {} }]) => {
+    if (key !== undefined) return [[name, key]]
+    const found = valueAt(readPlace(from!), event, message)
+    if (found === undefined || found === null || found === '') return []
+    const word = typeof found === 'object' ? '' : String(found)
+    return [[name, Object.hasOwn(keys, word) ? keys[word]! : NO_CHOICE]]
+  }))
+}
+/** No key can be this. */
+export const NO_CHOICE = ''
+
 const MOMENT = /^(\d{4}-\d\d-\d\d)[T ]\d\d:\d\d/
 
 /** The value as this field of the workflow wants it, where only one reading is possible. Everything else stays as it is, and the check of the input says what is wrong. */

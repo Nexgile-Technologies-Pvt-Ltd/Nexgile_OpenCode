@@ -17,6 +17,7 @@ test('every word that the service or a Runtime can say has a text', () => {
     for (const word of words) expect(i18n.exists(`studio.contentRules.${part}.${word}`), `${part}.${word}`).toBe(true)
   }
   expect(signWords(t, { kind: 'own', number: '4' })).toBe('own word 4')
+  expect([signWords(t, { kind: 'date', number: '1', shown: '21 April 2026' }), signWords(t, { kind: 'date', number: '2' })]).toEqual(['21 April 2026', 'date 2'])
   expect([L.chars, L.finds, L.exampleChars, L.hidden, L.words, L.note]).toEqual([TRIED_LIMITS.chars, TRIED_LIMITS.finds, EXAMPLE_LIMITS.chars, EXAMPLE_LIMITS.hidden, EXAMPLE_LIMITS.words, EXAMPLE_LIMITS.note])
 })
 
@@ -75,6 +76,7 @@ test('a Runtime is offered for what only a Runtime can look for', () => {
   expect(asksForRuntime({ gaps: [{ gap: 'names', why: 'no_memory' }, { gap: 'server', name: 'letters' }] })).toBeNull()
   expect(asksForRuntime({ gaps: [{ gap: 'server', name: 'letters', why: 'not_here' }] })).toBe('found')
   expect(asksForRuntime({ gaps: [{ gap: 'topic', name: 'Law', why: 'not_here' }] })).toBe('found')
+  expect(asksForRuntime({ gaps: [{ gap: 'judged', why: 'not_here' }] })).toBe('found')
   // what a sentence means only a model can say, and one press asks for all of it
   expect(asksForRuntime({ gaps: [], sentences: { ...SENTENCES, without: 'not_here' } })).toBe('sentences')
   expect(asksForRuntime({ gaps: [{ gap: 'topic', name: 'Law', why: 'not_here' }], sentences: { ...SENTENCES, without: 'not_here' } })).toBe('found')
@@ -84,6 +86,11 @@ test('a Runtime is offered for what only a Runtime can look for', () => {
 
 test('gaps for the same reason are one line', () => {
   expect(gapLines(t, { gaps: [{ gap: 'server', name: 'opa', why: 'not_here' }, { gap: 'server', name: 'letters', why: 'not_here' }, { gap: 'server', name: 'letters', why: 'not_here' }] }).map(({ text }) => text)).toEqual(['All OPA servers and letters: only a Runtime in your network reaches it.'])
+})
+
+test('rules in words have a line of their own, for nobody is there who judges', () => {
+  const [line] = gapLines(t, { gaps: [{ gap: 'judged', why: 'not_here' }] })
+  expect(line!.text).toBe(t('studio.contentRules.try.gap.judged'))
 })
 
 describe('why nothing came of it', () => {

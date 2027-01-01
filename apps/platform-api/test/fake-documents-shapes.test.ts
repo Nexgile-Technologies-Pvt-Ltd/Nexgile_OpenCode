@@ -630,10 +630,16 @@ test('the places where people have their meetings', async () => {
     show('transcripts', await graph(`${GRAPH}/me/onlineMeetings/${online.value[0].id}/transcripts`))
     meetings.teams.rule = 'GraphAccessToTranscriptsDisabled'
     show('transcriptsOff', await graph(`${GRAPH}/me/onlineMeetings/${online.value[0].id}/transcripts`))
+    meetings.teams.rule = 'SpeakerAttributionNotAllowed'
+    show('speakersOff', await graph(`${GRAPH}/me/onlineMeetings/${online.value[0].id}/transcripts/${meetings.teams.meetings[0]!.stretches[0]!.id}/content`))
+    meetings.teams.without.add(mia.address)
+    show('noMailbox', await graph(`${GRAPH}/me/calendarView?startDateTime=${from}&endDateTime=${to}`))
 
     const zoom = await signIn('zoom', 'https://zoom.us/oauth/authorize', 'https://zoom.us/oauth/token', '')
-    const recordings = show('recordings', await zoom(`https://api.zoom.us/v2/users/me/recordings?from=${from.slice(0, 10)}&to=${to.slice(0, 10)}`))
-    show('pastParticipants', await zoom(`https://api.zoom.us/v2/past_meetings/${encodeURIComponent(recordings.meetings[0].uuid)}/participants`))
+    const recordings = show('recordings', await zoom(`https://api.zoom.us/v2/users/me/recordings?from=${from.slice(0, 10)}&to=${to.slice(0, 10)}&recording_source_type=cloud_recording_only`))
+    const inPath = (uuid: string) => (uuid.includes('/') ? encodeURIComponent(encodeURIComponent(uuid)) : encodeURIComponent(uuid))
+    show('pastParticipants', await zoom(`https://api.zoom.us/v2/past_meetings/${inPath(recordings.meetings[0].uuid)}/participants`))
+    show('zoomRefuses', await zoom('https://api.zoom.us/v2/past_meetings/no-such-meeting/participants'))
 
     const google = await signIn('meet', 'https://accounts.google.com/o/oauth2/v2/auth', 'https://oauth2.googleapis.com/token', MEET_RIGHTS)
     const events = show('events', await google(`https://www.googleapis.com/calendar/v3/calendars/primary/events?${new URLSearchParams({ timeMin: from, timeMax: to, singleEvents: 'true' })}`))

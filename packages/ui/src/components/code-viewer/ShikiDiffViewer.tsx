@@ -15,7 +15,7 @@ import { parseDiffFromFile, DIFFS_TAG_NAME, type FileContents } from '@pierre/di
 import { cn } from '../../lib/utils'
 import { diffHeaderCss } from './diff-header-css'
 import { getLanguageFromPath } from './language-map'
-import { registerCraftShikiThemes } from './registerShikiThemes'
+import { readableDiffTheme, registerCraftShikiThemes, useLoadedDiffTheme } from './registerShikiThemes'
 
 // Register custom themes once per runtime.
 registerCraftShikiThemes()
@@ -51,20 +51,6 @@ export interface ShikiDiffViewerProps {
   lineAnnotations?: DiffLineAnnotation<string>[]
   /** Renders one line annotation; required for `lineAnnotations` to show */
   renderAnnotation?: (annotation: DiffLineAnnotation<string>) => React.ReactNode
-}
-
-/**
- * Calculate addition/deletion stats from a FileDiffMetadata
- * Useful for displaying change counts in headers
- */
-export function getDiffStats(fileDiff: FileDiffMetadata): { additions: number; deletions: number } {
-  let additions = 0
-  let deletions = 0
-  for (const hunk of fileDiff.hunks) {
-    additions += hunk.additionLines
-    deletions += hunk.deletionLines
-  }
-  return { additions, deletions }
 }
 
 /**
@@ -113,8 +99,9 @@ export function ShikiDiffViewer({
   }, [oldFile, newFile])
 
   // Diff options - use the app's Shiki theme if available, otherwise fall back
-  // to craft-dark/craft-light which have transparent bg for CSS variable theming
-  const resolvedThemeName = shikiTheme || (theme === 'dark' ? 'craft-dark' : 'craft-light')
+  // to craft-dark/craft-light which have transparent bg for CSS variable theming. Its colours are made readable on
+  // the tints of added and removed lines
+  const resolvedThemeName = useLoadedDiffTheme(shikiTheme ? readableDiffTheme(shikiTheme) : theme === 'dark' ? 'craft-dark' : 'craft-light')
   // With onFileHeaderClick the header looks clickable
   const unsafeCSS = diffHeaderCss(!!onFileHeaderClick)
 

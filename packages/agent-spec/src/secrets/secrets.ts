@@ -16,6 +16,34 @@ interface SecretShape {
   pattern: RegExp
 }
 
+/** Keys of services that begin with a word of their own. They are looked for at once: one look for each would take as long as all the others together. */
+const BEGIN_WITH_THEIR_NAME = [
+  /(?:IQoJb3JpZ2lu|FwoGZXIvYXdz)[A-Za-z0-9+/]{60,4000}={0,2}/,
+  /GOCSPX-[A-Za-z0-9_-]{28}(?![A-Za-z0-9_-])/,
+  /pypi-Ag[A-Za-z0-9_-]{50,1000}/,
+  /dckr_[po]at_[A-Za-z0-9_-]{20,60}/,
+  /do[oprs]_v1_[a-f0-9]{64}\b/,
+  /dapi[a-f0-9]{32}(?:-\d{1,2})?\b/,
+  /hv[sbr]\.(?=[A-Za-z_-]{0,200}\d)[A-Za-z0-9_-]{24,300}/,
+  /dp\.(?:pt|st|ct|sa|scim|audit)\.(?:[a-z0-9_-]{2,35}\.)?[A-Za-z0-9]{40,44}\b/,
+  /lin_(?:api|oauth)_[A-Za-z0-9]{40,64}\b/,
+  /ntn_[A-Za-z0-9]{40,50}\b/,
+  /fig[dour]_(?=[A-Za-z_-]{0,60}\d)[A-Za-z0-9_-]{36,60}/,
+  /PMAK-[a-f0-9]{24}-[a-f0-9]{34}\b/,
+  /gl(?:sa_[A-Za-z0-9]{32}_[a-f0-9]{8}\b|c_eyJ[A-Za-z0-9+/]{30,400}={0,2})/,
+  /NRAK-[A-Z0-9]{27}\b/,
+  /sntry[su]_[A-Za-z0-9+/=_-]{40,400}/,
+  /fm[12][ar]?_[A-Za-z0-9+/_-]{40,4000}={0,3}/,
+  /(?:sbp_[a-f0-9]{40}\b|sb_secret_[A-Za-z0-9_-]{20,60})/,
+  /pscale_(?:tkn|pw|oauth)_[A-Za-z0-9_.=-]{32,64}/,
+  /rubygems_[a-f0-9]{48}\b/,
+  /key-[a-f0-9]{32}\b/,
+  /pat[A-Za-z0-9]{14}\.[a-f0-9]{64}\b/,
+  /(?:gsk_[A-Za-z0-9]{50,60}|xai-[A-Za-z0-9]{70,90}|pplx-[A-Za-z0-9]{45,60}|r8_[A-Za-z0-9]{37})\b/,
+  /AGE-SECRET-KEY-1[0-9A-Z]{58}\b/,
+  /xapp-\d-[A-Z0-9]{8,14}-\d{10,14}-[A-Za-z0-9]{32,80}\b/,
+]
+
 const SHAPES: readonly SecretShape[] = [
   { id: 'aws-access-key', pattern: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g },
   { id: 'aws-secret-key', pattern: /\baws_?secret_?(?:access_?)?key["']?\s{0,5}[:=]\s{0,5}["']?(?<key>(?=[A-Za-z/+]{0,39}\d)[A-Za-z0-9/+]{40})(?![A-Za-z0-9/+=])/gdi },
@@ -34,6 +62,11 @@ const SHAPES: readonly SecretShape[] = [
   { id: 'sendgrid-key', pattern: /\bSG\.[A-Za-z0-9_-]{16,32}\.[A-Za-z0-9_-]{32,64}/g },
   { id: 'hugging-face-token', pattern: /\bhf_[A-Za-z0-9]{30,64}\b/g },
   { id: 'shop-token', pattern: /\bshp(?:at|ca|pa|ss)_[a-fA-F0-9]{32}\b/g },
+  { id: 'service-key', pattern: new RegExp(String.raw`\b(?:${BEGIN_WITH_THEIR_NAME.map(({ source }) => source).join('|')})`, 'g') },
+  { id: 'azure-client-secret', pattern: /(?<![A-Za-z0-9_~.-])[A-Za-z0-9_~.-]{3}\dQ~[A-Za-z0-9_~.-]{31,34}(?![A-Za-z0-9_~-])/g },
+  { id: 'terraform-token', pattern: /\b[A-Za-z0-9]{14}\.atlasv1\.[A-Za-z0-9_=-]{60,70}/g },
+  { id: 'telegram-token', pattern: /(?<![\d:])\d{8,10}:AA[A-Za-z0-9_-]{32,34}(?![A-Za-z0-9_-])/g },
+  { id: 'mailchimp-key', pattern: /\b[a-f0-9]{32}-us\d{1,2}\b/g },
   { id: 'azure-account-key', pattern: /\b(?:AccountKey|SharedAccessKey)=(?<key>[A-Za-z0-9+/]{40,100}={0,2})/gd },
   { id: 'slack-webhook', pattern: /hooks\.slack\.com\/services\/(?<key>T[A-Z0-9]{6,20}\/B[A-Z0-9]{6,20}\/[A-Za-z0-9]{16,64})/gd },
   // what only begins like one is passed as a whole: of "-eyJ1-eyJ1-…" everything behind each of them would be read again

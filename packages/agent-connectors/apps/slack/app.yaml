@@ -92,6 +92,7 @@ actions:
     docs: &post https://docs.slack.dev/reference/methods/chat.postMessage
     changes: true
     undo: null
+    no_way_back: sent
     repeat: look
     right: ["chat:write", "channels:history", "groups:history"]
     input:
@@ -124,6 +125,7 @@ actions:
     docs: *post
     changes: true
     undo: null
+    no_way_back: sent
     repeat: look
     right: ["chat:write", "channels:history", "groups:history"]
     input:
@@ -148,6 +150,7 @@ actions:
     docs: https://docs.slack.dev/reference/methods/conversations.open
     changes: true
     undo: null
+    no_way_back: sent
     repeat: look
     right: ["chat:write", "im:write", "im:history"]
     input:
@@ -260,6 +263,7 @@ actions:
     docs: https://docs.slack.dev/reference/methods/files.completeUploadExternal
     changes: true
     undo: null
+    no_way_back: sent
     repeat: key
     right: ["files:write", "files:read"]
     input:

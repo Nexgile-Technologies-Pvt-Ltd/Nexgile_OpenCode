@@ -19,6 +19,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { pickWithArrow } from '../support/select.ts'
 import { en } from '../support/session-checks.ts'
+import { loseAnswers } from './support/lost-answers.ts'
 import { example, makeProject, projectPath, type TextFile } from './support/projects.ts'
 import { filesOf, save } from './support/releases.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
@@ -26,7 +27,8 @@ import { REAL_AREA, triesPath, tryArea, TryRuntime, value } from './support/trie
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
-  await openStudio(page.request, org)
+  // with the library the texts are its skills, and their page is another one
+  await openStudio(page.request, org, { without: ['lib'] })
 })
 test.afterEach(async ({ page, org }) => leaveStudio(page, org))
 
@@ -167,6 +169,31 @@ test('written once, taken into a project, and a newer version only when a person
     await expect(looks.getByText(en('studio.errors.notAllowed'))).toBeVisible()
     await expect(looks.locator('[data-text-form]')).toHaveCount(0)
   })
+})
+
+test('answers get lost: a text that the project has by then is taken, once, and so is its newer version', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/ERR_FAILED/)
+  const { text: { id } } = await makeText(page.request, org)
+  const project = await makeProject(page.request, org, 'Leave', await leave())
+  const taken = async () => (await filesOf(page.request, org, project)).version
+  await page.goto(projectPath(org, project))
+  await openTexts(page)
+  // the browser asks twice more by itself
+  const line = await loseAnswers(page, /\/texts\/take$/)
+  await page.locator('[data-text-choose="how-we-write"]').click()
+  await page.locator('[data-text-take="ask"]').click()
+  await expect(page.locator('[data-text-said]')).toHaveText(en('studio.texts.choose.done').replace('{{name}}', 'How we write').replace('{{version}}', '1'))
+  await expect(page.locator('[data-project-text="how-we-write"]')).toBeVisible()
+  expect([line.lost(), await taken()]).toEqual([3, 2])
+
+  await writeText(page.request, org, id, 'Write sentences of ten words.')
+  await page.reload()
+  await openTexts(page)
+  await page.locator('[data-text-choose="how-we-write"]').click()
+  await page.locator('[data-text-take="ask"]').click()
+  await expect(page.locator('[data-text-said]')).toContainText('2')
+  await expect(page.locator('[data-project-text="how-we-write"] [data-text-old]')).toHaveCount(0)
+  expect([line.lost(), await taken()]).toEqual([6, 3])
 })
 
 test('nothing gets lost: two people, a page that is loaded again, words of a project’s own, a password, and deleting', async ({ page, org, consoleGuard }) => {
@@ -611,7 +638,7 @@ test.describe('with the library, an agent reads some texts always', () => {
     await expect(dialog.locator('[data-proposed-texts]')).toContainText(en('studio.texts.proposed.always'))
     await dialog.getByLabel(en('studio.projects.title'), { exact: true }).fill('Lamps')
     await dialog.locator('[data-proposed-text="our-returns"]').uncheck()
-    await dialog.locator('[data-studio-beginning] input').nth(1).check()
+    await dialog.locator('[data-studio-beginning] input:not([value="empty"], [value="file"])').first().check()
     await shot(page, 'new-project')
     await expectAccessible(page)
 

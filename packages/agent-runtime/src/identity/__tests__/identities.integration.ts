@@ -90,7 +90,7 @@ describe('an identity', () => {
     expect(await put({ id: 'second-agent' })).toEqual({ kind: 'kept', shared })
     expect((await identities.list('finance')).shared).toEqual(shared)
     const [trouble] = await t.store.inArea('finance', (tx) => listTroubles(tx))
-    expect(trouble).toMatchObject({ code: 'identity.shared_account', about: { connection: 'ledgerly' }, message: expect.stringContaining('the agent "refund-agent" of "refunds" and the agent "second-agent" of "refunds" use the same account') })
+    expect(trouble).toMatchObject({ code: 'identity.shared_account', about: { connection: 'ledgerly' }, message: expect.stringContaining('The same account of "ledgerly" is used by the agent "refund-agent" of "refunds" and the agent "second-agent" of "refunds".') })
     expect(await put({ id: 'second-agent', connections: { ledgerly: 'ledgerly-of-agent' } })).toEqual({ kind: 'kept', shared: [] })
     // two names of one package for one account are one user
     expect(await put({ connections: { ledgerly: 'ledgerly', mail: 'ledgerly' } })).toEqual({ kind: 'kept', shared: [] })

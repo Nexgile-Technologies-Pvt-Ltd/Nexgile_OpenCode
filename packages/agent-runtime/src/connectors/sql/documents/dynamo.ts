@@ -339,7 +339,7 @@ class DynamoSession implements Session {
       primaryKey: parts, uniqueKeys: [], foreignKeys: [],
       columns: fieldsIn(seen, declared),
       rows: table.ItemCount === undefined ? { count: null, how: 'unknown' } : { count: table.ItemCount, how: 'statistics' },
-      readable: true,
+      readable: true, looked: seen.length,
     }
   }
 

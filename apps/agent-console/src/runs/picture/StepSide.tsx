@@ -12,7 +12,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { lengthIn } from '../lengths.ts'
-import { StoryView } from '../pages/StoryView.tsx'
+import { Story } from '../pages/Story.tsx'
 import { moneyIn } from '../step-words.ts'
 import type { RunIndex } from '../run-index.ts'
 import { storyOf } from '../story.ts'
@@ -37,8 +37,8 @@ export interface StepSideProps {
   chosen: ChosenRounds
   onRounds(chosen: ChosenRounds): void
   inner: ReadonlyMap<string, string>
-  /** What stands below that which went into a step that has asked a business system to do something: this is the receipt of it. */
-  below?: ((action: string, wasDone: boolean) => ReactNode) | undefined
+  /** What stands below that which went into a step that has asked a business system to do something: this is the receipt of it. `of`: the id of the name of the step. */
+  below?: ((action: string, wasDone: boolean, of: string) => ReactNode) | undefined
   words: Words
   times: Times
 }
@@ -66,7 +66,7 @@ export function StepSide({ area, run, step, on, soFar, events, chosen, onRounds,
         <RoundChooser key={loop.key} loop={loop} on={on} chosen={chosen} onRounds={onRounds} />
       ))}
       {one ? (
-        <OneTime area={area} run={run} one={one} holdsOthers={step.lanes.length > 0} innerRun={inner.get(one.key)} events={events} index={soFar.index} below={below} words={words} times={times} />
+        <OneTime area={area} run={run} one={one} holdsOthers={step.lanes.length > 0} innerRun={inner.get(one.key)} events={events} index={soFar.index} below={below && ((action, wasDone) => below(action, wasDone, heading))} words={words} times={times} />
       ) : all.length > 1 ? (
         <ManyTimes step={step} on={on} times={all} onRounds={onRounds} words={words} />
       ) : taken ? (
@@ -99,7 +99,7 @@ function ManyTimes({ step, on, times, onRounds, words }: Pick<StepSideProps, 'st
   )
 }
 
-function OneTime({ area, run, one, holdsOthers, innerRun, events, index, below, words, times }: Pick<StepSideProps, 'area' | 'run' | 'events' | 'below' | 'words' | 'times'> & { one: RunTime; index: RunIndex; /** What it did is what the steps in it did. */ holdsOthers: boolean; innerRun: string | undefined }) {
+function OneTime({ area, run, one, holdsOthers, innerRun, events, index, below, words, times }: Pick<StepSideProps, 'area' | 'run' | 'events' | 'words' | 'times'> & { one: RunTime; below: ((action: string, wasDone: boolean) => ReactNode) | undefined; index: RunIndex; /** What it did is what the steps in it did. */ holdsOthers: boolean; innerRun: string | undefined }) {
   const { t, language } = useTexts()
   const { calls, tokens, models, costUsd, failures, problem, output, outputValues, outputBytes, hasGap, retries } = one
   const story = useMemo(() => (holdsOthers ? [] : storyOfStep(events, index, one.key, words)), [events, index, one.key, words, holdsOthers])
@@ -152,7 +152,7 @@ function OneTime({ area, run, one, holdsOthers, innerRun, events, index, below, 
       )}
       {story.length > 0 && (
         <Part title={t('picture.story')}>
-          <StoryView items={story} times={times} isWhole={false} eventsPath={areaPath(area, 'runs', run, 'events')} />
+          <Story items={story} times={times} isWhole={false} eventsPath={areaPath(area, 'runs', run, 'events')} />
         </Part>
       )}
     </>
@@ -241,7 +241,7 @@ export function Values({ value, state, bytes = 0, words }: { value: Json; state:
         {leaves.map(({ name, value: said }, index) => (
           <div key={index} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 py-1.5">
             <dt className="break-words text-secondary">{visible(name)}</dt>
-            <dd className="break-words">{visible(said)}</dd>
+            <dd className="min-w-0 wrap-anywhere">{visible(said)}</dd>
           </div>
         ))}
       </dl>

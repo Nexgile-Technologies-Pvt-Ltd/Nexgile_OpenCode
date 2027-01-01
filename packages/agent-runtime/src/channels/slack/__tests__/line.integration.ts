@@ -4,7 +4,7 @@ import { DEV_SLACK_APP } from '../../../../../../infra/dev/fake-apps.ts'
 import { listChannels, type Store } from '../../../store/index.ts'
 import type { ChannelOfArea } from '../../desk.ts'
 import { saying } from '../../testing/index.ts'
-import { SlackLine } from '../line.ts'
+import { SlackLine } from '../index.ts'
 import { buttonsIn, type SlackWorld, slackWorld, userOf } from './world.ts'
 
 setDefaultTimeout(40_000)

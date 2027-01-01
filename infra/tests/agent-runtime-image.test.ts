@@ -38,7 +38,9 @@ describe(FILE, () => {
     expect(from.slice(2, -1)).toEqual(['deps AS packages', 'deps AS console', 'deps AS notices'])
     // a package with a program of one processor inside would run on that one only
     expect(text).toContain('--omit=optional')
-    expect(text.match(/--ignore-scripts/g)).toHaveLength(3)
+    expect(text.match(/--ignore-scripts/g)).toHaveLength(4)
+    // the library of DuckDB is such a package, so both are fetched and each image takes its own (#2457)
+    expect(text.match(/^ +bun install(?!.*--omit=optional).*$/gm)!.map((line) => line.trim())).toEqual([expect.stringContaining(`--filter '@nexgile/data-across' --os=linux --cpu=`), expect.stringContaining(`--filter '@nexgile/agent-console'`)])
   })
 })
 
@@ -138,13 +140,28 @@ areas:
     expect([run.status, run.stderr]).toEqual([0, ''])
     const { loaded, failed } = JSON.parse(run.stdout) as { loaded: string[]; failed: unknown[] }
     expect(failed).toEqual([])
-    expect(loaded).toEqual(expect.arrayContaining(['@hyzyla/pdfium', '@cedar-policy/cedar-wasm/nodejs', 'heic-decode', 'mammoth', 'tedious', '@earendil-works/pi-ai/api/openai-completions', '@earendil-works/pi-ai/api/bedrock-converse-stream']))
+    expect(loaded).toEqual(expect.arrayContaining(['@hyzyla/pdfium', '@cedar-policy/cedar-wasm/nodejs', 'heic-decode', 'mammoth', 'playwright-core', 'tedious', '@earendil-works/pi-ai/api/openai-completions', '@earendil-works/pi-ai/api/bedrock-converse-stream']))
   }, 120_000)
+
+  test('APP-4: the program that drives a browser in an account outside is there and starts, without a browser, and leaves nothing behind', () => {
+    // nobody gives it a task: it ends, after everything that it needs was loaded
+    const run = docker('run', '--rm', ...platform, '--read-only', '--tmpfs', '/tmp', '--network', 'none', '-w', '/app/infra/agent-runtime/browser', '--entrypoint', 'sh', IMAGE, '-c',
+      'NEXGILE_BROWSER_LINE=ws://127.0.0.1:1/ NEXGILE_BROWSER_FOLDER=/tmp/one bun computer.ts < /dev/null; echo "ended $?"; ls /tmp')
+    expect([run.status, run.stdout.trim(), run.stderr]).toEqual([0, 'ended 0', ''])
+  }, 60_000)
 
   test('#2098: it reads PDFs, photos, scans, letters and mails with the packages that are left: the tests of the readers, run in the image', () => {
     const folders = ['packages/file-readers/src/__tests__', 'packages/text-recognition/src/__tests__', 'packages/agent-runtime/src/recognition/__tests__']
     const files = ['0/convert-docx', '0/convert-html', '0/convert-message', '0/office-pdf', '1/picture', '2/page-reader'].map((one) => `./${folders[Number(one[0])]}${one.slice(1)}.test.ts`)
     const run = docker('run', '--rm', ...platform, '--network', 'none', '--entrypoint', 'bun', '-w', '/app', ...folders.flatMap((one) => ['-v', `${join(ROOT, one)}:/app/${one}:ro`]), IMAGE, '--config=/app/program.toml', 'test', '--timeout', '60000', ...files)
+    expect([run.status, run.stderr.split('\n').filter((line) => /^\(fail\)|^error/.test(line))]).toEqual([0, []])
+    expect(run.stderr).toContain(`across ${files.length} files`)
+  }, 300_000)
+
+  test('#2457: it puts the parts of several sources together, and the walls of that stand in a container without rights, a network or a place to write: its own tests, run in the image', () => {
+    const folder = 'packages/data-across/src/join/__tests__'
+    const files = ['closed', 'walls'].map((one) => `./${folder}/${one}.test.ts`)
+    const run = docker('run', '--rm', ...platform, '--read-only', '--tmpfs', '/tmp', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--network', 'none', '--entrypoint', 'bun', '-w', '/app', '-v', `${join(ROOT, folder)}:/app/${folder}:ro`, IMAGE, '--config=/app/program.toml', 'test', '--timeout', '60000', ...files)
     expect([run.status, run.stderr.split('\n').filter((line) => /^\(fail\)|^error/.test(line))]).toEqual([0, []])
     expect(run.stderr).toContain(`across ${files.length} files`)
   }, 300_000)

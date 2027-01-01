@@ -223,8 +223,10 @@ export class PostgresEngine implements DurableEngine {
     this.state = 'open'
     try {
       await this.whileThere(this.launch(), this.settings.awayWhileOpeningMs)
-    } catch (err) {
+    } catch (failed) {
       await this.close()
+      // What the database said lies in a field of the library's error, and around it stand words that say no more. Without its code nobody can tell a server without a free connection from a mistake
+      const err = (failed as { error?: unknown } | null)?.error ?? failed
       // The library, or our first query, finds that the tables are not there or not those of this version
       if (/^System database .* is at schema version /.test((err as Error | null)?.message ?? '') || ['42P01', '3F000'].includes(String((err as { code?: unknown } | null)?.code))) {
         throw new StoreError('older_database', 'The tables of the engine are not those of this version of the Runtime. Run the migrations with the login of the database\'s owner.', { cause: err })

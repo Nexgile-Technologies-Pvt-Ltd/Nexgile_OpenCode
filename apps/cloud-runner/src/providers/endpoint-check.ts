@@ -20,7 +20,7 @@
 import { lookup as dnsLookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
 import { checkCloudEndpointUrl, cloudAddressClass, cloudEndpointHost, cloudEndpointPort } from '@nexgile/shared/config/cloud-endpoint-url'
-import { DEV_HOST, DEV_OAUTH_MCP_HOST, DEV_OAUTH_MCP_PORT, hostRefusal, readEgressRules, type AllowEntry, type HostRefusal } from '../egress-allow-list.ts'
+import { DEV_HOST, DEV_SERVICE_PORTS, hostRefusal, readEgressRules, type AllowEntry, type HostRefusal } from '../egress-allow-list.ts'
 import { directHostEntries, matchesHostEntry } from '../url-guard.ts'
 
 export type EndpointRefusalReason = 'invalid' | 'not_https' | 'local_address' | 'private_address' | 'direct_host' | 'not_allowed'
@@ -64,8 +64,8 @@ let cachedAllowList: { key: string; entries: readonly AllowEntry[] } | null = nu
 
 /**
  * The allow-list RUN-09's gateway applies to this workspace's runner: its starting list, the provider hosts and
- * `NEXGILE_EGRESS_ALLOWED_DOMAINS`, and in development what the local stack's gateway adds for a source
- * (`developmentSourceHosts` in platform-api: the fake OAuth MCP server when the list names the bare development host).
+ * `NEXGILE_EGRESS_ALLOWED_DOMAINS`, and in development what the local stack's gateway adds for a source or a cloud
+ * (`developmentSourceHosts` in platform-api: the fake OAuth MCP server and the made-up clouds when the list names the bare development host).
  * Empty when the variables do not parse (config.ts refuses to start then), so an address is never let through by a
  * list that could not be read.
  */
@@ -75,7 +75,7 @@ export function gatewayAllowList(env: Record<string, string | undefined> = proce
   const { rules } = readEgressRules({ NEXGILE_ENV: env.NEXGILE_ENV, NEXGILE_EGRESS_ALLOWED_DOMAINS: env.NEXGILE_EGRESS_ALLOWED_DOMAINS }, 'gateway')
   const entries = [...(rules?.allow ?? [])]
   if (rules?.environment === 'development' && entries.some(entry => entry.name === DEV_HOST && entry.port === null)) {
-    entries.push({ text: DEV_OAUTH_MCP_HOST, name: DEV_HOST, wildcard: false, port: DEV_OAUTH_MCP_PORT })
+    entries.push(...DEV_SERVICE_PORTS.map((port) => ({ text: `${DEV_HOST}:${port}`, name: DEV_HOST, wildcard: false, port })))
   }
   cachedAllowList = { key, entries }
   return cachedAllowList.entries

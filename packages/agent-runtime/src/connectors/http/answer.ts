@@ -115,7 +115,7 @@ export interface Answer {
 }
 
 /** For an answer that is a file: what it is called when the system does not say it, and who takes it when it is large. */
-export interface ForFile extends Pick<ToolCall, 'takeFile'> {
+export interface ForFile extends Pick<ToolCall, 'takeFile' | 'mostOfAFile'> {
   name: string | null
 }
 
@@ -135,8 +135,8 @@ export async function answerIn(response: Response, operation: Operation, schema:
 }
 
 /** The answer is a file as it is. A page in its place is one to sign in, or the words of a proxy, unless the package wants pages. */
-async function fileIn({ headers, body }: Response, schema: DataSchema | null, system: string, { name, takeFile }: ForFile): Promise<Answer> {
-  const place = placeOfOneFile(schema)
+async function fileIn({ headers, body }: Response, schema: DataSchema | null, system: string, { name, takeFile, mostOfAFile }: ForFile): Promise<Answer> {
+  const place = placeOfOneFile(schema, mostOfAFile)
   if (place === null) {
     await body?.cancel()
     return { value: undefined, notes: [] }
@@ -152,7 +152,7 @@ async function fileIn({ headers, body }: Response, schema: DataSchema | null, sy
 const holdsFile = (schema: DataSchema | null): boolean =>
   schema?.type === 'object' ? Object.values(schema.properties).some(holdsFile) : schema?.type === 'array' ? holdsFile(schema.items) : schema?.type === 'string' && schema.format === 'file'
 
-const charsetOf = (type: string | null): string | undefined => /;\s*charset\s*=\s*"?([^\s";]+)/i.exec(type ?? '')?.[1]
+export const charsetOf = (type: string | null): string | undefined => /;\s*charset\s*=\s*"?([^\s";]+)/i.exec(type ?? '')?.[1]
 
 interface XmlOptions {
   schema: DataSchema | null
@@ -258,6 +258,15 @@ export async function valueIn(response: Response, system: string, maxBytes = MOS
   const value = await readLargeJson(text, new Turns())
   if (value === undefined) throw new CallFailure('unusable', 'bad_answer', `${system} gave an answer that is no JSON${isPage(headers) ? A_PAGE : ''}.`)
   return { value, notes: text.includes('\uFFFD') ? ['Some signs in the answer could not be read and stand as "\uFFFD".'] : [] }
+}
+
+/** What an answer says that a function has asked for although it is a no. Some systems, such as Trello, say no in plain words and not in JSON. */
+export async function noIn(response: Response, system: string, secrets: readonly string[]): Promise<Answer> {
+  if (!/^\s*text\/plain\b/i.test(response.headers.get('content-type') ?? '')) return valueIn(response, system)
+  const { text } = await firstWords(response, system)
+  if (text.trim() === '') return { value: undefined, notes: [] }
+  const value = await readLargeJson(text, new Turns())
+  return { value: value === undefined ? withoutSecrets(text, secrets).trim() : value, notes: [] }
 }
 
 /** The begin of an answer that says no, or nothing when it cannot be read: what is known stands in the first line of the answer already. */

@@ -3,7 +3,7 @@ import type { CheckFinding, JsonObject } from '../contracts/index.ts'
 import { CannotDecrypt } from '../record/case-keys.ts'
 import { closePrivate, openPrivate, PrivatePartLost } from '../record/private-part.ts'
 import type { ObjectStore } from '../store/index.ts'
-import type { NotInTest } from './build.ts'
+import type { NoteOfTest } from './build.ts'
 import type { MadeUpCase, Right } from './made-up-case.ts'
 
 type Place = { areaId: string; runId: string }
@@ -12,8 +12,9 @@ type Place = { areaId: string; runId: string }
 export type AskedFor = Pick<CheckFinding, 'check' | 'reason'>
 export interface Body {
   made: MadeUpCase
-  notes: NotInTest[]
-  judges: Array<{ judge: string; title: string }>
+  notes: NoteOfTest[]
+  /** Those that found something wrong. `of`: the step at which such a judge looks in the test. */
+  judges: Array<{ judge: string; title: string; of?: string }>
   /** With marks. Null: nobody has said it yet. */
   right: Right | null
   /** Why it came back. */

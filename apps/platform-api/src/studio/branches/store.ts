@@ -21,13 +21,17 @@ export interface BranchRow {
   madeBy: string | null
   madeByName: string | null
   madeAt: Date
+  /** The version of the main one that it had when it was made. */
   mainVersion: number
-  ownVersion: number
-  aheadBefore: number
   ahead: number
   behind: number
+  /** Its own rules, or because it is a later step of the way of the organisation (../ways/). */
   isProtected: boolean
   mayRelease: boolean
+  /** Its own rules alone. */
+  ownRules: { isProtected: boolean; mayRelease: boolean }
+  /** Which step it is. Null: the project goes no way. `nth` 0: the one where people work. */
+  step: { id: string; name: string; nth: number } | null
   changedAt: Date
   changedBy: string | null
   changedByName: string | null
@@ -52,6 +56,7 @@ export const branchJson = (b: BranchRow, mayRelease: boolean, mayEdit: boolean):
   lastChange: { at: b.changedAt.toISOString(), by: person(b.changedBy, b.changedByName), madeBy: b.changedMadeBy, message: b.message, changedFiles: b.changedFiles },
   ahead: b.ahead,
   behind: b.behind,
+  step: b.step && { id: b.step.id, name: b.step.name, protects: b.isProtected && !b.ownRules.isProtected, releases: b.mayRelease && !b.ownRules.mayRelease },
   protected: b.isProtected,
   mayRelease: b.mayRelease,
   git: b.git && { branch: b.git.branch, state: b.git.state },
@@ -66,16 +71,24 @@ const NAME = (tx: OrgTx) => tx.fragment`coalesce(p.branch_name, (select l.branch
 const GIT_STATE = (tx: OrgTx) => tx.fragment`case when g.problem->>'code' = 'branch_gone' and g.asked = g.done then 'gone' when g.problem->>'code' = 'main_first' then 'working' when g.problem is not null and (g.asked = g.done or g.problem->>'retryAt' is not null) then 'stopped'
   when g.asked <> g.done then 'working' when (g.request->>'open')::boolean and (g.place->>'commit' is null or g.place->>'together' is not null or (g.place->>'version')::int <> p.version) then 'waiting' else 'in_step' end`
 
+/** Which step of the way this branch is, as JSON. */
+const STEP = (tx: OrgTx) => tx.fragment`studio_step_of(p.org_id, coalesce(p.branch_of, p.id), ${NAME(tx)}, p.branch_of is null)`
+/** A branch of a later step is protected, and may be released when the step has an area. The way holds as soon as the project has a second branch: before that there is only one place where people work. */
+const IS_PROTECTED = (tx: OrgTx) => tx.fragment`(coalesce(b.is_protected, false) or (b.project_id is not null and coalesce((w.step->>'nth')::int, 0) > 0))`
+const MAY_RELEASE = (tx: OrgTx) => tx.fragment`(coalesce(b.may_release, p.branch_of is null) or ((w.step->>'nth')::int > 0 and jsonb_array_length(w.step->'places') > 0))`
+
 const branchesWith = (tx: OrgTx) => tx.fragment`
   p.id, ${NAME(tx)} as name, coalesce(p.branch_of, p.id) as "mainId", p.branch_of is null as "isMain", p.version, b.made_from as "madeFrom", b.made_from_name as "madeFromName", b.made_from_version as "madeFromVersion",
-  p.created_by as "madeBy", c.display_name as "madeByName", p.created_at as "madeAt", coalesce(b.main_version, 0) as "mainVersion", coalesce(b.own_version, 0) as "ownVersion", coalesce(b.ahead_before, 0) as "aheadBefore",
-  case when p.branch_of is null then 0 else b.ahead_before + (select count(*)::int from studio_versions a where a.org_id = p.org_id and a.project_id = p.id and a.version > b.own_version) end as ahead,
-  case when p.branch_of is null then 0 else (select count(*)::int from studio_versions a where a.org_id = p.org_id and a.project_id = p.branch_of and a.version > b.main_version) end as behind,
-  coalesce(b.is_protected, false) as "isProtected", coalesce(b.may_release, p.branch_of is null) as "mayRelease",
+  p.created_by as "madeBy", c.display_name as "madeByName", p.created_at as "madeAt", coalesce(b.main_version, 0) as "mainVersion",
+  case when p.branch_of is null then 0 else coalesce(b.ahead_then, b.ahead_before) + (select count(*)::int from studio_versions a where a.org_id = p.org_id and a.project_id = p.id and a.version > coalesce(b.counted_own, b.own_version)) end as ahead,
+  case when p.branch_of is null then 0 else coalesce(b.behind_then, 0) + (select count(*)::int from studio_versions a where a.org_id = p.org_id and a.project_id = p.branch_of and a.version > coalesce(b.counted_main, b.main_version)) end as behind,
+  ${IS_PROTECTED(tx)} as "isProtected", coalesce(${MAY_RELEASE(tx)}, false) as "mayRelease",
+  jsonb_build_object('isProtected', coalesce(b.is_protected, false), 'mayRelease', coalesce(b.may_release, p.branch_of is null)) as "ownRules",
+  case when w.step is null then null else jsonb_build_object('id', w.step->'id', 'name', w.step->'name', 'nth', w.step->'nth') end as step,
   v.created_at as "changedAt", v.created_by as "changedBy", u.display_name as "changedByName", v.made_by as "changedMadeBy", v.message, v.changed_count as "changedFiles",
   p.deleted_at as "deletedAt", p.deleted_by as "deletedBy", d.display_name as "deletedByName",
   case when g.project_id is null then null else jsonb_build_object('branch', g.branch, 'mode', g.mode, 'state', ${GIT_STATE(tx)}) end as git
-  from studio_projects p left join studio_branches b on b.org_id = p.org_id and b.project_id = p.id join studio_versions v on v.org_id = p.org_id and v.project_id = p.id and v.version = p.version
+  from studio_projects p left join studio_branches b on b.org_id = p.org_id and b.project_id = p.id cross join lateral (select ${STEP(tx)} as step) w join studio_versions v on v.org_id = p.org_id and v.project_id = p.id and v.version = p.version
     left join users c on c.id = p.created_by left join users u on u.id = v.created_by left join users d on d.id = p.deleted_by
     left join studio_git_links g on g.org_id = p.org_id and g.project_id = p.id`
 
@@ -108,9 +121,9 @@ export interface OwnBranch {
 /** Which branch of its project this is. Null: the project has never had a second one. */
 export async function ownBranch(tx: OrgTx, projectId: string): Promise<OwnBranch | null> {
   const [row] = await tx.named('studio.branches.own')<OwnBranch>`
-    select ${NAME(tx)} as name, coalesce(p.branch_of, p.id) as "mainId", p.branch_of is null as "isMain", coalesce(b.is_protected, false) as "isProtected", coalesce(b.may_release, p.branch_of is null) as "mayRelease",
+    select ${NAME(tx)} as name, coalesce(p.branch_of, p.id) as "mainId", p.branch_of is null as "isMain", ${IS_PROTECTED(tx)} as "isProtected", coalesce(${MAY_RELEASE(tx)}, false) as "mayRelease",
       (select count(*)::int from studio_projects o where o.org_id = p.org_id and (o.branch_of = coalesce(p.branch_of, p.id) or o.id = coalesce(p.branch_of, p.id)) and o.deleted_at is null) as count
-    from studio_projects p left join studio_branches b on b.org_id = p.org_id and b.project_id = p.id
+    from studio_projects p left join studio_branches b on b.org_id = p.org_id and b.project_id = p.id cross join lateral (select ${STEP(tx)} as step) w
     where p.org_id = ${tx.orgId} and p.id = ${projectId} and (p.branch_of is not null or b.project_id is not null)`
   return row ?? null
 }
@@ -129,7 +142,6 @@ export interface NewBranch {
   from: Pick<BranchRow, 'id' | 'name'>
   fromVersion: number
   mainVersion: number
-  aheadBefore: number
   userId: string | null
   at: Date
 }
@@ -140,16 +152,8 @@ export async function insertBranch(tx: OrgTx, b: NewBranch): Promise<void> {
     select ${b.id}, m.org_id, m.title, m.description, 1, v.file_count, v.size_bytes, v.size_bytes, ${b.userId}, ${b.at}, ${b.at}, m.access, m.unit_id, m.id, ${b.name}
     from studio_projects m join studio_versions v on v.org_id = m.org_id and v.project_id = ${b.from.id} and v.version = ${b.fromVersion} where m.org_id = ${tx.orgId} and m.id = ${b.mainId}`
   await tx.named('studio.branches.insert')`
-    insert into studio_branches (org_id, project_id, made_from, made_from_name, made_from_version, main_version, own_version, ahead_before, made_by, made_at)
-    values (${tx.orgId}, ${b.id}, ${b.from.id}, ${b.from.name}, ${b.fromVersion}, ${b.mainVersion}, 1, ${b.aheadBefore}, ${b.userId}, ${b.at})`
-}
-
-/** How many versions of a branch the main one does not have, up to one of them. */
-export async function aheadAt(tx: OrgTx, b: Pick<BranchRow, 'id' | 'isMain' | 'ownVersion' | 'aheadBefore'>, version: number): Promise<number> {
-  if (b.isMain) return 0
-  const [row] = await tx.named('studio.branches.ahead_at')<{ n: number }>`
-    select count(*)::int as n from studio_versions where org_id = ${tx.orgId} and project_id = ${b.id} and version > ${b.ownVersion} and version <= ${version}`
-  return b.aheadBefore + row!.n
+    insert into studio_branches (org_id, project_id, made_from, made_from_name, made_from_version, main_version, own_version, made_by, made_at)
+    values (${tx.orgId}, ${b.id}, ${b.from.id}, ${b.from.name}, ${b.fromVersion}, ${b.mainVersion}, 1, ${b.userId}, ${b.at})`
 }
 
 export async function renameBranch(tx: OrgTx, id: string, name: string): Promise<void> {

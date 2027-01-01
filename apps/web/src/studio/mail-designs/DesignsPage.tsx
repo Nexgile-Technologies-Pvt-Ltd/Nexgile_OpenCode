@@ -16,7 +16,7 @@ import { useFlagOffByDefault } from '../../shell/flags'
 import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { useShellSearch, useWayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, Problem, SaidHere } from '../changes/parts'
 import { Refused } from '../content-rules/parts'
@@ -40,6 +40,7 @@ const CELL = 'py-2.5 pe-4 align-top text-start'
 interface Of { client: StudioClient; orgId: string; slug: string }
 
 export function DesignsView({ client, orgId, slug }: Of) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const read = useCallback((signal: AbortSignal) => client.call('studio.mailDesigns.list', { params: { orgId } }, { signal }), [client, orgId])
   const { value, error, reading, again } = useKeptFresh(read)
@@ -73,7 +74,7 @@ export function DesignsView({ client, orgId, slug }: Of) {
             {list.fronts.length === 0 ? <p className="text-label-sm" data-no-fronts="">{t('studio.mailDesigns.fronts.none')}</p> : <Fronts fronts={list.fronts} mayWrite={list.mayWrite} onRemove={openIt} />}
             {list.mayWrite && list.fronts.length < L.fronts && <SecondaryButton className="w-fit" onClick={() => openIt('front')} data-front-new="">{t('studio.mailDesigns.fronts.press')}</SecondaryButton>}
           </SettingsSection>
-          {open === 'new' && <NewDesign client={client} orgId={orgId} designs={list.designs} onClose={() => setOpen(null)} onMade={(id) => navigateShell(mailDesignPath(slug, id))} />}
+          {open === 'new' && <NewDesign client={client} orgId={orgId} designs={list.designs} onClose={() => setOpen(null)} onMade={(id) => leadOn(mailDesignPath(slug, id))} />}
           {open === 'front' && <NewFront client={client} orgId={orgId} onClose={() => setOpen(null)} onDone={(next, address) => done(next, t('studio.mailDesigns.fronts.allowed', { address }))} />}
           {open !== null && typeof open === 'object' && <RemoveFront client={client} orgId={orgId} front={open} onRefused={again} onClose={() => setOpen(null)} onDone={(next) => done(next, t('studio.mailDesigns.fronts.removed', { address: open.address }))} />}
         </>
@@ -99,7 +100,7 @@ function Designs({ designs, slug }: { designs: readonly StudioMailDesignInfo[]; 
               <tr key={id} className="border-b border-border last:border-b-0" data-design-row={name} data-state={state}>
                 <th scope="row" className={`${CELL} font-medium`}>
                   <span className="flex min-w-0 items-center gap-2.5">
-                    <span aria-hidden="true" className="inline-flex shrink-0 overflow-hidden rounded border border-border"><span className="size-4" style={{ backgroundColor: colours.header }} /><span className="size-4" style={{ backgroundColor: colours.button }} /></span>
+                    <span aria-hidden="true" className="inline-flex shrink-0 overflow-hidden rounded border border-border forced-color-adjust-none"><span className="size-4" style={{ backgroundColor: colours.header }} /><span className="size-4" style={{ backgroundColor: colours.button }} /></span>
                     <ShellLink href={mailDesignPath(slug, id)} className={`${LINK} min-w-0 wrap-anywhere max-md:py-2.5`}><span dir="auto">{title}</span></ShellLink>
                   </span>
                 </th>

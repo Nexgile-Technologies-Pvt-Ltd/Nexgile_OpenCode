@@ -33,4 +33,26 @@ describe('a request that has chosen its way', () => {
     expect(wrong).toBe('');
     expect(JSON.parse(said)).toEqual(['the proxy', 'the proxy', 'the server', 'the socket']);
   });
+
+  // A Runtime for agents reaches some makers of models through a proxy of their own (`network.otherProxies`)
+  it('keeps it for the question to a model too', async () => {
+    const own = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response('the own proxy') });
+    try {
+      const program = `
+        const ask = (more) => fetch('http://api.openai.com/v1/chat/completions', { method: 'POST', body: JSON.stringify({ model: 'one', messages: [] }), ...more }).then((r) => r.text(), (error) => String(error));
+        console.log(JSON.stringify([await ask({}), await ask({ proxy: ${JSON.stringify(`http://127.0.0.1:${own.port}`)} })]));`;
+      const way = `http://127.0.0.1:${proxy.port}`;
+      const child = Bun.spawn(['bun', '--no-env-file', '--preload', join(import.meta.dir, '../unified-network-interceptor.ts'), '-e', program], {
+        cwd: folder,
+        env: { PATH: process.env.PATH, HOME: folder, HTTP_PROXY: way, http_proxy: way, HTTPS_PROXY: way, https_proxy: way },
+        stdout: 'pipe',
+        stderr: 'pipe',
+      });
+      const [said, wrong] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
+      expect(wrong).toBe('');
+      expect(JSON.parse(said)).toEqual(['the proxy', 'the own proxy']);
+    } finally {
+      await own.stop(true);
+    }
+  });
 });

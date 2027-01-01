@@ -226,9 +226,9 @@ export function AgentChangesCard({ client, orgId, projectId, chatId, place, answ
   const undo = () => {
     if (!last || isUndoing) return
     setUndoing(true)
-    void undoDecision(client, stack, last, t).then(({ words, problem, canRetry }) => {
+    void undoDecision(client, stack, last, t).then(({ words, problem, left }) => {
       setUndoing(false)
-      setSaid({ key: canRetry ? last.key : null, words: problem ? [...words, t(problem)] : words, seq: seq + 1 })
+      setSaid({ key: left?.key ?? null, words: problem ? [...words, t(problem)] : words, seq: seq + 1 })
       void store?.reload()
     })
   }

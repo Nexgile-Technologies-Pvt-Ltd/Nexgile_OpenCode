@@ -14,7 +14,7 @@ import { type Agent, heardBy, type JudgedBy, type PlayedBy, round, type TalkBenc
 const FOLDER = join(import.meta.dir, '../../../../agent-spec/fixtures/v1/talks')
 let pkg: AgentPackage
 beforeAll(() => {
-  const files = new Map(readdirSync(FOLDER, { recursive: true, encoding: 'utf8' }).filter((name) => statSync(join(FOLDER, name)).isFile()).map((name) => [name, new Uint8Array(readFileSync(join(FOLDER, name)))]))
+  const files = new Map(readdirSync(FOLDER, { recursive: true, encoding: 'utf8' }).filter((name) => statSync(join(FOLDER, name)).isFile()).map((name) => [name.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(FOLDER, name)))]))
   const read = readPackage(files)
   if (!read.ok) throw new Error(JSON.stringify(read.problems))
   pkg = read.package.model

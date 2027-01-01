@@ -5,7 +5,7 @@
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import type { BrowserContext, Locator, Page, Route, ViewportSize } from '@playwright/test'
+import type { BrowserContext, Locator, Page, Request, Route, ViewportSize } from '@playwright/test'
 import { API_ROUTES, type RouteId } from '../src/api/routes.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { heardOn, listen, type Heard } from './support/heard.ts'
@@ -202,6 +202,223 @@ for (const name of ['a database that is kept', 'yes on a card in a conversation'
   })
 }
 
+// red by chance in Firefox: the page hears in one answer that nothing is left, and the part with the button in another one what became of it
+test('the button is told what became of it after the page knows that nothing is left: it is read out all the same', async ({ bench, context }) => {
+  const wrong = await pressed(BUTTONS['something of ours that was deleted in the Neo4j of the company, and is put back']!, 'lost', bench, context)
+  const { page, repair, hears } = wrong
+  await expect.poll(() => saysOneOf(page, NOT_KNOWN)).not.toEqual([])
+  let isHeld = true
+  await page.route(/\/api\//, async (route) => {
+    while (isHeld && isOf('knowledge_facts.differences', route.request().method(), route.request().url())) await new Promise((done) => setTimeout(done, 50))
+    return route.fallback()
+  })
+  const knows = page.waitForResponse(async (answer) => isOf('knowledge_facts.graph', answer.request().method(), answer.url()) && answer.ok() && (await answer.json()).state?.differences === 0, { timeout: 40_000 })
+  repair()
+  await knows
+  // long enough to be drawn
+  await page.waitForTimeout(500)
+  isHeld = false
+  await expectDone(wrong)
+  await expectHeard(page, hears!)
+  await expect(page.locator('dl').getByText(TEXTS['bases.graph.changed.none']!, { exact: true })).toBeVisible()
+})
+
+/** Presses it, and holds the answer back until `answer()`: it is done by then. */
+async function heldBack(button: PressedButton, { page, button: its, made, carries }: Opened): Promise<{ answer(): Promise<void> }> {
+  const [isDone, isFree] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+  const isIt = (request: Request): boolean => isOf(button.route, request.method(), request.url())
+  await page.route(/\/api\//, async (route) => {
+    if (!isIt(route.request())) return route.fallback()
+    const answer = made ? { json: made() } : { response: await route.fetch(carries && { postData: carries }) }
+    isDone.resolve()
+    await isFree.promise
+    return route.fulfill(answer)
+  })
+  await its().press('Enter')
+  await isDone.promise
+  return {
+    async answer() {
+      const comes = page.waitForResponse((one) => isIt(one.request()))
+      isFree.resolve()
+      await comes
+    },
+  }
+}
+
+/** What a page of its own has: it is gone when it is done, and the page with it. */
+const LEFT = [
+  'a release that is deleted', 'a set of tests that is deleted', 'a round of judging that is deleted', 'a conversation that is deleted', 'a memory that is deleted', 'a value of a workflow that is deleted',
+  'an MCP server that is taken away', 'a schedule that is taken away', 'an address for events that is taken away', 'an alert that is taken away',
+  'a secret of the area that is deleted', 'a policy for programs that is taken away',
+] as const
+for (const name of LEFT) {
+  const button = BUTTONS[name]!
+
+  test(`the page knows that it is gone before the answer comes, and says it once: ${name}`, async ({ bench, context }) => {
+    await context.clock.install()
+    await listen(context)
+    const opened = await button.open(bench, context)
+    const { page, count, shows } = opened
+    const before = await count()
+    // the person comes back from another window after half a minute, and no request takes as long as the page waits for one
+    await context.clock.fastForward(15_000)
+    const held = await heldBack(button, opened)
+    await context.clock.fastForward(16_000)
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    // this one's question stays open until its answer is there, and the page behind it says nothing of its own
+    const isLed = name !== 'a policy for programs that is taken away'
+    await (isLed ? shows() : expect(page.locator('main').getByText(TEXTS['guard.versions']!, { exact: true })).toHaveCount(0))
+    await expect(page.locator('main')).not.toContainText(TEXTS['shell.error.notFound']!)
+    await held.answer()
+    await shows()
+    // longer than a second sentence would wait until it is read out
+    await page.waitForTimeout(2_500)
+    await expectHeard(page, button.hears!)
+    expect(await count()).toBe(before + 1)
+  })
+
+  test(`who has gone on to another page before the answer comes stays there: ${name}`, async ({ bench, context }) => {
+    const opened = await button.open(bench, context)
+    const { page, count } = opened
+    const before = await count()
+    const held = await heldBack(button, opened)
+    // as the button "back" does it: nothing else can be pressed beside a dialog
+    const to = new URL(page.url()).pathname.replace(/(\/(areas|work)\/[^/]+\/).*$/, (_, area: string, kind: string) => area + (kind === 'work' ? 'about-me' : 'problems'))
+    await page.evaluate((path) => {
+      history.pushState(null, '', path)
+      dispatchEvent(new PopStateEvent('popstate'))
+    }, to)
+    const title = page.getByRole('heading', { level: 1 })
+    await expect(title).toBeFocused()
+    const there = await title.innerText()
+    await held.answer()
+    await page.waitForTimeout(500)
+    expect(new URL(page.url()).pathname).toBe(to)
+    await expect(title).toHaveText(there)
+    await expect(title).toBeFocused()
+    expect(await count()).toBe(before + 1)
+  })
+}
+
+for (const [name, fault] of [['a release that is deleted', 'refused'], ['the name of a round of judging', 'lost'], ['another name for a conversation', 'refused']] as const)
+  test(`who has gone on to another page hears there that it was not done, or that nobody knows it: ${name}, ${fault}`, async ({ bench, context }) => {
+    await listen(context)
+    const { page, button, count } = await BUTTONS[name]!.open(bench, context)
+    const [from, called] = [new URL(page.url()), await page.getByRole('heading', { level: 1 }).innerText()]
+    const before = await count()
+    const isFree = Promise.withResolvers<void>()
+    const isIt = (request: Request): boolean => isOf(BUTTONS[name]!.route, request.method(), request.url())
+    await page.route(/\/api\//, async (route) => {
+      if (!isIt(route.request())) return route.fallback()
+      await isFree.promise
+      return fault === 'lost' ? route.abort() : route.fulfill({ status: 403, json: { error: { code: 'forbidden', message: 'Not with this role.', requestId: 'r-403' } } })
+    })
+    const sent = page.waitForRequest(isIt)
+    await button().press('Enter')
+    await sent
+    const to = from.pathname.replace(/(\/(areas|work)\/[^/]+\/).*$/, (_, area: string, kind: string) => area + (kind === 'work' ? 'about-me' : 'problems'))
+    await page.evaluate((path) => {
+      history.pushState(null, '', path)
+      dispatchEvent(new PopStateEvent('popstate'))
+    }, to)
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+    const line = page.locator('[data-left-behind]')
+    await expect(line).toHaveCount(0)
+    isFree.resolve()
+    await expect(line).toHaveCount(1)
+    const says = TEXTS[fault === 'lost' ? 'shell.left.unsure' : 'shell.left.refused']!.replace('{{page}}', called)
+    await expect(line).toContainText(says)
+    if (fault !== 'lost') await expect(line).toContainText(TEXTS['shell.error.forbidden']!)
+    await expect.poll(async () => (await heardOn(page)).filter(({ by, text }) => by === 'alert' && text.includes(says))).toHaveLength(1)
+    // nobody is taken away from where they are, and the way back is there
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+    await line.getByRole('link', { name: TEXTS['shell.left.back']! }).press('Enter')
+    await expect(page).toHaveURL(from.href)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(called)
+    // the page itself shows what holds now
+    await expect(line).toHaveCount(0)
+    expect(await count()).toBe(before)
+  })
+
+/** To another page and back again, as the button "back" does it, so that the page is a new one. */
+async function awayAndBack(page: Page): Promise<void> {
+  const title = page.getByRole('heading', { level: 1 })
+  const was = await title.innerText()
+  await page.evaluate((path) => {
+    history.pushState(null, '', path)
+    dispatchEvent(new PopStateEvent('popstate'))
+  }, new URL(page.url()).pathname.replace(/(\/(areas|work)\/[^/]+\/).*$/, (_, area: string, kind: string) => area + (kind === 'work' ? 'about-me' : 'problems')))
+  await expect(title).toBeFocused()
+  await expect(title).not.toHaveText(was)
+  await page.goBack()
+  await expect(title).toHaveText(was)
+  await expect(title).toBeFocused()
+}
+
+test('who has come back before something is made stays with the next one that they have begun', async ({ bench, context }) => {
+  const button = BUTTONS['a request of a person about their data that somebody notes']!
+  const opened = await button.open(bench, context)
+  const { page, count } = opened
+  const before = await count()
+  const held = await heldBack(button, opened)
+  await awayAndBack(page)
+  const { href } = new URL(page.url())
+  const next = page.locator('main').getByRole('textbox').first()
+  await next.fill('The next one')
+  await held.answer()
+  await page.waitForTimeout(500)
+  expect(page.url()).toBe(href)
+  await expect(next).toHaveValue('The next one')
+  await expect(next).toBeFocused()
+  expect(await count()).toBe(before + 1)
+})
+
+test('who has come back before something is refused hears it there', async ({ bench, context }) => {
+  const button = BUTTONS['another name for a conversation']!
+  const opened = await button.open(bench, context)
+  const { page, count } = opened
+  const before = await count()
+  const isFree = Promise.withResolvers<void>()
+  const isIt = (request: Request): boolean => isOf(button.route, request.method(), request.url())
+  await page.route(/\/api\//, async (route) => {
+    if (!isIt(route.request())) return route.fallback()
+    await isFree.promise
+    return route.fulfill({ status: 403, json: { error: { code: 'forbidden', message: 'Not with this role.', requestId: 'r-403' } } })
+  })
+  const sent = page.waitForRequest(isIt)
+  await opened.button().press('Enter')
+  await sent
+  await awayAndBack(page)
+  isFree.resolve()
+  await expect(page.locator('[data-left-behind]')).toHaveCount(1)
+  await expect(page.locator('[data-left-behind]')).toContainText(TEXTS['shell.error.forbidden']!)
+  expect(await count()).toBe(before)
+})
+
+// red in WebKit, where the page hears of the work only after the question knows that it was answered
+test('the question goes a moment after its yes, and takes neither the place of the keyboard nor the sentence with it', async ({ bench, context }) => {
+  const button = BUTTONS['yes to a pull request beside the work']!
+  await listen(context)
+  const { page, button: its, count, shows } = await button.open(bench, context)
+  const answered = { isSent: false, isHeld: true }
+  await page.route(/\/api\//, async (route) => {
+    const is = (id: RouteId): boolean => isOf(id, route.request().method(), route.request().url())
+    answered.isSent ||= is(button.route)
+    while (answered.isSent && answered.isHeld && is('runs.workbenches')) await new Promise((done) => setTimeout(done, 50))
+    return route.fallback()
+  })
+  const before = await count()
+  await its().press('Enter')
+  await expect(page.locator('[data-asks]').getByRole('heading', { level: 3 })).toBeFocused()
+  // longer than a sentence waits for the focus to rest
+  await page.waitForTimeout(600)
+  answered.isHeld = false
+  await shows()
+  await expect(page.locator('[data-workbench]').getByRole('heading', { level: 2 })).toBeFocused()
+  await expectHeard(page, button.hears!)
+  expect(await count()).toBe(before + 1)
+})
+
 test('the keyboard is on the button again when the question to sign in goes and the button comes back in the same moment', async ({ bench, context }) => {
   const button = BUTTONS['a release that is retired']!
   // the page hears that the session is over, and the rest of the answer comes when the question is gone, before the browser has drawn that
@@ -245,14 +462,18 @@ test('on a phone, the button of a dialog stays under the finger while it is sent
 })
 
 test('each request of the Console that changes something has its button here', () => {
-  // what the checks of a program make of an example (guard.e2e.ts loses its answer), a search whose text is too long for an address, what a link is good for and an entry of a long list, which stand in no address, what a server offers, what became of an action, whose account a connection has, whether a program of an agent comes out the same, and a question to the facts of documents. mcp.e2e.ts, other-agents.e2e.ts, kept-values.e2e.ts, repeat.e2e.ts, calculate.e2e.ts and knowledge-facts-corners.e2e.ts break those answers
-  const CHANGES_NOTHING: readonly string[] = ['guard.ask', 'connections.check.account', 'event_addresses.look', 'knowledge_bases.search', 'knowledge_bases.try_page', 'actions.look', 'pages.find', 'outside_page.look', 'kept.look', 'knowledge_facts.ask', 'mcp_servers.look', 'mcp_servers.look_again', 'mcp_servers.for_package', 'other_agents.look', 'other_agents.look_again', 'other_agents.for_package', 'runs.program_again', 'schedules.look']
+  // what the checks of a program make of an example (guard.e2e.ts loses its answer), a search whose text is too long for an address, what a link is good for and an entry of a long list, which stand in no address, what a server offers, what became of an action, whose account a connection has, whether a program of an agent comes out the same, a question to the facts of documents, what is in a database, what a search over several bases, a round of judging or a set of tests would take, and whether a record is as it was written. changes-overview.e2e.ts, mcp.e2e.ts, other-agents.e2e.ts, kept-values.e2e.ts, repeat.e2e.ts, calculate.e2e.ts, knowledge-facts-corners.e2e.ts and questions-page.e2e.ts break those answers
+  // What a maker of models has, and a try of one before it is saved, keep nothing: makers.e2e.ts loses their answer. What an agent would get from the memory is only shown, and so are the tools that a server has for a memory: memory-tools.e2e.ts loses that answer. A trial of an account outside begins one machine there and ends it, and changes nothing here: outside-places.e2e.ts loses its answer.
+  const CHANGES_NOTHING: readonly string[] = ['models.look_at_maker', 'models.look_again', 'models.try_model', 'page_reading.try', 'memory.try', 'memory.service_tools', 'guard.ask', 'case_sets.look', 'case_sets.open', 'connections.check.account', 'event_addresses.look', 'knowledge_bases.search', 'knowledge_bases.try_page', 'actions.look', 'pages.find', 'outside_page.look', 'kept.look', 'connections.questions.look', 'connections.questions.draft', 'knowledge_facts.ask', 'knowledge_groups.search', 'outside_places.try', 'quality_rounds.look', 'mcp_servers.look', 'mcp_servers.look_again', 'mcp_servers.for_package', 'other_agents.look', 'other_agents.look_again', 'other_agents.for_package', 'runs.program_again', 'schedules.look', 'changes.check_seal']
   // a file goes on by itself after each of these faults, without a press. start-with-file.e2e.ts and knowledge-base-files.e2e.ts break it at each place.
+  // A measure of a model asks for its next texts by itself, and what was judged is not judged twice: judged-rules.e2e.ts
   // Where somebody is in a short tour is kept without a word, and nothing is lost when it is not: tours.e2e.ts
-  const BY_ITSELF: readonly string[] = ['files.begin', 'files.go_on', 'files.drop', 'knowledge_bases.begin_file', 'knowledge_bases.go_on_with_file', 'knowledge_bases.drop_file', 'my_tours.keep']
+  const BY_ITSELF: readonly string[] = ['files.begin', 'files.go_on', 'files.drop', 'knowledge_bases.begin_file', 'knowledge_bases.go_on_with_file', 'knowledge_bases.drop_file', 'rule_measures.go', 'my_tours.keep']
+  // A link that nobody was told of lies there for a day, as a file does that no run began with. The page says that it was not taken, and the next press takes it: start-with-link.e2e.ts
+  const ONE_MORE_IS_NOTHING: readonly string[] = ['files.link']
   const files = readdirSync(SOURCES, { recursive: true, encoding: 'utf8' }).filter((file) => /\.tsx?$/.test(file) && !/__tests__|api[\\/]routes\.ts$/.test(file))
   const named = files.flatMap((file) => [...readFileSync(join(SOURCES, file), 'utf8').matchAll(/'([a-z_]+(?:\.[a-z_]+)+)'/g)].map(([, id]) => id!))
-  const changing = named.filter((id) => Object.hasOwn(API_ROUTES, id) && API_ROUTES[id as RouteId].method !== 'GET' && !CHANGES_NOTHING.includes(id) && !BY_ITSELF.includes(id))
+  const changing = named.filter((id) => Object.hasOwn(API_ROUTES, id) && API_ROUTES[id as RouteId].method !== 'GET' && !CHANGES_NOTHING.includes(id) && !BY_ITSELF.includes(id) && !ONE_MORE_IS_NOTHING.includes(id))
   expect(changing.length).toBeGreaterThan(0)
   expect([...new Set(changing)].sort()).toEqual([...new Set(Object.values(BUTTONS).map(({ route }) => route))].sort())
 })

@@ -3,7 +3,8 @@
  * anything else is the not-found page, and a change of the query alone is not a change of route.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { canonicalChatUrl, currentPath, guardLeaving, keepPlaces, leaving, matchPattern, matchShellRoute, navigateShell, normalisePath, onLeavingPage, onLinkWithin, sharesWorkspaceDocument, trackWorkspaceEntry, whenWorkspaceActive, workspaceReturnUrl, workspaceVisibility } from '../router'
+import { isTold, pressedHere } from '../../notifications/left-behind'
+import { canonicalChatUrl, currentPath, guardLeaving, keepPlaces, leaving, matchPattern, matchShellRoute, navigateShell, normalisePath, onLeavingPage, onLinkWithin, sharesWorkspaceDocument, trackWorkspaceEntry, wayFromHere, whenWorkspaceActive, workspaceReturnUrl, workspaceVisibility, visitNow } from '../router'
 import { SHELL_ROUTES, type ShellRouteDefinition } from '../routes'
 
 test('old Cowork bookmarks resolve to the same chat without an intermediate page', () => {
@@ -16,7 +17,7 @@ test('only the first page and the sibling products of the mounted workspace shar
     for (const target of ['/o/acme/specs', '/o/acme/studio/', '/o/acme/specs/SEC/issues', '/o/acme/studio/abc/edit', '/o/acme/home']) {
       expect(sharesWorkspaceDocument(host, target)).toBe(true)
     }
-    for (const target of ['/o/beta/specs', '/o/acme2/studio', '/o/acme/specsheet', '/o/beta/home', '/o/acme/homes', '/o/acme/agents', '/o/acme/agents/new', '/o/acme/agents/security', '/o/acme/agents/wiki', '/o/acme/agents/w/456', '/sign-in', '/account', '/o/acme/settings']) {
+    for (const target of ['/o/beta/specs', '/o/acme2/studio', '/o/acme/specsheet', '/o/beta/home', '/o/acme/homes', '/o/acme/agents', '/o/acme/agents/new', '/o/acme/agents/security', '/o/acme/agents/searches', '/o/acme/agents/wiki', '/o/acme/agents/w/456', '/sign-in', '/account', '/o/acme/settings']) {
       expect(sharesWorkspaceDocument(host, target)).toBe(false)
     }
   }
@@ -30,10 +31,13 @@ const RESERVED: Array<[path: string, name: string, params: Record<string, string
   ['/welcome', 'welcome', {}],
   ['/orgs/new', 'orgNew', {}],
   ['/oauth/done', 'oauthDone', {}],
+  ['/oauth/device', 'oauthDevice', {}],
   ['/invite', 'invite', {}],
   ['/guest-invite', 'guestInvite', {}],
   ['/setup-step', 'setupStep', {}],
+  ['/way-back', 'wayBack', {}],
   ['/previews/brave-otter-41', 'preview', { name: 'brave-otter-41' }],
+  ['/p/brave-otter-41', 'publishedCreation', { name: 'brave-otter-41' }],
   ['/shared/acme', 'guestHome', { orgSlug: 'acme' }],
   ['/shared/acme/00000000-0000-4000-8000-000000000001', 'guestDocument', { orgSlug: 'acme', documentId: '00000000-0000-4000-8000-000000000001' }],
   ['/shared/acme/changes/00000000-0000-4000-8000-000000000001', 'guestChangeRequest', { orgSlug: 'acme', requestId: '00000000-0000-4000-8000-000000000001' }],
@@ -55,8 +59,26 @@ const RESERVED: Array<[path: string, name: string, params: Record<string, string
   ['/o/acme/agents/new', 'agentsNew', { orgSlug: 'acme' }],
   ['/o/acme/agents/open', 'cowork', { orgSlug: 'acme' }],
   ['/o/acme/agents/security', 'security', { orgSlug: 'acme', '*': '' }],
+  ['/o/acme/agents/searches', 'searches', { orgSlug: 'acme', '*': '' }],
+  ['/o/acme/agents/searches/00000000-0000-4000-8000-000000000001', 'searches', { orgSlug: 'acme', '*': '00000000-0000-4000-8000-000000000001' }],
+  ['/o/acme/agents/attack-tests', 'attackTests', { orgSlug: 'acme', '*': '' }],
+  ['/o/acme/agents/attack-tests/00000000-0000-4000-8000-000000000001', 'attackTests', { orgSlug: 'acme', '*': '00000000-0000-4000-8000-000000000001' }],
+  ['/o/acme/agents/incidents', 'incidents', { orgSlug: 'acme', '*': '' }],
+  ['/o/acme/agents/incidents/set-up/00000000-0000-4000-8000-000000000001', 'incidents', { orgSlug: 'acme', '*': 'set-up/00000000-0000-4000-8000-000000000001' }],
+  ['/o/acme/agents/data', 'dataAnswers', { orgSlug: 'acme', '*': '' }],
+  ['/o/acme/agents/data/00000000-0000-4000-8000-000000000001', 'dataAnswers', { orgSlug: 'acme', '*': '00000000-0000-4000-8000-000000000001' }],
   ['/o/acme/agents/wiki', 'wiki', { orgSlug: 'acme', '*': '' }],
   ['/o/acme/agents/wiki/00000000-0000-4000-8000-000000000001/start-here', 'wiki', { orgSlug: 'acme', '*': '00000000-0000-4000-8000-000000000001/start-here' }],
+  ['/o/acme/agents/pull-requests', 'pullRequests', { orgSlug: 'acme', '*': '' }],
+  ['/o/acme/agents/pull-requests/00000000-0000-4000-8000-000000000001/214', 'pullRequests', { orgSlug: 'acme', '*': '00000000-0000-4000-8000-000000000001/214' }],
+  ['/o/acme/agents/work', 'allWork', { orgSlug: 'acme' }],
+  ['/o/acme/agents/talk', 'talk', { orgSlug: 'acme' }],
+  ['/o/acme/agents/published', 'published', { orgSlug: 'acme', '*': '' }],
+  ['/o/acme/agents/published/00000000-0000-4000-8000-000000000001', 'published', { orgSlug: 'acme', '*': '00000000-0000-4000-8000-000000000001' }],
+  ['/o/acme/agents/computers', 'ownComputers', { orgSlug: 'acme' }],
+  ['/o/acme/agents/shared', 'sharedChats', { orgSlug: 'acme', '*': '' }],
+  ['/o/acme/agents/shared/00000000-0000-4000-8000-000000000001', 'sharedChats', { orgSlug: 'acme', '*': '00000000-0000-4000-8000-000000000001' }],
+  ['/o/acme/connect-chat', 'connectChat', { orgSlug: 'acme' }],
   ['/o/acme/agents/security/00000000-0000-4000-8000-000000000001', 'security', { orgSlug: 'acme', '*': '00000000-0000-4000-8000-000000000001' }],
   ['/o/acme/agents/w/123', 'workspace', { orgSlug: 'acme', workspaceId: '123' }],
   ['/o/acme/agents/w/123/creation', 'workspaceCreation', { orgSlug: 'acme', workspaceId: '123' }],
@@ -70,7 +92,11 @@ const RESERVED: Array<[path: string, name: string, params: Record<string, string
   ['/o/acme/studio', 'studio', { orgSlug: 'acme', '*': '' }],
   ['/o/studio/studio/', 'studio', { orgSlug: 'studio', '*': '' }],
   ['/o/studio', 'orgHome', { orgSlug: 'studio' }],
+  ['/o/acme/map', 'companyMap', { orgSlug: 'acme', '*': '' }],
+  ['/o/acme/map/graph', 'companyMap', { orgSlug: 'acme', '*': 'graph' }],
+  ['/o/map/map', 'companyMap', { orgSlug: 'map', '*': '' }],
   ['/oauth/consent', 'oauthConsent', {}],
+  ['/oauth/device', 'oauthDevice', {}],
   ['/oauth/error', 'oauthError', {}],
   ['/f/org-1/tok-2', 'feedbackForm', { orgId: 'org-1', token: 'tok-2' }],
   ['/legal/terms', 'legal', { document: 'terms' }],
@@ -264,6 +290,65 @@ describe('navigateShell', () => {
     expect(fake.entries).toEqual(['/', '/o/acme/agents'])
     expect(currentPath()).toBe('/o/acme/agents')
     expect(told).toBe(1)
+  })
+
+  test('an answer that comes late leads on only on the page of the press', () => {
+    navigateShell('/o/acme/studio/groups/7')
+    const go = wayFromHere()
+    // another choice on the same page
+    navigateShell('/o/acme/studio/groups/7?find=mia')
+    navigateShell('/o/acme/specs')
+    go('/o/acme/studio/access')
+    go('/o/acme/studio/access', { replace: true })
+    go('/o/acme/studio/access', { isGone: true })
+    expect(fake.entries).toEqual(['/', '/o/acme/studio/groups/7', '/o/acme/studio/groups/7?find=mia', '/o/acme/specs'])
+    // who is back where they pressed has begun anew there: what was made does not take it away …
+    fake.history.back()
+    go('/o/acme/studio/access')
+    expect(currentPath()).toBe('/o/acme/studio/groups/7')
+    // … but what is deleted still leads to its list
+    go('/o/acme/studio/access', { isGone: true })
+    expect(currentPath()).toBe('/o/acme/studio/access')
+  })
+
+  test('back at what was deleted meanwhile, the list above it is shown, and it counts as a visit only to come to another page', () => {
+    navigateShell('/o/acme/specs/SHOP/tests/cases/1')
+    const [go, visit] = [wayFromHere(), visitNow()]
+    navigateShell('/o/acme/specs/SHOP/tests/cases/1?tab=runs')
+    expect(visitNow()).toBe(visit)
+    navigateShell('/o/acme/specs/SHOP/feedback')
+    expect(visitNow()).toBe(visit + 1)
+    navigateShell('/o/acme/specs/SHOP/tests/cases/1')
+    go('/o/acme/specs/SHOP/items/SHOP-1')
+    expect(currentPath()).toBe('/o/acme/specs/SHOP/tests/cases/1')
+    go('/o/acme/specs/SHOP/tests?view=list')
+    expect(currentPath()).toBe('/o/acme/specs/SHOP/tests')
+  })
+
+  test('a refusal is missed by whoever left the page, also when they are back on it', () => {
+    const here = globalThis as { document?: unknown }
+    const document = here.document
+    here.document = { querySelector: () => ({ textContent: 'Work' }) }
+    try {
+      navigateShell('/o/acme/specs/SHOP/items?view=list')
+      const pressed = pressedHere()
+      expect([pressed.to, pressed.page]).toEqual(['/o/acme/specs/SHOP/items?view=list', 'Work'])
+      const [refused, said] = [new Error('No.'), new Error('No.')]
+      // the form is still there and says it
+      navigateShell('/o/acme/specs/SHOP/items?view=board')
+      expect(pressed.isMissed(refused)).toBe(false)
+      navigateShell('/o/acme/specs/SHOP/feedback')
+      expect(pressed.isMissed(refused)).toBe(true)
+      // the page is drawn anew, without the form
+      fake.history.back()
+      navigateShell('/o/acme/specs/SHOP/items')
+      expect(pressed.isMissed(refused)).toBe(true)
+      isTold(said)
+      expect(pressed.isMissed(said)).toBe(false)
+    } finally {
+      if (document === undefined) delete here.document
+      else here.document = document
+    }
   })
 
   test('moving to the address already shown adds no entry, so Back leaves the page after a double click', () => {

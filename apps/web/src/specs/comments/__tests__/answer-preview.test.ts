@@ -31,10 +31,10 @@ const real = globalThis.document
 beforeAll(() => { globalThis.document = { createElement: () => new FakeElement() } as never })
 afterAll(() => { globalThis.document = real })
 
-const draw = (words: string, change: 'replace' | 'delete' | 'insert', text: string) => {
-  const at = rangeOf(doc, words)
-  const all = (previewDecorations(doc, at, { change, text }, t) as Decoration[]).map((one) => one as never as Drawn)
-  const old = all.filter((one) => one.type.attrs).map((one) => doc.textBetween(one.from, one.to))
+const draw = (words: string, change: 'replace' | 'delete' | 'insert', text: string, isOwn = false, page = doc) => {
+  const at = rangeOf(page, words)
+  const all = (previewDecorations(page, at, { change, text }, t, isOwn) as Decoration[]).map((one) => one as never as Drawn)
+  const old = all.filter((one) => one.type.attrs).map((one) => page.textBetween(one.from, one.to))
   const written = all.filter((one) => one.type.toDOM)
   return { at, old, written: written.map((one) => ({ at: one.from, side: one.type.spec.side, element: one.type.toDOM!() })) }
 }
@@ -57,11 +57,27 @@ describe('where an answer is drawn', () => {
     expect(draw('fast enough', 'insert', '  \n')).toMatchObject({ old: [], written: [] })
   })
 
-  test('a new line stands below the whole paragraph, not in the middle of it; in a cell, at the end of the cell', () => {
+  test('a new line stands where it will go: a further item behind the last one of its list; in a cell, at the end of the cell', () => {
     const line = draw('fast enough', 'insert', '\n3. THE SYSTEM SHALL say **why**')
-    expect(line.written).toMatchObject([{ at: rangeOf(doc, 'fast enough for all').to, side: 1, element: { textContent: '3. THE SYSTEM SHALL say why', className: 'spec-answer-new spec-answer-below' } }])
+    expect(line.written).toMatchObject([{ at: rangeOf(doc, 'SHALL say so').to, side: 1, element: { textContent: '3. THE SYSTEM SHALL say why', className: 'spec-answer-new spec-answer-below' } }])
+    // the number that it gets, where the agent counted without an item
+    expect(draw('fast enough', 'insert', '\n2. THE SYSTEM SHALL say **why**').written).toMatchObject([{ at: rangeOf(doc, 'SHALL say so').to, element: { textContent: '3. THE SYSTEM SHALL say why' } }])
     const cell = draw('time', 'insert', '\nor more')
     expect(cell.written).toMatchObject([{ at: rangeOf(doc, 'timeout').to, side: 1 }])
+  })
+
+  test('WLK-6: an answer at the heading of a requirement stands behind its last criterion, not above its story; so do own words', () => {
+    const page = yjsAdapter.read(
+      yjsAdapter.fromMarkdown('# Requirements Document\n\n### Requirement 1: Door\n\n**User Story:** As a guest, I want in, so that I am warm.\n\n#### Acceptance Criteria\n\n1. WHEN a guest rings THE SYSTEM SHALL open\n2. WHEN nobody rings THE SYSTEM SHALL wait\n\n### Requirement 2: Bell\n', 'requirements'),
+      'requirements',
+    )
+    const last = rangeOf(page, 'SHALL wait').to
+    expect(draw('Requirement 1: Door', 'insert', '\n3. WHEN it rains THE SYSTEM SHALL hurry', false, page).written).toMatchObject([{ at: last, side: 1, element: { textContent: '3. WHEN it rains THE SYSTEM SHALL hurry' } }])
+    expect(draw('Requirement 1: Door', 'insert', 'It hurries when it rains', true, page).written).toMatchObject([{ at: last, element: { textContent: '3. It hurries when it rains' } }])
+    // a sentence behind a criterion begins with a space, a part of one does not
+    expect(draw('SHALL wait', 'insert', 'It stays', true, page).written).toMatchObject([{ at: last, side: -1, element: { textContent: ' It stays' } }])
+    expect(draw('SHALL wait', 'insert', ', for 30 days', true, page).written).toMatchObject([{ element: { textContent: ', for 30 days' } }])
+    expect(draw('SHALL wait', 'replace', 'It stays', true, page)).toMatchObject({ old: ['SHALL wait'], written: [{ element: { textContent: 'It stays' } }] })
   })
 })
 

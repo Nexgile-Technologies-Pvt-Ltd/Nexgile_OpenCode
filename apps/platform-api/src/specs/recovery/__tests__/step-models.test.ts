@@ -142,6 +142,5 @@ test('no step of long work is without an entry: whoever starts one names it from
     // a kind of agent job of these folders has a model by its step, or says why it has none
     if (/\n {4}automatable: false,\n/.test(code) && !file.includes('__tests__')) expect([file, /\bmodelOf: |modelOf\(|async modelOf/.test(code)]).toEqual([file, true])
   }
-  const later: LongWorkStep[] = ['match_tickets']
-  expect(LONG_WORK_STEPS.filter((s) => !named.has(s) && !later.includes(s))).toEqual([])
+  expect(LONG_WORK_STEPS.filter((s) => !named.has(s))).toEqual([])
 })

@@ -22,6 +22,15 @@ const OP = {
   ChangeKeyboardMapping: 100, GetKeyboardMapping: 101, ChangeKeyboardControl: 102,
 } as const
 
+/** The type STRING is Latin-1, but Tk and xterm put their names there in UTF-8. */
+export function textOfString(data: Buffer): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(data)
+  } catch {
+    return data.toString('latin1')
+  }
+}
+
 const PROPERTY_REPLACE = 0
 const PROPERTY_APPEND = 2
 const PROPERTY_PART_BYTES = 200_000
@@ -311,7 +320,7 @@ export class XConnection {
   async text(window: number, name: string | number): Promise<string | null> {
     const found = await this.property(window, typeof name === 'number' ? name : await this.atom(name))
     if (!found || found.format !== 8) return null
-    return found.data.toString(found.type === ATOM.STRING ? 'latin1' : 'utf8').replace(/\0+$/, '')
+    return (found.type === ATOM.STRING ? textOfString(found.data) : found.data.toString('utf8')).replace(/\0+$/, '')
   }
 
   setProperty(window: number, name: number, type: number, format: 8 | 32, data: Buffer): void {

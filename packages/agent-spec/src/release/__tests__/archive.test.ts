@@ -258,7 +258,8 @@ describe('an archive is refused', () => {
       for (const bit of [1, 8, 16, 128]) {
         const archive = pack(small())
         archive[byte]! ^= bit
-        expect([byte, bit, refusal(archive)]).toEqual([byte, bit, none])
+        // the first three say that it is gzip at all
+        expect([byte, bit, refusal(archive)]).toEqual([byte, bit, byte < 3 ? none : ': This archive is damaged, or another program has made it. Pack the folder again with this program.'])
       }
     }
   })

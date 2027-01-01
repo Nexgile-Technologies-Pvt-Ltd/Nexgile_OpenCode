@@ -5,6 +5,7 @@
  */
 import { Suspense, type ReactNode } from 'react'
 import { lazyPart } from '@nexgile/ui/lazy-part'
+import { memberAllows, type MemberStanding } from '@nexgile/platform-client'
 import { useOptionalCurrentOrg, type CurrentOrg } from '../../shell/OrgRoute'
 
 export type MissingAi = 'none' | 'failing' | 'notShared'
@@ -19,8 +20,8 @@ const MISSING: Readonly<Record<string, MissingAi>> = {
 /** What is missing, by the key of the refusal's sentence; null for every other refusal. */
 export const missingAiOf = (key: string): MissingAi | null => (Object.hasOwn(MISSING, key) ? MISSING[key]! : null)
 
-/** Who the platform lets connect one (`canFix` of the readiness): the owners and admins of the organisation. */
-export const mayConnect = ({ role, guest }: Pick<CurrentOrg, 'role' | 'guest'>): boolean => !guest && (role === 'owner' || role === 'admin')
+/** Who the platform lets connect one (`canFix` of the readiness): whoever looks after the organisation's secrets, its Owners and Admins first of all. */
+export const mayConnect = (org: Pick<CurrentOrg, 'guest'> & MemberStanding): boolean => !org.guest && memberAllows(org, 'secret.org.manage')
 
 const AgentMissesAi = lazyPart(() => import('./AgentMissesAi'))
 

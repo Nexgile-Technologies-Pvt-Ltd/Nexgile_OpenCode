@@ -7,7 +7,7 @@
  *   AGENTS_TEST_AZURE=https://127.0.0.1:10000/devstoreaccount1/<container> AGENTS_TEST_AZURE_TOKEN=<token> bun test …
  */
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -164,14 +164,41 @@ test('something is written into a folder that is deleted at this moment: both co
   expect(await objects.get('finance/releases/r4/last')).not.toBeNull()
 })
 
-test('a folder holds no half file, and what a stopped program left is not counted as a value', async () => {
+test('a folder holds no half file, what a stopped program left is not counted as a value, and it goes a day later', async () => {
   const root = join(folder, 'halves')
+  const making = join(root, '.making')
+  await mkdir(making, { recursive: true })
+  for (const [name, hours] of [['yesterday', 25], ['today', 23]] as const) {
+    await writeFile(join(making, name), 'half of the file of a customer')
+    const then = new Date(Date.now() - hours * 60 * 60_000)
+    await utimes(join(making, name), then, then)
+  }
   const objects = new FolderObjects(root)
   await objects.put('finance/runs/r1/a', bytes('x'))
   expect(await readdir(join(root, 'finance/runs/r1'))).toEqual(['a'])
-  await writeFile(join(root, 'finance/runs/r1/b.1234.part'), 'half')
+  for (const last = performance.now() + 3_000; (await readdir(making)).length > 1 && performance.now() < last; ) await Bun.sleep(5)
+  expect(await readdir(making)).toEqual(['today'])
+  await writeFile(join(root, 'finance/runs/r1/b.1234.part'), 'half, of an older version')
   expect(await objects.deleteUnder('finance/runs/r1/')).toBe(1)
+  await expect(objects.get('.making/today')).rejects.toThrow('not a key')
 })
+
+test.skipIf(process.platform !== 'linux')('a program that is killed while it writes leaves nothing beside the values', async () => {
+  const root = join(folder, 'killed')
+  const program = `
+    import { FolderObjects } from ${JSON.stringify(join(import.meta.dir, '../objects.ts'))}
+    const objects = new FolderObjects(${JSON.stringify(root)})
+    await objects.put('finance/files/f1/first', new Uint8Array(1))
+    for (let n = 0; ; n++) await objects.put('finance/files/f1/large-' + n, new Uint8Array(30_000_000))
+  `
+  const child = Bun.spawn([process.execPath, '-e', program], { stdout: 'ignore', stderr: 'inherit' })
+  const halves = async (): Promise<string[]> => readdir(join(root, '.making')).catch(() => [])
+  for (const last = performance.now() + 15_000; (await halves()).length === 0 && performance.now() < last; ) await Bun.sleep(1)
+  child.kill('SIGKILL')
+  await child.exited
+  for (const name of await readdir(join(root, 'finance/files/f1'))) expect(name).toMatch(/^first$|^large-\d+$/)
+  expect((await halves()).length).toBeLessThan(2)
+}, 20_000)
 
 test('a value outlives a loss of power: its name and those of the folders that were made for it are on the disk before anybody hears of it', async () => {
   const root = join(folder, 'names')
@@ -231,6 +258,41 @@ test('the reason stands apart from the message, for the log: a word of the servi
   expect(await why(new FolderObjects(join(folder, 'another-file')).check())).toMatch(/^E[A-Z]+$/)
   // what the database says is not the object store's
   expect(new StoreError('unreachable', 'The database does not answer.').objectStore).toBeUndefined()
+})
+
+test('the MD5 of what is written goes only to a bucket that asks for it, which is refused once and then never again', async () => {
+  for (const wants of [false, true]) {
+    const asked: string[] = []
+    const answers: typeof fetch = Object.assign(async (_: unknown, init?: RequestInit) => {
+      const given = new Headers(init!.headers).get('content-md5')
+      asked.push(`${init!.method} ${given === null ? 'without' : given === createHash('md5').update(init!.body as Uint8Array).digest('base64') ? 'with' : 'with a wrong one'}`)
+      return wants && init!.method === 'PUT' && given === null ? new Response('<Error><Code>MissingContentMD5</Code></Error>', { status: 400 }) : new Response(null, { status: 200 })
+    }, fetch)
+    for (const objects of [s3({ fetch: answers }), azure({ fetch: answers, token: async () => 'second' })]) {
+      for (const name of ['a', 'b']) await objects.put(`finance/runs/r1/${name}`, bytes(name))
+      await objects.get('finance/runs/r1/a')
+      expect(asked.splice(0)).toEqual(wants ? ['PUT without', 'PUT with', 'PUT with', 'GET without'] : ['PUT without', 'PUT without', 'GET without'])
+    }
+  }
+  // what the service refuses for another reason, it is asked twice, and the reason stays the one of the service
+  let times = 0
+  const refuses: typeof fetch = Object.assign(async () => (times++, new Response('<Error><Code>InvalidArgument</Code></Error>', { status: 400 })), fetch)
+  await expect(s3({ fetch: refuses }).put('finance/runs/r1/a', bytes('x'))).rejects.toThrow('The object store (S3) refused to write: InvalidArgument.')
+  expect(times).toBe(2)
+})
+
+test('a digest that somebody has counted already is not counted again, and a wrong one does not get through', async () => {
+  const digests: Array<string | null> = []
+  const reads: typeof fetch = Object.assign(async (_: unknown, init?: RequestInit) => {
+    const digest = new Headers(init!.headers).get('x-amz-content-sha256')
+    digests.push(digest)
+    return digest === sha256(init!.body as Uint8Array) ? new Response(null, { status: 200 }) : new Response('<Error><Code>XAmzContentSHA256Mismatch</Code></Error>', { status: 400 })
+  }, fetch)
+  const objects = s3({ fetch: reads })
+  await objects.put('finance/runs/r1/a', bytes('x'), sha256(bytes('x')))
+  await objects.put('finance/runs/r1/a', bytes('x'))
+  expect(digests).toEqual([sha256(bytes('x')), sha256(bytes('x'))])
+  expect(await codeOf(objects.put('finance/runs/r1/a', bytes('x'), sha256(bytes('y'))))).toBe('unreachable')
 })
 
 describe('a service that says nothing', () => {
@@ -313,10 +375,21 @@ test('a program without an identity says which setting to look at, and does not 
 test('a service that comes back in time is no error, and a token of Azure that was taken back is asked for again', async () => {
   let calls = 0
   const limping: typeof fetch = Object.assign(async (...args: Parameters<typeof fetch>) => (++calls === 1 ? new Response('', { status: 503 }) : calls === 2 ? Promise.reject(Object.assign(new Error('gone'), { code: 'ECONNRESET' })) : fetch(...args)), fetch)
-  await s3({ fetch: limping }).put('finance/runs/r9/a', bytes('late'))
+  const known = s3({ fetch: limping })
+  // it has learned with an earlier one that this bucket asks for the MD5
+  calls = 2
+  await known.put('finance/runs/r9/a', bytes('early'))
+  calls = 0
+  await known.put('finance/runs/r9/a', bytes('late'))
   expect([calls, new TextDecoder().decode((await s3().get('finance/runs/r9/a'))!)]).toEqual([3, 'late'])
+  // the one who has the tokens gives the new one from then on. What is asked for again only with the MD5 goes with the same token
+  let current = 'first'
+  const one = azure({ token: async (refused) => (current = refused === 'first' ? 'second' : refused === 'second' ? 'first' : current) })
   azureAsked.length = 0
-  await azure().put('finance/runs/r9/a', bytes('x'))
+  await one.put('finance/runs/r9/a', bytes('x'))
+  expect(azureAsked.splice(0)).toEqual(['PUT Bearer first', 'PUT Bearer second', 'PUT Bearer second'])
+  current = 'first'
+  await one.put('finance/runs/r9/a', bytes('x'))
   expect(azureAsked).toEqual(['PUT Bearer first', 'PUT Bearer second'])
 })
 

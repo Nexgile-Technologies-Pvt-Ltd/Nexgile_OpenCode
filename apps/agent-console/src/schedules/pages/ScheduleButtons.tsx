@@ -6,6 +6,7 @@ import { namesOfRequests } from '../../api/names-of-requests.ts'
 import { useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Asking } from '../../ui/ReasonDialog.tsx'
+import { changes } from '../call.ts'
 import type { Schedule } from '../form.ts'
 import { dayTime } from '../clock.ts'
 import { nameOf } from '../words.ts'
@@ -15,21 +16,23 @@ import { NotDone } from './Refused.tsx'
 export interface DoneWith {
   text: TextKey
   title: string
-  /** When it starts next, after it goes on. */
-  next?: string | null
+  /** When it starts next, after it goes on, and by whose clock: the one of the schedule, as in the list. */
+  next?: { at: string; timeZone: string } | null
   run?: Pick<Answer<'schedules.start'>, 'runId' | 'isNew' | 'waitsFor'> | null
 }
 
 export interface ScheduleButtonsProps {
   area: string
   schedule: Schedule
+  /** Only this button. Null: all of them. */
+  only?: 'pause' | null
   /** When the page heard last what holds. */
   at: number | null
   refresh(): void
   onDone(done: DoneWith): void
 }
 
-export function ScheduleButtons({ area, schedule, at, refresh, onDone }: ScheduleButtonsProps) {
+export function ScheduleButtons({ area, schedule, only = null, at, refresh, onDone }: ScheduleButtonsProps) {
   const texts = useTexts()
   const { t } = texts
   const { client } = useConsole()
@@ -53,11 +56,13 @@ export function ScheduleButtons({ area, schedule, at, refresh, onDone }: Schedul
     },
   } as const
   const missed = schedule.missed
+  const isCall = schedule.call !== null
+  const isStart = only === null && schedule.state !== 'gone' && schedule.state !== 'no_connection'
   return (
     <div className="flex flex-wrap gap-2">
-      {schedule.state !== 'gone' && (
-        <Button aria-haspopup="dialog" aria-label={t('schedules.start.of', { title })} onClick={() => setAsks('start')}>
-          {t('schedules.start')}
+      {isStart && (
+        <Button aria-haspopup="dialog" aria-label={t(isCall ? 'schedules.call.now.of' : 'schedules.start.of', { title })} onClick={() => setAsks('start')}>
+          {t(isCall ? 'schedules.call.now' : 'schedules.start')}
         </Button>
       )}
       {schedule.state !== 'gone' && (
@@ -75,26 +80,27 @@ export function ScheduleButtons({ area, schedule, at, refresh, onDone }: Schedul
       {asks === 'start' && (
         <Asking
           {...shared}
-          title={t('schedules.start.title', { title })}
-          confirm={t('schedules.start')}
+          title={t(isCall ? 'schedules.call.start.title' : 'schedules.start.title', { title })}
+          confirm={t(isCall ? 'schedules.call.now' : 'schedules.start')}
           send={async () => {
             request.current ??= namesOfRequests()(params)
             try {
               const run = await client('schedules.start', { params }, { idempotencyKey: request.current })
-              done.current = { text: run.isNew ? 'schedules.said.started' : 'schedules.said.there', title, run }
+              done.current = { text: !run.isNew ? 'schedules.said.there' : isCall ? 'schedules.call.now.said' : 'schedules.said.started', title, run }
               request.current = null
             } catch (error) {
               done.current = null
               throw error
             }
           }}
-          failed={(failure) => <NotDone failure={{ ...failure, isHeard: false }} unsure="schedules.start.unsure" />}
+          failed={(failure) => <NotDone failure={{ ...failure, isHeard: false }} unsure={isCall ? 'schedules.call.now.unsure' : 'schedules.start.unsure'} />}
         >
           <ul className="list-disc space-y-1 ps-5 text-label">
-            <li>{t('schedules.start.more')}</li>
+            <li>{t(isCall ? 'schedules.call.now.once' : 'schedules.start.more')}</li>
+            {isCall && changes(schedule.call!.method) && <li className="font-medium">{t('schedules.call.now.changes')}</li>}
             <li>{t(isPaused ? 'schedules.start.paused' : 'schedules.start.next')}</li>
             {schedule.state === 'stopped' && <li className="font-medium">{t('schedules.start.stopped')}</li>}
-            {schedule.last?.run && ['queued', 'running', 'waiting', 'paused'].includes(schedule.last.run.state) && <li className="font-medium">{t('schedules.start.runs')}</li>}
+            {['queued', 'running', 'waiting', 'paused'].includes((schedule.last?.series?.tries.at(-1) ?? schedule.last?.run)?.state ?? '') && <li className="font-medium">{t('schedules.start.runs')}</li>}
           </ul>
         </Asking>
       )}
@@ -125,7 +131,7 @@ export function ScheduleButtons({ area, schedule, at, refresh, onDone }: Schedul
           send={async () => {
             done.current = { text: 'schedules.said.wentOn', title }
             const { schedule: after, run } = await client('schedules.go_on', { params, body: { ...(alsoMissed && { catchUp: true }) } })
-            done.current = { ...done.current, next: after.nextAt, run }
+            done.current = { ...done.current, next: after.nextAt === null ? null : { at: after.nextAt, timeZone: after.timeZone }, run }
           }}
           hasArrived={() => !isPaused}
           failed={(failure) => <NotDone failure={failure} unsure="schedules.goOn.unsure" />}

@@ -97,10 +97,10 @@ import { defineRoute } from '../define.ts'
 import { CODE_INDEX_AREAS, CodeIndexArea, CodePageSchema, LEFT_OUT_GROUPS, LEFT_OUT_REASONS, leftOutGroup, readAsText, REPOSITORY_SUBMODULES, RepositorySubmodule } from './code-index.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, OpenedAt, Timestamp } from './common.ts'
 import { SPECS_REPOSITORY_PROVIDERS } from './git.ts'
+import { RELEASE_LIMITS, RELEASE_REF_TYPES } from './limits-and-names.ts'
 import { DESIGN_BLOCK_NAME_PATTERN } from './names-in-addresses.ts'
 import { PROJECT_REPOSITORIES_MAX, SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema } from './specs-project-docs.ts'
-import { RELEASE_LIMITS, RELEASE_REF_TYPES } from './specs-releases.ts'
 
 /** A design category's name (DOC-3): 1 to 60 characters, no control characters. */
 export const DESIGN_CATEGORY_NAME_CHARS = 60
@@ -764,12 +764,14 @@ export const DocumentMention = z.strictObject({
   heading: z.string().max(1000).nullable(),
   /** The item's title (a knowledge file's name) or the document's title now; null when the item is gone. */
   title: z.string().max(1000).nullable(),
+  /** A document of a spec: the spec's title now. The document's own ("Requirements") says nothing of which spec it is. */
+  specTitle: z.string().max(1000).optional(),
   /**
    * The item's status now (a work item's, feedback item's, theme's or knowledge file's; a component's kind, `component`
    * or `model`); null for a document.
    */
   status: z.string().max(32).nullable(),
-  /** False: the item is gone, or the heading is no longer in the document (a broken link). */
+  /** False: the item or the document is gone, or the heading is no longer in the document (a broken link). */
   found: z.boolean(),
   /** SGN-7: what it names is not in the reader's part of the project, or is gone: they cannot open it, and are told nothing of it. */
   closed: z.literal(true).optional(),

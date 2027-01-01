@@ -24,13 +24,16 @@ import { ISSUE_INVESTIGATOR_TURN_CONTEXT } from '../../modes/issue-investigator-
 import { resolveNexgileProjectRoot } from '../../nexgile-project/paths.ts';
 import { getSpecDefaultWorkflow } from '../../config/storage/preferences.ts';
 import { sanitizePromptLine } from '../../prompts/prompt-sanitize.ts';
-import { getDateTimeContext, getWorkingDirectoryContext } from '../../prompts/system.ts';
+import { getDateContext, getDateTimeContext, getWorkingDirectoryContext } from '../../prompts/system.ts';
 import {
+  askGitAhead,
+  type GitAnswers,
   formatStableGitDeveloperContext,
   formatVolatileGitDeveloperContext,
 } from '../../prompts/developer-context.ts';
 import { getAgentIgnoreChecker } from '../../ignore/loader.ts';
 import { getSessionPlansPath, getSessionDataPath, getSessionPath } from '../../sessions/storage.ts';
+import { isPromptOnlySession } from '../session-scoped-tool-callback-registry.ts';
 import type {
   PromptBuilderConfig,
   ContextBlockOptions,
@@ -59,6 +62,7 @@ export class PromptBuilder {
   private config: PromptBuilderConfig;
   private workspaceRootPath: string;
   private pinnedPreferencesPrompt: string | null = null;
+  private gitAnswers: GitAnswers | undefined;
   private stableDeveloperContextCache: { workingDirectory: string | undefined; value: string | null } | null = null;
   /** The selected custom agent's context block (E9-7), provided by the agent. */
   private customAgentContextProvider: (() => string | null) | null = null;
@@ -126,6 +130,8 @@ export class PromptBuilder {
     options: ContextBlockOptions,
     sourceStateBlock?: string
   ): string[] {
+    // All it needs is in its prompt: no tool, folder, skill or source of the session is of use to it, and the names in them are new in each session
+    if (isPromptOnlySession(this.config.session?.id)) return [getDateContext()];
     const parts: string[] = [];
 
     // Date/time first (kept on the user tail to preserve prompt caching)
@@ -195,6 +201,7 @@ export class PromptBuilder {
    * number of times per turn.
    */
   buildStableContextParts(): string[] {
+    if (isPromptOnlySession(this.config.session?.id)) return [];
     const parts: string[] = [];
 
     // Workspace capabilities
@@ -274,6 +281,21 @@ export class PromptBuilder {
     return this.config.session?.workingDirectory;
   }
 
+  /** What Git says of the folder, asked beside whatever else the turn waits for. Give it to {@link withGit}. */
+  askGit(): Promise<GitAnswers> {
+    return askGitAhead(this.getSelectedWorkingDirectory());
+  }
+
+  /** Builds with these answers: Git is not asked again, which would stop the whole process. Only for this turn: the next one asks anew. */
+  withGit<T>(answers: GitAnswers | undefined, build: () => T): T {
+    this.gitAnswers = answers;
+    try {
+      return build();
+    } finally {
+      this.gitAnswers = undefined;
+    }
+  }
+
   getStableDeveloperContext(): string | null {
     const workingDirectory = this.getSelectedWorkingDirectory();
     const cached = this.stableDeveloperContextCache;
@@ -281,7 +303,7 @@ export class PromptBuilder {
       return cached.value;
     }
 
-    const value = formatStableGitDeveloperContext(workingDirectory);
+    const value = formatStableGitDeveloperContext(workingDirectory, this.gitAnswers);
     this.stableDeveloperContextCache = { workingDirectory, value };
     return value;
   }
@@ -302,7 +324,7 @@ export class PromptBuilder {
         // No ignore files could be read: the sample is unfiltered, as before
       }
     }
-    return formatVolatileGitDeveloperContext(workingDirectory, isIgnored);
+    return formatVolatileGitDeveloperContext(workingDirectory, isIgnored, this.gitAnswers);
   }
 
   // ============================================================

@@ -1,5 +1,6 @@
 import Image from '@tiptap/extension-image'
 import { NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react'
+import { AskedPicture, useServerToAsk } from '../WebPicture'
 import * as React from 'react'
 
 interface TiptapImageNodeViewProps {
@@ -71,6 +72,7 @@ function TiptapImageNodeView({ node, editor, getPos, updateAttributes }: TiptapI
     editor.chain().focus().setNodeSelection(pos).run()
   }, [editor, getPos])
 
+  const server = useServerToAsk(src)
   const shellStyle = hasIntrinsicSize
     ? { aspectRatio: `${width} / ${height}` }
     : !loaded && !failed
@@ -91,7 +93,7 @@ function TiptapImageNodeView({ node, editor, getPos, updateAttributes }: TiptapI
         selectNode()
       }}
     >
-      <div
+      {server ? <AskedPicture server={server} alt={alt} /> : <div
         className="tiptap-image-shell"
         data-loading={!loaded && !failed ? 'true' : 'false'}
         data-error={failed ? 'true' : 'false'}
@@ -116,7 +118,7 @@ function TiptapImageNodeView({ node, editor, getPos, updateAttributes }: TiptapI
           className="tiptap-image-element"
           data-loaded={loaded ? 'true' : 'false'}
         />
-      </div>
+      </div>}
     </NodeViewWrapper>
   )
 }

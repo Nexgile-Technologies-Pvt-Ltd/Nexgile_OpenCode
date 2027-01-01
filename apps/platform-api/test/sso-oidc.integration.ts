@@ -25,6 +25,7 @@ import { assignPlan, upsertPlans } from '../src/modules/usage/plans.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
 import { MetricsRegistry } from '../src/observability/metrics.ts'
 import devPlans from './fixtures/plans/dev-plans.json'
+import { HOME, OFFICE, onlyFromOffice } from './helpers/address-list.ts'
 import { guardedValue } from './helpers/secret-guard.ts'
 import { authorize, callback, me, setCookies, startSignIn } from './helpers/sign-in.ts'
 import { addMember, BASE, createOrg, orgsWorld, uniqueEmail, type Answer, type OrgRef, type OrgsWorld, type Person, type WorldApp } from './helpers/two-orgs.ts'
@@ -317,6 +318,28 @@ describe('starting a sign-in through an organisation (steps 5; acceptance criter
     await createOrg(app, elsewhere, 'Side project', `side-${Date.now().toString(36)}`)
     expect((await ssoSignIn(email, '/')).location).toBe('/')
     expect((await ssoSignIn(email, `/o/${o.org.slug}/agents`)).location).toBe('/welcome?sso=not_added')
+  })
+
+  test('from an address that the organisation did not list: signed in, and shown the page that says why nothing of it opens (CTL-4)', async () => {
+    const o = await ssoOrg()
+    await activated(o)
+    const { email } = await app.signIn(`it@${o.domain}`)
+    await addMember(w, o.org.id, (await ssoSignIn(email)).person!, 'editor')
+    const from = async (ip: string, returnTo = '/') => {
+      const started = await startSignIn(BASE, { loginHint: email, returnTo }, { fetch: app.fetch })
+      const { location, person } = await sessionOf(await callback(await authorize(started.authorizeUrl, BASE), started.binding, { fetch: app.fetch, headers: { 'x-test-ip': ip } }), email)
+      return { location, org: (await app.call(person!, 'GET', `/api/v1/orgs/${o.org.id}`, undefined, { 'x-test-ip': ip })).status, account: (await app.call(person!, 'GET', '/api/v1/me', undefined, { 'x-test-ip': ip })).status }
+    }
+    await onlyFromOffice(w, o.org.id, 'watch', [app])
+    expect((await from(HOME)).location).toBe('/')
+    await onlyFromOffice(w, o.org.id, 'on', [app])
+    try {
+      expect(await from(HOME)).toEqual({ location: `/o/${o.org.slug}`, org: 403, account: 200 })
+      expect((await from(HOME, `/o/${o.org.slug}/agents`)).location).toBe(`/o/${o.org.slug}/agents`)
+      expect(await from(OFFICE)).toEqual({ location: '/', org: 200, account: 200 })
+    } finally {
+      await onlyFromOffice(w, o.org.id, null, [app])
+    }
   })
 
   test('discover answers sso for an email of a verified domain with an active provider, default otherwise, and nothing more', async () => {

@@ -29,6 +29,8 @@ export const AREA_FACTS = {
   unused_keys: { page: 'access' },
   /** People with a role in the area who have not signed in for `UNUSED_DAYS`. */
   unused_people: { page: 'access' },
+  /** For so many days somebody with a role in the area has not signed in, or does not have the role for longer: the longest time of all of them. */
+  people_away_days: { page: 'access' },
   /** People who are administrators of the area. */
   administrators: { page: 'access' },
   /** People who check, as auditors, and who also act, as administrators, operators or builders. */
@@ -45,6 +47,10 @@ export const AREA_FACTS = {
   files_unscanned: { file: 'areas.<area>.files' },
   /** 1: the Runtime may call the hosts of its settings alone. */
   network_limited: { file: 'network.only' },
+  /** Requests of people about their own data that nobody has answered in the time that their law gives. */
+  requests_late: { page: 'requests' },
+  /** Rules for classes of information, such as PROTECTED, that hold in the area. */
+  class_rules: { file: 'areas.<area>.content.classes' },
   /** The clock of the program and the clock of the database are so many seconds apart. */
   clock_off_seconds: { machine: true },
 } as const satisfies Record<string, { file: string } | { page: string } | { machine: true }>

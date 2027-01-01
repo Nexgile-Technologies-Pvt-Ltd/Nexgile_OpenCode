@@ -101,6 +101,23 @@ export const actions = {
     defaultHotkey: null,
     category: 'General',
   },
+  // Every chat and thread, here and in the cloud (CLI-8)
+  'work.open': {
+    id: 'work.open',
+    label: 'All Work',
+    description: 'Open the list of every chat and thread, on this computer and in the cloud',
+    defaultHotkey: null,
+    category: 'General',
+    feature: 'allWork',
+  },
+  'work.next': {
+    id: 'work.next',
+    label: 'Next That Waits for You',
+    description: 'Go to the next chat or thread that waits for you',
+    defaultHotkey: 'mod+j',
+    category: 'General',
+    feature: 'allWork',
+  },
   // Threads in projects (THR-01): command palette only, hidden while Threads is turned off
   'threads.openChat': {
     id: 'threads.openChat',

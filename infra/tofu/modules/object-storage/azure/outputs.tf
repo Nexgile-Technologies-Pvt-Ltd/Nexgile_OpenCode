@@ -36,6 +36,11 @@ output "platform_api_identity" {
   value       = local.outputs.platform_api_identity
 }
 
+output "platform_api_principal" {
+  description = "That identity as rights are given to it: the secrets module's readers, and the key that platform-api wraps its own keys with. The same as platform_api_identity, except on Azure, where a right goes to the managed identity's principal id."
+  value       = local.outputs.platform_api_principal
+}
+
 output "tags" {
   description = "Tags every resource of this module carries."
   value       = local.tags

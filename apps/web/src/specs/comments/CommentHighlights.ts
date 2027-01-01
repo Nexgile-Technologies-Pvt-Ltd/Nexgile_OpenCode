@@ -23,7 +23,7 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import type { CommentAnchor, SpecCommentThread } from '@nexgile/platform-client'
 import { SPEC_COLLAB_FIELD, yjsAdapter, type CollabDoc, type SpecAnchor, type SpecDocumentKind } from '@nexgile/spec-editor'
-import { editMapping } from '../editor/edit-mapping'
+import { editMapping, passable } from '../editor/edit-mapping'
 import { previewDecorations } from './answer-preview'
 import { findingDecorations, type PlacedFinding } from './finding-marks'
 import { countFlags, hasRows } from './flags'
@@ -134,7 +134,7 @@ function markerButton(id: string, label: string, words: string, active: boolean,
     // The keyboard is on this very marker; the mouse only ever reaches the topmost of those on one line
     onOpen(e.detail === 0 ? id : nextOnTheLine(button))
   })
-  return button
+  return passable(button)
 }
 
 /**
@@ -157,7 +157,7 @@ export function selectionAnchor(kind: SpecDocumentKind, state: EditorState, from
   try {
     const a = yjsAdapter.anchorAt(doc, kind, from, to)
     if (a.quote.exact === '') return null
-    return { anchor: { type: 'range', start: a.start, end: a.end, quote: a.quote } as NewThreadDraft['anchor'], quote: a.quote.exact }
+    return { anchor: { type: 'range', start: a.start, end: a.end, quote: a.quote, ...(a.alike && { alike: a.alike }) } as NewThreadDraft['anchor'], quote: a.quote.exact }
   } catch (error) {
     // more text than a quote holds
     if (error instanceof RangeError) return 'tooLong'
@@ -282,7 +282,7 @@ export function installCommentHighlights(editor: Pick<Editor, 'view' | 'state' |
       placed,
       outdated: outdatedIn(state, threads),
       isPreviewOld,
-      decorations: at ? decorations.add(state.doc, previewDecorations(state.doc, at, preview!.change!, t)) : decorations,
+      decorations: at ? decorations.add(state.doc, previewDecorations(state.doc, at, preview!.change!, t, preview!.isOwn)) : decorations,
       stale: false,
     }
   }

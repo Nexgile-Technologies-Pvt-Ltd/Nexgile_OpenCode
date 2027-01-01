@@ -11,7 +11,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { ListSearch } from '../components/ListSearch'
 import { useSettled } from '../components/kept-room'
 import { useFilling } from '../components/filling-list'
@@ -26,7 +26,7 @@ import { PlaceEmpty } from '../help/PlaceEmpty'
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useChoicesInAddress } from '../hooks/useInAddress'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { contentsPath, projectPath, specPath } from '../paths'
 import { projectAllows, seesLess } from '../permissions'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
@@ -104,6 +104,7 @@ const plain = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerC
 
 function Index({ org, project, folderId, client }: { org: CurrentOrg; project: SpecProjectDetail; folderId: string | null; client: SpecsClient }) {
   const { t } = useTranslation()
+  const leadOn = useWayFromHere()
   const documentName = useDocumentNames()
   const { state, reload } = useContents(client, org.orgId, project.id)
   const downloads = usePartDownloads({ orgId: org.orgId, projectId: project.id, projectKey: project.key })
@@ -223,9 +224,9 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
               <div className="min-w-[min(14rem,100%)] flex-1 [&_input]:h-9 [&_input]:rounded-md [&_input]:border-border">
                 <ListSearch aria-label={t('specs.contents.index.filter')} placeholder={t('specs.contents.index.filter')} value={text} maxLength={200} onChange={(event) => look(event.target.value)} data-index-filter="" />
               </div>
-              <label className="flex items-center gap-2 text-label-sm">
+              <label className="flex min-w-0 items-center gap-2 text-label-sm">
                 <span className="font-medium">{t('specs.contents.index.depth')}</span>
-                <select value={depth} onChange={(event) => setShown((now) => ({ ...now, depth: event.target.value as IndexDepth }))} className={`${SPECS_SELECT} h-9`} data-index-depth="">
+                <select value={depth} onChange={(event) => setShown((now) => ({ ...now, depth: event.target.value as IndexDepth }))} className={`${SPECS_SELECT} h-9 min-w-0`} data-index-depth="">
                   {DEPTHS.map((d) => <option key={d} value={d}>{t(DEPTH_KEYS[d])}</option>)}
                 </select>
               </label>
@@ -254,7 +255,7 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
           onClose={() => setWriting(false)}
           onCreated={(spec) => {
             setWriting(false)
-            navigateShell(specPath(org.slug, project.key, spec.slug))
+            leadOn(specPath(org.slug, project.key, spec.slug))
           }}
         />
       )}

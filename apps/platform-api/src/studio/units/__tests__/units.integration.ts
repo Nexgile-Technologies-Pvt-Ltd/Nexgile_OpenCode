@@ -147,6 +147,22 @@ describe('who sees and does what', () => {
     expect(await titles(olivia)).toEqual([])
   })
 
+  test('whoever shuts a project of a unit stays inside and manages it, also when their right came from the unit, and nobody else does (EVA-8)', async () => {
+    const europe = await s.unit('Europe', null, [[erik, 'manage'], [fiona, 'change']])
+    // whoever made a project is named in it, so somebody else did
+    for (const [who, maker] of [[olivia, erik], [erik, olivia]] as const) {
+      const id = await s.project(`Salaries of ${nameOf(maker)}`, maker, { unitId: europe })
+      expect((await s.call(fiona, 'GET', `/projects/${id}`)).status).toBe(200)
+      expect((await s.call(who, 'PUT', `/projects/${id}/access`, { access: 'people', was: 'everyone' })).status).toBe(200)
+      expect(await projectOf(id, who)).toMatchObject({ access: 'people', may: 'manage' })
+      expect((await s.call(fiona, 'GET', `/projects/${id}`)).status).toBe(404)
+      // once more is the same, and says nothing new
+      expect((await s.call(who, 'PUT', `/projects/${id}/access`, { access: 'people', was: 'people' })).status).toBe(200)
+      const given = (await s.w.t.admin`select details->>'whoId' as who from audit_events where org_id = ${s.A} and action = 'studio.access.given' and target_id = ${id}`) as Array<{ who: string }>
+      expect(given.map(({ who: whom }) => whom)).toEqual([who.userId])
+    }
+  })
+
   test('Grace of another organisation gets 404 for every unit, and a unit of hers cannot be used here', async () => {
     const europe = await s.unit('Europe')
     const inB = (method: string, rest: string, body?: unknown) => s.w.call(grace, method, `/api/v1/orgs/${s.B}/studio${rest}`, body)
@@ -271,6 +287,9 @@ describe('the tree', () => {
   test('names are different beside one another, whatever their case, and a name is shown as it was typed', async () => {
     const europe = await s.unit('Europe')
     expect(reasonOf(await s.call(olivia, 'POST', '/units', { name: 'EUROPE', parentId: null }))).toEqual([409, 'name_taken'])
+    // from a Mac or a PDF the same letter comes in two signs, and nobody sees a difference
+    await s.unit('Übersee', null)
+    expect(reasonOf(await s.call(olivia, 'POST', '/units', { name: 'U\u0308bersee', parentId: null }))).toEqual([409, 'name_taken'])
     const inside = await s.unit('Europe', europe)
     expect(reasonOf(await s.call(olivia, 'POST', `/units/${inside}/move`, { to: null, was: europe }))).toEqual([409, 'name_taken'])
     const long = `<b>Größe & 東京 עברית 🙂 ${'x'.repeat(200)}`.slice(0, 200)

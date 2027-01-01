@@ -7,13 +7,16 @@ import {
   addressIn, cronOf, DAYS, FILE_WHYS, givenOf, GROUP_TONES, groupName, GROUPS, LIMITS, newSource, NO_BROWSER_WHYS as NO_BROWSER_WORDS, PAGE_WHYS as WORDS, PROBLEM_WHYS as PROBLEM_WORDS, READING_WHYS as READING_WORDS, REPEATS, SYSTEM_ENDED, takenOf, USUAL, type WrittenSource, writtenOf, wrongSource, WAYS_TO_READ as WAYS,
 } from '../../apps/agent-console/src/knowledge/sources.ts'
 import { CLOSED_WHYS as CLOSED_WORDS, movedTo, nameOfPlace } from '../../apps/agent-console/src/knowledge/document-systems.ts'
+import { NEWS_WHYS as NEWS_WORDS } from '../../apps/agent-console/src/knowledge/news.ts'
+import { LOOK_MINUTES, sendsNotices } from '../../apps/agent-console/src/knowledge/notices.ts'
 import { SYSTEMS } from '../../apps/agent-console/src/knowledge/systems.ts'
 import { textsOf } from '../../apps/agent-console/src/i18n/all.ts'
 import { cronProblem } from '../../packages/agent-spec/src/schema/index.ts'
 import {
-  aboutSystem, CLOSED_WHYS, DEEPEST, isPattern, LONGEST_SELECTOR, MOST_PAGES, MOST_PATTERNS, MOST_PLACES, MOST_SOURCES, MOST_STARTS, NO_BROWSER_WHYS, PAGE_GROUPS, PAGE_WHYS, pageAddress, PROBLEM_WHYS, READING_WHYS, SYSTEM_NAMES, titleOfPlace, USUAL_REPEAT, USUAL_WEBSITE, usualRepeat, WAYS_TO_READ,
+  aboutSystem, CLOSED_WHYS, DEEPEST, isPattern, LONGEST_SELECTOR, MOST_PAGES, MOST_PATTERNS, MOST_PLACES, MOST_SOURCES, MOST_STARTS, NEWS_WHYS, NO_BROWSER_WHYS, NOTICES_AT, PAGE_GROUPS, PAGE_WHYS, pageAddress, PROBLEM_WHYS, READING_WHYS, SYSTEM_NAMES, titleOfPlace, USUAL_REPEAT, USUAL_WEBSITE, usualRepeat, WAYS_TO_READ,
   whyOfPage, whyOfReading,
 } from '../../packages/agent-runtime/src/knowledge-sources/index.ts'
+import { LOOK_EVERY_MS } from '../../packages/agent-runtime/src/store/index.ts'
 
 const [en, de] = [textsOf('en'), textsOf('de')]
 const written = (more: Partial<WrittenSource> = {}): WrittenSource => ({ ...newSource(en), start: 'help.example.test', ...more })
@@ -49,6 +52,13 @@ test('the page has a word for each group, and a sentence for each reason, in bot
 test('the page knows each document system as the Runtime does', () => {
   expect(Object.keys(SYSTEMS).toSorted()).toEqual([...SYSTEM_NAMES].toSorted())
   for (const name of SYSTEM_NAMES) expect([name, SYSTEMS[name].title, SYSTEMS[name].hasRights, SYSTEMS[name].repeats]).toEqual([name, aboutSystem(name).title, aboutSystem(name).hasRights, usualRepeat(name)])
+})
+
+test('the page knows why no notices arrive, which systems send some, and how often the others are asked (KNW-7)', () => {
+  // these three are no trouble, and stand in other words
+  expect([...Object.keys(NEWS_WORDS), 'off', 'paused', 'no_notices'].toSorted()).toEqual([...NEWS_WHYS].toSorted())
+  expect(SYSTEM_NAMES.filter(sendsNotices).toSorted()).toEqual(Object.keys(NOTICES_AT).toSorted() as never)
+  expect(LOOK_MINUTES * 60_000).toBe(LOOK_EVERY_MS)
 })
 
 test('a source without a name of its own is called like its place on both sides, and goes on so with another place', () => {

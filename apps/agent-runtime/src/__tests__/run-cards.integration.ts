@@ -213,7 +213,7 @@ test('one run, then a new version of the package in the middle, one that was bro
 })
 
 test('an area without the part `runs` has neither these numbers nor a choice', async () => {
-  const without = await createInstallation()
+  const without = await createInstallation(undefined, undefined, { off: ['runs'] })
   try {
     const plain = await without.start({ parts: () => [] })
     const person = await addPerson(plain, 'auditor', { finance: ['auditor'] })

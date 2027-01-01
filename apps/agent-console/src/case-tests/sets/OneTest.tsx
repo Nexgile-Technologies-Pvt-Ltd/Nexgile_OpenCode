@@ -3,7 +3,7 @@ import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { caseInWords } from '../../runs/name.ts'
 import { areaPath } from '../../state/address.ts'
-import { type Shown, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { type Shown, useAnswer, useConsole, useTexts, useWayOn } from '../../state/console.tsx'
 import { useActWith } from '../../ui/act.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Link, LinkButton } from '../../ui/Link.tsx'
@@ -37,6 +37,7 @@ export function OneTest({ area, page: { set, look }, known, test, pathOf }: OneT
   const texts = useTexts()
   const { t } = texts
   const { client, address } = useConsole()
+  const leadOn = useWayOn()
   const id = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   const field = useRef<HTMLInputElement>(null)
@@ -89,7 +90,7 @@ export function OneTest({ area, page: { set, look }, known, test, pathOf }: OneT
                 {row.says !== null && row.says !== 'open' && <Pill tone={row.says === 'wrong' || row.says === 'taken_back' ? 'bad' : 'good'}>{t(`caseSets.says.${row.says}`)}</Pill>}
                 {row.sameAs !== null && <span className="text-secondary">{t('caseSets.otherwise')} <Link to={areaPath(area, 'runs', row.sameAs.run)} className="underline underline-offset-2"><bdi>{visible(caseInWords(t, row.sameAs, false))}</bdi></Link></span>}
               </div>
-              {data.open === null ? <p className="text-label text-secondary">{hiddenText(texts, row.words) ?? t('caseTests.deleted')}</p> : (
+              {data.open === null ? <p className="text-label text-secondary">{hiddenText(texts, row) ?? t('caseTests.deleted')}</p> : (
                 <>
                   {data.open.why !== null && data.open.why !== '' && <Notice title={t('caseSets.returned.here')}><bdi className="block whitespace-pre-wrap wrap-anywhere">{visible(data.open.why)}</bdi></Notice>}
                   {data.open.asks.length > 0 && <Asks asks={data.open.asks} />}
@@ -128,7 +129,7 @@ export function OneTest({ area, page: { set, look }, known, test, pathOf }: OneT
             failed={({ error: why, isHeard }) => (why === null ? <Notice kind="bad">{t(isHeard ? 'shell.notDone' : 'caseSets.unsure')}</Notice> : <Refused error={why} />)}
             onDone={() => {
               void known.refresh()
-              address.go(pathOf(next), { replace: true })
+              leadOn(pathOf(next), { replace: true })
             }}
           >
             <p className="text-label">{t('caseSets.takeOut.what')}</p>

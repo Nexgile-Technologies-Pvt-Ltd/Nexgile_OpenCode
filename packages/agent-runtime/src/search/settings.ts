@@ -2,7 +2,7 @@
  * How a knowledge base is searched, and how its documents are cut (KBS-4, docs/agents/knowledge-bases.md): what each setting may be, and what it is
  * when nobody says it. The comment at each one says when it helps and what it costs; the page of the Console says the same.
  */
-import { comparableConditions, type FixedCondition, FIELD_LIMITS, isFieldName } from '@nexgile/agent-spec/documents'
+import { AGE_DAYS, AGE_LIMITS, comparableConditions, type FixedCondition, FIELD_LIMITS, isFieldName } from '@nexgile/agent-spec/documents'
 import { CONDITION_KINDS, type ConditionKind, SEARCH_WAYS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { BaseCondition, SearchSettings } from '../store/index.ts'
@@ -14,7 +14,7 @@ const LENGTH = { least: 200, most: 4_000 }
 const MOST_CONDITIONS = 10
 
 /** Of a new base. With the 60 known questions of #944 no other way finds the right part more often (docs/agents/search.md). */
-export const USUAL_SETTINGS: SearchSettings = { by: 'both', meaning: 0.6, limit: USUAL_PARTS, least: 0, alike: 'keep', sort: false, draft: false, draftUsd: 1, where: [], length: 1_600, shared: 0 }
+export const USUAL_SETTINGS: SearchSettings = { by: 'both', meaning: 0.6, limit: USUAL_PARTS, least: 0, alike: 'keep', sort: false, draft: false, draftUsd: 1, where: [], length: 1_600, shared: 0, age: null }
 /** Of a base from before there were settings: a read says how it is searched, and what it leaves out means the words. */
 export const EARLIER_SETTINGS: SearchSettings = { ...USUAL_SETTINGS, by: 'words', meaning: 0.5 }
 
@@ -25,10 +25,12 @@ const IN_ORDER: ReadonlySet<ConditionKind> = new Set(['less', 'at_most', 'more',
 const NOT_FOR_A_DAY: ReadonlySet<ConditionKind> = new Set(['one_of', 'begins_with'])
 const HAS_ORDER = /^(-?\d{1,30}(\.\d{1,30})?|\d{4}-\d{2}-\d{2}([T ].*)?)$/i
 
+const fieldName = z.string().trim().refine(isFieldName, `begins with a letter and has only letters, numbers, spaces, "_", "." and "-", at most ${FIELD_LIMITS.name} of them`)
+
 export const baseCondition = z
   .strictObject({
     /** As a document names it in its head, or as somebody has set it: `country`. */
-    field: z.string().trim().refine(isFieldName, `begins with a letter and has only letters, numbers, spaces, "_", "." and "-", at most ${FIELD_LIMITS.name} of them`),
+    field: fieldName,
     /** `less`, `at_most`, `more` and `at_least` compare numbers, and days such as 2027-01-31. */
     is: z.enum(CONDITION_KINDS),
     /** One of them is enough. */
@@ -50,6 +52,23 @@ export const baseCondition = z
     if (!today && values.length === 0) say('values', 'names nothing that the field is compared with')
     if (today && NOT_FOR_A_DAY.has(is)) say('is', 'has to be at_most, at_least, less, more, equals or not_equals for a day')
     if (!today && IN_ORDER.has(is) && values.some((value) => !HAS_ORDER.test(value))) say('values', 'has something in it that is no number and no day such as 2027-01-31, and only these can be smaller or larger')
+  })
+
+const { days: DAYS, floor: FLOOR } = AGE_LIMITS
+const ageSetting = z
+  .strictObject({
+    /** After so many days, a document counts half as much. */
+    days: z.int({ error: `The days after which a document counts half as much are a whole number from ${DAYS.least} to ${DAYS.most.toLocaleString('en-US')}` }).min(DAYS.least, `A document counts half as much after ${DAYS.least} day at the earliest`).max(DAYS.most, `A document counts half as much after ${DAYS.most.toLocaleString('en-US')} days at the latest`),
+    /** However old it is, it counts at least so much. */
+    floor: z.number({ error: `What the oldest document counts is a number from ${FLOOR.least} to ${FLOOR.most}, such as 0.3` }).min(FLOOR.least, `The oldest document counts at least ${FLOOR.least}. With less, a very good old document would never be found`).max(FLOOR.most, `The oldest document counts at most ${FLOOR.most}. With more, its age would not count at all: then take no age`),
+    /** Which day counts: when it was changed, when it was made, or a field of it. */
+    day: z.enum(AGE_DAYS),
+    /** For the day `field`: its name, such as `valid from`. Before that day has come, a document counts as an old one. */
+    field: fieldName.nullable().default(null),
+  })
+  .superRefine(({ day, field }, context) => {
+    if (day === 'field' && field === null) context.addIssue({ code: 'custom', path: ['field'], message: 'names no field in which the day stands' })
+    if (day !== 'field' && field !== null) context.addIssue({ code: 'custom', path: ['field'], message: 'has to be null, because the day of the document itself counts' })
   })
 
 const fields = {
@@ -77,6 +96,11 @@ const fields = {
   draftUsd: z.number({ error: 'The money for the drafts of a day is a number of US dollars, such as 1' }).min(0.01, 'The money for the drafts of a day is at least 0.01 US dollars').max(1_000, 'The money for the drafts of a day is at most 1,000 US dollars'),
   /** Only documents for which all of these are true are found, whoever asks. */
   where: z.array(baseCondition).max(MOST_CONDITIONS, `has more than ${MOST_CONDITIONS} conditions`),
+  /**
+   * Newer documents count more. It helps with news, prices, minutes and answers of support; with laws and contracts, it hides what still holds. `null`: the age
+   * of a document does not count. It costs nothing.
+   */
+  age: ageSetting.nullable(),
   /** Letters of a part, at the most. Short parts help with lists and prices, long ones with contracts. Another length reads all documents again. */
   length: z.int({ error: `The length of a part is a whole number of letters from ${LENGTH.least} to ${LENGTH.most}` }).min(LENGTH.least, `A part has room for at least ${LENGTH.least} letters`).max(LENGTH.most, `A part has at most ${LENGTH.most.toLocaleString('en-US')} letters`),
   /** So many letters of the end of a part stand in the next one again. It helps when a rule runs over two parts. The index grows by as much, and all documents are read again. */

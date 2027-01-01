@@ -17,7 +17,7 @@ import { MACHINE_PLATFORM_URL, type CallResult, type MachineCall, type MachineSp
 import type { MachineOf } from '../machines.ts'
 import type { ManagedRunner, RunnerProvider, RunnerSpec, RunnerStatus } from '../provider.ts'
 import { checkRegion, checkRestoreSize, checkSnapshotTags, checkWorkspaceId, newestFirst, SnapshotError, type RestoreTarget, type SnapshotReason, type SnapshotRef, type VolumeSnapshots } from '../volume-snapshots.ts'
-import { dockerReachable } from './docker.ts'
+import { DEV_GH_HOST, dockerReachable, withDevGithubEgress } from './docker.ts'
 
 export const OWN_MACHINES_PROVIDER = 'own-machines'
 /** Where the snapshots of a machine lie: on it. */
@@ -71,12 +71,18 @@ export class OwnMachineRunnerProvider implements RunnerProvider, VolumeSnapshots
     }
   }
 
+  /** On a developer's computer the made-up GitHub is on the lists of a runner, as the docker provider puts it there. */
+  private locally(spec: RunnerSpec): RunnerSpec {
+    if (!this.o.isLocal || !spec.env.GITHUB_WEB_URL?.startsWith('http://host.docker.internal:')) return spec
+    return { ...spec, env: { ...withDevGithubEgress(spec.env), NEXGILE_DEV_GH_HOST: DEV_GH_HOST } }
+  }
+
   async ensureVolume(spec: RunnerSpec): Promise<{ volumeRef: string }> {
-    return this.ask({ do: 'ensureVolume', spec: machineSpec(spec) }, START_MS)
+    return this.ask({ do: 'ensureVolume', spec: machineSpec(this.locally(spec)) }, START_MS)
   }
 
   async create(spec: RunnerSpec): Promise<{ providerRef: string }> {
-    return { providerRef: (await this.ask({ do: 'create', spec: machineSpec(spec) }, START_MS)).ref }
+    return { providerRef: (await this.ask({ do: 'create', spec: machineSpec(this.locally(spec)) }, START_MS)).ref }
   }
 
   async start(providerRef: string): Promise<void> {
@@ -84,7 +90,7 @@ export class OwnMachineRunnerProvider implements RunnerProvider, VolumeSnapshots
   }
 
   async wake(providerRef: string, spec: RunnerSpec): Promise<{ providerRef: string }> {
-    return { providerRef: (await this.ask({ do: 'wake', ref: providerRef, spec: machineSpec(spec) }, START_MS)).ref }
+    return { providerRef: (await this.ask({ do: 'wake', ref: providerRef, spec: machineSpec(this.locally(spec)) }, START_MS)).ref }
   }
 
   async stop(providerRef: string, opts: { graceSeconds: number }): Promise<void> {

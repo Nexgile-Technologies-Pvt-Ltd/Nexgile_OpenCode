@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent } from 'react'
 import { ArrowRight, FileText, LoaderCircle, Paperclip, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { SPEC_STARTER_TEMPLATES, type Spec, type SpecProjectDetail } from '@nexgile/platform-client'
+import { memberAllows, type Spec, SPEC_STARTER_TEMPLATES, type SpecProjectDetail } from '@nexgile/platform-client'
 import { copiedFiles } from '@nexgile/ui/copied-files'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { useFieldSizingFallback } from '@/hooks/useFieldSizingFallback'
@@ -21,8 +21,9 @@ import { PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../page
 import { useFlag, useFlags, useSetFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, wayFromHere, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
+import { useTaken } from '../../shell/use-taken'
 import { useOnce } from '../../studio/once'
 import { needsSetup, readinessStoreFor, useAgentReadiness } from '../agent/readiness'
 import { AgentSetupCard, setupCardOf } from '../agent/AgentSetupCard'
@@ -38,6 +39,7 @@ import { EmptyWays, type OtherWays } from '../components/EmptyWays'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_LINK, SPECS_LINK_ACTION } from '../components/specs-styles'
+import { useProjectPlaces } from '../components/use-project-places'
 import { pathNames } from '../contents/model'
 import { useContents } from '../contents/useContents'
 import { BesideWord } from '../help/PlaceEmpty'
@@ -46,7 +48,7 @@ import { UnsentFiles } from '../knowledge/AddedFiles'
 import { pasteQuestion } from '../markdown-paste'
 import { folderAskedFor } from '../new-spec-form'
 import { NewSpecInFolders } from '../pages/SpecsSection'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { featurePath, knowledgeFilePath, startChangePath, specPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { MANAGERS_NAMED, useManagerNames } from '../project-people'
@@ -124,7 +126,7 @@ function NewChange({ org, project, client }: OfProject) {
   const search = new URLSearchParams(useShellSearch())
   const folderId = search.get('folder')
   const userId = useSession().session?.user.id ?? ''
-  const [handed] = useState(() => takeHandedOver(project.id))
+  const handed = useTaken(`change:${project.id}`, () => takeHandedOver(project.id))
   const [before] = useState(() => (handed ? { ...handed, chatId: null } : readKept(userId, project.id)))
   /** The chat of the last visit, whose proposal still waits (QAL-1); not where the address asks for something else. */
   const [back, setBack] = useState(() => (search.has('chat') || folderId || search.has('from') ? null : before.chatId))
@@ -289,6 +291,7 @@ function NewChange({ org, project, client }: OfProject) {
     setWaits(false)
     const there = isAnother ? null : pageThere(words, specs.snapshot.items)
     if (there) return setTwin(there)
+    const leadOn = wayFromHere()
     setIsMaking(true)
     try {
       // DPH-7: the page of a feature is the one page about it, whoever writes; a list that cannot be read holds nobody up
@@ -302,7 +305,7 @@ function NewChange({ org, project, client }: OfProject) {
       if (!spec) return
       forget()
       // an empty form is no place to come back to; a chat with the agent is
-      navigateShell(specPath(org.slug, project.key, spec.slug), { replace: !state.chatId })
+      leadOn(specPath(org.slug, project.key, spec.slug), { replace: !state.chatId })
     } catch (error) {
       setProblem(specsProblem(error))
     } finally {
@@ -332,13 +335,14 @@ function NewChange({ org, project, client }: OfProject) {
   }
 
   async function agree(chatId: string, messageId: string, card: ChangeProposal, change: AgreedChange | undefined) {
+    const leadOn = wayFromHere()
     setProblem(null)
     const answered = await store.apply(messageId, card.id, undefined, change)
     const href = answered && createdHref(answered, place)
     if (!answered?.applied?.created || !href) return
     const created = answered.applied.created
     forget()
-    navigateShell(href)
+    leadOn(href)
     const panel = await goOnInPanel({ client, orgId: org.orgId, projectId: project.id }, chatId)
     await askForDraft(panel, answered as ChangeProposal, created, t)
   }
@@ -348,9 +352,12 @@ function NewChange({ org, project, client }: OfProject) {
   const write = { label: t('specs.newChange.ways.write'), onPress: () => writeIt() }
   const mayReadCode = !noAgent && !project.guest
   const isReadingCode = way === 'code' && mayReadCode
+  // WHL-6: all of the code has a page of its own, so here a part of it is read
+  const { places } = useProjectPlaces(project)
+  const wholeHref = projectAllows(project, 'document.edit') ? (places.find((place) => place.id === 'wholeProduct')?.path(org.slug, project) ?? null) : null
   const others = [
     ...(noAgent ? [] : [write]),
-    ...(!mayReadCode ? [] : [{ label: t('specs.newChange.ways.code'), onPress: () => setWay('code') }]),
+    ...(!mayReadCode ? [] : [{ label: t(wholeHref ? 'specs.newChange.ways.codePart' : 'specs.newChange.ways.code'), onPress: () => setWay('code') }]),
     ...(noAgent || !hasFiles ? [] : [{ label: t('specs.newChange.ways.documents'), onPress: choose }]),
   ] as unknown as OtherWays
 
@@ -422,7 +429,7 @@ function NewChange({ org, project, client }: OfProject) {
         {noAgent && view.at !== 'made' && <NoAgent org={org} project={project} client={client} isOff={isOff} readiness={readiness.readiness} onReady={() => focusSoon(() => (isFocusLost() ? box.current : null))} />}
         {isReadingCode && (
           <FromCode
-            client={client} org={org} project={project} isLocked={isBusy}
+            client={client} org={org} project={project} wholeHref={wholeHref} isLocked={isBusy}
             onClose={() => setWay(null)}
             onRead={(request, from) => askNow({ client, orgId: org.orgId, projectId: project.id }, { request, source: REVERSE_ENGINEERING, from })}
           />
@@ -550,7 +557,7 @@ function Chip({ file, onRemove }: { file: ChangeFile; onRemove(): void }) {
 /** Why the agent does not write with them, and who can change that; an owner connects a provider here, beside the words that wait for it. */
 function NoAgent({ org, project, client, isOff, readiness, onReady }: OfProject & { isOff: boolean; readiness: ReturnType<typeof useAgentReadiness>['readiness']; onReady(): void }) {
   const { t } = useTranslation()
-  const look = () => readinessStoreFor(client, org.orgId, project.id).load()
+  const look = () => readinessStoreFor(client, org.orgId, project.id).reload()
   // a provider is connected, and none is the default: the card has a button for each, where "as soon as one is connected" would send them in a circle
   const { busy, problem, usable, dialog, onSetUp } = useConnectAi(client, org.orgId, { isMissing: !isOff && readiness !== null && setupCardOf(readiness).kind === 'setUp', onChanged: () => look().then(onReady) })
   if (readiness && usable.length > 0) return <AgentSetupCard client={client} orgId={org.orgId} orgSlug={org.slug} readiness={readiness} onChanged={look} />
@@ -576,7 +583,7 @@ function NoAgent({ org, project, client, isOff, readiness, onReady }: OfProject 
 /** For somebody who may not make a page: who can give them that role. */
 function NotYours({ org, project, client }: OfProject) {
   const { t } = useTranslation()
-  return org.role === 'viewer' && !org.guest
+  return !org.guest && !memberAllows(org, 'specs.work')
     ? <div className="mx-auto w-full max-w-xl py-8"><AskForEditor orgId={org.orgId} title={t('specs.newChange.notAllowed.here')} /></div>
     : <AskManagers org={org} project={project} client={client} />
 }

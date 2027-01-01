@@ -10,7 +10,7 @@ import { en } from '../../__tests__/fixtures'
 import { agentDrawerSnapshot, closeAgentDrawer, openAgentDrawer, resetAgentDrawer } from '../../agent/chat/drawer-state'
 import { chatSkillOf } from '../../agent/chat/skill-menu'
 import { chatStoreFor, resetChatStores, type ChatClient } from '../../agent/chat/store'
-import { draftableSpecs } from '../DraftFromRequirementsDialog'
+import { draftableSpecs, isFeature } from '../DraftFromRequirementsDialog'
 import {
   criteriaDocumentOf,
   criteriaReference,
@@ -21,6 +21,8 @@ import {
   draftWith,
   DRAFT_FLAGS,
   DRAFT_TEST_CASES_SOURCE,
+  FEATURE_PAGE_REQUEST_KEY,
+  featureReference,
   openChatWithSkill,
   requestTitle,
   watchDrawerClose,
@@ -151,6 +153,14 @@ describe('the skill, the spec and its document', () => {
   test('the chip is the document, named after its spec', () => {
     const ref = criteriaReference({ title: 'Lockout', slug: 'lockout' }, { id: ID(7), title: 'Requirements' })
     expect(ref).toEqual({ key: `document:${ID(7)}#`, ref: { kind: 'document', id: ID(7) }, kind: 'document', label: 'Lockout: Requirements' })
+  })
+
+  test('WLK-6: a feature is its own document: told from a spec, and the chip has its name', () => {
+    const [spec] = draftableSpecs([{ id: ID(10), slug: 'zeta', title: 'Zeta', documents: [{ id: ID(11), kind: 'requirements', title: 'Requirements' }] }])
+    expect(isFeature(spec!)).toBe(false)
+    expect(isFeature({ id: ID(8), title: 'Give tools back' })).toBe(true)
+    expect(featureReference({ id: ID(8), title: 'Give tools back' })).toEqual({ key: `document:${ID(8)}#`, ref: { kind: 'document', id: ID(8) }, kind: 'document', label: 'Give tools back' })
+    expect(en(FEATURE_PAGE_REQUEST_KEY, { feature: 'Give tools back' })).toStartWith('Draft acceptance test cases for the feature “Give tools back” from the criteria of its requirements')
   })
 })
 

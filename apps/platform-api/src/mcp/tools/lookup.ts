@@ -18,7 +18,7 @@ import { allowedSpecsActions, authorizeSpecs, effectiveRole, findAnyProject, fin
 import { getDocument, getProjectByKey, getSpecBySlug } from '../../specs/reads.ts'
 import { getProject, getSpecRow, purgeDateOf } from '../../specs/store.ts'
 import { findItem, type ItemLocation } from '../../specs/work-items/records.ts'
-import { McpToolFailure } from '../errors.ts'
+import { addressRefusedWords, McpToolFailure } from '../errors.ts'
 import { projectDocumentsNamed } from '../project-documents.ts'
 import type { McpOrganisation } from '../store.ts'
 import { callOrgOf, type McpToolContext, type McpToolDeps } from './define.ts'
@@ -47,15 +47,20 @@ export class OrgRefused extends McpToolFailure {}
  * The action's own rights (`specs.*` on a project) are `authorizeSpecs`'s, so other refusals are not this gate's.
  */
 async function orgGate(deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx, org: McpOrganisation): Promise<void> {
-  const decision = await decide(tx, ctx.principal, specsAction('project.view'), { orgId: tx.orgId }, defaultResourceGrants, { ssoEnforcementOff: deps.app.config.sso.enforcementOff })
+  const decision = await decide(tx, ctx.principal, specsAction('project.view'), { orgId: tx.orgId }, defaultResourceGrants, { ssoEnforcementOff: deps.app.config.sso.enforcementOff, addresses: deps.app.addressLists })
   if (decision.allow) return
+  // from another address than the organisation listed (CTL-4): the person's own, so an agent can only tell them
+  if (decision.reason === 'address_refused' && decision.address) throw addressRefused(org, decision.address)
   if (decision.reason === 'not_member' && guestsOn(deps, ctx, org) && (await decideProjectGuest(tx, ctx.principal, specsAction('project.view'), { orgId: tx.orgId })).decision.allow) {
+    const refused = await deps.app.addressLists.refuses(tx, ctx.principal, false)
+    if (refused) throw addressRefused(org, refused)
     if (tx.areasOf === ctx.principal.userId) return
     // a tool that is not made for guests: they were never a member, so do not say that they are none any more
     throw new OrgRefused('forbidden', `You are a guest of ${org.slug}: this tool is for its members only.`)
   }
   if (decision.reason === 'not_member') throw new OrgRefused('not_found', `You are no longer a member of ${org.slug}.`)
   if (decision.reason === 'suspended') throw new OrgRefused('forbidden', `The organisation ${org.slug} is suspended.`, { reason: 'org_suspended', organisation: org.slug })
+  if (decision.reason === 'own_key') throw new OrgRefused('forbidden', `The data of ${org.slug} lies under a key of its own that cannot be used at the moment. Only an owner or admin of the organisation can change that.`, { reason: 'own_key_refused', organisation: org.slug })
   if (decision.reason === 'sso_required') {
     throw new OrgRefused('forbidden', `${org.slug} requires signing in through its single sign-on provider: sign this app in again through it.`, {
       reason: 'sso_required',
@@ -63,6 +68,8 @@ async function orgGate(deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx, org: M
     })
   }
 }
+
+const addressRefused = (org: McpOrganisation, refusal: { address: string | null; ask: string }): OrgRefused => new OrgRefused(...addressRefusedWords(org.slug, refusal))
 
 /** Whoever asks here is an agent: an organisation that uses no AI (Settings > AI, the flag `cloud.ai`) gives it nothing. */
 function usesAi(deps: McpToolDeps, org: McpOrganisation): void {;

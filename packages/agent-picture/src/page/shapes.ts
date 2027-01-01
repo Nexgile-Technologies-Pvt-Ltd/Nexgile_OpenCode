@@ -1,5 +1,5 @@
 /** The outline and the icon of each kind of step. Together with the word on the card they tell the kinds apart without a colour. */
-import { AppWindow, ArrowDownWideNarrow, Bookmark, BookPlus, Bot, CircleHelp, CirclePlay, Clock, CodeXml, Columns3, Database, FilePenLine, Flag, Gauge, GitFork, Globe, ListOrdered, Network, Package, Repeat2, Scale, SquareFunction, SquareTerminal, Table2, Tags, Target, UserRound, Workflow, type LucideIcon } from 'lucide-react'
+import { AppWindow, ArrowDownWideNarrow, Bookmark, BookPlus, Bot, CircleHelp, CirclePlay, Clock, CodeXml, Columns3, Database, FilePenLine, Flag, Gauge, GitFork, Globe, KeyRound, ListOrdered, Network, Package, Repeat2, Scale, SquareFunction, SquareTerminal, Table2, Tags, Target, UserRound, Workflow, type LucideIcon } from 'lucide-react'
 import type { StepKind } from '@nexgile/agent-spec/schema'
 import type { PictureStep } from '../picture.ts'
 import type { FactName } from '../size.ts'
@@ -9,7 +9,7 @@ export const START_ICON = CirclePlay
 export const FACT_ICONS: Partial<Record<FactName, LucideIcon>> = { limit: Gauge, approval: UserRound }
 export const KIND_ICONS: Readonly<Record<StepKind, LucideIcon>> = {
   agent: Bot, read: Database, rule: Scale, action: AppWindow, ask: UserRound, choose: GitFork, parallel: Columns3, each: ListOrdered, repeat: Repeat2,
-  classify: Tags, rank: ArrowDownWideNarrow, improve: Target, plan: Network, computer: Globe, workbench: SquareTerminal, wait: Clock, data: Table2, script: CodeXml, code: SquareFunction, remember: Bookmark, 'keep-in-knowledge': BookPlus, 'write-file': FilePenLine, workflow: Workflow, end: Flag,
+  protect: KeyRound, classify: Tags, rank: ArrowDownWideNarrow, improve: Target, plan: Network, computer: Globe, workbench: SquareTerminal, wait: Clock, data: Table2, script: CodeXml, code: SquareFunction, remember: Bookmark, 'keep-in-knowledge': BookPlus, 'write-file': FilePenLine, workflow: Workflow, end: Flag,
 }
 export const iconOf = (known: StepKind | null): LucideIcon => (known ? KIND_ICONS[known] : CircleHelp)
 /** The one of a step: a flow of another package is a box that somebody else has packed. */
@@ -59,6 +59,8 @@ export function shapeOf(known: StepKind | null, width: number, height: number): 
     case 'keep-in-knowledge': return { outline: rounded(width, height, 6), more: `M10 0V${height}M10 ${height - 6}H${width}` }
     // A sheet of paper with its lower corner turned up
     case 'write-file': return { outline: corners([0, 0], [width, 0], [width, height - 14], [width - 14, height], [0, height]), more: `M${width - 14} ${height}V${height - 14}H${width}` }
+    // A card with the hole of a key at its right side
+    case 'protect': return { outline: rounded(width, height, 8), more: `M${width - 13} ${height / 2 - 7}a4 4 0 1 0 0.01 0ZM${width - 13} ${height / 2 + 1}V${height / 2 + 9}` }
     case 'workflow': return { outline: rounded(width - 5, height - 5, 6, 0, 5), behind: rounded(width - 5, height - 5, 6, 5, 0), more: `M6 5V${height}` }
     case 'end': return { outline: rounded(width, height, 28), more: rounded(width - 8, height - 8, 24, 4, 4) }
     case null: return { outline: rounded(width, height, 8) }

@@ -6,6 +6,7 @@ import { afterAll, describe, expect, it } from 'bun:test'
 import { madeUpVault } from '@nexgile/agent-runtime/testing'
 import { tryRate } from './capacity.ts'
 import { compare, wrong } from './compare.ts'
+import { startCustomers } from './customers.ts'
 import { Approver, giveCases, untilQuiet } from './drive.ts'
 import { Door } from './faults/door.ts'
 import { Installation, ownDatabase, until } from './installation.ts'
@@ -144,6 +145,28 @@ describe('the load installation', () => {
       await installation?.close()
       installation = null
       await vault.close()
+    }
+  }, 5 * MINUTE)
+
+  it('a program of a customer asks for refunds over gRPC, and hears of each that it is paid, also when the program that it talks with is killed', async () => {
+    await installation?.close()
+    const settings = (text: string, { grpcPort }: { grpcPort: number }): string => `${text.replace('    name: Finance\n', '$&    features: [programs]\n')}grpc: { listen: "127.0.0.1:${grpcPort}", tls: in_front }\n`
+    const all = (installation = await Installation.open({ programs: 2, company: { ledgerMs: 5, modelMs: 20 }, settings }))
+    const approver = new Approver(all, 0)
+    const customers = await startCustomers(all, { languages: ['grpc'], everyMs: 50, log: () => {} })
+    const taken = async (least: number): Promise<unknown> => until(`${least} refunds`, async () => Object.keys((await all.books()).booked).length >= least)
+    try {
+      await taken(3)
+      await all.kill(0)
+      await taken(10)
+      const served = await customers.stop()
+      expect(served.taken.size).toBeGreaterThanOrEqual(10)
+      expect([...served.paid]).toEqual([...served.taken])
+      const { booked, repeated } = await all.books()
+      expect([...new Set(Object.values(booked)), repeated]).toEqual([1, 0])
+    } finally {
+      await customers.close()
+      await approver.stop()
     }
   }, 5 * MINUTE)
 

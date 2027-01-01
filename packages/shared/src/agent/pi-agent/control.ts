@@ -78,6 +78,7 @@ export async function updateRuntimeConfig(this: PiAgent, update: BackendRuntimeU
 }
 
 export async function abort(this: PiAgent, reason?: string): Promise<void> {
+  this.stops++;
   this.cancelPendingCompactions();
   // Fire Stop hook event (fire-and-forget)
   this.emitAutomationEvent('Stop', { hook_event_name: 'Stop' });
@@ -98,6 +99,7 @@ export async function abort(this: PiAgent, reason?: string): Promise<void> {
 }
 
 export function forceAbort(this: PiAgent, reason: AbortReason): void {
+  this.stops++;
   this.cancelPendingCompactions();
   // Fire Stop hook event (fire-and-forget)
   this.emitAutomationEvent('Stop', { hook_event_name: 'Stop' });
@@ -182,6 +184,7 @@ export function takePendingSteers(this: PiAgent): PendingSteer[] {
 }
 
 export function destroy(this: PiAgent): void {
+  this.isEnded = true;
   this.stopConfigWatcher();
 
   // Unregister session-scoped tool callbacks
@@ -196,6 +199,7 @@ export function destroy(this: PiAgent): void {
 }
 
 export async function disposeForRestart(this: PiAgent): Promise<void> {
+  this.isEnded = true;
   this.stopConfigWatcher();
 
   if (this.config.session?.id) {

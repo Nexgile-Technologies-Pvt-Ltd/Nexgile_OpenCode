@@ -22,6 +22,7 @@ import type { Page } from '@playwright/test'
 import { lastUserText } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { isDevelopmentVersion } from '../support/perf.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { gate } from '../support/scripted.ts'
 import { stack } from '../support/stack.ts'
@@ -58,7 +59,7 @@ test('a requirement written by hand gets its number, its criteria have theirs, a
   await page.keyboard.press('Enter')
   await page.keyboard.type('THE order SHALL stay as it is')
 
-  const written = await untilStored(team, at.id, (markdown) => /^### REQ-[A-Z]+-001: A paid order cannot be cancelled$/m.test(markdown), 'the requirement has its number')
+  const written = await untilStored(team, at.id, (markdown) => /^### REQ-[A-Z]+-001: A paid order cannot be cancelled$/m.test(markdown) && markdown.includes('THE order SHALL stay as it is'), 'the requirement has its number, and all that was typed is stored')
   const ref = /REQ-[A-Z]+-001/.exec(written)![0]
   expect(written).toContain('\n1. WHEN the clerk cancels a paid order THEN THE shop SHALL refuse it\n2. THE shop SHALL say who can pay the money back\n3. THE order SHALL stay as it is')
   // the caret never left the place where the person writes
@@ -344,7 +345,7 @@ test('a page with 60 requirements and 600 criteria opens within a second, and th
   await seedDocument(team, small.id, `# Small one\n\n## Requirements\n\n${deep('REQ-SO-001', 'One', 'It is small.')}`)
   const page = team.people[EDITOR]!.page
   await page.setViewportSize({ width: 1440, height: 900 })
-  const isBuilt = !(await (await page.request.get(`${stack.web}/`)).text()).includes('/@vite/client')
+  const isBuilt = !(await isDevelopmentVersion(page))
   const smallPath = at.path.replace('cancel-an-order', 'small-one')
   await openShown(page, team, smallPath, page.locator('.document-tree').getByRole('link', { name: 'Cancel an order' }))
 

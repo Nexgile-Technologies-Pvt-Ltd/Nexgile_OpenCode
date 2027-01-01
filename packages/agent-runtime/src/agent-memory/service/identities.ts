@@ -13,6 +13,7 @@ import { localSecrets, SecretMissing } from '../../secrets/local.ts'
 import type { AzureAccess } from '../../secrets/places.ts'
 import type { Access } from '../../secrets/service.ts'
 import { SecretUnreadable } from '../../secrets/unreadable.ts'
+import { McpMemoryServers } from './mcp/server.ts'
 import { ServiceProblem } from './service.ts'
 
 /** `machine`: the role or the managed identity of the machine, the container or the pod. `workload`: the identity that Kubernetes gives to the pod, at Azure. `key`: somebody has given one. */
@@ -22,6 +23,8 @@ export interface ToSign {
   method: string
   url: string
   body: string | null
+  /** Those that say what is asked, beside the usual ones. A cloud that signs the request signs them too. */
+  headers?: Record<string, string>
 }
 /** The headers that say who asks. `isAgain`: the last ones were refused. Rejects with `ServiceProblem`. */
 export type SignIn = (request: ToSign, options: { signal: AbortSignal; isAgain: boolean }) => Promise<Record<string, string>>
@@ -44,7 +47,11 @@ export class ServiceIdentities {
   private readonly machines = new Map<string, () => Promise<AwsIdentity>>()
   private readonly logins = new Map<string, Access>()
 
+  /** The MCP servers that keep the memory of an area, with their sessions. */
+  readonly servers: McpMemoryServers
+
   constructor(private readonly parts: IdentityParts) {
+    this.servers = new McpMemoryServers(parts)
     this.google = googleAccess({ fetch: parts.fetch, clock: parts.clock, ...(parts.env && { env: parts.env }) })
   }
 
@@ -54,7 +61,7 @@ export class ServiceIdentities {
     return (request) => said(async () => {
       const { host, pathname, searchParams } = new URL(request.url)
       const signed = signedForAws(
-        { method: request.method, host, path: pathname, query: [...searchParams], headers: request.body === null ? {} : { 'content-type': 'application/json' }, body: request.body ?? '' },
+        { method: request.method, host, path: pathname, query: [...searchParams], headers: { ...(request.body !== null && { 'content-type': 'application/json' }), ...request.headers }, body: request.body ?? '' },
         await identity(), { service, region, now: machineNow(this.parts.clock) },
       )
       const { host: _, ...headers } = signed
@@ -63,12 +70,12 @@ export class ServiceIdentities {
   }
 
   /** `key`: the secret of the app registration `client` in the tenant. */
-  microsoft({ host, way, tenant, client, signInAddress, key }: { host: string; way: SignInWay; tenant?: string; client?: string; signInAddress?: string; key(): Promise<string> }): SignIn {
+  microsoft({ host, way, tenant, client, signInAddress, key, audience }: { host: string; way: SignInWay; tenant?: string; client?: string; signInAddress?: string; key(): Promise<string>; /** Left out: that of AI Foundry. */ audience?: string }): SignIn {
     const cloud = CLOUDS.find(({ hosts }) => hosts.test(host)) ?? USUAL_CLOUD
     const token = async (isAgain: boolean): Promise<string> => {
       const access = this.azureAccess(way, tenant, client)
       const secret = way === 'key' ? await key() : null
-      const identity: AzureIdentity = { access, signInAddress: signInAddress ?? cloud.signIn, audience: cloud.audience, setting: 'signIn', orOnPage: 'how the memory service signs in' }
+      const identity: AzureIdentity = { access, signInAddress: signInAddress ?? cloud.signIn, audience: audience ?? cloud.audience, setting: 'signIn', orOnPage: audience === undefined ? 'how the memory service signs in' : 'how the Runtime signs in at the service' }
       // another secret is another sign-in
       const id = JSON.stringify([identity, secret === null ? null : Bun.hash(secret).toString(36)])
       let login = this.logins.get(id)

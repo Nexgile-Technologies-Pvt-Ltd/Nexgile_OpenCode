@@ -1,0 +1,29 @@
+id: make-label-in-trello
+title: Make a label in Trello
+description: It shows at a glance what a card waits for. It goes away with its board.
+object: board
+connection: trello
+call: { action: make-label, version: "1" }
+input:
+  type: object
+  properties:
+    board: { type: string, title: Number of the board, minLength: 1, maxLength: 300 }
+    name: { type: string, title: Name of the label, minLength: 1, maxLength: 100 }
+    color: { type: string, title: Color, enum: [green, yellow, orange, red, purple, blue, sky, lime, pink, black] }
+  required: [board, name, color]
+output:
+  type: object
+  properties:
+    label: { type: string, title: Its number }
+  required: [label]
+effect: reversible
+undo: delete-label-in-trello
+key_sent_as: connection
+key: ["${input.board}", "${input.name}"]
+check: { read: board-in-trello, with: { board: "${input.board}" }, expect: 'len(where(${output.labels}, "name", "==", ${input.name})) > 0' }
+limit: { count_of: actions, max: 200, per: day, for: workflow }
+approval: { when: never, reason: "It only adds a name to a board that nobody else sees yet." }
+state: approved
+source: { kind: document, ref: documents/how-we-set-up-projects.md, place: What stands in it, quote: "Work that only this order needs is added to it." }
+owner: role:project-lead
+valid: { from: 2026-01-01, until: null }

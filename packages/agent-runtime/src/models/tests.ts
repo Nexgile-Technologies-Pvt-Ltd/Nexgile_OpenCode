@@ -77,7 +77,7 @@ export function askOne(parts: Omit<ModelClientParts, 'settings' | 'reserveTested
       const role = `test-${++count}`
       asked.set(role, withPictures ? { ...chosen, sees: true } : chosen)
       try {
-        return await client.call({ ...question, areaId, role }, signal, reader)
+        return await client.call({ ...question, areaId, role, textsOf: [] }, signal, reader)
       } finally {
         asked.delete(role)
       }

@@ -131,6 +131,33 @@ export function whyOfReading({ kind = 'website', why, aboutWhy }: { kind?: strin
   return /^\d+$/.test(aboutWhy) ? `${said} It says ${aboutWhy}.` : `${said} ${whyOfPage(aboutWhy)}`
 }
 
+/** Why a system sends no notices to this Runtime, and why it is not asked. `{system}` is its name. */
+const OF_NEWS = {
+  off: 'Nobody asks for what is new between two readings of this source.',
+  paused: 'The source is paused.',
+  no_notices: '{system} sends no notices about this.',
+  no_address: 'This Runtime has no address that {system} could reach: the address in its settings is none on the internet with https.',
+  not_reached: '{system} cannot reach this Runtime from the internet.',
+  rights_missing: '{system} does not let the account of the connection ask for notices there.',
+  taken: 'Another program has the notices of this place already, with the same registration at {system}, which sends them to one address only.',
+  refused: '{system} did not take the question for notices.',
+  connection: 'The connection to {system} cannot be used.',
+  no_answer: '{system} gave no good answer when it was asked for notices.',
+  ended: 'The notices have ended at {system}, and new ones are asked for.',
+  lost: 'Something was changed there, and no notice has told it. Somebody looks whether they still come.',
+}
+export const NEWS_WHYS: readonly string[] = Object.keys(OF_NEWS)
+const OF_REFUSAL: Readonly<Record<string, string>> = {
+  'push.webhookUrlUnauthorized': 'Google sends notices only to a host that belongs to the project of the connection. Somebody says so once in the Google Cloud console.',
+}
+export function whyNoNews(system: string, why: string | null, aboutWhy: string | null): string | null {
+  if (why === null || !Object.hasOwn(OF_NEWS, why)) return null
+  const said = OF_NEWS[why as keyof typeof OF_NEWS].replaceAll('{system}', system)
+  if (aboutWhy === null) return said
+  const more = Object.hasOwn(OF_PROBLEM, aboutWhy) ? OF_PROBLEM[aboutWhy as SystemProblemCode] : Object.hasOwn(OF_REFUSAL, aboutWhy) ? OF_REFUSAL[aboutWhy]! : `It says ${aboutWhy}.`
+  return `${said} ${more}`
+}
+
 /** Why nobody may read a document for now, for whoever looks after the source. Each one is closed until its system says who may. */
 const OF_RIGHTS: Record<ClosedReason | typeof NO_ANSWER, string> = {
   no_answer: 'The system answers for others, and gives no good answer to who may read these. They are asked for with every reading.',

@@ -9,6 +9,7 @@
  */
 
 import { isSourceUsable, type LoadedSource } from '@nexgile/shared/sources'
+import { ownSignInWords, personsTurn, type OwnSignInRule, type SourceTurn } from '@nexgile/shared/sources/own-sign-ins'
 
 export const PAGE_SOURCE_AUTH_REQUIRED_PREFIX = 'source-auth-required'
 
@@ -26,3 +27,9 @@ export function assertPageSourceUsable(source: LoadedSource): void {
     `${PAGE_SOURCE_AUTH_REQUIRED_PREFIX}: reconnect "${source.config.slug}" in the app`,
   )
 }
+
+/** What a page hears when whoever pressed its button has to sign in to this source themselves (CTL-7). */
+export const pageSignInNeeded = (rule: OwnSignInRule): string => `${PAGE_SOURCE_AUTH_REQUIRED_PREFIX}: ${ownSignInWords.page(rule)}`
+
+/** Whoever pressed the button (`by`) asks a source that people sign in to themselves, with their own account. */
+export const pageTurn = (by: string | undefined): SourceTurn => ({ ...personsTurn(by), signInNeeded: ({ rule }) => pageSignInNeeded(rule) })

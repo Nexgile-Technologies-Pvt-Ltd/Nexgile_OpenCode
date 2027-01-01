@@ -125,9 +125,33 @@ export function lineName(line: Pick<Line, 'group' | 'sides'>): string | null {
   return [side.document.specTitle ?? side.document.title, side.anchor && anchorWords(side.anchor, side.heading ?? '')].filter(Boolean).join(' ')
 }
 
+/** The first number of a value, however it is written: "50.00 €" and "50 €" have one. Without a number the value itself. */
+function numberIn(value: string): string {
+  const number = /\d+(?:[.,]\d+)*/.exec(value)?.[0]
+  return number === undefined ? value.trim().toLowerCase() : String(Number(number.replace(/[.,](?=\d{3}(?!\d))/g, '').replace(',', '.')))
+}
+
+/**
+ * The values of several texts that name the same number in other words, each number once with its shortest words, and how many were left out:
+ * "14 days", "14 complete 24-hour periods" and "14 or fewer days" are "14 days" and 2 more. What the code says always stands there.
+ */
+function shortly(sides: readonly { kind: Line['sides'][number]['kind']; value: string }[]): { either: string[]; more: number } {
+  const all = [...new Set(sides.map((s) => s.value))]
+  if (all.length < 3) return { either: all, more: 0 }
+  const code = new Set(sides.flatMap((s) => (s.kind === 'code' ? [s.value] : [])))
+  const texts = new Map<string, string>()
+  for (const value of all) {
+    if (code.has(value)) continue
+    const known = texts.get(numberIn(value))
+    if (known === undefined || value.length < known.length) texts.set(numberIn(value), value)
+  }
+  const either = [...texts.values(), ...code]
+  return either.length < 2 ? { either: all, more: 0 } : { either, more: all.length - either.length }
+}
+
 /** What the sides come to, behind the question: "10 minutes, the design says 5 minutes", or "90 days or 60 days". */
-export function lineSays(line: Pick<Line, 'group' | 'sides'>): { words: Words } | { either: string[] } | null {
-  const values = [...new Set(line.sides.flatMap((s) => (s.readable && s.value ? [s.value] : [])))]
+export function lineSays(line: Pick<Line, 'group' | 'sides'>): { words: Words } | { either: string[]; more: number } | null {
+  const said = line.sides.flatMap((s) => (s.readable && s.value ? [{ kind: s.kind, value: s.value }] : []))
   if (line.group === 'designs') {
     const code = line.sides.find((s) => s.kind === 'code' && s.value)?.value
     const design = line.sides.find((s) => s.kind === 'design' && s.value)?.value
@@ -135,7 +159,8 @@ export function lineSays(line: Pick<Line, 'group' | 'sides'>): { words: Words } 
     if (design) return { words: { key: 'specs.differences.list.says.design', values: { design } } }
     return code ? { words: { key: 'specs.differences.list.says.code', values: { code } } } : null
   }
-  return values.length > 1 ? { either: values } : null
+  const says = shortly(said)
+  return says.either.length > 1 ? says : null
 }
 
 export type OpinionTone = 'code' | 'text' | 'unsure'

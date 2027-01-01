@@ -35,7 +35,8 @@ const start = (lines?: string, features?: Parameters<typeof withFeatures>) => t.
 beforeAll(async () => {
   ;({ servers, close } = await startFakeOAuthMcp({ port: 0 }))
   servers.add('second', { title: 'Another ledger, with the same key.', protocol: '2025-11-25', content: partsShop(), signIn: 'bearer' })
-  t = await createInstallation()
+  // with "connections" an administrator may save more kinds than those of the file (own-connections.integration.ts)
+  t = await createInstallation(undefined, undefined, { off: ['connections'] })
   program = await start()
   ada = await addPerson(program, 'Ada', { finance: ['administrator'] })
   max = await addPerson(program, 'Max', { finance: ['administrator'] })
@@ -154,7 +155,7 @@ describe('the file and the page', () => {
   test('the file takes a name over and gives it back, and "settings write" puts what was saved into it', async () => {
     const own = await createInstallation()
     try {
-      const file = (lines: string, features: Parameters<typeof withFeatures> = ['mcp', 'settings']) => own.settings((text) => inFinance(lines)(withFeatures(...features)(text)))
+      const file = (lines: string, features: Parameters<typeof withFeatures> = ['mcp', 'settings']) => own.settings((text) => inFinance(lines)(withFeatures(...features)(text)), (['mcp', 'settings'] as const).filter((part) => !features.includes(part)))
       let one = await own.start({ parts: PARTS }, file(NAMES))
       const olga = await addPerson(one, 'Olga', { finance: ['administrator'] })
       const put = async (value: object, replaces: number | null = null) => (await call(one, olga, 'PUT', `${AREA}/settings/connections.shop`, { value, replaces, reason: 'Parts' })).body

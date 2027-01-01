@@ -22,6 +22,7 @@
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
+import { ownSystem } from './own-system.ts';
 
 /** What sandboxed commands may reach on the network. */
 export type SandboxNetworkMode = 'blocked' | 'limited' | 'open';
@@ -179,6 +180,65 @@ export function screenCommandEnv(home: string | undefined): Record<string, strin
   };
 }
 
+/**
+ * The folder of Docker in the workspace (MCH-5), set by the cloud runner in an image that has it. A sandboxed command gets
+ * it read-only: the engine's socket and the `docker` program are in it while the workspace has Docker, and `ports/` holds a
+ * file for each open port of a container, on which the sandbox's bridge listens.
+ */
+export const SANDBOX_DOCKER_ENV = 'NEXGILE_SANDBOX_DOCKER';
+/** In that folder. */
+export const DOCKER_SOCKET_NAME = 'docker.sock';
+export const DOCKER_PORTS_FOLDER = 'ports';
+/** In the folder of the ports: `PORT <n>\n`, then the bytes of a connection to that port. */
+export const DOCKER_PORTS_SOCKET = 'ports.sock';
+/** Tells the bridge where the open ports of the workspace's containers are (MCH-5); set inside the sandbox only. */
+export const SANDBOX_DOCKER_PORTS_ENV = 'NEXGILE_SANDBOX_DOCKER_PORTS';
+
+/** What a command needs beside the socket at its usual place (`infra/runner/etc/commands.sh` sets the same). */
+export function dockerCommandEnv(home: string | undefined): Record<string, string> {
+  return {
+    // A sign-in to a registry: `~/.docker` is hidden from commands, and what they write there is gone with the next
+    ...(home ? { DOCKER_CONFIG: `${home}/.local/config/docker` } : {}),
+    // The helper of Testcontainers that removes what a test left behind: where the socket is for a container, and that it
+    // needs no rights of the machine's own (in the names of the libraries for Java, .NET, Go, Python and Node.js). The ports
+    // of containers are on localhost; the libraries look elsewhere where a runner is a container itself (`/.dockerenv`)
+    TESTCONTAINERS_HOST_OVERRIDE: 'localhost',
+    TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE: '/var/run/docker.sock',
+    TESTCONTAINERS_RYUK_CONTAINER_PRIVILEGED: 'false',
+    TESTCONTAINERS_RYUK_PRIVILEGED: 'false',
+  };
+}
+
+/**
+ * The folder of the workspace's phones (MCH-8), set by the cloud runner. A sandboxed command gets it read-only: in `ports/` it holds a file for each port of
+ * the phones (that of the Android Debug Bridge, and those that a test forwards), with the same socket as Docker's.
+ */
+export const SANDBOX_PHONES_ENV = 'NEXGILE_SANDBOX_PHONES';
+/** Tells the bridge where these ports are; set inside the sandbox only. */
+export const SANDBOX_PHONE_PORTS_ENV = 'NEXGILE_SANDBOX_PHONE_PORTS';
+
+/** Where the commands have the Android tools, below the home folder: they add to it what a build needs. */
+export const ANDROID_TOOLS_FOLDER = '.android/sdk';
+
+/** What Android's build tools look for, once the licence is accepted (`infra/runner/etc/commands.sh` sets the same). */
+export function phoneCommandEnv(home: string | undefined): Record<string, string> {
+  return home ? { ANDROID_HOME: `${home}/${ANDROID_TOOLS_FOLDER}` } : {};
+}
+
+/**
+ * The folder of the databases beside the workspace (MCH-6), set by the cloud runner. A sandboxed command gets it read-only, and the bridge inside
+ * reads from it on which ports the databases answer and which variables programs look for. The bridge takes both variables out of the command's environment.
+ */
+export const SANDBOX_SERVICES_ENV = 'NEXGILE_SANDBOX_SERVICES';
+/** The database that the command works with: each thread has its own (`sideDatabaseName`). */
+export const SANDBOX_DATABASE_ENV = 'NEXGILE_SANDBOX_DATABASE';
+/** In that folder: a file for each open port, and the socket that says where its server is. */
+export const SERVICES_PORTS_FOLDER = 'ports';
+/** `PORT <n> <database>\n`; the answer is `AT <path of the server's socket>\n`, or `NO <kind> <why, in one line>\n`. The line stays open as long as the connection is used. */
+export const SERVICES_PORTS_SOCKET = 'ports.sock';
+/** In that folder: `{ "<name>": "<value>" }`, with `{database}` where the database is named. A command keeps a variable that it has already. */
+export const SERVICES_VARIABLES_FILE = 'variables.json';
+
 /** Comma-separated hosts the workspace may reach (RUN-09's allow-list, set by PLT-07). */
 export const EGRESS_ALLOWED_DOMAINS_ENV = 'NEXGILE_EGRESS_ALLOWED_DOMAINS';
 /** The fields forced mode fixes; a change to any of them is refused. */
@@ -190,8 +250,11 @@ export function isSandboxForced(env: NodeJS.ProcessEnv = process.env): boolean {
 }
 
 /** The values forced mode fixes, or null when nothing is forced (the desktop). */
-export function forcedSandboxSettings(env: NodeJS.ProcessEnv = process.env): Pick<SandboxSettings, typeof LOCKED_SANDBOX_FIELDS[number]> | null {
-  return isSandboxForced(env) ? { enabled: true, requireSandbox: true, mcpServers: true } : null;
+export function forcedSandboxSettings(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): Pick<SandboxSettings, typeof LOCKED_SANDBOX_FIELDS[number]> | null {
+  if (!isSandboxForced(env)) return null;
+  // Windows has none for its own programs (MCH-11): there the agent's account and the system's firewall hold them, and only trusted people get such a machine
+  const has = ownSystem(env, platform) !== 'windows';
+  return { enabled: has, requireSandbox: has, mcpServers: has };
 }
 
 /** `NEXGILE_EGRESS_ALLOWED_DOMAINS` as host patterns, or null when it is not set. */

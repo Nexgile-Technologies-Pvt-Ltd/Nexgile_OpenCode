@@ -26,6 +26,9 @@ export const STUDIO_RULES_PERIOD_LIMITS = {
   areaDays: 200_000,
   /** Areas that the page names for one rule, those with something wrong first. The files name every one. */
   areasShown: 50,
+  /** Requests of people that the page and the JSON name, those that are late first. The archive names as many as `requestsInFile`. */
+  requestsShown: 500,
+  requestsInFile: 50_000,
   reportSeconds: 100,
 } as const
 const L = STUDIO_RULES_PERIOD_LIMITS
@@ -135,6 +138,34 @@ export const StudioPeriodArea = z.strictObject({
 })
 export type StudioPeriodArea = z.infer<typeof StudioPeriodArea>
 
+export const STUDIO_REQUEST_KINDS = ['know', 'copy', 'correct', 'delete', 'limit', 'no_sale', 'no_automation', 'explain'] as const
+export const STUDIO_REQUEST_ANSWERS = ['done', 'partly', 'refused'] as const
+/** A request of a person about their own data. Who it was is known in the area alone. */
+export const StudioPeriodRequest = z.strictObject({
+  runtime: z.string(),
+  area: z.string(),
+  number: z.number().int().min(1).describe('As the Console of the Runtime calls it.'),
+  what: z.enum(STUDIO_REQUEST_KINDS),
+  title: z.string(),
+  laws: z.array(z.string()).describe('The sets by which it is answered.'),
+  came: Day,
+  due: Day.describe('By when the person had to have an answer.'),
+  answered: Day.nullable(),
+  answer: z.enum(STUDIO_REQUEST_ANSWERS).nullable(),
+  done: Day.nullable().describe('When nothing of it was open any more: also what had to wait was deleted.'),
+  late: z.boolean().describe('The answer came after its day, or its day is over without one.'),
+})
+export type StudioPeriodRequest = z.infer<typeof StudioPeriodRequest>
+export const StudioPeriodRequests = z.strictObject({
+  count: Count.describe('Requests that were open at some moment of this time.'),
+  late: Count,
+  open: Count.describe('Those without an answer at the end of this time.'),
+  list: z.array(StudioPeriodRequest).max(L.requestsShown),
+  more: Count.describe('Requests that are not named here.'),
+  untold: Count.describe('More of them were noted or answered on days with very many, and nobody told their days.'),
+})
+export type StudioPeriodRequests = z.infer<typeof StudioPeriodRequests>
+
 export const StudioRulesPeriod = z.strictObject({
   format: z.literal(STUDIO_RULES_PERIOD),
   made_at: Timestamp,
@@ -151,6 +182,7 @@ export const StudioRulesPeriod = z.strictObject({
   sets: z.array(StudioPeriodSet),
   areas: z.array(StudioPeriodArea),
   projects: z.array(StudioRuleSetProject.omit({ id: true })),
+  requests: StudioPeriodRequests.nullable().describe('What people asked about their own data. Null: no set of this report is a law that gives them this right.'),
 })
 export type StudioRulesPeriod = z.infer<typeof StudioRulesPeriod>
 

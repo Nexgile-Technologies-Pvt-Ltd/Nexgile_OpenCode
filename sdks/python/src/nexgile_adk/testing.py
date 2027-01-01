@@ -46,6 +46,7 @@ from nexgile_adk.part import (
     value_with,
     written,
 )  # fmt: skip
+from nexgile_adk.protecting import Layout, LockingWay, ProtectedThen, SigningWay, protected_then
 from nexgile_adk.resources import Connection
 from nexgile_adk.workflows import Workflow
 
@@ -55,6 +56,7 @@ __all__ = [
     "answer",
     "case",
     "checked",
+    "encrypted",
     "event",
     "expect",
     "fault",
@@ -74,6 +76,7 @@ __all__ = [
     "remembered",
     "said",
     "shows",
+    "signed",
 ]
 
 Values: TypeAlias = Mapping[str, Value]
@@ -125,6 +128,42 @@ def event(step: StepReference | str, brings: Values | None = None, *, after: Dur
     """
     id = step.id if isinstance(step, StepReference) else step
     return EventThen(written(step=id, brings=brings, after=maybe_duration(after)))
+
+
+def encrypted(
+    at: str,
+    way: LockingWay,
+    key: str,
+    *,
+    fields: Sequence[str] | None = None,
+    more_keys: Sequence[str] | None = None,
+    sign_with: str | None = None,
+    layout: Layout | None = None,
+    bound_to: str | None = None,
+) -> ProtectedThen:
+    """What somebody outside has encrypted before the case begins: ``testing.encrypted("file", "openpgp", "salary-pgp", sign_with="provider-pgp")``.
+
+    ``at`` is the field of the input. The keys are made up for the test, so everybody can read what stands in it.
+    """
+    return protected_then(at, "encrypt", way, key, None, fields, more_keys, sign_with, layout, bound_to)
+
+
+def signed(
+    at: str,
+    way: SigningWay,
+    key: str,
+    *,
+    of: str | None = None,
+    fields: Sequence[str] | None = None,
+    more_keys: Sequence[str] | None = None,
+    layout: Layout | None = None,
+) -> ProtectedThen:
+    """What somebody outside has signed before the case begins: ``testing.signed("signature", "hmac-sha256", "bank-signature", of="receipt")``.
+
+    ``at`` is the field of the input that gets the signature, and ``of`` the one that is signed. With ``fields``, ``at`` is a list, and each of
+    its items gets its own. With ``"openpgp"`` and the same field in both, the text and its signature stand there in one letter.
+    """
+    return protected_then(at, "sign", way, key, of, fields, more_keys, None, layout, None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -436,6 +475,30 @@ def expect(
 
 
 @dataclass(frozen=True, slots=True)
+class InVariant:
+    value: Mapping[str, Json]
+
+
+def in_variant(*, state: Literal["done", "failed"] | None = None, output: Sequence[Condition[Found]] | None = None) -> InVariant:
+    """What is expected in one variant of a decision table in place of ``expect``. ``state="failed"``: the table gives an error for it."""
+    return InVariant(written(state=state, output=None if output is None else [expression_text(one, Found()) for one in output]))
+
+
+@dataclass(frozen=True, slots=True)
+class InVariants:
+    value: Mapping[str, Json]
+
+
+def in_variants(which: Literal["all"] | Sequence[str], *, but: Mapping[str, InVariant] | None = None) -> InVariants:
+    """One case for several variants of a decision table: ``testing.in_variants("all", but={"austria": testing.in_variant(output=[...])})``.
+
+    ``which`` is "all", or a list with the ids of variants. "basis" is the table without its variants. The field that chooses the variant gets a
+    value of each of them.
+    """
+    return InVariants({"in": json_of(which), **written(but=None if but is None else {name: one.value for name, one in but.items()})})
+
+
+@dataclass(frozen=True, slots=True)
 class MadeFrom:
     digest: str
     test: str
@@ -525,6 +588,8 @@ def package_test(
     memory: Sequence[Remembered] | None = None,
     kept: Sequence[KeptThen] | None = None,
     input: Values | None = None,
+    protect: Sequence[ProtectedThen] | None = None,
+    variants: InVariants | None = None,
     talk: Sequence[str | Said] | None = None,
     answers: Sequence[Answer] | None = None,
     events: Sequence[EventThen] | None = None,
@@ -542,18 +607,23 @@ def package_test(
     what the workflow has kept from earlier runs. Without it, this is the first run.
     ``input`` is needed, unless a person talks with an agent that has ``chat``: then ``talk`` holds their messages, one after the other, and the
     agent gets no input. A message that says more than its text is a ``said``. Without ``person``, somebody with the first role of ``open_to`` writes.
+    ``protect`` is what of the input somebody outside has encrypted or signed, one after the other: ``testing.encrypted``, ``testing.signed``.
     ``events`` are those for which the workflow waits. One that is not there does not come: the step fails at its deadline.
     With ``recorded``, what the systems answered in a real case, the test reaches no system at all, and ``start`` holds documents alone.
+    ``variants`` runs the case for several variants of a decision table, one after the other, with ``testing.in_variants``. Only for a rule.
     ``others`` is what flows and agents of other packages answer. One without an answer there is asked for real, when the test is given its package.
     """
     if input is None and talk is None:
         raise WrongPackage(f'The test "{id}" has no "input": what does the {of.kind} "{of.id}" get?')
+    if variants is not None and not isinstance(of, Rule):
+        raise WrongPackage(f'Only a decision table has variants. Take "variants" out of the test "{id}", or let it test the rule alone.')
     value = written(
         id=checked_id(id, "a test"), title=title_from(id, title), description=description, **{of.kind: of.id},
         made_from=None if made_from is None else {"entry": f"{of.kind}:{of.id}", "digest": made_from.digest, "test": made_from.test}, must=must,
         at=None if at is None else moment_text(at), person=None if person is None else person.value, start=start,
         memory=None if memory is None else [one.value for one in memory],
         kept=None if kept is None else [one.value for one in kept], input=input or {},
+        protect=None if protect is None else [one.value for one in protect], variants=None if variants is None else variants.value,
         talk=None if talk is None else [one if isinstance(one, str) else one.value for one in talk],
         answers=None if answers is None else [one.value for one in answers],
         events=None if events is None else [one.value for one in events],

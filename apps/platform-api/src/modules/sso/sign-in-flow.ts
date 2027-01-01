@@ -23,6 +23,7 @@ import { betaSignupGate } from '../../beta/allowlist.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { comesFrom, fromRequest } from '../address-lists/came-from.ts'
 import { clearSignInCookie, cookieNames, readCookie, sessionCookie } from '../identity/cookie.ts'
 import type { SignInFailureReason } from '../identity/handlers.ts'
 import { FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS, looksLikeAttack, mayCreateAccount } from '../identity/one-address.ts'
@@ -228,7 +229,8 @@ export function signInFlows(deps: AppDeps) {
         duration_ms: Math.round(ownMs * 100) / 100,
         provider_ms: Math.round(state.providerMs * 100) / 100,
       })
-      return { location: jit === 'off' || jit === 'removed' ? await landingWithout(org.orgId, result.userId, attempt.returnTo) : attempt.returnTo }
+      if (jit === 'off' || jit === 'removed') return { location: await landingWithout(org.orgId, result.userId, attempt.returnTo) }
+      return { location: await landingOutside(ctx, org.orgId, { userId: result.userId, sessionId: result.sessionId, identityProviderId: row.id }, attempt.returnTo) }
     }
 
     /**
@@ -246,6 +248,17 @@ export function signInFlows(deps: AppDeps) {
       )
       const home = row ? [`/o/${row.slug}`, `/o/${row.slug}/agents`] : []
       return home.includes(returnTo) || (returnTo === '/' && !row?.elsewhere) ? '/welcome?sso=not_added' : returnTo
+    }
+
+    /**
+     * Where somebody lands who signs in from an address that the organisation did not list (CTL-4). They are who they say, so they are signed in; but nothing of the organisation
+     * opens, and its own page says so, from where they came and whom to ask. The start page could show them another space without a word.
+     */
+    const landingOutside = async (ctx: RequestContext, orgId: string, who: { userId: string; sessionId: string; identityProviderId: string }, returnTo: string): Promise<string> => {
+      const principal = comesFrom({ kind: 'user', ...who } as const, fromRequest(ctx, ctx.clientIp, config.trustProxyHops))
+      if (returnTo !== '/' || !deps.addressLists.outside(principal, orgId)) return returnTo
+      const [row] = await deps.db.withOrg(orgId, (tx) => tx.named('sso.outside')<{ slug: string }>`select slug from organizations where id = ${orgId}`, { userId: who.userId, name: 'sso.outside' })
+      return row ? `/o/${row.slug}` : returnTo
     }
 
     return { state, checkLock, fail, succeed }

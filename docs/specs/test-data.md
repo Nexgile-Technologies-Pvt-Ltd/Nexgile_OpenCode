@@ -54,7 +54,7 @@ them first). **More like P-061** adds rows of the same kind. A draft that nobody
 
 ### With the agent
 
-**Ask the agent** on the first card opens the chat with your words. The agent reads the rules and the tables that belong to them
+**Ask the agent** on the first card asks at once, in a new chat with your words. The agent reads the rules and the tables that belong to them
 ([feature documents](features.md), [config tables](config-tables.md), the code) and writes the plan
 with its tool [`propose_test_data`](mcp.md#propose_test_data). It writes no rows, and it cannot keep a draft: a person does. A value in
 the plan that looks like the data of a person is refused.

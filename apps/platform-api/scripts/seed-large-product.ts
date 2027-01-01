@@ -67,7 +67,7 @@ export const runSeedLargeProductScript = (argv: readonly string[], options: Seed
           if (other) await putMember(tx, ctx, actor, made.id, other.userId, 'editor')
           return { project: made, ownerId: owner.userId, otherId: other?.userId }
         })
-        const { requirements, criteria, seconds } = await seedLargeProduct(db, { orgId, projectId: project.id, ownerId, ...(otherId ? { otherId } : {}), features, designs, specs, shape })
+        const { requirements, criteria, seconds } = await seedLargeProduct(db, { orgId, projectId: project.id, ownerId, ...(otherId ? { otherId } : {}), features, designs, specs, shape, numbered: true })
         return { projectId: project.id, projectKey, features, designs, specs, requirements, criteria, seconds: Math.round(seconds * 10) / 10 }
       },
     },

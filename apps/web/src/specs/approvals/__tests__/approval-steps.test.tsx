@@ -13,7 +13,7 @@ import { ApproveSummary } from '../ApproveDialog'
 import { ChangesList } from '../ChangesSinceApproval'
 import { approvalProblem, approverNames, completesPhase, nextToWrite, standingRefusal, stepsOf, stepsToApprove, stepWords, textChangeShows, waitingOf, type NameWords } from '../model'
 import { draftOf, shortOf, type PolicyCandidate } from '../policy-draft'
-import { PolicyFields, type PolicyFieldsProps } from '../PolicyFields'
+import { PeopleNotRead, PolicyFields, type PolicyFieldsProps } from '../PolicyFields'
 import { WorkflowBar } from '../WorkflowBar'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
@@ -328,6 +328,21 @@ describe('the fields of a policy', () => {
     const html = render(<PolicyFields draft={nameless} onChange={() => undefined} candidates={people} phases={['requirements', 'design', 'tasks']} short={[]} stepsAllowed peopleHint="" />)
     expect(textOf(html)).toContain('Something is missing in the settings of Design.')
     expect(textOf(fields(POLICY))).not.toContain('Something is missing')
+  })
+
+  test('people who cannot be read: whoever is named stays named, and nobody is called gone', () => {
+    const named = { ...draftOf(POLICY), rule: { ...draftOf(POLICY).rule, steps: null, approvers: [LENA] } }
+    const draw = (candidates: PolicyCandidate[] | null, notRead: string | null) => render(
+      <PeopleNotRead.Provider value={notRead}>
+        <PolicyFields draft={named} onChange={() => undefined} candidates={candidates} phases={['requirements', 'design', 'tasks']} short={[]} stepsAllowed peopleHint="" />
+      </PeopleNotRead.Provider>,
+    )
+    const unread = textOf(draw(null, 'The people could not be read.'))
+    expect(unread).toContain('The people could not be read.')
+    expect(unread).not.toContain(en('specs.approvals.policy.loadingPeople'))
+    expect(unread).not.toContain(en('specs.approvals.policy.nobodyToName'))
+    expect(textOf(draw(null, null))).toContain(en('specs.approvals.policy.loadingPeople'))
+    expect(textOf(draw(people, null))).toContain('Lena Legal')
   })
 
   test('the line for what is wrong with a name is there before it says anything, so that no button moves under the pointer', () => {

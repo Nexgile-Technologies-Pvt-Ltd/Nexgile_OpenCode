@@ -100,6 +100,7 @@ describe('what a program finds in a sentence', () => {
     ['The refund is paid.', []],
     ['You may pay later.', []],
     ['[email 1 kfzqt] and [source 1]', []],
+    ['Due on [date 1 kfzqt 21 April 2026], not on [date 2.1 kfzqt 2026-04-28] or [date 0 kfzqt 5 May 2026]', []],
     // no day: the digits count
     ['99.99.2026', ['number:99.99']],
   ])('%s', (text, facts) => expect(plain(text)).toEqual(facts))

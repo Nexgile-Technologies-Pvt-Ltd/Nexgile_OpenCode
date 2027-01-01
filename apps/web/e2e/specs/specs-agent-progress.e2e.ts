@@ -34,7 +34,7 @@ const box = (page: Page) => chat(page).locator('[data-chat-question]')
 const answer = (page: Page) => chat(page).locator('[data-chat-message="agent"]').last()
 const card = (page: Page) => answer(page).locator('[data-answer-todo]')
 const lines = (page: Page) => card(page).locator('[data-todo-line]')
-const sum = (page: Page) => answer(page).locator('[data-answer-fold] [data-answer-sum]')
+const sum = (page: Page) => answer(page).locator('[data-answer-fold]:not([data-answer-fold="model"]) [data-answer-sum]')
 const fold = (page: Page, part: 'steps' | 'answer') => answer(page).locator(`[data-answer-fold="${part}"]`)
 
 const LINES = ['Read the requirements', 'Find what the meeting changed', 'Update Dark mode toggle', 'Update the design', 'Check the tasks', 'Say what is still open']
@@ -193,13 +193,16 @@ test('LIV-2: the connection breaks for 20 seconds: "Connecting again", then ever
   guard.allow(OFFLINE_ERRORS)
   // Chromium's offline mode refuses new requests only: the stream that is open is cut here
   await ana.addInitScript(() => {
-    const cut = new AbortController()
+    const open: AbortController[] = []
     const { fetch } = window
     let isCut = false
-    Object.assign(window, { cutStreams: () => (isCut = true, cut.abort()) })
+    Object.assign(window, { cutStreams: () => (isCut = true, open.forEach((one) => one.abort())) })
     window.fetch = Object.assign((input: RequestInfo | URL, init?: RequestInit) => {
-      const isStream = /\/agent-chats\/[^/]+\/events/.test(input instanceof Request ? input.url : String(input))
-      return fetch(input, isStream && !isCut ? { ...init, signal: AbortSignal.any([cut.signal, ...(init?.signal ? [init.signal] : [])]) } : init)
+      if (isCut || !/\/agent-chats\/[^/]+\/events/.test(input instanceof Request ? input.url : String(input))) return fetch(input, init)
+      const own = new AbortController()
+      init?.signal?.addEventListener('abort', () => own.abort())
+      open.push(own)
+      return fetch(input, { ...init, signal: own.signal })
     }, fetch)
   })
   await openShown(ana, team, askPage(team, target), box(ana))

@@ -1,5 +1,5 @@
 /**
- * "Search the web" and "Open a page in a browser" in the page of an agent (CNX-10), on the local stack: each switch is one change with everything
+ * "Search the web", "Ask Perplexity", "Find news, pictures and videos" and "Open a page in a browser" in the page of an agent (CNX-10, APP-4), on the local stack: each switch is one change with everything
  * that belongs to it, the sites that the project names, undo, a second person, the viewer, the other organisation, and the organisation without it.
  * What an agent does there is tested in packages/agent-runtime/src/gateway/__tests__/web.integration.ts and infra/tests/agent-browser.test.ts.
  */
@@ -25,8 +25,10 @@ test.afterEach(async ({ page, org }) => {
 const READER = 'agents/letter-reader.yaml'
 const refund = example('refund')
 const help = example('opening-hours')
-const row = (page: Page, tool: 'search' | 'browse') => page.locator(`[data-web-${tool}]`)
-const onOff = (page: Page, tool: 'search' | 'browse') => row(page, tool).getByRole('switch')
+const news = example('customs-news')
+type Tool = 'search' | 'ask' | 'media' | 'browse'
+const row = (page: Page, tool: Tool) => page.locator(`[data-web-${tool}]`)
+const onOff = (page: Page, tool: Tool) => row(page, tool).getByRole('switch')
 const isSaved = (page: Page) => expect(page.locator('[data-save-state]')).toHaveAttribute('data-save-state', 'saved')
 const textsOf = async (page: Page, org: StudioOrg, project: Parameters<typeof filesOf>[2]) => (await filesOf(page, org, project)).files
 async function open(page: Page, org: StudioOrg, files: TextFile[] = refund, workflow = 'refund', agent = 'letter-reader') {
@@ -91,6 +93,53 @@ test('one switch brings the connection, the reads and the policy, and one step b
   await expect.poll(async () => [...(await textsOf(page, org, project)).keys()].sort()).toEqual(before)
 })
 
+test('a question to Perplexity, and news, pictures and videos, are a switch each, on a connection of their own, and the page says what the area needs', async ({ page, org }) => {
+  const project = await open(page, org)
+  const before = [...(await textsOf(page, org, project)).keys()].sort()
+  await expect(row(page, 'ask')).toContainText('Answers a question with its sources, as a text from outside')
+  await expect(row(page, 'media')).toContainText('With Brave Search, only on sites that the area allows')
+  for (const tool of ['ask', 'media'] as const) {
+    await onOff(page, tool).focus()
+    await page.keyboard.press('Space')
+    await expect(onOff(page, tool)).toHaveAttribute('aria-checked', 'true')
+    await expect(onOff(page, tool)).toBeFocused()
+    await expect(row(page, tool)).toContainText('is a draft')
+  }
+  await expect(onOff(page, 'search')).toHaveAttribute('aria-checked', 'false')
+  await isSaved(page)
+  const files = await textsOf(page, org, project)
+  const made = ['ask-perplexity', 'search-news', 'search-pictures', 'search-videos']
+  expect([...files.keys()].filter((path) => path.startsWith('ontology/reads/') && !before.includes(path)).sort()).toEqual(made.map((id) => `ontology/reads/${id}.yaml`))
+  expect(files.get('ontology/reads/ask-perplexity.yaml')).toContain('connection: answers')
+  expect(files.get('ontology/reads/search-news.yaml')).toContain('connection: press')
+  expect(files.get('connections.yaml')).toContain('answers: { kind: web, title: Answers from the web, access: itself }')
+
+  await row(page, 'ask').getByRole('button', { name: 'Sites: Ask Perplexity' }).click()
+  await expect(row(page, 'ask')).toContainText('this connection needs Perplexity as its search')
+  await row(page, 'media').getByRole('button', { name: 'Sites: Find news, pictures and videos' }).click()
+  await expect(row(page, 'media')).toContainText('this connection needs Brave Search as its search')
+  for (const id of made.slice(1)) await expect(row(page, 'media').locator(`[data-web-read="${id}"]`)).toBeVisible()
+  await looksRight(page)
+  // the read itself, in words for people
+  await row(page, 'media').locator('[data-web-read="search-news"]').click()
+  for (const label of ['What it looks for', 'Not older than']) await expect(page.locator('[data-thing="reads/search-news"]')).toContainText(label)
+  await page.goto(projectPath(org, project, { workflow: 'refund', thing: 'agents/letter-reader' }))
+
+  for (const tool of ['ask', 'media'] as const) {
+    await onOff(page, tool).click()
+    await expect(onOff(page, tool)).toHaveAttribute('aria-checked', 'false')
+  }
+  await isSaved(page)
+  expect((await textsOf(page, org, project)).get(READER)).toBe(refund.find(({ path }) => path === READER)!.content)
+  // a package that brings them shows them
+  await open(page, org, news, 'what-is-new', 'customs-reporter')
+  for (const tool of ['ask', 'media'] as const) {
+    await expect(onOff(page, tool)).toHaveAttribute('aria-checked', 'true')
+    await expect(row(page, tool)).toContainText('Only: customs.example.test')
+  }
+  await expect(page.locator('[data-field^="tools."]')).toHaveCount(0)
+})
+
 test('a package that has it shows it, switched off the reads stay for the others, and two presses at once are one', async ({ page, org }) => {
   const project = await open(page, org, help, 'customs-question', 'customs-help')
   await expect(row(page, 'search')).toContainText('Only: customs.example.test, *.post.example.test, and post.example.test')
@@ -137,7 +186,7 @@ test('without the switch of the organisation nobody is offered it, and what the 
   await setGaps(page.request, org, 'cnx', false)
   await open(page, org)
   await expect(page.locator('[data-field="tools"]')).toBeVisible()
-  await expect(page.locator('[data-web-search], [data-web-browse]')).toHaveCount(0)
+  await expect(page.locator('[data-web-search], [data-web-ask], [data-web-media], [data-web-browse]')).toHaveCount(0)
   await open(page, org, help, 'customs-question', 'customs-help')
   await expect(onOff(page, 'search')).toHaveAttribute('aria-checked', 'true')
   await expect(onOff(page, 'browse')).toHaveAttribute('aria-checked', 'true')

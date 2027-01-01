@@ -1,14 +1,19 @@
 /** Answers one request: finds its route, asks who calls and whether they may, reads what was sent, and calls the route. */
-import { unsaveableIn } from '@nexgile/agent-runtime/store'
+import { withTextsOf } from '@nexgile/agent-runtime/classes'
+import type { Json } from '@nexgile/agent-runtime/contracts'
+import { dayAfter, dayOf } from '@nexgile/agent-runtime/ledger'
+import { asViewer, getArea, hasLeft, noteRefusedRequest, unsaveableIn, type Viewer } from '@nexgile/agent-runtime/store'
 import type { z } from 'zod'
 import type { ConsoleFiles } from '../console.ts'
 import { hasFeature } from '../features.ts'
 import { errorWords } from '../log.ts'
 import type { Runtime } from '../runtime.ts'
 import { MAX_BODY, type Places, readFile, readJson, readPieces } from './body.ts'
-import { authorize, type Caller, noSuchArea, notedCaller } from './caller.ts'
+import { authorize, type Caller, hiddenFrom, noSuchArea, notedCaller, onCaller } from './caller.ts'
+import { hearsBreaks } from './downloads.ts'
 import { errorPage, isOpenedByPerson } from './error-page.ts'
 import { HTTP_ERRORS, HttpError, httpError } from './errors.ts'
+import { isDescribed } from './openapi.ts'
 import { featuresOf, type Route, type RouteTable } from './routes.ts'
 
 /** Says who calls. Throws `not_signed_in` for an access key that does not hold; a session that is over is `nobody`. */
@@ -19,6 +24,8 @@ const SAFE_HEADERS: Record<string, string> = {
   'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
   'referrer-policy': 'no-referrer',
   'x-content-type-options': 'nosniff',
+  // A Runtime that can be reached from outside is no page for a search engine: neither its sign-in, which names the company, nor an address that somebody has posted
+  'x-robots-tag': 'noindex',
 }
 
 /** The headers that every answer has, unless the route has set its own. `build`: only for a caller whom the Runtime knows. */
@@ -72,10 +79,11 @@ function pathBelow(pathname: string, base: string): string {
 }
 
 /**
- * How the clients of a protocol write the same address: with a slash at its end, or with a sign of the path in its other form. Only below /a2a,
- * where the protocol says what the addresses are.
+ * How the clients of a protocol write the same address: with a slash at its end, or with a sign of the path in its other form. Only below /a2a
+ * and where an agent for everybody speaks it, because there the protocol says what the addresses are.
  */
-const asOfProtocol = (path: string): string => (path.startsWith('/a2a/') ? path.replace(/%3a/gi, ':').replace(/(.)\/$/, '$1') : path)
+const OF_PROTOCOL = /^\/a2a\/|^\/talk\/[^/]+\/[^/]+\/a2a(?:\/|$)/
+const asOfProtocol = (path: string): string => (OF_PROTOCOL.test(path) ? path.replace(/%3a/gi, ':').replace(/(.)\/$/, '$1') : path)
 
 /**
  * A browser sends the session with requests that another site has made, too. So a request that changes something with a session
@@ -113,17 +121,46 @@ const nothingHere = () => new HttpError('not_found', 'There is nothing at this a
  * there. Only people of the area learn that: everybody else gets the same answer as when the part is on, which says nothing about it.
  */
 async function admit(route: Route, runtime: Runtime, caller: Caller, area: string): Promise<void> {
+  try {
+    await admitted(route, runtime, caller, area)
+  } catch (error) {
+    if (error instanceof HttpError && error.code === 'forbidden') await countRefusal(runtime, caller, area)
+    throw error
+  }
+}
+async function admitted(route: Route, runtime: Runtime, caller: Caller, area: string): Promise<void> {
   const isOn = (): boolean => route.feature === undefined || featuresOf(route).some((feature) => hasFeature(runtime.settings, area, feature))
   // another copy of this program may have turned the part on a moment ago, and the next click of that person comes here
   if (!isOn() && runtime.settings.areas.some(({ id }) => id === area)) await runtime.areaSettings.look().catch(() => {})
   if (isOn()) {
     authorize(route, caller, area)
-    if (route.who.kind === 'own' && !runtime.settings.areas.some(({ id }) => id === area)) throw noSuchArea()
+    if (route.who.kind !== 'own') return
+    if (!runtime.settings.areas.some(({ id }) => id === area)) throw noSuchArea()
+    // somebody whose role has ended still reads what is theirs. Somebody of whom an administrator has said that they have left does not
+    if (caller.kind === 'person' && !caller.areas.has(area) && (await runtime.store.asAdministrator((tx) => hasLeft(tx, area, caller.id), 'request.has_left'))) throw noSuchArea()
     return
   }
-  authorize(route.who.kind === 'memory' && caller.kind === 'access_key' ? route : { ...route, who: { kind: 'any_role', ...('costsKey' in route.who && { costsKey: route.who.costsKey }), ...('guardKey' in route.who && { guardKey: route.who.guardKey }) } }, caller, area)
+  authorize(route.who.kind === 'memory' && caller.kind === 'access_key' ? route : { ...route, who: { kind: 'any_role', ...('costsKey' in route.who && { costsKey: route.who.costsKey }), ...('guardKey' in route.who && { guardKey: route.who.guardKey }), ...('programKey' in route.who && { programKey: route.who.programKey }) } }, caller, area)
   throw nothingHere()
 }
+/** For "Worth a look" (SEE-6): how often somebody asked for what they may not do, and never what it was. Without it the answer is the same. */
+async function countRefusal({ store, clock, settings, log }: Runtime, caller: Caller, asked: string): Promise<void> {
+  const area = caller.kind === 'access_key' ? caller.area : asked
+  if (caller.kind === 'nobody' || !hasFeature(settings, area, 'changes_overview')) return
+  const now = clock.now()
+  try {
+    await store.inArea(area, async (tx) => {
+      const day = dayOf(now, (await getArea(tx))!.timeZone)
+      await noteRefusedRequest(tx, { kind: caller.kind, id: caller.id }, { day, at: now, before: dayAfter(day, -KEPT_REFUSALS_DAYS) })
+    }, 'refused_request')
+  } catch (err) {
+    log.error('refusal_not_counted', { area, ...errorWords(err) })
+  }
+}
+/** The page looks at the last quarter, beside the four weeks before it. */
+const KEPT_REFUSALS_DAYS = 400
+/** What the log says of an answer that the description of the API does not have. */
+export const NOT_DESCRIBED = 'answer_not_described'
 const NO_PIECES: AsyncIterable<Uint8Array> = { [Symbol.asyncIterator]: async function* () {} }
 
 async function answerRoute(route: Route, request: Request, runtime: Runtime, requestId: string, caller: Caller, rawParams: Record<string, string>, url: URL): Promise<Response> {
@@ -154,7 +191,8 @@ async function answerRoute(route: Route, request: Request, runtime: Runtime, req
       // a request that is not right would say to whoever has no role here that there is such an area
       throw route.who.kind === 'own' && error instanceof HttpError && caller.kind === 'person' && !caller.areas.has(area) ? noSuchArea() : error
     })
-    const result = await route.handle(ctx as Parameters<Route['handle']>[0])
+    const handle = (): Promise<unknown> => route.handle(ctx as Parameters<Route['handle']>[0])
+    const result = await (route.asks ? withTextsOf(await runtime.classes.ofText(area, { query: ctx.query, body: ctx.body ?? null } as Json), handle) : handle())
     if (route.answer === null) return new Response(null, { status: 204 })
     if ('own' in route.answer) return result as Response
     // through the schema: a field that it does not name does not leave
@@ -164,13 +202,15 @@ async function answerRoute(route: Route, request: Request, runtime: Runtime, req
   }
 }
 
-export function requestHandler(runtime: Runtime, table: RouteTable, identify: Identify, consoleFiles: ConsoleFiles | null = null): (request: Request) => Promise<Response> {
+export function requestHandler(runtime: Runtime, table: RouteTable, identify: Identify, consoleFiles: ConsoleFiles | null = null, { over }: { /** The other interface through which its requests come, for the log. */ over?: 'grpc' } = {}): (request: Request) => Promise<Response> {
   const build = consoleFiles?.build ?? runtime.version
   return async (request) => {
     const began = performance.now()
     const requestId = Bun.randomUUIDv7()
     let routeId = 'none'
     let caller: Caller = { kind: 'nobody' }
+    // what the database shows to whoever asks. An answer in JSON is complete when it goes out; what still works then works for the Runtime
+    const viewer: Viewer = { hidden: '' }
     let response: Response
     let asked: Route | null = null
     const base = runtime.settings.address.path
@@ -189,18 +229,25 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
       routeId = route.id
       asked = route
       if (route.who.kind !== 'anyone') caller = await identify(request)
+      viewer.hidden = hiddenFrom(runtime, caller)
+      onCaller(request, (who) => void (viewer.hidden = hiddenFrom(runtime, who)))
       assertSamePerson(request, route, caller)
-      response = await answerRoute(route, request, runtime, requestId, caller, params, url)
+      // whoever leaves in the middle breaks it off too, and nobody has to hear of that
+      const told = (err: unknown): void => void (request.signal.aborted || runtime.log.error('answer_broke_off', { request: requestId, route: route.id, ...errorWords(err) }))
+      response = await hearsBreaks(told, () => asViewer(viewer, () => answerRoute(route, request, runtime, requestId, caller, params, url)))
+      if (route.answer === null || !('own' in route.answer)) viewer.isOver = true
     } catch (err) {
       const error = httpError(err)
       if (error.code === 'internal' || error.code === 'unavailable' || error.more.reason === 'key_lost') runtime.log.error('request_failed', { request: requestId, route: routeId, ...errorWords(err) })
       if (asked?.errorsAs === 'json-rpc') response = rpcErrorResponse(error, requestId)
       else response = isOpenedByPerson(request) ? errorPage(error, { request, requestId, base, wanted }) : errorResponse(error, requestId)
     }
+    // a defect of ours: the route lacks an error in `errors`. In the tests it is a mistake
+    if (asked !== null && !isDescribed(asked, response.status)) runtime.log.warn(NOT_DESCRIBED, { request: requestId, route: routeId, status: response.status })
     // a health check comes every few seconds, and says itself when it is bad
     if (!routeId.startsWith('health.')) {
       const who = notedCaller(request) ?? caller
-      runtime.log.info('request', { request: requestId, route: routeId, method: request.method, status: response.status, ms: Math.round(performance.now() - began), caller: who.kind, ...(who.kind === 'nobody' ? {} : { callerId: who.id }) })
+      runtime.log.info('request', { request: requestId, route: routeId, method: request.method, ...(over && { over }), status: response.status, ms: Math.round(performance.now() - began), caller: who.kind, ...(who.kind === 'nobody' ? {} : { callerId: who.id }) })
     }
     return finish(response, runtime, requestId, caller.kind === 'nobody' ? null : build)
   }

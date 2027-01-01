@@ -49,7 +49,7 @@ mock.module('electron', () => ({
 }))
 mock.module('electron-updater', () => ({ autoUpdater: updater }))
 mock.module('../menu', () => ({ rebuildMenu: async () => { calls.menus++ } }))
-mock.module('../update-verify', () => ({
+mock.module('@nexgile/shared/version/update-verify', () => ({
   verifyDownloadedUpdate: async () => ({ ok: true, keyId: '0123456789abcdef', sha256: 'a'.repeat(64) }),
 }))
 const realVersion = await import('@nexgile/shared/version')

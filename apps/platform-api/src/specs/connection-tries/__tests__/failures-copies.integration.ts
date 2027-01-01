@@ -18,7 +18,7 @@ import { FlagService } from '../../../flags/flags.ts'
 import { dbFlagSource } from '../../../flags/store.ts'
 import { MemoryRateLimitStore } from '../../../http/middleware/rate-limit.ts'
 import { mailFile, goodResults, resultsField, signature } from '../../../knowledge/mail/__tests__/mail-file.ts'
-import { A, clearSources, depsWith, drain, log, openSyncWorld, P, project, start, w } from '../../../knowledge/__tests__/sync-world.ts'
+import { A, clearSources, converted, depsWith, drain, log, openSyncWorld, P, project, start, w } from '../../../knowledge/__tests__/sync-world.ts'
 import { FAKE_DOCUMENT_HOSTS } from '../../../knowledge/connections/development.ts'
 import type { ConnectionDeps } from '../../../knowledge/connections/service.ts'
 import { connectorsFor } from '../../../knowledge/connectors/registry.ts'
@@ -221,6 +221,26 @@ describe('SWI-4: what goes wrong with a place of documents', () => {
       expect(await look(place, step)).toEqual(['failed', wrong])
     })
 
+  /** After it was copied once, when the next steps wait for what a person changes over there. */
+  const LATER: readonly Failure[] = [
+    ['the token was replaced', 'notion', 'change', 'credential_refused', () => notion.refresh(reader)],
+    ['the key was deleted', 'google_drive', 'delete', 'credential_refused', () => google.revoke(account)],
+    ['the drive was closed to the account', 'google_drive', 'change', 'places_closed', () => drive.member(account, null)],
+    ['somebody paused the connection', 'confluence_cloud', 'delete', 'connection_paused', async () => ok(await call(P.admin, 'POST', `${org()}/knowledge-connections/${connectionId}/pause`))],
+  ]
+  for (const [name, place, step, wrong, play] of LATER)
+    test(`${place}: ${name}, and the step does not say that one has to wait`, async () => {
+      await connect(place)
+      await copy(place)
+      expect((await look(place, step))[0]).toBe('waiting')
+      await play()
+      w.clock.now += 3_600_000
+      // nobody pressed Sync now yet, and then somebody did
+      expect(await look(place, step)).toEqual(['failed', wrong])
+      if (await start(sourceId)) await run()
+      expect(await look(place, step)).toEqual(['failed', wrong])
+    })
+
   test('sharepoint: nobody of those who may open the files there has an account here', async () => {
     const stranger: FakePerson = graph.person('Somebody', 'somebody@fabrikam.test')
     site.library('Files').permissions('Plan.md', [{ person: stranger }])
@@ -291,6 +311,19 @@ describe('SWI-4: what goes wrong with a chat', () => {
       await play()
       expect(await look('slack', step)).toEqual(['failed', wrong])
     })
+  test('slack: the app is taken away after a thread was saved, so no change comes any more', async () => {
+    await connect('slack')
+    await save()
+    const [source] = await w.t.admin<Array<{ id: string }>>`select id from knowledge_sources where org_id = ${A} and connection_id = ${connectionId}`
+    sourceId = source!.id
+    await run()
+    await converted(sourceId)
+    await w.t.admin`update knowledge_files set created_at = ${new Date(w.clock.now)} where source_id = ${sourceId}`
+    expect(await look('slack', 'save')).toEqual(['passed', null])
+    for (const [step, wrong] of [['change', 'nothing_changed_yet'], ['leave', 'nothing_gone_yet']] as const) expect(await look('slack', step)).toEqual(['waiting', wrong])
+    slack.revoke(specs.token)
+    for (const step of ['change', 'leave']) expect(await look('slack', step)).toEqual(['failed', 'credential_refused'])
+  })
   test('teams: whoever posts to its address without a sign of Microsoft is refused, and nobody learns more', async () => {
     await begin('teams')
     expect(await send({ body: '{}', headers: { 'content-type': 'application/json' } }, TEAMS_WEBHOOK_PATH)).toBe(401)

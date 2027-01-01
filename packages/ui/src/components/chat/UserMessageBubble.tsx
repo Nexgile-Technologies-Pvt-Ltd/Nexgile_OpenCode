@@ -23,7 +23,7 @@
 
 import { forwardRef, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { ArrowUp, Check, Clock, Copy, Pencil, X } from 'lucide-react'
-import type { StoredAttachment, ContentBadge } from '@nexgile/core'
+import type { StoredAttachment, ContentBadge, MessageUnderRules } from '@nexgile/core'
 import { normalizePath } from '@nexgile/core/utils'
 import { EMOJI_ICON_PREFIX } from '@nexgile/shared/utils/icon-constants'
 import { cn } from '../../lib/utils'
@@ -41,6 +41,7 @@ import { CHAT_LAYOUT } from '../../lib/layout'
 import { useTranslation } from 'react-i18next'
 import { UserMessageContent } from './UserMessageContent'
 import { ReplyButton } from './reply'
+import { UnderRulesNote } from './UnderRulesNote'
 
 // Fallback text icons for badges without iconDataUrl
 // Using simple characters since SVG rendering may not work in all contexts
@@ -401,6 +402,8 @@ export interface UserMessageBubbleProps {
   edit?: UserMessageEdit
   /** Inside the bubble, after the words (the project chat's command and files) */
   bubbleFooter?: ReactNode
+  /** What the organisation's rules for messages did with it (CTL-13): a line under the bubble */
+  underRules?: MessageUnderRules
   /** Under the bubble, right-aligned: the message's emoji reactions (always shown while it has some) */
   reactions?: ReactNode
   /** In the action row before Copy, revealed with it on hover (the emoji React button) */
@@ -432,6 +435,7 @@ export function UserMessageBubble({
   edited,
   edit,
   bubbleFooter,
+  underRules,
   reactions,
   leadingActions,
   replyQuote,
@@ -656,6 +660,8 @@ export function UserMessageBubble({
           {bubbleFooter}
         </div>
       </div>
+
+      {underRules && <UnderRulesNote underRules={underRules} className={cn('justify-end', maxWidth)} />}
 
       {reactions && <div className="flex justify-end" data-testid="user-message-reactions">{reactions}</div>}
 

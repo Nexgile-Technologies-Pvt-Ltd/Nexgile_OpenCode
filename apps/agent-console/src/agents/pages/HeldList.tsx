@@ -1,4 +1,5 @@
 /** The list of the stops that hold: who set each and why, what waits, and how the actions ended that were at work. Operators take them away here. */
+import { useId } from 'react'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import { areaPath } from '../../state/address.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
@@ -36,14 +37,15 @@ function OneStop({ area, stop, names, at, refresh }: StopsProps & { stop: OpenSt
   const texts = useTexts()
   const { t } = texts
   const { client } = useConsole()
+  const id = useId()
   const times = useTimes(stop.at, stop.at)
   const what = coveredBy(texts, stop, names)
   const actions = actionsText(texts, stop.actions)
   const lift = (reason: string): Promise<unknown> => client('stops.lift', { params: { area: area.id, stop: stop.stopId }, body: { reason } })
   const who = stop.byName === null ? t('shell.somebody') : visible(stop.byName)
   return (
-    <Notice kind="bad" title={t(`agents.stop.held.${stop.form}`, { what })}>
-      <p>{t('agents.stop.by', { who, at: times.moment(stop.at) })}</p>
+    <Notice kind="bad" titleId={id} title={t(`agents.stop.held.${stop.form}`, { what })}>
+      <p id={`${id}-by`}>{t('agents.stop.by', { who, at: times.moment(stop.at) })}</p>
       <blockquote className="my-1 border-s-2 border-control ps-3 break-words whitespace-pre-line">
         <bdi>{visible(stop.reason)}</bdi>
       </blockquote>
@@ -75,6 +77,7 @@ function OneStop({ area, stop, names, at, refresh }: StopsProps & { stop: OpenSt
           <div className="mt-3">
             <ReasonDialog
               label={t('agents.lift')}
+              of={`${id} ${id}-by`}
               title={t('agents.lift.title', { what })}
               confirm={t('agents.lift.now')}
               reasonLabel={t('agents.lift.reason')}

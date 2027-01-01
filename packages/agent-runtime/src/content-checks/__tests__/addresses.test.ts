@@ -1,11 +1,11 @@
 /** Data of people in an address of the web and in what a form sends, where a space is `%20` or `+` and `ü` is `%C3%BC`: found, and written back as it has to be there. */
 import { afterAll, describe, expect, test } from 'bun:test'
-import { CONTENT_SHAPES } from '../../contracts/index.ts'
+import { USUAL_SHAPES } from '../../contracts/index.ts'
 import { createContentChecks, MemoryHiddenValues, parseContentPolicy, processMeaningFinder } from '../index.ts'
 
 const meanings = processMeaningFinder()
 afterAll(() => meanings.close())
-const policy = parseContentPolicy({ places: { to_model: Object.fromEntries(CONTENT_SHAPES.map((kind) => [kind, 'hide'])) }, own: [{ name: 'Names', words: ['Müller & Söhne'] }] })
+const policy = parseContentPolicy({ places: { to_model: Object.fromEntries(USUAL_SHAPES.map((kind) => [kind, 'hide'])) }, own: [{ name: 'Names', words: ['Müller & Söhne'] }] })
 
 const setUp = () => {
   const checks = createContentChecks({ values: new MemoryHiddenValues(() => 'kfzqt'), policyOf: () => policy, meanings })

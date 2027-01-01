@@ -1,5 +1,5 @@
 /**
- * The pages that show a document load by themselves (`specs/routes.tsx`), so each must bring every tab, button and bar
+ * The pages that show a document load by themselves (`specs/page-code.ts`), so each must bring every tab, button and bar
  * of a document with it: `editor/document-parts.ts` lists all of them, and every page that shows the document editor
  * imports it. Without it a knowledge note opened first had its tabs in another order than one opened after a spec.
  */
@@ -51,8 +51,8 @@ describe('the parts of the document page', () => {
   })
 
   test('every page that shows the document editor brings the list with it', () => {
-    const routes = join(SPECS, 'routes.tsx')
-    const pages = [...readFileSync(routes, 'utf8').matchAll(/lazyPage\(\(\) => import\('([^']+)'\)[),]/g)].map((match) => resolved(routes, match[1]!)!)
+    const routes = join(SPECS, 'page-code.ts')
+    const pages = [...new Set([...readFileSync(routes, 'utf8').matchAll(/\(\) => import\('([^']+)'\)/g)].map((match) => resolved(routes, match[1]!)!))]
     const withEditor = pages.filter((page) => reached(page).has(EDITOR))
     expect(withEditor.map(name).sort()).toEqual(['editor/SpecPage.tsx', 'knowledge/KnowledgeNotePage.tsx', 'product-docs/ProjectDocPage.tsx', 'shares/SharedDocumentPage.tsx'])
     expect(withEditor.filter((page) => !staticImports(page).includes(PARTS)).map(name)).toEqual([])

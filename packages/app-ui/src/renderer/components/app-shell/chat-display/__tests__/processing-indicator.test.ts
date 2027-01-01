@@ -52,5 +52,6 @@ describe('a model that works on something the chat cannot show yet', () => {
   it('leaves the words of the agent itself as they are', () => {
     expect(statusParts({ message: 'Compacting context...', statusType: 'compacting' }, undefined, t)).toEqual({ statusMessage: 'Compacting context...', progress: undefined })
     expect(statusParts({ message: 'clock', statusType: 'waiting_for_tools' }, undefined, t).statusMessage).toBe('chat.processing.startingTools')
+    expect(statusParts({ message: 'memory', statusType: 'waiting_for_memory' }, undefined, t).statusMessage).toBe('chat.processing.waitingForMemory')
   })
 })

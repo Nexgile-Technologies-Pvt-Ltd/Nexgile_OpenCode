@@ -8,9 +8,14 @@
  * hundreds of times a second. So the first "it is back" is passed on at once, and each one that follows soon waits longer.
  */
 
+import { serverNow } from '@nexgile/ui/server-clock'
+import type { Answered } from '../api/client.ts'
+
 export interface ConnectionState {
   /** Since when the Runtime does not answer, in the time of the browser. Null: it answers. */
   awaySince: number | null
+  /** While it is away: something in between answers in its place, such as the sign-in of a company's network, so the person can do something. */
+  isBetween: boolean
   signedOut: boolean
   /** Another build answers than the one of this page. It stays true: only a new page changes it. */
   isOldPage: boolean
@@ -22,27 +27,25 @@ export interface ConnectionOptions {
   /** Asks the Runtime for something small. Its answer comes in through `heard`. */
   probe(): Promise<unknown>
   now?(): number
+  /** The person is on the way to another page (`@nexgile/ui/leaving`). */
+  isLeaving?(): boolean
   /** The first wait between two questions; it doubles up to `longestMs`. */
   firstMs?: number
   longestMs?: number
-}
-
-export interface Answered {
-  reached: boolean
-  signedOut: boolean
-  build: string | null
 }
 
 const FIRST_MS = 1000
 const LONGEST_MS = 15_000
 
 export class Connection {
-  private state: ConnectionState = { awaySince: null, signedOut: false, isOldPage: false }
+  private state: ConnectionState = { awaySince: null, isBetween: false, signedOut: false, isOldPage: false }
   private readonly listeners = new Set<() => void>()
   private readonly backListeners = new Set<() => void>()
   private timer: ReturnType<typeof setTimeout> | undefined
   private wait: number
   private isAsking = false
+  /** Something got no answer while the person was leaving: nothing is said about it, and it is asked for again if they stay. */
+  private hasMissed = false
   private backTimer: ReturnType<typeof setTimeout> | undefined
   private backWait: number
   private nextBackAt = -Infinity
@@ -65,15 +68,20 @@ export class Connection {
     return () => this.backListeners.delete(listener)
   }
 
-  heard({ reached, signedOut, build }: Answered): void {
+  heard({ reached, signedOut, build, isBetween = false }: Answered): void {
     const before = this.state
+    if (!reached && before.awaySince === null && this.options.isLeaving?.()) {
+      this.hasMissed = true
+      return this.askLater()
+    }
     // Without an answer nobody knows whether the session goes on, so what was known stays
     const next: ConnectionState = reached
-      ? { awaySince: null, signedOut, isOldPage: before.isOldPage || (build !== null && this.options.build !== '' && build !== this.options.build) }
-      : { ...before, awaySince: before.awaySince ?? this.now() }
-    const wasBad = before.awaySince !== null || before.signedOut
+      ? { awaySince: null, isBetween: false, signedOut, isOldPage: before.isOldPage || (build !== null && this.options.build !== '' && build !== this.options.build) }
+      : { ...before, awaySince: before.awaySince ?? this.now(), isBetween }
+    const wasBad = before.awaySince !== null || before.signedOut || this.hasMissed
+    if (reached) this.hasMissed = false
     const isBad = next.awaySince !== null || next.signedOut
-    if (next.awaySince !== before.awaySince || next.signedOut !== before.signedOut || next.isOldPage !== before.isOldPage) {
+    if (next.awaySince !== before.awaySince || next.isBetween !== before.isBetween || next.signedOut !== before.signedOut || next.isOldPage !== before.isOldPage) {
       this.state = next
       for (const listener of this.listeners) listener()
     }
@@ -101,7 +109,7 @@ export class Connection {
     this.backListeners.clear()
   }
 
-  private readonly now = (): number => (this.options.now ?? Date.now)()
+  private readonly now = (): number => (this.options.now ?? serverNow)()
 
   private isBack(): void {
     const now = this.now()
@@ -140,6 +148,6 @@ export class Connection {
       // `heard` knows it already
     }
     this.isAsking = false
-    if (this.state.awaySince !== null || this.state.signedOut) this.askLater()
+    if (this.state.awaySince !== null || this.state.signedOut || this.hasMissed) this.askLater()
   }
 }

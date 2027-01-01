@@ -7,6 +7,7 @@ import type { Json } from '../json.ts'
 import type { FileExample, RunName, SentExample } from '../schema/index.ts'
 
 export { attemptOf } from './attempt.ts'
+export { SPECIAL } from './special.ts'
 
 /** `address` and `secret`: what a function in `event.renew` tells the system, where its events go and what each of them has to bring. */
 type Run = Partial<Record<RunName | 'address' | 'secret', string | null>>

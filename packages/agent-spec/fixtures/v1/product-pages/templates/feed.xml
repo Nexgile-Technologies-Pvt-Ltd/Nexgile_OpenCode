@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Product id="{{sku}}">
+  <Name>{{name}}</Name>
+  <Price currency="EUR">{{price}}</Price>
+  {{#before}}
+  <PriceBefore currency="EUR">{{before}}</PriceBefore>
+  {{/before}}
+  <Sizes>
+    {{#sizes}}
+    <Size pieces="{{pieces}}">{{size}}</Size>
+    {{/sizes}}
+  </Sizes>
+</Product>

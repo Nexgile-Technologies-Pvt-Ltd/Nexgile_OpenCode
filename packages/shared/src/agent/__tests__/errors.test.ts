@@ -113,6 +113,11 @@ describe('the Claude backend: a credential the cloud\'s key proxy refused (RUN-2
     expect(error.canRetry).toBe(false)
   })
 
+  it('names what the organisation\'s rules for messages held back in the same way (CTL-13), which another try can pass', async () => {
+    const { error } = await mapSDKErrorToTypedError.call(agent({ refusal: () => null, heldBack: () => 'Nothing was sent. Try again.' } as never), 'authentication_failed')
+    expect(error).toMatchObject({ code: 'message_rules', message: 'Nothing was sent. Try again.', canRetry: true })
+  })
+
   it('maps the CLI\'s error as before with no refusal, no grant (the desktop) or a grant that cannot say', async () => {
     for (const grant of [{ refusal: () => null }, null, {}]) {
       const { error } = await mapSDKErrorToTypedError.call(agent(grant), 'authentication_failed')

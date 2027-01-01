@@ -30,7 +30,7 @@ const APPROVE = { action: 'studio.store.approve', orgFrom: 'params.orgId' } as c
 const OWN_ROWS = { none: 'writes its own studio.given.* or studio.giving.* audit row in the transaction of the change (none when nothing changed)' } as const
 
 const makerShown = async (tx: OrgTx, givenId: string): Promise<string> => (await versionsShown(tx, givenId))[0]!.maker
-const callerOf = (ctx: RequestContext): Caller => ({ ...actorOf(ctx), approves: memberAllows(orgScope(ctx), 'studio.store.approve') })
+const callerOf = (ctx: RequestContext): Caller => ({ ...actorOf(ctx), approves: memberAllows(orgScope(ctx).standing, 'studio.store.approve') })
 
 export function studioGivenHandlers(deps: AppDeps): Handlers<typeof STUDIO_GIVEN_ROUTES> {
   const env = givenEnv(deps)
@@ -42,7 +42,7 @@ export function studioGivenHandlers(deps: AppDeps): Handlers<typeof STUDIO_GIVEN
   }
   const mine = async (ctx: RequestContext) => {
     const { tx, by } = open(ctx)
-    return giving(tx, by, ctx.principal.kind === 'user' && (await checksGiven(deps, by.userId)))
+    return giving(tx, by, ctx.principal.kind === 'user' && (await checksGiven(tx, deps.config, by.userId)))
   }
   return {
     'studio.given.list': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { query }) => listGiven(open(ctx).tx, query) },

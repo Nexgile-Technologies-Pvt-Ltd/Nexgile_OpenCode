@@ -3,7 +3,7 @@
  * page "Try the rules" sees what a run does, and what a tool gives back as a text is no worse off than what it gives back as fields.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
-import { CONTENT_SHAPES } from '../../contracts/index.ts'
+import { USUAL_SHAPES } from '../../contracts/index.ts'
 import { randomFrom } from '../../testing/random.ts'
 import { rulesForText } from '../alone/index.ts'
 import { createContentChecks, MemoryHiddenValues } from '../index.ts'
@@ -12,7 +12,7 @@ import { processMeaningFinder } from '../meaning/finder.ts'
 const meanings = processMeaningFinder()
 afterAll(() => meanings.close())
 
-const hide = Object.fromEntries(CONTENT_SHAPES.map((kind) => [kind, 'hide' as const]))
+const hide = Object.fromEntries(USUAL_SHAPES.map((kind) => [kind, 'hide' as const]))
 const policy = rulesForText({ organization: { content: { places: { input: hide } } } })
 type Item = Record<string, string>
 const checks = () => createContentChecks({ values: new MemoryHiddenValues(), meanings, policyOf: () => policy })

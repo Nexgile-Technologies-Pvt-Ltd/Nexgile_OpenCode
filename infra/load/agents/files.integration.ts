@@ -2,6 +2,7 @@
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { sha256 } from '@nexgile/agent-runtime/store'
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
+import { createHash } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { usageOf } from './measure.ts'
@@ -93,6 +94,20 @@ test('50 files of 25 MB at the same moment need less than 300 MB of memory more,
   const more = Math.round((most - before) / MB)
   console.log(`50 files of 25 MB: ${Math.round(before / MB)} MB before, ${more} MB more at most`)
   expect(more).toBeLessThan(300)
+
+  // all of them are saved again at the same moment
+  most = 0
+  const again = setInterval(() => (most = Math.max(most, usageOf(running.child.pid)?.memoryBytes ?? 0)), 50)
+  const saved = await Promise.all(answers.map(async (answer) => {
+    const hash = createHash('sha256')
+    for await (const piece of (await fetch(`${running.url}${AREA}/files/${answer!.body.id}/content`, { headers: shop.headers })).body as unknown as AsyncIterable<Uint8Array>) hash.update(piece)
+    return hash.digest('hex')
+  }))
+  clearInterval(again)
+  expect(saved).toEqual(saved.map((_, n) => digests[n % 2]!))
+  const moreAgain = Math.round((most - before) / MB)
+  console.log(`saved again: ${moreAgain} MB more at most`)
+  expect(moreAgain).toBeLessThan(300)
 })
 
 test('killed at a random moment while 50 files come in and runs begin with them: each file is whole, and each case has one run', async () => {

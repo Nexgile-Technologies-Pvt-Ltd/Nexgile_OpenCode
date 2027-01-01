@@ -5,7 +5,7 @@
  *
  * The server decides everything: it looks up the choice once more when it counts, and refuses what is over a limit.
  */
-import { KNOWLEDGE_CHOOSABLE_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PROBLEMS, KNOWLEDGE_EXTENSIONS, KNOWLEDGE_SOURCES_PER_PLACE, roleAllows, type ConfluenceChoice, type KnowledgeOriginals, type KnowledgeChosen, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgePlace, type KnowledgePlaceReason, type KnowledgeSourcePreview, type OrgRole, type PlaceChoice } from '@nexgile/platform-client'
+import { KNOWLEDGE_CHOOSABLE_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PROBLEMS, KNOWLEDGE_EXTENSIONS, KNOWLEDGE_SOURCES_PER_PLACE, memberAllows, type ConfluenceChoice, type KnowledgeChosen, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgeOriginals, type KnowledgePlace, type KnowledgePlaceReason, type KnowledgeSourcePreview, type MemberStanding, type PlaceChoice } from '@nexgile/platform-client'
 import { problemKey } from '../../settings/pages/connection-model'
 import { codeOf, detailString, retryAfterOf } from '../../shell/errors'
 import type { SpecsProblem } from '../specs-errors'
@@ -21,7 +21,7 @@ export const COUNT_POLL_MS = 2_000
 export const PAGE_PARTS = 20
 
 /** Who may choose what a connection copies: the organisation's Owners and Admins. */
-export const canConnectPlaces = (orgRole: OrgRole): boolean => roleAllows(orgRole, 'knowledge.connect')
+export const canConnectPlaces = (who: MemberStanding): boolean => memberAllows(who, 'knowledge.connect')
 
 /** The connections a place can be chosen from now, by name. `isOff`: whether folders of that system are off, which each system is by itself (SWI-2). */
 export function choosable(connections: readonly KnowledgeConnection[], locale: string, isOff: (kind: string) => boolean = () => false): KnowledgeConnection[] {

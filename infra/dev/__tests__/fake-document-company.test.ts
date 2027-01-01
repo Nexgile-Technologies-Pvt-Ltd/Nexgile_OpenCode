@@ -100,7 +100,7 @@ test('with the chat programs beside them, a bot goes its real way through the sa
 })
 
 test('the options', () => {
-  expect(parseArgs(['--keep', 'x'], {})).toEqual({ port: 4172, keep: 'x', chats: null, memories: null })
+  expect(parseArgs(['--keep', 'x'], {})).toEqual({ port: 4172, keep: 'x', chats: null, memories: null, pages: null })
   expect(parseArgs(['--keep', 'x', '--chats', 'http://127.0.0.1:4154/'], {}).chats).toBe('http://127.0.0.1:4154')
   for (const elsewhere of ['https://slack.com', 'http://10.0.0.1:4154', 'http://127.0.0.1:4154/x', 'http://127.0.0.1.example.com:80']) expect(() => parseArgs(['--keep', 'x', '--chats', elsewhere], {})).toThrow('of this machine')
   expect(parseArgs(['--keep', 'x', '--port', '0'], { NEXGILE_DEV_DOCUMENT_COMPANY_PORT: '4272' }).port).toBe(0)

@@ -18,6 +18,7 @@ import { nameOf } from '../project/name'
 import { isPassing, studioProblem, untilGone } from '../studio-errors'
 import { UnitField } from '../units/Belongs'
 import type { UnitId } from '../units/unit-words'
+import { useOpened } from '../opened'
 
 export type RuntimeAction = 'code' | 'rename' | 'takeBack' | 'remove'
 
@@ -175,9 +176,13 @@ export function ConnectDialog({ runtimes, ...common }: Common & { runtimes: read
 
 function RenameDialog({ client, orgId, runtime, onChanged, onClose }: Common & { runtime: StudioRuntime }) {
   const { t } = useTranslation()
+  const { opened, heard } = useOpened({ name: runtime.name })
   const { name, isMissing, busy, submit, change, problem } = useNameForm(runtime.name, async (wanted) => {
-    if (wanted !== runtime.name) {
-      await client.call('studio.runtimes.rename', { params: { orgId, runtimeId: runtime.id }, body: { name: wanted } })
+    if (wanted !== opened.name) {
+      await client.call('studio.runtimes.rename', { params: { orgId, runtimeId: runtime.id }, body: { name: wanted, was: opened } }).catch((caught: unknown) => {
+        if (heard(caught)) onChanged()
+        throw caught
+      })
       onChanged()
     }
     onClose()

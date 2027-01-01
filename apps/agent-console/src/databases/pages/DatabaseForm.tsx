@@ -21,7 +21,7 @@ import { Choices, Field } from '../../ui/PageField.tsx'
 import { Segments } from '../../ui/Segments.tsx'
 import { Tick } from '../../ui/Tick.tsx'
 import { Said } from '../../ui/Voice.tsx'
-import { databaseField, databasePart, databaseWay, isTriedWithMadeUp, LIMITS, USUALLY_ASKED } from '../words.ts'
+import { aboutTest, databaseField, databasePart, databaseWay, isTriedWithMadeUp, LIMITS, USUALLY_ASKED } from '../words.ts'
 
 export interface DatabaseFormProps extends EditProps {
   form: Form & { system: NonNullable<Form['system']> }
@@ -164,7 +164,7 @@ export function DatabaseForm({ systems = [], chooseSystem, heard, children, ...p
         }
       >
         <p id={`${id}-test`} className="max-w-prose text-label text-secondary">
-          {t(edit.isChanged || held === null ? 'database.test.about' : 'database.test.about.saved')}
+          {t(aboutTest(system, !edit.isChanged && held !== null))}
         </p>
         {shown && 'test' in shown ? <TestLines kind="sql" tested={shown.test} timeZone={held?.timeZone} oldUntil={held?.oldUntil} /> : isSaved && held.lastTest && <TestLines kind="sql" tested={held.lastTest} timeZone={held.timeZone} oldUntil={held.oldUntil} />}
         {held && <LastGood {...held} />}

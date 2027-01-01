@@ -20,10 +20,11 @@ import type { SpecDocumentRow, SpecProjectKind, SpecProjectMemberRow, SpecProjec
 import { AGENT_WORKSPACE_REPOSITORIES, PROGRAMME_LIMITS, PROJECT_REPOSITORIES_MAX, DEFAULT_APPROVAL_POLICY, DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT, SPEC_PROJECT_KEY_PATTERN, type AgentReads } from '@nexgile/platform-client'
 import type { AuditSink } from '../audit/sink.ts'
 import { AuthzRefusal } from '../authz/authorize.ts'
+import { memberMay } from '../authz/own-roles.ts'
 import { ApiError } from '../http/errors.ts'
 import { hasAccount } from '../modules/identity/has-account.ts'
 import type { MemberRemoved } from '../modules/orgs/hooks.ts'
-import { effectiveRole, type SpecsActor, type SpecsRole } from './authz.ts'
+import { effectiveRole, ownsProject, ownsProjectRow, type SpecsActor, type SpecsRole } from './authz.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from './activity.ts'
 import { stepRulesOf } from './approval-policy.ts'
 import { copyApprovalDefault } from './approval-templates.ts'
@@ -175,6 +176,8 @@ export interface SpecsContext extends SpecsEventContext {
   /** The service clock (epoch ms), so tests can move it. */
   now: () => number
   onLimit?: LimitObserver
+  /** CMP-6: whether the organisation has the company map. Without it nothing of a term stands there. */
+  mapIsOn?: (orgId: string) => boolean
 }
 
 /** Who made a change and the request it came in, for the activity and audit rows. */
@@ -239,7 +242,7 @@ export async function getProject(tx: OrgTx, projectId: string, opts: { forUpdate
   return rows[0] ?? null
 }
 
-async function requireProject(tx: OrgTx, projectId: string, opts: { forUpdate?: boolean } = {}): Promise<SpecProjectRow> {
+export async function requireProject(tx: OrgTx, projectId: string, opts: { forUpdate?: boolean } = {}): Promise<SpecProjectRow> {
   const project = await getProject(tx, projectId, opts)
   if (!project) throw new ApiError('not_found')
   return project
@@ -328,9 +331,9 @@ async function refuseLastOwner(tx: OrgTx, projectId: string, userId: string): Pr
   const rows = await tx.named('specs.member.other_owners')<{ kept: boolean }>`
     select exists (
       select 1 from spec_project_members o join memberships om on om.org_id = o.org_id and om.user_id = o.user_id
-      where o.org_id = ${tx.orgId} and o.project_id = ${projectId} and o.role = 'owner' and o.user_id <> ${userId}
+      where o.org_id = ${tx.orgId} and o.project_id = ${projectId} and ${ownsProjectRow(tx, tx.fragment`o`)} and o.user_id <> ${userId}
         and ${hasAccount(tx, tx.fragment`o.user_id`)}
-        and (om.role <> 'viewer' or exists (select 1 from memberships m where m.org_id = o.org_id and m.user_id = ${userId} and m.role = 'viewer'))) as kept`
+        and (${memberMay(tx, 'specs.work', tx.fragment`om`)} or exists (select 1 from memberships m where m.org_id = o.org_id and m.user_id = ${userId} and not ${memberMay(tx, 'specs.work')}))) as kept`
   if (!rows[0]?.kept) throw lastOwner()
 }
 
@@ -349,9 +352,9 @@ async function checkOwnersNow(tx: OrgTx): Promise<void> {
  * also an admin's): refused as `AuthzRefusal` (403, audited as `authz.denied`).
  */
 async function requireOwnerForOwnerChange(tx: OrgTx, actor: SpecsActor, project: SpecProjectRow, from: SpecsRole | null, to: SpecsRole | null): Promise<void> {
-  if (from !== 'owner' && to !== 'owner') return
+  if (!ownsProject(from) && !ownsProject(to)) return
   const role = await effectiveRole(tx, actor, { id: project.id, orgId: project.orgId, visibility: project.visibility })
-  if (role !== 'owner') throw new AuthzRefusal('specs.members.manage', 'owner_role_needs_owner', 'forbidden', { target: { spec_project_id: project.id } })
+  if (!ownsProject(role)) throw new AuthzRefusal('specs.members.manage', 'owner_role_needs_owner', 'forbidden', { target: { spec_project_id: project.id } })
 }
 
 export interface PutMemberResult {
@@ -375,7 +378,7 @@ export async function putMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
   }
   refuseOtherRole(was, from)
   // The last owner first: of two owners demoting each other at once, the second one gets 409 whatever its role is now.
-  if (from === 'owner') await refuseLastOwner(tx, projectId, userId)
+  if (ownsProject(from)) await refuseLastOwner(tx, projectId, userId)
   await requireOwnerForOwnerChange(tx, actor, project, from, role)
   const at = new Date(ctx.now())
   let member: SpecProjectMemberRow | undefined
@@ -394,7 +397,7 @@ export async function putMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
       update spec_project_members set role = ${role}, updated_at = ${at} where project_id = ${projectId} and user_id = ${userId}
       returning ${MEMBER_COLUMNS(tx)}`
     member = rows[0]
-    if (from === 'owner') await checkOwnersNow(tx)
+    if (ownsProject(from)) await checkOwnersNow(tx)
   }
   if (!member) throw new Error('specs: the member row was not written')
   await recordSpecsEvent(tx, ctx, {
@@ -417,10 +420,10 @@ export async function removeMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
   const project = await requireProject(tx, projectId, { forUpdate: true })
   const from = await memberRole(tx, projectId, userId)
   if (!from) throw new ApiError('not_found')
-  if (from === 'owner') await refuseLastOwner(tx, projectId, userId)
+  if (ownsProject(from)) await refuseLastOwner(tx, projectId, userId)
   await requireOwnerForOwnerChange(tx, actor, project, from, null)
   await tx.named('specs.member.delete')`delete from spec_project_members where project_id = ${projectId} and user_id = ${userId}`
-  if (from === 'owner') await checkOwnersNow(tx)
+  if (ownsProject(from)) await checkOwnersNow(tx)
   const at = new Date(ctx.now())
   await recordSpecsEvent(tx, ctx, {
     projectId,
@@ -435,19 +438,23 @@ export async function removeMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
   await touchProject(tx, projectId, at)
 }
 
+/** The projects that somebody has a role on, always in the same order: two Owners who leave at once are counted one after the other. */
+export async function lockProjectsOf(tx: OrgTx, userId: string): Promise<void> {
+  await tx.named('specs.member.lock_projects')`
+    select p.id from spec_projects p join spec_project_members pm on pm.org_id = p.org_id and pm.project_id = p.id and pm.user_id = ${userId}::uuid
+    where p.org_id = ${tx.orgId} order by p.id for no key update of p`
+}
+
 /**
  * Whoever left the organisation, or was removed from it, has no role on its projects any more: an invitation later starts
  * without them. Only the last Owner of a project keeps the row, since a project always has one. It gives nothing while
  * they are away, and **Pass on** takes it when it makes somebody else the Owner (`handover/kinds/specs.ts`).
  */
 export async function removeOrgMember(tx: OrgTx, events: SpecsEventContext, e: Pick<MemberRemoved, 'userId' | 'actor' | 'at'>): Promise<number> {
-  // the projects first, always in the same order: two Owners who leave at once are counted one after the other
-  await tx.named('specs.member.lock_projects')`
-    select p.id from spec_projects p join spec_project_members pm on pm.org_id = p.org_id and pm.project_id = p.id and pm.user_id = ${e.userId}::uuid
-    where p.org_id = ${tx.orgId} order by p.id for no key update of p`
+  await lockProjectsOf(tx, e.userId)
   const gone = await tx.named('specs.member.left_org')<{ projectId: string; role: SpecsRole }>`
     delete from spec_project_members pm where pm.org_id = ${tx.orgId} and pm.user_id = ${e.userId}::uuid
-      and (pm.role <> 'owner' or exists (select 1 from spec_project_members o where o.project_id = pm.project_id and o.role = 'owner' and o.user_id <> pm.user_id))
+      and (not ${ownsProjectRow(tx)} or exists (select 1 from spec_project_members o where o.project_id = pm.project_id and ${ownsProjectRow(tx, tx.fragment`o`)} and o.user_id <> pm.user_id))
     returning pm.project_id::text as "projectId", pm.role`
   const { userId, ...meta } = e.actor
   for (const { projectId, role } of gone.sort((a, b) => a.projectId.localeCompare(b.projectId))) {
@@ -665,10 +672,13 @@ export async function createSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   return { spec, documents }
 }
 
-/** A spec of the transaction's organisation (deleted ones too, with `includeDeleted`); `forUpdate` locks its row. */
+/**
+ * A spec of the transaction's organisation (deleted ones too, with `includeDeleted`); `forUpdate` locks its row as a change of it
+ * does, not more: what only names the spec meanwhile, as an entry of the activity does, need not wait.
+ */
 export async function getSpecRow(tx: OrgTx, specId: string, opts: { includeDeleted?: boolean; forUpdate?: boolean } = {}): Promise<SpecRow | null> {
   const rows = opts.forUpdate
-    ? await tx.named('specs.spec.lock')<SpecRow>`select ${SPEC_COLUMNS(tx)} from specs where id = ${specId} and org_id = ${tx.orgId} for update`
+    ? await tx.named('specs.spec.lock')<SpecRow>`select ${SPEC_COLUMNS(tx)} from specs where id = ${specId} and org_id = ${tx.orgId} for no key update`
     : await tx.named('specs.spec.get')<SpecRow>`select ${SPEC_COLUMNS(tx)} from specs where id = ${specId} and org_id = ${tx.orgId}`
   const spec = rows[0]
   if (!spec || (spec.deletedAt && !opts.includeDeleted)) return null
@@ -738,6 +748,8 @@ export async function restoreSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
   const nowMs = ctx.now()
   if (!spec.deletedAt) throw new ApiError('conflict', 'The spec is not deleted.', { details: { reason: 'not_deleted' } })
   if (spec.deletedAt.getTime() <= nowMs - RETENTION_MS) throw new ApiError('not_found')
+  const [joined] = await tx.named('specs.spec.joined')`select 1 from feature_joins where org_id = ${tx.orgId} and spec_id = ${specId} and state = 'joined'`
+  if (joined) throw new ApiError('conflict', 'The spec was joined with its feature. Take that back instead.', { details: { reason: 'joined' } })
   const taken = await liveSlugs(tx, spec.projectId)
   if (taken.has(spec.slug)) throw new ApiError('conflict', 'A newer spec of the project has this name.', { details: { reason: 'slug_taken', slug: spec.slug } })
   const [counts] = (await tx.named('specs.spec.restore_counts')<{ specs: number; documents: number; own: number }>`
@@ -866,7 +878,7 @@ export async function restoreProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
   // One project creation (or restore) of the organisation at a time, so the count below is exact (createProject's lock).
   await tx.named('specs.project.create_lock')`select pg_advisory_xact_lock(hashtextextended(${`specs.projects:${tx.orgId}`}, 0))`
   const rows = await tx.named('specs.project.lock_any')<SpecProjectRow>`
-    select ${PROJECT_COLUMNS(tx)} from spec_projects where id = ${projectId} and org_id = ${tx.orgId} for update`
+    select ${PROJECT_COLUMNS(tx)} from spec_projects where id = ${projectId} and org_id = ${tx.orgId} for no key update`
   const project = rows[0]
   if (!project || project.kind === 'private') throw new ApiError('not_found')
   if (!project.archivedAt) throw new ApiError('conflict', 'The project is not archived.', { details: { reason: 'not_archived' } })
@@ -950,7 +962,7 @@ export async function updateRepository(tx: OrgTx, ctx: SpecsContext, actor: Spec
   const at = new Date(ctx.now())
   const [row] = await tx.named('specs.repository.lock')<{ gitRepositoryId: string; agentReads: AgentReads | null }>`
     select git_repository_id as "gitRepositoryId", agent_reads as "agentReads" from spec_project_repositories
-    where id = ${connectionId} and project_id = ${projectId} and org_id = ${tx.orgId} for update`
+    where id = ${connectionId} and project_id = ${projectId} and org_id = ${tx.orgId} for no key update`
   if (!row) throw new ApiError('not_found')
   if (row.agentReads === input.agentReads) return
   if (input.agentReads === 'kept_open') {
@@ -976,7 +988,8 @@ export async function updateRepository(tx: OrgTx, ctx: SpecsContext, actor: Spec
 
 /** Disconnect a repository (`connectionId` is the connection's id); specs that named it keep their documents. 404 when not connected. */
 export async function disconnectRepository(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, connectionId: string): Promise<void> {
-  await requireProject(tx, projectId)
+  // the project first: whoever makes a document there holds it and has read which repositories it has
+  await requireProject(tx, projectId, { forUpdate: true })
   const imported = await tx.named('specs.repository.imported')`
     select 1 from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.provider = 'import'
     where c.id = ${connectionId} and c.project_id = ${projectId} and c.org_id = ${tx.orgId}`

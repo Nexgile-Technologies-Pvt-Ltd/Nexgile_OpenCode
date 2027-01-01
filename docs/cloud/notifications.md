@@ -54,18 +54,39 @@ an agent said or a credential.
 | `thread.reminder` | agents | PLT-15 | the workspace's owner and editors | on | on | Once for each wait, also when the workspace starts again. Not its viewers. |
 | `workspace.failed` | agents | PLT-07 | the workspace's owner, and owners and admins | on | on | |
 | `workspace.asked_for` | agents | TIM-4 | whoever's work has the workspace: a workspace's owner, or the person who asked the agent | on | off | All workspaces are busy, somebody waits for one and asks whether this one can be stopped ([who is busy](workspaces-and-runners.md#who-is-busy)). It says who asks, and stops nothing. Once an hour for each person who asks and workspace. |
+| `chat.shared` | agents | SHW-4 | the person with whom somebody shared a chat | on | on | Who shared it, what it is called, and whether they may write in it ([share one chat](share-a-chat.md)). Not for the people of a group, nor when it is changed or ends. |
+| `workspace.task_full` | agents | AUT-5 | the workspace's owner | on | on | A [limit of a scheduled task](task-limits.md) skipped starts: which limit, how many, and when there is room again. Once a day for each task, a minute after the first one. |
+| `workspace.task_off` | agents | AUT-5 | the workspace's owner | on | on | A scheduled task switched itself off, because so many starts in a row were skipped by its limits or failed. Each time. |
+| `workspace.task_asks` | agents | AUT-4 | the workspace's owner | on | on | Messages for a scheduled task wait until a person says whether they run, because [its check](start-a-task.md#only-when) was not sure or could not answer. Once an hour for each task, a minute after the first one. |
+| `workspace.task_check_failed` | agents | AUT-4 | the workspace's owner | on | on | The check of a scheduled task cannot answer (its script is gone, its model does not answer, its money for the month is used up), and messages are skipped because of that. Once a day for each task. |
 | `workspace.transferred` | agents | PLT-07 | the workspace's new owner | on | on | An owner or admin of the organisation gave them a workspace whose owner left. Nothing is sent to somebody who took it over themselves. |
 | `quota.warning` | billing | PLT-11 | owners and admins | on | on | At 80% and 100% of a monthly limit, and a final notice past the grace before running workspaces stop ([usage-and-quotas.md](usage-and-quotas.md#warnings-and-stops)); once per period, limit and threshold. |
 | `api_token.expiring` | security | PLT-14 | the owner of a personal token; for a service token its creator (while a member) and the owners and admins; for the token of the [company's directory](directory.md) the owners | on | on | Mandatory. Once per token, 7 days before it expires (a token made for 7 days or less, at the next hourly run); a token cannot be extended ([api-tokens.md](api-tokens.md)). |
 | `org.suspended` | security | OPS-13 | owners | on | on | Mandatory. Sent when an operator suspends the organisation (`bun run admin suspend --org`, [abuse.md](../runbooks/abuse.md)); says when, never why, and points to support. While suspended the organisation's pages answer 403, so the email is what reaches the owners. |
+| `customer_key.locked` | security | CTL-9 | owners | on | on | Mandatory. The key in the organisation's own account at a cloud said no twice, or did not answer for ten minutes, so nobody is let in ([customer-keys.md](customer-keys.md)). Says since when, and what to do in that cloud. It is the one mail that goes out while the organisation is locked; the others wait |
 | `git.token_expiring` | security | PLT-06 | owners and admins | on | on | A GitLab or generic connection's token expires within 14 days, then within 3 (the daily `git.token.validate`); once each for each token ([git-hosts.md](git-hosts.md#the-daily-validation)). |
 | `git.account_needed` | agents | PRQ-6 | the person | on | on | They link their account at a Git server for commits in their name ([person-git-tokens.md](../security/person-git-tokens.md)): the organisation chose that, or an owner or admin reminds those who have not (at most once a day for each person), or the server takes their access no more. |
 | `git.token_invalid` | security | PLT-06 | owners and admins | on | on | The host refused a connection's token (revoked, expired, scopes removed) or its expiry passed; once when it stops working (at most once a day for one token). For a server behind a relay the text says that the relay needs the new token, not Nexgile. |
 | `knowledge.connection_ending` | security | SRC-9 | the Owner or Admin who looks after the connection, and the owners | on | on | What a connection to SharePoint, Google Drive, Confluence, Jira or Figma signs in with ends: 30, 14, 7 and 1 day before and on the day, once each (the hourly `knowledge.connections_due`); or it was refused before that, once, after a check found the same ([knowledge.md](../specs/knowledge.md#when-a-person-leaves-and-when-the-sign-in-ends)). |
 | `knowledge.relay_away` | security | SRC-10 | the Owner or Admin who looks after the connection, and the owners | on | on | Nothing was heard for an hour of the relay that reads documents inside the company's network; once for each silence, from `relay.watch` every five minutes ([knowledge-sources.md](../specs/knowledge-sources.md)). |
+| `environment.builds_failing` | agents | MCH-4 | who may look after environments (`environment.manage`) | on | on | Two builds of an environment failed one after the other; once until one ends well. New workspaces go on with the version of before ([environments.md](environments.md)). |
+| `data.answer` | agents | WIS-5 | who ordered it | on | on | An answer from a database that was asked by the clock ([questions about data](data-questions.md)): the number, the change and whether two ways of counting agree. Its email is encrypted while it waits. |
+| `data.answer_missing` | agents | WIS-5 | who ordered it | on | on | There is no such answer, with why: the database is away (once for each time), it has no number, the question cannot be asked any more, or the order stopped. |
+| `company_map.changed` | agents | CMP-7 | who uses the entry, or one that rests on it | on | off | An entry of the [company map](company-map-versions.md#who-hears-of-a-change) gives other numbers now, or none: what became of it, where this person uses it, and the two versions. Once for all changes since they were told last, two minutes after the last one or a quarter of an hour after the first; not to whoever decided it, and not about an entry or a place that the person may not see. |
+| `company_map.note_asked` | agents | CMP-6 | whoever wrote the note or the term | on | on | Somebody asks whether a [note on a database or a term of Specs](company-map-notes.md#when-two-say-something-else) is still right, because the company map says something else. The same note once a day. The link leads to the entry, for whoever may see it |
+| `company_map.note_decided` | agents | CMP-6 | whoever wrote the note or the term, and whoever wrote the entry or is responsible for it | on | off | Somebody decided which of the two is right, or that both are. Nobody hears of an entry that they may not see, and not whoever decided |
+| `company_map.worse` | agents | PRV-2 | who may approve in the company map, and sees one of the questions | on | on | A new version of the company map, or a new model, answers questions wrong that were right before, so it [does not count](company-map-quality.md#before-something-new-counts): how many of those that the person sees, and no question by its words. Once for each measurement that ends so |
+| `company_map.wrong_found` | agents | DRF-5 | who may approve in the company map, and may ask the sources of the answer; not who said it, unless nobody else is there | on | on | Somebody called an answer wrong, and the agent [proposes a change](company-map-wrong-answers.md#decide) or found nothing. Once for each. Nothing of what the person wrote, and not the question |
+| `company_map.wrong_answered` | agents | DRF-5 | who said that an answer is wrong | on | off | What became of it: the map is better, the answer was right, or the map stays as it is. Once, and only as long as they may ask its sources |
+| `company_map.source_changed` | agents | CMP-8 | who is responsible for the entry; without such a person who approved it; without one of them who may approve | on | on | A source of the company map has changed: entries give no answer any more, wait for a word, or can count again ([the source changed](company-map-changes.md)). One for each person and look at a source, however many entries it is about, and only about entries that the person may see. |
+| `company_map.source_repaired` | agents | CMP-8 | the same, without who did it | on | off | Entries that gave no answer after their source had changed give answers again. |
+| `machine.away` | agents | MCH-10 | who may look after the organisation's machines | on | on | Nothing was heard of an own machine for ten minutes; once for each absence and at most once an hour, from `machines.watch` every minute. Not of a paused one. What several machines have at the same time is one notice ([own-machines.md](own-machines.md#when-something-is-wrong)). |
+| `machine.disk_full` | agents | MCH-10 | the same | on | on | More than 85 % of its disk is in use; again only after it was under 80 %. |
+| `machine.outdated` | agents | MCH-10 | the same | on | on | The program there is older than what the platform works with; once until a newer one ran. |
 | `sso.break_glass_used` | security | PLT-18 | the other owners | on | on | An owner reached the organisation without its enforced identity provider (the default sign-in, or a personal API token); once per session or token ([single-sign-on.md](single-sign-on.md#enforcement)). |
 | `sso.certificate_expiring` | security | PLT-18 | owners | on | on | The signing certificate of the organisation's SAML identity provider (the one that expires last) does so within 30 days, then within 7; once each, from the daily `sso.certificates.check` ([single-sign-on.md](single-sign-on.md#certificates)). |
 | `ai.connection_failing` | agents | QAL-1 | owners and admins | on | on | A shared AI connection of the organisation stopped working and does not start again by itself: the provider refuses the key, reports a billing problem, no longer offers the model, or its data policy refuses the requests. Once, then once a week while it lasts, and again when a connection that was repaired stops anew ([organisation-ai.md](organisation-ai.md#when-a-shared-connection-fails)). |
+| `browser.sign_in_stopped` | agents | SHW-9 | owners and admins | on | on | A [sign-in of the browser](browser-sign-ins.md) that holds for the whole organisation needs a person: signing in again with its test account went wrong three times, or it has none and the site did not take it any more before its time was over. Once for each of its versions |
 | `security.findings.new` | agents | SCN-1 | owners and admins who may open the repository | on | on | Findings came into the [list of security findings](security-findings.md) that are at least as bad as the organisation chose there, or accepted ones are open again because their last day is over. One message for all that came at once. How many there are and how bad the worst is, in the app only; never what they are. |
 | `security.finding.assigned` | agents | SCN-1 | whoever is to look after a finding | on | on | Not when they took it themselves. |
 | `sso.domain_lapsed` | security | PLT-18 | owners | on | on | A verified domain's TXT record was missing at 7 daily checks in a row, so it is no longer verified and single sign-on no longer applies to its addresses; once when it lapses ([single-sign-on.md](single-sign-on.md)). |
@@ -84,6 +105,10 @@ an agent said or a credential.
 | `studio.given.ended` | agents | LIB-4 | the people who manage the project that was made from it, up to 20 | on | on | A project of another organisation was taken back, from which one here was made. That one stays as it is. |
 | `studio.given.answered` | agents | LIB-4 | the person who reported it | on | on | Somebody at Nexgile answered what they had reported about a project of another organisation. |
 | `studio.given.waits` | agents | LIB-4 | the addresses of `STUDIO_GIVEN_CHECKERS` | off | on | Mandatory, email only. A project waits for the check at Nexgile, or somebody reported one ([for the people who check](../agents/given-projects-operators.md)). |
+| `studio.finding.critical` | agents | EVA-8 | whoever looks after the finding, else the owner of the agent, else whoever made its project, else the project's managers or the owners and admins; and whoever wants to hear of all agents | on | on | An agent makes a critical mistake, or one became critical or came back ([improve.md](../agents/improve.md#messages)). Which agent, what kind and how often; never the sentence of the finding, and nothing out of a case. One for each agent and look. |
+| `studio.finding.back` | agents | EVA-8 | the same | on | on | A mistake that was repaired is there again, and is not critical. |
+| `studio.finding.given` | agents | EVA-8 | the person who is given it | on | on | Batched. Not when they took it themselves. |
+| `studio.findings.digest` | agents | EVA-8 | whoever looks after findings, or wants to hear of all agents | off | on | Everything new, proposals that wait and what is late, in one message a day or a week for all agents, at the hour that the person chose ([improve.md](../agents/improve.md#messages)). |
 | `specs.drift.differences_waiting` | specs | DFT-1, DFT-5 | the person who looks after a difference between code and documents or was asked about it, whoever is asked too when nobody answers, and the project's Owners and Admins when nobody looks after it | on | on | At most one for each person and day of an organisation, with the number of all that waits for them, also in their other projects ([who is asked](../specs/drift-checks.md#who-is-asked)). |
 | `specs.drift.person_left` | specs | DFT-5 | the project's Owners and Admins | on | on | Somebody who looked after differences or pages left the project or may not decide any more: how many there were. Once for each person who left. |
 | `specs.repositories.unread` | specs | QAL-2 | the Owners and Admins of the projects that use the repository, those of the organisation among them, but not the person who removed the connection in Nexgile | on | on | Nexgile cannot read a repository any more: the GitHub App was suspended, uninstalled or taken from it, it was deleted, or its connection was removed. Ten minutes later, when it still cannot be read; one for each person and end, with how many repositories and projects, never their names. Who may give the access again is led to Settings, Git, the others to the project's repositories. A refused token is `git.token_invalid`. |
@@ -155,9 +180,11 @@ Tests use `recordingNotifier()` from `notify.ts`, which records what was sent in
 Each person has a switch per type and channel (`in_app`, `email`, and `push` for the types with a kind of message on phones), for every organisation at once or for one
 organisation. For a notification in organisation O, the switch that counts is, in order:
 
-1. the person's switch for O;
-2. their switch for every organisation;
-3. the type's default.
+1. what O has fixed for this type and channel (`notification_rules`): it is on for whoever the type goes to, whatever they chose. Only the
+   four types `studio.findings.*` can be fixed today, on the page of the findings ([improve.md](../agents/improve.md#messages));
+2. the person's switch for O;
+3. their switch for every organisation;
+4. the type's default.
 
 A mandatory type's email is always sent; its in-app switch works as usual. Switches live in
 `notification_preferences` (`org_id` null for every organisation); a person reads and writes only their own, and a
@@ -212,6 +239,7 @@ with the first thing and `more`, the number of the others.
 |---|---|
 | `notifications` | One row per person per notification: type, payload, actor, resource, read and archive times, dedupe key. |
 | `notification_preferences` | The switches. |
+| `notification_rules` | The ways that an organisation has fixed for a type, with who did it and when. |
 | `email_outbox` | Emails to send and sent, one per address and template: status, attempts, the last error, the provider's message id; insert and read only for the app role (the `email.send` job updates them). |
 | `email_suppressions` | Addresses that must not get email (a hard bounce, a complaint). Global: the app role has no access. |
 | `push_…` | Five tables of the messages on phones and computers ([on-the-phone.md](on-the-phone.md#what-is-kept)). |
@@ -267,6 +295,10 @@ translates with `tHtml`, which escapes every value (`& < > " '`), the text part 
   project's chat (the workspace page when the payload has no project), `workspace.failed` the workspace page,
   `member.joined` `/o/<slug>/settings/members`, a digest `/inbox`, and the invitation PLT-04's `acceptUrl`.
 - No remote image, no tracking pixel, no rewritten link.
+- A name or a title leads nowhere. A mail program makes a link of everything that looks like an address, so an
+  organisation called "Claim at shop.example" could send strangers there with an invitation. `asRead` in `layout.ts`
+  puts a sign without a width (U+200C) in front of each dot of such an address, and leaves out signs that nobody
+  sees. A verified domain (`domain`, `host`) stays as it is, so that it can be copied.
 - The subject is one line of at most 120 characters; CR, LF and every other control character are removed from
   every header value.
 - An organisation whose `settings.notifications.emailDetail` is `minimal` gets emails without thread titles (the
@@ -286,7 +318,7 @@ writes `.data/email-preview/<type>.html` and `.txt` (and `digest.*`) with sample
 
 A batched type (`member.joined`, `join_request.made`, `role_request.made`, `thread.finished`, `thread.turn_finished`, `specs.comment.replied`,
 `specs.suggestion.decided`, `specs.suggestion.proposed`, `specs.work_item.assigned`, `specs.open_point.assigned`, `specs.test_case.assigned`,
-`specs.test_bug.assigned`, `studio.answer.not_right`, `studio.note.named`, `studio.release.decided`, `studio.rules.decided`) waits 10 minutes in the outbox. When the
+`specs.test_bug.assigned`, `studio.answer.not_right`, `studio.note.named`, `studio.promotion.decided`, `studio.release.decided`, `studio.rules.decided`) waits 10 minutes in the outbox. When the
 first of a person's batched rows in an organisation is due, every pending batched row of that person and organisation
 goes out with it as one email: the first 20 (oldest first) listed by their subjects, with the document where one is
 about a document, each with its link, then "and N more", and a link
@@ -317,7 +349,10 @@ the default limits in the time `email-outbox.integration.ts` prints (the fake cl
   sends to Mailpit (`smtp://127.0.0.1:1025`); open `http://localhost:8025` to read them. Outside development and test
   TLS is required (`smtps://`, or `smtp://…?requireTLS=true`). A 5xx answer is a permanent failure (`invalid_address`
   for the 5.1.x mailbox codes, `rejected` otherwise); a 4xx answer, a connection error or a timeout is transient.
-  `production` accepts only `smtp`.
+  `production` accepts only `smtp` and `none`.
+- `none`: an installation of its own [without a mail server](single-customer.md#without-a-mail-server). No email is
+  put into `email_outbox`, so none waits, and whatever asks for one says that none goes out. The same happens while
+  an administrator has the outgoing connection `mail` switched off.
 
 The `EmailProvider` contract (`email/provider.ts`), for the HTTPS API adapter of the provider chosen under D9:
 

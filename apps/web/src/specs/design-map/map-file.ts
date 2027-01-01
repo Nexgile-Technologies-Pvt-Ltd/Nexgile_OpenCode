@@ -3,6 +3,7 @@ import { saveAs } from '../../studio/save-as'
 
 /** What a picture outside of the page has to say itself, since it cannot read the styles of the page. */
 const STYLES = ['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linejoin', 'stroke-linecap', 'font-family', 'unicode-bidi', 'paint-order'] as const
+const SHAPES = 'path, rect, circle, text'
 /** The longest side of a saved picture: a browser draws none that is larger. */
 const PIXELS_MAX = 8_000
 
@@ -10,7 +11,7 @@ const PIXELS_MAX = 8_000
 export function wholePicture(paper: SVGSVGElement): string {
   const copy = paper.cloneNode(true) as SVGSVGElement
   copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
-  const [own, copied] = [paper.querySelectorAll('path, rect, text'), copy.querySelectorAll<SVGElement>('path, rect, text')]
+  const [own, copied] = [paper.querySelectorAll(SHAPES), copy.querySelectorAll<SVGElement>(SHAPES)]
   own.forEach((element, i) => {
     const style = getComputedStyle(element)
     for (const name of STYLES) copied[i]!.style.setProperty(name, style.getPropertyValue(name))

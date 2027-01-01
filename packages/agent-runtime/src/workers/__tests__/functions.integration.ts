@@ -40,7 +40,7 @@ async function fresh(waitHereMs = 5_000, isAlone = false, isTest = false) {
       return call
     },
   }
-  const facts = { accounts: async (area: string, name: string, who: { kind: string; id: string }) => ({ own: area === 'finance' && name === 'refunds' && who.kind === 'workflow' && who.id === 'refund' ? world.accounts : new Map<string, string>() }) }
+  const facts = { connectionsOf: async () => null, accounts: async (area: string, name: string, who: { kind: string; id: string }) => ({ own: area === 'finance' && name === 'refunds' && who.kind === 'workflow' && who.id === 'refund' ? world.accounts : new Map<string, string>() }) }
   const functions = new WorkerFunctions({ exchange, facts, stops: { covering: async (question, place) => (asked.push([question, place]), world.stop) }, isTest }, waitHereMs)
   if (!isAlone) expect(await world.next([TAX], 0)).toBeNull()
   return Object.assign(world, { functions })

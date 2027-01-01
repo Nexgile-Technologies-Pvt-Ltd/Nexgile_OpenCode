@@ -9,7 +9,7 @@ import { sentenceOf } from '../sentence.ts'
 import type { Times } from '../times.ts'
 import type { RunEventView } from '../types.ts'
 import type { Words } from '../words.ts'
-import { SPEEDS, type Speed } from './play.ts'
+import type { Speed } from './play.ts'
 import type { Play } from './use-play.ts'
 
 const PATHS = { first: 'M6 5v14M18 5l-9 7 9 7z', back: 'M16 5l-9 7 9 7z', play: 'M8 5l11 7-11 7z', pause: 'M8 5v14M16 5v14', forward: 'M8 5l9 7-9 7z', last: 'M18 5v14M6 5l9 7-9 7z' } as const
@@ -20,7 +20,18 @@ const Sign = ({ name }: { name: keyof typeof PATHS }) => (
   </svg>
 )
 
-export function PlayBar({ play, events, index, words, times }: { play: Play; events: readonly RunEventView[]; /** Of all events until here. */ index: RunIndex; words: Words; times: Times }) {
+export interface PlayBarProps {
+  play: Play
+  /** How quick it can go. They come from outside, so that the code of the picture is not needed twice. */
+  speeds: readonly Speed[]
+  events: readonly RunEventView[]
+  /** Of all events until here. */
+  index: RunIndex
+  words: Words
+  times: Times
+}
+
+export function PlayBar({ play, speeds, events, index, words, times }: PlayBarProps) {
   const { t, language } = useTexts()
   const at = play.at ?? events.length - 1
   const view = events[at]!
@@ -51,7 +62,7 @@ export function PlayBar({ play, events, index, words, times }: { play: Play; eve
         <label className="flex items-center gap-2 text-label">
           <span className="text-secondary">{t('picture.play.speed')}</span>
           <select value={play.speed} onChange={(event) => play.setSpeed(Number(event.currentTarget.value) as Speed)} className="min-h-9 rounded-lg border border-control bg-paper px-2 text-label-sm pointer-coarse:min-h-11">
-            {SPEEDS.map((speed) => (
+            {speeds.map((speed) => (
               <option key={speed} value={speed}>
                 {t('picture.play.times', { speed })}
               </option>

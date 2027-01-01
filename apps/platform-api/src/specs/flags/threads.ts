@@ -14,6 +14,7 @@ import type { SpecAnchor } from '@nexgile/spec-editor'
 import { wordsOf } from '@nexgile/spec-model'
 import { effectiveRole, findLiveDocumentProject } from '../authz.ts'
 import type { StoredPlace } from '../comment-kinds.ts'
+import type { SettledFlag } from './stored.ts'
 import { questionsOf, writeQuestion, type StoredQuestion } from '../review-walk/store.ts'
 
 /** `spec_comment_threads.flag`. `says` goes when the file it is about is removed. */
@@ -22,6 +23,8 @@ export interface StoredFlag {
   wrote: string
   /** DPH-5: who might know the answer. */
   who?: string
+  /** WHL-4: a person decided it while the page waited to be taken over: what holds, and the words that it was about then. */
+  decided?: Pick<SettledFlag, 'text' | 'why' | 'at' | 'line'>
 }
 
 /** What a new thread gets as a flag. */

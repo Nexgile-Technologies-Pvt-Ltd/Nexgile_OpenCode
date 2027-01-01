@@ -101,9 +101,9 @@ describe('reading', () => {
     expect(await w.ask('read-file', { file: FIRST })).toMatchObject(refused('It can have been moved or deleted'))
     w.onTheWay(async ([, url], send) => {
       const answer = await send()
-      return url.pathname.endsWith('/get_metadata') ? Response.json({ ...((await answer.json()) as object), size: 60 * 1024 * 1024 }) : answer
+      return url.pathname.endsWith('/get_metadata') ? Response.json({ ...((await answer.json()) as object), size: 120 * 1024 * 1024 }) : answer
     })
-    expect(await w.ask('read-file', { file: SECOND })).toMatchObject(refused('60 MB'))
+    expect(await w.ask('read-file', { file: SECOND })).toMatchObject(refused('has 120 MB, and a case takes at most 100 MB'))
   })
   test('gives what is there now, when somebody was faster than the second question', async () => {
     w.onTheWay(async ([, url], send) => {

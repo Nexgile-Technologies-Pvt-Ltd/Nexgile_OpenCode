@@ -27,6 +27,7 @@ import { generateWorkItems } from './generate.ts'
 import { lockCircles } from '../project-requests/links.ts'
 import { liveTasks, planItemsOf, specTasksOf, syncDependencies, underSpecLock, writeTasksDocument, type WorkItemsEnv } from './live.ts'
 import { RECONCILE_JOB } from './queue.ts'
+import { lockItems } from './records.ts'
 import { applyFromTasks, claimLines, setTaskRef } from './service.ts'
 import { planSync, wantsLine } from './tasks-doc.ts'
 
@@ -41,10 +42,32 @@ export interface ReconcileResult {
   written: number
 }
 
-/** See the file comment. Throws when the document or the database fails (the caller logs or retries). */
+/** The syncs that still wait for their turn, by spec: they will read what was changed until then. */
+const notBegun = new WeakMap<WorkItemsEnv, Map<string, Promise<ReconcileResult>>>()
+
+/**
+ * See the file comment. Throws when the document or the database fails (the caller logs or retries). One that has not begun yet does for
+ * everybody who asks for the same spec meanwhile: it compares the whole document, so thirty changes in a row need two syncs and not thirty.
+ */
 export async function reconcileSpec(env: WorkItemsEnv, orgId: string, specId: string): Promise<ReconcileResult> {
+  const those = notBegun.get(env) ?? new Map<string, Promise<ReconcileResult>>()
+  notBegun.set(env, those)
+  const there = those.get(specId)
+  if (there) return there
+  const run = syncOf(env, orgId, specId, () => those.delete(specId))
+  those.set(specId, run)
+  try {
+    return await run
+  } finally {
+    // it never got its turn
+    if (those.get(specId) === run) those.delete(specId)
+  }
+}
+
+async function syncOf(env: WorkItemsEnv, orgId: string, specId: string, begins: () => void): Promise<ReconcileResult> {
   const started = performance.now()
   const out = await underSpecLock(env, orgId, specId, async () => {
+    begins()
     const found = await env.db.withOrg(orgId, async (tx) => {
       const spec = await specTasksOf(tx, specId)
       return spec ? { spec, items: await planItemsOf(tx, spec) } : null
@@ -67,6 +90,7 @@ export async function reconcileSpec(env: WorkItemsEnv, orgId: string, specId: st
     if (plan.changes.size || plan.refs.size || pending.size || plan.dependencies.size) {
       await env.db.withOrg(orgId, async (tx) => {
         if (plan.dependencies.size) await lockCircles(tx, spec.projectId)
+        await lockItems(tx, [...plan.changes.keys(), ...plan.refs.keys(), ...pending])
         for (const [id, change] of plan.changes) await applyFromTasks(tx, env.work, id, change)
         for (const [id, ref] of plan.refs) await setTaskRef(tx, id, ref, { clearPending: pending.has(id) })
         for (const id of pending) {
@@ -85,6 +109,7 @@ export async function reconcileSpec(env: WorkItemsEnv, orgId: string, specId: st
     const result = await writeTasksDocument(env, orgId, spec.documentId, plan.docOps)
     const byKey = new Map(items.map((i) => [i.key, i]))
     await env.db.withOrg(orgId, async (tx) => {
+      await lockItems(tx, plan.docOps.flatMap((op) => (op.kind === 'insert' ? [op.itemId] : op.kind === 'mark' ? (byKey.get(op.key)?.id ?? []) : [])))
       for (const op of plan.docOps) {
         if (op.kind === 'insert') {
           const taskId = result.inserted.get(op.itemId)

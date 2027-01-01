@@ -10,12 +10,12 @@ import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { fieldNameOf } from '../../names.ts'
 import { type Asks, got, sent, textsIn } from '../asking.ts'
-import { isText } from '../common.ts'
-import { wholeOf } from '../files.ts'
+import { inAnswer, isText, textOrNull } from '../common.ts'
+import { MOST_OF_A_FILE, sizeOf } from '../files.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import type { Show } from '../shown.ts'
 import { timeOf } from './common.ts'
-import { isOurs, MOST } from './files.ts'
+import { isOurs } from './files.ts'
 import { all, type Column, fieldsOf, isLibrary, isOfSharePoint, type List, listNamed, LISTS, numberOf } from './lists.ts'
 import { atSite, inQuotes, isAtHome, listedAt, MERGE, pathOfSite, readAt } from './sharepoint.ts'
 import { nameOfSite, siteAt } from './sites.ts'
@@ -111,7 +111,7 @@ function shownColumn(column: Column): JsonObject {
   const kind = text ? (text.allowMultipleLines === true ? 'long_text' : 'text') : number ? (number.decimalPlaces === 'none' ? 'whole_number' : 'number') : currency ? 'amount' : column.boolean ? 'yes_no'
     : dateTime ? (dateTime.format === 'dateOnly' ? 'day' : 'time') : choice ? (choice.displayAs === 'checkBoxes' ? 'choices' : 'choice') : personOrGroup ? 'person' : lookup ? 'lookup' : calculated ? 'calculated' : 'other'
   return {
-    column: id, name: displayName ?? name, field: fieldsOf(column)[0]?.name ?? fieldNameOf(name), kind, about: isText(description) ? description : null, isNeeded: required === true, isUnique: column.enforceUniqueValues === true,
+    column: id, name: displayName ?? name, field: fieldsOf(column)[0]?.name ?? (isText(name) ? fieldNameOf(name) : null), kind, about: isText(description) ? description : null, isNeeded: required === true, isUnique: column.enforceUniqueValues === true,
     choices: choice?.choices ?? [], currency: currency === undefined ? null : (Object.entries(LOCALES).find(isLocale(currency.locale ?? ''))?.[0] ?? null), isFixed: column.readOnly === true || calculated !== undefined || column.isSealed === true,
   }
 }
@@ -229,7 +229,7 @@ const deleteColumn: AppFunction = async (parts) => {
 // ── The list itself ───────────────────────────────────────────────────────────────────
 
 const shownList = async (parts: Asks, site: string, siteName: string, { id, displayName = '', description, webUrl }: List): Promise<JsonObject> =>
-  ({ list: `${site}/${id}`, name: displayName, about: isText(description) ? description : null, site: siteName, link: webUrl ?? null, columns: (await columnsOf(parts, { site, list: id })).filter(isTheirs).map(shownColumn) })
+  ({ list: `${site}/${inAnswer(id, 'the number of the list')}`, name: displayName, about: isText(description) ? description : null, site: siteName, link: webUrl ?? null, columns: (await columnsOf(parts, { site, list: id })).filter(isTheirs).map(shownColumn) })
 const listCalled = async (parts: Asks, site: string, name: string): Promise<List | undefined> =>
   (await all<List>(parts, '/sites/{site}/lists', { site }, { $select: NAMED })).find(({ displayName }) => (displayName ?? '').toLowerCase() === name.toLowerCase())
 
@@ -352,7 +352,7 @@ const foldersInList: AppFunction = async (parts) => {
   const { value: below } = found.value as unknown as { value: Below[] }
   if (!Array.isArray(below)) throw new TypeError('These are no folders.')
   // "Attachments" and others of SharePoint itself are no entries
-  return { folders: below.filter((one) => typeof one.ListItemAllFields?.Id === 'number').slice(0, limit + 1).map(({ Name: name, ItemCount: count, TimeLastModified: at, ListItemAllFields: own }) => ({ folder: [...steps, name].join('/'), name, item: String(own!.Id), entries: count ?? 0, changedAt: at === undefined ? null : timeOf(at) })) }
+  return { folders: below.filter((one) => typeof one.ListItemAllFields?.Id === 'number').slice(0, limit + 1).map(({ Name: name, ItemCount: count, TimeLastModified: at, ListItemAllFields: own }) => ({ folder: [...steps, name].join('/'), name, item: textOrNull(own!.Id), entries: count ?? 0, changedAt: at === undefined ? null : timeOf(at) })) }
 }
 
 // ── Files at an entry ─────────────────────────────────────────────────────────────────
@@ -377,8 +377,8 @@ const fileCalled = (files: readonly Hangs[], name: string): Hangs => {
 const readItemFile: AppFunction = async (parts) => {
   const entry = await entryIn(parts)
   const { FileName: name, ServerRelativeUrl: path } = fileCalled(await filesAt(parts, entry), String(parts.input.name))
-  const { file } = await atSite(parts, 'GET', entry.place, "/_api/web/GetFileByServerRelativePath(decodedurl='{path}')/$value", { values: { path: inQuotes(path) }, how: { asFile: MOST } })
-  return { name, size: file!.bytes.length, content: parts.keep({ name, type: mediaTypeOf(name), bytes: file!.bytes }) }
+  const { file } = await atSite(parts, 'GET', entry.place, "/_api/web/GetFileByServerRelativePath(decodedurl='{path}')/$value", { values: { path: inQuotes(path) }, how: { asFile: MOST_OF_A_FILE, goesOn: () => ({ name, type: mediaTypeOf(name) }) } })
+  return { name, size: sizeOf(file!), content: parts.keep(file!) }
 }
 /** "The attachment name can't contain ...": the same signs as in a library. */
 const NOT_IN_NAMES = /["*:<>?/\\|]/
@@ -387,7 +387,7 @@ const addItemFile: AppFunction = async (parts) => {
   const file = parts.file(String(input.content))
   const name = (isText(input.name) ? input.name : file.name).trim()
   if (name === '' || NOT_IN_NAMES.test(name)) throw new BadInput(`SharePoint takes no file with the name "${name.slice(0, 200)}". These signs cannot stand in it: " * : < > ? / \\ |`)
-  if (file.size > MOST) throw new BadInput(`This file has ${Math.ceil(file.size / 1024 / 1024)} MB, and one at an entry has at most ${MOST / 1024 / 1024} MB here. Put it into a library and write its link into the entry.`)
+  if (file.size > MOST_OF_A_FILE) throw new BadInput(`This file has ${Math.ceil(file.size / 1024 / 1024)} MB, and one at an entry has at most ${MOST_OF_A_FILE / 1024 / 1024} MB here. Put it into a library and write its link into the entry.`)
   const entry = await entryIn(parts)
   if ((await filesAt(parts, entry)).some(({ FileName: one }) => one.toLowerCase() === name.toLowerCase())) {
     if (known === null) throw new BadInput(`A file "${name}" hangs on this entry already.`)
@@ -395,7 +395,7 @@ const addItemFile: AppFunction = async (parts) => {
   }
   if (known === null) await writeDown({ begun: true })
   // SharePoint takes a name only once, so it cannot hang there twice
-  await atSite(parts, 'POST', entry.place, `${FILES}/addUsingPath(decodedUrl='{name}')`, { values: { ...entry.values, name: inQuotes(name) }, how: { bytes: { data: await wholeOf(file, MOST), type: 'application/octet-stream' } } })
+  await atSite(parts, 'POST', entry.place, `${FILES}/addUsingPath(decodedUrl='{name}')`, { values: { ...entry.values, name: inQuotes(name) }, how: { bytes: { data: file, type: 'application/octet-stream' } } })
   return { name }
 }
 const deleteItemFile: AppFunction = async (parts) => {

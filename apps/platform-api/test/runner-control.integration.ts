@@ -24,10 +24,12 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { createLocalJWKSet, jwtVerify } from 'jose'
-import { PLATFORM_CALL_TOKEN_TYP, PlatformCallClaims, type RunnerHeartbeat } from '@nexgile/platform-client/internal'
+import { PLATFORM_CALL_TOKEN_TYP, PlatformCallClaims, type RunnerHeartbeat, RunnerHeartbeatResponse, RunnerPeopleResponse } from '@nexgile/platform-client/internal'
 import { startFakeGitHub, type FakeGitHub } from '../../../infra/dev/fake-github/server.ts'
 import { createAuditSink } from '../src/audit/sink.ts'
+import { changeFlag } from '../src/flags/store.ts'
 import { dbAuthorizer } from '../src/authz/authorize.ts'
+import { OWN_ROLES_FLAG } from '../src/authz/own-roles.ts'
 import { testConfig, type PlatformConfig } from '../src/config.ts'
 import { JobRegistry, type JobContext } from '../src/jobs/registry.ts'
 import { CAPACITY_JOB } from '../src/modules/runners/capacity.ts'
@@ -698,6 +700,56 @@ describe('heartbeats', () => {
     expect((await rc('POST', 'heartbeat', r.session, heartbeatBody())).body.protectorKeyId).toBe(keyId)
   })
 
+  test('Docker (MCH-5): with the switch on, the register answer and every heartbeat say what the organisation set, and nothing without it', async () => {
+    const before = await running()
+    expect(before.answer.containers).toBeUndefined()
+    const flag = async (rules: { enabled: boolean; allowOrgs?: string[] }) => {
+      await changeFlag(w.t.db, 'cloud.containers', () => rules, { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'MCH-5 test' })
+      await app.deps.flags.reread()
+    }
+    try {
+      await flag({ enabled: true, allowOrgs: [A()] })
+      expect((await rc('POST', 'heartbeat', before.session, heartbeatBody())).body.containers).toEqual({ isOn: true, memoryMb: 2048, diskGb: 8 })
+      const set = await app.call(ctx.members.A.admin, 'PUT', `/api/v1/orgs/${A()}/settings/containers`, { isOn: true, memoryMb: 4096, diskGb: 20, version: 0 })
+      expect(set.status).toBe(200)
+      const r = await running()
+      expect(r.answer.containers).toEqual({ isOn: true, memoryMb: 4096, diskGb: 20 })
+      await app.call(ctx.members.A.admin, 'PUT', `/api/v1/orgs/${A()}/settings/containers`, { isOn: false, memoryMb: 4096, diskGb: 20, version: 1 })
+      expect((await rc('POST', 'heartbeat', r.session, heartbeatBody())).body.containers).toEqual({ isOn: false, memoryMb: 4096, diskGb: 20 })
+      const other = await running(B())
+      expect(other.answer.containers).toBeUndefined()
+      expect((await rc('POST', 'heartbeat', other.session, heartbeatBody())).body.containers).toBeUndefined()
+      await flag({ enabled: false })
+      expect((await rc('POST', 'heartbeat', r.session, heartbeatBody())).body.containers).toBeUndefined()
+    } finally {
+      await flag({ enabled: false })
+    }
+  })
+
+  test('phones (MCH-8): with the switch on, the register answer and every heartbeat say whether the licence is accepted, and nothing without it', async () => {
+    const phones = async (r: { session: string }) => (await rc('POST', 'heartbeat', r.session, heartbeatBody())).body.phones
+    const flag = async (rules: { enabled: boolean; allowOrgs?: string[] }) => {
+      await changeFlag(w.t.db, 'cloud.phone_emulator', () => rules, { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'MCH-8 test' })
+      await app.deps.flags.refresh()
+    }
+    const accept = (isAccepted: boolean) => app.call(ctx.members.A.admin, 'PUT', `/api/v1/orgs/${A()}/settings/phones`, { isAccepted, licence: '2019-01-16' })
+    const before = await running()
+    expect([before.answer.phones, await phones(before)]).toEqual([undefined, undefined])
+    try {
+      await flag({ enabled: true, allowOrgs: [A()] })
+      expect(await phones(before)).toEqual({ licenceAccepted: false })
+      expect((await accept(true)).status).toBe(200)
+      const [ours, theirs] = [await running(), await running(B())]
+      expect([ours.answer.phones, await phones(ours)]).toEqual([{ licenceAccepted: true }, { licenceAccepted: true }])
+      expect([theirs.answer.phones, await phones(theirs)]).toEqual([undefined, undefined])
+      await accept(false)
+      expect(await phones(ours)).toEqual({ licenceAccepted: false })
+    } finally {
+      await flag({ enabled: false })
+    }
+    expect(await phones(before)).toBeUndefined()
+  })
+
   test('secretsVersion changes when a secret of the workspace changes', async () => {
     const r = await running()
     const v1 = (await rc('POST', 'heartbeat', r.session, heartbeatBody())).body.secretsVersion
@@ -884,6 +936,7 @@ describe('limits and listeners', () => {
       'runner.refresh': { key: 'runner', limit: 10, windowSeconds: 3600 },
       'runner.heartbeat': { key: 'runner', limit: 6, windowSeconds: 60 },
       'runner.gitCredentials': { key: 'runner', limit: 60, windowSeconds: 3600 },
+      'runner.people': { key: 'runner', limit: 120, windowSeconds: 60 },
       'runner.protectorKey': { key: 'runner', limit: 30, windowSeconds: 3600 },
       'runner.secrets': { key: 'runner', limit: 30, windowSeconds: 3600 },
       'runner.events': { key: 'runner', limit: 120, windowSeconds: 60 },
@@ -1016,7 +1069,7 @@ describe('git-credentials', () => {
     expect(r.answer.workspace.repositories.map((x: { cloneUrl: string }) => x.cloneUrl)).toEqual(g.names.slice(0, 2).map((name) => `http://runner-gateway.test:${port}/${name}.git`))
     const res = await rc('POST', 'git-credentials', r.session, {})
     expect([res.status, res.headers.get('cache-control')]).toEqual([200, 'no-store'])
-    const bot = await app.deps.git.botIdentity()
+    const bot = await app.deps.git.botIdentity(res.body.credentials[0].token)
     expect(res.body.credentials).toEqual([
       {
         provider: 'github',
@@ -1293,6 +1346,63 @@ describe('events', () => {
     for (let i = 0; i < 121; i++) statuses.push((await rc('POST', 'events', r.session, { events: [thread()] }, { via: limited })).status)
     expect(statuses.slice(0, 120).every((s) => s === 200)).toBe(true)
     expect(statuses[120]).toBe(429)
+  })
+
+  test('a heartbeat names whoever may work in the workspace, with the rights of those who do not have all, as long as the organisation has own roles (CTL-3)', async () => {
+    const api = w.app({ config: { runners: cfg.runners }, deps: { runners, authorizer: dbAuthorizer(w.t.db) } })
+    const { owner, admin, editor, viewer } = ctx.members.A
+    const flag = async (on: boolean) => {
+      await w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${OWN_ROLES_FLAG}, ${{ enabled: on, percent: 100 }}::jsonb, now(), 'test')
+        on conflict (key) do update set rules = excluded.rules, updated_at = now()`
+      await api.deps.flags.reread()
+    }
+    const r = await running()
+    const place = async (who: Person, role: 'editor' | 'viewer') => expect((await api.call(owner, 'PUT', `/api/v1/orgs/${A()}/workspaces/${r.id}/access/${who.userId}`, { role })).status).toBeLessThan(300)
+    await place(editor, 'editor')
+    await place(admin, 'viewer')
+    const people = async () => {
+      w.clock.now += 11_000
+      const answer = await rc('POST', 'heartbeat', r.session, heartbeatBody())
+      expect(answer.status).toBe(200)
+      const beat = RunnerHeartbeatResponse.parse(answer.body).people
+      // the same list, asked for by itself: right before a merge (LST-3)
+      expect((await now()).people).toEqual(beat)
+      return beat
+    }
+    const now = async () => {
+      const answer = await rc('GET', 'people', r.session)
+      expect([answer.status, answer.headers.get('cache-control')]).toEqual([200, 'no-store'])
+      return RunnerPeopleResponse.parse(answer.body)
+    }
+    const byId = (list: ReadonlyArray<{ id: string }>) => [...list].sort((a, b) => (a.id < b.id ? -1 : 1))
+    expect(await people()).toBeUndefined()
+    await flag(true)
+    try {
+      // the viewers of the workspace or the organisation do nothing here: they are not on the list
+      expect(await people()).toEqual(byId([{ id: owner.userId, isOwner: true }, { id: editor.userId }] as never))
+      const made = await api.call(owner, 'POST', `/api/v1/orgs/${A()}/roles`, { name: 'Support', rights: ['cowork.threads.start', 'cowork.sources.use'] })
+      expect(made.status).toBe(201)
+      expect((await api.call(owner, 'POST', `/api/v1/orgs/${A()}/roles/${made.body.id}/holders`, { to: [{ kind: 'person', id: viewer.userId }, { kind: 'person', id: editor.userId }] })).status).toBeLessThan(300)
+      await place(viewer, 'editor')
+      const list = (await people())!
+      expect(list.map((one) => ({ ...one, rights: one.rights && [...one.rights].sort() }))).toEqual(byId([
+        { id: owner.userId, isOwner: true, rights: undefined }, { id: editor.userId, rights: undefined }, { id: viewer.userId, rights: ['cowork.sources.use', 'cowork.threads.start'] },
+      ] as never) as never)
+      // what changes now is said now, without a heartbeat between
+      const support = `/api/v1/orgs/${A()}/roles/${made.body.id}`
+      const withMerge = await api.call(owner, 'PATCH', support, { expectedVersion: made.body.version, rights: ['cowork.threads.start', 'cowork.merge'] })
+      expect(withMerge.status).toBe(200)
+      expect((await now()).people!.find((one) => one.id === viewer.userId)!.rights).toContain('cowork.merge')
+      expect((await api.call(owner, 'PATCH', support, { expectedVersion: withMerge.body.version, rights: ['cowork.threads.start'] })).status).toBe(200)
+      expect((await now()).people!.find((one) => one.id === viewer.userId)!.rights).toEqual(['cowork.threads.start'])
+      // taken away in the workspace: gone with the next answer
+      expect((await api.call(owner, 'DELETE', `/api/v1/orgs/${A()}/workspaces/${r.id}/access/${viewer.userId}`)).status).toBeLessThan(300)
+      expect((await people())!.map((one) => one.id)).toEqual([owner.userId, editor.userId].sort())
+    } finally {
+      await flag(false)
+      await w.t.admin`delete from org_roles where org_id = ${A()}`
+    }
+    expect(await people()).toBeUndefined()
   })
 
   test("usage.ai_tokens keeps costUsd and a workspace editor's userId; an organisation member without access is dropped; a negative count is invalid_data", async () => {

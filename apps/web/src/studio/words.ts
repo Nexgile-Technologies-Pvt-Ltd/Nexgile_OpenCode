@@ -12,18 +12,45 @@ import { activeLanguage, formatDate, formatDateTime, formatLanguageName, formatL
  * The titles of the steps that an expression can name, by id. In the file of an action there are none, and `input` is what the action gets.
  * An expression over the rows of a table (`columns`) names its columns instead, which have titles too.
  */
-export type StepTitles = ReadonlyMap<string, string> | 'action' | { columns: ReadonlyMap<string, string> }
+export type StepTitles = ReadonlyMap<string, string> | 'action' | ColumnTitles
+export interface ColumnTitles {
+  /** By the name that stands in the expression. Of a number over several tables that is also `order_line.pieces`, and the name of another number. */
+  columns: ReadonlyMap<string, string>
+  /** The name of a table can stand in front of a column. */
+  isOfTables?: boolean
+  /** The columns that hold a day or a time. One day is before another one, and not less. */
+  days?: ReadonlySet<string>
+  /** What the values of a column mean, by the column and the value: “cancelled” for X. */
+  means?: ReadonlyMap<string, ReadonlyMap<string, string>>
+  /** What is counted where it is not rows: the thing of which each one counts once. */
+  counted?: string
+}
 const NONE: StepTitles = new Map()
 /** The columns by the names that they have in the file. */
 export const COLUMNS: StepTitles = { columns: new Map() }
 const columnsOf = (titles: StepTitles): ReadonlyMap<string, string> | null => (typeof titles === 'object' && 'columns' in titles ? titles.columns : null)
-const parsed = (source: string, titles: StepTitles) => parseExpression(source, { inRows: columnsOf(titles) !== null })
+const ofColumns = (titles: StepTitles): ColumnTitles | null => (typeof titles === 'object' && 'columns' in titles ? titles : null)
+const parsed = (source: string, titles: StepTitles) => parseExpression(source, { inRows: columnsOf(titles) !== null, ofTables: ofColumns(titles)?.isOfTables === true })
 export const titleOfStep = (titles: StepTitles, step: string): string | undefined => (titles === 'action' || 'columns' in titles ? undefined : titles.get(step))
 
 const COMPARE = {
   '==': 'studio.words.compare.is', '!=': 'studio.words.compare.isNot', '<': 'studio.words.compare.less', '<=': 'studio.words.compare.atMost',
   '>': 'studio.words.compare.more', '>=': 'studio.words.compare.atLeast',
 } as const
+const COMPARE_DAYS: Readonly<Record<string, string>> = { '<': 'studio.words.compare.before', '<=': 'studio.words.compare.onOrBefore', '>': 'studio.words.compare.after', '>=': 'studio.words.compare.onOrAfter' }
+/** A day or a time, where somebody said which columns hold one. */
+function isDay(expr: Expr, titles: StepTitles): boolean {
+  const { days } = ofColumns(titles) ?? {}
+  if (days === undefined) return false
+  if (expr.kind === 'reference') return expr.reference.root === 'row' && days.has(expr.reference.path.join('.'))
+  return expr.kind === 'literal' ? expr.type === 'date' || expr.type === 'time' : expr.kind === 'call' && expr.name === 'today'
+}
+/** A value of a column with what it means: “cancelled” (X). Null where nobody said it. */
+function meantWords(t: TFunction, expr: Expr, column: Expr, titles: StepTitles): string | null {
+  if (expr.kind !== 'literal' || expr.type !== 'text' || column.kind !== 'reference' || column.reference.root !== 'row') return null
+  const word = ofColumns(titles)?.means?.get(column.reference.path.join('.'))?.get(expr.value)
+  return word === undefined ? null : t('studio.words.meant', { word, value: expr.value })
+}
 /** Functions that only change how a value is written: the words leave them out. */
 const SILENT = new Set(['number', 'decimal', 'lower', 'trim'])
 /** Of a sum in such a function the words are the sum, so what stands around it has to know that it is one. */
@@ -132,7 +159,8 @@ function rowsWords(t: TFunction, { name, args }: Extract<Expr, { kind: 'call' }>
   const what = value ? valueWords(t, value, titles) : ''
   const when = condition ? conditionOf(t, condition, titles) : ''
   if (what === null || when === null || args.length > (name === 'count' ? 1 : 2)) return null
-  const words = t(OF_ROWS[name]!, { value: what })
+  const { counted } = ofColumns(titles) ?? {}
+  const words = name === 'count' && counted !== undefined ? t('studio.words.rows.countOf', { what: counted }) : t(OF_ROWS[name]!, { value: what })
   return when ? t('studio.words.rows.where', { value: words, condition: when }) : words
 }
 
@@ -170,7 +198,7 @@ function valueWords(t: TFunction, expr: Expr, titles: StepTitles): string | null
       if (OF_LISTS.has(expr.name)) return listWords(t, expr, titles)
       const inBrackets = (arg: Expr) => (isLong(arg) || isExtreme(arg, titles) ? words(arg) && `(${words(arg)})` : words(arg))
       if (isReshape(expr.name)) return reshapeWords(t, expr, inBrackets)
-      const args = expr.args.map(inBrackets)
+      const args = expr.args.map((arg, at) => (expr.name === 'one_of' && at > 0 ? meantWords(t, arg, withoutSilent(expr.args[0]!), titles) : null) ?? inBrackets(arg))
       if (args.some((arg) => arg === null)) return null
       const [first, second] = args as string[]
       if (SILENT.has(expr.name) && first) return first
@@ -198,6 +226,7 @@ function conditionOf(t: TFunction, expr: Expr, titles: StepTitles): string | nul
     }
     case 'not': {
       if (expr.of.kind === 'reference') return t('studio.words.compare.is', { left: value(expr.of), right: t('studio.words.no') })
+      if (columnsOf(titles) !== null && expr.of.kind === 'call' && expr.of.name === 'is_missing' && expr.of.args[0]?.kind === 'reference') return t('studio.words.call.isThere', { value: value(expr.of.args[0]) })
       const of = conditionOf(t, expr.of, titles)
       return of && t('studio.words.not', { of })
     }
@@ -206,8 +235,10 @@ function conditionOf(t: TFunction, expr: Expr, titles: StepTitles): string | nul
         const words = value(inner)
         return words && (isCondition(inner) || isReshapeCall(withoutSilent(inner)) || isExtreme(withoutSilent(inner), titles) ? `(${words})` : words)
       }
-      const [left, right] = [side(expr.left), side(expr.right)]
-      return left && right && t(COMPARE[expr.op], { left, right })
+      const left = meantWords(t, expr.left, withoutSilent(expr.right), titles) ?? side(expr.left)
+      const right = meantWords(t, expr.right, withoutSilent(expr.left), titles) ?? side(expr.right)
+      const ofDays = isDay(withoutSilent(expr.left), titles) && isDay(withoutSilent(expr.right), titles) ? COMPARE_DAYS[expr.op] : undefined
+      return left && right && t(ofDays ?? COMPARE[expr.op], { left, right })
     }
     case 'literal': return expr.type === 'boolean' ? (expr.value ? t('studio.words.always') : t('studio.words.never')) : value(expr)
     // A field that is yes or no

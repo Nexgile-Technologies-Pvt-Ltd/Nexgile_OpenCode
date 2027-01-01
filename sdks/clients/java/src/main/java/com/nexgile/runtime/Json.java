@@ -3,13 +3,15 @@ package com.nexgile.runtime;
 import java.math.*;
 import java.time.*;
 import java.util.*;
+import java.util.regex.Pattern;
 import java.util.stream.*;
 
 /** JSON as maps, lists, texts, {@code Long}, {@code BigDecimal} and {@code Boolean}. Java has no reader of its own, and this library brings no other one along. */
 final class Json {
+    /** What cannot stand in a text of JSON as it is. */
+    private static final Pattern SPECIAL = Pattern.compile("[\"\\\\\\x00-\\x1f]");
     private final String text;
-    private int at;
-    private int depth;
+    private int at, depth;
 
     private Json(String text) { this.text = text; }
 
@@ -104,14 +106,13 @@ final class Json {
         throw new IllegalArgumentException(value + " (" + value.getClass().getName() + ") cannot be written as JSON. Give a Map, a List, a text, a number or a time.");
     }
 
-    private static String quoted(String text) {
-        var out = new StringBuilder("\"");
-        for (var sign : text.toCharArray()) {
-            if (sign == '"' || sign == '\\') out.append('\\').append(sign);
-            else if (sign < 0x20) out.append(String.format("\\u%04x", (int) sign));
-            else out.append(sign);
-        }
-        return out.append('"').toString();
+    private static String quoted(String text) { return '"' + SPECIAL.matcher(text).replaceAll(one -> String.format("\\\\u%04x", (int) one.group().charAt(0))) + '"'; }
+
+    /** An object of names and values. What is null is left out. */
+    static Map<String, Object> of(Object... namesAndValues) {
+        var all = new LinkedHashMap<String, Object>();
+        for (var at = 0; at < namesAndValues.length; at += 2) if (namesAndValues[at + 1] != null) all.put((String) namesAndValues[at], namesAndValues[at + 1]);
+        return all;
     }
 
     /** The fields of what was read, and none where there is no object. */

@@ -18,9 +18,9 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { SPEC_FEATURE_LIMITS } from './limits-and-names.ts'
 import { CODE_COVERAGE_ERRORS } from './specs-design-docs.ts'
 import { FEATURE_RULE_LIMITS } from './specs-feature-rules.ts'
-import { SPEC_FEATURE_LIMITS } from './specs-features.ts'
 
 export const RECHECK_LIMITS = {
   /** Changed files of one feature that are compared; with more it has to be written anew. */

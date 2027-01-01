@@ -8,6 +8,7 @@
  */
 import CFB from 'cfb'
 import { createDecipheriv, createHash } from 'node:crypto'
+import { type FileBytes, wholeOf } from './bytes.ts'
 import { hasStream } from './file-kind.ts'
 import { FileLocked } from './locked.ts'
 import { readPart } from './office-package.ts'
@@ -104,15 +105,16 @@ function openStandard(info: Buffer, encrypted: Buffer, password: string): Buffer
  * The file inside an Office file with a password; the bytes themselves for every other file. `FileLocked` for a missing or
  * wrong password, and for a file under rights management.
  */
-export function openOffice(bytes: Uint8Array, password: string | null): Uint8Array {
-  if (!isOle(bytes)) return bytes
+export function openOffice<Bytes extends FileBytes>(file: Bytes, password: string | null): Bytes | Uint8Array {
+  if (!isOle(file.subarray(0, 4))) return file
+  const bytes = wholeOf(file)
   if (hasStream(bytes, ['\tDRMContent'])) throw new FileLocked('rights_protected')
   if (!hasStream(bytes, ['EncryptedPackage'])) return bytes
-  const file = CFB.read(bytes, { type: 'buffer' })
-  const info = stream(file, 'EncryptionInfo')
-  const encrypted = stream(file, 'EncryptedPackage')
+  const ole = CFB.read(bytes, { type: 'buffer' })
+  const info = stream(ole, 'EncryptionInfo')
+  const encrypted = stream(ole, 'EncryptedPackage')
   if (!info) {
-    if (file.FileIndex.some((entry) => entry.name.startsWith('DRMEncrypted'))) throw new FileLocked('rights_protected')
+    if (ole.FileIndex.some((entry) => entry.name.startsWith('DRMEncrypted'))) throw new FileLocked('rights_protected')
     throw new Error('an encrypted file without its key')
   }
   if (!encrypted) throw new Error('an encrypted file without content')

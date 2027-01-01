@@ -11,10 +11,12 @@
  *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
+import type { TransactionSQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { AnsweredReviewWalk, ReviewWalk, SpecCommentThreadList, TakenBack, type CommentOffer, type CommentPlaceInput, type FindingKind, type ReviewWalkStep } from '@nexgile/platform-client'
 import { REVIEW_QUESTIONS_MAX } from '@nexgile/spec-model/review-questions'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
+import { oneAfterTheOther } from '../../../../test/helpers/at-once.ts'
 import { addKnowledgeFile, readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { scriptedJobs, type ScriptedJobs } from '../../../../test/helpers/scripted-jobs.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person } from '../../../../test/helpers/two-orgs.ts'
@@ -124,12 +126,13 @@ interface Doc {
   id: string
 }
 let specs = 0
-async function newDoc(body: string, inProject = projectId): Promise<Doc> {
+async function newDoc(body: string, inProject = projectId, kind: 'design' | 'requirements' = 'design'): Promise<Doc> {
+  const markdown = { [kind]: `# ${kind === 'design' ? 'Design' : 'Requirements Document'}\n\n${body}\n` }
   return w.t.db.withOrg(
     A,
     async (tx) => {
-      const made = await createSpec(tx, sctx, { userId: P.owner.userId, source: 'person' }, inProject, { name: `Walk ${++specs}`, type: 'feature', description: 'RVW-5', markdown: { design: `# Design\n\n${body}\n` } })
-      return { id: made.documents.find((d) => d.kind === 'design')!.id }
+      const made = await createSpec(tx, sctx, { userId: P.owner.userId, source: 'person' }, inProject, { name: `Walk ${++specs}`, type: 'feature', description: 'RVW-5', markdown })
+      return { id: made.documents.find((d) => d.kind === kind)!.id }
     },
     { userId: P.owner.userId },
   )
@@ -288,6 +291,25 @@ describe('seven findings', () => {
     expect(states(await read(P.ana, doc))).toEqual(['answered', 'answered', 'answered'])
   })
 
+  test('WLK-6: an answer to a finding on a whole requirement becomes its last criterion, of the agent and in own words; none stands above the story', async () => {
+    const requirement = (n: number, name: string) => `### Requirement ${n}: ${name}\n\n**User Story:** As a guest, I want the ${name.toLowerCase()}, so that I am warm.\n\n#### Acceptance Criteria\n\n1. WHEN a guest rings THE SYSTEM SHALL open the ${name.toLowerCase()}`
+    const doc = await newDoc([requirement(1, 'Door'), requirement(2, 'Gate')].join('\n\n'), projectId, 'requirements')
+    const [door, gate] = [await finding(doc, 'Requirement 1: Door', 'missing'), await finding(doc, 'Requirement 2: Gate', 'missing')]
+    // the agent counted wrong: the first criterion is there
+    const text = '\n1. WHEN it rains THE SYSTEM SHALL hurry'
+    agent.script = (prompt) => reply(prompt, (q) => ({ ...q, answers: [{ ...q.answers[0]!, change: { at: 'here', change: 'insert', text } }, q.answers[1]!] }))
+    await started(P.editor, doc)
+    expect((await answer(P.editor, doc, door, 0, { accept: true })).item).toMatchObject({ state: 'accepted' })
+    expect((await own(P.editor, doc, gate, 'WHEN it snows THE SYSTEM SHALL ask first', 'insert', true)).item).toMatchObject({ state: 'accepted' })
+    const markdown = await markdownOf(doc)
+    expect(markdown.match(/^(#{3,4} .*|\*\*User.*|\d+\. .*)$/gm)).toEqual([
+      '### Requirement 1: Door', '**User Story:** As a guest, I want the door, so that I am warm.', '#### Acceptance Criteria',
+      '1. WHEN a guest rings THE SYSTEM SHALL open the door', '2. WHEN it rains THE SYSTEM SHALL hurry',
+      '### Requirement 2: Gate', '**User Story:** As a guest, I want the gate, so that I am warm.', '#### Acceptance Criteria',
+      '1. WHEN a guest rings THE SYSTEM SHALL open the gate', '2. WHEN it snows THE SYSTEM SHALL ask first',
+    ])
+  })
+
   test('an offer that somebody pressed is not taken for an answer in own words, and the other way round', async () => {
     const doc = await newWords()
     const id = await finding(doc, 'The alpha', 'unclear', { offer: { change: 'replace', text: 'The first', label: 'Say: the first' } })
@@ -377,6 +399,23 @@ describe('an answer that settles others', () => {
     expect((await take({ waiting: [waiting] })).body.items).toEqual([{ threadId: a, state: 'accepted', reason: null, suggestionId: waiting, documentId: doc.id }])
     expect((await threadsOf(doc)).filter((t) => t.status === 'open').map((t) => t.id)).toEqual([d])
     expect(states(await read(P.ana, doc))).toEqual(['answered', 'dropped', 'dropped', 'open'])
+  })
+
+  test('accepted, undone and taken back while somebody decides another answer to two of them: one waits for the other', async () => {
+    const { doc, a, b, c3, d } = await three()
+    const { suggestionId } = (await answer(P.ana, doc, a, 0)).item!
+    // not in the order of the findings
+    await w.t.admin`update spec_suggestions set settles_thread_ids = array[${c3}, ${b}]::uuid[] where id = ${suggestionId}`
+    const held = (id: string) => (theirs: TransactionSQL) => theirs`select 1 from spec_comment_threads where id = ${id} for no key update`
+    const beside = <T>(mine: () => Promise<T>) => oneAfterTheOther(w, held(b), mine, held(c3))
+    const open = async () => (await threadsOf(doc)).filter((t) => t.status === 'open').map((t) => t.id).toSorted()
+    expect(await beside(() => decide(P.editor, suggestionId, 'accept'))).toBe(200)
+    expect(await open()).toEqual([d])
+    expect((await beside(() => w.call(P.editor, 'POST', `/api/v1/orgs/${A}/documents/${doc.id}/suggestions/undo`, { ids: [suggestionId] }))).status).toBe(200)
+    expect(await open()).toEqual([a, b, c3, d].toSorted())
+    expect(await decide(P.editor, suggestionId, 'accept')).toBe(200)
+    expect(await beside(() => takeBack(P.editor, doc, suggestionId))).toEqual(['taken_back'])
+    expect(await open()).toEqual([a, b, c3, d].toSorted())
   })
 
   test('the other answer settles only its own finding', async () => {

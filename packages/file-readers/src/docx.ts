@@ -21,6 +21,7 @@
  */
 import { strToU8, zipSync } from 'fflate'
 import mammoth from 'mammoth'
+import { type FileBytes } from './bytes.ts'
 import { markChanges } from './docx-changes.ts'
 import { Comments } from './docx-comments.ts'
 import { readArrows } from './docx-drawings.ts'
@@ -163,7 +164,7 @@ function onlyReferred(notes: XmlDocument, body: string): void {
  * of XML (DRD-12). Page headers and footers stand at the top of the first part, and a comment that belongs to no place at
  * the end of the last one.
  */
-export function openDocx(bytes: Uint8Array, size = Infinity): OpenFile {
+export function openDocx(bytes: FileBytes, size = Infinity): OpenFile {
   const file = new WordFile(openPackage(bytes))
   const status = statusLine(bytes)
   const document = file.text(file.main)
@@ -258,7 +259,7 @@ export function openDocx(bytes: Uint8Array, size = Infinity): OpenFile {
 }
 
 /** The file's text as Markdown, and the notes of what it holds beside plain text. */
-export async function convertDocx(bytes: Uint8Array): Promise<Converted> {
+export async function convertDocx(bytes: FileBytes): Promise<Converted> {
   for await (const read of openDocx(bytes).parts(1)) if (read) return read
   throw new Error('the file holds no document')
 }

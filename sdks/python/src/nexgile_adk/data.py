@@ -180,6 +180,7 @@ def file(
     *,
     types: Sequence[str] | None = None,
     max_bytes: int | None = None,
+    reading: Literal["text", "everything", "itself"] | None = None,
     optional: bool = False,
     nullable: bool | None = None,
     title: str | None = None,
@@ -188,8 +189,10 @@ def file(
     """A file of the case: one with which a run begins, or one that a person gave as an answer.
 
     ``types`` are media types such as ``application/pdf`` and ``image/*``, and ``max_bytes`` is the size of the largest one.
+    ``reading`` says how much is read on pages that are pictures: their words (``text``), also handwriting, tables, formulas, charts, stamps
+    and signatures (``everything``), or those only where the words are not sure (``itself``). Without it, the area says so.
     """
-    return _shape("string", optional, title, description, nullable, format="file", max_bytes=max_bytes, types=types)
+    return _shape("string", optional, title, description, nullable, format="file", max_bytes=max_bytes, types=types, reading=reading)
 
 
 def from_person(

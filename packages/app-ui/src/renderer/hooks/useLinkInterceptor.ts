@@ -21,6 +21,7 @@ import { classifyFile, classifyDeliverable, getLanguageFromPath, type FileLinkCl
 import { fileTooLargeOf, type FileTooLargeDetail } from '@nexgile/shared/protocol'
 import { jsonAsText } from '@/lib/json-as-text'
 import { routeFileOpen, type FileLinkMenuState } from '@/components/app-shell/file-link-menu'
+import { useTranslation } from 'react-i18next'
 
 // ── Preview state types ────────────────────────────────────────────────────────
 // Each variant carries the data needed to render its specific overlay.
@@ -36,6 +37,12 @@ interface ImagePreview {
 
 interface PDFPreview {
   type: 'pdf'
+  filePath: string
+}
+
+/** A 3D model (SHW-8): the viewer reads it by itself */
+interface ModelPreview {
+  type: 'model'
   filePath: string
 }
 
@@ -107,6 +114,7 @@ export type FilePreviewState =
   | OfficePreview
   | ImagePreview
   | PDFPreview
+  | ModelPreview
   | CodePreview
   | MarkdownPreview
   | JSONPreview
@@ -186,6 +194,7 @@ interface LinkInterceptorResult {
 // ── Hook implementation ────────────────────────────────────────────────────────
 
 export function useLinkInterceptor(options: LinkInterceptorOptions): LinkInterceptorResult {
+  const { t } = useTranslation()
   const [previewState, setPreviewState] = useState<FilePreviewState | null>(null)
   const [fileLinkMenu, setFileLinkMenu] = useState<FileLinkMenuState | null>(null)
 
@@ -223,7 +232,7 @@ export function useLinkInterceptor(options: LinkInterceptorOptions): LinkInterce
           const content = await optionsRef.current.readFile(path)
           setPreviewState({ type: 'html', filePath: path, content })
         } catch (err) {
-          setPreviewState({ type: 'html', filePath: path, content: null, error: err instanceof Error ? err.message : 'Failed to read file', tooLarge: fileTooLargeOf(err) })
+          setPreviewState({ type: 'html', filePath: path, content: null, error: err instanceof Error ? err.message : t('appNotices.failedToReadFile'), tooLarge: fileTooLargeOf(err) })
         }
         return
       }
@@ -239,8 +248,8 @@ export function useLinkInterceptor(options: LinkInterceptorOptions): LinkInterce
 
     const type = classification.type
 
-    // For image/pdf: set state immediately — the overlay handles its own async loading
-    if (type === 'image' || type === 'pdf') {
+    // For image/pdf/model: set state immediately — the overlay handles its own async loading
+    if (type === 'image' || type === 'pdf' || type === 'model') {
       setPreviewState({ type, filePath: path })
       return
     }
@@ -254,7 +263,7 @@ export function useLinkInterceptor(options: LinkInterceptorOptions): LinkInterce
       const lines = options?.line ? { line: options.line, ...(options.endLine ? { endLine: options.endLine } : {}) } : {}
       setPreviewState({ ...state, ...lines, content: asText ?? content } as FilePreviewState)
     } catch (err) {
-      const errorMsg = err instanceof Error ? err.message : 'Failed to read file'
+      const errorMsg = err instanceof Error ? err.message : t('appNotices.failedToReadFile')
       const state = buildInitialTextState(type, path)
       setPreviewState({ ...state, content: '', error: errorMsg, tooLarge: fileTooLargeOf(err) } as FilePreviewState)
     }
@@ -366,7 +375,7 @@ function buildInitialTextState(type: FilePreviewType, path: string): FilePreview
     case 'text':
       return { type: 'text', filePath: path, content: null }
     default:
-      // Should never happen — image/pdf are handled before this function is called
+      // Should never happen — image/pdf/model are handled before this function is called
       return { type: 'text', filePath: path, content: null }
   }
 }

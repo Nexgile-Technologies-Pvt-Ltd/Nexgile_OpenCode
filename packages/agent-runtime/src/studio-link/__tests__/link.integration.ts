@@ -883,7 +883,7 @@ test('what each agent did and whether it answers is told when it changes, and al
   const one = program({ agentsOf: async (area) => (area === 'finance' ? active : []) })
   await pass(MINUTE)
   expect(agentRequests()).toHaveLength(2)
-  expect([...studio.agentDays.values()]).toEqual([{ day: '2027-01-04', area: 'finance', package: 'refunds', agent: 'reader', runs: 0, failed: 0, costUsd: '0.25' }])
+  expect([...studio.agentDays.values()]).toEqual([{ day: '2027-01-04', area: 'finance', package: 'refunds', agent: 'reader', runs: 0, failed: 0, costUsd: '0.25', quality: { judged: 0, sum: '0' } }])
   const reader = { package: 'refunds', agent: 'reader', lastUsedAt: '2027-01-04T07:30:00.000Z', asked: null, problem: null }
   const writer = { package: 'refunds', agent: 'writer', lastUsedAt: null, asked: null, problem: null }
   expect([...studio.agents]).toEqual([['finance', [reader, writer]], ['sales', []]])
@@ -909,6 +909,20 @@ test('what each agent did and whether it answers is told when it changes, and al
   studio.agents.clear()
   await pass(7 * HOUR)
   expect([...studio.agents.keys()].sort()).toEqual(['finance', 'sales'])
+  expect(one.errors).toEqual([])
+}, 60_000)
+
+test('how people reach an agent is told as the program knows it, again when it changes, and left out by one that does not know it', async () => {
+  await pair()
+  const told = () => studio.agents.get('finance') as Array<{ agent: string; doors?: string[] }>
+  let doors: Array<'channel' | 'public'> = ['channel']
+  const agentsOf = async (area: string) => (area === 'finance' ? [{ package: 'refunds', agent: 'reader', doors }, { package: 'refunds', agent: 'writer' }] : [])
+  const one = program({ agentsOf })
+  await pass(MINUTE)
+  expect(told().map(({ agent, ...more }) => [agent, more.doors, 'doors' in more])).toEqual([['reader', ['channel'], true], ['writer', undefined, false]])
+  doors = []
+  await pass(5 * MINUTE)
+  expect(told()[0]!.doors).toEqual([])
   expect(one.errors).toEqual([])
 }, 60_000)
 

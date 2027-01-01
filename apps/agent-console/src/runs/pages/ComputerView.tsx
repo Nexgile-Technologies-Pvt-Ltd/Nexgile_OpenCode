@@ -17,10 +17,12 @@ import { Link } from '../../ui/Link.tsx'
 import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Failed as NotRead } from '../../ui/Page.tsx'
 import { Pill, type PillTone } from '../../ui/Pill.tsx'
 import { useHeard } from '../../ui/Voice.tsx'
-import { actsOf, actWords, filesOf, type ShownAct } from '../computer.ts'
+import { actsOf, actWords, filesOf, placeOfBrowser, type ShownAct } from '../computer.ts'
 import { amountIn, clockOf, lengthIn } from '../lengths.ts'
+import { placeName } from '../places.ts'
 import type { Tone } from '../sentence.ts'
 import type { Times } from '../times.ts'
 import type { RunEventView } from '../types.ts'
@@ -65,7 +67,7 @@ export function ComputerView({ area, run, isGoing, stop, question, ...rest }: Co
   useEffect(() => {
     if (!isGoing) void known.refresh()
   }, [isGoing])
-  if (known.error && !known.data) return <ErrorNotice error={known.error} />
+  if (known.error && !known.data) return <NotRead error={known.error} />
   if (!known.data) return <p className="text-label text-secondary">{t('computers.loads')}</p>
   const computers = known.data.computers.filter((one) => question === undefined || one.question === question)
   // it stands beside what is at work now
@@ -97,6 +99,7 @@ function OneComputer({ computer, area, me, run, isGoing, isHeld, question, event
   const state = isHeld && computer.state !== 'over' ? 'held' : computer.state
   const acts = useMemo(() => actsOf(events, step), [events, step])
   const files = useMemo(() => filesOf(events, step), [events, step])
+  const place = useMemo(() => placeOfBrowser(events, step), [events, step])
   /** What the last act of this person has shown, until the page is asked for again. */
   const [own, setOwn] = useState<Seen | null>(null)
   const isMine = state === 'taken' && takenBy?.id === me
@@ -122,6 +125,7 @@ function OneComputer({ computer, area, me, run, isGoing, isHeld, question, event
       </div>
       <ul aria-label={t('computers.limits')} className="mt-2 flex flex-wrap gap-2 text-label">
         {[
+          ...(place === null ? [] : [t('runs.value.outside', { place: placeName(place) })]),
           t('computers.limit.sites', { sites: sites.join(', ') }), t('computers.limit.time', { clock, most: lengthIn(language, mostMs) }),
           mostUsd === null ? t('computers.cost', { cost: amountIn(language, costUsd) }) : t('computers.limit.cost', { cost: amountIn(language, costUsd), most: amountIn(language, mostUsd) }), t('computers.acts', { count: computer.acts }),
         ].map((chip) => (
@@ -348,7 +352,7 @@ function Keys({ seen, hand, words }: { seen: Seen; hand: Hand; words: Words }) {
         <label htmlFor={id} className="block font-semibold">{t('computers.type')}</label>
         <p id={`${id}-where`} className="mb-2 break-words text-secondary">{where}</p>
         <div className="flex flex-wrap gap-2">
-          <input id={id} type={focus?.isSecret ? 'password' : 'text'} autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={5000} value={text} aria-describedby={`${id}-where`} onChange={(event) => setText(event.target.value)} className={`${FIELD} min-w-0 flex-1 basis-60`} />
+          <input id={id} type={focus?.isSecret ? 'password' : 'text'} autoComplete={focus?.isSecret ? 'new-password' : 'off'} autoCapitalize="none" spellCheck={false} maxLength={5000} value={text} aria-describedby={`${id}-where`} onChange={(event) => setText(event.target.value)} className={`${FIELD} min-w-0 flex-1 basis-60`} />
           <Button type="submit" aria-disabled={hand.isBusy || !focus?.isField}>{t('computers.type.send')}</Button>
         </div>
       </form>

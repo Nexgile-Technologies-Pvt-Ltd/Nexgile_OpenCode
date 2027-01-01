@@ -1,5 +1,5 @@
 /** The models of a role in the order in which they step in. The order changes with the pointer, with the arrow keys, and with a choice in the details. */
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as Pointer } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as Pointer } from 'react'
 import { useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { Dot } from '../../runs/pages/StateMark.tsx'
 import { Icon } from '../../ui/Icon.tsx'
@@ -7,6 +7,7 @@ import { visible } from '../../ui/outside.ts'
 import { agoIn, clockIn, dayOf, momentIn } from '../../ui/time.ts'
 import { type Connection, type Draft, keyOf, moved } from '../draft.ts'
 import { type Line, toneOf } from '../standing.ts'
+import { notAllowedText } from '../not-allowed.ts'
 import { namesIn, numberIn, priceText, problemText, secondsIn, whenText, whereOf } from '../words.ts'
 import { EditModel } from './ModelDialog.tsx'
 import { TestLines } from './TestLines.tsx'
@@ -37,6 +38,7 @@ export function ModelRows({ lines, draft, connections, timeZone, listDay, isOpen
   const texts = useTexts()
   const { t } = texts
   const { voice } = useConsole()
+  const id = useId()
   const list = useRef<HTMLOListElement>(null)
   const [drag, setDrag] = useState<{ from: number; to: number } | null>(null)
   const [details, setDetails] = useState<string | null>(null)
@@ -112,11 +114,11 @@ export function ModelRows({ lines, draft, connections, timeZone, listDay, isOpen
                 {index + 1}
               </span>
               <div className="min-w-0 ps-6 pe-12 sm:p-0">
-                <Name line={line} connection={connections.find(({ name }) => name === one.connection)} timeZone={timeZone} listDay={listDay} />
+                <Name id={`${id}-${index}`} line={line} connection={connections.find(({ name }) => name === one.connection)} timeZone={timeZone} listDay={listDay} />
               </div>
               <Cell name={names[1]}>{whenText(texts, index, one.when)}</Cell>
               <Cell name={names[2]}>
-                <LastTest line={line} index={index} timeZone={timeZone} writes={writes} connection={connections.find(({ name }) => name === one.connection)} />
+                <LastTest of={`${id}-${index}`} line={line} index={index} timeZone={timeZone} writes={writes} connection={connections.find(({ name }) => name === one.connection)} />
               </Cell>
               {isOpen && (
                 <span className="absolute end-0 top-1 sm:static">
@@ -138,7 +140,7 @@ export function ModelRows({ lines, draft, connections, timeZone, listDay, isOpen
                   {details === key && (
                     <EditModel
                       timeZone={timeZone}
-                      listDay={listDay}
+                      listDay={line.source?.day ?? listDay}
                       draft={draft}
                       at={index}
                       line={line}
@@ -169,20 +171,23 @@ const Cell = ({ name, children }: { name: string; children: React.ReactNode }) =
   </div>
 )
 
-function Name({ line: { one, price, reads }, connection, timeZone, listDay }: { line: Line; connection: Connection | undefined } & Pick<RowsProps, 'timeZone' | 'listDay'>) {
+function Name({ id, line: { one, price, reads, source, onlyTries }, connection, timeZone, listDay }: { id: string; line: Line; connection: Connection | undefined } & Pick<RowsProps, 'timeZone' | 'listDay'>) {
   const texts = useTexts()
-  const more = [whereOf(texts, connection), price && priceText(texts, price, listDay, timeZone), reads !== null && texts.t('models.limits.reads', { count: reads, reads: numberIn(texts.language, reads) }), ...(connection?.labels ?? []).map(visible)].filter(Boolean)
+  const today = dayOf(useNow(), timeZone)
+  const more = [whereOf(texts, connection), price && priceText(texts, price, source?.day ?? listDay, timeZone, today), reads !== null && texts.t('models.limits.reads', { count: reads, reads: numberIn(texts.language, reads) }), onlyTries && texts.t('models.onlyTries.of'), ...(connection?.labels ?? []).map(visible)].filter(Boolean)
   return (
     <>
       <p className="wrap-anywhere">
-        <strong className="font-semibold">{visible(one.model)}</strong> <span aria-hidden>·</span> <span>{visible(one.connection)}</span>
+        <strong id={id} className="font-semibold">
+          {visible(one.model)}
+        </strong> <span aria-hidden>·</span> <span>{visible(one.connection)}</span>
       </p>
       <p className="text-label text-secondary wrap-anywhere">{more.join(' · ')}</p>
     </>
   )
 }
 
-function LastTest({ line, index, timeZone, writes, connection }: { line: Line; index: number; timeZone: string; writes: boolean; connection: Connection | undefined }) {
+function LastTest({ of, line, index, timeZone, writes, connection }: { of: string; line: Line; index: number; timeZone: string; writes: boolean; connection: Connection | undefined }) {
   const texts = useTexts()
   const { t, language } = texts
   const now = useNow()
@@ -206,15 +211,16 @@ function LastTest({ line, index, timeZone, writes, connection }: { line: Line; i
         <span className="min-w-0">
           {said}
           {at !== null && !isTesting && (
-            <span className="text-label text-secondary" title={`${clockIn(language, at, timeZone)}${test?.by ? `, ${visible(test.by.name ?? test.by.id)}` : ''}`}>
+            <span className="text-label text-secondary">
               {' '}
-              {agoIn(language, now - at)}
+              <time dateTime={test!.at} title={clockIn(language, at, timeZone)}>{agoIn(language, now - at)}</time>
+              {test?.by && `, ${visible(test.by.name ?? test.by.id)}`}
             </span>
           )}
         </span>
       </p>
-      {test !== null && !isTesting && test.lines.length > 0 && <TestLines test={test} timeZone={timeZone} />}
-      {known?.notAllowed && <p className="text-label font-medium text-destructive wrap-anywhere">{known.notAllowed.labels.length === 0 ? t('models.notAllowed') : t('models.notAllowed.labels', { labels: namesIn(texts, known.notAllowed.labels), count: known.notAllowed.labels.length })}</p>}
+      {test !== null && !isTesting && test.lines.length > 0 && <TestLines test={test} timeZone={timeZone} of={of} />}
+      {known?.notAllowed && <p className="text-label font-medium text-destructive wrap-anywhere">{notAllowedText(texts, known.notAllowed, 'role')}</p>}
       {staysOut === 'no_price' && <p className={`text-label font-medium${isNext ? '' : ' text-destructive'}`}>{t(isNext ? 'models.noPrice' : 'models.noPrice.first')}</p>}
       {known?.stopped && <p className="text-label font-medium text-destructive wrap-anywhere">{t('models.stopped', { who: visible(known.stopped.by ?? t('shell.somebody')), reason: visible(known.stopped.reason) })}</p>}
       {known?.away && (
@@ -232,7 +238,7 @@ function LastTest({ line, index, timeZone, writes, connection }: { line: Line; i
                 {t('models.notFor.labels', { agent: visible(one.agent ?? ''), package: visible(one.package), labels: namesIn(texts, one.labels), count: one.labels.length })}
               </li>
             ))}
-            {byTools.length > 0 && <li className="wrap-anywhere">{t('models.notFor.tools', { agents: namesIn(texts, byTools.map((one) => `${one.agent} (${one.package})`)), count: byTools.length })}</li>}
+            {byTools.length > 0 && <li className="wrap-anywhere">{t(test === null ? 'models.notFor.tools.listed' : 'models.notFor.tools', { agents: namesIn(texts, byTools.map((one) => `${one.agent} (${one.package})`)), count: byTools.length })}</li>}
             {byTests.length > 0 && <li className="wrap-anywhere">{t('models.notFor.tests', { packages: namesIn(texts, byTests.map((one) => one.package)) })}</li>}
           </ul>
         </details>

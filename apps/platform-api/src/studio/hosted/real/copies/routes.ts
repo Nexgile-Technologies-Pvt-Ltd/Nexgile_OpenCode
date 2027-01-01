@@ -4,7 +4,7 @@
  */
 import { STUDIO_HOSTED_LIMITS as L, type STUDIO_HOSTED_COPIES_ROUTES, type StudioHostedCopies } from '@nexgile/platform-client'
 import { orgScope } from '../../../../authz/authorize.ts'
-import { roleAllows } from '../../../../authz/policy.ts'
+import { memberAllows } from '../../../../authz/policy.ts'
 import type { Handlers } from '../../../../http/bind-routes.ts'
 import type { RequestContext } from '../../../../http/context.ts'
 import type { AppDeps } from '../../../../http/deps.ts'
@@ -17,8 +17,8 @@ import { answerRestore, askForRestore, type CopiesEnv, dropRestore, historyOf, t
 export function studioHostedCopiesHandlers(deps: AppDeps): Handlers<typeof STUDIO_HOSTED_COPIES_ROUTES> {
   const envFor = async (ctx: RequestContext): Promise<CopiesEnv> => ({ ...(await hostedEnvFor(deps, ctx)), notifier: deps.notifier })
   const looksOf = (ctx: RequestContext): Looks => {
-    const { role } = orgScope(ctx)
-    return { userId: ctx.principal.kind === 'user' ? ctx.principal.userId : null, may: { order: roleAllows(role, 'studio.hosted.order'), manage: roleAllows(role, 'studio.runtime.manage') } }
+    const { standing } = orgScope(ctx)
+    return { userId: ctx.principal.kind === 'user' ? ctx.principal.userId : null, may: { order: memberAllows(standing, 'studio.hosted.order'), manage: memberAllows(standing, 'studio.runtime.manage') } }
   }
   const recent = (ctx: RequestContext) => requireRecentAuth(ctx, L.recentMinutes * 60)
   /** One change, and how it looks then. */

@@ -112,12 +112,20 @@ test('a redirect is handed to the program and not followed', async () => {
 
 test('a long answer passes at over 50 MB in a second and is kept nowhere', async () => {
   const line = await lines.openTls('packages', 'localhost')
-  const before = process.memoryUsage().rss
+  // The server of this test and its reader make waste of their own, more on a busy machine: what is kept is what stays after a collection
+  const inUse = () => (Bun.gc(true), process.memoryUsage().rss)
+  const before = inUse()
   let most = 0
   let got = 0
+  let next = 0
   const began = performance.now()
   line.program.write(get('/npm/big', 'localhost'))
-  await new Promise<void>((resolve) => line.program.on('data', (part: Buffer) => ((got += part.length), (most = Math.max(most, process.memoryUsage().rss)))).once('close', resolve).once('end', resolve))
+  await new Promise<void>((resolve) => line.program.on('data', (part: Buffer) => {
+    got += part.length
+    if (got < next) return
+    next = got + BIG / 10
+    most = Math.max(most, inUse())
+  }).once('close', resolve).once('end', resolve))
   const perSecond = got / 1048576 / ((performance.now() - began) / 1000)
   expect(got).toBeGreaterThanOrEqual(BIG)
   expect(perSecond).toBeGreaterThan(50)
@@ -149,6 +157,18 @@ test('an open connection of another kind goes on as bytes', async () => {
   while (!got.includes('back:hi')) await Bun.sleep(5)
   line.program.destroy()
   await line.over
+})
+
+test('a relay that is told to end while a line is made begins nothing over it', async () => {
+  let came = 0
+  byHand = (socket) => (came++, socket.destroy())
+  const ending = linesOf(systemsOf({ ref: 'by-hand', address: `http://localhost:${rawPort}` }), { hosts: [hostEntryOf(`localhost:${rawPort}`)!] }, folder, { isToldToEnd: true })
+  const line = await ending.open('by-hand', 'localhost')
+  expect(await textOf(line.program)).toBe('')
+  await line.over
+  await Bun.sleep(50)
+  expect(came).toBe(0)
+  ending.stop()
 })
 
 test('only the paths and methods of the file are let through', async () => {

@@ -26,6 +26,10 @@ const workbook = () => {
 }
 
 describe('the lines of a file', () => {
+  test('of a page say in words what is struck through, and leave signs alone that somebody has typed', async () => {
+    const page = '<!DOCTYPE html><html lang="en"><head><title>Shoe</title></head><body><h1>Shoe</h1><p>79.90 EUR <del>89.90 EUR</del></p><p>~~kept~~ (never)</p></body></html>'
+    expect(await lines('text/html', page)).toEqual({ ok: true, isWhole: true, lines: ['Shoe', '79.90 EUR 89.90 EUR (struck through)', '~~kept~~ (never)'] })
+  })
   test('of Word are its paragraphs, its headings and the rows of its tables, without a sign that a person does not see', async () => {
     const text = '# Claim 4711\n\nDear **Ms Example**, the part `A_1` is *late* | very.\n\n- one\n- two\n\n| Part | Count |\n| --- | --- |\n| Pump \\| big | 12 |\n| | 3 |\n\nمرحبا 日本'
     expect(await lines(TYPES.docx, written('docx', text))).toEqual({

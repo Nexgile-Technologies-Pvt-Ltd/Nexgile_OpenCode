@@ -1,7 +1,7 @@
 /** "What Priya sees first": the top of their first page as it will look with what the form says now. A picture: nothing in it can be pressed. */
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { InvitableRole, InvitationStartChoice } from '@nexgile/platform-client'
+import { type InvitableRole, type InvitationStartChoice, roleAllows } from '@nexgile/platform-client'
 import { greetingKey } from '../../home/greeting'
 import { invitedLine, WelcomeCard } from '../../home/WelcomeCard'
 
@@ -18,7 +18,7 @@ export function InvitePreview({ name, invitedBy, orgName, role, start, isEmpty =
           <p className="mt-1.5 text-label text-secondary [overflow-wrap:anywhere]">{t(invitedLine(invitedBy), { name: invitedBy, org: orgName })}</p>
         </div>
         {start
-          ? <WelcomeCard kind={start.kind} name={start.name} mayWrite={role !== 'viewer'} role={role} />
+          ? <WelcomeCard kind={start.kind} name={start.name} mayWrite={roleAllows(role, start.kind === 'agent' ? 'studio.package.edit' : 'specs.work')} who={{ role }} />
           : <p className="rounded-md bg-sunken p-4 text-center text-label-sm text-secondary">{t(isEmpty ? 'web.settings.invite.preview.empty' : 'web.settings.invite.preview.nothing')}</p>}
       </div>
     </section>

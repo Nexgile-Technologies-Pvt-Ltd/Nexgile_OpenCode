@@ -53,6 +53,11 @@ describe('what the address shows', () => {
   })
 })
 
+test('a value that changed: its line opens the page with the list of its places, where it can still be taken back', () => {
+  const id = '00000000-0000-4000-8000-0000000000f1'
+  expect(place({ verb: 'specs.value_change.changed', objectType: 'value_change', objectId: id, documentId: REQUIREMENTS })).toEqual({ label: 'Checkout — Requirements', href: `/o/acme/specs/SHOP/s/checkout/requirements?value=${id}` })
+})
+
 test('the server is asked for whole days of the person, and takes what it is asked', () => {
   expect(activityQuery(NO_ACTIVITY_FILTERS, 50)).toEqual({ limit: 50 })
   const query = activityQuery({ ...NO_ACTIVITY_FILTERS, userId: MIA, since: '2026-12-01', until: '2026-12-01' }, 50, 'next')

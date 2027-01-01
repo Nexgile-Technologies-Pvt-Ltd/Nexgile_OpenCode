@@ -1,10 +1,11 @@
 /**
  * `/o/:orgSlug/settings/new-parts` (RDY-1, docs/agents/new-parts.md#new-parts-of-an-organisation): the 17 groups of new parts of Studio. Everybody in the
- * organisation sees what is on. Its Owners and Admins turn on what Nexgile opened, turn it off, and ask for the rest.
+ * organisation sees what is on. Its Owners and Admins turn on what Nexgile opened, turn it off, and ask for the rest. Below them stands whether all of them
+ * get along (RDY-2).
  */
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { roleAllows, type StudioGapsGroup, type StudioPart, type StudioParts } from '@nexgile/platform-client'
+import { memberAllows, type StudioGapsGroup, type StudioPart, type StudioParts } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { Notice } from '../../pages/page-parts'
 import { SettingsTableSkeleton } from '../../settings/components/SettingsLoading'
@@ -22,6 +23,7 @@ import { studioRuntimesPath } from '../paths'
 import { useStore } from '../units/store'
 import { useWhileOn } from '../while-on'
 import { AskDialog, TurnDialog } from './dialogs'
+import { Measured } from './Measured'
 import { partsHere, stateOf } from './part-words'
 import { COLUMNS, PartRow } from './PartRow'
 
@@ -44,7 +46,7 @@ export function OpenParts({ client }: { client: StudioClient }) {
   const parts = partsHere(value?.parts ?? [])
   const states = parts.map(({ now }) => stateOf(now))
   const countOf = (...of: string[]) => formatNumber(states.filter((state) => of.includes(state)).length)
-  const mayTurn = roleAllows(org.role, 'org.update')
+  const mayTurn = memberAllows(org, 'org.update')
   const chosen = open && parts.find(({ name }) => name === open.name)
   const set = (part: StudioPart) => void store.act(async () => withPart(store.getSnapshot().value!, part))
   const dialog = chosen && {
@@ -82,6 +84,7 @@ export function OpenParts({ client }: { client: StudioClient }) {
           </div>
         </div>
       )}
+      {value && <Measured />}
       {dialog && open.to === 'turn' && <TurnDialog {...dialog} hasRuntime={value!.runtimes > 0} />}
       {dialog && open.to === 'ask' && <AskDialog {...dialog} />}
     </SettingsColumn>

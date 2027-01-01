@@ -97,7 +97,8 @@ With more than five files it opens **the list of the files that are being added*
 - **Before anything is sent** the page looks at every file. One that is empty, too large, of another type or here already is named, and is not sent.
   When there is not enough room for all of them, you decide once: the first ones that fit, or none.
 - **The list** says how many files are ready, being read, waiting, or need you, about how long it takes, and what was read of each file:
-  84 pages, 12 slides, 48 minutes. Files that need you stand beside it, those with the same reason together: enter a password, decide about personal data for all
+  84 pages, 12 slides, 48 minutes. It also says which one is **a new version of the file with this name**; of two files added together with the same
+  name and folder, the first is **replaced by a later file with the same name**, and stays under its **versions**. Files that need you stand beside it, those with the same reason together: enter a password, decide about personal data for all
   of them at once, try them all again, or leave them out.
 - **Go on working** meanwhile. Other pages of the app can be opened in the same tab, and a message says when all files are read. Keep the tab
   open until everything is sent: your browser asks before it closes it. What was sent stays, and is read also when no page is open.
@@ -229,8 +230,8 @@ goes on by itself after that.
 ### Connections to SharePoint, Google Drive, Notion and Confluence
 
 An Owner or Admin connects the organisation's document systems under **Settings, Connections** (SRC-2). Jira,
-Azure DevOps Boards, GitHub Issues and GitLab Issues are connected on the same page, for their tickets: [Tickets from Jira](jira.md),
-[Tickets from Azure DevOps Boards](azure-boards.md), [Tickets from GitHub Issues and GitLab Issues](github-gitlab-issues.md). Nobody at Nexgile gets access by itself: your own IT makes
+Azure DevOps Boards, GitHub Issues, GitLab Issues and Linear are connected on the same page, for their tickets: [Tickets from Jira](jira.md),
+[Tickets from Azure DevOps Boards](azure-boards.md), [Tickets from GitHub Issues and GitLab Issues](github-gitlab-issues.md), [Tickets from Linear](linear.md). Nobody at Nexgile gets access by itself: your own IT makes
 an app or an account that only reads, chooses its sites, shared drives, pages or spaces, and can take it back at any time.
 
 1. **Connect a system** says in one sentence what each right is for. **Open the guide** or **Copy its address** and
@@ -456,7 +457,7 @@ script pushes, are always stored here.
   sync tries it again.
 - **After we improve how files are read**, the files of such a source are read once more by themselves after a sync, at most 5,000 a
   day, so that the document system is not asked for everything at once.
-- **The sizes** stand on the source's row: what the text takes here, and what the files take there. **Settings, Usage** shows both
+- **The sizes** stand on the source's row: what the text takes here, and what the files take there. **Settings, Usage and plan** shows both
   for the organisation. They count neither in the files of the project nor in the bytes of the organisation, like those of every connected source.
 
 **Change it later** on the source's row, at any time:
@@ -797,7 +798,7 @@ agent are shown where they stand, marked with the reason ([below](#words-the-age
 - A file from a connected source offers **Open the original**.
 
 **Every passage has an address**: `/o/<org>/specs/<KEY>/knowledge/<fileId>?version=3&passage=<id>`. The chips of the agent's
-answers, the sources of requirements, **Sources to check** and the results of the search lead there. The page opens
+answers, the sources of requirements, the other place of a [flag](comments.md#flags), **Sources to check** and the results of the search lead there. The page opens
 with the passage marked: in a PDF on its page, for all other files in the text. The mark is underlined, not only coloured. A
 line above says where it is and quotes it, and a screen reader hears it. **Go to the marked passage** takes the keyboard
 there; in the text, the start and the end of the mark are said too.
@@ -1084,6 +1085,8 @@ there to a project. Nothing comes by itself: no channel is copied, and only the 
 
 - **What the file holds**: every message in order with its time, and a link back to the thread. People are named by their initials, also
   where somebody mentions them. Files in a message are named and not copied. A quote that only repeats another message is left out.
+  So is an answer of the bot with [a number out of a database](../cloud/chat-programs.md#ask-for-a-number): who saves the thread, and who reads the
+  file, may not have the right to see it. Ask for the number again instead.
 - **It counts as a conversation** ([how much a source counts](#how-much-a-source-counts)): what somebody said that day. Agents quote it
   as that, with its date, never as a rule. When it holds a decision that counts, write the decision down in a document, or give the
   source another level.
@@ -1166,20 +1169,27 @@ line stands below its text. For every other file the button is in its menu.
 - **A page that is not there** becomes a draft with its title in the folder that the card names, and what it says is a suggestion in it.
 - **Several lines that say the same** of what was decided, such as a rule and the design of the feature, each get a card with the same words of the
   meeting, so that none of them keeps the old value.
+- **Something new** stands below the requirement that the card names. When it names none, it is a further criterion of the requirement that says
+  what happens on the same occasion ("when an invoice is changed after the first approval"), and else a requirement of its own. On a page whose rules are lines, it is one more line.
 - **The opposite of what a page says** is never a quiet change. It becomes a comment on that line with both places, and people decide
-  which one holds ([comments.md](comments.md)).
+  which one holds ([comments.md](comments.md)). A decision whose people named the old rule, or said that it changes
+  ("so far it gets one file each night"), is a change and no contradiction.
+- **What you agreed to leave out** ("not in the first version") goes into the list **Not part of this** of its page, or of the
+  page about the whole product when its own has none.
 - **"Not before February"** is a time and no requirement: it becomes a note of the phase of the plan. Without a phase it is a comment on the page.
 - **A requirement that shall go** is a suggestion to delete it, like any other.
 - **To do**: what somebody has to do stands below the cards and becomes a work item when you press **Make a work item**.
 - **Talked about, not decided** is a list of its own. **Keep as an open point** makes an [assumption](open-points.md#assumptions) of a line, so that
   it stays in sight until somebody decides it: the question, with nothing assumed yet, and who said what at which minute. When it is one already,
   the button leads to it. Of a file that not everybody in the project can open the question alone goes on. What the meeting took back has no button.
+- **What follows in other systems?** has an agent look which tickets, wiki pages and people outside your documents the meeting concerns, and makes one list of
+  it. Nothing is written there before you say yes to its words ([outside-actions.md](outside-actions.md)). Your organisation has to have it switched on.
 - **A decision that was changed or taken back** later in the meeting counts as it was at the end. Of two sentences that say the same, one card is made.
 - **When a page changed since**, or says it already, the card says so, and the others go in.
 - **If you may not suggest on a page**, somebody who may is asked: who had the meeting read, else who looks after the page. They must be able
   to open the file. It waits on their home, and they get one notice for all of it. Whoever may only read sees the cards without buttons.
 - **A long meeting** is read in parts of about half an hour. The cards of each part are there at once. When it stops, the panel says how far it
-  came and why, and **Go on reading** goes on from there. Of a meeting of more than eight hours the end is not read, and the panel says so.
+  came and why, and **Go on reading** goes on from there. An agent that noted decisions and then gave none is asked once more by itself. Of a meeting of more than eight hours the end is not read, and the panel says so.
 - **A new text of the file**: the panel says that the cards are of the older one. **Read it again** starts from the beginning and keeps what
   became something.
 - **Who said it** stands on the card. In **Settings → General** of the project an Admin can take the tick from **Show who said something**: then it
@@ -1197,8 +1207,8 @@ line stands below its text. For every other file the button is in its menu.
 
 ### What a decision needs
 
-"Above 10,000 euros two different people approve" is one sentence in a meeting and several criteria in a product. With the rollout switch
-`specs.full_depth` on (SOU-4) an agent goes on by itself when a meeting was read: for each decision it goes through the
+"Above 10,000 euros two different people approve" is one sentence in a meeting and several criteria in a product. An agent goes on
+by itself when a meeting was read (SOU-4): for each decision it goes through the
 [13 cases](../../packages/spec-model/src/requirement-cases.ts) of a requirement, reads the pages that the decision is about, and writes below the card what else has to change there.
 
 A meeting about approving invoices, as the card shows it:
@@ -1222,7 +1232,8 @@ A meeting about approving invoices, as the card shows it:
   leave a criterion out.
 - **Every criterion is a suggestion of its own** beside the statement that it belongs to. Nothing on a page changes before a person accepts it.
 - **A new requirement or a new page** says in a few words why it goes there.
-- **A number that changes** is changed at this one place. The page then shows [where else the old one stands](value-changes.md).
+- **A number that changes** is changed at this one place. The page then shows [where else the old one stands](value-changes.md). So does **a rule that
+  changes**: the page shows [which other sentences still tell the old rule](value-changes.md#a-rule-that-a-meeting-decided-anew), also in other words.
 - **What was only thought aloud**, was taken back later or is about something else gets no criteria. Neither does a decision that only names a time.
 - A decision that an answer of the agent left out, the agent goes through by itself. **When it stops**, the panel says why and **Try again** goes on with the decisions that are left. What is there can be taken over meanwhile. For a meeting that
   was read before the switch was on, **Find what they need** does the same.

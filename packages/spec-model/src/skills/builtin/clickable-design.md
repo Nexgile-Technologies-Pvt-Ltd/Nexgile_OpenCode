@@ -56,7 +56,7 @@ Read what they are about: the document with `read_spec_document`, or the design 
 - one thought on each slide: a heading, and at most five short lines, a table of at most five rows, or one simple drawing;
 - first what it is about and why it matters, then the matter in the order of the document, and last what is open or to be decided;
 - only what the text says. Every number and name is in it; nothing is added, and nothing is promised;
-- it is shown full screen on a computer and printed one slide on a page: a heading of 40 pixels or more, text of 24 or more, and no scroll bar. Do not write your own buttons for the next slide: the page around it has them;
+- it is shown full screen on a computer and printed one slide on a page: a slide is 1,280 by 720 pixels, and all of it has to fit. A heading of 40 pixels or more, text of 24 or more that uses the whole width and not a narrow column, and no scroll bar. Do not write your own buttons for the next slide: the page around it has them;
 - the rules of section 3 about everything in the page, words, people and a script that does not fail hold here too.
 
 ## 5. Propose it

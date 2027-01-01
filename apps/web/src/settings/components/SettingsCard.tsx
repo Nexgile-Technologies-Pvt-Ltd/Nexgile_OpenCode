@@ -26,7 +26,7 @@ export function SettingsCard({ id, title, subtitle, icon: Icon, children, action
           <Icon aria-hidden="true" className="size-5" strokeWidth={1.75} />
         </span>
         <div className="flex min-w-0 flex-col gap-1">
-          <h2 id={id} className={`text-label-lg font-semibold ${danger ? 'text-destructive' : ''}`}>{title}</h2>
+          <h2 id={id} className={`break-words text-label-lg font-semibold ${danger ? 'text-destructive' : ''}`}>{title}</h2>
           {subtitle && <div className="text-label-sm text-secondary">{subtitle}</div>}
           {action && children}
         </div>

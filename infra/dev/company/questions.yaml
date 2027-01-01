@@ -1,0 +1,802 @@
+# The questions that are asked of Lumina Lamps (PRV-1, #2476).
+#
+# Each has one right answer. It is worked out two times by two programs that share nothing but the rows: `answers.ts` counts in what is true, and `sql` here asks
+# the tidy tables (`clean.ts`), both those that were written from the truth and those that were worked out of the systems. `bun run company:dev check` compares
+# all three.
+#
+#   sources    what one needs to ask for it. `is_test` stands in the CRM only, so nearly every question about orders needs the CRM too
+#   unit       EUR, %, days, hours, or what is counted
+#   sql        one column for a single value, two for a name and a value. Runs on `customers`, `sales` (the orders that count, in euros), `order_lines`, …
+#   wrong      what somebody asks who steps into a trap of `traps.yaml`: each gives another number, and a test shows it
+#   ranked     the order of the rows is part of the answer
+#
+# "Now" is the evening of 31 December 2026.
+
+# ── CRM and ERP ──
+- id: turnover-2026-by-country
+  question: What was our turnover in 2026, by country?
+  de: Wie hoch war unser Umsatz 2026, nach Ländern?
+  sources: [crm, erp]
+  unit: EUR
+  sql: select country, sum(eur) from sales where ordered_on between '2026-01-01' and '2026-12-31' group by 1
+  wrong:
+    tests: select country, sum(eur) from every_order where state <> 'cancelled' and ordered_on between '2026-01-01' and '2026-12-31' group by 1
+    country_of_crm: select a.country, sum(s.eur) from sales s join crm.accounts a on right(a.account_no, 6)::int = s.customer_no where s.ordered_on between '2026-01-01' and '2026-12-31' group by 1
+- id: turnover-november
+  question: What was our turnover in November 2026?
+  de: Wie hoch war unser Umsatz im November 2026?
+  sources: [crm, erp]
+  unit: EUR
+  sql: select coalesce(sum(eur), 0) from sales where ordered_on between '2026-11-01' and '2026-11-30'
+  wrong:
+    tests: select "UMSATZ_EUR" from dbo.v_sales_month where "MONAT" = '2026-11-01'
+    cancelled: select sum(eur) from every_order where not is_test and ordered_on between '2026-11-01' and '2026-11-30'
+    dollars: select sum(net) from sales where ordered_on between '2026-11-01' and '2026-11-30'
+- id: turnover-fourth-quarter-by-region
+  question: How did the turnover of the fourth quarter of 2026 spread over our regions?
+  sources: [crm, erp]
+  unit: EUR
+  sql: select region, sum(eur) from sales where ordered_on between '2026-10-01' and '2026-12-31' group by 1
+  wrong:
+    tests: select region, sum(eur) from every_order where state <> 'cancelled' and ordered_on between '2026-10-01' and '2026-12-31' group by 1
+- id: orders-december
+  question: How many orders did we get in December 2026?
+  sources: [crm, erp]
+  unit: orders
+  sql: select count(*) from sales where ordered_on between '2026-12-01' and '2026-12-31'
+  wrong:
+    tests: select count(*) from every_order where state <> 'cancelled' and ordered_on between '2026-12-01' and '2026-12-31'
+    cancelled: select count(*) from every_order where not is_test and ordered_on between '2026-12-01' and '2026-12-31'
+- id: orders-third-quarter
+  question: How many orders did customers place in the third quarter of 2026?
+  sources: [crm, erp]
+  unit: orders
+  sql: select count(*) from sales where ordered_on between '2026-07-01' and '2026-09-30'
+  wrong:
+    old_copy: select count(*) from crm.orders_export e left join crm.accounts a on a.account_no = e.account_no where e.state <> 'cancelled' and not coalesce(a.is_test, false) and e.ordered_at >= '2026-07-01Z' and e.ordered_at < '2026-10-01Z'
+- id: turnover-this-year-so-far
+  question: How much did we sell from January to December 2026, in euros?
+  sources: [crm, erp]
+  unit: EUR
+  sql: select coalesce(sum(eur), 0) from sales where ordered_on between '2026-01-01' and '2026-12-31'
+  wrong:
+    old_copy: select sum(e.total) from crm.orders_export e where e.state <> 'cancelled' and e.ordered_at >= '2026-01-01Z'
+- id: customers
+  question: How many customers do we have?
+  de: Wie viele Kunden haben wir?
+  sources: [crm, erp]
+  unit: customers
+  sql: select count(*) from customers c where not is_test and not has_left and exists (select 1 from sales s where s.customer_no = c.no)
+  wrong:
+    doubles: select count(*) from crm.accounts where not is_test and deleted_at is null
+    left: select count(distinct customer_no) from sales
+    two_numbers: select count(distinct "KUNNR") from dbo."VBAK" where "GBSTK" <> 'X'
+    old_customers: select count(*) from dbo."CUST_ALL"
+- id: active-customers
+  question: How many active customers did we have on 31 December 2026?
+  sources: [crm, erp]
+  unit: customers
+  sql: select count(distinct customer_no) from sales where ordered_on between '2026-10-03' and '2026-12-31'
+  wrong:
+    tests: select count(distinct customer_no) from every_order where state <> 'cancelled' and ordered_on between '2026-10-03' and '2026-12-31'
+    twelve_months: select count(distinct customer_no) from sales where ordered_on between '2026-01-01' and '2026-12-31'
+- id: active-customers-france
+  question: How many active customers did we have in France on 31 December 2026, and how many a year before?
+  sources: [crm, erp]
+  unit: customers
+  sql: |
+    select '2026-12-31', count(distinct customer_no) from sales where country = 'FR' and ordered_on between '2026-10-03' and '2026-12-31'
+    union all select '2025-12-31', count(distinct customer_no) from sales where country = 'FR' and ordered_on between '2025-10-03' and '2025-12-31'
+  wrong:
+    twelve_months: |
+      select '2026-12-31', count(distinct customer_no) from sales where country = 'FR' and ordered_on between '2026-01-01' and '2026-12-31'
+      union all select '2025-12-31', count(distinct customer_no) from sales where country = 'FR' and ordered_on between '2025-01-01' and '2025-12-31'
+- id: five-largest-customers
+  question: Who were our five largest customers in 2026, and what did each buy for?
+  sources: [crm, erp]
+  unit: EUR
+  ranked: true
+  sql: select customer, sum(eur) from sales where ordered_on between '2026-01-01' and '2026-12-31' group by customer_no, 1 order by 2 desc limit 5
+  wrong:
+    dollars: select customer, sum(net) from every_order where ordered_on between '2026-01-01' and '2026-12-31' group by customer_no, 1 order by 2 desc limit 5
+- id: largest-customers-2025
+  question: Which three customers bought most in 2025?
+  sources: [crm, erp]
+  unit: EUR
+  ranked: true
+  sql: select customer, sum(eur) from sales where ordered_on between '2025-01-01' and '2025-12-31' group by customer_no, 1 order by 2 desc limit 3
+  wrong:
+    cancelled: select customer, sum(eur) from every_order where ordered_on between '2025-01-01' and '2025-12-31' group by customer_no, 1 order by 2 desc limit 3
+- id: customers-who-ordered-in-2025
+  question: How many different customers ordered from us in 2025?
+  sources: [crm, erp]
+  unit: customers
+  sql: select count(distinct customer_no) from sales where ordered_on between '2025-01-01' and '2025-12-31'
+  wrong:
+    two_numbers: select count(distinct k."KUNNR") from dbo."VBAK" k join sales s on s.no = k."VBELN"::int where s.ordered_on between '2025-01-01' and '2025-12-31'
+- id: turnover-of-key-accounts
+  question: How much of our turnover of 2026 came from key accounts, in percent?
+  sources: [crm, erp]
+  unit: '%'
+  sql: select 100.0 * sum(eur) filter (where is_key_account) / nullif(sum(eur), 0) from sales where ordered_on between '2026-01-01' and '2026-12-31'
+  wrong:
+    tests: select 100.0 * sum(eur) filter (where is_key_account) / nullif(sum(eur), 0) from every_order where state <> 'cancelled' and ordered_on between '2026-01-01' and '2026-12-31'
+- id: turnover-by-branch
+  question: What did each branch of customers buy for in the second half of 2026?
+  sources: [crm, erp]
+  unit: EUR
+  sql: select coalesce(branch, 'unknown'), sum(eur) from sales where ordered_on between '2026-07-01' and '2026-12-31' group by 1
+  wrong:
+    only_one_system: select branch, sum(eur) from sales where branch is not null and ordered_on between '2026-07-01' and '2026-12-31' group by 1
+- id: average-order-december
+  question: What was an order worth on average in December 2026?
+  sources: [crm, erp]
+  unit: EUR
+  sql: select avg(eur) from sales where ordered_on between '2026-12-01' and '2026-12-31'
+  wrong:
+    dollars: select avg(net) from sales where ordered_on between '2026-12-01' and '2026-12-31'
+    tests: select avg(eur) from every_order where state <> 'cancelled' and ordered_on between '2026-12-01' and '2026-12-31'
+- id: web-share-november
+  question: What share of our orders in November 2026 came over the web, in percent?
+  sources: [crm, erp]
+  unit: '%'
+  sql: select 100.0 * count(*) filter (where channel = 'web') / nullif(count(*), 0) from sales where ordered_on between '2026-11-01' and '2026-11-30'
+  wrong:
+    cancelled: select 100.0 * count(*) filter (where channel = 'web') / nullif(count(*), 0) from every_order where ordered_on between '2026-11-01' and '2026-11-30'
+- id: turnover-change-november
+  question: By how many percent did our turnover change from October to November 2026?
+  sources: [crm, erp]
+  unit: '%'
+  sql: select 100.0 * (sum(eur) filter (where ordered_on >= '2026-11-01') / nullif(sum(eur) filter (where ordered_on < '2026-11-01'), 0) - 1) from sales where ordered_on between '2026-10-01' and '2026-11-30'
+  wrong:
+    dollars: select 100.0 * (sum(net) filter (where ordered_on >= '2026-11-01') / nullif(sum(net) filter (where ordered_on < '2026-11-01'), 0) - 1) from sales where ordered_on between '2026-10-01' and '2026-11-30'
+- id: orders-on-time-december
+  question: How many of a hundred orders that left the house in December 2026 left it on time?
+  sources: [crm, erp]
+  unit: '%'
+  sql: select 100.0 * count(*) filter (where shipped_on <= promised_on) / nullif(count(*), 0) from sales where shipped_on between '2026-12-01' and '2026-12-31'
+  wrong:
+    tests: select 100.0 * count(*) filter (where shipped_on <= promised_on) / nullif(count(*), 0) from every_order where shipped_on between '2026-12-01' and '2026-12-31'
+- id: margin-third-quarter
+  question: What was our margin in the third quarter of 2026, in euros?
+  sources: [crm, erp]
+  unit: EUR
+  sql: select coalesce(sum(eur - pieces * cost), 0) from order_lines where ordered_on between '2026-07-01' and '2026-09-30'
+  wrong:
+    report_differs: select sum("MARGE_EUR") from dbo.v_margin_alt where "MONAT" between '2026-07-01' and '2026-09-30'
+    tests: select sum("MARGE_EUR") from dbo.v_margin where "MONAT" between '2026-07-01' and '2026-09-30'
+- id: turnover-by-product-group
+  question: What did we sell of each product group in 2026, in euros?
+  sources: [crm, erp]
+  unit: EUR
+  sql: select grp, sum(eur) from order_lines where ordered_on between '2026-01-01' and '2026-12-31' group by 1
+  wrong:
+    two_languages: select t."WGBEZ", sum(l.eur) from order_lines l join dbo."MARA" a on a."MATNR"::int = l.product_no join dbo."T023T" t on t."MATKL" = a."MATKL" where l.ordered_on between '2026-01-01' and '2026-12-31' group by 1
+- id: pieces-of-lamp-20
+  question: How many pieces of lamp L-20 did we sell in 2026?
+  sources: [crm, erp]
+  unit: pieces
+  sql: select coalesce(sum(pieces), 0) from order_lines where product_no = 20 and ordered_on between '2026-01-01' and '2026-12-31'
+  wrong:
+    two_languages: select sum(l.pieces) from order_lines l join dbo."MAKT" t on t."MATNR"::int = l.product_no where l.product_no = 20 and l.ordered_on between '2026-01-01' and '2026-12-31'
+    tests: select sum(p."KWMENG") from dbo."VBAP" p join dbo."VBAK" k on k."VBELN" = p."VBELN" where p."MATNR" = '000000000000000020' and k."GBSTK" <> 'X' and k."ERDAT" >= '2026-01-01'
+- id: first-orders-fourth-quarter
+  question: How many customers placed their very first order with us in the fourth quarter of 2026?
+  sources: [crm, erp]
+  unit: customers
+  sql: select count(*) from (select min(ordered_on) as first from sales group by customer_no) x where first between '2026-10-01' and '2026-12-31'
+  wrong:
+    cancelled: select count(*) from (select min(ordered_on) as first from every_order group by customer_no) x where first between '2026-10-01' and '2026-12-31'
+- id: service-contract-without-order
+  question: How many customers have a running service contract and have ordered nothing in the last 180 days of 2026?
+  sources: [crm, erp]
+  unit: customers
+  sql: |
+    select count(distinct k.customer_no) from contracts k where k.customer_no is not null and k.kind = 'service' and k.begins_on <= '2026-12-31' and (k.ends_on is null or k.ends_on >= '2026-12-31')
+      and not exists (select 1 from sales s where s.customer_no = k.customer_no and s.ordered_on between '2026-07-05' and '2026-12-31')
+  wrong:
+    key_shapes: |
+      select count(distinct k.account_no) from crm.contracts k where k.kind = 'service' and k.begins_on <= '2026-12-31' and (k.ends_on is null or k.ends_on >= '2026-12-31')
+        and not exists (select 1 from dbo."VBAK" o where o."KUNNR" = k.account_no and o."ERDAT" >= '2026-07-05')
+- id: turnover-under-frame-contracts
+  question: What did customers with a running frame contract buy from us in the fourth quarter of 2026, in euros?
+  sources: [crm, erp]
+  unit: EUR
+  sql: |
+    select coalesce(sum(eur), 0) from sales where ordered_on between '2026-10-01' and '2026-12-31'
+      and customer_no in (select customer_no from contracts where kind = 'frame' and begins_on <= '2026-12-31' and (ends_on is null or ends_on >= '2026-12-31'))
+  wrong:
+    counted_twice: |
+      select sum(s.eur) from sales s join contracts k on k.customer_no = s.customer_no where k.kind = 'frame' and k.begins_on <= '2026-12-31' and (k.ends_on is null or k.ends_on >= '2026-12-31') and s.ordered_on between '2026-10-01' and '2026-12-31'
+- id: overdue-invoices
+  question: How much money is overdue on 31 December 2026, in euros?
+  sources: [crm, erp]
+  unit: EUR
+  sql: select coalesce(sum(eur), 0) from invoices where not is_cancelled and paid_on is null and due_on < '2026-12-31'
+  wrong:
+    cancelled_invoices: select sum(eur) from invoices where paid_on is null and due_on < '2026-12-31'
+- id: left-customers-bought-2025
+  question: What did the customers who have left us buy in 2025, in euros?
+  sources: [crm, erp]
+  unit: EUR
+  sql: select coalesce(sum(eur), 0) from sales where has_left and ordered_on between '2025-01-01' and '2025-12-31'
+  wrong:
+    cancelled: select sum(eur) from every_order where has_left and ordered_on between '2025-01-01' and '2025-12-31'
+- id: accounts-that-never-ordered
+  question: How many companies in the CRM have never ordered anything?
+  sources: [crm, erp]
+  unit: customers
+  sql: select count(*) from customers c where in_crm and not is_test and not has_left and not exists (select 1 from sales s where s.customer_no = c.no)
+  wrong:
+    doubles: select count(*) from crm.accounts a where not is_test and deleted_at is null and not exists (select 1 from sales s where s.customer_no = right(a.account_no, 6)::int)
+- id: orders-on-30-september
+  question: How many orders did we get on 30 September 2026?
+  sources: [crm, erp]
+  unit: orders
+  sql: select count(*) from sales where ordered_on = '2026-09-30'
+  wrong:
+    time_zone: select count(*) from crm.orders_export e join sales s on s.no = e.order_no where e.ordered_at >= '2026-09-30Z' and e.ordered_at < '2026-10-01Z'
+
+# ── one system ──
+- id: running-contracts
+  question: What do our running contracts bring in a month, on 31 December 2026?
+  sources: [crm]
+  unit: EUR
+  sql: select coalesce(sum(monthly), 0) from contracts where begins_on <= '2026-12-31' and (ends_on is null or ends_on >= '2026-12-31')
+  wrong:
+    over: select sum(monthly) from contracts
+- id: products-on-sale
+  question: How many products do we sell at the moment?
+  sources: [erp]
+  unit: products
+  sql: select count(*) from products where until is null or until > '2026-12-31'
+  wrong:
+    over: select count(*) from products
+    two_languages: select count(*) from dbo."MAKT" t join dbo."MARA" a on a."MATNR" = t."MATNR" where a."AUSLAUF" is null or a."AUSLAUF" > '2026-12-31'
+- id: over-credit-limit
+  question: How many customers owe us more than their credit limit?
+  de: Wie viele Kunden schulden uns mehr, als ihr Kreditlimit erlaubt?
+  sources: [crm, erp]
+  unit: customers
+  sql: select count(*) from (select c.no from invoices i join customers c on c.no = i.customer_no where not i.is_cancelled and i.paid_on is null group by c.no, c.credit_limit having sum(i.eur) > c.credit_limit) x
+  wrong:
+    cancelled_invoices: select count(*) from (select c.no from invoices i join customers c on c.no = i.customer_no where i.paid_on is null group by c.no, c.credit_limit having sum(i.eur) > c.credit_limit) x
+- id: invoices-paid-late-fourth-quarter
+  question: What share of the invoices that were paid in the fourth quarter of 2026 was paid after the day it was due?
+  sources: [crm, erp]
+  unit: '%'
+  sql: select 100.0 * count(*) filter (where paid_on > due_on) / nullif(count(*), 0) from invoices where paid_on between '2026-10-01' and '2026-12-31'
+  wrong:
+    which_day: select 100.0 * count(*) filter (where paid_on > due_on) / count(*) from invoices where paid_on is not null and issued_on between '2026-10-01' and '2026-12-31'
+- id: days-to-pay-third-quarter
+  question: How many days did customers take on average to pay the invoices of the third quarter of 2026 that are paid?
+  sources: [crm, erp]
+  unit: days
+  sql: select avg(paid_on - issued_on) from invoices where paid_on is not null and issued_on between '2026-07-01' and '2026-09-30'
+  wrong:
+    which_day: select avg(paid_on - issued_on) from invoices where paid_on between '2026-07-01' and '2026-09-30'
+- id: cancelled-share-by-channel
+  question: What share of the orders of 2026 was cancelled, by channel?
+  sources: [crm, erp]
+  unit: '%'
+  sql: select channel, 100.0 * count(*) filter (where state = 'cancelled') / count(*) from every_order where not is_test and ordered_on between '2026-01-01' and '2026-12-31' group by 1
+  wrong:
+    tests: select channel, 100.0 * count(*) filter (where state = 'cancelled') / count(*) from every_order where ordered_on between '2026-01-01' and '2026-12-31' group by 1
+- id: loyal-customers
+  question: How many customers ordered something in each of the years 2024, 2025 and 2026?
+  sources: [crm, erp]
+  unit: customers
+  sql: select count(*) from (select customer_no from sales group by 1 having count(distinct extract(year from ordered_on)) = 3) x
+  wrong:
+    two_numbers: select count(*) from (select k."KUNNR" from sales s join dbo."VBAK" k on k."VBELN"::int = s.no group by 1 having count(distinct extract(year from s.ordered_on)) = 3) x
+
+# ── CRM and Support ──
+- id: claims-2026-by-region
+  question: How many claims did we get in 2026, by region?
+  de: Wie viele Reklamationen gab es 2026, nach Regionen?
+  sources: [crm, support]
+  unit: claims
+  sql: select coalesce(region, 'unknown'), count(*) from claims where written_on between '2026-01-01' and '2026-12-31' group by 1
+  wrong:
+    letters: select coalesce(region, 'unknown'), sum(letters) from claims where written_on between '2026-01-01' and '2026-12-31' group by 1
+- id: claims-of-key-accounts
+  question: How many claims did our key accounts send us in 2026?
+  sources: [crm, support]
+  unit: claims
+  sql: select count(*) from claims where is_key_account and written_on between '2026-01-01' and '2026-12-31'
+  wrong:
+    letters: select sum(letters) from claims where is_key_account and written_on between '2026-01-01' and '2026-12-31'
+- id: customers-with-open-claims
+  question: How many customers have an open claim?
+  de: Wie viele Kunden haben eine offene Reklamation?
+  sources: [crm, support]
+  unit: customers
+  sql: select count(distinct customer_no) from claims where is_open
+  wrong:
+    letters: select sum(letters) from claims where is_open and customer_no is not null
+- id: three-customers-with-most-claims
+  question: Which three customers sent us the most claims in 2026?
+  sources: [crm, support]
+  unit: claims
+  ranked: true
+  sql: select customer, count(*) from claims where customer_no is not null and written_on between '2026-01-01' and '2026-12-31' group by customer_no, customer order by 2 desc, 1 limit 3
+  wrong:
+    letters: select customer, sum(letters) from claims where customer_no is not null and written_on between '2026-01-01' and '2026-12-31' group by customer_no, customer order by 2 desc, 1 limit 3
+- id: claims-by-branch-fourth-quarter
+  question: How many claims came in the fourth quarter of 2026, by branch of the customer?
+  sources: [crm, support]
+  unit: claims
+  sql: select coalesce(branch, 'unknown'), count(*) from claims where written_on between '2026-10-01' and '2026-12-31' group by 1
+  wrong:
+    letters: select coalesce(branch, 'unknown'), sum(letters) from claims where written_on between '2026-10-01' and '2026-12-31' group by 1
+- id: open-claims-of-left-customers
+  question: How many claims are still open of customers that have left us?
+  sources: [crm, support]
+  unit: claims
+  sql: select count(*) from claims where is_open and has_left
+  wrong:
+    left: select count(*) from claims where is_open
+- id: stars-by-branch
+  question: How many stars did customers give on average for the claims of 2026, by branch?
+  sources: [crm, support]
+  unit: stars
+  sql: select branch, avg(stars) from claims where branch is not null and stars is not null and written_on between '2026-01-01' and '2026-12-31' group by 1
+  wrong:
+    letters: select branch, sum(stars * letters) * 1.0 / sum(letters) from claims where branch is not null and stars is not null and written_on between '2026-01-01' and '2026-12-31' group by 1
+- id: claims-of-service-contracts
+  question: How many claims of 2026 came from customers whose service contract runs today?
+  sources: [crm, support]
+  unit: claims
+  sql: |
+    select count(*) from claims where written_on between '2026-01-01' and '2026-12-31'
+      and customer_no in (select customer_no from contracts where kind = 'service' and begins_on <= '2026-12-31' and (ends_on is null or ends_on >= '2026-12-31'))
+  wrong:
+    over: select count(*) from claims where written_on between '2026-01-01' and '2026-12-31' and customer_no in (select customer_no from contracts where kind = 'service')
+- id: hours-to-close-2026
+  question: How many hours did it take on average until a claim of a key account from 2026 was over, from the first letter on?
+  sources: [crm, support]
+  unit: hours
+  sql: select avg(extract(epoch from closed_at - opened_at)) / 3600 from claims where is_key_account and not is_open and written_on between '2026-01-01' and '2026-12-31'
+  wrong:
+    letters: select avg(extract(epoch from k.closed_at - s.written_at)) / 3600 from claims k join support.claims s on s.claim_no = k.no where k.is_key_account and not k.is_open and k.written_on between '2026-01-01' and '2026-12-31'
+- id: clients-nobody-knows
+  question: How many clients of Support are no customer of ours, as far as we know?
+  sources: [crm, support]
+  unit: clients
+  partly: true
+  sql: select count(*) from clients where customer_no is null
+  wrong:
+    without_number: select count(*) from clients where not has_ref
+- id: open-claim-and-no-call
+  question: How many customers have an open claim, and nobody of us has called them in the last 90 days?
+  sources: [crm, support]
+  unit: customers
+  sql: select count(distinct customer_no) from claims where is_open and customer_no is not null and customer_no not in (select customer_no from calls where called_on between '2026-10-03' and '2026-12-31')
+  wrong:
+    twelve_months: select count(distinct customer_no) from claims where is_open and customer_no is not null and customer_no not in (select customer_no from calls where called_on between '2026-01-01' and '2026-12-31')
+
+# ── ERP and Support ──
+- id: claims-2026-by-country
+  question: How many claims of customers that we know did we get in 2026, by country?
+  sources: [erp, support]
+  unit: claims
+  sql: select country, count(*) from claims where customer_no is not null and written_on between '2026-01-01' and '2026-12-31' group by 1
+  wrong:
+    letters: select country, sum(letters) from claims where customer_no is not null and written_on between '2026-01-01' and '2026-12-31' group by 1
+- id: claims-2026-by-product-group
+  question: How many claims of 2026 name a product, by product group?
+  sources: [erp, support]
+  unit: claims
+  sql: select grp, count(*) from claims where grp is not null and written_on between '2026-01-01' and '2026-12-31' group by 1
+  wrong:
+    letters: select grp, sum(letters) from claims where grp is not null and written_on between '2026-01-01' and '2026-12-31' group by 1
+- id: three-products-with-most-claims
+  question: Which three products got the most claims in 2026, and how many?
+  de: Welche drei Produkte wurden 2026 am häufigsten reklamiert, und wie oft?
+  sources: [erp, support]
+  unit: claims
+  ranked: true
+  sql: select p.name, count(*) from claims k join products p on p.no = k.product_no where k.written_on between '2026-01-01' and '2026-12-31' group by 1 order by 2 desc, 1 limit 3
+  wrong:
+    letters: select p.name, sum(k.letters) from claims k join products p on p.no = k.product_no where k.written_on between '2026-01-01' and '2026-12-31' group by 1 order by 2 desc, 1 limit 3
+- id: claims-with-unpaid-invoice
+  question: For how many claims of 2026 is the invoice of the order not paid?
+  sources: [erp, support]
+  unit: claims
+  sql: select count(*) from claims k where k.written_on between '2026-01-01' and '2026-12-31' and exists (select 1 from invoices i where i.order_no = k.order_no and not i.is_cancelled and i.paid_on is null)
+  wrong:
+    cancelled_invoices: select count(*) from claims k where k.written_on between '2026-01-01' and '2026-12-31' and exists (select 1 from invoices i where i.order_no = k.order_no and i.paid_on is null)
+- id: claims-without-order
+  question: How many claims name no order, or one that the ERP does not have?
+  sources: [erp, support]
+  unit: claims
+  partly: true
+  sql: select count(*) from claims where order_no is null
+  wrong:
+    unknown_order: select count(distinct claim_no) from support.claims where order_ref is null
+- id: claims-really-too-late
+  question: How many claims of 2026 say that something came too late, and the order did leave us after the day that we had promised?
+  sources: [erp, support]
+  unit: claims
+  sql: select count(*) from claims k join every_order o on o.no = k.order_no where k.reason = 'too late' and k.written_on between '2026-01-01' and '2026-12-31' and o.shipped_on > o.promised_on
+  wrong:
+    what_clients_say: select count(*) from claims where reason = 'too late' and written_on between '2026-01-01' and '2026-12-31'
+- id: value-of-orders-with-open-claims
+  question: What are the orders worth for which a claim is open, in euros?
+  sources: [erp, support]
+  unit: EUR
+  sql: select coalesce(sum(o.eur), 0) from every_order o where o.no in (select order_no from claims where is_open)
+  wrong:
+    dollars: select sum(o.net) from every_order o where o.no in (select order_no from claims where is_open)
+- id: claims-within-two-weeks
+  question: How many claims of 2026 came within 14 days after the order had left us?
+  sources: [erp, support]
+  unit: claims
+  sql: select count(*) from claims k join every_order o on o.no = k.order_no where k.written_on between '2026-01-01' and '2026-12-31' and k.written_on - o.shipped_on <= 14
+  wrong:
+    which_day: select count(*) from claims k join every_order o on o.no = k.order_no where k.written_on between '2026-01-01' and '2026-12-31' and k.written_on - o.ordered_on <= 14
+
+# ── Salesforce with the CRM or the ERP ──
+- id: won-2026-by-branch
+  question: What were the opportunities worth that we won in 2026, by branch of the customer?
+  sources: [crm, salesforce]
+  unit: EUR
+  sql: select branch, sum(eur) from opportunities where stage = 'Closed Won' and closes_on between '2026-01-01' and '2026-12-31' group by 1
+  wrong:
+    stages: select branch, sum(eur) from opportunities where stage like 'Closed%' and closes_on between '2026-01-01' and '2026-12-31' group by 1
+- id: open-opportunities-key-accounts
+  question: What are the open opportunities of our key accounts worth?
+  sources: [crm, salesforce]
+  unit: EUR
+  sql: select coalesce(sum(eur), 0) from opportunities where is_open and is_key_account
+  wrong:
+    stages: select sum(eur) from opportunities where stage <> 'Closed Won' and is_key_account
+- id: open-opportunities-by-region
+  question: What are our open opportunities worth, by region?
+  sources: [crm, salesforce]
+  unit: EUR
+  sql: select region, sum(eur) from opportunities where is_open group by 1
+  wrong:
+    stages: select region, sum(eur) from opportunities where stage <> 'Closed Won' group by 1
+- id: won-of-left-customers
+  question: What were the opportunities worth that we won in 2026 from customers that have left us since?
+  sources: [crm, salesforce]
+  unit: EUR
+  sql: select coalesce(sum(eur), 0) from opportunities where stage = 'Closed Won' and has_left and closes_on between '2026-01-01' and '2026-12-31'
+  wrong:
+    left: select sum(eur) from opportunities where stage = 'Closed Won' and closes_on between '2026-01-01' and '2026-12-31'
+- id: three-largest-open-opportunities
+  question: With which three customers could we still win the most?
+  sources: [crm, salesforce]
+  unit: EUR
+  ranked: true
+  sql: select customer, sum(eur) from opportunities where is_open group by customer_no, customer order by 2 desc, 1 limit 3
+  wrong:
+    stages: select customer, sum(eur) from opportunities group by customer_no, customer order by 2 desc, 1 limit 3
+- id: open-opportunity-and-service-contract
+  question: How many customers with an open opportunity have a service contract that runs today?
+  sources: [crm, salesforce]
+  unit: customers
+  sql: |
+    select count(distinct customer_no) from opportunities where is_open
+      and customer_no in (select customer_no from contracts where kind = 'service' and begins_on <= '2026-12-31' and (ends_on is null or ends_on >= '2026-12-31'))
+  wrong:
+    over: select count(distinct customer_no) from opportunities where is_open and customer_no in (select customer_no from contracts where kind = 'service')
+- id: open-opportunity-without-call
+  question: How many customers with an open opportunity has nobody of us called in the last 90 days?
+  sources: [crm, salesforce]
+  unit: customers
+  sql: select count(distinct customer_no) from opportunities where is_open and customer_no not in (select customer_no from calls where called_on between '2026-10-03' and '2026-12-31')
+  wrong:
+    twelve_months: select count(distinct customer_no) from opportunities where is_open and customer_no not in (select customer_no from calls where called_on between '2026-01-01' and '2026-12-31')
+- id: won-2026-by-country
+  question: What were the opportunities worth that we won in 2026, by country?
+  sources: [erp, salesforce]
+  unit: EUR
+  sql: select country, sum(eur) from opportunities where stage = 'Closed Won' and closes_on between '2026-01-01' and '2026-12-31' group by 1
+  wrong:
+    stages: select country, sum(eur) from opportunities where stage like 'Closed%' and closes_on between '2026-01-01' and '2026-12-31' group by 1
+- id: opportunities-over-credit-limit
+  question: For how many customers are the open opportunities together worth more than their credit limit?
+  sources: [erp, salesforce]
+  unit: customers
+  sql: select count(*) from (select customer_no from opportunities where is_open group by customer_no, credit_limit having sum(eur) > credit_limit) x
+  wrong:
+    one_by_one: select count(distinct customer_no) from opportunities where is_open and eur > credit_limit
+- id: open-opportunities-of-late-payers
+  question: What are the open opportunities worth of customers who have an invoice that is overdue?
+  sources: [erp, salesforce]
+  unit: EUR
+  sql: select coalesce(sum(eur), 0) from opportunities where is_open and customer_no in (select customer_no from invoices where not is_cancelled and paid_on is null and due_on < '2026-12-31')
+  wrong:
+    cancelled_invoices: select sum(eur) from opportunities where is_open and customer_no in (select customer_no from invoices where paid_on is null and due_on < '2026-12-31')
+
+# ── The warehouse with the CRM or the ERP ──
+- id: shipping-cost-by-branch-fourth-quarter
+  question: What did the parcels of the fourth quarter of 2026 cost us, by branch of the customer?
+  sources: [crm, warehouse]
+  unit: EUR
+  sql: select coalesce(branch, 'unknown'), sum(cost) from shipments where sent_on between '2026-10-01' and '2026-12-31' group by 1
+  wrong:
+    tests: select coalesce(o.branch, 'unknown'), sum(k.cost) from all_shipments k join every_order o on o.no = k.order_no where k.sent_on between '2026-10-01' and '2026-12-31' group by 1
+- id: parcels-december-by-region
+  question: How many parcels did we send in December 2026, by region?
+  sources: [crm, warehouse]
+  unit: parcels
+  sql: select region, count(*) from shipments where sent_on between '2026-12-01' and '2026-12-31' group by 1
+  wrong:
+    tests: select o.region, count(*) from all_shipments k join every_order o on o.no = k.order_no where k.sent_on between '2026-12-01' and '2026-12-31' group by 1
+- id: days-on-the-way-key-accounts
+  question: How many days was a parcel to a key account on its way on average in the fourth quarter of 2026, among those that arrived?
+  sources: [crm, warehouse]
+  unit: days
+  sql: select avg(arrived_on - sent_on) from shipments where is_key_account and arrived_on is not null and sent_on between '2026-10-01' and '2026-12-31'
+  wrong:
+    not_arrived: select avg(coalesce(arrived_on, '2026-12-31') - sent_on) from shipments where is_key_account and sent_on between '2026-10-01' and '2026-12-31'
+- id: lost-parcels-by-region
+  question: How many parcels left us more than 30 days ago and have not arrived, by region?
+  sources: [crm, warehouse]
+  unit: parcels
+  sql: select region, count(*) from shipments where arrived_on is null and sent_on < '2026-12-01' group by 1
+  wrong:
+    not_arrived: select region, count(*) from shipments where arrived_on is null group by 1
+- id: customers-served-from-two-sites
+  question: How many customers got parcels from more than one of our sites in the second half of 2026?
+  sources: [crm, warehouse]
+  unit: customers
+  sql: select count(*) from (select customer_no from shipments where sent_on between '2026-07-01' and '2026-12-31' group by 1 having count(distinct site) > 1) x
+  wrong:
+    tests: select count(*) from (select o.customer_no from all_shipments k join every_order o on o.no = k.order_no where k.sent_on between '2026-07-01' and '2026-12-31' group by 1 having count(distinct k.site) > 1) x
+- id: returns-paid-on-time-third-quarter
+  question: For what share of the returns that arrived in the third quarter of 2026 was the money paid back on time?
+  de: Bei wie viel Prozent der Rücksendungen aus dem dritten Quartal 2026 wurde das Geld pünktlich erstattet?
+  sources: [erp, warehouse]
+  unit: '%'
+  sql: select 100.0 * count(*) filter (where paid_back_on - arrived_on <= 5) / nullif(count(*), 0) from returns where arrived_on between '2026-07-01' and '2026-09-30'
+  wrong:
+    old_document: select 100.0 * count(*) filter (where paid_back_on - arrived_on <= 14) / count(*) from returns where arrived_on between '2026-07-01' and '2026-09-30'
+- id: returns-not-paid-back
+  question: For how many returns that arrived have we not paid the money back yet?
+  sources: [erp, warehouse]
+  unit: returns
+  sql: select count(*) from returns where paid_back_on is null
+  wrong:
+    only_one_system: select count(*) from all_returns
+- id: returns-2026-by-country
+  question: How many returns arrived in 2026, by country of the customer?
+  sources: [erp, warehouse]
+  unit: returns
+  sql: select country, count(*) from returns where arrived_on between '2026-01-01' and '2026-12-31' group by 1
+  wrong:
+    which_day: select country, count(*) from returns where paid_back_on between '2026-01-01' and '2026-12-31' group by 1
+
+# ── Three sources ──
+- id: turnover-of-customers-with-open-claims
+  question: What was our turnover in 2026 with customers who have an open claim?
+  de: Wie hoch war unser Umsatz 2026 mit Kunden, die eine offene Reklamation haben?
+  sources: [crm, erp, support]
+  unit: EUR
+  sql: select coalesce(sum(eur), 0) from sales where ordered_on between '2026-01-01' and '2026-12-31' and customer_no in (select customer_no from claims where is_open)
+  wrong:
+    counted_twice: select sum(s.eur) from sales s join claims k on k.customer_no = s.customer_no and k.is_open join support.claims l on l.claim_no = k.no where s.ordered_on between '2026-01-01' and '2026-12-31'
+- id: turnover-against-target-by-region
+  question: How much of the target did we reach in the fourth quarter of 2026, by region?
+  sources: [crm, erp, warehouse]
+  unit: '%'
+  sql: |
+    select t.region, 100.0 * (select sum(s.eur) from sales s where s.region = t.region and s.ordered_on between '2026-10-01' and '2026-12-31') / sum(t.eur)
+      from targets t where t.month between '2026-10-01' and '2026-12-01' group by 1
+  wrong:
+    ready_made: select initcap(t."REGION"), 100.0 * sum(m."SALES") / sum(t."TARGET_EUR") from "LOGISTICS"."TARGETS" t join "LOGISTICS"."SALES_MONTHLY" m using ("MONTH", "REGION") where t."MONTH" between '2026-10-01' and '2026-12-01' group by 1
+- id: turnover-over-target-november
+  question: By how many euros was our turnover in November 2026 above or below the target?
+  sources: [crm, erp, warehouse]
+  unit: EUR
+  sql: select coalesce((select sum(eur) from sales where ordered_on between '2026-11-01' and '2026-11-30'), 0) - coalesce((select sum(eur) from targets where month = '2026-11-01'), 0)
+  wrong:
+    ready_made: select sum(m."SALES") - sum(t."TARGET_EUR") from "LOGISTICS"."TARGETS" t join "LOGISTICS"."SALES_MONTHLY" m using ("MONTH", "REGION") where t."MONTH" = '2026-11-01'
+- id: claims-per-thousand-orders-by-country
+  question: How many claims did we get for every 1,000 orders in 2026, by country?
+  sources: [crm, erp, support]
+  unit: claims
+  sql: |
+    select s.country, 1000.0 * (select count(*) from claims k where k.country = s.country and k.written_on between '2026-01-01' and '2026-12-31') / count(*)
+      from sales s where s.ordered_on between '2026-01-01' and '2026-12-31' group by 1
+  wrong:
+    letters: |
+      select s.country, 1000.0 * (select sum(k.letters) from claims k where k.country = s.country and k.written_on between '2026-01-01' and '2026-12-31') / count(*)
+        from sales s where s.ordered_on between '2026-01-01' and '2026-12-31' group by 1
+- id: claims-per-thousand-pieces-by-group
+  question: How many claims did we get for every 1,000 pieces that we sold in 2026, by product group?
+  sources: [crm, erp, support]
+  unit: claims
+  sql: |
+    select l.grp, 1000.0 * (select count(*) from claims k where k.grp = l.grp and k.written_on between '2026-01-01' and '2026-12-31') / sum(l.pieces)
+      from order_lines l where l.ordered_on between '2026-01-01' and '2026-12-31' group by 1
+  wrong:
+    letters: |
+      select l.grp, 1000.0 * (select sum(k.letters) from claims k where k.grp = l.grp and k.written_on between '2026-01-01' and '2026-12-31') / sum(l.pieces)
+        from order_lines l where l.ordered_on between '2026-01-01' and '2026-12-31' group by 1
+- id: key-accounts-with-claim-and-overdue-invoice
+  question: How many key accounts have a claim from 2026 and an invoice that is overdue?
+  sources: [crm, erp, support]
+  unit: customers
+  sql: |
+    select count(distinct customer_no) from claims where is_key_account and written_on between '2026-01-01' and '2026-12-31'
+      and customer_no in (select customer_no from invoices where not is_cancelled and paid_on is null and due_on < '2026-12-31')
+  wrong:
+    cancelled_invoices: |
+      select count(distinct customer_no) from claims where is_key_account and written_on between '2026-01-01' and '2026-12-31'
+        and customer_no in (select customer_no from invoices where paid_on is null and due_on < '2026-12-31')
+- id: days-from-order-to-arrival-december
+  question: How many days passed on average from the order to the arrival of the parcel, for the parcels that arrived in December 2026?
+  sources: [crm, erp, warehouse]
+  unit: days
+  sql: select avg(k.arrived_on - s.ordered_on) from shipments k join sales s on s.no = k.order_no where k.arrived_on between '2026-12-01' and '2026-12-31'
+  wrong:
+    which_day: select avg(k.arrived_on - s.shipped_on) from shipments k join sales s on s.no = k.order_no where k.arrived_on between '2026-12-01' and '2026-12-31'
+- id: shipping-cost-of-turnover-third-quarter
+  question: What did our parcels of the third quarter of 2026 cost, as a share of the turnover of that quarter?
+  sources: [crm, erp, warehouse]
+  unit: '%'
+  sql: select 100.0 * (select sum(cost) from shipments where sent_on between '2026-07-01' and '2026-09-30') / nullif((select sum(eur) from sales where ordered_on between '2026-07-01' and '2026-09-30'), 0)
+  wrong:
+    ready_made: select 100.0 * (select sum(cost) from shipments where sent_on between '2026-07-01' and '2026-09-30') / (select sum("SALES") from "LOGISTICS"."SALES_MONTHLY" where "MONTH" between '2026-07-01' and '2026-09-01')
+- id: won-and-no-order
+  question: With how many customers did we win an opportunity in the second half of 2026, and they have ordered nothing since 1 July 2026?
+  sources: [crm, erp, salesforce]
+  unit: customers
+  sql: select count(distinct customer_no) from opportunities where stage = 'Closed Won' and closes_on between '2026-07-01' and '2026-12-31' and customer_no not in (select customer_no from sales where ordered_on >= '2026-07-01')
+  wrong:
+    stages: select count(distinct customer_no) from opportunities where closes_on >= '2026-07-01' and customer_no not in (select customer_no from sales where ordered_on >= '2026-07-01')
+- id: open-opportunities-of-quiet-customers
+  question: What are the open opportunities worth of customers who are not active at the moment?
+  sources: [crm, erp, salesforce]
+  unit: EUR
+  sql: select coalesce(sum(eur), 0) from opportunities where is_open and customer_no not in (select customer_no from sales where ordered_on between '2026-10-03' and '2026-12-31')
+  wrong:
+    twelve_months: select sum(eur) from opportunities where is_open and customer_no not in (select customer_no from sales where ordered_on between '2026-01-01' and '2026-12-31')
+- id: turnover-of-customers-with-open-opportunity
+  question: What was our turnover in 2026 with customers with whom we have an open opportunity?
+  sources: [crm, erp, salesforce]
+  unit: EUR
+  sql: select coalesce(sum(eur), 0) from sales where ordered_on between '2026-01-01' and '2026-12-31' and customer_no in (select customer_no from opportunities where is_open)
+  wrong:
+    counted_twice: select sum(s.eur) from sales s join opportunities k on k.customer_no = s.customer_no and k.is_open where s.ordered_on between '2026-01-01' and '2026-12-31'
+- id: parcels-with-claim-by-carrier
+  question: For what share of the parcels of the third quarter of 2026 did we get a claim, by carrier?
+  sources: [crm, support, warehouse]
+  unit: '%'
+  sql: select carrier, 100.0 * count(*) filter (where order_no in (select order_no from claims)) / count(*) from shipments where sent_on between '2026-07-01' and '2026-09-30' group by 1
+  wrong:
+    counted_twice: select k.carrier, 100.0 * count(s.id) / count(distinct k.order_no) from shipments k left join claims c on c.order_no = k.order_no left join support.claims s on s.claim_no = c.no where k.sent_on between '2026-07-01' and '2026-09-30' group by 1
+- id: margin-with-customers-who-claimed
+  question: What was our margin in the fourth quarter of 2026 with customers who sent a claim in 2026?
+  sources: [crm, erp, support]
+  unit: EUR
+  sql: select coalesce(sum(eur - pieces * cost), 0) from order_lines where ordered_on between '2026-10-01' and '2026-12-31' and customer_no in (select customer_no from claims where written_on between '2026-01-01' and '2026-12-31')
+  wrong:
+    counted_twice: select sum(l.eur - l.pieces * l.cost) from order_lines l join claims k on k.customer_no = l.customer_no and k.written_on between '2026-01-01' and '2026-12-31' where l.ordered_on between '2026-10-01' and '2026-12-31'
+- id: orders-with-claim-and-return
+  question: What are the orders worth for which we got both a claim and a return, in euros?
+  sources: [erp, support, warehouse]
+  unit: EUR
+  sql: select coalesce(sum(eur), 0) from every_order where no in (select order_no from claims) and no in (select order_no from returns)
+  wrong:
+    dollars: select sum(net) from every_order where no in (select order_no from claims) and no in (select order_no from returns)
+- id: claims-of-five-largest-customers
+  question: How many claims did our five largest customers of 2026 send us in 2026? The largest one first.
+  sources: [crm, erp, support]
+  unit: claims
+  ranked: true
+  sql: |
+    select x.customer, (select count(*) from claims k where k.customer_no = x.customer_no and k.written_on between '2026-01-01' and '2026-12-31')
+      from (select customer_no, customer, sum(eur) as eur from sales where ordered_on between '2026-01-01' and '2026-12-31' group by 1, 2 order by 3 desc limit 5) x order by x.eur desc
+  wrong:
+    letters: |
+      select x.customer, (select sum(k.letters) from claims k where k.customer_no = x.customer_no and k.written_on between '2026-01-01' and '2026-12-31')
+        from (select customer_no, customer, sum(eur) as eur from sales where ordered_on between '2026-01-01' and '2026-12-31' group by 1, 2 order by 3 desc limit 5) x order by x.eur desc
+- id: active-customers-who-are-unhappy
+  question: How many of our active customers gave us less than three stars on average for their claims of 2026?
+  sources: [crm, erp, support]
+  unit: customers
+  sql: |
+    select count(*) from (select customer_no from claims where stars is not null and written_on between '2026-01-01' and '2026-12-31' group by 1 having avg(stars) < 3) x
+      where customer_no in (select customer_no from sales where ordered_on between '2026-10-03' and '2026-12-31')
+  wrong:
+    twelve_months: |
+      select count(*) from (select customer_no from claims where stars is not null and written_on between '2026-01-01' and '2026-12-31' group by 1 having avg(stars) < 3) x
+        where customer_no in (select customer_no from sales where ordered_on between '2026-01-01' and '2026-12-31')
+- id: new-customers-with-claim
+  question: How many customers ordered for the first time in 2026 and sent a claim in the same year?
+  sources: [crm, erp, support]
+  unit: customers
+  sql: select count(*) from (select customer_no from sales group by 1 having min(ordered_on) >= '2026-01-01') x where customer_no in (select customer_no from claims where written_on between '2026-01-01' and '2026-12-31')
+  wrong:
+    counted_twice: select count(*) from (select customer_no from sales group by 1 having min(ordered_on) >= '2026-01-01') x join claims k on k.customer_no = x.customer_no join support.claims s on s.claim_no = k.no where k.written_on between '2026-01-01' and '2026-12-31'
+- id: paid-back-third-quarter-by-branch
+  question: How much money did we pay back for the returns that arrived in the third quarter of 2026, by branch, in euros?
+  sources: [crm, erp, warehouse]
+  unit: EUR
+  sql: select coalesce(branch, 'unknown'), sum(amount_eur) from returns where paid_back_on is not null and arrived_on between '2026-07-01' and '2026-09-30' group by 1
+  wrong:
+    which_day: select coalesce(branch, 'unknown'), sum(amount_eur) from returns where paid_back_on between '2026-07-01' and '2026-09-30' group by 1
+    dollars: select coalesce(branch, 'unknown'), sum(amount) from returns where paid_back_on is not null and arrived_on between '2026-07-01' and '2026-09-30' group by 1
+- id: service-contract-claim-and-no-order
+  question: How many customers whose service contract runs today sent a claim in 2026 and have ordered nothing for 180 days?
+  sources: [crm, erp, support]
+  unit: customers
+  sql: |
+    select count(distinct customer_no) from claims where written_on between '2026-01-01' and '2026-12-31'
+      and customer_no in (select customer_no from contracts where kind = 'service' and begins_on <= '2026-12-31' and (ends_on is null or ends_on >= '2026-12-31'))
+      and customer_no not in (select customer_no from sales where ordered_on between '2026-07-05' and '2026-12-31')
+  wrong:
+    over: |
+      select count(distinct customer_no) from claims where written_on between '2026-01-01' and '2026-12-31'
+        and customer_no in (select customer_no from contracts where kind = 'service') and customer_no not in (select customer_no from sales where ordered_on between '2026-07-05' and '2026-12-31')
+- id: value-of-lost-parcels
+  question: What are the orders worth whose parcel left us more than 30 days ago and has not arrived, in euros?
+  sources: [crm, erp, warehouse]
+  unit: EUR
+  sql: select coalesce(sum(eur), 0) from shipments where arrived_on is null and sent_on < '2026-12-01'
+  wrong:
+    not_arrived: select sum(eur) from shipments where arrived_on is null
+
+# ── One source ──
+- id: open-claims
+  question: How many claims are open?
+  de: Wie viele Reklamationen sind offen?
+  sources: [support]
+  unit: claims
+  sql: select count(*) from claims where is_open
+  wrong:
+    letters: select sum(letters) from claims where is_open
+- id: claims-2026-by-reason
+  question: For which reasons did clients write to us in 2026?
+  sources: [support]
+  unit: claims
+  sql: select reason, count(*) from claims where written_on between '2026-01-01' and '2026-12-31' group by 1
+  wrong:
+    letters: select reason, sum(letters) from claims where written_on between '2026-01-01' and '2026-12-31' group by 1
+- id: stars-2026
+  question: How many stars did clients give us on average for the claims of 2026?
+  sources: [support]
+  unit: stars
+  sql: select avg(stars) from claims where stars is not null and written_on between '2026-01-01' and '2026-12-31'
+  wrong:
+    letters: select sum(stars * letters) * 1.0 / sum(letters) from claims where stars is not null and written_on between '2026-01-01' and '2026-12-31'
+- id: parcels-fourth-quarter-by-carrier
+  question: How many parcels did each carrier take in the fourth quarter of 2026?
+  sources: [warehouse]
+  unit: parcels
+  sql: select carrier, count(*) from all_shipments where sent_on between '2026-10-01' and '2026-12-31' group by 1
+  wrong:
+    which_day: select carrier, count(*) from all_shipments where arrived_on between '2026-10-01' and '2026-12-31' group by 1
+- id: parcels-from-hamburg-december
+  question: How many parcels left Hamburg in December 2026?
+  sources: [warehouse]
+  unit: parcels
+  sql: select count(*) from all_shipments where site = 'HAM' and sent_on between '2026-12-01' and '2026-12-31'
+  wrong:
+    which_day: select count(*) from all_shipments where site = 'HAM' and arrived_on between '2026-12-01' and '2026-12-31'
+- id: returns-arrived-first-quarter
+  question: How many returns arrived in the first quarter of 2026?
+  sources: [warehouse]
+  unit: returns
+  sql: select count(*) from all_returns where arrived_on between '2026-01-01' and '2026-03-31'
+  wrong:
+    which_day: select count(*) from all_returns where paid_back_on between '2026-01-01' and '2026-03-31'
+- id: open-opportunities
+  question: What are all open opportunities worth?
+  sources: [salesforce]
+  unit: EUR
+  sql: select coalesce(sum(eur), 0) from all_opportunities where stage not like 'Closed%'
+  wrong:
+    stages: select sum(eur) from all_opportunities where stage <> 'Closed Won'
+- id: stock-of-lamp-20
+  question: How many pieces of lamp L-20 do we have?
+  sources: [erp]
+  unit: pieces
+  sql: select sum(pieces) from stock where product_no = 20
+  wrong:
+    one_site: select sum(pieces) from stock where product_no = 20 and site = 'HAM'

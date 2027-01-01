@@ -18,7 +18,7 @@ import { ARTIFACT_STATIC_TOKENS } from '@nexgile/shared/artifacts/design-tokens'
 import { artifactExportFileName, artifactExportMime } from '@nexgile/shared/artifacts/export-formats'
 import { sanitizeSvg } from '@nexgile/shared/artifacts/svg'
 import { parseWhiteboardContent } from '@nexgile/shared/artifact-types/whiteboard'
-import { compileCanvasSpec, type CanvasFrame, type CompiledCanvas } from '../../canvas/canvas-spec'
+import { compileCanvasSpec, type CanvasElement, type CanvasFrame, type CompiledCanvas } from '../../canvas/canvas-spec'
 import { renderElementSvg, renderFrameSvg } from '../../canvas/canvas-svg'
 import { buildPptx, rasterTargets } from '../../canvas/canvas-pptx'
 import { buildCanvasPrintHtml, renderOptions } from '../../canvas/canvas-export'
@@ -32,6 +32,8 @@ export interface VisualExportFile {
   name: string
   bytes: Uint8Array
   mime: string
+  /** A slide's or a frame's text, for who can not see the picture. */
+  words?: string
 }
 
 export interface VisualExportRequest {
@@ -43,11 +45,15 @@ export interface VisualExportRequest {
   document?: string
   /** data: the data store's series. */
   store?: { series: Record<string, unknown> }
+  /** PNGs of slides and frames for a page that holds them all: the bytes that they may have together. A host that can then draws them as WebP, smaller where they would not fit. */
+  pictureBytes?: number
+  /** Hears after each picture of a deck or design how many bytes all of them have, and throws when that is too much: the rest is not drawn, and a big deck does not use up the memory. */
+  onBytes?: (total: number) => void
 }
 
 export interface VisualExportHost {
-  /** PNG bytes of an SVG document drawn at `width` × `height` CSS pixels, times `scale`. */
-  rasterize(svg: string, width: number, height: number, scale: number): Promise<Uint8Array>
+  /** PNG bytes of an SVG document drawn at `width` × `height` CSS pixels, times `scale`. With `within`, WebP bytes, as large as that many bytes allow. */
+  rasterize(svg: string, width: number, height: number, scale: number, within?: number): Promise<Uint8Array>
   /** PDF bytes of an HTML document; `cssPageSize` prints on the document's own `@page` size. */
   printPdf(html: string, options: { cssPageSize: boolean }): Promise<Uint8Array>
   /** A Mermaid diagram drawn by the kit's Mermaid, as an SVG document and its size. */
@@ -107,6 +113,27 @@ export function svgDocumentSize(svg: string): { width: number; height: number } 
   return { width: 800, height: 600 }
 }
 
+const WORDS_MAX = 2_000
+
+function elementWords(el: CanvasElement): string[] {
+  switch (el.type) {
+    case 'text': return el.paragraphs.map(({ text }) => text)
+    case 'shape': return [el.text ?? '']
+    case 'image': return [el.alt ?? '']
+    case 'chart': return [el.title ?? '', ...el.series.map(({ name, values }) => `${name}: ${values.map((value, i) => `${el.labels[i] ?? ''} ${value}${el.unit ? ` ${el.unit}` : ''}`.trim()).join(', ')}`)]
+    case 'table': return [el.columns, ...el.rows].map(row => row.join(', '))
+  }
+}
+
+/** What stands on a slide or a frame, in the order in which it is drawn. */
+export function frameWords(frame: CanvasFrame): string {
+  // (a picture's words are often its caption, which stands beside it)
+  const words = [...new Set(frame.elements.flatMap(elementWords).map(text => text.replace(/\s+/g, ' ').trim()).filter(Boolean))].join('\n')
+  return words.length > WORDS_MAX ? `${words.slice(0, WORDS_MAX - 1).toWellFormed()}…` : words
+}
+
+const isPng = (bytes: Uint8Array): boolean => bytes[0] === 0x89 && bytes[1] === 0x50
+
 async function canvasExport(request: VisualExportRequest, host: VisualExportHost): Promise<VisualExportFile[]> {
   const canvas = canvasOf(request)
   const readKitFile = host.readKitFile?.bind(host)
@@ -134,12 +161,21 @@ async function canvasExport(request: VisualExportRequest, host: VisualExportHost
       }))
     case 'png': {
       const files: VisualExportFile[] = []
+      let total = 0
+      const add = (file: VisualExportFile) => {
+        files.push(file)
+        request.onBytes?.(total += file.bytes.byteLength)
+      }
+      const within = request.pictureBytes && Math.floor(request.pictureBytes / Math.max(1, canvas.frames.length))
       for (const [i, frame] of canvas.frames.entries()) {
-        files.push({
-          name: artifactExportFileName(request.name, 'png', framePart(canvas, frame, i)),
-          bytes: await host.rasterize(renderFrameSvg(frame, opts), frame.width, frame.height, EXPORT_PNG_SCALE),
-          mime: 'image/png',
-        })
+        const name = artifactExportFileName(request.name, 'png', framePart(canvas, frame, i))
+        const svg = renderFrameSvg(frame, opts)
+        if (!within) {
+          add({ name, bytes: await host.rasterize(svg, frame.width, frame.height, EXPORT_PNG_SCALE), mime: 'image/png' })
+          continue
+        }
+        const bytes = await host.rasterize(svg, frame.width, frame.height, EXPORT_PNG_SCALE, within)
+        add({ name, bytes, mime: isPng(bytes) ? 'image/png' : 'image/webp', words: frameWords(frame) })
       }
       return files
     }

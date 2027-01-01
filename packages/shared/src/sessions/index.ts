@@ -20,6 +20,7 @@ export type {
   SessionPersistentField,
   SpecReviewRecord,
   BudgetWait,
+  ChatMoveMark,
 } from './types.ts';
 
 // Field constants
@@ -34,6 +35,7 @@ export {
   getSessionFilePath,
   getSessionAttachmentsPath,
   getSessionPlansPath,
+  getSessionDataPath,
   ensureAttachmentsDir,
   // ID generation
   generateSessionId,

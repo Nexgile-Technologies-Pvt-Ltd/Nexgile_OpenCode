@@ -328,7 +328,7 @@ export interface BrowserFormField {
  * `{ target, name, type, value }` as the Coding Agent's browser_fill_form takes them.
  */
 export function parseFormFields(rest: readonly string[]): BrowserFormField[] {
-  const usage = 'fill-form @e1=alice @e2=secret @e3=true, or ["fill-form", "[{\\"target\\":\\"@e1\\",\\"type\\":\\"textbox\\",\\"value\\":\\"alice\\"}]"]';
+  const usage = 'fill-form @e1=alice @e2=green @e3=true, or ["fill-form", "[{\\"target\\":\\"@e1\\",\\"type\\":\\"textbox\\",\\"value\\":\\"alice\\"}]"]';
   const joined = rest.join(' ').trim();
   if (!joined) throw new Error(`fill-form needs fields. Usage: ${usage}`);
   if (joined.startsWith('[')) {

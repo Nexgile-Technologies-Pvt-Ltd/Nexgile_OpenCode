@@ -1,0 +1,41 @@
+/** DGN: what stands beside the map: the pages about the whole system, and the place for the design of a feature that nobody designed yet. */
+import { describe, expect, test } from 'bun:test'
+import type { DesignMap, DesignMapDocument, FeatureOfDesigns, MapAbout } from '@nexgile/platform-client'
+import { render, textOf } from '../../__tests__/fixtures'
+import { AboutDesigns } from '../AboutLists'
+import { MapTree } from '../MapTree'
+import { SHOP } from './a-system'
+
+const at = { orgSlug: 'acme', projectKey: 'SHOP' }
+const OVERVIEW: DesignMapDocument = { id: 'd1', title: 'System <overview>', name: 'system-overview', spec: null, scope: 'overview' }
+const place: FeatureOfDesigns = { featureId: 'f1', title: 'Winter cover', name: 'winter-cover', level: 1, isPlace: true }
+const tree = (more: Partial<DesignMap>) => render(<MapTree at={at} system={{ ...SHOP, documents: [OVERVIEW], ...more }} current={null} isWhole hrefOf={() => '/map'} onBox={() => {}} />)
+
+describe('the tree beside the map', () => {
+  test('has the overview below the whole system, one step in, where every feature has its place', () => {
+    const html = tree({ byFeature: [place] })
+    expect(html).toMatch(/data-map-tree-whole=""[\s\S]*<a href="\/o\/acme\/specs\/SHOP\/design\/system-overview"[^>]*data-map-tree-document="d1"[\s\S]*data-map-tree-group="runs"/)
+    expect(html).toContain('System &lt;overview&gt;')
+    expect(html.match(/--level:1/g)).toHaveLength(1)
+    expect(tree({ byFeature: [], documents: [] })).not.toContain('data-map-tree-document')
+  })
+  test('is as before where the features have none', () => {
+    expect(tree({})).not.toContain('system-overview')
+  })
+})
+
+describe('the designs of a feature on the map', () => {
+  const about = { designs: [] as DesignMapDocument[] } as MapAbout
+  test('nobody wrote one: the place where it will be, with its page one press away', () => {
+    const html = render(<AboutDesigns about={about} at={at} place={{ name: 'winter-cover', title: 'Winter cover' }} />)
+    expect(html).toMatch(/<a href="\/o\/acme\/specs\/SHOP\/design\/winter-cover"/)
+    expect(textOf(html)).toContain('Not written yet')
+    expect(textOf(html)).not.toContain('No design is connected yet.')
+  })
+  test('without a place it is said that there is none, and one that is written stands there', () => {
+    expect(textOf(render(<AboutDesigns about={about} at={at} />))).toContain('No design is connected yet.')
+    const html = render(<AboutDesigns about={{ ...about, designs: [OVERVIEW] }} at={at} place={null} />)
+    expect(html).toContain('data-about-count="1"')
+    expect(html).not.toContain('data-about-design-place')
+  })
+})

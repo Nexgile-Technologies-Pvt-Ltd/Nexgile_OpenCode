@@ -21,7 +21,7 @@ import { navigateShell, useShellSearch } from '../../../shell/router'
 import { ShellLink } from '../../../shell/ShellLink'
 import { shellTitle, useShellTitle, useWholeTitle } from '../../../shell/titles'
 import { MoreButton, Problem, SaidHere } from '../../changes/parts'
-import { useRead } from '../../changes/use-read'
+import { useRead, useReadBack } from '../../changes/use-read'
 import type { StudioClient } from '../../home-store'
 import { CARD, STUDIO_PAGE } from '../../layout'
 import { textOf } from '../../project/name'
@@ -62,8 +62,9 @@ function Lists({ client, list }: { client: StudioClient; list: GivenCheckList })
   const heading = usePageHeadingFocus()
   useShellTitle('studio.gift.check.title')
   const read = useCallback(async (signal: AbortSignal) => ({ of: list, first: await client.call('me.given.list', { query: { list } }, { signal }) }), [client, list])
-  const { value, error, reading, again } = useRead(read)
   const [rest, setRest] = useState<{ after: unknown; projects: GivenForChecker[]; next: string | null; reading: boolean; error: unknown } | null>(null)
+  // whoever has read on keeps the place in the list
+  const { value, error, reading, again } = useReadBack(read, rest === null)
   const more = rest && rest.after === value ? rest : null
   const now = useRef<unknown>(null)
   useEffect(() => { now.current = value }, [value])
@@ -100,7 +101,7 @@ function Lists({ client, list }: { client: StudioClient; list: GivenCheckList })
       {projects && projects.length > 0 && (
         <ul role="list" className="flex min-w-0 flex-col gap-3">
           {projects.map((one) => (
-            <li key={`${one.id} ${one.number}`} className={`${CARD} group relative focus-within:border-accent hover:border-accent`} data-given-row={one.id}>
+            <li key={`${one.id} ${one.number}`} className={`${CARD} group relative focus-within:border-focus hover:border-accent`} data-given-row={one.id}>
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <GivenState state={one.state} />{one.industry && <IndustryMark industry={one.industry} />}<AreaMark area={one.area} />
                 {one.reports > 0 && <span className="text-label-sm font-medium" data-given-reports={one.reports}>{t('studio.gift.check.reports', { count: one.reports, number: formatNumber(one.reports) })}</span>}
@@ -194,11 +195,11 @@ function ToCheck({ client, read: { project, reports, opened }, list, onChanged }
             {reports.map((report) => (
               <li key={report.id} className="flex min-w-0 flex-col items-start gap-1" data-given-report-of={report.answer ? 'answered' : 'open'}>
                 <p dir="auto" className="font-medium wrap-anywhere">{t(REPORT_WORDS[report.kind])}</p>
-                <p dir="auto" className="text-secondary wrap-anywhere">{t('studio.gift.check.reportFrom', { name: written(report.organization), number: formatNumber(report.number), date: formatDate(report.at) })}</p>
+                <p id={`report-${report.id}`} dir="auto" className="text-secondary wrap-anywhere">{t('studio.gift.check.reportFrom', { name: written(report.organization), number: formatNumber(report.number), date: formatDate(report.at) })}</p>
                 <p dir="auto" className="whitespace-pre-line wrap-anywhere">{written(report.words)}</p>
                 {report.answer
                   ? <div className="flex min-w-0 flex-col gap-0.5 border-s-2 border-accent ps-3"><p className="text-secondary">{t('studio.gift.check.answered', { date: formatDate(report.answer.at) })}</p><p dir="auto" className="whitespace-pre-line wrap-anywhere">{written(report.answer.words)}</p></div>
-                  : <SecondaryButton onClick={() => setAsked({ what: 'answer', report })} data-given-do="answer">{t('studio.gift.check.answer.button')}</SecondaryButton>}
+                  : <SecondaryButton aria-describedby={`report-${report.id}`} onClick={() => setAsked({ what: 'answer', report })} data-given-do="answer">{t('studio.gift.check.answer.button')}</SecondaryButton>}
               </li>
             ))}
           </ul>

@@ -20,7 +20,7 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
-import { closeStudio, expectNoSidewaysScroll, leaveStudio, openStudio, productLink, studioPaths } from './support/studio.ts'
+import { ALL_ON, closeStudio, expectNoSidewaysScroll, leaveStudio, openStudio, othersAreDeleted, productLink, studioPaths } from './support/studio.ts'
 
 test.beforeEach(() => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -29,8 +29,8 @@ test.beforeEach(() => {
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
 /** What the page says the person may do. */
 const rights = (page: Page) => page.locator('[data-studio-right]').evaluateAll(items => Object.fromEntries(items.map(i => [i.getAttribute('data-studio-right')!, i.getAttribute('data-has') === 'true'])))
-/** All but the right over skills: their library has a switch of its own (`studio.skills`), which is off here. */
-const NAMED = STUDIO_ACTIONS.filter(action => action !== 'studio.skill.approve')
+/** Without every part on all but the right over skills: their library has a switch of its own (`studio.skills`), which is off here. */
+const NAMED = STUDIO_ACTIONS.filter(action => ALL_ON || action !== 'studio.skill.approve')
 const EVERY = Object.fromEntries(NAMED.map(action => [action, true]))
 const startPage = (page: Page) => page.locator('[data-studio-home][data-ready]')
 
@@ -67,6 +67,7 @@ test('off by default: no link, the address says so without showing the page firs
   expect([refused.status(), ((await refused.json()) as { error: { code: string; details: unknown } }).error]).toEqual([403, expect.objectContaining({ code: 'feature_disabled', details: { flag: 'studio.enabled' } })])
 
   // and the settings of the account do not speak of it (#1580)
+  othersAreDeleted(consoleGuard, org)
   await page.goto('/account/notifications')
   await page.getByRole('button', { name: en('web.notifications.preferences.scope') }).click()
   await page.getByRole('menuitemradio', { name: org.name, exact: true }).click()
@@ -115,7 +116,7 @@ test('on for one organisation: the start page, the second approver, and the swit
     await expect(async () => {
       await page.keyboard.press('Tab')
       await expect(invite).toBeFocused({ timeout: 100 })
-    }).toPass({ timeout: 15_000 })
+    }).toPass({ intervals: [50], timeout: 15_000 })
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/settings/members#invite`)
     await expect(products.locator('[aria-current]')).toHaveCount(0)

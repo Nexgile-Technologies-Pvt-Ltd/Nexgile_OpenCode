@@ -1,15 +1,11 @@
-/** What people call the kinds of connections. One that is newer than this page has the name that the settings have for it. */
+/** What people read about the kinds of connections. */
 import type { TextKey } from '../i18n/index.ts'
 import type { Answer } from '../api/client.ts'
 import type { Texts } from '../i18n/index.ts'
 import { visible } from '../ui/outside.ts'
+import { kindName } from './kind-names.ts'
 
 export type Listed = Answer<'connections.list'>['connections'][number]
-
-const KINDS: Readonly<Record<string, TextKey>> = {
-  a2a: 'connect.kind.a2a', app: 'connect.kind.app', document_system: 'connect.kind.documents', git: 'connect.kind.git', graph: 'connect.kind.graph', http: 'connect.kind.http', index: 'connect.kind.index', mcp: 'connect.kind.mcp', servicenow: 'connect.kind.servicenow', sftp: 'connect.kind.sftp', sharepoint: 'connect.kind.sharepoint', sql: 'connect.kind.sql', web: 'connect.kind.web', worker: 'connect.kind.worker',
-}
-export const kindName = (t: Texts['t'], kind: string): string => (Object.hasOwn(KINDS, kind) ? t(KINDS[kind]!) : visible(kind))
 
 /** For whom each kind is, in one sentence. */
 const MORE: Readonly<Record<string, TextKey>> = {

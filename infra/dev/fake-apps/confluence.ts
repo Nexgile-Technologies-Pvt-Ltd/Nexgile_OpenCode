@@ -7,7 +7,7 @@
  * It shares its hosts with Jira, as in the cloud: a call belongs here when it is below `/ex/confluence` or `/wiki`, or signs in to the app of this
  * file. Sources: `guide` at the end of it.
  */
-import { type ConfluencePerson, createFakeConfluence, type FakeConfluence } from '../../../apps/platform-api/test/fakes/fake-confluence.ts'
+import { type ConfluenceGroup, type ConfluencePerson, createFakeConfluence, type FakeConfluence } from '../../../apps/platform-api/test/fakes/fake-confluence.ts'
 import type { SourceAnswer } from '../../../apps/platform-api/test/fakes/source-server.ts'
 import { A_SECOND, AT_ONCE, atSignIn, GATEWAY, INDEX_MS, SIGN_IN, SITE } from './atlassian.ts'
 import { type Answer, type AppCall, appAddress, type AppService, type Around, BadCommand, bearerOf, type Input, listIn, onlyFields, PEOPLE, type Person, personOf, textIn } from './core.ts'
@@ -20,14 +20,19 @@ const OWN_ADDRESS = `https://${OWN_HOST}/confluence`
 
 const SCOPES = [
   'read:page:confluence', 'write:page:confluence', 'delete:page:confluence', 'read:space:confluence', 'read:content-details:confluence', 'read:user:confluence', 'read:comment:confluence', 'write:comment:confluence', 'delete:comment:confluence',
-  'read:label:confluence', 'write:label:confluence', 'read:attachment:confluence', 'write:attachment:confluence', 'delete:attachment:confluence', 'offline_access',
+  'read:label:confluence', 'write:label:confluence', 'read:attachment:confluence', 'write:attachment:confluence', 'delete:attachment:confluence',
+  'read:space-details:confluence', 'write:space:confluence', 'write:space.permission:confluence', 'read:folder:confluence', 'read:group:confluence', 'read:content.metadata:confluence', 'read:template:confluence', 'offline_access',
 ] as const
 const PROGRAM = { clientId: 'made-up-confluence-app', clientSecret: 'made-up-confluence-secret' } as const
 /** `cloud`: the number of the site, which every address of the cloud has. */
 export const DEV_CONFLUENCE = { site: 'acme', cloud: createFakeConfluence({ address: `https://${SITE}/wiki` }).cloudId, host: `${OWN_HOST}/confluence`, ...PROGRAM } as const
 
 const DAY = 86_400_000
-const SPACES = ['SALES', 'OPS', 'STAFF', '~mia'] as const
+/** What a template of the cloud has for its fields: https://confluence.atlassian.com/doc/add-variables-to-a-template-170495372.html */
+const PROJECT = [
+  '<at:declarations><at:string at:name="Customer" /><at:textarea at:name="Goal" at:columns="60" at:rows="4" /><at:list at:name="State"><at:option at:value="Planned" /><at:option at:value="Running" /></at:list></at:declarations>',
+  '<h2>Project for <at:var at:name="Customer" /></h2><p>What it is for: <at:var at:name="Goal" /></p><p>State: <strong><at:var at:name="State" /></strong></p>',
+].join('')
 const escaped = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 /** A text of a command: a line between two paragraphs. */
 const written = (text: string): string => text.split('\n\n').map((one) => `<p>${escaped(one)}</p>`).join('')
@@ -37,14 +42,17 @@ const asRead = (storage: string): string => storage.replace(/<\/(?:p|h\d|li|tr)>
 class Company {
   readonly wiki: FakeConfluence
   private readonly people: Map<string, ConfluencePerson>
+  readonly groups: Map<string, ConfluenceGroup>
   /** The pages by a short name, for the commands. */
   readonly ids: string[] = []
+  readonly folders = new Set<string>()
   constructor(private readonly around: Around, readonly isCloud: boolean) {
     const wiki = createFakeConfluence({ product: isCloud ? 'cloud' : 'datacenter', address: isCloud ? `https://${SITE}/wiki` : OWN_ADDRESS, now: () => around.now().getTime(), searchBehindMs: isCloud ? INDEX_MS : 0 })
     this.wiki = wiki
     this.people = new Map(PEOPLE.filter(({ outside }) => !outside).map(({ key, name, email }) => [key, wiki.person(name, email, { username: key, editor: key !== 'victor', admin: key === 'olivia', emailShown: key !== 'mia' })]))
     wiki.person('Automation', 'automation@acme.test', { username: 'automation', isApp: true, isOff: true })
     const [olivia, eddie, mia, adam] = ['olivia', 'eddie', 'mia', 'adam'].map((key) => this.people.get(key)!) as [ConfluencePerson, ConfluencePerson, ConfluencePerson, ConfluencePerson]
+    this.groups = new Map([['Finance', [olivia, adam]], ['Sales team', [eddie, mia]]].map(([name, members]) => [name as string, wiki.group(name as string, members as ConfluencePerson[])]))
     const at = (days: number) => around.now().getTime() - days * DAY
     const add = (space: string, page: Parameters<ReturnType<FakeConfluence['space']>['addPage']>[0]): string => {
       const id = wiki.space(space, space).addPage(page)
@@ -69,10 +77,10 @@ class Company {
     const question = wiki.comment(prices, { body: '<p>Is the discount in it?</p>', by: mia, at: at(12) })
     wiki.comment(prices, { body: '<p>No, see the page below.</p>', by: eddie, answers: question, at: at(11) })
     wiki.comment(prices, { body: '<p>Please check this one.</p>', by: olivia, words: '1,200 €', at: at(9) })
-    // a box and a list of contents, which Markdown does not have
+    // a box, and a list of contents, which Markdown does not have
     add('SALES', {
       title: 'Discounts', parent: prices, by: eddie, at: at(39), labels: ['prices'],
-      body: '<ac:structured-macro ac:name="info"><ac:rich-text-body><p>Only until March.</p></ac:rich-text-body></ac:structured-macro><p>10 % from five printers on.</p>',
+      body: '<ac:structured-macro ac:name="info"><ac:rich-text-body><p>Only until March.</p></ac:rich-text-body></ac:structured-macro><ac:structured-macro ac:name="toc" /><p>10 % from five printers on.</p>',
       ...(isCloud && { adf: { type: 'doc', version: 1, content: [
         { type: 'panel', attrs: { panelType: 'info' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Only until March.' }] }] },
         { type: 'extension', attrs: { extensionType: 'com.atlassian.confluence.macro.core', extensionKey: 'toc' } },
@@ -87,6 +95,11 @@ class Company {
     add('OPS', { title: 'Office keys', parent: ops, by: adam, at: at(60), body: '<p>The front desk has them.</p>' })
 
     wiki.space('~mia', 'Mia Member', { type: 'personal' }).addPage({ title: 'Notes of Mia', by: mia, at: at(50) })
+    wiki.space('SALES', 'Sales').addPost({ title: 'New printers in spring', by: eddie, at: at(20), labels: ['news'], body: '<p>Laser 400 comes in <strong>April</strong>.</p>' })
+    if (isCloud) {
+      wiki.template({ name: 'Project', about: 'One page for each project', body: PROJECT })
+      wiki.template({ name: 'Visit', about: 'After a visit of a customer', space: 'SALES', body: '<p>Who was there: <at:var at:name="People" /></p>' })
+    }
     // whoever is not in it does not even hear that it is there
     wiki.space('STAFF', 'Staff', { readers: [{ person: olivia }, { person: adam }] })
     add('STAFF', { title: 'Salaries', by: olivia, at: at(80), body: '<p>For two people only.</p>' })
@@ -98,17 +111,23 @@ class Company {
     if (!person) throw new BadCommand(`${String(value)} has no account here: ${[...this.people.keys()].join(', ')} have one`)
     return person
   }
-  /** A page by its number or its title. */
+  group(value: unknown): ConfluenceGroup {
+    const group = this.groups.get(String(value))
+    if (!group) throw new BadCommand(`there is no group ${JSON.stringify(String(value).slice(0, 60))}: ${[...this.groups.keys()].join(', ')}`)
+    return group
+  }
+  /** A page or a blog post by its number or its title. */
   page(value: unknown): string {
-    const found = this.ids.find((id) => id === value || this.wiki.see(id).title === value)
+    const found = [...this.ids, ...this.posts()].find((id) => id === value || this.wiki.see(id).title === value)
     if (!found) throw new BadCommand(`there is no page ${JSON.stringify(String(value).slice(0, 60))}`)
     return found
   }
   /** Pages that a call has made are not known here yet, and one that is gone for good is none any more. */
   catchUp(): void {
-    const all = SPACES.flatMap((space) => this.wiki.pagesOf(space))
+    const all = this.wiki.spaceKeys().flatMap((space) => this.wiki.pagesOf(space))
     this.ids.splice(0, this.ids.length, ...all)
   }
+  posts = (): string[] => this.wiki.spaceKeys().flatMap((space) => this.wiki.postsOf(space))
 
   answer(call: AppCall, person: Person | null, scopes: readonly string[] | null): Answer {
     const token = bearerOf(call.headers.authorization)
@@ -139,14 +158,20 @@ class Company {
     }
   }
 
+  private shown(id: string): Record<string, unknown> {
+    const { body, comments, ...page } = this.wiki.see(id)
+    return { ...page, text: asRead(body), comments: comments.map(({ body: text, ...one }) => ({ ...one, text: asRead(text) })) }
+  }
   state(): Record<string, unknown> {
     this.catchUp()
     return {
       cloud_id: this.isCloud ? this.wiki.cloudId : null,
       pages: this.ids.map((id) => {
-        const { body, comments, ...page } = this.wiki.see(id)
-        return { ...page, text: asRead(body), comments: comments.map(({ body: text, ...one }) => ({ ...one, text: asRead(text) })) }
+        const { open, change } = this.wiki.doors(id)
+        return { ...this.shown(id), may_open: open, may_change: change, properties: this.wiki.properties(id) }
       }),
+      posts: this.posts().map((id) => this.shown(id)),
+      spaces: this.wiki.spaceKeys().map((key) => this.wiki.seeSpace(key)),
       webhooks: this.wiki.webhooks.map(({ url, events }) => ({ url, events })),
     }
   }
@@ -160,9 +185,15 @@ function service(around: Around, isCloud: boolean): AppService {
   let company: Company | null = null
   const here = () => (company ??= new Company(around, isCloud))
   const known = (input: Input, field = 'page'): string => (here().catchUp(), here().page(textIn(input, field)))
+  /** A page by its title, or a folder, which is in no list, by its number. */
+  const placeIn = (input: Input): string => {
+    const below = textIn(input, 'below')
+    return here().folders.has(below) ? below : known(input, 'below')
+  }
   const spaceIn = (input: Input): string => {
     const space = textIn(input, 'space')
-    if (!(SPACES as readonly string[]).includes(space)) throw new BadCommand(`space is one of ${SPACES.join(', ')}`)
+    const all = here().wiki.spaceKeys()
+    if (!all.includes(space)) throw new BadCommand(`space is one of ${all.join(', ')}`)
     return space
   }
   const textFrom = (input: Input): string | undefined => {
@@ -220,7 +251,7 @@ function service(around: Around, isCloud: boolean): AppService {
         ? [`${V2}/intro/`, 'https://developer.atlassian.com/cloud/confluence/rest/v1/intro/', 'https://developer.atlassian.com/cloud/confluence/oauth-2-3lo-apps/', 'https://developer.atlassian.com/cloud/confluence/rate-limiting/', 'https://developer.atlassian.com/cloud/confluence/advanced-searching-using-cql/']
         : ['https://developer.atlassian.com/server/confluence/rest/', 'https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html', 'https://confluence.atlassian.com/doc/managing-webhooks-1021225606.html'],
       read: '2026-12-28',
-      notPlayed: ['blog posts, databases, live documents, templates and tasks as such', 'a text in the other format beyond its paragraphs', 'the points that a call costs in an hour', ...(isCloud ? ['webhooks, which only an app inside of Confluence has'] : ['the pause after five messages that nobody took'])],
+      notPlayed: ['databases, live documents, whiteboards and tasks as such', 'who may see a space, as something that a call changes', ...(isCloud ? ['the roles of a space, and templates as something that a call changes'] : []), 'a text in the other format beyond its paragraphs', 'the points that a call costs in an hour', ...(isCloud ? ['webhooks, which only an app inside of Confluence has'] : ['the pause after five messages that nobody took'])],
       refusals: [
         { what: 'A token that ended or is unknown', answer: '401', document: `${V2}/intro/#auth` },
         ...only,
@@ -230,16 +261,38 @@ function service(around: Around, isCloud: boolean): AppService {
         { what: 'A file without "X-Atlassian-Token: nocheck", or with the name of one that the page has', answer: '403, 400', document: 'https://developer.atlassian.com/cloud/confluence/rest/v1/api-group-content---attachments/#api-wiki-rest-api-content-id-child-attachment-post' },
         { what: 'A page that this account may not see', answer: '404, as if it were not there', document: `${V2}/api-group-page/#api-pages-id-get` },
         { what: 'A change of a page that this account may only read', answer: isCloud ? '404 for a page and its comments, 403 for labels and files' : '403', document: `${V2}/api-group-page/#api-pages-id-put` },
+        { what: 'Names for who may change a page without the account that asks', answer: '400', document: `${V2}/api-group-content-permissions/#api-pages-id-permissions-put` },
+        { what: 'A value of a program at a page whose version is not the next one', answer: '409', document: `${V2}/api-group-content-properties/#api-pages-page-id-properties-property-id-put` },
         { what: 'A question of the search with a field or a sign that it does not have', answer: '400', document: 'https://developer.atlassian.com/cloud/confluence/cql-fields/' },
       ],
     },
     commands: {
       page: {
-        takes: `{ "space": "SALES", "title": "…", "text"?, "below"?: "Sales", "person"?: "eddie", "labels"?: [] } makes a page as a person. A page is named by its title or its number, a space is one of ${SPACES.join(', ')}`,
+        takes: `{ "space": "SALES", "title": "…", "text"?, "below"?: "Sales", "person"?: "eddie", "labels"?: [] } makes a page as a person. A page is named by its title or its number, a space by its key: SALES, OPS, STAFF, ~mia, or one that a call has made`,
         run: does((at, input) => {
           onlyFields(input, 'space', 'title', 'text', 'below', 'person', 'labels')
           const space = spaceIn(input)
-          return { page: at.wiki.space(space, space).addPage({ title: textIn(input, 'title'), body: textFrom(input) ?? '', by: at.who(input.person ?? 'eddie'), ...(input.below !== undefined && { parent: known(input, 'below') }), ...(input.labels !== undefined && { labels: listIn(input, 'labels') }) }) }
+          return { page: at.wiki.space(space, space).addPage({ title: textIn(input, 'title'), body: textFrom(input) ?? '', by: at.who(input.person ?? 'eddie'), ...(input.below !== undefined && { parent: placeIn(input) }), ...(input.labels !== undefined && { labels: listIn(input, 'labels') }) }) }
+        }),
+      },
+      space: {
+        takes: '{ "space": "OLD", "title": "Old things", "archived"?: true, "people"?: ["olivia"], "pages"?: 5000 } makes a space, for these people only when they are named, with a tree of so many pages in it',
+        run: does((at, input) => {
+          onlyFields(input, 'space', 'title', 'archived', 'people', 'pages')
+          const key = textIn(input, 'space')
+          if (!/^[A-Za-z0-9]{1,50}$/.test(key) || at.wiki.spaceKeys().includes(key.toUpperCase())) throw new BadCommand('space is a new key of letters and digits')
+          const { pages = 0 } = input
+          if (typeof pages !== 'number' || !Number.isInteger(pages) || pages < 0 || pages > 20_000) throw new BadCommand('pages is a number up to 20000')
+          const readers = input.people === undefined ? {} : { readers: listIn(input, 'people').map((one) => ({ person: at.who(one) })) }
+          at.wiki.space(key, textIn(input, 'title'), { status: input.archived === true ? 'archived' : 'current', ...readers }).fill({ pages })
+        }),
+      },
+      post: {
+        takes: '{ "space": "SALES", "title": "…", "text"?, "person"?: "eddie", "labels"?: [] } writes a blog post as a person',
+        run: does((at, input) => {
+          onlyFields(input, 'space', 'title', 'text', 'person', 'labels')
+          const space = spaceIn(input)
+          return { post: at.wiki.space(space, space).addPost({ title: textIn(input, 'title'), body: textFrom(input) ?? '', by: at.who(input.person ?? 'eddie'), ...(input.labels !== undefined && { labels: listIn(input, 'labels') }) }) }
         }),
       },
       change: {
@@ -251,13 +304,13 @@ function service(around: Around, isCloud: boolean): AppService {
         }),
       },
       comment: {
-        takes: '{ "page": "Price list 2027", "text": "…", "person"?: "mia", "answers"?: "<number of a comment>", "words"?: "words of the page that it is about", "at_blog_post"?: true } comments as a person',
+        takes: '{ "page": "Price list 2027", "text": "…", "person"?: "mia", "answers"?: "<number of a comment>", "words"?: "words of the page that it is about", "is_settled"?: true, "at_blog_post"?: true } comments as a person',
         run: does((at, input) => {
-          onlyFields(input, 'page', 'text', 'person', 'answers', 'words', 'at_blog_post')
+          onlyFields(input, 'page', 'text', 'person', 'answers', 'words', 'is_settled', 'at_blog_post')
           const [answers, words] = [maybeText(input, 'answers'), maybeText(input, 'words')]
           const page = known(input)
           if (answers !== undefined && !at.wiki.see(page).comments.some(({ id }) => id === answers)) throw new BadCommand('answers is the number of a comment of this page')
-          return { comment: at.wiki.comment(page, { body: written(textIn(input, 'text')), by: at.who(input.person ?? 'mia'), ...(answers !== undefined && { answers }), ...(words !== undefined && { words }), isAtBlogPost: input.at_blog_post === true }) }
+          return { comment: at.wiki.comment(page, { body: written(textIn(input, 'text')), by: at.who(input.person ?? 'mia'), ...(answers !== undefined && { answers }), ...(words !== undefined && { words }), isResolved: input.is_settled === true, isAtBlogPost: input.at_blog_post === true }) }
         }),
       },
       edit_comment: {
@@ -295,12 +348,49 @@ function service(around: Around, isCloud: boolean): AppService {
       },
       delete: { takes: '{ "page": "Office keys" } deletes a page for good', run: does((at, input) => (onlyFields(input, 'page'), at.wiki.remove(known(input)), undefined)) },
       readers: {
-        takes: '{ "page": "Discounts", "people": ["mia"] }: only they see the page from now on. "people": null for everybody',
+        takes: '{ "page": "Discounts", "people": ["mia"], "groups"?: ["Finance"], "editors"?: ["mia"] }: only they see the page from now on, and only the editors change it. "people": null for everybody',
         run(input) {
-          onlyFields(input, 'page', 'people')
-          here().wiki.restrict(known(input), input.people === null ? null : listIn(input, 'people').map((one) => ({ person: here().who(one) })))
+          onlyFields(input, 'page', 'people', 'groups', 'editors')
+          const groups = input.groups === undefined ? [] : listIn(input, 'groups').map((one) => ({ group: here().group(one) }))
+          const people = (field: string) => listIn(input, field).map((one) => ({ person: here().who(one) }))
+          here().wiki.restrict(known(input), input.people === null ? null : [...people('people'), ...groups], input.editors === undefined ? null : people('editors'))
         },
       },
+      members: {
+        takes: '{ "group": "Finance", "people": ["olivia", "mia"] }: who is in a group from now on',
+        run(input) {
+          onlyFields(input, 'group', 'people')
+          here().group(input.group).members = listIn(input, 'people').map((one) => here().who(one))
+        },
+      },
+      ...(isCloud && {
+        template: {
+          takes: '{ "name": "…", "text": "<p>…</p>", "about"?, "space"?: "SALES" }: a template of the site, or of one space, as Confluence keeps it',
+          run(input: Input) {
+            onlyFields(input, 'name', 'text', 'about', 'space')
+            const about = maybeText(input, 'about')
+            return { template: here().wiki.template({ name: textIn(input, 'name'), body: textIn(input, 'text'), ...(about !== undefined && { about }), ...(input.space !== undefined && { space: spaceIn(input) }) }) }
+          },
+        },
+        folder: {
+          takes: '{ "title": "…", "space": "OPS", "below"?: "Operations" }: a folder, below a page by its title or a folder by its number, which can have pages below it',
+          run(input: Input) {
+            onlyFields(input, 'title', 'space', 'below')
+            const space = spaceIn(input)
+            const folder = here().wiki.space(space, space).addFolder(textIn(input, 'title'), input.below === undefined ? {} : { parent: placeIn(input) })
+            here().folders.add(folder)
+            return { folder }
+          },
+        },
+        copies: {
+          takes: '{ "at_once": 1 }: how many pages of a copy with what is below it are made with each call. 0: it stands still',
+          run(input: Input) {
+            onlyFields(input, 'at_once')
+            if (typeof input.at_once !== 'number' || !Number.isInteger(input.at_once) || input.at_once < 0) throw new BadCommand('at_once is a number of pages')
+            here().wiki.copiesAtOnce = input.at_once
+          },
+        },
+      }),
       role: {
         takes: '{ "person": "eddie", "only_reads": true }: this person can only read from now on',
         run(input) {

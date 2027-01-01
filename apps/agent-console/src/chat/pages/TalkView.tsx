@@ -6,8 +6,8 @@ import { isHere, seesAllRuns } from '../../pages/index.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import type { Times } from '../../runs/times.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
-import { deedOf, titleOfQuestion } from '../../inbox/own-question.ts'
-import { EVERY_MS, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { deedOf, titleOfQuestion } from '../../inbox/own-title.ts'
+import { EVERY_MS, useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { CopyText } from '../../ui/CopyText.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -15,7 +15,7 @@ import { visible } from '../../ui/outside.ts'
 import { useIsWide } from '../../ui/use-is-wide.ts'
 import { useKeptBar } from '../../ui/use-kept-bar.ts'
 import { Said } from '../../ui/Voice.tsx'
-import { entriesOf } from '../entries.ts'
+import { daysAbove, entriesOf } from '../entries.ts'
 import type { Opened } from '../held.ts'
 import { toldOf } from '../sheets.ts'
 import { type AnswerMessage, isOver, partsOf, type PersonMessage, Talk, type TalkState, textOf } from '../talk.ts'
@@ -24,15 +24,15 @@ import { inWords, spoken } from './AnswerText.tsx'
 import type { TalkPlace } from './Card.tsx'
 import { Composer } from './Composer.tsx'
 import { NotTaken } from './NotTaken.tsx'
-import { OfOthers, Stop, TalkEntry } from './TalkEntry.tsx'
+import { DayAbove, OfOthers, Stop, TalkEntry } from './TalkEntry.tsx'
 import { useSheets } from './use-sheets.tsx'
 
 type Conversation = Answer<'conversations.get'>
 /** Loaded with the first one that somebody opens. */
-const SOURCE = { path: 'chat/source', load: async () => (await withLateTexts(import('./SourcePanel.tsx'), 'chat', 'inbox.data', 'inbox.problem', 'sentences')).SourcePanel }
+const SOURCE = { path: 'chat/source', load: async () => (await withLateTexts(import('./SourcePanel.tsx'), 'chat', 'inbox.data', 'inbox.problem', 'onPaper', 'sentences')).SourcePanel }
 /** Loaded with the first chart, table or document that opens beside a conversation. */
 const SHEET = { path: 'chat/sheet', load: async () => (await withLateTexts(import('./SheetPanel.tsx'), 'figures', 'sheet')).SheetPanel }
-const SUMMARY = { path: 'chat/summary', load: async () => (await withLateTexts(import('./SummaryWindow.tsx'), 'chat', 'inbox.problem')).SummaryWindow }
+const SUMMARY = { path: 'chat/summary', load: async () => (await withLateTexts(import('./SummaryWindow.tsx'), 'chat', 'runs.budget')).SummaryWindow }
 /** Only where work is judged, and for whoever sees all runs of the area. */
 const WHOLE = { path: 'chat/whole', load: async () => (await withLateTexts(import('../../quality/pages/AtItsPlace.tsx'), 'quality', 'severity')).WholeTalk }
 /** From here on a source stands beside the conversation, and does not cover it. */
@@ -65,6 +65,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
   const place = useMemo(() => given, [JSON.stringify(given)])
   const times = useTimes(messages[0]?.at, heard.at(-1)?.at ?? messages.at(-1)?.at)
   const entries = useMemo(() => entriesOf(messages), [messages])
+  const days = daysAbove(entries, times, useNow(60_000))
   const params = { area: place.area.id, conversation: about.id }
   const { data: agents } = useAnswer('conversations.agents', { params: { area: place.area.id } }, { every: 10 * EVERY_MS })
   const { data: judged } = useAnswer('quality.talk', { params }, { every: 10 * EVERY_MS, waits: !isHere({ feature: 'quality' }, place.area) || !seesAllRuns(place.area.roles) })
@@ -99,6 +100,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
   return (
     <div className={`grow ${hasPane ? `grid gap-6 ${source ? 'grid-cols-[minmax(0,1fr)_minmax(22rem,26rem)]' : 'grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] print:block'}` : 'flex flex-col'}`}>
       <div className="flex min-w-0 grow flex-col gap-6">
+        {about.connections && <p className="max-w-4xl text-label text-secondary wrap-anywhere">{about.connections.map(({ name, nameTitle, key, title }) => t('chat.choice', { name: visible(nameTitle ?? name), choice: visible(title ?? key) })).join(' · ')}</p>}
         {about.outside && <AlsoAt outside={about.outside} />}
         {deleted > 0 && !hasEarlier && <p className="text-label text-secondary">{t('chat.deleted', { count: deleted })}</p>}
         {hasEarlier && (
@@ -109,6 +111,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
         <ol ref={list} aria-label={t('chat.messages')} className="max-w-4xl grow space-y-6">
           {entries.map((entry) => (
             <li key={entry.key} className="min-w-0">
+              <DayAbove day={days.get(entry.key)} />
               <TalkEntry entry={entry} place={place} conversation={about.id} agent={agent} asked={entry.by === 'agent' && !entry.isFirst ? textOf(messages.find((one) => one.role === 'person' && one.turn === entry.message.turn) ?? { parts: [] }) : ''} talk={talk} times={times} onSource={openSource} sheets={sheets.cards} judged={entry.by === 'agent' ? judged?.answers.find((one) => one.message === entry.message.turn) : undefined} />
             </li>
           ))}
@@ -202,8 +205,12 @@ function useScrolling(messages: TalkState['messages']) {
   const isAtEnd = useRef(true)
   const height = useRef<number | null>(null)
   useEffect(() => {
+    let last = window.scrollY
+    // the page can have grown before the browser tells of the way to its old end: only who goes up leaves the end
     const look = (): void => {
-      isAtEnd.current = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 80
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 80) isAtEnd.current = true
+      else if (window.scrollY < last) isAtEnd.current = false
+      last = window.scrollY
     }
     window.addEventListener('scroll', look, { passive: true })
     return () => window.removeEventListener('scroll', look)
@@ -254,7 +261,7 @@ const failedAt = ({ state, at }: AnswerMessage): string | null => (state === 'fa
  * Reads out each answer once, when it is whole, and each new card. What was there when the page came is not read out. An answer is no aside of what the
  * person has just done: it can come in the same moment as "You said yes", and is what they wait for.
  */
-function useNewsHeard(messages: TalkState['messages'], agentTitle: string, place: TalkPlace): void {
+export function useNewsHeard(messages: TalkState['messages'], agentTitle: string, place: TalkPlace): void {
   const texts = useTexts()
   const { voice } = useConsole()
   const known = useRef<Map<number, { isOver: boolean; failedAt: string | null; heard: string; asked: Set<string> }> | null>(null)

@@ -185,6 +185,26 @@ describe('what stands on a card', () => {
     expect(longer.card.notes.at(-1)).toBe('There is more to this than fits here. Read and answer it in the Console.')
   })
 
+  test('words that take the place of others: the old ones and the new ones, in both languages, and what is too long leads to the Console', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const long = Array.from({ length: 60 }, (_, at) => `word${at}`).join(' ')
+    const parts = [{ before: 'The price is 100 EUR.', text: 'The price is 120 EUR.' }, { title: 'Amount', before: long, text: '' }]
+    const ask = async (all: object[]) => askApproval(program, { run: await openRun(program), role, shows: { parts: all, facts: [{ kind: 'stands_in', value: 'Offer' }] } })
+    const id = await ask(parts)
+    const rows = open(await look(mia, id)).card.rows
+    const from = rows.findIndex(({ name }) => name === 'What it changes')
+    expect(rows.slice(from, from + 5)).toMatchObject([{ name: 'What it changes', value: '' }, { name: 'As it is now', value: 'The price is 100 EUR.' }, { name: 'As it will be then', value: 'The price is 120 EUR.' }, { name: 'What it changes', value: 'Amount' }, { name: 'As it is now' }])
+    expect(rows.slice(from + 4).map(({ value }) => value).join(' ')).toContain(long)
+    expect(rowOf({ rows: rows.slice(from + 4) } as never, 'As it will be then')).toBe('Nothing')
+    const german = open(await look(mia, id, { language: 'de' })).card.rows
+    expect(german.slice(from, from + 3)).toMatchObject([{ name: 'Was es ändert' }, { name: 'So steht es jetzt da', value: 'The price is 100 EUR.' }, { name: 'So steht es danach da', value: 'The price is 120 EUR.' }])
+    // other old words are another thing to say yes to
+    expect(open(await look(mia, await ask([{ ...parts[0]!, before: 'The price is 90 EUR.' }, parts[1]!]))).about).not.toBe(open(await look(mia, id)).about)
+    const longer = open(await look(mia, await ask([{ before: 'word '.repeat(2000), text: 'x' }])))
+    expect([longer.answers, longer.card.notes.at(-1)]).toEqual([[], 'There is more to this than fits here. Read and answer it in the Console.'])
+  })
+
   test('an older version of a file, and a change of rights with everybody for whom something changes', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })

@@ -8,7 +8,7 @@ const json = (value: unknown) => JSON.stringify(value, null, 2)
 const service = (name: string, description: string, dependencies: string[]) => json({ name: `@summit/${name}`, description, main: 'src/index.ts', scripts: { start: 'node src/index.ts' }, dependencies: Object.fromEntries(dependencies.map((d) => [d, d.startsWith('@summit/') ? 'workspace:*' : '1.0.0'])) })
 
 /** Values that no page, answer or log may ever show. */
-export const SHOP_SECRETS = ['pw-7Hq2mZ', 'sk_live_51HqMadeUpKey', 'summit_admin', '10.20.30.40'] as const
+export const SHOP_SECRETS = ['pw-7Hq2mZ', 'sk_live_51HqMadeUpKey', 'summit_admin', '10.20.30.40'] as const // gitleaks:allow: a test value, not a secret (OPS-05)
 
 export const SMALL_SHOP: Record<string, string> = {
   'package.json': json({ name: 'summit', private: true, workspaces: ['apps/*', 'services/*', 'packages/*'] }),
@@ -33,7 +33,7 @@ services:
       BROKER_URL: "amqp://summit_admin:pw-7Hq2mZ@queue:5672"
   payment-service:
     build: services/payment-service
-    environment: { STRIPE_SECRET_KEY: "sk_live_51HqMadeUpKey", ALLOWED: "10.20.30.40" }
+    environment: { STRIPE_SECRET_KEY: "${SHOP_SECRETS[1]}", ALLOWED: "10.20.30.40" }
   shipping:
     build: services/shipping
     environment: { BROKER_URL: "amqp://queue:5672", DATABASE_URL: "postgres://db:5432/shop" }

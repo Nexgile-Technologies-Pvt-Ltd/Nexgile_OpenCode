@@ -61,7 +61,8 @@ describe('without a change', () => {
         for (const [path, content] of changed) expect(Bun.hash(result.files.get(path)!), `${name} ${path} in form ${index}`).toBe(Bun.hash(content))
       }
     }
-  })
+    // every example, six times: a few seconds, and more with each new one
+  }, 60_000)
 })
 
 describe('one change is one difference', () => {

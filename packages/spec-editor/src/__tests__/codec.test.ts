@@ -7,8 +7,8 @@ import {
   buildBugfixTemplate,
   buildDesignTemplate,
   buildRequirementsTemplate,
-  buildStarterDocument,
 } from '@nexgile/spec-model'
+import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import { SPEC_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { isKnownSource, rememberSource } from '../blocks.ts'
 import { parseSpecMarkdown, roundTrip, serializeSpecDoc, specDocMetaOf, splitSpecBlocks } from '../codec.ts'

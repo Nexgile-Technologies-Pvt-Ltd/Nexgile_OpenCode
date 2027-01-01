@@ -4,6 +4,7 @@
  * What is attached to an email stands for itself: an archive that nobody may open does not hide what the email says.
  */
 import { ARCHIVE_LIMITS, type ArchiveFile, type ArchiveRefusal, ArchiveRefused, filesOfArchive, unpacked } from './archive.ts'
+import { type FileBytes, wholeOf } from './bytes.ts'
 import { isMessageType, type MessageContentType } from './file-types.ts'
 import { attachedFiles } from './message-parts.ts'
 
@@ -49,13 +50,13 @@ export class Inside {
   private lookAt: ((file: FileInside, bytes: Uint8Array) => Promise<void>) | undefined
 
   /** `kindOf`: what a file is by its bytes, and by its name where they do not say it. */
-  constructor(private readonly bytes: Uint8Array, private readonly type: ContainerType, private readonly kindOf: (bytes: Uint8Array, name: string) => Promise<string>) {}
+  constructor(private readonly bytes: FileBytes, private readonly type: ContainerType, private readonly kindOf: (bytes: Uint8Array, name: string) => Promise<string>) {}
 
   /** All of them, in the order of their archive. Throws `ArchiveRefused` when nothing of it may be read, and another error when it is damaged. `look`: gets each one that can be opened. */
   async list(look?: (file: FileInside, bytes: Uint8Array) => Promise<void>): Promise<FileInside[]> {
     const files: FileInside[] = []
     this.lookAt = look
-    this.left = ARCHIVE_LIMITS.allBytes
+    this.left = this.bytes.length + ARCHIVE_LIMITS.allBytes
     this.count = 0
     await this.walk(await this.container(this.bytes, this.type), '', [], this.type === ZIP ? 1 : 0, files)
     return files
@@ -63,7 +64,7 @@ export class Inside {
 
   /** `at`: from the list. Nothing: the file itself. */
   async open(at: readonly number[]): Promise<{ bytes: Uint8Array; type: string }> {
-    let [bytes, type]: [Uint8Array, string] = [this.bytes, this.type]
+    let [bytes, type]: [FileBytes, string] = [this.bytes, this.type]
     for (const [step, index] of at.entries()) {
       const key = at.slice(0, step).join('.')
       let container = this.opened.get(key)
@@ -72,13 +73,14 @@ export class Inside {
         for (const other of this.opened.keys()) if (!key.startsWith(other)) this.opened.delete(other)
         this.opened.set(key, (container = await this.container(bytes, type)))
       }
-      bytes = container.bytesOf(index)
-      type = await this.kindOf(bytes, container.files[index]!.name)
+      const own = container.bytesOf(index)
+      bytes = own
+      type = await this.kindOf(own, container.files[index]!.name)
     }
-    return { bytes, type }
+    return { bytes: wholeOf(bytes), type }
   }
 
-  private async container(bytes: Uint8Array, type: ContainerType, left?: number): Promise<Container> {
+  private async container(bytes: FileBytes, type: ContainerType, left?: number): Promise<Container> {
     if (type === ZIP) {
       const files: ArchiveFile[] = filesOfArchive(bytes, left)
       return { files, bytesOf: (index) => unpacked(bytes, files[index]!) }

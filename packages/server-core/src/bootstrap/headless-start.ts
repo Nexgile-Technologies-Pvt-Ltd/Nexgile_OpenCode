@@ -1,13 +1,14 @@
-import { writeFileSync, readFileSync, unlinkSync, existsSync, readlinkSync } from 'node:fs'
+import { writeFileSync, readFileSync, unlinkSync, existsSync, readlinkSync, renameSync, linkSync, rmSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { uptime as osUptime } from 'node:os'
 import { join, basename } from 'node:path'
-import { lockHolderMatchesLock, parseProcBootTime, parseProcStatStartTicks, parseTasklistImageName, startedAfterLock, type LockIdentity } from './lock-identity.ts'
+import { lockHolderMatchesLock, parseProcBootTime, parseProcStatStartTicks, parseTasklistImageName, startedAfterLock, startedAnotherTime, type LockIdentity } from './lock-identity.ts'
 import { OAuthFlowStore } from '@nexgile/shared/auth'
 import { ensureConfigDir, loadStoredConfig, saveConfig } from '@nexgile/shared/config'
 import { ensureDefaultPermissions } from '@nexgile/shared/agent/permissions-config'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getBundledAssetsDir, setBundledAssetsRoot } from '@nexgile/shared/utils'
+import { hasEnded } from '../sessions/session-manager/process-mark'
 import { WsRpcServer, type WsRpcServerOptions, type WsRpcTlsOptions } from '../transport/server'
 import type { EventSink, Principal, RequestContext, RequestInstrument, RpcServer } from '../transport/types'
 import { createHeadlessPlatform } from '../runtime/platform-headless'
@@ -34,6 +35,8 @@ export interface ServerBootstrapOptions<TSessionManager, THandlerDeps> {
   canReceivePush?: (principal: Principal | undefined, channel: string) => boolean
   /** Checked before every request. See `WsRpcServerOptions.authorizeRequest`. */
   authorizeRequest?: (ctx: RequestContext, channel: string) => void
+  /** See `WsRpcServerOptions.argumentsFor`. */
+  argumentsFor?: (ctx: RequestContext, args: unknown[]) => unknown[]
   /** Metrics and spans around every request. See `WsRpcServerOptions.instrumentRequest`. */
   instrumentRequest?: (ctx: RequestContext, channel: string) => RequestInstrument | undefined
   rpcHost?: string
@@ -149,7 +152,7 @@ type LockPayload = LockIdentity
 function isProcessAlive(pid: number): boolean {
   try {
     process.kill(pid, 0)
-    return true
+    return !hasEnded(pid)
   } catch {
     return false
   }
@@ -202,6 +205,16 @@ function getLiveExecName(pid: number): string | null {
   }
 }
 
+/** When a live PID started, in clock ticks since the boot: to the hundredth of a second, where the time of day below is off by up to one. */
+function getLiveStartTicks(pid: number): number | null {
+  if (process.platform !== 'linux') return null
+  try {
+    return parseProcStatStartTicks(readFileSync(`/proc/${pid}/stat`, 'utf-8'))
+  } catch {
+    return null
+  }
+}
+
 /**
  * When a live PID started, in ms since the epoch (Linux, from /proc: the boot time plus the process's start
  * in clock ticks, which /proc counts at 100 a second). null elsewhere or when it cannot be read.
@@ -210,7 +223,7 @@ function getLiveStartTimeMs(pid: number): number | null {
   if (process.platform !== 'linux') return null
   try {
     const bootSeconds = parseProcBootTime(readFileSync('/proc/stat', 'utf-8'))
-    const ticks = parseProcStatStartTicks(readFileSync(`/proc/${pid}/stat`, 'utf-8'))
+    const ticks = getLiveStartTicks(pid)
     if (bootSeconds === null || ticks === null) return null
     return bootSeconds * 1000 + ticks * 10
   } catch {
@@ -252,7 +265,8 @@ function parseLockContent(raw: string): LockPayload | null {
       const pid = typeof parsed.pid === 'number' ? parsed.pid : NaN
       const startedAt = typeof parsed.startedAt === 'number' ? parsed.startedAt : 0
       const execName = typeof parsed.execName === 'string' && parsed.execName ? parsed.execName : undefined
-      if (!isNaN(pid)) return { pid, startedAt, execName }
+      const startTicks = typeof parsed.startTicks === 'number' ? parsed.startTicks : undefined
+      if (!isNaN(pid)) return { pid, startedAt, execName, startTicks }
     } catch { /* fall through to legacy parse */ }
   }
   // Legacy format: plain PID number
@@ -272,11 +286,76 @@ function isLockFromPreviousBoot(startedAt: number): boolean {
   return startedAt < bootTime
 }
 
-/** Exported for tests (a subprocess with its own NEXGILE_CONFIG_DIR); the server calls it at start. */
+/** Another process holds the lock and runs: it is the engine of this computer (CLI-1), or a server for development. */
+export class ServerRunningError extends Error {
+  constructor(readonly pid: number) {
+    super(
+      `Another server instance is already running (PID ${pid}). ` +
+      `If this is stale, delete ${LOCK_FILE} and retry. ` +
+      `To run a parallel instance (e.g. for dev), set NEXGILE_CONFIG_DIR to a different path.`
+    )
+    this.name = 'ServerRunningError'
+  }
+}
+
+/** How often two processes that start in the same moment look again whose lock it is. */
+const LOCK_ATTEMPTS = 5
+
+/**
+ * Exported for tests (a subprocess with its own NEXGILE_CONFIG_DIR); the server calls it at start. Of several processes that start in the
+ * same moment one gets the lock (two terminals opened at once, CLI-1): the file is made only where there is none, and a stale one is
+ * moved away first, so that nobody removes the lock that another one just made.
+ */
 export function acquireServerLock(logger: Pick<PlatformServices['logger'], 'warn'>): void {
+  for (let attempt = 1; ; attempt++) {
+    const stale = staleLock(logger)
+    if (stale !== null) moveLockAway(stale)
+    const startTicks = getLiveStartTicks(process.pid)
+    const payload: LockPayload = { pid: process.pid, startedAt: Date.now(), execName: basename(process.execPath), ...(startTicks !== null && { startTicks }) }
+    try {
+      putLock(JSON.stringify(payload))
+      break
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || attempt >= LOCK_ATTEMPTS) throw error
+    }
+  }
+
+  // Safety net: release the lock on unexpected exits (SIGKILL, uncaught exceptions, etc.).
+  // process.on('exit') only allows synchronous code — releaseServerLock is fully sync.
+  process.on('exit', () => { releaseServerLock() })
+}
+
+/** Makes the lock where there is none, with all that stands in it at once: nobody ever reads half of it. */
+function putLock(content: string): void {
+  const own = `${LOCK_FILE}.new.${process.pid}`
+  writeFileSync(own, content, 'utf-8')
+  try {
+    linkSync(own, LOCK_FILE)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw error
+    // A file system without links
+    writeFileSync(LOCK_FILE, content, { encoding: 'utf-8', flag: 'wx' })
+  } finally {
+    rmSync(own, { force: true })
+  }
+}
+
+/** Moves the lock with this content away. One that another process wrote meanwhile goes back to its place. */
+function moveLockAway(content: string): void {
+  const away = `${LOCK_FILE}.${process.pid}`
+  try {
+    renameSync(LOCK_FILE, away)
+    if (readFileSync(away, 'utf-8') !== content) linkSync(away, LOCK_FILE)
+  } catch { /* another process moved it first */ }
+  rmSync(away, { force: true })
+}
+
+/** What stands in a lock that nobody holds any more, or null when there is none. Throws when a server holds it. */
+function staleLock(logger: Pick<PlatformServices['logger'], 'warn'>): string | null {
+  let content = ''
   if (existsSync(LOCK_FILE)) {
     try {
-      const content = readFileSync(LOCK_FILE, 'utf-8')
+      content = readFileSync(LOCK_FILE, 'utf-8')
       const lock = parseLockContent(content)
 
       if (lock) {
@@ -290,7 +369,7 @@ export function acquireServerLock(logger: Pick<PlatformServices['logger'], 'warn
           // recycled the PID and the process is unrelated.
           if (isLockFromPreviousBoot(lock.startedAt)) {
             logger.warn(`[bootstrap] Lock PID ${lock.pid} is alive but lock predates current boot (stale due to PID reuse), overwriting`)
-          } else if (startedAfterLock(lock, getLiveStartTimeMs(lock.pid))) {
+          } else if (startedAnotherTime(lock, getLiveStartTicks(lock.pid)) || startedAfterLock(lock, getLiveStartTimeMs(lock.pid))) {
             // A new container numbers its PIDs from 1 again: the lock a killed container left on the volume can
             // name a PID that one of this container's processes holds (RUN-04).
             logger.warn(`[bootstrap] Lock PID ${lock.pid} is alive but started after the lock was written (another process now has that PID), overwriting`)
@@ -301,11 +380,7 @@ export function acquireServerLock(logger: Pick<PlatformServices['logger'], 'warn
             // brick the app (#978).
             logger.warn(`[bootstrap] Lock PID ${lock.pid} is alive but is not the lock's writer (recycled PID), overwriting`)
           } else {
-            throw new Error(
-              `Another server instance is already running (PID ${lock.pid}). ` +
-              `If this is stale, delete ${LOCK_FILE} and retry. ` +
-              `To run a parallel instance (e.g. for dev), set NEXGILE_CONFIG_DIR to a different path.`
-            )
+            throw new ServerRunningError(lock.pid)
           }
         } else {
           logger.warn(`[bootstrap] Stale lock file found (PID ${lock.pid}), overwriting`)
@@ -314,17 +389,12 @@ export function acquireServerLock(logger: Pick<PlatformServices['logger'], 'warn
         logger.warn('[bootstrap] Could not parse lock file, overwriting')
       }
     } catch (err) {
-      if (err instanceof Error && err.message.includes('Another server instance')) throw err
+      if (err instanceof ServerRunningError) throw err
       logger.warn('[bootstrap] Could not read lock file, overwriting')
     }
+    return content
   }
-
-  const payload: LockPayload = { pid: process.pid, startedAt: Date.now(), execName: basename(process.execPath) }
-  writeFileSync(LOCK_FILE, JSON.stringify(payload), 'utf-8')
-
-  // Safety net: release the lock on unexpected exits (SIGKILL, uncaught exceptions, etc.).
-  // process.on('exit') only allows synchronous code — releaseServerLock is fully sync.
-  process.on('exit', () => { releaseServerLock() })
+  return null
 }
 
 /**
@@ -450,6 +520,7 @@ export async function bootstrapServer<TSessionManager, THandlerDeps>(
     maxClients: options.maxClients,
     canReceivePush: options.canReceivePush,
     authorizeRequest: options.authorizeRequest,
+    argumentsFor: options.argumentsFor,
     instrumentRequest: options.instrumentRequest,
     serverId: options.serverId ?? 'headless',
     serverVersion: options.serverVersion,

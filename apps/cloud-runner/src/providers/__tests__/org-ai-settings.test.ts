@@ -322,6 +322,24 @@ describe('an apply', () => {
     expect(t.settings.providerPolicy()).toEqual({ allowWorkspaceConnections: true, orgConnectionSlugs: [], aiSettingsVersion: 7 })
   })
 
+  it('says where speech may be turned into text (EVR-3), also after a restart and while the platform is away', async () => {
+    const m = memoryStore()
+    let current = answer()
+    const t = settingsFor(m.store, fakeApi(() => current).api)
+    await t.settings.refresh()
+    expect(t.settings.dictationPlace()).toEqual({ kind: 'any' })
+    for (const dictation of [{ kind: 'connection', connection: 'org-acme-gateway' }, { kind: 'browser' }] as const) {
+      current = answer({ version: 9, policy: { allowWorkspaceConnections: true, dictation } })
+      await t.settings.refresh()
+      expect(t.settings.dictationPlace()).toEqual(dictation)
+    }
+    // It is no key of the engine's policy file
+    expect(t.policy()).toEqual({})
+    const again = settingsFor(m.store, fakeApi(() => { throw new Error('away') }).api, { stateFile: join(t.dir, 'config', 'org-ai-settings.json') })
+    again.settings.restore()
+    expect(again.settings.dictationPlace()).toEqual({ kind: 'browser' })
+  })
+
   it("leaves a workspace's own default, and moves one the organisation set", async () => {
     // The workspace chose its own default: kept
     const own = memoryStore([OWN], {}, 'anthropic-api')

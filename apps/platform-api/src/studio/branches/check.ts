@@ -6,7 +6,9 @@
  * Whoever asks holds the project's row, and so does whoever protects it: it holds for every change that comes after it.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { OrgRole, StudioBranchProtected, StudioProjectAccessKind } from '@nexgile/platform-client'
+import type {  StudioBranchProtected, StudioProjectAccessKind } from '@nexgile/platform-client'
+import { standingOfRow } from '../../authz/own-roles.ts'
+import { type Standing } from '../../authz/policy.ts'
 import { allowsInProject, grantOf } from '../../authz/studio-project.ts'
 import { ApiError } from '../../http/errors.ts'
 import { refuseLocked, type LocksEnv } from '../locks/check.ts'
@@ -15,10 +17,10 @@ import { ownBranch } from './store.ts'
 /** Whether this person may release the project now: their role or their right as an approver, and their right on the project. */
 export async function mayReleaseProject(tx: OrgTx, projectId: string, userId: string | null): Promise<boolean> {
   if (userId === null) return false
-  const [row] = await tx.named('studio.branches.may_release')<{ role: OrgRole; studioApprover: boolean; access: StudioProjectAccessKind; inUnit: boolean; may: number | null }>`
-    select m.role, m.studio_approver as "studioApprover", g.access, g.in_unit as "inUnit", g.may::int as may from memberships m cross join lateral studio_project_grant(${projectId}::uuid, m.user_id) g
+  const [row] = await tx.named('studio.branches.may_release')<{ who: Standing; access: StudioProjectAccessKind; inUnit: boolean; may: number | null }>`
+    select ${standingOfRow(tx)} as who, g.access, g.in_unit as "inUnit", g.may::int as may from memberships m cross join lateral studio_project_grant(${projectId}::uuid, m.user_id) g
     where m.org_id = ${tx.orgId} and m.user_id = ${userId} and (m.ends_at is null or m.ends_at > now())`
-  return row !== undefined && allowsInProject({ role: row.role, studioApprover: row.studioApprover, studioProject: grantOf(row, row.may, row.role) }, 'studio.release.approve')
+  return row !== undefined && allowsInProject({ ...row.who, studioProject: grantOf(row, row.may, row.who) }, 'studio.release.approve')
 }
 
 /** Whose change it is; null: somebody whom nobody knows, through Git. */

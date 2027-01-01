@@ -89,7 +89,7 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
       'id', 'org_id', 'project_id', 'spec_id', 'kind', 'name', 'title', 'markdown', 'markdown_sha256', 'size_bytes', 'revision', 'lock',
       'authors_since_version', 'sources_since_version', 'deleted_at', 'created_at', 'updated_at', 'design_scope', 'export_path', 'repository_id',
       'repository_path', 'approved_version_id', 'skill_source', 'skill_source_version', 'skill_kept_version', 'parent_id', 'position', 'retired_at',
-      'reviewed_at', 'design_feature_id', 'text_changed_at', 'former_names',
+      'reviewed_at', 'design_feature_id', 'text_changed_at', 'former_names', 'behind_since',
     ],
     pageRows: 25,
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_documents')<Row>`
@@ -97,7 +97,7 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
           to_json(t.authors_since_version) as authors_since_version, to_json(t.sources_since_version) as sources_since_version, t.deleted_at, t.created_at,
           t.updated_at, t.design_scope, t.export_path, t.repository_id, t.repository_path, t.approved_version_id, t.skill_source, t.skill_source_version,
           t.skill_kept_version, t.parent_id, t.position, t.retired_at, t.reviewed_at, t.design_feature_id, t.text_changed_at,
-          to_json(t.former_names) as former_names
+          to_json(t.former_names) as former_names, t.behind_since
         from spec_documents t
         where t.org_id = ${tx.orgId} and ${ofReadableDocument(tx, tx.fragment`t.id`)}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
@@ -229,7 +229,7 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
       'id', 'org_id', 'project_id', 'document_id', 'anchor', 'anchor_text', 'anchor_gone_at', 'kind', 'file_id', 'file_version', 'missing_file_id',
       'ref_id', 'url', 'label', 'heading_path', 'quote', 'quote_sha256', 'origin', 'suggestion_id', 'text_changed', 'source', 'source_ref', 'created_by',
       'created_at', 'activated_at', 'removed_at', 'removed_by', 'wording_key', 'confirmed_at', 'confirmed_by', 'confirm_note',
-      'valid_from', 'valid_to', 'valid_set_at', 'valid_set_by', 'said_by', 'said_at', 'passage_removed_at',
+      'valid_from', 'valid_to', 'valid_set_at', 'valid_set_by', 'said_by', 'said_at', 'passage_removed_at', 'part',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_requirement_sources')<Row>`
         select t.id, t.org_id, t.project_id, t.document_id, t.anchor, t.anchor_text, t.anchor_gone_at, t.kind, t.file_id, t.file_version, t.missing_file_id,
@@ -239,7 +239,7 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
           t.created_at, t.activated_at, t.removed_at, t.removed_by, t.wording_key, t.confirmed_at, t.confirmed_by, t.confirm_note,
           case when k.hidden then null else to_char(t.valid_from, 'YYYY-MM-DD') end as valid_from,
           case when k.hidden then null else to_char(t.valid_to, 'YYYY-MM-DD') end as valid_to, t.valid_set_at, t.valid_set_by, t.said_by, t.said_at,
-          t.passage_removed_at
+          t.passage_removed_at, case when k.hidden then null else t.part end as part
         from requirement_sources t
         cross join lateral (select t.file_id is not null and not exists (select 1 from knowledge_files f where f.org_id = t.org_id and f.id = t.file_id) as hidden) k
         where t.org_id = ${tx.orgId}

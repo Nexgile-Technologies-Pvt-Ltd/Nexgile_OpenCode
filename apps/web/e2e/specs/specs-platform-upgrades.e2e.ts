@@ -22,6 +22,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { literal, systemSql } from './support/chat-turns.ts'
 import { connectModel } from './support/connect-model.ts'
+import { openToolLink } from './support/feature-tools.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -75,8 +76,7 @@ test('IMP-9: a Salesforce project, what a release touches in it, what to test, a
   let repository = ''
 
   await test.step('the way in, an empty page, and no repository', async () => {
-    await openShown(ana, team, `${specsPaths.project(team.orgSlug, KEY)}/features`, ana.getByRole('link', { name: en('specs.upgrades.link') }))
-    await ana.getByRole('link', { name: en('specs.upgrades.link') }).press('Enter')
+    await (await openToolLink(ana, team, KEY, 'upgrades')).press('Enter')
     await expect(ana).toHaveURL(new RegExp(`${home}$`))
     await expect(ana.getByText(en('specs.upgrades.inventory.emptyRead'))).toBeVisible()
     await expectNoSeriousViolations(ana, { include: 'main' })

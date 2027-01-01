@@ -5,6 +5,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, spyOn, test } from 'bun:test'
 import { DBOS } from '@dbos-inc/dbos-sdk'
 import { startTcpProxy, type TcpProxy } from '@nexgile/db/src/testing.ts'
+import { storeError } from '../../store/index.ts'
 import type { EngineSettings, PostgresEngine } from '../index.ts'
 import { trialProgram } from './trial.ts'
 import { createWorld, type World } from './world.ts'
@@ -62,6 +63,33 @@ test('a start gives up when the database has been away for too long, and says so
   const next = engineWith({})
   await next.open()
   await next.check()
+}, 40_000)
+
+test('a start for which the server has no free connection says so, and not in the words that the library has around it', async () => {
+  // a login of its own: the limit does not hold for a superuser
+  const login = `nexgile_test_few_${process.pid}`
+  await world.sql.unsafe(`create role "${login}" login password 'few' connection limit 50 in role pg_read_all_data, pg_write_all_data`)
+  const databaseUrl = Object.assign(new URL(world.url), { username: login, password: 'few' }).href
+  const launch = DBOS.launch
+  const spy = spyOn(DBOS, 'launch').mockImplementation(async (...given) => {
+    await world.sql.unsafe(`alter role "${login}" connection limit 0`)
+    await world.sql`select pg_terminate_backend(pid) from pg_stat_activity where usename = ${login}`
+    // the pool needs a moment to hear that its connections are gone
+    await Bun.sleep(300)
+    return launch.apply(DBOS, given)
+  })
+  try {
+    const why: unknown = await engineWith({ databaseUrl }).open().catch((err: unknown) => storeError(err, 'a start'))
+    expect(why).toMatchObject({ name: 'StoreError', code: 'busy', message: 'The database server takes no more connections (a start).' })
+    spy.mockRestore()
+    await world.sql.unsafe(`alter role "${login}" connection limit 50`)
+    const next = engineWith({ databaseUrl })
+    await next.open()
+    await next.close()
+  } finally {
+    spy.mockRestore()
+    await world.sql.unsafe(`drop role "${login}"`)
+  }
 }, 40_000)
 
 test('a start goes on when the database is back in time', async () => {

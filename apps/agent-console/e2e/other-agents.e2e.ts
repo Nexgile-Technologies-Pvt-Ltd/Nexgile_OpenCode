@@ -74,6 +74,7 @@ async function add(bench: Bench, page: Page, { id, address: url, key }: Freight,
 }
 
 test('an administrator adds an agent with the keyboard alone: its card, what may be used, how to sign in, and one of ours can ask it at once', async ({ context, bench }) => {
+  await bench.asWritten('shipyard')
   const { page, freight, one, shipment } = await open(bench, context, 'shipyard', 'connections')
   await expect(heading(page, 'Agents of other platforms')).toBeVisible()
   await expectAccessible(page)
@@ -283,6 +284,7 @@ test('another address waits for a second administrator, a change of somebody els
 })
 
 test('who sees what: a builder sees the card and takes the file for a package, others read the settings or nothing, and other areas find nothing', async ({ context, bench }) => {
+  await bench.asWritten('canyon', 'dockyard')
   const made = await open(bench, context, 'dockyard')
   await add(bench, made.page, made.freight, 'freight')
   for (const [role, seesCard] of [['builder', true], ['operator', false], ['auditor', false]] as const) {
@@ -313,6 +315,7 @@ test('who sees what: a builder sees the card and takes the file for a package, o
 })
 
 test('where only the settings file names them, the page says so and shows what the file has', async ({ context, bench }) => {
+  await bench.asWritten('breakwater')
   const { page } = await open(bench, context, 'breakwater', 'connections')
   await expect(main(page)).toContainText('settings file')
   await expect(main(page).getByRole('link', { name: 'Add an agent' })).toHaveCount(0)
@@ -352,7 +355,8 @@ test('an answer that takes long is waited for, one that is lost can be asked for
   await expect(turn(page, 'Get an invoice')).toBeVisible()
 })
 
-test('1,000 agents are there within a second and can be searched', async ({ context, bench }) => {
+test('1,000 agents are there within a second and can be searched', { tag: '@speed' }, async ({ context, bench }) => {
+  await bench.asWritten('wharfage')
   const { page } = await open(bench, context, 'wharfage', 'overview')
   const link = page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Connections' })
   const took: number[] = []

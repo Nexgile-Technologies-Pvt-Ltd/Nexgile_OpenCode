@@ -125,6 +125,14 @@ describe('phases', () => {
     expect(buildPastWorkPhasesPrompt({ sections: sections.slice(0, 1), before: null, most: 10, names: [], language: 'English' })).toContain('at least one, at most 10');
   });
 
+  test('how many phases are usual follows the number of items, never above what is left, and is not said of a short time line', () => {
+    const line = (count: number, items: number) => Array.from({ length: count }, (_, i) => ({ key: `S${i + 1}`, from: '2023-01-01', to: '2023-02-01', items, features: [], titles: ['One'], begins: [] }));
+    const usual = (count: number, items: number, most = 10) => /about (\w+) phases are usual/.exec(buildPastWorkPhasesPrompt({ sections: line(count, items), before: null, most, names: [], language: 'English' }))?.[1] ?? null;
+    expect([usual(40, 1), usual(23, 2), usual(20, 5), usual(40, 25), usual(40, 500)]).toEqual(['five', 'five', 'eight', 'ten', 'ten']);
+    expect([usual(40, 25, 3), usual(40, 1, 2)]).toEqual(['three', 'two']);
+    expect([usual(40, 1, 1), usual(3, 1), usual(2, 40), usual(4, 40), usual(0, 1)]).toEqual([null, null, null, null, null]);
+  });
+
   const parse = (lines: string[], most = 10, names: string[] = []) => parsePastWorkPhases(block(...lines), 4, most, names);
   test('phases without a gap; equal names next to each other are one', () => {
     expect(parse(['S1-S2 | Foundation', 'S3 – S4 | Basket'])!.phases).toEqual([{ first: 0, last: 1, name: 'Foundation' }, { first: 2, last: 3, name: 'Basket' }]);

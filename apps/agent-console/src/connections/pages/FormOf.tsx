@@ -31,5 +31,5 @@ export function FormOf({ app, proposed, heard, ...props }: FormOfProps) {
   if (form.kind === 'index' || form.kind === 'graph') return null
   if (form.kind === 'git') return <OpenPage page={GIT} {...props} {...(proposed !== undefined && { proposed })} />
   if (form.kind === 'web') return <OpenPage page={WEB} {...props} {...(proposed !== undefined && { proposed })} />
-  return app !== null ? <OpenPage page={APP} {...props} app={app} /> : <ConnectionForm {...props} kind={form.kind} {...(proposed !== undefined && { proposed })} />
+  return app !== null ? <OpenPage page={APP} {...props} app={app} {...(proposed !== undefined && { proposed })} /> : <ConnectionForm {...props} kind={form.kind} {...(proposed !== undefined && { proposed })} />
 }

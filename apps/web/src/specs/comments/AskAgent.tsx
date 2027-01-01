@@ -16,7 +16,7 @@ import { placeHref } from '../paths'
 import { isLookedAt, lastCheck, noAnswerProblem } from './ask-agent'
 import { COMMENT_BUTTON } from './buttons'
 import type { MentionCandidate } from './model'
-import { anchorWords, otherHref, type ReadablePlace } from './other-place'
+import { anchorWords, codeWords, otherHref, type ReadablePlace } from './other-place'
 import type { AskAgent } from './useAskAgent'
 
 export const VERDICT_LOOK: Readonly<Record<CommentVerdict, { icon: LucideIcon; box: string; word: string; said: string }>> = {
@@ -168,8 +168,7 @@ function ReadPlace({ place }: { place: Extract<CommentPlace, { readable: true }>
 
 export function placeWords({ code, name, anchor }: ReadablePlace, t: (key: string, values?: Record<string, unknown>) => string): string {
   if (!code) return anchor ? `${name}, ${anchorWords(anchor)}` : name
-  const path = code.repository ? `${code.repository}: ${code.path}` : code.path
-  return t(code.endLine > code.line ? 'specs.comments.kinds.codeLines' : 'specs.comments.kinds.codeLine', { path, line: code.line, end: code.endLine })
+  return codeWords(code, t)
 }
 
 /** Under the heading of the list: how many comments the agent looks at now, how many wait for the next press, or that nothing is left to ask. */

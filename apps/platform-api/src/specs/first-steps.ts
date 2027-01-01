@@ -18,12 +18,13 @@ import { FIRST_STEPS_CONNECTORS, PROJECT_FIRST_STEPS, type ProjectFirstStep, typ
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
-import { allowedSpecsActions, findLiveProject, projectPeople, type SpecsProjectRef } from './authz.ts'
+import { allowedSpecsActions, findLiveProject, ownsProject, projectPeople, type SpecsProjectRef } from './authz.ts'
 import { databaseCopySql } from './code-imports/kinds.ts'
-import { CATCH_UP_IN_REQUEST, catchUpDocumentFacts, factsBehind } from './document-facts.ts'
+import { catchUpInRequest, factsBehind } from './document-facts.ts'
 import { fullDepthOn } from './full-depth.ts'
 import { actorOf, projectResource, READS, traceProject } from './http.ts'
 import { pageSteps, type PageSteps } from './one-page/steps.ts'
+import { ofToday } from './past-work/today.ts'
 
 type Next = ProjectFirstSteps['next']
 interface StepsRow {
@@ -84,7 +85,7 @@ export async function readFirstSteps(tx: OrgTx, projectId: string, userId: strin
       select w.id, w.spec_id, w.number, w.status, w.created_at,
         ${itemFacts(tx)}
       from work_items w
-      where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.status <> 'canceled' and (w.spec_id is null or w.spec_id in (select id from written))
+      where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.status <> 'canceled' and ${ofToday(tx)} and (w.spec_id is null or w.spec_id in (select id from written))
     )
     select
       (select count(*)::int from knowledge_files f
@@ -127,7 +128,7 @@ const withPages = (specs: StepsRow, pages: PageSteps): StepsRow => ({
 async function connectorsOf(tx: OrgTx, project: SpecsProjectRef): Promise<string[]> {
   const people = [...(await projectPeople(tx, project)).values()].filter((p) => p.name && p.actions.has('repositories.manage'))
   return people
-    .sort((a, b) => Number(b.role === 'owner') - Number(a.role === 'owner') || a.name!.localeCompare(b.name!) || (a.id < b.id ? -1 : 1))
+    .sort((a, b) => Number(ownsProject(b.role)) - Number(ownsProject(a.role)) || a.name!.localeCompare(b.name!) || (a.id < b.id ? -1 : 1))
     .slice(0, FIRST_STEPS_CONNECTORS)
     .map((p) => p.name!)
 }
@@ -158,7 +159,7 @@ export function firstStepsHandlers(deps: AppDeps): Handlers<Pick<typeof SPECS_HO
           )
         let now = await read()
         if (now && now.row.behind > 0) {
-          await catchUpDocumentFacts(deps.db, params.orgId, { projectId: params.projectId }, CATCH_UP_IN_REQUEST)
+          await catchUpInRequest(deps.db, params.orgId, params.projectId)
           now = await read()
         }
         if (!now) return NO_STEPS

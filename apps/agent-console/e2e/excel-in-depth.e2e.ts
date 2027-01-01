@@ -110,6 +110,28 @@ test('three cells of a budget are changed, stand there with before and now, and 
   await looksRight(page)
 })
 
+test('rows that were added go out again with one press, and a second press takes nothing else', async ({ page, context, bench }) => {
+  test.setTimeout(120_000)
+  const LIST = 'Payments 2027.xlsx'
+  await open(page, bench, context, 'add-rows')
+  await expect(main(page).getByRole('region', { name: 'Add rows to a table in Excel', exact: true })).toContainText('“Take added rows out of a table again” takes it back.')
+  // the form begins with the row of the example. A second one gets a cell of its own
+  await form(page).getByRole('button', { name: 'Add one to “Rows”' }).click()
+  const second = form(page).getByRole('group', { name: 'Rows 2', exact: true })
+  if ((await second.getByLabel(/^Column/).count()) === 0) await second.getByRole('button', { name: 'Add one to “Cells”' }).click()
+  const added = await press(page, { Workbook: LIST, Column: ['Invoice', 'Amount', 'Paid on', 'Invoice'], 'Text \\(': ['4711', '', '', '4712'] })
+  await expect(added).toHaveAttribute('data-state', 'done')
+  await added.getByRole('link', { name: 'Take added rows out of a table again' }).click()
+  await expect(form(page).getByLabel(/^Workbook/)).toHaveValue(LIST)
+  const away = await press(page, {})
+  await expect(away).toHaveAttribute('data-state', 'done')
+  await looksRight(page)
+  // they are gone by now, so there is nothing to take out a second time
+  const late = await press(page, {})
+  await expect(late).toHaveAttribute('data-state', 'failed')
+  await expect(late).toContainText('or has taken them out: rows 3, 4. So all of them stay.')
+})
+
 test('a sheet for the next month is made, sorted, drawn, shared and deleted again, and before it goes a person sees what is on it', async ({ page, context, bench }) => {
   test.setTimeout(120_000)
   await open(page, bench, context, 'read-cells')
@@ -120,7 +142,9 @@ test('a sheet for the next month is made, sorted, drawn, shared and deleted agai
   }
   await expect(await does('Read cells of a workbook', { 'Sheet and range': 'January!A1:B5' })).toContainText('5 entries')
   const made = await does('Make a sheet', { 'Name of the sheet': 'February', 'Sheet whose content': 'January' })
-  await expect(made).toContainText('A1:B5')
+  // as far as C where the first test has written into C2 before
+  await expect(made).toContainText(/A1:[BC]5/)
+  const used = /A1:[BC]5/.exec(await made.innerText())![0]
   const sorted = await does('Sort cells of a workbook', { 'Sheet and range': 'February!A1:B4' })
   await expect(sorted.getByRole('table').getByRole('row')).toHaveCount(5)
   await expect(sorted.getByRole('row', { name: /^A2/ })).toHaveText(/^A2Rent/)
@@ -143,7 +167,7 @@ test('a sheet for the next month is made, sorted, drawn, shared and deleted agai
   await says(waits, 'No')
   await expect(waits).toHaveAttribute('data-state', 'failed')
   await expect(await does('Read cells of a workbook', { 'Sheet and range': 'February!A1:B5' })).toContainText('5 entries')
-  const again = await does('Delete a sheet', { 'Name of the sheet': 'February', 'Which cells': 'A1:B5' })
+  const again = await does('Delete a sheet', { 'Name of the sheet': 'February', 'Which cells': used })
   await says(again, 'Yes, do it')
   await expect(again).toHaveAttribute('data-state', 'done')
   await expect(await does('Read cells of a workbook', { 'Sheet and range': 'February!A1:B5' })).toContainText('February')

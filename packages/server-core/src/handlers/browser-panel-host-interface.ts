@@ -12,6 +12,7 @@
  * which only the cloud's host serves; the desktop shows its native view and never sends them.
  */
 
+import type { PageEditor } from '../browser/page-editor'
 import type { ForgottenSignIns } from './rpc/browser-settings'
 import type {
   BrowserAnnotateCapture,
@@ -53,8 +54,13 @@ export interface CreateBrowserInstanceOptions {
   browserSession?: string
 }
 
-/** The sign-in bar's actions (BRW-12). */
-export type BrowserPanelSignInAction = 'save' | 'dismiss' | 'forget'
+/** The sign-in bar's actions (BRW-12); `share` (SHW-9, cloud only): the platform gets it as an offer, and the person says there for how long. */
+export type BrowserPanelSignInAction = 'save' | 'dismiss' | 'forget' | 'share'
+export interface BrowserPanelSignInAnswer {
+  ok: boolean
+  error?: string
+  offer?: { id: string; until: string }
+}
 
 /**
  * Who calls a panel channel: the client and, in the cloud, the member's token (RUN-01's principal). The
@@ -67,6 +73,8 @@ export interface BrowserPanelCaller {
   /** The member's display name (the token's `name` claim). */
   name: string
   role: 'viewer' | 'editor' | 'owner'
+  /** Of the workspace's rights, those they have; absent: all that `role` allows. */
+  rights?: readonly string[]
 }
 
 /** What opening a step's file gives the cloud: the file's place in the workspace, for WEB-09 to open. */
@@ -83,7 +91,7 @@ export interface IBrowserPanelHost<TWindow = unknown> extends IBrowserPaneManage
   /** Take over, Give back, Done, Skip, the panel closing, Pause, Step, Resume. */
   takeoverPanelAction(id: string, action: BrowserTakeoverPanelAction, caller?: BrowserPanelCaller): void
   answerPageCard(id: string, answer: BrowserPageCardAnswer, caller?: BrowserPanelCaller): Promise<{ ok: boolean; result?: string }>
-  signInAction(id: string, action: BrowserPanelSignInAction): Promise<{ ok: boolean; error?: string }>
+  signInAction(id: string, action: BrowserPanelSignInAction, caller?: BrowserPanelCaller): Promise<BrowserPanelSignInAnswer>
   /** Saved sign-ins were forgotten in Settings > Browser: the open browsers stop naming them. */
   signInsForgotten?(which: ForgottenSignIns): void
   getDiagnostics(id: string): BrowserDiagnostic[]
@@ -92,7 +100,10 @@ export interface IBrowserPanelHost<TWindow = unknown> extends IBrowserPaneManage
   /** Desktop opens the file; the cloud says where it is in the workspace. */
   openStepArtifact(id: string, filePath: string): Promise<void | BrowserStepArtifactOpened>
   panelRecording(id: string, op: 'start' | 'stop'): Promise<BrowserRecordingSummary | null>
-  pickElement(id: string, caller?: BrowserPanelCaller): Promise<BrowserPickResult | null>
+  /** `edit` (SHW-5): the element with what can be changed by hand of it, instead of a picture of it. */
+  pickElement(id: string, caller?: BrowserPanelCaller, options?: { edit?: boolean }): Promise<BrowserPickResult | null>
+  /** The changes by hand of a browser (SHW-5, `browser/page-editor.ts`). */
+  pageEditor(id: string): Pick<PageEditor, 'look' | 'leave' | 'list' | 'set' | 'pictures' | 'check'>
   cancelPick(id: string): Promise<void>
   elementAt(id: string, x: number, y: number): Promise<BrowserPickedElement | null>
   captureForAnnotate(id: string): Promise<BrowserAnnotateCapture>

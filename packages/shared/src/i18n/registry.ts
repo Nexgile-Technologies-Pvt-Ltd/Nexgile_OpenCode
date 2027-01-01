@@ -1,17 +1,11 @@
 /**
  * Canonical locale registry — single source of truth for the app's languages.
  *
- * The app is English only: en.json is the one locale. A saved language the
- * registry no longer has (a `uiLanguage` or `i18nextLng` from before) is
+ * What is here is in the first script of every app, so it is English only. The
+ * other languages (`app-languages.ts`) come in parts, for whoever reads them:
+ * `apps/web/build/languages.ts` and docs/translations.md. A saved language that
+ * the registry does not have (a `uiLanguage` or `i18nextLng` from before) is
  * ignored and the app shows English.
- *
- * To add a locale again:
- * 1. Create the locale JSON file in ./locales/
- * 2. Import the messages and date-fns locale below
- * 3. Add one entry to LOCALE_REGISTRY
- *
- * Everything else (SUPPORTED_LANGUAGE_CODES, LANGUAGES, i18n resources,
- * date locale lookup) is derived automatically. No other file needs to change.
  */
 
 import type { Locale } from "date-fns";

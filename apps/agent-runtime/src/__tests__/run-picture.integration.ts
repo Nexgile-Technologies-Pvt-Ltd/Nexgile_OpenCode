@@ -118,7 +118,7 @@ test('another area gets 404 for both, and hears nothing', async () => {
 })
 
 test('without the part `runs` neither is there', async () => {
-  const other = await createInstallation()
+  const other = await createInstallation(undefined, undefined, { off: ['runs'] })
   const plain = await other.start({ parts: () => [] })
   try {
     const person = await addPerson(plain, 'operator', { finance: ['operator'] })

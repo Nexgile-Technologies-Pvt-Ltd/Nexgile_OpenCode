@@ -7,7 +7,7 @@ import { until } from './test-runs.ts'
 
 setDefaultTimeout(60_000)
 let shop: LetterShop
-beforeAll(async () => void (shop = await openLetterShop()))
+beforeAll(async () => void (shop = await openLetterShop({ off: ['files'] })))
 afterAll(() => shop?.close())
 beforeEach(() => void (shop.heard.length = 0))
 

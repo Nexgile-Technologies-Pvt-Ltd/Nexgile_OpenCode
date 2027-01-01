@@ -26,7 +26,7 @@ import { rolesOf, runsOf } from '../runs/may-see.ts'
 import { WORDS, wordsForAll } from '../runs/others-data.ts'
 import { asking } from './find-runs.ts'
 import { ChangedBy } from './people.ts'
-import { JudgedBy, JudgeNamed, Problem, READS, Scale, Severity, titlesOf, UpTo, upTo } from './quality.ts'
+import { JudgedBy, JudgeNamed, OfProgram, OwnValues, Problem, READS, Scale, Severity, shownProgram, titlesOf, UpTo, upTo } from './quality.ts'
 import { judgeOfKey, meaningOf } from './quality-kinds.ts'
 
 const PATH = '/api/v1/areas/:area/quality/rounds'
@@ -67,6 +67,8 @@ const JudgeNamedIn = z.strictObject({
   ready: z.string().max(200).optional(), version: z.int().optional(),
   /** Up to which result a finding is how bad. Without it, what the judge itself says. */
   severity: UpTo.optional(),
+  /** The own values of a judge that is a program, for this round. What is left out is as in its file. */
+  values: OwnValues.optional(),
 })
 const JudgesOfRound = z.array(JudgeNamedIn).min(1).max(MOST_JUDGES).transform((all, ctx): JudgeOfRound[] => all.flatMap(({ package: name, ...rest }, index) => {
   const wrong = (message: string, ...path: string[]): [] => {
@@ -115,8 +117,10 @@ const Look = z.object({
     fits: z.string().nullable(),
     /** The role of the model that is asked, and which one that is now. Null: a program judges. */
     role: z.string().nullable(), model: z.string().nullable(),
-    /** Why nobody can take it. `no_judge`: there is no model for its role. `no_price`: nobody knows what the model costs. */
-    problem: z.enum(['no_judge', 'no_price']).nullable(),
+    /** Why nobody can take it. `no_judge`: there is no model for its role. `no_price`: nobody knows what the model costs. `no_box`: it is a program, and this area has no sealed box or nobody has allowed code here. */
+    problem: z.enum(['no_judge', 'no_price', 'no_box']).nullable(),
+    /** Of a judge that is a program: its language, and its own values as its file has them. Null: it is none. */
+    program: OfProgram.nullable(),
     scale: Scale,
     severity: UpTo.nullable(),
     /** It looks at so many pieces of the work. */
@@ -234,8 +238,8 @@ async function shownRounds({ store }: Pick<Runtime, 'store'>, area: string, rows
 }
 /** The release whose file a judge of a package is means nothing to whoever reads it. */
 const namedOf = (asked: JudgeOfRound): z.input<typeof JudgeNamedIn> => {
-  const { release: _, severity, ...judge } = asked
-  return { ...judge, ...(severity && { severity: upTo(severity as JudgeSeverity)! }) }
+  const { release: _, severity, values, ...judge } = asked
+  return { ...judge, ...(values && { values: { ...values } as z.input<typeof OwnValues> }), ...(severity && { severity: upTo(severity as JudgeSeverity)! }) }
 }
 const shownJudge = (row: RoundJudgeRow): z.input<typeof JudgeIn> => {
   const { judge: id, asked, title, least, most, goodFrom, judged, low, critical, noResult, notFor, problem, spread, usd } = row
@@ -355,7 +359,7 @@ export async function reasonsFor(runtime: Runtime, area: string, round: string, 
 const refused = (found: Exclude<StartedRound, { round: RoundRow }>): HttpError => {
   if (found.kind === 'nothing') return new HttpError('conflict', 'None of these runs can be judged: they are not over yet, their record is deleted, or no agent worked in them.', { reason: 'nothing_to_judge' })
   if (found.kind === 'taken') return new HttpError('conflict', 'There is a round with this id already, and somebody else has started it.', { reason: 'id_taken' })
-  const why = { does_not_fit: 'has nothing to look at in this work', no_judge: 'needs a model, and nobody has set one up for it', no_price: 'asks a model whose price nobody knows. Without a price, no limit of money holds' }[found.why]
+  const why = { does_not_fit: 'has nothing to look at in this work', no_judge: 'needs a model, and nobody has set one up for it', no_price: 'asks a model whose price nobody knows. Without a price, no limit of money holds', no_box: 'is a program, and there is no sealed box for it here, or nobody has allowed code in this area' }[found.why]
   return new HttpError('conflict', `The judge "${found.judge}" ${why}.`, { reason: found.why, fields: [{ field: 'judges', message: why }] })
 }
 
@@ -407,8 +411,8 @@ export const qualityRoundRoutes = [
       const { found, able, leftOut, works, agents, judges, money } = await runtime.qualityRounds.look(area, asked, request.signal)
       return {
         found, able, leftOut, runs: new Set(works.map(({ runId }) => runId)).size, pieces: works.length, agents: agents.map(({ works: pieces, ...of }) => ({ ...of, pieces })), money: moneyOf(money), filter: kept,
-        judges: judges.map(({ key, judge, title, about, isOfArea, fits, role, model, problem, scale, severity, proposed, works: pieces, usd, ms }) => ({
-          judge: namedOf(judge), id: key, title, about, isOfArea, fits: fits?.state ?? null, role, model, problem, scale, severity: upTo(judge.severity ?? severity ?? proposed), pieces, costUsd: usd, tookMs: Math.round(ms / ROUND_AT_ONCE),
+        judges: judges.map(({ key, judge, title, about, isOfArea, fits, role, model, problem, program, scale, severity, proposed, works: pieces, usd, ms }) => ({
+          judge: namedOf(judge), id: key, title, about, isOfArea, fits: fits?.state ?? null, role, model, problem, program: shownProgram(program), scale, severity: upTo(judge.severity ?? severity ?? proposed), pieces, costUsd: usd, tookMs: Math.round(ms / ROUND_AT_ONCE),
         })),
       }
     },

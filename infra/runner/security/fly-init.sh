@@ -98,6 +98,8 @@ if [ "$mode" = runner ]; then
   if [ "$(stat -c %u /data)" != "$uid" ]; then chown "$uid:$gid" /data; fi
   mount -o remount,bind,nosuid,nodev /data || fail 'the volume did not take nosuid,nodev'
 fi
+# Docker in the workspace (MCH-5) has its socket at the usual place, by the image's link: a `/run` of the Machine's own has none
+[ -L /run/docker.sock ] || ln -s /tmp/.nexgile-docker/shared/docker.sock /run/docker.sock 2>/dev/null || true
 # `bind`: the mount's own flags only. The root is an overlay, and an overlay refuses a remount that names its options
 # again ("No changes allowed in reconfigure"), which is what mount does without `bind`.
 mount -o remount,bind,ro / || fail 'the root file system did not turn read-only'

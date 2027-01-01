@@ -5,6 +5,7 @@
 import { forNobody, type OrgTx } from '@nexgile/db'
 import { STUDIO_HOSTED_MOST, STUDIO_HOSTED_USES, type StudioHostedSize, type StudioHostedUse } from '@nexgile/platform-client'
 import { z } from 'zod'
+import { isOwnerRow } from '../../../authz/own-roles.ts'
 import type { Notifier } from '../../../notifications/notify.ts'
 import { DAY } from './rule.ts'
 
@@ -52,7 +53,7 @@ export async function hearUsed(tx: OrgTx, notifier: Notifier, hostedId: string, 
   await tx.named('studio.hosted.set_used')`
     update studio_hosted_watch set used = ${JSON.stringify(used)}::text::jsonb, used_at = ${new Date(now)}, used_told = ${JSON.stringify(told)}::text::jsonb where org_id = ${tx.orgId} and hosted_id = ${hostedId}`
   if (news.length === 0) return
-  const owners = await forNobody(tx, () => tx.named('studio.hosted.owners')<{ id: string }>`select user_id::text as id from memberships where org_id = ${tx.orgId} and role = 'owner' and (ends_at is null or ends_at > now()) order by 1`)
+  const owners = await forNobody(tx, () => tx.named('studio.hosted.owners')<{ id: string }>`select m.user_id::text as id from memberships m where m.org_id = ${tx.orgId} and ${isOwnerRow(tx)} and (m.ends_at is null or m.ends_at > now()) order by 1`)
   for (const { what, level } of news) {
     await notifier.notify(tx, { type: 'studio.hosted.limit', orgId: tx.orgId, recipients: owners.map(({ id }) => id), actorId: null, dedupeKey: `studio:hosted:limit:${hostedId}:${what}:${told[what]!.at}`, payload: { hostedId, what, level } })
   }

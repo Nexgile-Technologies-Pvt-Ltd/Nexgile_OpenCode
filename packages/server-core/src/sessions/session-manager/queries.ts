@@ -10,6 +10,7 @@ import type { ActiveSessionInfo, SessionProcessingStatus } from '@nexgile/core/t
 import { getSessionPath as getSessionStoragePath } from '@nexgile/shared/sessions'
 import { type Session, type UnreadSummary, RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { sessionRuntimeHooks, sessionLog } from './runtime'
+import { messagesWithWaiting } from './far-sessions'
 import { managedToSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
 import { COMPUTER_USE_PERMISSION_TYPE, ENTIRE_SCREEN_APP } from '@nexgile/shared/computer-use'
@@ -108,7 +109,7 @@ export function getUnreadSummary(this: SessionManager): UnreadSummary {
  */
 export function refreshBadge(this: SessionManager): void {
   const summary = this.getUnreadSummary()
-  sessionRuntimeHooks.updateBadgeCount(summary.totalUnreadSessions)
+  sessionRuntimeHooks.updateBadgeCount(this.waitingEverywhere ?? summary.totalUnreadSessions)
 }
 
 /**
@@ -118,7 +119,7 @@ export function emitUnreadSummaryChanged(this: SessionManager): void {
   const summary = this.getUnreadSummary()
 
   // Update badge via runtime hook — host decides whether/how to render badges
-  sessionRuntimeHooks.updateBadgeCount(summary.totalUnreadSessions)
+  sessionRuntimeHooks.updateBadgeCount(this.waitingEverywhere ?? summary.totalUnreadSessions)
 
   if (!this.eventSink) return
 
@@ -147,11 +148,13 @@ export async function getSession(this: SessionManager, sessionId: string): Promi
     sessionLog.warn(`Could not recover connection for ${sessionId}:`, error)
   }
 
-  return { ...managedToSession(m, { messages: m.messages }), ...pendingSessionInputs.call(this, m.id) }
+  return { ...managedToSession(m, { messages: messagesWithWaiting(m) }), ...pendingSessionInputs.call(this, m.id) }
 }
 
 /** Live requests, not transcript guesses: an answered or stopped request cannot be restored. */
 export function pendingSessionInputs(this: SessionManager, sessionId: string): Pick<Session, 'pendingPermissions' | 'pendingUserQuestions' | 'pendingElicitations'> {
+  const far = this.sessions.get(sessionId)?.far
+  if (far) return far.asks ?? {}
   const pendingPermissions = [...this.pendingPermissionRequests.values()]
     .filter(p => p.sessionId === sessionId && p.request)
     .map(p => p.request!)

@@ -14,6 +14,7 @@ from typing import ClassVar, Literal, NamedTuple, TypeAlias
 
 from nexgile_adk._yaml import Json
 from nexgile_adk.agents import Agent, AnswerSources, Calculate, sources_of
+from nexgile_adk.blocks import Block, Columns, columns_of
 from nexgile_adk.computing import Asked, Browser, Workbench
 from nexgile_adk.content import Kind
 from nexgile_adk.data import Fields, Shape, maybe_shape, shape_of
@@ -51,6 +52,7 @@ from nexgile_adk.part import (
     written,
 )  # fmt: skip
 from nexgile_adk.planning import LookedAt, OneWorker
+from nexgile_adk.protecting import Layout, LockingWay, SigningWay
 from nexgile_adk.resources import Connection, Model, Template
 from nexgile_adk.scoring import OneClass, Score, SetRight
 from nexgile_adk.scripts import Script
@@ -321,21 +323,24 @@ class Data(Step):
         sheet: str | int | None = None,
         header: int | None = None,
         language: str | None = None,
+        where: Mapping[str, Expr | str] | None = None,
     ) -> Reference:
         """The rows of an Excel or CSV file as a list, with a field for each column.
 
         ``sheet`` is its name, or its number among those that Excel shows, and ``header`` the number of the row with the headings. With
         ``language``, numbers that stand in the file as a text are read as it writes them: ``"de"`` for 1.234,50. A cell that is not what its
-        column says stops the step, with its place.
+        column says stops the step, with its place. ``where`` takes only the rows in which these columns have this value, or one of this list:
+        the others are passed over while the file is read, so it can have a million rows.
 
         ::
 
             lines = order.rows("lines", w.input.file, {"part": column("Part number"), "pieces": column(type="whole")}, sheet="Order")
+            prices = order.rows("prices", w.input.prices, {"part": column(), "price": column(type="decimal")}, where={"part": pick(lines, "part")})
         """
         described: StepValue = {field: one.value for field, one in columns.items()}
-        return self._write(
-            name, written(rows_of=expression_text(file, Given()), sheet=sheet, header=header, language=language, columns=described)
-        )
+        wanted: Json = None if where is None else {field: expression_text(value, Given()) for field, value in where.items()}
+        rows_of = expression_text(file, Given())
+        return self._write(name, written(rows_of=rows_of, sheet=sheet, header=header, language=language, columns=described, where=wanted))
 
 
 class Steps:
@@ -486,10 +491,12 @@ class Steps:
         timeout: Duration | None,
         on_failure: OnFailure | None,
         sources: Mapping[str, Json] | None = None,
+        connections: Mapping[str, str] | None = None,
     ) -> Step:
         named = {kind: self._used.id(part)}
         rest = {
             "sources": sources,
+            "connections": connections,
             "with_": input,
             "retry": None if retry is None else retry.value,
             "timeout": maybe_duration(timeout),
@@ -507,13 +514,18 @@ class Steps:
         description: str | None = None,
         after: Sequence[StepReference | str] | None = None,
         when: StepCondition | None = None,
+        connections: Mapping[str, str] | None = None,
         on_failure: OnFailure | None = None,
     ) -> Step:
-        """Another workflow runs, as a part of this one. One of another package stands here as `other_workflow` gave it."""
+        """Another workflow runs, as a part of this one. One of another package stands here as `other_workflow` gave it.
+
+        ``connections`` says which of several connections of the area it works with, where the area has more than one under a
+        name of the package: ``{"supplier": "south"}``. Left out: those of this run, and of another package the usual ones.
+        """
         if isinstance(workflow, OtherWorkflow):
-            rest = {"with_": input, "on_failure": on_failure}
+            rest = {"connections": connections, "with_": input, "on_failure": on_failure}
             return Step(self, self._add(id, "workflow", title, description, after, when, **workflow.value, **rest))
-        return self._work(id, "workflow", workflow, input, title, description, after, when, None, None, on_failure)
+        return self._work(id, "workflow", workflow, input, title, description, after, when, None, None, on_failure, connections=connections)
 
     def data(
         self,
@@ -580,10 +592,17 @@ class Steps:
         *,
         template: Template | str | None = None,
         content: str | None = None,
+        blocks: Sequence[Block] | None = None,
         rows: Expr | str | None = None,
-        columns: Mapping[str, str | None] | Sequence[str] | None = None,
+        columns: Columns | None = None,
+        value: Value | None = None,
+        shape: Fields | Shape | None = None,
+        amounts: Literal["text", "number"] | None = None,
+        layout: Literal["readable", "compact"] | None = None,
         input: Input | None = None,
-        as_: Literal["docx", "xlsx", "pptx", "pdf", "md", "txt", "csv"] | None = None,
+        as_: Literal["docx", "xlsx", "pptx", "pdf", "md", "txt", "csv", "html", "json", "jsonl", "xml"] | None = None,
+        scripts: Literal[True] | None = None,
+        pictures_from: Sequence[str] | None = None,
         language: str | None = None,
         title: str | None = None,
         description: str | None = None,
@@ -592,37 +611,52 @@ class Steps:
         retry: Retry | None = None,
         on_failure: OnFailure | None = None,
     ) -> Step:
-        """Writes a file of Word, Excel or PowerPoint, a PDF, or a text. A program fills in the values, and no model does.
+        """Writes a file of Word, Excel or PowerPoint, a page of HTML, JSON or XML, a PDF, or a text. A program fills in the values, and no model does.
 
-        It is made in one of three ways: from a ``template`` of the package, from ``content`` in Markdown, or from ``rows``, a list that becomes a
-        table::
+        It is made in one of five ways: from a ``template`` of the package, from ``content`` in Markdown, from ``blocks`` such as headings, figures
+        and pictures, from ``rows``, a list that becomes a table, or from a ``value`` in the ``shape`` that another program expects::
 
             letter = w.write_file("letter", f"Letter to {w.input.supplier}", template=claim_letter, input={"order": w.input.order}, as_="pdf")
             w.write_file("note", "Note", content="The order {{order}} is claimed.", input={"order": w.input.order})
             w.write_file("table", "Parts", rows=w.input.lines, columns={"part": "Part number", "pieces": None}, as_="csv", language="de")
+            w.write_file("page", "Order", blocks=[blocks.heading("Order {{order}}"), blocks.table("lines", ["part"])], input={"order": w.input.order, "lines": w.input.lines})
+            w.write_file("data", "Order", value={"id": w.input.order}, shape={"id": data.text()})
 
-        ``input`` fills the places of a template or of a text. ``columns`` are the fields of an entry in their order, each with what stands above
+        ``input`` fills the places of a template, of a text or of blocks. ``columns`` are the fields of an entry in their order, each with what stands above
         it, and all fields when it is left out. ``language`` says how numbers and days are written: ``"de"`` for 1.234,50. ``retry`` tries again
         when a PDF could not be made.
+
+        A file of JSON has the fields of its ``shape`` in their order, and a value that does not fit is not written. ``amounts="number"`` writes 1234.50
+        in place of "1234.50", ``layout="compact"`` writes everything in one line, and ``as_="jsonl"`` one line for each entry of a list.
+
+        What runs in a page of HTML or loads something from outside is taken out. ``scripts=True`` keeps the scripts that stand in the template, and
+        ``pictures_from`` names servers whose pictures can stand in the page with their address.
 
         The step gives ``file``, ``name`` and ``version``, and ``madeFrom`` beside a PDF: the file that it was made of. A file that is written again
         under the same name in the same case is its next version.
         """
-        ways = [way for way, value in (("template", template), ("content", content), ("rows", rows)) if value is not None]
+        given = {"template": template, "content": content, "blocks": blocks, "rows": rows, "value": value}
+        ways = [way for way, one in given.items() if one is not None]
         if len(ways) != 1:
             found = "None is there." if not ways else f"Here are {' and '.join(f'`{way}`' for way in ways)}."
-            raise WrongPackage(f'The step "{id}" writes a file in one way: `template`, `content` or `rows`. {found}')
-        if columns is not None and (isinstance(columns, str) or not isinstance(columns, Mapping | Sequence)):
+            raise WrongPackage(f'The step "{id}" writes a file in one way: `template`, `content`, `blocks`, `rows` or `value`. {found}')
+        if value is not None and shape is None:
             raise WrongPackage(
-                f'`columns` of the step "{id}" are the fields in their order: {{"part": "Part number"}}, or ["part", "pieces"]. This is {columns!r}.'
+                f'The step "{id}" writes a value for another program, so `shape` says what that one expects: value=w.input.order, shape={{"id": data.text()}}.'
             )
-        headed = columns if isinstance(columns, Mapping) else dict.fromkeys(columns or ())
+        wrong = next((one for one in blocks or () if not isinstance(one, Block)), None)
+        if wrong is not None:
+            raise WrongPackage(
+                f'The blocks of the step "{id}" come from the module `blocks`: [blocks.heading("Order {{{{order}}}}")]. This is {wrong!r}.'
+            )
+        html = written(scripts=scripts, pictures_from=None if pictures_from is None else list(pictures_from))
         return Step(
             self,
             self._add(
                 id, "write-file", title, description, after, when, name=expression_text(name, Given()), template=self._used.id(template), content=content,
-                rows=maybe_expression(rows, Given()), columns=None if columns is None else [written(field=field, heading=heading) for field, heading in headed.items()],
-                with_=input, as_=as_, language=language, retry=None if retry is None else retry.value, on_failure=on_failure,
+                blocks=None if blocks is None else [one.value for one in blocks], rows=maybe_expression(rows, Given()),
+                columns=None if columns is None else columns_of(columns, f'the step "{id}"'), value=None if value is None else json_of(value),
+                shape=None if shape is None else shape_of(shape), amounts=amounts, layout=layout, with_=input, as_=as_, html=html or None, language=language, retry=None if retry is None else retry.value, on_failure=on_failure,
             ),
         )  # fmt: skip
 
@@ -1042,6 +1076,162 @@ class Steps:
             ),
         )  # fmt: skip
 
+    def encrypt(
+        self,
+        id: str,
+        value: Expr | str,
+        *,
+        way: LockingWay,
+        key: str,
+        fields: Sequence[str] | None = None,
+        more_keys: Sequence[str] | None = None,
+        sign_with: str | None = None,
+        layout: Layout | None = None,
+        bound_to: Reference | str | None = None,
+        file_name: Reference | str | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Encrypts a value, some fields of it, or a file, with a key of the area::
+
+            rows = w.encrypt("lock", sums.output.people, fields=["iban"], way="aes-256-gcm", key="salary-table", bound_to=f"salaries {w.input.month}")
+            w.encrypt("for-bank", table.output.file, way="openpgp", key="bank-pgp", sign_with="salary-pgp", file_name="Bank.csv.pgp")
+
+        ``value`` is a text, a number, an object, a list or a file. ``fields`` names those of the object, or of each item of the list, that are
+        encrypted: ``["iban"]``, or ``["bank.code"]`` for one inside another. ``way`` is ``aes-256-gcm`` when both sides have the same key,
+        ``rsa-oaep-256`` for a public key, or ``openpgp``, the usual form for files. ``key`` is the name of a secret of the area. With ``openpgp``,
+        ``more_keys`` can open it too, and ``sign_with`` signs it. ``bound_to`` is what it belongs to: it opens only when the same is said again.
+        ``layout`` is that of a partner, and ``file_name`` the name of the new file.
+
+        The step gives ``value``, or of a file ``file`` and ``name``. ``key`` says with which key, so it can be opened after the key was renewed too.
+        """
+        return self._protect(
+            id, "encrypt", value, way, key, title, description, after, when, on_failure, more_keys=more_keys, fields=fields, sign_with=sign_with,
+            layout=layout, bound_to=bound_to, file_name=file_name,
+        )  # fmt: skip
+
+    def decrypt(
+        self,
+        id: str,
+        value: Expr | str,
+        *,
+        way: LockingWay,
+        key: str,
+        fields: Sequence[str] | None = None,
+        signed_by: str | None = None,
+        layout: Layout | None = None,
+        bound_to: Reference | str | None = None,
+        output: Fields | Shape | None = None,
+        agents_may_read: Literal[True] | Sequence[str] | None = None,
+        file_name: Reference | str | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Opens a value, some fields of it, or a file::
+
+            salaries = w.decrypt("open", w.input.salaries, way="openpgp", key="salary-pgp", signed_by="provider-pgp", agents_may_read=["Personnel number"])
+            w.data("sums").rows("people", salaries.output.file, {"number": column("Personnel number"), "gross": column("Gross", type="decimal")})
+
+        What was in it is hidden: not in the record, not in the log, and people see it only with the right for it. An agent reads what
+        ``agents_may_read`` names, and a sign in place of everything else: ``True`` for all of it, or fields; of a file, the headings of its columns.
+        ``signed_by`` is the key that has to have signed a message of ``openpgp``: without a right signature nothing is opened. ``output`` is the
+        shape of what stands in the text, when it is JSON.
+
+        The step gives ``value``, or of a file ``file`` and ``name``, with ``key`` and, for ``signed_by``, ``signedBy``.
+        """
+        return self._protect(
+            id, "decrypt", value, way, key, title, description, after, when, on_failure, fields=fields, signed_by=signed_by, layout=layout,
+            bound_to=bound_to, output=None if output is None else shape_of(output), agents_may_read=agents_may_read, file_name=file_name,
+        )  # fmt: skip
+
+    def sign(
+        self,
+        id: str,
+        value: Expr | str,
+        *,
+        way: SigningWay,
+        key: str,
+        fields: Sequence[str] | None = None,
+        more_keys: Sequence[str] | None = None,
+        layout: Layout | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Signs a value, each item of a list, or a file: ``signed = w.sign("seal", answer.output, way="ed25519", key="our-signature")``.
+
+        An object is signed as JSON with its fields in the order of the alphabet and without spaces. With ``fields``, only these are signed, and
+        each item of a list gets its signature in its field ``signature``. The step gives ``signature``, or the list as ``value``, and ``key``.
+        """
+        return self._protect(
+            id, "sign", value, way, key, title, description, after, when, on_failure, more_keys=more_keys, fields=fields, layout=layout
+        )  # fmt: skip
+
+    def check_signature(
+        self,
+        id: str,
+        value: Expr | str,
+        *,
+        way: SigningWay,
+        key: str,
+        signature: Expr | str | None = None,
+        fields: Sequence[str] | None = None,
+        more_keys: Sequence[str] | None = None,
+        layout: Layout | None = None,
+        file_name: Reference | str | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Looks whether a signature is right. A wrong one is no failure: the step says it, and the workflow decides::
+
+            right = w.check_signature("is-right", w.input.receipt, signature=w.input.signature, way="hmac-sha256", key="bank-signature")
+            w.end("refused", when=none_of(right.output.valid), state="failed", message="The signature of the bank is not right.")
+
+        ``signature`` is a text or a file. A message of ``openpgp`` can have it inside, and items have it in their field ``signature``. The step
+        gives ``valid``, ``problem`` when it is not, and ``signedBy``; of a list also ``wrong``, the places of the items that are not right.
+        """
+        return self._protect(
+            id, "check", value, way, key, title, description, after, when, on_failure, more_keys=more_keys, fields=fields,
+            signature=maybe_expression(signature, Given()), layout=layout, file_name=file_name,
+        )  # fmt: skip
+
+    def _protect(
+        self,
+        id: str,
+        do: Literal["encrypt", "decrypt", "sign", "check"],
+        value: Expr | str,
+        way: str,
+        key: str,
+        title: str | None,
+        description: str | None,
+        after: Sequence[StepReference | str] | None,
+        when: StepCondition | None,
+        on_failure: OnFailure | None,
+        *,
+        bound_to: Reference | str | None = None,
+        file_name: Reference | str | None = None,
+        **more: object,
+    ) -> Step:
+        # in the order of the format, as the kit for TypeScript writes them
+        texts = {"bound_to": value_with(bound_to, Given()), "file_name": value_with(file_name, Given())}
+        said = {"do": do, "way": way, "key": key, "value": expression_text(value, Given()), "on_failure": on_failure, **more, **texts}
+        order = (
+            "do", "way", "key", "more_keys", "value", "fields", "signature", "sign_with", "signed_by", "layout", "bound_to", "output",
+            "agents_may_read", "file_name", "on_failure",
+        )  # fmt: skip
+        return Step(self, self._add(id, "protect", title, description, after, when, **{name: said.get(name) for name in order}))
+
     # --- People and time ----------------------------------------------------------------------------------------------------------------
 
     def ask(
@@ -1328,6 +1518,7 @@ def workflow(
     time_zone: str,
     case_key: Condition[Given],
     case_keep: Duration | None = None,
+    case_class: Condition[Given] | None = None,
     triggers: Sequence[Trigger] = (),
     input: Fields,
     kept: Sequence[Kept] = (),
@@ -1352,7 +1543,8 @@ def workflow(
             return {"refundId": booked.output.refundId}
 
     What the function returns is the output of the workflow. ``case_key`` says what makes two starts the same case, and for ``case_keep`` the
-    same key gives the run that is there. ``kept`` is what one run keeps for the next one, see `Steps.remember`. ``open_to`` names the packages
+    same key gives the run that is there. ``case_class`` is the class of its information for the rules of the organisation: one that every case has,
+    such as ``"protected"``, or the field that says it. ``kept`` is what one run keeps for the next one, see `Steps.remember`. ``open_to`` names the packages
     that may use this workflow as a step: without it, no other package can. After the ``deadline`` the case is overdue: the run ends, and ``w.on_failure()`` is done.
     ``budget`` is for all agents of one case together; without it, only the budget of each agent counts. ``safe_again`` says how a run that failed
     can be tried again although it has changed something outside: ``from_start``, because the systems take the same work twice without harm, or
@@ -1369,7 +1561,7 @@ def workflow(
         value = {
             **written(
                 id=checked_id(id, "a workflow"), title=title_from(id, title), description=description, time_zone=time_zone,
-                case=written(key=expression_text(case_key, Given()), keep=maybe_duration(case_keep)),
+                case=written(key=expression_text(case_key, Given()), keep=maybe_duration(case_keep), **{"class": maybe_expression(case_class, Given())}),
                 triggers=[trigger.value for trigger in triggers], input=shape_of(input), kept=kept_by(id, kept),
             ),
             "steps": w._list,

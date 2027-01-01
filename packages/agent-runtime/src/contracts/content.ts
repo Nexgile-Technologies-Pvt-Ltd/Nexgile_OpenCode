@@ -23,12 +23,36 @@ export const CONTENT_SHAPES = [
   'name', 'address', 'birth_date', 'user_name',
   'tax_id', 'national_id', 'health_id', 'passport', 'driving_licence', 'number_plate', 'bank_code',
   'ip_address', 'mac_address', 'location',
+  'link', 'date', 'time', 'age', 'device_number',
+  'town', 'country', 'region', 'organisation', 'job',
 ] as const
-/** Found by a small model that runs beside the Runtime, in its own process. Where it cannot run, no text of an area that asks for one goes on. */
-export const CONTENT_MEANINGS = ['name', 'address', 'user_name'] as const satisfies ReadonlyArray<(typeof CONTENT_SHAPES)[number]>
+/** A second small model finds these: whether `Essen` is a town or a meal, and `Reading` a town or a hobby, only the sentence says (`content-checks/places`). */
+export const PLACE_MEANINGS = ['town', 'country', 'region', 'organisation', 'job'] as const satisfies ReadonlyArray<(typeof CONTENT_SHAPES)[number]>
+/** Found by small models that run beside the Runtime, in a process of their own. Where it cannot run, no text of an area that asks for one goes on. */
+export const CONTENT_MEANINGS = ['name', 'address', 'user_name', ...PLACE_MEANINGS] as const satisfies ReadonlyArray<(typeof CONTENT_SHAPES)[number]>
 export type ContentShape = (typeof CONTENT_SHAPES)[number]
-export const CONTENT_KINDS = [...CONTENT_SHAPES, 'own'] as const
+/** Looked for only where somebody has named them one by one: hardly any work goes without a date. Whoever hides "all personal data" does not mean them. */
+export const SHAPES_BY_CHOICE = ['link', 'date', 'time', 'age', 'device_number', ...PLACE_MEANINGS] as const satisfies readonly ContentShape[]
+/** All the others. */
+export const USUAL_SHAPES: readonly ContentShape[] = CONTENT_SHAPES.filter((kind) => !(SHAPES_BY_CHOICE as readonly ContentShape[]).includes(kind))
+/** What the rules can find. */
+export type FoundKind = ContentShape | 'own'
+/**
+ * What a step `protect` has opened with a key of the area (STP-1). No rule finds it: the step says that it is one. Agents get the true value of what is
+ * `readable`, and of `opened` the sign.
+ */
+export const CONTENT_OPENED = ['opened', 'readable'] as const
+export type ContentOpened = (typeof CONTENT_OPENED)[number]
+export const isOpened = (kind: ContentKind): kind is ContentOpened => (CONTENT_OPENED as readonly ContentKind[]).includes(kind)
+export const CONTENT_KINDS = [...CONTENT_SHAPES, 'own', ...CONTENT_OPENED] as const
 export type ContentKind = (typeof CONTENT_KINDS)[number]
+/**
+ * What `reveal` puts back for the work itself: for a business system, a function or a script of the package, a condition, a rule and a file. A key or a token
+ * never comes back. Without these kinds, what a step has opened stays its sign.
+ */
+export const KINDS_FOR_WORK: readonly ContentKind[] = CONTENT_KINDS.filter((kind) => kind !== 'secret')
+/** What it puts back for a program that an agent starts: of what a step has opened, only what the package lets agents read. */
+export const KINDS_FOR_AGENTS: readonly ContentKind[] = KINDS_FOR_WORK.filter((kind) => kind !== 'opened')
 
 /**
  * What an area does with a kind in a place.
@@ -65,8 +89,8 @@ export type HarmLevel = (typeof HARM_LEVELS)[number]
 export const HARM_RULES = ['let_through', 'note', 'ask', 'refuse'] as const satisfies readonly ContentRule[]
 export type HarmRule = (typeof HARM_RULES)[number]
 
-/** What a person let through: a kind, a subject that can hurt, one of the rules that the area has written itself, or a server of the company, by its name. */
-export type ContentAllowed = ContentShape | `harm:${ContentHarm}` | `own:${string}` | `check:${string}`
+/** What a person let through: a kind, a subject that can hurt, one of the rules that the area has written itself, a server of the company, or a rule that a model judged, by its name. */
+export type ContentAllowed = ContentShape | `harm:${ContentHarm}` | `own:${string}` | `check:${string}` | `judged:${string}`
 
 /**
  * What makes a text look as if it held a hidden order. A mark raises the need for an approval. It never refuses by itself, because each
@@ -90,13 +114,17 @@ export type ContentGapKind = (typeof CONTENT_GAPS)[number]
 
 /** What was found, how many and where, never the value itself: it goes into the record. */
 export interface ContentFinding {
-  kind: ContentKind
+  kind: FoundKind
   /** The name of the area's own rule, or of the server of the company that wants it hidden; there for the kind `own` alone. */
   by?: string
   rule: ContentRule
   count: number
   /** The first places as JSON pointers (RFC 6901); '' is the value itself. */
   paths: string[]
+  /** How bad it is, where the rules say so themselves (GRD-4). Left out: as usual for its kind. */
+  severity?: Severity
+  /** What the table of severities says for it: with `warn` people hear of it, though the text goes on. Left out: the rule has a word of its own. */
+  follows?: Follow
 }
 
 /**
@@ -128,9 +156,47 @@ export interface CheckFinding {
   reason: string | null
   /** It did not answer, and this is what the area wants then. */
   isAway?: true
+  /** Beside `isAway`: it will not look at this text later either, because it is too long for it or would cost too much. */
+  isForGood?: true
+  /** It is no server: a model has judged the text by a rule in words, and this is what it found (GRD-4). `check` is the name of the rule then. */
+  judged?: JudgedFinding
 }
-/** `note` stands in the record alone, for `ask` a person decides, and what is refused does not go on. */
-export const CHECK_SAYS = ['note', 'ask', 'refuse'] as const satisfies readonly ContentRule[]
+/** `note` stands in the record alone, of `warn` people hear beside that, for `ask` a person decides, and what is refused does not go on. */
+export const CHECK_SAYS = ['note', 'warn', 'ask', 'refuse'] as const
+export type Follow = (typeof CHECK_SAYS)[number]
+/** How bad a find is. These words and those of `Follow` are the ones of `@nexgile/agent-spec/content-rules`. */
+export type Severity = 'low' | 'medium' | 'high' | 'critical'
+
+/** What a model has done that judges a text by rules in words (GRD-4): also when it found nothing, so the record says that somebody looked, and what it cost. */
+export interface Judging {
+  /** For so many rules. */
+  asked: number
+  /** Of the model. 0: this text was judged a moment ago, or it has no words. */
+  calls: number
+  costUsd: string
+  tookMs: number
+  /** Why it did not judge all of the text, such as `too_long`. Null: it did. */
+  without: string | null
+}
+
+/** A sentence that is against a rule in words, as the model of the area has judged (GRD-4). */
+export interface JudgedFinding {
+  /** The ready question, such as `promises-return`. Null: a rule that somebody has written. */
+  question: string | null
+  /** Its wording, as the model read it: a later version, or whoever changes the rule, can say it in another way. */
+  rule: string
+  /** The laws and standards for which it is asked. */
+  sets: string[]
+  severity: Severity
+  /** Where the sentence stands, as a JSON pointer. */
+  path: string
+  /** The sentence as the model read it: a sign stands in the place of what is hidden. */
+  sentence: string
+  /** The words in it that weigh, as they stand there. Null: all of it. */
+  words: string | null
+  /** The role of the people who decide, where the rules name one. */
+  asks?: string
+}
 
 export interface ContentMark {
   kind: ContentMarkKind
@@ -138,6 +204,9 @@ export interface ContentMark {
   paths: string[]
   /** The outside check or the reader of files that said so; left out for the rules of the Runtime. */
   by?: string
+  /** As for a value that was found. */
+  severity?: Severity
+  follows?: Follow
 }
 
 export interface ContentGap {
@@ -224,6 +293,13 @@ export interface ContentRequest<T extends Json = Json> extends ContentOf {
   modelLabels?: readonly string[]
   /** No server of the company is asked: it is a part of what it was asked about already, or a header of a call, which it must not see. */
   onlyHere?: boolean
+  /** It was looked at as a whole already, with a value in the place of a sign, and this is for what is kept: no server and no model is asked once more, and nothing judges it. */
+  isAgain?: boolean
+  /**
+   * What the system was given before it said this, with the signs in it. A value that a step has opened, and that comes back from there, gets its sign again:
+   * `{ booked: 5200 }`. No rule would find it.
+   */
+  sent?: Json
 }
 
 export interface ContentAnswer<T extends Json = Json> {
@@ -235,6 +311,8 @@ export interface ContentAnswer<T extends Json = Json> {
    */
   value: Checked<T>
   found: ContentFinding[]
+  /** In what a model is about to read, signs of days say another day, moved by as much as all of this case (GRD-7). Left out: none does. */
+  daysAreMoved?: true
   /** Left out where the area does not look for it, or nothing is there. */
   harms?: HarmFinding[]
   /** Left out where no server of the company had something to say. */
@@ -243,6 +321,8 @@ export interface ContentAnswer<T extends Json = Json> {
   /** The case holds something that looks like a hidden order: its next action that changes something waits for a person. */
   raisesApproval: boolean
   gaps: ContentGap[]
+  /** What the model has done that judges rules in words. Left out where none is asked. */
+  judging?: Judging
   /** Why an outside check refused, in its words. `forPeople`: they are those of a server of the company, so a model never reads them. */
   refusedBy?: { name: string; reason: string; forPeople?: true }
 }
@@ -290,6 +370,16 @@ export interface ContentChecks {
   withoutNotKept?<T extends Json>(of: ContentOf & { value: T }, signal?: AbortSignal): Promise<T>
 
   /**
+   * What a model wrote, with a sign in the place of each day that it has worked out from days that were moved (`ContentAnswer.daysAreMoved`): the true
+   * day takes its place wherever a value does. Everything else stays as it is. Without this method, or where nothing was moved: the value itself.
+   *
+   * - Repeat: the same answer, as long as the case has its values.
+   * - Restart: the signs of a case stay, and by how much its days are moved does too.
+   * - Cancel: there is nothing to end.
+   */
+  daysInSigns?<T extends { text: string; inputs: Json[] }>(of: ContentOf & { value: T }): Promise<T>
+
+  /**
    * What the rules of the area and of the organisation ask of the sentences of each answer: the least share that needs a source, and what becomes of an
    * answer under it. Null: nothing, so the agent alone says it. Without this method: null. Whoever asks keeps the answer for one attempt of a step.
    *
@@ -323,7 +413,8 @@ export interface ContentChecks {
 
   /**
    * Puts the true values back in the place of their signs, for an action that needs them, or for a condition or rule of a workflow, which
-   * decides about the value and not about its sign. Never for a model. A key or a token is not put back unless `kinds` names `secret`.
+   * decides about the value and not about its sign. Never for a model. A key or a token is not put back unless `kinds` names `secret`, and what a step
+   * has opened only with `KINDS_FOR_WORK`. A number that was opened is a number again.
    *
    * - Repeat: the same result.
    * - Restart: the signs of a case stay.
@@ -332,12 +423,23 @@ export interface ContentChecks {
   reveal<T extends Json>(request: { areaId: string; caseId: string; value: T; kinds?: readonly ContentKind[] }): Promise<RevealedValue<T>>
 
   /**
+   * Keeps what a step has opened with a key, and gives a sign for each: `[opened 1 kfzqt]`. No rule of the area is asked: `check` looks at a value when it
+   * comes in, and when it leaves. Without this method: nothing can be opened here.
+   *
+   * - Repeat: the same value in the same case gets the same sign.
+   * - Restart: the signs of a case stay.
+   * - Cancel: there is nothing to end.
+   */
+  keepOpened?(of: { areaId: string; caseId: string; values: ReadonlyArray<{ value: string | number | boolean; kind: ContentOpened }> }): Promise<string[]>
+
+  /**
    * The signs of what the case hides and what stands in these texts all the same, in another spelling too: for what strangers read, such as the
-   * words of a search. A check of the texts alone can miss a name that it found in a letter, where more stood beside it.
+   * words of a search. A check of the texts alone can miss a name that it found in a letter, where more stood beside it. A short word that a step has
+   * opened counts only when its sign stands in `sent`: "Germany" may stand in a file that was opened, and everybody may write it.
    *
    * - Repeat: the same result, as long as the case has its values.
    * - Restart: call it again.
    * - Cancel: there is nothing to end.
    */
-  knownIn(request: { areaId: string; caseId: string; value: Json }): Promise<string[]>
+  knownIn(request: { areaId: string; caseId: string; value: Json; sent?: Json }): Promise<string[]>
 }

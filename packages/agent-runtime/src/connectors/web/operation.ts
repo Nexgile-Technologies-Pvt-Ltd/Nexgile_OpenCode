@@ -1,12 +1,12 @@
 /** What the package says about a call of the web. The gateway puts the sites of the package beside it. */
 import { fillFromInput } from '@nexgile/agent-spec/expr'
-import { BrowseReadCallSchema, PageReadCallSchema, SearchReadCallSchema, SiteSchema } from '@nexgile/agent-spec/schema'
+import { AskWebReadCallSchema, BrowseReadCallSchema, PageReadCallSchema, SearchReadCallSchema, SiteSchema } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Json, JsonObject, ToolCall } from '../../contracts/index.ts'
 import { CallFailure } from '../failure.ts'
 
 const sites = z.array(SiteSchema).optional()
-const OperationSchema = z.union([z.strictObject({ ...SearchReadCallSchema.shape, sites }), z.strictObject({ ...PageReadCallSchema.shape, sites }), z.strictObject({ ...BrowseReadCallSchema.shape, sites })])
+const OperationSchema = z.union([z.strictObject({ ...SearchReadCallSchema.shape, sites }), z.strictObject({ ...AskWebReadCallSchema.shape, sites }), z.strictObject({ ...PageReadCallSchema.shape, sites }), z.strictObject({ ...BrowseReadCallSchema.shape, sites })])
 export type WebOperation = z.infer<typeof OperationSchema>
 
 export function webOperationOf(operation: JsonObject): WebOperation {
@@ -27,6 +27,6 @@ export function filledOf(what: string, template: string, { input, person }: Valu
 
 export function textOf(what: string, template: string, values: Values): string {
   const value = filledOf(what, template, values)
-  if (value === undefined || value === '') throw new CallFailure('refused', 'bad_input', `${what} is missing.`)
+  if (value === undefined || (typeof value === 'string' && value.trim() === '')) throw new CallFailure('refused', 'bad_input', `${what} is missing.`)
   return typeof value === 'string' ? value : JSON.stringify(value)
 }

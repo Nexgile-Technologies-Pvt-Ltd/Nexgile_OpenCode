@@ -2,6 +2,7 @@
  * Questions about runs in the program (OBS-6): which model answers, by which rules of the area, and who goes on with a question when the program that had
  * it is gone. docs/agents/run-questions.md is the page.
  */
+import type { ClassDesk } from '@nexgile/agent-runtime/classes'
 import { createContentChecks, type ContentChecksOptions } from '@nexgile/agent-runtime/content-checks'
 import type { Clock, ModelClient, Stops } from '@nexgile/agent-runtime/contracts'
 import { RunQuestionDesk } from '@nexgile/agent-runtime/run-questions'
@@ -16,6 +17,7 @@ export interface RunQuestionsBase extends LooksParts {
   settings: Pick<Settings, 'areas' | 'encryptionKeys'>
   areaSettings: AreaSettingsNow
   models: Pick<ModelClient, 'call' | 'highestCost'>
+  classes: Pick<ClassDesk, 'forPerson'>
   stops: Pick<Stops, 'covering'>
   labelsOf(areaId: string): Promise<readonly string[]>
   /** The rules of the area for a text that belongs to no case. */
@@ -30,10 +32,10 @@ const ROUND_MS = 5_000
 /** A question is gone soon after midnight in the area. */
 const CLEAN_MS = 10 * 60_000
 
-export function createRunQuestions({ settings, areaSettings, store, releases, models, stops, labelsOf, rules, programId, clock, log }: RunQuestionsBase, { roundMs = ROUND_MS, beatMs }: { roundMs?: number; beatMs?: number } = {}): { runQuestions: RunQuestionDesk; part: Part } {
+export function createRunQuestions({ settings, areaSettings, store, releases, models, classes, stops, labelsOf, rules, programId, clock, log }: RunQuestionsBase, { roundMs = ROUND_MS, beatMs }: { roundMs?: number; beatMs?: number } = {}): { runQuestions: RunQuestionDesk; part: Part } {
   const isOn = (area: string): boolean => hasFeature(settings, area, 'run_questions') && hasFeature(settings, area, 'runs')
   const runQuestions = new RunQuestionDesk({
-    store, clock, models, stops, labelsOf, keys: settings.encryptionKeys, program: programId,
+    store, clock, models, classes, stops, labelsOf, keys: settings.encryptionKeys, program: programId,
     settingOf: (area) => (isOn(area) ? areaSettings.of(area, 'runQuestions') : null),
     checksWith: (values) => createContentChecks({ ...rules, values }),
     looksFor: (wanted) => looksFor({ store, releases, log }, wanted),

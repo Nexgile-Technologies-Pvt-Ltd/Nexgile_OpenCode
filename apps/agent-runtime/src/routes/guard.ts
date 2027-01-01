@@ -244,6 +244,7 @@ const BASE = '/api/v1/areas/:area/guard'
 export const guardRoutes = [
   route({
     id: 'guard.ask',
+    asks: true,
     method: 'POST',
     path: BASE,
     feature: FEATURE,

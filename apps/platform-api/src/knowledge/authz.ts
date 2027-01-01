@@ -37,12 +37,14 @@
  * of these may read (404 for others; the policy `shared_with`). Which of them count in one project: ./shared/rule.ts.
  */
 import type { FileReader, OrgTx } from '@nexgile/db'
-import type { OrgRole } from '@nexgile/platform-client'
+import { standingOf, type OrgRole } from '@nexgile/platform-client'
 import type { Action } from '../authz/actions.ts'
 import { callerOf as callerOfPrincipal, defaultResourceGrants, scopesOf, type ResourceGrantRegistry, type ResourceGrantResolver } from '../authz/authorize.ts'
+import { standingOfRow, type Who } from '../authz/own-roles.ts'
+import { memberAllows, type Standing } from '../authz/policy.ts'
 import { scopesCover } from '../authz/scopes.ts'
 import type { Principal } from '../http/context.ts'
-import { combineRoles, effectiveAccess, findLiveKnowledgePlace, findLiveProject, isReadOnly, lowerRole, type SpecsRole } from '../specs/authz.ts'
+import { combineRoles, effectiveAccess, findLiveKnowledgePlace, findLiveProject, isReadOnly, lowerRole, roleAllowsSpecs, runsProject, type SpecsRole } from '../specs/authz.ts'
 import { noteFilesOpened } from './private/opened.ts'
 import { isFolderShown } from './readers/folders.ts'
 import { stillReads, unchecked } from './readers/fresh.ts'
@@ -61,32 +63,32 @@ export const KNOWLEDGE_FOLDER_RESOURCE = 'knowledge_folder'
 export const KNOWLEDGE_SOURCE_RESOURCE = 'knowledge_source'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const PROJECT_MANAGERS: readonly SpecsRole[] = ['owner', 'admin', 'editor']
-const PROJECT_DECIDERS: readonly SpecsRole[] = ['owner', 'admin']
-const ORG_MANAGERS: readonly OrgRole[] = ['owner', 'admin']
 
 /**
- * SRC-1: whose rights count: a person's (a session, or a token of theirs), or a service token's own role
- * (`serviceRole`), whoever made it. A plain string is a person's id.
+ * SRC-1: whose rights count: a person's (a session, or a token of theirs), or a service token's own
+ * (`service`), whoever made it. A plain string is a person's id.
  */
 export interface KnowledgeCaller {
   userId: string
-  serviceRole?: OrgRole | null
+  service?: Standing | null
 }
 type Caller = string | KnowledgeCaller
 const callerOf = (caller: Caller): KnowledgeCaller => (typeof caller === 'string' ? { userId: caller } : caller)
 
 /** SRC-6: whose files `caller` sees; a service token's own role opens no file at its source. */
 export function readerOfCaller(caller: Caller): FileReader {
-  const { userId, serviceRole } = callerOf(caller)
-  return serviceRole ? 'nobody' : { userId }
+  const { userId, service } = callerOf(caller)
+  return service ? 'nobody' : { userId }
 }
 
 /** The caller a principal is, or null for one that is nobody of an organisation. */
-export const knowledgeCallerOf = (principal: Principal): KnowledgeCaller | null => callerOfPrincipal(principal)
+export function knowledgeCallerOf(principal: Principal): KnowledgeCaller | null {
+  const caller = callerOfPrincipal(principal)
+  return caller && { userId: caller.userId, ...(caller.serviceRole && { service: standingOf(caller.serviceRole) }) }
+}
 
 /** Where a file lives, as far as permissions go. */
-export type KnowledgeScope = { kind: 'project'; role: SpecsRole | null; areas?: true } | { kind: 'org'; orgRole: OrgRole | null }
+export type KnowledgeScope = { kind: 'project'; role: SpecsRole | null; areas?: true } | { kind: 'org'; who: Who | null }
 
 /** The knowledge actions of a caller in `scope`; null when they have no access there (404). Pure: the reads are in the resolvers. */
 export function knowledgeActionsIn(scope: KnowledgeScope): Set<KnowledgeAction> | null {
@@ -94,26 +96,26 @@ export function knowledgeActionsIn(scope: KnowledgeScope): Set<KnowledgeAction> 
     if (!scope.role) return null
     // SGN-7: a role for a part of the project reads the files its documents and work items use
     if (scope.areas) return new Set<KnowledgeAction>(['knowledge.read'])
-    if (PROJECT_DECIDERS.includes(scope.role)) return new Set<KnowledgeAction>(KNOWLEDGE_ACTION_NAMES)
-    return new Set<KnowledgeAction>(PROJECT_MANAGERS.includes(scope.role) ? ['knowledge.read', 'knowledge.manage'] : ['knowledge.read'])
+    if (runsProject(scope.role)) return new Set<KnowledgeAction>(KNOWLEDGE_ACTION_NAMES)
+    return new Set<KnowledgeAction>(roleAllowsSpecs(scope.role, 'document.edit') ? ['knowledge.read', 'knowledge.manage'] : ['knowledge.read'])
   }
-  if (!scope.orgRole) return null
-  return new Set<KnowledgeAction>(ORG_MANAGERS.includes(scope.orgRole) ? KNOWLEDGE_ACTION_NAMES : ['knowledge.read'])
+  if (!scope.who) return null
+  return new Set<KnowledgeAction>(memberAllows(scope.who, 'knowledge.connect') ? KNOWLEDGE_ACTION_NAMES : ['knowledge.read'])
 }
 
-async function orgRoleOf(tx: OrgTx, caller: Caller): Promise<OrgRole | null> {
-  const { userId, serviceRole } = callerOf(caller)
-  if (serviceRole) return serviceRole
-  const rows = await tx.named('knowledge.authz.org_role')<{ role: OrgRole }>`
-    select m.role from memberships m join organizations o on o.id = m.org_id
+async function whoIs(tx: OrgTx, caller: Caller): Promise<Standing | null> {
+  const { userId, service } = callerOf(caller)
+  if (service) return service
+  const rows = await tx.named('knowledge.authz.org_role')<{ who: Standing }>`
+    select ${standingOfRow(tx)} as who from memberships m join organizations o on o.id = m.org_id
     where m.org_id = ${tx.orgId} and m.user_id = ${userId} and o.deleted_at is null`
-  return rows[0]?.role ?? null
+  return rows[0]?.who ?? null
 }
 
 /** SRC-13: the member whose confirmed address this is: who sends an email or a thread is known by it. */
-export async function memberByAddress(tx: OrgTx, address: string): Promise<{ userId: string; role: OrgRole } | null> {
-  const [member] = await tx.named('knowledge.authz.by_address')<{ userId: string; role: OrgRole }>`
-    select u.id as "userId", m.role from users u join memberships m on m.user_id = u.id and m.org_id = ${tx.orgId}
+export async function memberByAddress(tx: OrgTx, address: string): Promise<{ userId: string; who: Standing } | null> {
+  const [member] = await tx.named('knowledge.authz.by_address')<{ userId: string; who: Standing }>`
+    select u.id as "userId", ${standingOfRow(tx)} as who from users u join memberships m on m.user_id = u.id and m.org_id = ${tx.orgId}
     where u.primary_email = ${address.trim().toLowerCase()} and u.email_verified and u.deleted_at is null and u.disabled_at is null and u.suspended_at is null`
   return member ?? null
 }
@@ -125,13 +127,13 @@ export async function memberByAddress(tx: OrgTx, address: string): Promise<{ use
 async function projectScope(tx: OrgTx, caller: Caller, projectId: string, find = findLiveKnowledgePlace): Promise<KnowledgeScope | null> {
   const project = await find(tx, projectId)
   if (!project) return null
-  const { userId, serviceRole } = callerOf(caller)
-  if (!serviceRole) {
+  const { userId, service } = callerOf(caller)
+  if (!service) {
     const { role, areas } = await effectiveAccess(tx, { userId }, project)
     return areas ? { kind: 'project', role, areas } : { kind: 'project', role }
   }
   if (project.kind === 'private') return { kind: 'project', role: null }
-  const role = combineRoles(serviceRole, null, project.visibility)
+  const role = combineRoles(service, null, project.visibility)
   // RPL-9: a service token reads the project of a system that was switched off, as everybody does
   return { kind: 'project', role: role && (await isReadOnly(tx, project.id)) ? lowerRole(role, 'viewer') : role }
 }
@@ -157,8 +159,8 @@ export const NOBODY = '00000000-0000-0000-0000-000000000000'
 
 /** SCP-2: `knowledge_files` rows (`f`) that no list of demands keeps from `caller`; a service token is nobody by name. */
 export const isOpenTo = (tx: OrgTx, caller: Caller) => {
-  const { userId, serviceRole } = callerOf(caller)
-  const hidden = tx.fragment`((select hidden_knowledge_files_of(${serviceRole ? NOBODY : userId}::uuid))::uuid[])`
+  const { userId, service } = callerOf(caller)
+  const hidden = tx.fragment`((select hidden_knowledge_files_of(${service ? NOBODY : userId}::uuid))::uuid[])`
   return tx.fragment`f.id <> all (${hidden}) and (f.attached_to is null or f.attached_to <> all (${hidden}))`
 }
 
@@ -174,17 +176,17 @@ export async function knowledgeFileScope(tx: OrgTx, caller: Caller, fileId: stri
   const [file] = await tx.readFilesAs(readerOfCaller(caller), () => tx.named('knowledge.authz.file_for')<{ projectId: string | null; mirrored: boolean; onlyOpenedBy: string | null }>`
     select f.project_id as "projectId", f.access_state = 'mirrored' as mirrored, f.only_opened_by as "onlyOpenedBy" from knowledge_files f where f.id = ${fileId} and f.org_id = ${tx.orgId} and f.status <> 'deleted' and ${isOpenTo(tx, caller)}`)
   if (!file) return null
-  const scope: KnowledgeScope | null = file.projectId ? await projectScope(tx, caller, file.projectId) : { kind: 'org', orgRole: await orgRoleOf(tx, caller) }
+  const scope: KnowledgeScope | null = file.projectId ? await projectScope(tx, caller, file.projectId) : { kind: 'org', who: await whoIs(tx, caller) }
   if (file.mirrored && scope && knowledgeActionsIn(scope) && !(await stillReads(tx, readerOfCaller(caller), fileId, whenUnchecked))) return null
   // KNW-3: somebody else is let to it, so who added it cannot keep it private any more
-  const { userId, serviceRole } = callerOf(caller)
-  if (file.onlyOpenedBy !== null && (serviceRole || file.onlyOpenedBy !== userId) && scope && knowledgeActionsIn(scope)) await noteFilesOpened(tx, serviceRole ? null : userId, [fileId])
+  const { userId, service } = callerOf(caller)
+  if (file.onlyOpenedBy !== null && (service || file.onlyOpenedBy !== userId) && scope && knowledgeActionsIn(scope)) await noteFilesOpened(tx, service ? null : userId, [fileId])
   return scope
 }
 
 /** The knowledge actions of `caller` on a project's files (or, for null, the organisation's own); null (404) without access. */
 export async function knowledgeActionsAt(tx: OrgTx, caller: Caller, projectId: string | null): Promise<Set<KnowledgeAction> | null> {
-  if (projectId === null) return knowledgeActionsIn({ kind: 'org', orgRole: await orgRoleOf(tx, caller) })
+  if (projectId === null) return knowledgeActionsIn({ kind: 'org', who: await whoIs(tx, caller) })
   if (!UUID.test(projectId)) return null
   const scope = await projectScope(tx, caller, projectId)
   return scope ? knowledgeActionsIn(scope) : null
@@ -195,7 +197,7 @@ export async function knowledgeActionsAt(tx: OrgTx, caller: Caller, projectId: s
  * member, and `projectId`'s files for anyone with a role on that project (null otherwise).
  */
 export async function knowledgeReadScopes(tx: OrgTx, caller: Caller, projectId?: string | null): Promise<KnowledgeReadScopes> {
-  const org = Boolean(knowledgeActionsIn({ kind: 'org', orgRole: await orgRoleOf(tx, caller) })?.has('knowledge.read'))
+  const org = Boolean(knowledgeActionsIn({ kind: 'org', who: await whoIs(tx, caller) })?.has('knowledge.read'))
   const project = projectId ? await knowledgeActionsAt(tx, caller, projectId) : null
   return { org, projectId: project?.has('knowledge.read') ? projectId! : null }
 }
@@ -320,7 +322,7 @@ export function knowledgeResolvers(): ResourceGrantResolver[] {
         if (!caller || ref.orgId !== tx.orgId) return null
         const folder = await findKnowledgeFolderProject(tx, ref.id)
         if (!folder || !(await tx.readFilesAs(readerOfCaller(caller), () => isFolderShown(tx, ref.id, folder.projectId)))) return null
-        const scope = folder.projectId ? await projectScope(tx, caller, folder.projectId) : { kind: 'org' as const, orgRole: await orgRoleOf(tx, caller) }
+        const scope = folder.projectId ? await projectScope(tx, caller, folder.projectId) : { kind: 'org' as const, who: await whoIs(tx, caller) }
         return scope ? narrowed(principal, knowledgeActionsIn(scope)) : null
       },
     },
@@ -340,7 +342,7 @@ export function knowledgeResolvers(): ResourceGrantResolver[] {
       async resolve(tx, principal, ref) {
         const caller = knowledgeCallerOf(principal)
         if (!caller || ref.orgId !== tx.orgId || ref.id !== tx.orgId) return null
-        return narrowed(principal, knowledgeActionsIn({ kind: 'org', orgRole: await orgRoleOf(tx, caller) }))
+        return narrowed(principal, knowledgeActionsIn({ kind: 'org', who: await whoIs(tx, caller) }))
       },
     },
   ]

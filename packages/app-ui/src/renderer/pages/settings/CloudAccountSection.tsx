@@ -14,6 +14,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { LocalFoldersCard } from '@/components/local-folders/LocalFoldersCard'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@nexgile/ui'
 import { useHostCapabilities } from '@/host'
@@ -314,6 +315,7 @@ export function CloudAccountSection({ workspaceId }: { workspaceId: string | nul
             )}
           </SettingsCard>
         )}
+        <LocalFoldersCard className="mt-3" />
       </SettingsSection>
     </div>
   )

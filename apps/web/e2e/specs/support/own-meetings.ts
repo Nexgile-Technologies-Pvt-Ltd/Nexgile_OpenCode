@@ -29,6 +29,10 @@ export interface HeldMeeting {
   /** Speaker, words, and the second. Absent: nobody wrote it down. */
   lines?: Array<[string, string, number?]>
   endedMinutesAgo?: number
+  /** Marked as private there. */
+  isPrivate?: boolean
+  /** The addresses of those who may not read its transcript. */
+  closedTo?: string[]
 }
 /** Holds a meeting that ends now, if not said otherwise. What was chosen a moment ago is for it. */
 export const holdMeeting = (kind: MeetingConnectionKind, { by = 'owner@acme.test', ...meeting }: HeldMeeting): Promise<{ id: string; startedAt: string; endedAt: string }> =>
@@ -38,6 +42,13 @@ export const changeMeeting = (kind: MeetingConnectionKind, id: string, change: {
   atMeetings('meeting', { place: kind, id, ...change })
 /** The place does not know the person's sign-in any more. */
 export const endSignIn = (kind: MeetingConnectionKind, address: string) => atMeetings('meetingaccounts', { place: kind, signOut: address })
+
+/** What the company there does from now on: a rule that keeps programs away from transcripts, or people whose account has no calendar. It holds for every test, so take it back. */
+export const changePlace = (kind: MeetingConnectionKind, change: { rule?: 'GraphAccessToTranscriptsDisabled' | null; without?: string[] }) => atMeetings('meetingaccounts', { place: kind, ...change })
+
+/** What was refused there is asked for again with the next look, not in ten minutes or more. */
+export const askAgain = (team: SpecsTeam): Promise<string> =>
+  systemSql([`update meeting_arrivals set next_try_at = now() where org_id = ${literal(team.orgId)} and next_try_at is not null`])
 
 /** Both features are behind switches; the service reads them again every 10 seconds. */
 export async function letMeetingsArrive(team: SpecsTeam, isOn = true): Promise<void> {

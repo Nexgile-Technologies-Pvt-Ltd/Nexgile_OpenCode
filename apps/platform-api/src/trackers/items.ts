@@ -14,6 +14,7 @@ import type { OrgTx } from '@nexgile/db'
 import { TRACKER_LIMITS, type PersonalDataPolicy } from '@nexgile/platform-client'
 import { findSecretsInContent, namedPasswordLines } from '@nexgile/shared/artifacts/secret-check'
 import { createHash } from 'node:crypto'
+import { tellTickets, ticketsBefore } from '../cowork/task-triggers/tickets-queue.ts'
 import { ApiError } from '../http/errors.ts'
 import { judgeText } from '../knowledge/personal-data/texts.ts'
 import type { ReadTicket } from './client.ts'
@@ -25,7 +26,7 @@ export type LeftOut = 'secret' | 'personal_data'
 const TITLE_CHARS = 500
 
 /** The text as it may be stored, or why it may not. `policy` is null while nothing is looked for. */
-function cleaned(text: string, max: number, policy: PersonalDataPolicy | null): { text: string } | { leftOut: LeftOut } {
+export function cleaned(text: string, max: number, policy: PersonalDataPolicy | null): { text: string } | { leftOut: LeftOut } {
   // PostgreSQL stores no zero character
   const safe = text.replaceAll('\0', '')
   // a password next to its name too: a ticket is where people write the sign-in of a test system down, and a Knowledge file's line with one is hidden
@@ -41,7 +42,7 @@ function cleaned(text: string, max: number, policy: PersonalDataPolicy | null): 
 
 const filled = (facts: Record<string, unknown>) => Object.fromEntries(Object.entries(facts).filter(([, v]) => v !== null && !(Array.isArray(v) && v.length === 0)))
 
-const digestOf = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 32)
+export const digestOf = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 32)
 
 /** A ticket's row, without what depends on the copy (its id, when it was read). `rule`: which of its comments are kept, if they were read. */
 export function rowOf(ticket: ReadTicket, policy: PersonalDataPolicy | null, rule: CommentRule | null) {
@@ -76,6 +77,7 @@ export function rowOf(ticket: ReadTicket, policy: PersonalDataPolicy | null, rul
       reporter: ticket.reporter,
       assignee: ticket.assignee,
       assigneeId: ticket.assigneeId,
+      agentId: ticket.agentId ?? null,
       sprint: ticket.sprint,
       labels: ticket.labels,
       components: ticket.components,
@@ -117,6 +119,8 @@ export async function storeTickets(tx: OrgTx, trackerId: string, rows: readonly 
   const asides = new Map(rows.map((r) => [r.row.external_id, r.aside]))
   const given = [...new Map(rows.map((r) => [r.row.external_id, r.row])).values()]
   if (given.length === 0) return { read: 0, added: 0, changed: 0, unchanged: 0, refused: 0 }
+  // AUT-2: a task may wait for what changes here
+  const old = await ticketsBefore(tx, trackerId, given.map((r) => r.external_id))
   const [stored] = await tx.named('trackers.store')<{ added: number; changed: number; ids: Record<string, string> }>`
     with given as materialized (
       select * from jsonb_to_recordset((${{ rows: given.map((r) => ({ ...r, id: Bun.randomUUIDv7() })) }}::jsonb) -> 'rows') as g (
@@ -142,6 +146,7 @@ export async function storeTickets(tx: OrgTx, trackerId: string, rows: readonly 
       coalesce(jsonb_object_agg(s.external_id::text, s.id), '{}'::jsonb) as ids
     from stored s left join before b on b.external_id = s.external_id`
   const { added, changed, ids } = stored!
+  if (old) await tellTickets(tx, trackerId, old, given, ids, now)
   // a run without comments leaves those that are there
   await storeAside(tx, trackerId, Object.entries(ids).flatMap(([externalId, itemId]) => {
     const aside = asides.get(externalId)

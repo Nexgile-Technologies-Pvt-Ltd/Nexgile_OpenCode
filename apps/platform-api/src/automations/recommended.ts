@@ -134,7 +134,7 @@ export async function addRecommended(
   callerId: string,
   projectId: string,
   entryId: string,
-  body: { repositoryId?: string | undefined; firstRun?: boolean | undefined; knowledgeFileId?: string | undefined; /** LRN-1: the limit of the month it starts with (lines.ts). */ maxCostUsdPerMonth?: number | undefined } | undefined,
+  body: { repositoryId?: string | undefined; firstRun?: boolean | undefined; knowledgeFileId?: string | undefined; /** LRN-1: the limit of the month it starts with (lines.ts). */ maxCostUsdPerMonth?: number | undefined; /** How it is called where it is made (lines.ts). */ name?: string | undefined } | undefined,
 ): Promise<{ row: AutomationRow; firstRun: RunRow | null }> {
   refuseWhileDisabled(env)
   const entry = (await offeredIn(tx, catalogue, env, projectId)).find((e) => e.id === entryId)
@@ -158,7 +158,7 @@ export async function addRecommended(
       automationId: added.id,
     })
   }
-  const row = await createAutomation(tx, env, callerId, projectId, entryCreateBody(entry, repositoryId, knowledgeFileId, body?.maxCostUsdPerMonth ?? null), { entryId: entry.id, version: entry.version })
+  const row = await createAutomation(tx, env, callerId, projectId, entryCreateBody(entry, repositoryId, knowledgeFileId, body?.maxCostUsdPerMonth ?? null, body?.name), { entryId: entry.id, version: entry.version })
   // the settings of an entry may be risky, which createAutomation refuses; this one is for Owners and Admins whatever they are
   await refuseUnlessAdmin(tx, callerId, row)
   if (entry.skill) await addSkillCopy(tx, env, callerId, projectId, entry.skill)

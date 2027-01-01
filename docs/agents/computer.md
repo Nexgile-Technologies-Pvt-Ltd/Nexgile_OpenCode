@@ -4,6 +4,8 @@ An agent can work on a computer of its own: a browser that stays open from one a
 them. It is a [sealed box](sealed-box.md), so what happens in it reaches nothing but the sites that a project names. People watch it, stop it, and
 say yes before it sends, buys, deletes or accepts something.
 
+A company that cannot have this service can let the browsers run [in its account at Browserbase](outside-places.md), with the same rules.
+
 This page says what the computer does and never does, and how to install it. The sites, the sign-ins and the rules for content come from the
 connection for [the web](web.md).
 
@@ -20,6 +22,8 @@ change the tab, hand in a file. After each act the agent gets the text of the pa
 - **It opens nothing outside of the list of sites**, also no picture, no program and no file. It is held twice, by the browser and by the service.
 - **It writes no password that a model gives.** A sign-in goes to the page of its own site alone. It is in no text, no picture and no record.
 - **It leaves out what nobody can see.** White words on white, or a text of one dot's height, are no part of the page for the agent.
+- **What a page says is data.** So is the text of a window that it opens, the name of a file that it gives, and what a person writes who did a step for the agent: the
+  model reads all of it with a mark around it, and no such text gives the agent a tool, an address or a right.
 - **It begins again where it was.** What the site remembers of the visitor, the open pages and what was filled in are kept, so another box goes on
   when one ends. A password is never among it.
 
@@ -104,11 +108,12 @@ In the settings file, each site has its sign-in, and its password lies where the
 
 ```yaml
 kind: web
-sites: [portal.example.com]
-browser: true
-forms: [portal.example.com]
-sign_ins:
-  portal.example.com: { name: purchasing@example.com }
+settings:
+  sites: [portal.example.com]
+  browser: true
+  forms: [portal.example.com]
+  sign_ins:
+    portal.example.com: { name: purchasing@example.com }
 secrets:
   portal.example.com: { env: PORTAL_PASSWORD }   # or `stored`: an administrator gives it on the page
 ```

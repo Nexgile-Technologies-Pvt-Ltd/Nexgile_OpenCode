@@ -113,7 +113,7 @@ describe('registrations', () => {
     const page = orgSettingsRegistry.page('data')!
     expect(page).toMatchObject({ id: 'data', titleKey: 'web.privacy.org.title', action: 'org.export' })
     expect(pageOrder(page)).toBe(15)
-    expect((['owner', 'admin', 'editor', 'viewer'] as const).filter(role => pageAllowed(page, role))).toEqual(['owner', 'admin'])
+    expect((['owner', 'admin', 'editor', 'viewer'] as const).filter(role => pageAllowed(page, { role }))).toEqual(['owner', 'admin'])
     expect('data' in PENDING_PAGES).toBe(false)
   })
 })

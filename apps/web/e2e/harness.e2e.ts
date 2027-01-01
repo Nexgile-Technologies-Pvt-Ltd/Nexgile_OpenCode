@@ -61,6 +61,33 @@ test.describe('the web suite harness @smoke', () => {
     }
   })
 
+  test('a message that fades while axe reads is no finding, and one that stays too pale is', async ({ page }) => {
+    await page.goto('/sign-in')
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    // puts axe into the page
+    await scanAccessibility(page)
+    /** A message in the corner that the first readings of axe see too pale: as beside other tests of the same person, where each falls into the fade of another one. */
+    const paleFor = (readings: number) => page.evaluate((readings) => {
+      const message = document.createElement('li')
+      message.setAttribute('data-sonner-toast', '')
+      message.textContent = 'A new member joined'
+      message.style.background = '#fff'
+      document.querySelector('main')!.append(message)
+      const { axe } = window as unknown as { axe: { run(...all: unknown[]): Promise<unknown> } }
+      const run = axe.run.bind(axe)
+      let read = 0
+      axe.run = (...all) => {
+        message.style.color = read++ < readings ? '#ccc' : '#111'
+        return run(...all)
+      }
+    }, readings)
+    const pale = async () => failingViolations(await scanAccessibility(page)).filter(v => v.id === 'color-contrast').flatMap(v => v.nodes.map(node => node.html))
+    await paleFor(3)
+    expect(await pale()).toEqual([])
+    await paleFor(Infinity)
+    expect(await pale()).toEqual([expect.stringContaining('A new member joined')])
+  })
+
   test('axe reads what a person has to scroll to: a text too pale below the first screen, and a button named otherwise than it reads', async ({ page, signInAs }) => {
     // not the owner: a notice from the test of another worker would change what is counted
     await signInAs(page, 'viewer@acme.test')

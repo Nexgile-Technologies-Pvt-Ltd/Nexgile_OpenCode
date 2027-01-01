@@ -1,0 +1,3 @@
+models:
+  main:
+    description: Writes about products, and sorts the sales of a month.

@@ -297,9 +297,10 @@ export class Runs {
       case 'helper.asked':
         return `${event.helper} is asked with ${valueText(event.input)}`
       case 'rule.decided': {
-        const rows = event.row === null && event.v === 2 ? event.rows : event.row === null ? null : [event.row]
+        const rows = event.row === null && event.v !== 1 ? event.rows : event.row === null ? null : [event.row]
+        const part = event.v !== 3 ? '' : event.variant === null ? ', in its basis,' : `, in its variant ${event.variant},`
         const by = rows === null ? '' : rows.length === 0 ? ' without a row that fits' : ` with the ${rows.length === 1 ? 'row' : 'rows'} ${rows.join(', ')}`
-        return `the rule ${event.rule} says${by}${output()}`
+        return `the rule ${event.rule}${part} says${by}${output()}`
       }
       case 'memory.used': {
         const { does, entries, refused, input } = event as unknown as { does: string; entries: string[]; refused: string | null; input: { text?: string } }
@@ -326,6 +327,11 @@ export class Runs {
       case 'database.asked': {
         const { connection, sql, values } = event as unknown as { connection: string; sql: string; values: string[] }
         return `asks the database ${connection}: ${sql}${values.length === 0 ? '' : `, with ${values.join(', ')}`}`
+      }
+      case 'database.put_together': {
+        const { sources, rows, ms } = event as unknown as { sources: Array<{ connection: string; title: string; rows: number; times: number }>; rows: number | null; ms: number }
+        const gave = sources.map(({ connection, title, rows: count, times }) => `${title} in ${connection} ${times === 0 ? 'was not asked' : `gave ${count} ${count === 1 ? 'row' : 'rows'}`}`).join(', ')
+        return rows === null ? `cannot put the rows of several sources together: ${gave}` : `puts the rows of several sources together and forgets them: ${gave}. The answer has ${rows} ${rows === 1 ? 'line' : 'lines'}, after ${ms} ms`
       }
       case 'other_agent.told': {
         const { agent, host, text, data } = event as unknown as { agent: string; host: string; text: string | null; data: unknown }
@@ -369,6 +375,8 @@ export class Runs {
       case 'file.written':
         if (event.drawn) return `a model made the picture ${event.name}, version ${event.version} (${event.drawn.width} × ${event.drawn.height} dots, ${Math.ceil(Number(event.size) / 1000).toLocaleString('en-US')} kB)`
         return event.isNew === true ? `wrote the file ${event.name}, version ${event.version} (${Math.ceil(Number(event.size) / 1000).toLocaleString('en-US')} kB)` : `the file ${event.name} is as it was, version ${event.version}`
+      case 'file.not_written':
+        return `did not write the file ${event.name}: ${event.misfits === 1 ? 'one value does' : `${event.misfits} values do`} not fit its shape`
       case 'sheet.made':
         return `${event.basedOn === null ? 'put' : 'changed'} ${event.kind === 'code' ? 'code' : `a ${event.kind}`} beside the chat (sheet ${event.sheet}, version ${event.version})`
       case 'action.asked':

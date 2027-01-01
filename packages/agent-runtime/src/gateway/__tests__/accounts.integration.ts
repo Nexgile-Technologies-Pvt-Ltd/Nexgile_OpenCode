@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { ActionRequest, RunScope, StopQuestion } from '../../contracts/index.ts'
 import { sweepArea } from '../../ledger/index.ts'
-import { deleteIdentity, type IdentityKey, putConnection, putIdentity } from '../../store/index.ts'
+import { deleteIdentity, getConnection, type IdentityKey, putConnection, putIdentity } from '../../store/index.ts'
 import { openConnections } from '../../store/testing/index.ts'
 import { refundsPackage } from './package.ts'
 import { book, codeOf, type GatewayWorld, gatewayWorld, STOP } from './world.ts'
@@ -128,6 +128,13 @@ describe('in an area for tests', () => {
     w.package.reads['get-refund']!.connection = 'ledgerly-reports'
     w.restart()
   }
+  // as the real ones: what the area does not have, nobody reaches
+  let all: GatewayWorld['parts']['connectors']
+  beforeAll(() => {
+    all = w.parts.connectors
+    w.parts.connectors = { of: async (area, name) => ((await w.people.t.store.inArea(area, (tx) => getConnection(tx, name))) ? all.of(area, name) : null) }
+  })
+  afterAll(() => void (w.parts.connectors = all))
   const connect = (name: string, area = 'finance') => w.people.t.store.inArea(area, (tx) => putConnection(tx, { name, kind: 'http', settings: {}, by: 'test', at: new Date('2027-01-04T09:00:00Z') }))
   beforeEach(async () => {
     await w.people.sql`delete from identities`
@@ -143,7 +150,8 @@ describe('in an area for tests', () => {
     await connect('ledgerly-reports', 'sales')
     expect(codeOf(await w.gateway.act(book(scope)))).toBe('refused no_access')
     w.testAreas.add('finance')
-    expect(await w.gateway.act(book(scope))).toMatchObject({ code: 'no_access', message: 'Nobody of this package may use the system "ledgerly-reports" in this area, and it is needed here.' })
+    // it is not forbidden, it is not there: the run waits for it (not-connected.integration.ts)
+    expect(await w.gateway.act(book(scope))).toMatchObject({ kind: 'refused', code: 'unavailable', isAway: true, message: expect.stringContaining('The connection "ledgerly-reports" is not set up in this area.') })
     expect(called()).toEqual({ writes: [], reads: [] })
     await connect('ledgerly-reports')
     w.finance.next = ['loses_answer', 'books']
@@ -155,6 +163,7 @@ describe('in an area for tests', () => {
 
   test('one with an identity has only what it says, also when that is nothing, and its neighbor is not held by it', async () => {
     await connect('ledgerly')
+    await connect('ledgerly-of-agent')
     w.testAreas.add('finance')
     await give(AGENT, {})
     expect(codeOf(await w.gateway.act(book(scope)))).toBe('refused no_access')

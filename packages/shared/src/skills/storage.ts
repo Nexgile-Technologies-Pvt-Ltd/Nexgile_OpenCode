@@ -21,7 +21,7 @@ import type { LoadedSkill, SkillMetadata, SkillSource } from './types.ts';
 import { frontMatterNamesModes, skillModeSlugsFromFrontMatter } from './mode-availability.ts';
 import { normalizeModeSlug } from '../modes/builtin.ts';
 import { getWorkspaceSkillsPath } from '../workspaces/storage.ts';
-import { getEnabledPluginSkillRoots } from '../plugins/roots.ts';
+import { getEnabledPluginSkillRoots, pluginRulesState } from '../plugins/roots.ts';
 import { recordSkillScan } from './scans.ts';
 import { currentSkillsPolicy, skillsPolicyFingerprint } from './policy-state.ts';
 import type { SkillsPolicyDecision } from './skills-policy.ts';
@@ -30,6 +30,7 @@ import { readSkillMcpServers } from './skill-mcp-claims.ts';
 import { builtinSkillsDir, isBuiltinSkillUsable } from './builtin-skills.ts';
 import { listOrgSkillFolders } from './org-skills.ts';
 import { isFolderName } from '../utils/folder-name.ts';
+import { isShellSwitchedOff } from './skill-shell.ts';
 import { findNestedSkillFolders, listNestedSkillDirectories, nestedSkillName, type NestedSearchProblem } from './nested-skills.ts';
 import {
   validateIconValue,
@@ -208,7 +209,8 @@ function parseSkillFile(content: string): { metadata: SkillMetadata; body: strin
         ...(parsed.data['disable-model-invocation'] === true || parsed.data['disable-model-invocation'] === 'true'
           ? { disableModelInvocation: true }
           : {}),
-        ...(parsed.data.hooks && typeof parsed.data.hooks === 'object' && !Array.isArray(parsed.data.hooks)
+        // `run-commands: false` (CLI-9): neither its commands nor its hooks run
+        ...(parsed.data.hooks && typeof parsed.data.hooks === 'object' && !Array.isArray(parsed.data.hooks) && !isShellSwitchedOff(parsed.data)
           ? { hooks: parsed.data.hooks as Record<string, unknown> }
           : {}),
         ...modeSlugsField(parsed.data),
@@ -459,7 +461,7 @@ export function loadAllSkills(workspaceRoot: string, projectRoot?: string): Load
   // The skills policy (SKL-04): no project skills, forbidden names. A changed policy is a new list.
   const policy = currentSkillsPolicy();
   if (projectRoot && !policy.allowProjectSkills) projectRoot = undefined;
-  const cacheKey = `all::${workspaceRoot}::${projectRoot ?? ''}::${skillsPolicyFingerprint()}`;
+  const cacheKey = `all::${workspaceRoot}::${projectRoot ?? ''}::${skillsPolicyFingerprint()}::${pluginRulesState(workspaceRoot)}`;
   const now = Date.now();
   const cached = skillsCache.get(cacheKey);
   if (cached && now - cached.ts < SKILLS_CACHE_TTL) {

@@ -8,21 +8,28 @@
  */
 import type { GitAccountCard, Message, MessageAuthor } from '@nexgile/core/types'
 import { getThreadCommandEnv } from '@nexgile/shared/agent'
-import { accountThereNote, personGitNote, type AccountAsk } from '@nexgile/shared/git/person-git'
+import { accountThereNote, personGitNote, type AccountAsk, type PersonGitSession } from '@nexgile/shared/git/person-git'
 import { generateMessageId } from '@nexgile/shared/protocol'
 import type { SessionManager } from '../SessionManager'
+import { btwRootSessionId } from './btw'
 import type { ManagedSession } from './managed-session'
 import { sessionLog } from './runtime'
-import { turnPersonOf } from './turn-persons'
+import { gitPersonOf } from './turn-persons'
 
 /** Before the agent of a turn is made: the way to the Git servers for the person it works for. Never throws. */
 export async function beginTurnGit(this: SessionManager, managed: ManagedSession): Promise<void> {
   const host = this.personGitHost
   if (!host) return
-  managed.turnGit = await host.turnBegins({ id: managed.id, hasHooks: getThreadCommandEnv(managed.id) !== undefined, person: () => turnPersonOf(managed) })
-  for (const at of managed.turnGit) if (at.as === 'person') settleCards.call(this, managed, card => card.server === at.host)
+  managed.turnGit = await host.turnBegins({ id: managed.id, hasHooks: getThreadCommandEnv(managed.id) !== undefined, person: () => gitPersonOf(managed), place: () => placeOf(this, managed) })
+  for (const at of managed.turnGit) if (at.as === 'person' || at.hasAccount) settleCards.call(this, managed, card => card.server === at.host && (at.as === 'person' || card.isBots === true))
   // The agent's program keeps the environment it began with; the conversation goes on in a new one
   if (managed.agent && managed.agentGitEnv !== gitEnvOf.call(this, managed)) await this.disposeManagedAgentRuntime(managed, 'another way to the Git servers')
+}
+
+function placeOf(manager: SessionManager, managed: ManagedSession): ReturnType<PersonGitSession['place']> {
+  const id = btwRootSessionId(manager, managed)
+  const chat = manager.sessions.get(id)
+  return { folders: [managed.workingDirectory, ...(managed.additionalDirectories ?? [])].filter(folder => folder !== undefined), chat: { id, ...(chat?.name && !chat.hidden && { title: chat.name }) } }
 }
 
 const gitEnvOf = function (this: SessionManager, managed: ManagedSession): string {
@@ -65,7 +72,7 @@ export function endTurnGit(this: SessionManager, managed: ManagedSession): void 
 function askForAccount(this: SessionManager, managed: ManagedSession, ask: AccountAsk): void {
   const waits = managed.messages.findLast(message => message.gitAccount?.status === 'waiting' && message.gitAccount.server === ask.host && message.gitAccount.person.id === ask.personId)
   if (waits?.gitAccount?.needs === ask.needs) return
-  const card: GitAccountCard = { provider: ask.provider, server: ask.host, needs: ask.needs, person: authorOf(managed, ask.personId), url: ask.page, status: 'waiting' }
+  const card: GitAccountCard = { provider: ask.provider, server: ask.host, needs: ask.needs, person: authorOf(managed, ask.personId), url: ask.page, status: 'waiting', ...(ask.isBots && { isBots: true }) }
   const message: Message = waits ?? { id: `gitaccount-${generateMessageId()}`, role: 'info', content: '', timestamp: this.monotonic() }
   message.gitAccount = card
   message.content = `Waits for a Git account: ${card.person.name}, ${ask.host}`

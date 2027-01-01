@@ -154,9 +154,12 @@ test('40 ways out of a page: each works in an open page, and none beside a conve
     const place = page.locator('iframe')
     await expect(place).toHaveAttribute('sandbox', '')
     for (at = 0; at < WAYS.length; at++) {
-      await place.evaluate((one: HTMLIFrameElement) => { one.src = one.src.replace(/(\?.*)?$/, '') })
       const { name, press } = WAYS[at]!
-      await expect(frame(page).locator(`#there[data-at="${at}"]`), name).toBeVisible()
+      // Firefox shows the page each time, but now and then the tests lose hold of a frame that loads its address again: then once more
+      await expect(async () => {
+        await place.evaluate((one: HTMLIFrameElement) => { one.src = one.src.replace(/(\?.*)?$/, '') })
+        await expect(frame(page).locator(`#there[data-at="${at}"]`), name).toBeVisible({ timeout: 3000 })
+      }).toPass({ timeout: 20_000 })
       if (press) await frame(page).locator(press).click()
       await page.waitForTimeout(150)
       expect([page.url(), await page.title(), heard, [...outside.came]], name).toEqual([address, title, [], []])

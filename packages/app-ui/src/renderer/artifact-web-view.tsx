@@ -20,6 +20,7 @@ import { FocusProvider } from '@/context/FocusContext'
 import { ModalProvider } from '@/context/ModalContext'
 import { ThemeProvider } from '@/context/ThemeContext'
 import { NavigationProvider } from '@/contexts/NavigationContext'
+import { DatabaseAnswers } from '@/components/databases/DatabaseAnswers'
 import { windowWorkspaceIdAtom } from '@/atoms/sessions'
 import { useTheme } from '@/hooks/useTheme'
 import { Toaster } from '@/components/ui/sonner'
@@ -97,9 +98,11 @@ function BrowserView() {
                     isSessionsReady
                   >
                     <AppShellProvider value={shell}>
-                      <div className="h-full text-foreground">
-                        <ArtifactBrowserWindow target={ARTIFACT_WINDOW} />
-                      </div>
+                      <DatabaseAnswers>
+                        <div className="h-full text-foreground">
+                          <ArtifactBrowserWindow target={ARTIFACT_WINDOW} />
+                        </div>
+                      </DatabaseAnswers>
                     </AppShellProvider>
                   </NavigationProvider>
                 </TooltipProvider>

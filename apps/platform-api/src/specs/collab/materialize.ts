@@ -28,6 +28,7 @@ import type { Logger } from '../../observability/logger.ts'
 import { followDifferencesInTx } from '../../drift/differences/follow-text.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import { followDemandLinksInTx } from '../demands/link-rows.ts'
+import { behindSinceInTx } from '../design-behind.ts'
 import { followGoalLinksInTx, followGoalsInTx, hasGoalDocumentKind, writerOf } from '../goals/follow.ts'
 import { followCaseStatesInTx } from '../requirement-cases/rows.ts'
 import { followScopeInTx } from '../scope/rows.ts'
@@ -73,16 +74,20 @@ export function offDocumentMaterialized(name: string): void {
  * They keep things of the document for everybody (its links, its search index), so they read the whole project, also after a
  * change by somebody who sees a part of it (SGN-7). A page of a private area (KNW-3) has its links and marks too: they are its project's,
  * so nobody else is shown them.
+ * False: one of them failed, and the log says which.
  */
-export async function runMaterializedHandlers(e: DocumentMaterialized, log: Logger): Promise<void> {
+export async function runMaterializedHandlers(e: DocumentMaterialized, log: Logger): Promise<boolean> {
+  let isDone = true
   for (const [name, { handle, unchanged }] of HANDLERS) {
     if (e.markdownChanged === false && !unchanged) continue
     try {
       await asPlatform(() => handle(e), { privateAreas: 'platform' })
     } catch (err) {
+      isDone = false
       log.warn('A materialized-document handler failed', { event: 'specs.collab.materialize_handler_failed', handler: name, document_id: e.documentId, revision: e.revision, err })
     }
   }
+  return isDone
 }
 
 export type MaterializeOutcome =
@@ -122,7 +127,10 @@ async function touchSpecInTx(tx: OrgTx, specId: string): Promise<void> {
     where org_id = ${tx.orgId} and id = (select id from specs where org_id = ${tx.orgId} and id = ${specId} for no key update skip locked)`
 }
 
-/** Writes the Markdown of a document when it changed (one row lock, `for update`), in the caller's transaction. */
+/**
+ * Writes the Markdown of a document when it changed, in the caller's transaction, with one row lock. It is `for no key update`, as a group commit's:
+ * with `for update` everybody waits who only names the document (a comment, a picture, a link of a work item), and what they hold may be what this needs.
+ */
 export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: MaterializeInput): Promise<MaterializeOutcome> {
   const [row] = await tx.named('specs.collab.materialize.read')<{ projectId: string; specId: string | null; kind: SpecDocumentKind; sha: string; revision: string; size: number; deleted: boolean; previous: string | null; sourced: string | null; linked: string | null; demanded: string | null; scoped: string | null; goaled: string | null; cased: string | null; shared: string | null; differs: string | null; built: boolean }>`
     select project_id as "projectId", spec_id as "specId", kind, markdown_sha256 as sha, revision::text as revision, size_bytes as size, deleted_at is not null as deleted,
@@ -137,7 +145,7 @@ export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: 
            (select d.markdown where d.kind = 'requirements' and exists (select 1 from shared_requirements r where r.org_id = d.org_id and r.document_id = d.id)) as shared,
            (select d.markdown where exists (select 1 from drift_difference_places x where x.org_id = d.org_id and x.document_id = d.id)) as differs,
            ${hasKeptWords(tx)} as built
-    from spec_documents d where id = ${input.documentId} and org_id = ${tx.orgId} for update`
+    from spec_documents d where id = ${input.documentId} and org_id = ${tx.orgId} for no key update`
   if (!row || row.deleted) return { status: 'gone' }
   const current = Number(row.revision)
   if (input.uptoUpdateId !== undefined) {
@@ -155,8 +163,10 @@ export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: 
   const maxBytes = documentMaxBytes(row.kind, input.maxBytes)
   if (size > maxBytes) return { status: 'too_large', revision: current, sizeBytes: size, maxBytes }
   await noticeChangeInTx(tx, { documentId: input.documentId, projectId: row.projectId, kind: row.kind, actorUserId: input.actorUserId, atOnce: input.atOnce === true, suggestionIds: input.suggestionIds ?? [] })
+  const behindSince = await behindSinceInTx(tx, { documentId: input.documentId, kind: row.kind, isFromProgram: input.program === 'api', suggestionIds: input.suggestionIds ?? [] })
   const [updated] = await tx.named('specs.collab.materialize.write')<{ revision: string }>`
-    update spec_documents set markdown = ${input.markdown}, markdown_sha256 = ${sha}, size_bytes = ${size}, revision = revision + 1, updated_at = now(), text_changed_at = now()
+    update spec_documents set markdown = ${input.markdown}, markdown_sha256 = ${sha}, size_bytes = ${size}, revision = revision + 1, updated_at = now(), text_changed_at = now(),
+      behind_since = ${behindSince}
     where id = ${input.documentId} and org_id = ${tx.orgId}
     returning revision::text as revision`
   const revision = Number(updated?.revision ?? current + 1)

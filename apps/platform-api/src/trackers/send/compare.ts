@@ -4,6 +4,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { TRACKER_SENDING_LIMITS, WORK_ITEM_STATUSES, WORK_ITEM_TICKET_FIELDS, type TrackerChanges, type TrackerOwners, type TrackerSending, type WorkItemTicketField } from '@nexgile/platform-client'
+import { agentAccounts } from '../../automations/ticket-starts/store.ts'
 import { keyOf, readItemsByIds, type WorkItemRow } from '../../specs/work-items/records.ts'
 import { ticketAddress } from '../client.ts'
 import { stateOf, type ResolvedMapping } from '../mapping.ts'
@@ -29,12 +30,15 @@ const thereOf = (mapping: ResolvedMapping, sync: Pick<SyncRow, 'statuses'>): Pic
 export async function meantBy(tx: OrgTx, tracker: TrackerRow, sync: SyncRow): Promise<Meant> {
   const { mapping } = await mappingOf(tx, tracker)
   const { members, accounts } = await accountsAt(tx, tracker.address)
+  const agents = await agentAccounts(tx, tracker.id)
   const stateIn = stateOf(mapping)
   return {
     there: {
       ...thereOf(mapping, sync),
       priority: meaningOfPriority(sync.priorities, tracker.shape.ready),
+      ...(tracker.shape.noPriority ? { noPriority: true } : {}),
       person: (id) => members.get(id) ?? null,
+      agent: (id) => agents.has(id),
       account: (id) => accounts.get(id) ?? null,
       forms: productOf(tracker.kind).forms,
       dropped: (resolution) => stateIn({ statusId: '', status: '', category: null, resolution }) === 'canceled',

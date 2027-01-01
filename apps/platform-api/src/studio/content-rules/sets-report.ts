@@ -95,7 +95,7 @@ export async function rulesReport(env: ReleaseEnv, tx: OrgTx, actor: RulesActor,
   const { lawyer } = inUse
   return {
     format: STUDIO_RULES_REPORT, made_at: new Date(env.now()).toISOString(), made_by: nameOf(actor.userId), organization: { id: tx.orgId, name: organization },
-    notes: [t(`${SETS}.report.note.advice`), t(`${SETS}.report.note.seen`, { name: nameOf(actor.userId) ?? '' }), t(`${SETS}.report.note.record`)],
+    notes: [t(`${SETS}.report.note.advice`), t(`${SETS}.report.note.seen`, { name: nameOf(actor.userId) ?? '' }), t(`${SETS}.report.note.record`), ...(law.hasNote ? [t(`${SETS}.of.${set}.note`)] : [])],
     set: {
       id: set, title: t(`${SETS}.of.${set}.title`), law: t(`${SETS}.of.${set}.law`), edition: inUse.edition, as_of: law.asOf, since: ofSet.since(nameOf),
       lawyer: lawyer ? { name: lawyer.name, on: lawyer.on, written_by: nameOf(lawyer.by), written_at: lawyer.at ?? null } : null,

@@ -9,6 +9,7 @@ import { useComputerUse } from '@/hooks/useComputerUse'
 import { cn } from '@/lib/utils'
 import { fuzzyMatch } from '@/lib/fuzzy-match'
 import {
+  INLINE_MENU_FITTED,
   INLINE_MENU_FOOTER,
   INLINE_MENU_ITEM,
   INLINE_MENU_LIST,
@@ -25,7 +26,8 @@ import { EDITOR_SLASH_COMMANDS, PROMPT_SLASH_COMMANDS, isCommandNameSteeringCann
 import type { SlashInvocation } from '@nexgile/shared/plugins/types'
 import { mcpPromptArgumentHint, mcpPromptCommandName } from '@nexgile/shared/slash-commands/mcp-prompts'
 import type { McpPromptGroup } from '@nexgile/shared/protocol'
-import { inlineMenuBox, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
+import { inlineMenuBox, inlineMenuMaxHeight, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
 
 // ============================================================================
 // Types
@@ -513,7 +515,7 @@ export function SlashCommandMenu({
       <CommandPrimitive.List className={showDescriptions ? MENU_DESCRIBED_LIST_STYLE : MENU_LIST_STYLE}>
         {allFilteredCommands.length === 0 ? (
           <CommandPrimitive.Empty className="py-4 text-center text-label text-tertiary">
-            No commands found
+            {t('slash.noCommandsFound')}
           </CommandPrimitive.Empty>
         ) : filteredGroups ? (
           // Group-based rendering with smart separators
@@ -648,11 +650,11 @@ export function InlineSlashCommand({
     <div
       ref={menuRef}
       data-inline-menu
-      className={cn('fixed z-dropdown', MENU_CONTAINER_STYLE, INLINE_MENU_ORIGIN, className)}
-      style={{ ...inlineMenuBox(position, SLASH_MENU_WIDTH), bottom: bottomPosition }}
+      className={cn('fixed z-dropdown', MENU_CONTAINER_STYLE, INLINE_MENU_ORIGIN, INLINE_MENU_FITTED, className)}
+      style={{ ...inlineMenuBox(position, SLASH_MENU_WIDTH), bottom: bottomPosition, maxHeight: inlineMenuMaxHeight(position) }}
     >
       {/* Keep the keyboard in the composer when an entry is clicked: what the user types right after picking one follows the command */}
-      <div ref={listRef} className={SLASH_LIST_STYLE} role="listbox" aria-label={t('slash.menuLabel')} onMouseDown={(e) => e.preventDefault()}>
+      <div ref={listRef} data-menu-list className={SLASH_LIST_STYLE} role="listbox" aria-label={t('slash.menuLabel')} onMouseDown={(e) => e.preventDefault()}>
         {filteredSections.map((section) => (
           <React.Fragment key={section.id}>
             {/* Section header */}
@@ -700,7 +702,7 @@ export function InlineSlashCommand({
         <span className="flex shrink-0 items-center gap-2" aria-hidden="true">
           <KbdGroup><Kbd>↑</Kbd><Kbd>↓</Kbd></KbdGroup>
           <Kbd>↵</Kbd>
-          <Kbd>esc</Kbd>
+          <Kbd>{t('slash.esc')}</Kbd>
         </span>
       </div>
     </div>
@@ -939,7 +941,7 @@ export function buildSlashSections(
   const invocationItem = (item: SlashInvocation, icon: React.ReactNode, idPrefix: 'skill' | 'command'): SlashCommand => ({
     id: `${idPrefix}:${item.name}`,
     label: `/${item.name}`,
-    description: item.description || (item.label !== item.name ? item.label : ''),
+    description: builtIn(item.description) || (item.label !== item.name ? item.label : ''),
     ...(item.argumentHint ? { hint: item.argumentHint } : {}),
     match: item.name,
     icon,

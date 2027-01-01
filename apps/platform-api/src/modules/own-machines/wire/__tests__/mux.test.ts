@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { CLOSED, FRAME, Mux, MESSAGE_BYTES, PART_BYTES, splice, WINDOW_BYTES, type Header, type Message, type MuxStream, type Wire } from '../mux.ts'
+import { CLOSED, FRAME, MAX_STREAMS, MESSAGE_BYTES, Mux, PART_BYTES, splice, WINDOW_BYTES, type Header, type Message, type MuxStream, type Wire } from '../mux.ts'
 
 /** Two ends of a connection; `rate`: bytes that leave in a millisecond (all at once without it). */
 function pair(o: { rate?: number; onOpen?: (stream: MuxStream, header: Header) => void } = {}) {
@@ -167,6 +167,44 @@ describe('streams over one connection', () => {
     s.end()
     s.send('never sent')
     expect(await all(s)).toMatchObject({ messages: ['150 bytes'], code: 1000 })
+  })
+
+  test('a stream that both sides ended is forgotten, however many there were, and what came before its end is still read', async () => {
+    const { a, b } = pair({
+      onOpen: (stream) =>
+        stream.handle({
+          onEnd() {
+            stream.send('one')
+            stream.send('two')
+            stream.end()
+          },
+        }),
+    })
+    const ask = (onMessage: (m: Message) => void | Promise<void>, before = () => {}) =>
+      new Promise<boolean>((resolve) => {
+        const stream = a.begin({ k: 'x' })
+        stream.handle({ onMessage, onEnd: () => (before(), resolve(stream.closed)) })
+        stream.end()
+      })
+    for (let i = 0; i < MAX_STREAMS + 100; i++) expect(await ask(() => {})).toBe(true)
+    expect([a.open, b.open]).toEqual([0, 0])
+
+    const slow: Message[] = []
+    let wasOpen = -1
+    await ask(async (m) => (await Bun.sleep(5), void slow.push(m)), () => (wasOpen = a.open))
+    expect([slow, wasOpen]).toEqual([['one', 'two'], 0])
+  })
+
+  test('the connection breaks after both ended: what came is read to its end, and nobody hears that it broke off', async () => {
+    const { a } = pair({ onOpen: (stream) => (stream.handle({}), stream.send('all of it'), stream.end()) })
+    const stream = a.begin({ k: 'x' })
+    stream.end()
+    await Bun.sleep(5)
+    a.lost('cut')
+    const heard: unknown[] = []
+    stream.handle({ onMessage: (m) => void heard.push(m), onEnd: () => heard.push('end'), onClose: () => heard.push('closed') })
+    await Bun.sleep(5)
+    expect(heard).toEqual(['all of it', 'end'])
   })
 
   test('a reader that throws closes its stream, and no other', async () => {

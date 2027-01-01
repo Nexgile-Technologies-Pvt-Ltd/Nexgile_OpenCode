@@ -1,6 +1,6 @@
 /** RUL-1: writing the ids of a feature's rules, and settling the ids of a text an agent wrote. */
 import { describe, expect, test } from 'bun:test'
-import { droppedRuleIds, highestNumbers, idsOfPassage, repeatedRuleIds, replaceRuleIds, ruleIdsOf, rulePrefixFor, rulesWithoutId, settleRuleIds, writeRuleIds } from '../feature-rule-ids.ts'
+import { droppedRuleIds, highestNumbers, idsOfPassage, isTextButNumbers, misplacedRequirements, repeatedRuleIds, replaceRuleIds, ruleIdsOf, rulePrefixFor, rulesWithoutId, settleRuleIds, writeRuleIds } from '../feature-rule-ids.ts'
 import { parseFeatureRules } from '../feature-rules.ts'
 import { newFeatureMarkdown } from '../features.ts'
 
@@ -118,5 +118,43 @@ describe('an agent answers with a new text', () => {
     const base = FEATURE('- One rule.', 'Another rule.')
     expect(settleRuleIds(base, base.replace('One', 'REQ-ONE-001: One'))).toEqual({ markdown: base, restored: 0, fresh: [] })
     expect(settleRuleIds(base, base)).toEqual({ markdown: base, restored: 0, fresh: [] })
+  })
+})
+
+describe('a requirement outside the sections of rules (DPH-7)', () => {
+  const REQUIREMENT = "### REQ-BSK-001: Find the basket again\n\n**User Story:** As a customer, I want it, so that I go on.\n\n#### Acceptance Criteria\n\n1. WHEN a customer signs in THEN the shop SHALL show the basket.\n"
+  test('is found where nothing would count it: on a page without sections, under another heading, and as a section of its own', () => {
+    expect(misplacedRequirements('# Basket\n', `# Basket\n\n${REQUIREMENT}`)).toEqual(['REQ-BSK-001: Find the basket again'])
+    expect(misplacedRequirements('', `# Basket\n\n## Open points\n\n${REQUIREMENT}`)).toEqual(['REQ-BSK-001: Find the basket again'])
+    expect(misplacedRequirements('', `# Basket\n\n## Requirements\n\n${REQUIREMENT.replace('###', '##')}`)).toEqual(['REQ-BSK-001: Find the basket again'])
+    expect(misplacedRequirements('', '# Basket\n\n### Requirement 1: Find the basket again\n')).toEqual(['Requirement 1: Find the basket again'])
+  })
+  test('is none in the sections, in each language and also under "Not live", in a code block, or when it stood there before', () => {
+    for (const heading of ['Requirements', 'Anforderungen', 'Behaviour and rules', 'Regeln']) expect(misplacedRequirements('', `# Basket\n\n## ${heading}\n\n${REQUIREMENT}`), heading).toEqual([])
+    expect(misplacedRequirements('', `# Basket\n\n## Requirements\n\n### Not live\n\n#${REQUIREMENT}`)).toEqual([])
+    expect(misplacedRequirements('', `# Basket\n\n\`\`\`md\n${REQUIREMENT}\`\`\`\n`)).toEqual([])
+    expect(misplacedRequirements(`# Basket\n\n${REQUIREMENT}`, `# Basket\n\n${REQUIREMENT}\nMore words.\n`)).toEqual([])
+    expect(misplacedRequirements('', '# Basket\n\n## Overview\n\nSee REQ-BSK-001: it says how.\n\n- REQ-BSK-001: how\n\n### What a requirement is\n')).toEqual([])
+  })
+})
+
+describe('the same text but for the numbers that the platform gives', () => {
+  const page = (heading: string, more = '') => `# Basket\n\n## Requirements\n\n### ${heading}\n\nSee REQ-PAY-001.\n\n#### Acceptance Criteria\n\n1. WHEN somebody leaves THE SYSTEM SHALL keep it.\n1. AC-BSK-001.1 IF it is empty THEN THE SYSTEM SHALL say so, see AC-BSK-001.1.\n${more}`
+  const given = page('REQ-BSK-007: Keep it').replace('\n1. AC-BSK-001.1 IF', '\n2. AC-BSK-007.1 IF').replace('see AC-BSK-001.1', 'see AC-BSK-007.1')
+
+  test('a heading that had none, one of a change, or one twice; what names it below goes with it, and the list counts on', () => {
+    for (const was of ['Keep it', 'Requirement 3: Keep it']) expect(isTextButNumbers(page(was).replaceAll('AC-BSK-001.1', 'the first'), page('REQ-BSK-007: Keep it').replaceAll('AC-BSK-001.1', 'the first').replace('\n1. the', '\n2. the'))).toBe(true)
+    expect(isTextButNumbers(page('REQ-BSK-001: Keep it'), given)).toBe(true)
+    expect(isTextButNumbers(given, given)).toBe(true)
+    // a criterion that had the number of another one
+    expect(isTextButNumbers('- AC-BSK-001.1 WHEN one', '- AC-BSK-001.2 WHEN one')).toBe(true)
+  })
+
+  test('any word, another number that a text names, a line more, a heading that lost its number: somebody wrote', () => {
+    const was = page('REQ-BSK-001: Keep it')
+    for (const now of [given.replace('leaves', 'goes'), given.replace('REQ-PAY-001', 'REQ-PAY-002'), page('REQ-BSK-007: Keep all of it'), `${given}\nMore.\n`, given.replace('#### ', '### '), page('Keep it'), given.replace('see AC-BSK-007.1', 'see AC-BSK-007.2')])
+      expect(isTextButNumbers(was, now)).toBe(false)
+    expect(isTextButNumbers('1. One', '1) One')).toBe(false)
+    expect(isTextButNumbers('1. One', '- One')).toBe(false)
   })
 })

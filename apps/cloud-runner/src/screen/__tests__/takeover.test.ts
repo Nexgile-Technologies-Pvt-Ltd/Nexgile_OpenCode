@@ -8,7 +8,7 @@ const [eddie, mia, victor, olivia] = [caller('Eddie'), caller('Mia'), caller('Vi
 function takeover() {
   let at = 0
   const changes: Array<HandBack | null> = []
-  const screen = new ScreenTakeover({ now: () => at, changed: how => changes.push(how), idleMs: 1000 })
+  const screen = new ScreenTakeover({ what: 'screen', now: () => at, changed: how => changes.push(how), idleMs: 1000 })
   return { screen, changes, pass: (ms: number) => { at += ms; screen.sweep() } }
 }
 
@@ -30,6 +30,17 @@ describe('who drives the screen', () => {
     const { screen } = takeover()
     expect(() => screen.act('take-over', victor)).toThrow('A viewer can watch the screen but not take it over.')
     expect(() => screen.assertMayChange(victor, 'change its size')).toThrow('A viewer can watch the screen but not change its size.')
+  })
+
+  it('is nobody without the right to use the browser of a workspace (CTL-3)', () => {
+    const { screen } = takeover()
+    const without = { ...mia, rights: ['cowork.threads.start'] }
+    expect(() => screen.act('take-over', without)).toThrow('Your roles in the organisation do not let you use the browser and the screen of a workspace, so you can watch it but not take it over.')
+    const withIt = { ...mia, rights: ['cowork.browser.use'] }
+    screen.act('take-over', withIt)
+    expect(screen.takesInput(withIt)).toBe(true)
+    // it was taken away while they had it
+    expect(screen.takesInput(without)).toBe(false)
   })
 
   it('changes from one member to another only through the workspace\'s owner', () => {

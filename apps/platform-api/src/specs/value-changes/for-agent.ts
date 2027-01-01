@@ -11,11 +11,12 @@ import { valueKey, valuesIn, type WrittenValue } from '@nexgile/spec-model/writt
 import { testsActionsOn } from '../../testing/authz.ts'
 import { findPlaces } from './find.ts'
 import { placeName } from './kind.ts'
-import type { FoundPlace } from './store.ts'
+import { isExample, type FoundPlace } from './store.ts'
 
 const VALUES = 3
 const PAGES = 20
 const OTHERS = 10
+const EXAMPLES = 15
 const PENDING = 500
 const AROUND = 120
 
@@ -63,19 +64,27 @@ export async function otherPlacesNote(tx: OrgTx, asked: Asked): Promise<string> 
       const sentence = letters(p.sentence)
       return waiting.some((s) => s.documentId === p.documentId && s.before !== '' && (s.before.includes(sentence) || (sentence.includes(s.before) && s.before.includes(letters(p.written)))))
     }
-    const { places } = await findPlaces(tx, asked.projectId, { kind: 'value', was, now }, { documentId: asked.documentId })
+    const facts = { kind: 'value', was, now } as const
+    /** Its sentence waits with other words already. */
+    const isRewritten = (p: FoundPlace) => p.foundOn === 'page' && suggested.some((s) => s.documentId === p.documentId && letters(s.before) !== '' && letters(p.sentence).includes(letters(s.before)) && !letters(s.after).includes(letters(p.written)))
+    const { places } = await findPlaces(tx, asked.projectId, facts, { documentId: asked.documentId })
     // lines of code are for a work item, which the panel proposes to a person
     const open = places.filter((p) => p.stays === null && p.foundOn !== 'comment' && p.foundOn !== 'code' && (readsTests || (p.foundOn !== 'test' && p.foundOn !== 'data')))
-    const pages = open.filter((p) => p.foundOn === 'page' && p.field !== 'code' && !isSuggested(p))
-    const others = open.filter((p) => p.foundOn !== 'page' || p.field === 'code')
-    if (pages.length + others.length === 0) continue
+    const old = open.filter((p) => !isExample(p, facts))
+    const pages = old.filter((p) => p.foundOn === 'page' && p.field !== 'code' && !isSuggested(p))
+    const others = old.filter((p) => p.foundOn !== 'page' || p.field === 'code')
+    const examples = open.filter((p) => isExample(p, facts) && !isRewritten(p))
+    if (pages.length + others.length + examples.length === 0) continue
     const line = (p: FoundPlace) => `- ${p.foundOn === 'page' ? `document ${p.documentId}, ` : ''}${placeName(p)}: ${sentenceOf(p)}`
     const list = (all: readonly FoundPlace[], max: number) => [...all.slice(0, max).map(line), ...(all.length > max ? [`- and ${all.length - max} more`] : [])]
     notes.push(
       [
-        `You changed ${was.written} to ${now.written}, and ${many(pages.length + others.length, 'other place still has', 'other places still have')} the old value. The same number can be another thing: read each sentence.`,
+        pages.length + others.length > 0
+          ? `You changed ${was.written} to ${now.written}, and ${many(pages.length + others.length, 'other place still has', 'other places still have')} the old value. The same number can be another thing: read each sentence.`
+          : `You changed ${was.written} to ${now.written}.`,
         ...(pages.length > 0 ? ['Where it means the same, suggest the new value there too, in this answer; say which ones you left, and why:', ...list(pages, PAGES)] : []),
         ...(others.length > 0 ? ['This tool cannot change these; name in your answer the ones that mean the same:', ...list(others, OTHERS)] : []),
+        ...(examples.length > 0 ? [`${many(examples.length, 'sentence has', 'sentences have')} a value between the two. One that is an example of this limit may say something wrong now: then give it an example that is right again, or name it in your answer. Leave the others as they are:`, ...list(examples, EXAMPLES)] : []),
       ].join('\n'),
     )
   }

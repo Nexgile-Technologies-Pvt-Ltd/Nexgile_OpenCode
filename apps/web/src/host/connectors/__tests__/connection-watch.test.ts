@@ -9,7 +9,7 @@ import { PlatformApiError, type Workspace } from '@nexgile/platform-client'
 import type { TransportConnectionState } from '@nexgile/app-ui/transport/client'
 import type { AgentsClient } from '../../../cloud/agents/workspaces-store'
 import { inLine, workspace } from '../../../cloud/agents/__tests__/fixtures'
-import { ERROR_AFTER_CLOSES, LIMITED_AFTER_CLOSES, STABLE_AFTER_MS, START_AT_MOST_EVERY_MS, WAKING_RETRY_AFTER_MS } from '../close-codes'
+import { ERROR_AFTER_CLOSES, LIMITED_AFTER_CLOSES, MACHINE_AWAY_RETRY_MS, STABLE_AFTER_MS, START_AT_MOST_EVERY_MS, WAKING_RETRY_AFTER_MS } from '../close-codes'
 import { ConnectionWatch, type WatchedClient } from '../connection-watch'
 
 const ORG = '11111111-1111-4111-8111-111111111111'
@@ -516,6 +516,51 @@ describe('ConnectionWatch: 4102 asks the platform', () => {
     await settle()
     expect(platform.calls.filter(c => c === 'workspaces.start')).toHaveLength(2)
     expect(screen()).toBe('waking')
+  })
+
+  describe('running on a machine of the organisation that is away', () => {
+    const away = workspace({ state: 'running', runsOn: { kind: 'own_machines', state: 'away', since: '2026-12-31T02:00:00.000Z' } })
+
+    test('no screen covers the app, and it tries again after 5 seconds at the latest, each time', async () => {
+      const { client, clock, screen } = setup({ 'workspaces.get': [got(away)] })
+      client.connected()
+      for (const tries of [1, 2, 3]) {
+        client.closed(4102, false, 'workspace_machine_away')
+        await settle()
+        expect([screen(), client.holds, client.count('reconnectNow')]).toEqual(['none', 0, tries - 1])
+        clock.advance(MACHINE_AWAY_RETRY_MS - 1)
+        expect(client.count('reconnectNow')).toBe(tries - 1)
+        clock.advance(1)
+        expect(client.count('reconnectNow')).toBe(tries)
+        client.emit('connecting')
+      }
+    })
+
+    test("an attempt of the client's own that comes sooner is left alone", async () => {
+      const { client, clock } = setup({ 'workspaces.get': [got(away)] })
+      client.connected()
+      client.closed(4102, false, 'workspace_machine_away')
+      await settle()
+      clock.advance(4_000)
+      client.emit('connecting')
+      clock.advance(60_000)
+      expect(client.count('reconnectNow')).toBe(0)
+    })
+
+    test('nothing is tried after the page is left, and a workspace in the cloud keeps the backoff', async () => {
+      const left = setup({ 'workspaces.get': [got(away)] })
+      left.client.closed(4102, false, 'workspace_machine_away')
+      await settle()
+      left.watch.dispose()
+      left.clock.advance(60_000)
+      expect(left.client.count('reconnectNow')).toBe(0)
+
+      const cloud = setup({ 'workspaces.get': [got(workspace({ state: 'running' }))] })
+      cloud.client.closed(4102)
+      await settle()
+      cloud.clock.advance(60_000)
+      expect(cloud.client.count('reconnectNow')).toBe(0)
+    })
   })
 
   test('404: deleted, the Agents home (no reconnect)', async () => {

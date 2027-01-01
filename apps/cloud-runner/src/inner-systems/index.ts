@@ -54,16 +54,32 @@ export class InnerSystems {
   /** Of the list that is written. */
   private version: string | null = null
   private fetching: Promise<void> | null = null
+  private readonly first = Promise.withResolvers<void>()
 
   constructor(private readonly o: InnerSystemsOptions) {
     this.folder = new SystemsFolder(o)
     this.folder.prepare()
   }
 
+  /** The file with the certificates of the relays' own authorities; it is there while there are any. */
+  get certificates(): string {
+    return this.folder.files.authorities
+  }
+
   /** Every answer of the heartbeat says it, so a fetch that failed is tried again with the next one. */
   onHeartbeat(version: string | undefined): Promise<void> {
-    this.fetching ??= this.follow(version).finally(() => (this.fetching = null))
+    this.fetching ??= this.follow(version).finally(() => {
+      this.fetching = null
+      this.first.resolve()
+    })
     return this.fetching
+  }
+
+  /** Resolves once the first answer of the platform was looked at, at the latest after `ms`: a build begins with its steps at once, and knows what is open by then. */
+  async known(ms = 30_000): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([this.first.promise, new Promise<void>((done) => { timer = setTimeout(done, ms) })])
+    clearTimeout(timer)
   }
 
   private async follow(version: string | undefined): Promise<void> {

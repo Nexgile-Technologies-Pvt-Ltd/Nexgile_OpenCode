@@ -16,6 +16,7 @@ import { isSafeHref, kindIsSource, N } from '@nexgile/spec-editor'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { isMac } from '@/lib/platform'
 import { insertLink } from '../design-docs/CodeLinkPicker'
+import { useSheetPress } from '../components/PageBar'
 import { useActionRuns } from './action-runs'
 import { useThirdClickDue, type MenuPlace } from './DocumentActions'
 import { useFlagsVersion } from './DocumentPageBar'
@@ -78,6 +79,7 @@ export function SelectionBar({ ctx, place, chosenByPage = 0 }: { ctx: SpecDocume
   const actions = actionsAt(useSpecDocumentActions(), 'selection', ctx, report).sort((a, b) => orderOf(a) - orderOf(b))
   const { running, said, clear, run } = useActionRuns()
   const thirdClickDue = useThirdClickDue()
+  const press = useSheetPress()
   const bar = useRef<HTMLDivElement>(null)
   const [isLinking, setLinking] = useState(false)
   const [asked, setAsked] = useState(0)
@@ -192,7 +194,7 @@ export function SelectionBar({ ctx, place, chosenByPage = 0 }: { ctx: SpecDocume
           {first.filter((action) => orderOf(action) >= 30).map(button)}
           {more.length > 0 && (
             <Menu.Root modal={false}>
-              <Menu.Trigger asChild>
+              <Menu.Trigger asChild {...press.trigger}>
                 <button type="button" className="selection-button" aria-label={t('specs.pageBar.more')} title={t('specs.pageBar.more')} data-icon="" data-selection-button="" data-selection-more="" onMouseDown={(event) => event.preventDefault()}><Ellipsis aria-hidden="true" /></button>
               </Menu.Trigger>
               <Menu.Portal>
@@ -203,6 +205,7 @@ export function SelectionBar({ ctx, place, chosenByPage = 0 }: { ctx: SpecDocume
                   loop
                   className="page-bar-menu"
                   data-selection-more-entries=""
+                  {...press.content}
                   onCloseAutoFocus={(event) => {
                     if (!isFocusLost() && event.currentTarget instanceof HTMLElement && !event.currentTarget.contains(document.activeElement)) event.preventDefault()
                   }}

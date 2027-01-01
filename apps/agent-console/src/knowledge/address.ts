@@ -1,4 +1,5 @@
 /** Where the pages of a knowledge base are, below the address of the Runtime. The record of a run and the emails to owners lead to some of them, so they stay. */
+import { wordsIn } from '../files/on-paper.ts'
 import { areaPath } from '../state/address.ts'
 
 /** The parts of the page of a base, in their order. The first one has no word of its own. */
@@ -52,8 +53,10 @@ export interface AskedDocument {
   from: number | null
   /** The part of its text that somebody has come for, from 1. */
   part: number | null
+  /** Only these words of that part, as `wordsAsked` writes them, for the picture of its page. */
+  at: string | null
 }
-export const documentPath = (area: string, base: string, { name, version, from, part }: Pick<AskedDocument, 'name'> & Partial<AskedDocument>): string => withQuery(areaPath(area, 'knowledge-bases', base, 'document'), { name, version, from, part })
+export const documentPath = (area: string, base: string, { name, version, from, part, at }: Pick<AskedDocument, 'name'> & Partial<AskedDocument>): string => withQuery(areaPath(area, 'knowledge-bases', base, 'document'), { name, version, from, part, at })
 
 /** A version that is none counts as none. */
 export function numberIn(asked: URLSearchParams, name: string): number | null {
@@ -61,12 +64,12 @@ export function numberIn(asked: URLSearchParams, name: string): number | null {
   return Number.isSafeInteger(number) && number > 0 ? number : null
 }
 /** What stands behind the "?" of the address. */
-export const documentOf = (asked: URLSearchParams): AskedDocument => ({ name: asked.get('name') ?? '', version: numberIn(asked, 'version'), from: numberIn(asked, 'from'), part: numberIn(asked, 'part') })
+export const documentOf = (asked: URLSearchParams): AskedDocument => ({ name: asked.get('name') ?? '', version: numberIn(asked, 'version'), from: numberIn(asked, 'from'), part: numberIn(asked, 'part'), at: wordsIn(asked.get('at')) })
 
 /** Where an administrator connects an index of the company, or sees which one is used. */
 export const indexPath = (area: string, base: string, store: string | null = null): string => withQuery(areaPath(area, 'knowledge-bases', base, 'index'), { store })
 
 /** Leads to the form for a new base with this technical name, and with these people among those who search in it. */
-export const newBasePath = (area: string, id: string, roles: readonly string[] = []): string => basesPath(area, { new: id, let: roles.join(',') })
+export const newBasePath = (area: string, id: string, roles: readonly string[] = [], release = ''): string => basesPath(area, { new: id, let: roles.join(','), for: release })
 /** Leads to "Who may" of a base, with its form open and these people among those who search in it. */
 export const letInPath = (area: string, base: string, roles: readonly string[]): string => basePath(area, base, 'who', { let: roles.join(',') })

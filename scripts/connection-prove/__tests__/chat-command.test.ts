@@ -79,6 +79,7 @@ describe.each(Object.keys(CHAT_PROGRAMS))('%s', (id) => {
       for (const place of [one.read(), during, written()]) expect(place.includes(who.given[field.name]!)).toBe(false)
     }
     expect([who.stands(), its.journals(), its.files('.md').length, its.files('.txt'), its.files('.zip')]).toEqual([[], [], 1, [], []])
+    expect(its.files('.md')[0]).toContain(', checked with a made-up copy\n')
   }, 30_000)
 
   test('another name than that of the bot: it does not begin', async () => {

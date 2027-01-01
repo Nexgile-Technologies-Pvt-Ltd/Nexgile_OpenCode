@@ -3,6 +3,7 @@
  * before they say that something is not possible "as things are now". `__tests__/refusal-words.test.ts` reads the server's code and is red
  * when it gives a reason that nothing in the app knows.
  */
+import { budgetWords } from '../budgets/refusal'
 import { formatNumber } from '../format'
 import { codeOf, detailNumber, detailsOf, detailString, reasonOf, statusOf } from '../shell/errors'
 
@@ -128,11 +129,14 @@ export function heldDayWords(error: unknown): { key: string } | null {
   return { key: details.raisable === true ? 'specs.agent.errors.dailyCostHeldRaisable' : 'specs.agent.errors.dailyCostHeld' }
 }
 
+/** A limit in money that is not the day's cost of the agent simply reached: a budget (CTL-1), or that day's cost while what runs holds the rest of it. */
+export const moneyWords = (error: unknown): { key: string; values?: Record<string, string> } | null => budgetWords(error) ?? heldDayWords(error)
+
 /** What the plan does not allow any more, or null for another refusal. */
-export function planWords(error: unknown): { key: string } | null {
+export function planWords(error: unknown): { key: string; values?: Record<string, string> } | null {
   if (codeOf(error) !== 'quota_exceeded' && statusOf(error) !== 402) return null
-  const held = heldDayWords(error)
-  if (held) return held
+  const money = moneyWords(error)
+  if (money) return money
   const limit = detailString(error, 'limitKey') ?? ''
   return { key: Object.hasOwn(PLAN_KEYS, limit) ? PLAN_KEYS[limit]! : 'specs.refusals.limits.plan' }
 }

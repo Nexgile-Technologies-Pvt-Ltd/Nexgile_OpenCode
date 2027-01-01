@@ -86,6 +86,15 @@ test('a store that does not answer at the look is away as before, and is not ano
   await expect(objects.put('finance/x', bytes('x'))).rejects.toBe(gone)
 })
 
+test('the digest that somebody has counted already goes on to the store', async () => {
+  const heard: Array<string | undefined> = []
+  const store: ObjectStore = { kind: 's3', put: async (_key, _bytes, digest) => void heard.push(digest), get: async () => null, delete: async () => {}, deleteUnder: async () => 0, check: async () => {} }
+  const objects = new OwnObjects(store, () => at)
+  await objects.put('finance/x', bytes('x'), 'its digest')
+  await objects.put('finance/x', bytes('x'))
+  expect(heard).toEqual(['its digest', undefined])
+})
+
 test('as long as nobody has said which mark it is, as in development, an empty store is an empty store', async () => {
   unmount()
   expect(await own.get('finance/runs/r-1/a')).toBeNull()

@@ -139,6 +139,17 @@ describe('an event brings a file', () => {
     expect(await filesHere()).toHaveLength(MOST_WITH_A_START)
   })
 
+  test('more than the area takes with one start: the others are not fetched any more, and nothing stays', async () => {
+    area.fileRules = { ...USUAL_FILE_RULES, sizes: { file: 6_000, start: 10_000 } }
+    let fetched = 0
+    area.fetchFile = async (_, take) => (fetched++, await take(served(new Uint8Array([...PDF(), ...new Uint8Array(4_500)]), null)), { ok: true })
+    const papers = Array.from({ length: 40 }, (_, n) => `https://x.test/${n}.pdf`)
+    expect(saidOf(await send({ papers }))).toEqual(['input_wrong', expect.stringMatching(/^papers\.\d+: files_too_large$/)])
+    expect(fetched).toBeLessThan(10)
+    expect(await filesHere()).toEqual([])
+    expect(saidOf(await send({ papers: papers.slice(0, 2) }))).toEqual(['new'])
+  })
+
   test('the other system is away: the sender hears that it can come again, and then the run begins', async () => {
     there.set('https://files.example.test/a.pdf', { code: 'not_reachable', mayPass: true })
     const event = { order: 'A-1', invoice: 'https://files.example.test/a.pdf' }

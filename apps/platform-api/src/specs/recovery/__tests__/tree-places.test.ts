@@ -50,6 +50,19 @@ describe('the tree of a run', () => {
   ]
   const tree = placeFiles(answer, found, repositories, unreadRows(repositories))
 
+  test('a document that only a difference names is a source of the feature, once', () => {
+    const odd = { kind: 'differs' as const, short: 's', text: 't', a: 'd1', b: 'a1' }
+    const { features } = placeFiles({ features: [feature('CART', ['a1'], { differs: [odd, { ...odd, a: null, b: 'd2' }] })], shared: [], leftOut: [] }, found, repositories, [])
+    expect(features[0]!.sources).toEqual([{ kind: 'knowledge', id: 'k1', title: 'Handbook' }])
+  })
+  test('a difference rests on all that its sides stand in; one side that stands in nothing says so', () => {
+    const things: FoundThing[] = [...found, { id: 'p1', code: null, sources: [] }]
+    const differs = (a: string | null, b: string | null) => ({ kind: 'differs' as const, short: 's', text: 't', a, b })
+    const { features } = placeFiles({ features: [feature('PAY', ['a2'], { differs: [differs('d1', 'a2'), differs('d1', null), differs('p1', 'a2'), differs(null, null)] })], shared: [], leftOut: [] }, things, repositories, [])
+    const handbook = [{ kind: 'knowledge', id: 'k1', title: 'Handbook' }]
+    // what the code only reads is a part of what it does
+    expect(features[0]!.differs.map((d) => d.rests as unknown)).toEqual([{ sources: handbook, files: ['src/pay/a.ts', 'src/mail/m.ts', 'src/pay/a.ts'].map((path) => ({ repositoryId: 'web', path })) }, { sources: handbook, files: [] }, null, { sources: [], files: [] }])
+  })
   test('one feature in two repositories, with what the document says', () => {
     expect(tree.features[0]).toEqual({
       code: 'CART',
@@ -59,7 +72,7 @@ describe('the tree of a run', () => {
       places: [{ repositoryId: 'web', path: 'src/cart/', files: 3 }, { repositoryId: 'app', path: '/', files: 1 }],
       files: 4,
       sources: [{ kind: 'knowledge', id: 'k1', title: 'Handbook' }],
-      differs: [{ kind: 'differs', short: 's', text: 't', a: 'Handbook', b: 'src/cart/a.ts' }],
+      differs: [{ kind: 'differs', short: 's', text: 't', a: 'Handbook', b: 'src/cart/a.ts', rests: { sources: [{ kind: 'knowledge', id: 'k1', title: 'Handbook' }], files: [{ repositoryId: 'web', path: 'src/cart/a.ts' }, { repositoryId: 'web', path: 'src/cart/b.ts' }] } }],
       page: null,
     })
   })

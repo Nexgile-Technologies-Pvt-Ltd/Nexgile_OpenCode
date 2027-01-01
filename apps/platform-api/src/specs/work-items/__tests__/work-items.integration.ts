@@ -353,6 +353,29 @@ describe('dependencies', () => {
     expect(await scalar(w.t.admin`select count(*)::int from work_item_dependencies where project_id = ${p.id}`)).toBe(1)
   })
 
+  test('an item that somebody deletes at the same moment answers as one that is not there, on either side', async () => {
+    const p = await aProject()
+    for (const gone of ['a', 'b'] as const) {
+      const [a, b] = await Promise.all(['A', 'B'].map((t) => create(P.editor, p.id, { title: t })))
+      const deleted = Promise.withResolvers<void>()
+      const asked = Promise.withResolvers<void>()
+      const deleting = w.t.admin.begin(async (tx) => {
+        await tx`delete from work_items where id = ${(gone === 'a' ? a : b)!.body.id}`
+        deleted.resolve()
+        await asked.promise
+        // the request reads both while they are still there for it, and waits for this
+        const waiting = () => scalar(w.t.admin`select count(*)::int from pg_stat_activity where wait_event_type = 'Lock' and query like '%work_item%'`)
+        for (let i = 0; i < 200 && (await waiting()) === 0; i++) await Bun.sleep(20)
+      })
+      await deleted.promise
+      const answer = api(P.editor, 'POST', `${item(a!.body.key)}/dependencies`, { waitsFor: b!.body.key })
+      asked.resolve()
+      await deleting
+      const { status, body } = await answer
+      expect([gone, status, body.error.code, body.error.details?.[0]?.path ?? null]).toEqual(gone === 'a' ? ['a', 404, 'not_found', null] : ['b', 400, 'validation_failed', 'body.waitsFor'])
+    }
+  })
+
   test('the 51st dependency of an item is 422 limit_reached', async () => {
     const p = await aProject()
     const owner = { userId: P.owner.userId, source: 'person' as const }
@@ -536,6 +559,31 @@ describe('links', () => {
     expect((await api(P.owner, 'DELETE', item(made.body.key))).status).toBe(204)
     const audit = (await w.t.admin`select action from audit_events where org_id = ${A} and target_id = ${made.body.id} order by occurred_at, id`) as Array<{ action: string }>
     expect(audit.map((a) => a.action)).toEqual(['specs.work_item.created', 'specs.work_item.linked', 'specs.work_item.unlinked', 'specs.work_item.deleted'])
+  })
+
+  test('an item that an agent builds cannot be deleted (409 run_active, before its thread is asked about); one whose run waits or has ended can', async () => {
+    const p = await aProject()
+    const repository = await aRepository(`wki/builds-${++keys}`)
+    const workspace = Bun.randomUUIDv7()
+    await w.t.admin`
+      insert into workspaces (id, org_id, name, owner_user_id, kind, desired_state, state, state_changed_at, provider, created_at)
+      values (${workspace}, ${A}, ${`builds-${workspace.slice(-8)}`}, ${P.editor.userId}, 'interactive', 'stopped', 'stopped', now(), 'fake', now())`
+    const built = async (status: string) => {
+      const made = await create(P.editor, p.id, { title: `Its run is ${status}` })
+      const run = Bun.randomUUIDv7()
+      await w.t.admin`
+        insert into work_item_runs (id, org_id, project_id, work_item_id, workspace_id, repository_id, requested_by, budget_usd, status, finished_at)
+        values (${run}, ${A}, ${p.id}, ${made.body.id}, ${workspace}, ${repository}, ${P.editor.userId}, 5, ${status}, ${status === 'finished' ? new Date(w.clock.now) : null})`
+      return { key: made.body.key as string, run }
+    }
+    for (const status of ['starting', 'running', 'needs_you']) {
+      const { key, run } = await built(status)
+      expect((await api(P.editor, 'POST', `${item(key)}/links`, { kind: 'thread', workspaceId: workspace, threadId: `thr_${status}` })).status).toBe(201)
+      const refused = await api(P.owner, 'DELETE', item(key))
+      expect([refused.status, refused.body.error.code, refused.body.error.details]).toEqual([409, 'run_active', { item: key, runId: run, status }])
+      expect(await scalar(w.t.admin`select count(*)::int from work_item_runs where id = ${run}`)).toBe(1)
+    }
+    for (const status of ['queued', 'finished']) expect((await api(P.owner, 'DELETE', item((await built(status)).key))).status).toBe(204)
   })
 })
 
@@ -1241,6 +1289,26 @@ describe('tasks.md', () => {
     expect(four).toMatchObject({ status: 'in_progress', version: 4 })
   })
 
+  test('#2487: an item is canceled with its sub-tasks in the moment in which somebody changes two of them together: neither waits for the other for good', async () => {
+    const s = await aPlan()
+    await generate(s.planId)
+    const [k2, k5] = [`${s.key}-2`, `${s.key}-5`]
+    // a line went under one that came after it, so that the sub-task is the older item
+    await w.t.admin`update work_items set parent_id = ${(await getItem(k5)).id} where id = ${(await getItem(k2)).id}`
+    const items = await Promise.all([k2, k5].map(async (key) => ({ key, version: (await getItem(key)).version })))
+    const begun: Array<Promise<{ status: number }>> = []
+    await w.t.admin.begin(async (held) => {
+      await held`select 1 from work_items where id = ${(await getItem(k5)).id} for update`
+      for (const go of [() => api(P.editor, 'POST', `${item(k5)}/cancel`, { children: true }), () => api(P.editor, 'PATCH', `${org()}/spec-projects/${s.id}/work-items/bulk`, { items, set: { priority: 'high' } })]) {
+        begun.push(go())
+        await until(async () => ((await w.t.admin`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as [{ n: number }])[0].n, (n) => n >= begun.length, 'the change to wait')
+      }
+    })
+    // whoever came second is told that the items changed
+    expect((await Promise.all(begun)).map((r) => r.status)).toEqual([200, 409])
+    expect([(await getItem(k5)).status, (await getItem(k2)).status]).toEqual(['canceled', 'canceled'])
+  })
+
   test('canceling NEX-5 removes its line and the Conductor no longer sees it; restoring puts it back with `_Item: NEX-5_`', async () => {
     const s = await aPlan()
     await generate(s.planId)
@@ -1478,6 +1546,26 @@ describe('tasks.md', () => {
     await reconcileSpec(env, A, s.planId)
     expect((await linesOf(s.documentId)).filter((t) => t.itemKey === made.body.key)).toHaveLength(1)
     expect((await getItem(made.body.key)).taskRef).toMatchObject({ taskId: '4' })
+  })
+
+  test('many syncs at once, of one document and of many: each ends, and whoever reads meanwhile is answered', async () => {
+    const s = await aPlan()
+    await generate(s.planId)
+    const others = [] as Array<Awaited<ReturnType<typeof aPlan>>>
+    for (let i = 0; i < 12; i++) others.push(await aPlan())
+    for (const one of others) await generate(one.planId)
+    await settle()
+    const made = await create(P.editor, s.id, { title: 'Write the docs', specId: s.planId })
+    // the test's database has ten connections: a sync that waits for its turn must not hold one, or the one that has it gets none for its work
+    for (const [what, specs] of [['one document', Array.from({ length: 30 }, () => s.planId)], ['twelve documents', others.map((one) => one.planId)]] as const) {
+      const began = performance.now()
+      const syncs = Promise.allSettled(specs.map((id) => reconcileSpec(env, A, id)))
+      await tick(20)
+      expect([what, (await getItem(made.body.key)).title]).toEqual([what, 'Write the docs'])
+      expect([what, performance.now() - began < 2_000]).toEqual([what, true])
+      expect([what, (await syncs).filter((r) => r.status === 'rejected')]).toEqual([what, []])
+    }
+    expect((await linesOf(s.documentId)).filter((t) => t.itemKey === made.body.key)).toHaveLength(1)
   })
 
   test("SPC-06's restore of a tasks.md version without an item's line detaches the item; the other items keep theirs (#476 AC9)", async () => {

@@ -10,6 +10,7 @@ import { ErrorNotice } from '../ui/ErrorNotice.tsx'
 import { FIELD } from '../ui/field.ts'
 import { Notice } from '../ui/Notice.tsx'
 import { visible } from '../ui/outside.ts'
+import { Failed } from '../ui/Page.tsx'
 import {
   AT_FIRST, changesOf, type Choice, choiceOf, CHOICES, contentWith, type Harm, type HarmChange, harmIn, type HarmPlaces, type HarmSetting, isTooLoose, letsMoreThrough, type Levels, LEVELS, levelsOf, looksAtAll, looksFor,
   type HarmRule, placesOf, problemOfText, RULES, type Subject, SUBJECTS, withLevel, withLevels,
@@ -106,8 +107,8 @@ function OfTheOrganization({ places, away }: Pick<Harm, 'places' | 'away'>) {
 
 const LOOKS: Record<HarmRule, string> = { refuse: 'bg-destructive-tint text-destructive', ask: 'bg-info-tint text-info', note: 'bg-fill-selected', let_through: 'bg-fill-selected text-secondary' }
 
-/** For whoever reads it. */
-function HarmFacts({ harm, words, children }: Pick<Props, 'harm' | 'words'> & { children?: ReactNode }) {
+/** For whoever reads it. `fold`: whether the details are open, which stays as it is while the facts make place for the form. */
+function HarmFacts({ harm, words, fold, children }: Pick<Props, 'harm' | 'words'> & { fold?: { isOpen: boolean; onOpen(isOpen: boolean): void }; children?: ReactNode }) {
   const texts = useTexts()
   const { t } = texts
   if (harm === null || !looksAtAll(harm)) {
@@ -136,7 +137,7 @@ function HarmFacts({ harm, words, children }: Pick<Props, 'harm' | 'words'> & { 
       <ByPlace places={harm.places} />
       <p className="mt-3 text-label text-secondary">{t('content.harm.how')}</p>
       {children}
-      <details className="mt-2">
+      <details className="mt-2" {...(fold && { open: fold.isOpen, onToggle: (event) => fold.onOpen(event.currentTarget.open) })}>
         <summary className={SMALL_SUMMARY}>{t('content.harm.more')}</summary>
         <div className="mt-2 space-y-4 text-label">
           <dl className="grid gap-4 sm:grid-cols-2">
@@ -196,14 +197,15 @@ function HarmForm({ area, me, harm, words, asked, refresh }: Props) {
   useEffect(() => {
     if (tries > 0) box.current?.querySelector<HTMLElement>('fieldset[aria-invalid=true] input:enabled, textarea[aria-invalid=true]')?.focus()
   }, [tries])
-  if (form === null) return <HarmFacts harm={harm} words={words}>{isLocked ? <p className="mt-1 text-label text-secondary">{t('content.change.locked')}</p> : error && <ErrorNotice error={error} />}</HarmFacts>
+  const fold = { isOpen, onOpen: setOpen }
+  if (form === null) return <HarmFacts harm={harm} words={words} fold={fold}>{isLocked ? <p className="mt-1 text-label text-secondary">{t('content.change.locked')}</p> : <Failed error={error} />}</HarmFacts>
 
   const { now, file, draft, setting, change } = form
   const shown = draft ?? now
   // nothing can be saved until somebody has said yes or no to it, so nothing can be chosen either
   if (form.waiting) {
     return (
-      <HarmFacts harm={harm} words={words}>
+      <HarmFacts harm={harm} words={words} fold={fold}>
         <WaitingChange form={form} isHere={([first]) => first === 'harm'} changes={(is) => <Changes was={now} is={is} />} />
       </HarmFacts>
     )

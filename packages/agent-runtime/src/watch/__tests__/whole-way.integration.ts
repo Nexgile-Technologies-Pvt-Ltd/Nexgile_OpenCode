@@ -32,7 +32,7 @@ beforeAll(async () => {
 }, 60_000)
 afterEach(async () => {
   await server?.close()
-  await w.people.sql`truncate tool_versions, tool_changes, tool_looks, troubles, entry_states`
+  await w.people.sql`truncate tool_versions, tool_changes, tool_changes_of_choices, tool_looks, troubles, entry_states`
 })
 afterAll(async () => {
   await connectors?.close()

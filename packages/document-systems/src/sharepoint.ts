@@ -40,7 +40,7 @@ const PAGE_SIZE = 200
 /** Pages of a folder's children read for one page of folders to choose from: files are between them. */
 const CHILD_PAGES = 5
 const LISTED = 'id,name,size,webUrl,eTag,file,folder,package,remoteItem,root,deleted,parentReference,publication,lastModifiedDateTime,lastModifiedBy'
-const READ = 'id,name,size,eTag,file,publication,lastModifiedDateTime,lastModifiedBy,@microsoft.graph.downloadUrl'
+const READ = 'id,name,size,eTag,file,publication,createdDateTime,lastModifiedDateTime,lastModifiedBy,@microsoft.graph.downloadUrl'
 /** REG-3: the approval state is a column of the library's list. Graph's guide names no such field: what refuses it is asked without. */
 const APPROVAL_FIELD = '_ModerationStatus'
 /** SRC-15: the column Sensitivity of a library, which has the name of the file's label. Graph's guide names no such field either. */
@@ -444,13 +444,13 @@ function filesReader(library: Library, { siteId, driveId, rootId }: SharePointSe
       if (published.state === 'never') throw new ConnectorError('not_published')
       if (published.state === 'current') {
         const body = await library.download(textOf(found['@microsoft.graph.downloadUrl']) ?? `${itemAt(item.externalId)}/content`, { siteId }, signal)
-        return { body, version, modifiedAt: momentOf(found.lastModifiedDateTime), modifiedBy: changedBy(found), ...approvalOf(found, published), ...daysOf(found, library.columns), ...ownerOf(found, library.ownerColumn), ...labelsOf(found, withColumns && library.asksLabels()) }
+        return { body, version, modifiedAt: momentOf(found.lastModifiedDateTime), createdAt: momentOf(found.createdDateTime), modifiedBy: changedBy(found), ...approvalOf(found, published), ...daysOf(found, library.columns), ...ownerOf(found, library.ownerColumn), ...labelsOf(found, withColumns && library.asksLabels()) }
       }
       const versions = await sharePointVersions((address) => library.get(address, { siteId, one: true }, signal), driveId, item.externalId)
       const last = versions.find((v) => v.label === published.version)
       // A library that keeps few versions may have let the published one go
       if (!last) throw new ConnectorError('not_published')
-      return { body: await library.download(`${itemAt(item.externalId)}/versions/${part(last.label)}/content`, { siteId }, signal), version, modifiedAt: last.madeAt, modifiedBy: last.by, ...approvalOf(found, published), ...daysOf(found, library.columns) }
+      return { body: await library.download(`${itemAt(item.externalId)}/versions/${part(last.label)}/content`, { siteId }, signal), version, modifiedAt: last.madeAt, createdAt: momentOf(found.createdDateTime), modifiedBy: last.by, ...approvalOf(found, published), ...daysOf(found, library.columns) }
     },
 
     whyGone: ({ externalId }, { signal }) => wentWhere(library, `${itemAt(externalId)}?$select=id`, siteId, signal, 'out_of_scope'),

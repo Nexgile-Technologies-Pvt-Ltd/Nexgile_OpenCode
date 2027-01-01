@@ -47,6 +47,9 @@ describe('the chunk of zod and no-eval.ts', () => {
     expect(noEvalChunk('/repo/node_modules/zod/v4/core/util.js')).toBe(NO_EVAL_CHUNK)
     expect(noEvalChunk('C:\\repo\\node_modules\\zod\\index.js')).toBe(NO_EVAL_CHUNK)
     expect(noEvalChunk('/repo/apps/web/src/no-eval.ts')).toBe(NO_EVAL_CHUNK)
+    // The older half compiles nothing: it stays with the page that needs it instead of being loaded by every page
+    expect(noEvalChunk('/repo/node_modules/zod/v3/types.js')).toBeUndefined()
+    expect(noEvalChunk('C:\\repo\\node_modules\\zod\\v3\\helpers\\util.js')).toBeUndefined()
     expect(noEvalChunk('/repo/node_modules/zod-to-json-schema/index.js')).toBeUndefined()
     expect(noEvalChunk('/repo/packages/platform-client/src/schemas/specs.ts')).toBeUndefined()
   })

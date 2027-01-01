@@ -13,7 +13,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
-import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
+import { expectNoSidewaysScroll, leaveStudio, noGaps, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -136,6 +136,7 @@ test('the approval of an action has the same, and says that somebody outside may
 })
 
 test('while the group is off nothing of it is offered, and what a package has already still shows', async ({ page, org }) => {
+  await noGaps(page.request, org)
   const [refund, offer] = [await makeProject(page.request, org, 'Refund a customer', example('refund')), await makeProject(page.request, org, 'Ask a customer', example('offer'))]
   await page.goto(projectPath(org, refund, { workflow: 'refund' }))
   await step(page, 'ask-finance').click()

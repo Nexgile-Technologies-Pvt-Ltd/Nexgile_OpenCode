@@ -69,7 +69,7 @@ describe('what it refuses', () => {
     const make = (data: object) => () => call('POST', '/tasks', data)
     const before = JSON.stringify(apps.state(S).tasks)
     expect(await notRefused([
-      ['a path that is not there', () => get('/goals'), 404, 'No matching route'],
+      ['a path that is not there', () => get('/rules'), 404, 'No matching route'],
       ['a task that is not there', () => get('/tasks/12'), 404, 'Unknown object: 12'],
       ['a task that is no number', () => get('/tasks/abc'), 400, 'Not a recognized ID'],
       ['a private project', () => get(`/projects/${projectOf('Salaries')}`), 403, 'You do not have access'],

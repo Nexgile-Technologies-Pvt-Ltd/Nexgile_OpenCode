@@ -1,0 +1,5 @@
+connections:
+  provider:
+    kind: http
+    title: The provider that calculates the salaries
+    access: itself

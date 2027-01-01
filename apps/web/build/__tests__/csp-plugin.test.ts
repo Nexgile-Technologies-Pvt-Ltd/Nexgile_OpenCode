@@ -109,16 +109,17 @@ describe('URLs', () => {
 
 describe('webSecurityOptionsFromEnv', () => {
   test('defaults to the development frames origin, not production', () => {
-    expect(webSecurityOptionsFromEnv({}, { dev: false })).toEqual({ framesOrigin: DEFAULT_FRAMES_ORIGIN, inlineScriptHashes: [], sentryOrigin: undefined, objectStorageOrigin: undefined, production: false, dev: false })
+    expect(webSecurityOptionsFromEnv({}, { dev: false })).toEqual({ framesOrigin: DEFAULT_FRAMES_ORIGIN, inlineScriptHashes: [], sentryOrigin: undefined, objectStorageOrigin: undefined, previewsAddress: undefined, production: false, dev: false })
   })
 
-  test('an https frames origin makes a production build; Sentry and object storage when set', () => {
+  test('an https frames origin makes a production build; Sentry, object storage and previews when set', () => {
     const options = webSecurityOptionsFromEnv({
       NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN: 'https://frames.example.com/',
       NEXGILE_WEB_PUBLIC_SENTRY_DSN: 'https://key@o1.ingest.sentry.io/2',
       NEXGILE_WEB_PUBLIC_OBJECT_STORAGE_ORIGIN: 'https://objects.example.com',
+      NEXGILE_WEB_PUBLIC_PREVIEWS_ADDRESS: 'https://previews.example.net/',
     }, { dev: false })
-    expect(options).toMatchObject({ framesOrigin: 'https://frames.example.com', production: true, sentryOrigin: 'https://o1.ingest.sentry.io', objectStorageOrigin: 'https://objects.example.com' })
+    expect(options).toMatchObject({ framesOrigin: 'https://frames.example.com', production: true, sentryOrigin: 'https://o1.ingest.sentry.io', objectStorageOrigin: 'https://objects.example.com', previewsAddress: 'https://previews.example.net' })
   })
 
   test('a frames origin the bundle would not use fails the build instead of a silent mismatch', () => {
@@ -161,7 +162,7 @@ describe('webSecurity() in a real build', () => {
     const outDir = await run('clean', { NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN: 'https://frames.example.com' })
     const table = JSON.parse(readFileSync(join(outDir, '_headers.json'), 'utf8')) as HeadersTable
     expect(table['/*']!['Strict-Transport-Security']).toBe('max-age=31536000; includeSubDomains')
-    expect(table['/*']!['Content-Security-Policy']).toContain('frame-src https://frames.example.com;')
+    expect(table['/*']!['Content-Security-Policy']).toContain("frame-src https://frames.example.com 'self';")
     expect(table['/*']!['Content-Security-Policy']).toEndWith('upgrade-insecure-requests')
   }, 60_000)
 

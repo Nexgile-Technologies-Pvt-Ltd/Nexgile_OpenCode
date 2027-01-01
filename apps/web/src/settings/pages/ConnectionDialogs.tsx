@@ -16,7 +16,8 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, isMeetingKind, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgeConnectionUpdateBody, type PublishTarget } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { useFlag, useOpenSystems } from '../../shell/flags'
+import { serverNow } from '../../server-clock'
+import { useFlag, useFlagOffByDefault, useOpenSystems } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ProblemNotice } from '../components/ProblemNotice'
@@ -49,7 +50,7 @@ import {
 } from './connection-model'
 import { jiraChoices } from './relayed-systems'
 import { ReachChoice, RelayJiraField } from './RelayedSystemFields'
-import { AddressFields, ClientIdField, CopiesQuestion, CredentialFields, ExcessQuestion, KindAndAddress, KindChoice, MEETINGS_LABELS, MeetingsRedirect, NameField, PlacesField, RightsExplained, SlackAppText, TeamsAppParts } from './ConnectionParts'
+import { AddressFields, ClientIdField, CopiesQuestion, CredentialFields, ExcessQuestion, KindAndAddress, KindChoice, LINEAR_APP_LABELS, MEETINGS_LABELS, MeetingsRedirect, NameField, PlacesField, RightsExplained, SlackAppText, TeamsAppParts } from './ConnectionParts'
 
 const report = (error: unknown, problem: ConnectionProblem) => {
   if (problem.key.startsWith('web.common.unexpected')) reportSettingsProblem(error, 'connections')
@@ -78,7 +79,7 @@ function useConnectionForm(initial: ConnectionForm, check: (form: ConnectionForm
     initial,
     check,
     send,
-    labels: form => ({ ...FIELD_LABELS, ...(form.kind === 'mcp' ? { clientId: 'web.settings.connections.mcp.clientId', secret: 'web.settings.connections.mcp.clientSecret' } : isMeetingKind(form.kind) ? MEETINGS_LABELS[form.kind] : {}), places: FAMILY_KEYS[familyOf(form.kind)].places }),
+    labels: form => ({ ...FIELD_LABELS, ...(form.kind === 'mcp' ? { clientId: 'web.settings.connections.mcp.clientId', secret: 'web.settings.connections.mcp.clientSecret' } : isMeetingKind(form.kind) ? MEETINGS_LABELS[form.kind] : form.kind === 'linear' ? LINEAR_APP_LABELS : {}), places: FAMILY_KEYS[familyOf(form.kind)].places }),
     describe(error, form) {
       const found = connectionProblem(error, form)
       report(error, found)
@@ -134,8 +135,9 @@ export function ConnectDialog({ connections, relays, kind, onRefresh, onConnecte
   // unlike `useFlag`, only an answer that says it is on: a newer app may ask an older service
   const places = useOpenSystems(org.orgId)
   const systems = useFlag('specs.connected_systems', org.orgId)
+  const linear = useFlagOffByDefault('cloud.ticket_agents', org.orgId)
   // an address that somebody kept may ask for a system that is off here
-  const state = useConnectionForm(emptyForm(kind && places.isOff(kind) ? undefined : kind), form => connectProblems(form, taken, new Date()), async (form, accepted) => {
+  const state = useConnectionForm(emptyForm(kind && (places.isOff(kind) || (kind === 'linear' && linear === 'off')) ? undefined : kind), form => connectProblems(form, taken, new Date(serverNow())), async (form, accepted) => {
     const { connection } = await platform.call('specs.knowledgeConnections.create', { params: { orgId: org.orgId }, body: createBody(form, accepted) }, { idempotencyKey: createIdempotencyKey() })
     onConnected(connection)
   })
@@ -163,7 +165,7 @@ export function ConnectDialog({ connections, relays, kind, onRefresh, onConnecte
       ) : (
         <>
           {state.summary}
-          <KindChoice kind={state.form.kind} systems={systems} arrives={places.isOn} busy={state.busy} relays={relays} onPick={kind => state.change({ ...withoutCredential(state.form), kind, proof: emptyForm(kind).proof, places: '', ...([kind, state.form.kind].includes('mcp') ? { clientId: '' } : {}) })} />
+          <KindChoice kind={state.form.kind} systems={systems} linear={linear === 'on'} arrives={places.isOn} busy={state.busy} relays={relays} onPick={kind => state.change({ ...withoutCredential(state.form), kind, proof: emptyForm(kind).proof, places: '', ...([kind, state.form.kind].includes('mcp') ? { clientId: '' } : {}) })} />
           {state.form.kind === 'jira_datacenter' && relays && <ReachChoice reach={state.form.reach} busy={state.busy} onPick={reach => state.change({ ...withoutCredential(state.form), reach, server: '', address: '', places: '' })} />}
           <RightsExplained key={`${state.form.kind} ${state.form.reach}`} kind={state.form.kind} origin={window.location.origin} {...(throughRelay ? { throughRelay: 'jira' } : {})} />
           {state.form.kind === 'slack' && <SlackAppText origin={window.location.origin} />}
@@ -225,7 +227,7 @@ export function CredentialDialog({ connection, onSaved, onClose }: { connection:
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const initial: ConnectionForm = { ...emptyForm(connection.kind), clientId: connection.clientId ?? '', ...(connection.credential === 'key' || connection.credential === 'relay' ? {} : { proof: connection.credential }) }
-  const state = useConnectionForm(initial, form => credentialFormProblems(form, new Date()), async (form, accepted) => {
+  const state = useConnectionForm(initial, form => credentialFormProblems(form, new Date(serverNow())), async (form, accepted) => {
     onSaved((await platform.call('specs.knowledgeConnections.setCredential', { params: { orgId: org.orgId, connectionId: connection.id }, body: credentialBody(form, accepted) })).connection)
   })
   const question = useFocusQuestion(state)

@@ -1,9 +1,10 @@
 /**
- * Tables from CSV and Excel in a project (DAT-6, #2008, docs/agents/questions.md, "Tables from files").
+ * Tables from CSV, Excel and JSON in a project (DAT-6, #2008; KNW-6, #2160, docs/agents/questions.md, "Tables from files").
  *
  * - The whole way with a real Runtime: a file is added beside a conversation, and the next question is answered out of it, with the rows that the role may see.
  *   Then the same file with other rows.
  * - A workbook with twelve sheets, joined cells and formulas; numbers and days that can be meant in two ways; a column that says who somebody is.
+ * - JSON with orders and their lines becomes two tables that belong together, and a question goes over both.
  * - Files that give no table: another kind, empty, damaged, with a password, broken in line 88,021. Nothing of them is added.
  * - A save that fails, and one that somebody else was faster than.
  * - The keyboard alone, a phone (390 and 320 px), axe in both themes, and a viewer. 200,000 rows, in the time that the plan allows.
@@ -201,6 +202,102 @@ test('a workbook with twelve sheets: joined cells, formulas, a sum, people, and 
   // on the business map each is a draft that waits
   await page.goto(mapPath(org, project, { view: 'questions' }))
   await expect(page.locator('[data-asked-row="object/targets-2026-targets"]')).toContainText('Targets 2026: Targets')
+})
+
+const RETURNS = [
+  { no: 'R-1', customer: { name: 'Muster GmbH', country: 'DE' }, total: 120.5, lines: [{ sku: 'S-1', pieces: 2 }, { sku: 'S-2', pieces: 1 }] },
+  { no: 'R-2', customer: { name: 'Beispiel AG', country: 'AT' }, total: 80, lines: [{ sku: 'S-1', pieces: 5 }] },
+  { no: 'R-3', customer: { name: 'Muster GmbH', country: 'DE' }, total: 0.25, lines: [] },
+]
+
+test('a file of JSON with orders and their lines becomes two tables that belong together, and a real Runtime answers a question over both', async ({ page, org }) => {
+  test.setTimeout(240_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const project = await figures(page, org)
+  const runtime = await startTablesRuntime(page.request, org, 'Hamburg', 'questions-runtime-program.ts')
+  try {
+    await page.goto(triesPath(org, project, { chat: 'new' }))
+    await page.locator('[data-chat-choice="role"]').selectOption('finance-lead')
+    await card(page).locator('[data-open-add-tables]').click()
+    await choose(page, { name: 'returns.json', content: JSON.stringify(RETURNS) })
+    await expect(dialog(page).locator('[data-sheets="2"]')).toBeVisible()
+    await expect(dialog(page).locator('[data-sheet] label').filter({ hasText: 'returns' })).toHaveText(['returns', 'returns, lines'])
+    await expect(dialog(page).locator('[data-sheet-size]')).toHaveText(['3 rows, 4 columns', '3 rows, 3 columns'])
+    await expect(sheet(page, 2).locator('[data-sheet-belongs="true"]')).toHaveText('Each row belongs to one of "returns", by "no". So a question can go over both.')
+    // the person chooses what becomes a table, and sees what that means
+    await sheet(page, 1).locator('[data-take-sheet]').uncheck()
+    await expect(sheet(page, 2).locator('[data-sheet-belongs="false"]')).toContainText('Add that table too')
+    await expect(add(page)).toHaveText('Add 1 table')
+    await sheet(page, 1).locator('[data-take-sheet]').check()
+    for (const at of [1, 2]) await sheet(page, at).locator('[data-show-columns]').click()
+    await expect(sheet(page, 1).locator('[data-column="customer_name"]')).toContainText('customer.name')
+    await picture(page, 'json')
+    await expectAccessible(page)
+    await add(page).click()
+    await expect(card(page).locator('[data-tables-added="2"]')).toBeVisible()
+    await expect(card(page).locator('[data-file-of-tables="returns.json"] [data-file-size]')).toHaveText('2 tables, 6 rows, columns read')
+
+    const last = page.locator('[data-chat-column=""] [data-answer]').last()
+    await page.locator('[data-chat-text]').fill('Ask the files: SELECT r.customer_country, sum(l.pieces) AS pieces FROM returns_lines l JOIN returns r ON l.no = r.no GROUP BY r.customer_country ORDER BY pieces DESC')
+    await page.keyboard.press('Enter')
+    await expect(last).toContainText('This is what the file says', { timeout: 30_000 })
+    const table = page.locator('[data-try-table="ask-tables"]')
+    await table.locator('[data-answer-as="table"]').click()
+    await expect(table.locator('tbody tr')).toHaveText([/AT.*5/, /DE.*3/])
+    await picture(page, 'json-answer')
+
+    const { files } = await filesOf(page, org, project)
+    expect(files.get('tables/returns-lines.csv')).toBe('no,sku,pieces\nR-1,S-1,2\nR-1,S-2,1\nR-2,S-1,5\n')
+    expect(files.get('ontology/links/returns-lines-returns.yaml')).toMatch(/many: from/)
+    await page.goto(mapPath(org, project, { view: 'questions' }))
+    for (const id of ['returns', 'returns-lines']) await expect(page.locator(`[data-asked-row="object/${id}"]`)).toBeVisible()
+  } finally {
+    await runtime.close()
+  }
+})
+
+test('one object on each line, what stands beside the lists, a broken line, and a file that is far too large', async ({ page, org }) => {
+  test.setTimeout(120_000)
+  const project = await figures(page, org)
+  await connect(page, org)
+  await openBeside(page, org, project)
+  await choose(page, { name: 'returns.jsonl', content: RETURNS.map((order) => JSON.stringify(order)).join('\n') })
+  await expect(dialog(page).locator('[data-sheet-size]')).toHaveText(['3 rows, 4 columns', '3 rows, 3 columns'])
+
+  // the day of an export is one row that hardly anybody means, so it is left out until somebody ticks it
+  await choose(page, { name: 'export.json', content: JSON.stringify({ exported: '2027-03-01', orders: RETURNS }, null, 2) })
+  await expect(dialog(page).locator('[data-sheets="3"]')).toBeVisible()
+  await expect(sheet(page, 1).locator('[data-take-sheet]')).not.toBeChecked()
+  await expect(add(page)).toHaveText('Add 2 tables')
+
+  const lines = Array.from({ length: 50_000 }, (_, at) => JSON.stringify({ no: at, country: 'DE' }))
+  lines[41_233] = '{"no": 41233, "country": "DE"'
+  await choose(page, { name: 'events.jsonl', content: lines.join('\n') })
+  await expect(sheet(page, 1).locator('[data-sheet-problem]')).toContainText('Line 41,234 is no complete JSON', { timeout: 30_000 })
+  await expect(add(page)).toBeDisabled()
+  await choose(page, { name: 'settings.json', content: '{}' })
+  await expect(sheet(page, 1).locator('[data-sheet-problem]')).toContainText('It needs a list of objects, or one object on each line.')
+  await expectNoSeriousViolations(page)
+
+  // Playwright hands on at most 50 MB from its memory, so the page makes the 100 MB itself
+  const from = Date.now()
+  await dialog(page).locator('[data-table-file-input]').evaluate((input) => {
+    const given = new DataTransfer()
+    given.items.add(new File([new Uint8Array(100_000_000).fill(32)], 'huge.json'))
+    ;(input as HTMLInputElement).files = given.files
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await expect(dialog(page).locator('[data-file-refused="too_large"]')).toContainText('huge.json is larger than 20.0 MB')
+  expect(Date.now() - from).toBeLessThan(10_000)
+
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await choose(page, { name: 'returns.json', content: JSON.stringify(RETURNS) })
+    await sheet(page, 1).locator('[data-show-columns]').click()
+    await expectNoSidewaysScroll(page, `the lists of a file at ${width}`)
+    await expectNoSeriousViolations(page)
+    await picture(page, `json-phone-${width}`)
+  }
 })
 
 test('numbers and days that can be meant in two ways are read as the person says', async ({ page, org }) => {

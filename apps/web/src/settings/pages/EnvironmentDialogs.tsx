@@ -6,12 +6,13 @@
 import { useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Search } from 'lucide-react'
-import { ENVIRONMENTS_LIMITS, type EnvironmentView, type ResourceClassName } from '@nexgile/platform-client'
+import { ENVIRONMENTS_LIMITS, plainSizeOf, type EnvironmentView, type PlainResourceClassName } from '@nexgile/platform-client'
 import { gitSettingsPath } from '../../cloud/agents/agents-model'
 import { timeZoneChoices } from '../../cloud/agents/new-workspace'
 import { choicesOf, RepositorySearch } from '../../cloud/agents/repository-search'
 import { sizeOptions } from '../../cloud/agents/workspace-settings'
 import { Choice as Select } from '../../cloud/agents/WorkspaceSettingsDialog'
+import { useNoneWords } from '../../cloud/repository-rights/my-rights'
 import { browserTimeZone, zoneName } from '../../format'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
@@ -26,7 +27,7 @@ import { environmentName, environmentProblem, EXAMPLE_DESCRIPTION, folderFault, 
 const FIELD = 'rounded-md border border-border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 /** The size of its machine and whose night it is built in. */
-function MachineFields({ size, timeZone, busy, onSize, onTimeZone }: { size: ResourceClassName; timeZone: string; busy: boolean; onSize(size: ResourceClassName): void; onTimeZone(zone: string): void }) {
+export function MachineFields({ size, timeZone, busy, onSize, onTimeZone }: { size: PlainResourceClassName; timeZone: string; busy: boolean; onSize(size: PlainResourceClassName): void; onTimeZone(zone: string): void }) {
   const { t } = useTranslation()
   const id = useId()
   // the first render's zone stays among the choices, also when another one is chosen
@@ -34,7 +35,7 @@ function MachineFields({ size, timeZone, busy, onSize, onTimeZone }: { size: Res
   const zones = useMemo(() => timeZoneChoices(preset).map(zone => ({ value: zone, label: zoneName(zone) })), [preset])
   return (
     <fieldset className="contents" disabled={busy}>
-      <Select id={`${id}-size`} label={t('cloud.workspace.size.label')} hint={t('web.settings.environments.sizeHint')} value={size} options={sizeOptions(t, { disk: true })} onChange={onSize} />
+      <Select id={`${id}-size`} label={t('cloud.workspace.size.label')} hint={t('web.settings.environments.sizeHint')} value={size} options={sizeOptions(t, { disk: true })} onChange={(next) => onSize(plainSizeOf(next))} />
       <Select id={`${id}-zone`} label={t('cloud.newWorkspace.timeZone.label')} hint={t('web.settings.environments.zoneHint')} value={timeZone} options={zones} onChange={onTimeZone} />
     </fieldset>
   )
@@ -66,7 +67,7 @@ function DescriptionField({ value, busy, onChange }: { value: string; busy: bool
 }
 
 /** Why it was refused, and each mistake of the description with its line. */
-function Refusal({ problem, children }: { problem: EnvironmentProblemWords | null; children?: ReactNode }) {
+export function Refusal({ problem, children }: { problem: EnvironmentProblemWords | null; children?: ReactNode }) {
   if (!problem) return null
   return (
     <div className="flex flex-col items-start gap-2" data-environment-problem="">
@@ -78,7 +79,7 @@ function Refusal({ problem, children }: { problem: EnvironmentProblemWords | nul
 }
 
 /** One request at a time; a refusal in its words. */
-function useSend() {
+export function useSend(describe: (error: unknown) => EnvironmentProblemWords = environmentProblem) {
   const running = useRef(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<EnvironmentProblemWords | null>(null)
@@ -90,7 +91,7 @@ function useSend() {
     try {
       await run()
     } catch (error) {
-      setProblem(environmentProblem(error))
+      setProblem(describe(error))
     } finally {
       running.current = false
       setBusy(false)
@@ -100,18 +101,19 @@ function useSend() {
 }
 
 /** The repositories of the Git connections, the newest first; the platform searches. */
-function RepositoryChoice({ orgId, orgSlug, value, busy, onPick }: { orgId: string; orgSlug: string; value: string | null; busy: boolean; onPick(id: string): void }) {
+export function RepositoryChoice({ orgId, orgSlug, value, busy, onPick }: { orgId: string; orgSlug: string; value: string | null; busy: boolean; onPick(id: string): void }) {
   const { t } = useTranslation()
   const id = useId()
   const search = useMemo(() => new RepositorySearch(platform, orgId), [orgId])
   const { status, query, answered, items, problem } = useSyncExternalStore(search.subscribe, search.getSnapshot, search.getSnapshot)
   const choices = useMemo(() => choicesOf(items, [], ''), [items])
+  const forThem = useNoneWords(orgId)
   const none = status === 'ready' && answered === '' && query === '' && choices.length === 0
   return (
     <fieldset className="flex min-w-0 flex-col gap-2" disabled={busy} data-repository-choice={status}>
       <legend className="mb-1.5 text-label-sm font-medium">{t('web.settings.environments.repository')}</legend>
       {none ? (
-        <p className="text-label-sm text-secondary">{t('web.settings.environments.noRepository')} <ShellLink href={gitSettingsPath(orgSlug)} className="font-medium underline">{t('cloud.start.code.connect')}</ShellLink></p>
+        forThem ? <p className="text-label-sm text-secondary">{t(forThem.sentence)}</p> : <p className="text-label-sm text-secondary">{t('web.settings.environments.noRepository')} <ShellLink href={gitSettingsPath(orgSlug)} className="font-medium underline">{t('cloud.start.code.connect')}</ShellLink></p>
       ) : (
         <div className="relative flex items-center">
           <Search aria-hidden="true" className="pointer-events-none absolute left-3 size-4 text-tertiary" />
@@ -160,7 +162,7 @@ export function AddEnvironmentDialog({ orgId, orgSlug, onClose, onAdded, onShow 
   const [folder, setFolder] = useState('')
   const [description, setDescription] = useState(EXAMPLE_DESCRIPTION)
   const [name, setName] = useState('')
-  const [size, setSize] = useState<ResourceClassName>('medium')
+  const [size, setSize] = useState<PlainResourceClassName>('medium')
   const [timeZone, setTimeZone] = useState(() => browserTimeZone() ?? 'UTC')
   const { busy, problem, send, forget } = useSend()
   const fault = kind === 'repository' ? folderFault(folder) : null

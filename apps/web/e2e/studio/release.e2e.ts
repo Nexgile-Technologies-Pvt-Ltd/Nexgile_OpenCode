@@ -21,12 +21,13 @@ import { type TestReportFile, withDecisions, writeReport } from '@nexgile/agent-
 import type { StudioRelease, StudioSigning } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signedInRequestContext, test, type TestOrg } from '../support/fixtures.ts'
-import { atProvider, pressOnProvider, STAGING_DIR } from '../support/people.ts'
+import { signInAgain, STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
+import { loseAnswers } from './support/lost-answers.ts'
 import { example, makeProject, type TextFile } from './support/projects.ts'
 import { addReport, approveMap, changed, filesOf, FLOW, numbered, releasesPath, reportOf, save, teamOf, testsOf } from './support/releases.ts'
-import { closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio, studioPaths } from './support/studio.ts'
+import { closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio, othersAreDeleted, studioPaths } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -131,6 +132,8 @@ test('from what is missing to a signed file, and back again', async ({ page, org
     await chooseReport(theirs, await reportOf(draft))
     await expect(theirs.locator('[data-add-report]')).toContainText('This report is about other files than the newest version.')
     await expect(theirs.locator('[data-ask-form]')).toHaveCount(0)
+    await chooseReport(theirs, '')
+    await expect(theirs.locator('[data-add-report]')).toContainText('This file isn’t a test report.')
     // The tests fail today: the report of yesterday, when they passed, does not hide it (#1482)
     await chooseReport(theirs, await reportOf(files, { failed: testsOf(files).slice(0, 1), at: new Date(Date.now() - 2 * 3_600_000) }))
     await expect(theirs.locator('[data-test-report="failed"]')).toBeVisible()
@@ -413,6 +416,7 @@ test('a second person hears that it waits, opens it from the inbox and approves 
   })
   // a phone, and the switches in the settings of the account
   await page.setViewportSize({ width: 320, height: 700 })
+  othersAreDeleted(consoleGuard, org)
   await page.goto('/account/notifications')
   for (const type of ['waits', 'decided']) await expect(page.getByText(en(`web.notifications.types.studio.release.${type}.title`), { exact: true }).first()).toBeVisible()
   await expectNoSidewaysScroll(page, 'the settings of the notifications')
@@ -689,6 +693,26 @@ test('a key that stays with the customer signs a file, and a private key does no
   expect((await verifyRelease(new Uint8Array(await bytesOf(file)), { keys: [{ name: 'Acme', public_key: publicText, state: 'active' }] })).ok).toBe(true)
 })
 
+test('the answer to a request gets lost: its page opens all the same, and its words are not offered for the next one', async ({ page, org, addMember, browser, consoleGuard }) => {
+  consoleGuard.allow(/net::ERR_FAILED/)
+  const project = await readyProject(page, org, addMember)
+  await addReport(page.request, org, project)
+  await pageOf(browser, EDITOR, releasesPath(org, project), async (theirs) => {
+    await loseAnswers(theirs, /\/releases$/, 3)
+    await words(theirs, 'ask').fill('Refunds up to 5,000.')
+    await theirs.locator('[data-ask-form="real"]').getByRole('button').click()
+    await expect(state(theirs)).toHaveAttribute('data-state', 'asked')
+    await expect(done(theirs)).toContainText('waiting for a second person')
+    await expect(theirs.getByRole('heading', { name: 'refund 1.0.0' })).toBeFocused()
+    expect((await platformClient(theirs.request).call('studio.releases.list', { params: { orgId: org.id, projectId: project.id }, query: {} })).releases).toHaveLength(1)
+    // the same form, as soon as the request is taken back
+    await theirs.locator('[data-withdraw]').click()
+    await expect(state(theirs)).toHaveAttribute('data-state', 'withdrawn')
+    await theirs.goto(releasesPath(org, project))
+    await expect(words(theirs, 'ask')).toHaveValue('')
+  })
+})
+
 test('two people at once, a lost connection, and a new sign-in in the middle', async ({ page, org, addMember, browser, consoleGuard }) => {
   test.slow()
   consoleGuard.allow(/status of (401|409)|net::ERR_FAILED/)
@@ -713,8 +737,7 @@ test('two people at once, a lost connection, and a new sign-in in the middle', a
   }), { times: 1 })
   await page.locator('[data-approve]').click()
   await expect(page.getByRole('alert').filter({ hasText: en('web.signIn.reauthRequired') })).toBeVisible()
-  await atProvider(page)
-  await pressOnProvider(page, page.getByRole('button', { name: new RegExp(org.owner.email.replace(/[.@]/g, '\\$&')) }))
+  await signInAgain(page, page.getByRole('button', { name: new RegExp(org.owner.email.replace(/[.@]/g, '\\$&')) }))
   await expect(state(page)).toHaveAttribute('data-state', 'asked')
   await expect(words(page, 'review')).toHaveValue('I looked at the rule.')
 

@@ -21,6 +21,8 @@
  * A workspace viewer (D11) reads the terminal without opening it (terminal-watch.ts: RUN-07's `getOutput` every
  * second): no input, and no Restart, Stop or End. The clipboard is read only from the paste key (terminal-keys.ts).
  *
+ * Where people have secrets of their own in the workspace (CTL-8), the header says whether this shell is one's own, with one's secrets in it, or everybody's.
+ *
  * When OPS-16 turns the terminal off for now (the web app's `cloud.terminal` flag, or the gateway's `FEATURE_DISABLED`
  * before the flags said so), the panel says "The terminal is turned off for now" instead of an error, and once it is
  * back opens the terminal again, without a reload, starting it again when the switch stopped it (terminal-switch.ts).
@@ -80,6 +82,8 @@ export interface TerminalPanelProps {
   onEnded?: () => void
   /** Hide the panel (the shell keeps running) */
   onClose?: () => void
+  /** On a phone: its output can be read and nothing typed, and it says where that can be done */
+  phone?: boolean
   /** Focus the terminal once it is ready (default true) */
   autoFocus?: boolean
   className?: string
@@ -87,6 +91,9 @@ export interface TerminalPanelProps {
 
 /** After a refusal for the switch, the panel tries again this often while the flags still say on (ms). */
 export const SWITCHED_OFF_RETRY_MS = 60_000
+/** How often, and how many times, a terminal that was open before people could have secrets of their own asks whose it is now. */
+const WHOSE_ASK_MS = 15_000
+const WHOSE_ASKS = 8
 
 type Status =
   | { state: 'starting' }
@@ -111,7 +118,7 @@ function shellName(path: string): string {
   return folderName(path).replace(/\.exe$/i, '')
 }
 
-export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 'shell', name, onClose, onEnded, autoFocus = true, className }: TerminalPanelProps) {
+export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 'shell', name, onClose, onEnded, phone = false, autoFocus = true, className }: TerminalPanelProps) {
   const terminalId = terminalIdProp ?? sessionId
   const isTask = kind === 'task'
   const { t } = useTranslation()
@@ -122,17 +129,23 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
   const [status, setStatus] = React.useState<Status>({ state: 'starting' })
   const statusRef = React.useRef<Status>(status)
   statusRef.current = status
+  const [known, setKnown] = React.useState<TerminalInfo['secrets']>(undefined)
   const restartRef = React.useRef<() => void>(() => {})
   // In the web app: keys go out under the gateway's message limit, and since the browser keeps Ctrl+W and Cmd+W,
   // closing the tab asks while a running terminal has the keyboard
   const inWebApp = useHostCapabilities().kind === 'web'
-  // A workspace viewer reads the output and sends nothing (RUN-07: opening, typing and restarting need an editor)
-  const readOnly = !useRoleAllows(RPC_CHANNELS.terminal.OPEN)
+  // A workspace viewer reads the output and sends nothing (RUN-07: opening, typing and restarting need an editor), and so
+  // does a phone, whose keyboard has no Ctrl, Tab or arrows (EVR-2)
+  const mayType = useRoleAllows(RPC_CHANNELS.terminal.OPEN)
+  const readOnly = phone || !mayType
   const readOnlyRef = React.useRef(readOnly)
   readOnlyRef.current = readOnly
   // OPS-16's switch: off while the flags say so, or after the gateway refused for it under the flag value of then
   // (a change of the flag, or the retry after a minute, decides again)
   const terminalOn = useFeatureOn('cloud.terminal')
+  // Then the terminals of others are not shown (CTL-8), so that there may be some although none is shown
+  const ownTerminals = useFeatureOn('cloud.personal_secrets')
+  const secrets = ownTerminals ? known : undefined
   const terminalOnRef = React.useRef(terminalOn)
   terminalOnRef.current = terminalOn
   const [refusal, setRefusal] = React.useState<{ flagWas: boolean } | null>(null)
@@ -144,6 +157,18 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
   }, [refusal])
 
   const api = typeof window !== 'undefined' ? window.electronAPI?.terminal : undefined
+
+  // The switch went on while this terminal was open: the workspace hears of it with its next word to the platform. One of an older image never says
+  const asksWhose = ownTerminals && !known && !isTask && !readOnly && status.state === 'running'
+  React.useEffect(() => {
+    if (!asksWhose || !api) return
+    let asked = 0
+    const timer = setInterval(() => {
+      if (++asked >= WHOSE_ASKS) clearInterval(timer)
+      void Promise.resolve(api.list(sessionId)).then((list) => setKnown(list.find((one) => one.terminalId === terminalId)?.secrets)).catch(() => {})
+    }, WHOSE_ASK_MS)
+    return () => clearInterval(timer)
+  }, [asksWhose, api, sessionId, terminalId])
 
   // One xterm view per mounted session
   React.useEffect(() => {
@@ -252,6 +277,7 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
             return
           }
           if (info.running) settleTerminalSwitch(terminalId)
+          setKnown(info.secrets)
           if (info.running) {
             setStatus({ state: 'running', cwd: info.cwd, shell: info.shell })
           } else {
@@ -415,8 +441,18 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
           <span className="min-w-0 truncate text-[0.75rem] text-tertiary">· {endText(t, status.exitCode)}</span>
         )}
         <span className="flex-1" />
+        {secrets && !readOnly && status.state !== 'off' && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span data-terminal-secrets={secrets} tabIndex={0} className="shrink-0 rounded bg-fill-hover px-1.5 py-0.5 text-[0.75rem] font-medium text-foreground">
+                {t(secrets === 'own' ? 'cloud.terminal.own' : 'cloud.terminal.shared')}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="top">{t(secrets === 'own' ? 'cloud.terminal.ownHint' : 'cloud.terminal.sharedHint')}</TooltipContent>
+          </Tooltip>
+        )}
         {readOnly && (
-          <span data-terminal-view-only="" title={t('cloud.terminal.viewOnlyHint')} className="shrink-0 rounded bg-fill-hover px-1.5 py-0.5 text-[0.75rem] font-medium text-foreground">
+          <span data-terminal-view-only="" title={mayType ? undefined : t('cloud.terminal.viewOnlyHint')} className="shrink-0 rounded bg-fill-hover px-1.5 py-0.5 text-[0.75rem] font-medium text-foreground">
             {t('cloud.terminal.viewOnly')}
           </span>
         )}
@@ -453,6 +489,12 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
           </PanelButton>
         )}
       </div>
+      {phone && mayType && status.state !== 'off' && (
+        <p className="shrink-0 border-b border-subtle px-3 py-2 text-label-sm text-secondary" data-terminal-phone="">{t('terminal.phone')}</p>
+      )}
+      {secrets === 'shared' && !isTask && !readOnly && status.state !== 'off' && (
+        <p className="shrink-0 border-b border-subtle px-3 py-2 text-label-sm text-secondary" data-terminal-shared="">{t('cloud.terminal.sharedShell')}</p>
+      )}
       <div className="relative min-h-0 flex-1">
         {/* Padding on the wrapper: the fit addon measures the host's parent */}
         <div className="absolute inset-0 pb-1 pl-3 pt-1.5">
@@ -470,7 +512,7 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
         )}
         {status.state === 'none' && (
           <div role="status" data-terminal-none="" className="absolute inset-0 flex items-center justify-center bg-background p-4 text-center text-[0.8125rem] text-secondary">
-            {t('cloud.terminal.noneOpen')}
+            {t(phone && mayType ? 'terminal.phoneNone' : ownTerminals ? 'cloud.terminal.noneShared' : 'cloud.terminal.noneOpen')}
           </div>
         )}
       </div>

@@ -25,7 +25,10 @@ import {
   SentQuestionSets,
   type QuestionInput,
 } from '@nexgile/platform-client'
+import { HOME, OFFICE, onlyFromOffice } from '../../../../test/helpers/address-list.ts'
+import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { TOO_OLD_MS } from '../../../modules/address-lists/address-lists.ts'
 import { changeFlag } from '../../../flags/store.ts'
 import { MemoryEmailProvider } from '../../../notifications/email/providers/memory.ts'
 import { createEmailSender } from '../../../notifications/email/sender.ts'
@@ -53,6 +56,9 @@ const P = {} as Record<'owner' | 'lead' | 'ed' | 'com' | 'viewer' | 'outsider', 
 const ROLES = ['Dispatch', 'Sales', 'Accounting', 'Warehouse', 'Legal', 'Support', 'Purchasing', 'Production'] as const
 const people: Person[] = []
 const DAY = 86_400_000
+const HOUR = DAY / 24
+/** The day on which the tests begin. */
+let MONDAY = 0
 const mailbox = new MemoryEmailProvider()
 
 beforeAll(async () => {
@@ -61,8 +67,10 @@ beforeAll(async () => {
   A = c.orgA.id
   P.owner = c.members.A.owner
   P.outsider = c.members.B.owner
-  // a Monday morning: the reminders count working days
-  w.clock.now = Date.parse('2027-02-01T09:00:00Z') + (w.clock.now % 1000)
+  // a Monday morning to come: the reminders count working days, and the rights of a guest end by the clock of the database too
+  const soon = Math.floor(w.clock.now / DAY) + 21
+  MONDAY = (soon + ((8 - new Date(soon * DAY).getUTCDay()) % 7)) * DAY
+  w.clock.now = MONDAY + 9 * HOUR + (w.clock.now % 1000)
   for (const who of ['lead', 'ed', 'com', 'viewer'] as const) P[who] = await member(who, who === 'lead' ? 'Lena Lead' : `Person ${who}`)
   for (const role of ROLES) people.push(await member(role.toLowerCase(), `${role} Person`))
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 1000 }, now: () => w.clock.now }
@@ -688,6 +696,36 @@ describe('somebody outside the organisation', () => {
     expect(typeof (await guestSet(eve, more.id))).toBe('object')
   })
 
+  test('opened again, or reminded, at the moment in which somebody’s access is taken back: neither waits for the other', async () => {
+    const p = await aProject()
+    const start = w.clock.now
+    /** Whoever changes a guest has the organisation's guests first and comes to the person of the set then. */
+    const whileGuestsAreChanged = async (setId: string, mine: () => Promise<unknown>) => {
+      let sent: Promise<unknown> | undefined
+      await w.t.admin.begin(async (theirs) => {
+        await theirs`select pg_advisory_xact_lock(hashtextextended(${`guests:${A}`}, 0))`
+        sent = mine()
+        expect(await answeredOrWaiting(w, sent)).toBe('waiting')
+        await theirs`set local lock_timeout = '2s'`
+        await theirs`update question_set_people set ended_at = ended_at where set_id = ${setId}`
+      })
+      return sent!
+    }
+    try {
+      const never = await outsidePerson('Nora Meanwhile')
+      const set = await sent(p, [change], [never.email])
+      ok(await call(P.lead, 'POST', setsUrl(p, `/${set.id}/close`)))
+      ok((await whileGuestsAreChanged(set.id, () => call(P.lead, 'PUT', setsUrl(p, `/${set.id}/until`), { dueOn: dayFrom(7, MONDAY) }))) as Answer)
+      await mail()
+      // the working day before the last one: who never opened their link gets a new one
+      w.clock.now = MONDAY + 4 * DAY + 6 * HOUR + 1 * 60_000
+      await whileGuestsAreChanged(set.id, daily)
+      expect((await mail()).filter((m) => m.to === never.email).map((m) => linkIn(m.text) !== '')).toEqual([true])
+    } finally {
+      w.clock.now = start
+    }
+  })
+
   test('a guest who is there already hears of new questions by email, and their documents stay after the set', async () => {
     const p = await aProject()
     const dana = await outsidePerson('Dana Reads')
@@ -717,6 +755,19 @@ describe('somebody outside the organisation', () => {
     await comes(whole)
     const projects = async (who: Person) => GuestOrgs.parse(ok(await call(who, 'GET', '/api/v1/me/guest-orgs'))).items.flatMap((o) => (o.projects ?? []).map((x) => x.key))
     expect([await projects(asked), await projects(whole)]).toEqual([[], [p.key]])
+    // CTL-4: from an address that the organisation did not list, its name alone, so that they find the page which says why
+    await onlyFromOffice(w, A, 'on', [w])
+    try {
+      const from = async (ip: string) => GuestOrgs.parse(ok(await w.call(whole, 'GET', '/api/v1/me/guest-orgs', undefined, { 'x-test-ip': ip }))).items.map((o) => [o.orgId, o.projects?.map((x) => x.key)])
+      expect([await from(HOME), await from(OFFICE)]).toEqual([[[A, undefined]], [[A, [p.key]]]])
+      // a guest is refused too, also at a copy that has not heard of the lists for a while and asks the database in their name
+      const open = async (ip: string) => (await w.call(whole, 'GET', `/api/v1/orgs/${A}/spec-projects/${p.id}`, undefined, { 'x-test-ip': ip })).status
+      expect([await open(HOME), await open(OFFICE)]).toEqual([403, 200])
+      w.clock.now += TOO_OLD_MS + 1_000
+      expect([await open(HOME), await open(OFFICE)]).toEqual([403, 200])
+    } finally {
+      await onlyFromOffice(w, A, null, [w])
+    }
     for (const url of ['', '/home', '/documents', '/open-points', '/activity']) {
       const at = `/api/v1/orgs/${A}/spec-projects/${p.id}${url}`
       expect({ url, status: (await call(asked, 'GET', at)).status }).toEqual({ url, status: 404 })
@@ -849,14 +900,14 @@ describe('the last day', () => {
       await says(people[5]!, set.id, { answer: 'given', number: 14 })
       await says(people[6]!, set.id, { answer: 'given', number: 30 })
       const reminders = async () => Promise.all([people[5]!, people[6]!, people[7]!].map(async (x) => (await told(x, 'specs.question_set.reminder')).filter((n) => n.setId === set.id).length))
-      w.clock.now = Date.parse('2027-02-04T12:00:00Z')
+      w.clock.now = MONDAY + 3 * DAY + 12 * HOUR
       await daily()
       expect(await reminders()).toEqual([0, 0, 0])
       // Friday, before six and after it, and twice
-      w.clock.now = Date.parse('2027-02-05T05:59:00Z')
+      w.clock.now = MONDAY + 4 * DAY + 5 * HOUR + 59 * 60_000
       await daily()
       expect(await reminders()).toEqual([0, 0, 0])
-      w.clock.now = Date.parse('2027-02-05T06:01:00Z')
+      w.clock.now = MONDAY + 4 * DAY + 6 * HOUR + 1 * 60_000
       await daily()
       await daily()
       expect(await reminders()).toEqual([0, 0, 1])
@@ -866,12 +917,12 @@ describe('the last day', () => {
       const link = friday.find((m) => m.to === never.email)!
       expect(linkIn(link.text)).not.toBe('')
       // nobody hears of it at the weekend again
-      w.clock.now = Date.parse('2027-02-06T10:00:00Z')
+      w.clock.now = MONDAY + 5 * DAY + 10 * HOUR
       await daily()
       expect(await reminders()).toEqual([0, 0, 1])
       expect((await mail()).filter((m) => m.to === dana.email || m.to === never.email)).toEqual([])
       // Monday: a person reminded two of them by hand already today, one of whom gets a new link with it
-      w.clock.now = Date.parse('2027-02-08T07:00:00Z')
+      w.clock.now = MONDAY + 7 * DAY + 7 * HOUR
       const { asks } = await get(p, set.id)
       const [late, notYet] = [asks.find((a) => a.email === dana.email)!, asks.find((a) => a.email === never.email)!]
       for (const { id } of [late, notYet]) ok(await call(P.lead, 'POST', setsUrl(p, `/${set.id}/people/${id}/reminders`)))
@@ -884,7 +935,7 @@ describe('the last day', () => {
       expect((await get(p, set.id)).state).toBe('open')
       expect(await points(p)).toEqual([])
       // Tuesday: closed, with what is missing said to who sent it, and the two answers that differ are an open point
-      w.clock.now = Date.parse('2027-02-09T00:30:00Z')
+      w.clock.now = MONDAY + 8 * DAY + 30 * 60_000
       expect((await answer(people[7]!, (await mySet(people[7]!, set.id)).items[0]!.askId, { answer: 'unknown' })).body.error.details.reason).toBe('closed')
       // with the sets that the other tests left open
       expect(await daily()).toMatchObject({ closed: expect.any(Number), points: 1, failed: 0 })

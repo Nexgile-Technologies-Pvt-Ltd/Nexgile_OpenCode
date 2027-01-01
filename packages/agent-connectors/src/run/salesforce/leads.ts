@@ -7,7 +7,7 @@
  */
 import { BadInput, ChangedThere, NotAllowed, NotDone, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { isText, stillComing } from '../common.ts'
+import { filled, inAnswer, isText, stillComing } from '../common.ts'
 import type { AppFunction, Prepare, PrepareParts } from '../index.ts'
 import type { Show, ShownBefore } from '../shown.ts'
 import { seenOf } from './letters.ts'
@@ -62,7 +62,7 @@ async function matchesOf(parts: Parts, lead: JsonObject): Promise<Matches> {
     const companyName = nameIn(row, 'Account')
     const because = ([['mail', mail !== '' && textOf(row.Email).toLowerCase() === mail.toLowerCase()], ['phone', phone !== '' && textOf(row.Phone) === phone], ['name', textOf(row.Name).toLowerCase() === name.toLowerCase()]] as const).flatMap(([why, isSo]) => (isSo ? [why] : []))
     const isThere = companyName !== null && core !== '' && coreOf(companyName) === core
-    return { id: String(row.Id), name: textOf(row.Name), mail: textOf(row.Email) || null, phone: textOf(row.Phone) || null, company: textOf(row.AccountId) || null, companyName, because, isSure: because.includes('mail') || (because.includes('name') && (isThere || because.includes('phone'))) }
+    return { id: String(inAnswer(row.Id, 'the number of a contact')), name: textOf(row.Name), mail: textOf(row.Email) || null, phone: textOf(row.Phone) || null, company: textOf(row.AccountId) || null, companyName, because, isSure: because.includes('mail') || (because.includes('name') && (isThere || because.includes('phone'))) }
   }))
   const domain = companyDomain(mail)
   const ofCompany = await seenOf(parts, 'Account', ['Id', 'Name', 'Website', 'Phone', 'BillingCity'])
@@ -79,12 +79,12 @@ async function matchesOf(parts: Parts, lead: JsonObject): Promise<Matches> {
       ['contact', theirs.some((id) => isSameId(id, String(row.Id)))], ['phone', phone !== '' && textOf(row.Phone) === phone],
     ] as const).flatMap(([why, isSo]) => (isSo ? [why] : []))
     // its name only begins like that, or has these words in it: "Kunde" is not "Kunde und Partner"
-    return because.length === 0 ? [] : [{ id: String(row.Id), name: textOf(row.Name), website: textOf(row.Website) || null, city: textOf(row.BillingCity) || null, because, isSure: because.some((why) => why !== 'phone') }]
+    return because.length === 0 ? [] : [{ id: String(inAnswer(row.Id, 'the number of a company')), name: textOf(row.Name), website: textOf(row.Website) || null, city: textOf(row.BillingCity) || null, because, isSure: because.some((why) => why !== 'phone') }]
   }))
   return { companies, contacts }
 }
 async function statesAfter(parts: Parts): Promise<string[]> {
-  return (await rowsOf(parts, 'SELECT MasterLabel FROM LeadStatus WHERE IsConverted = true ORDER BY SortOrder ASC')).map(({ MasterLabel }) => String(MasterLabel))
+  return (await rowsOf(parts, 'SELECT MasterLabel FROM LeadStatus WHERE IsConverted = true ORDER BY SortOrder ASC')).flatMap(({ MasterLabel }) => (isText(MasterLabel) ? [MasterLabel] : []))
 }
 
 /** Reads only, and proposes. */
@@ -116,7 +116,7 @@ async function rowAt(parts: Parts, kind: string, id: string, columns: readonly s
 async function turnOf(parts: Parts, lead: JsonObject): Promise<{ turn: Turn; takes: string[]; makes: string[]; owner: string }> {
   const { input } = parts
   const [name, company] = [textOf(lead.Name), textOf(lead.Company)]
-  if (lead.IsConverted === true) throw new BadInput(`"${name}" is a customer already: the contact ${String(lead.ConvertedContactId)} of the company ${String(lead.ConvertedAccountId)}.`)
+  if (lead.IsConverted === true) throw new BadInput(`"${name}" is a customer already${filled`: the contact ${lead.ConvertedContactId} of the company ${lead.ConvertedAccountId}` ?? ''}.`)
   if (input.withoutOpportunity === true && (input.opportunity !== undefined || input.opportunityName !== undefined)) throw new BadInput('"withoutOpportunity" says that there is no deal, and the input names one.')
   if (input.opportunity !== undefined && input.opportunityName !== undefined) throw new BadInput('Say either "opportunity", for a deal that is there, or "opportunityName", for a new one.')
   for (const [one, other] of [['company', 'newCompany'], ['contact', 'newContact']] as const) if (input[one] !== undefined && input[other] === true) throw new BadInput(`"${one}" names one that is there, and "${other}" wants a new one.`)
@@ -149,8 +149,8 @@ async function turnOf(parts: Parts, lead: JsonObject): Promise<{ turn: Turn; tak
   return {
     takes, makes, owner,
     turn: {
-      leadId: String(lead.Id), convertedStatus: status, ...(firm && { accountId: String(firm.Id) }), ...(contact && { contactId: String(contact.Id) }), ownerId, ...(input.tellOwner === true && { sendNotificationEmail: true }),
-      ...(deal ? { opportunityId: String(deal.Id) } : input.withoutOpportunity === true ? { doNotCreateOpportunity: true } : { opportunityName: opportunityName.slice(0, 80) }),
+      leadId: String(inAnswer(lead.Id, 'the number of the lead')), convertedStatus: status, ...(firm && { accountId: String(inAnswer(firm.Id, 'the number of the company')) }), ...(contact && { contactId: String(inAnswer(contact.Id, 'the number of the contact')) }), ownerId, ...(input.tellOwner === true && { sendNotificationEmail: true }),
+      ...(deal ? { opportunityId: String(inAnswer(deal.Id, 'the number of the deal')) } : input.withoutOpportunity === true ? { doNotCreateOpportunity: true } : { opportunityName: opportunityName.slice(0, 80) }),
     },
   }
 }

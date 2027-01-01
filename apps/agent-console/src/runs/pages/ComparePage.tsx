@@ -26,7 +26,7 @@ import type { Times } from '../times.ts'
 import { useTimes } from './useTimes.ts'
 
 type Run = Answer<'runs.get'>
-const AGAIN = { path: 'runs/again-card', load: async () => (await withLateTexts(import('../repeat/AgainCard.tsx'), 'picture', 'repeat', 'runs.fact', 'runs.problem')).AgainCard }
+const AGAIN = { path: 'runs/again-card', load: async () => (await withLateTexts(import('../repeat/AgainCard.tsx'), 'picture', 'repeat', 'runs.fact', 'runs.problem', 'runs.steps')).AgainCard }
 
 export function ComparePage({ area, rest: [, first = '', second = ''] }: Pick<ConsolePageProps, 'area' | 'rest'>) {
   const { t } = useTexts()

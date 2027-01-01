@@ -14,7 +14,7 @@ import { StoredSourceAnswers } from '../../knowledge/index.ts'
 import { StoredBudgets, StoredRights } from '../../teams/index.ts'
 import { until } from '../../testing/cases.ts'
 import { ManualClock, MemoryEngine, MemoryRules } from '../../testing/index.ts'
-import { runAgentStep } from '../index.ts'
+import { runAgentStep, type StepTool } from '../index.ts'
 import { bookRefund, calls, PlayedGateway, PlayedModel, PlayedStops, readInvoice, says, stepRequest } from './support.ts'
 
 const IBAN = 'DE89 3704 0044 0532 0130 00'
@@ -64,12 +64,12 @@ function systems(checks: () => ContentChecks) {
   return { gateway, booked }
 }
 
-function program(scope: RunScope, model: PlayedModel, gateway: PlayedGateway, engine: MemoryEngine) {
+function program(scope: RunScope, model: PlayedModel, gateway: PlayedGateway, engine: MemoryEngine, tools: StepTool[] = [readInvoice, bookRefund]) {
   const { store } = w.t
   const log = { warn: () => {} }
   const questions = new PostgresQuestions({ store, record: w.record, engine, clock: w.clock, content: newChecks(), log })
   engine.register('step', async (ctx) => {
-    const request = { ...stepRequest({ tools: [readInvoice, bookRefund] }), scope }
+    const request = { ...stepRequest({ tools }), scope }
     const result = await runAgentStep(request, { ctx, models: model, gateway, record: w.record, stops: new PlayedStops(), content: newChecks(), questions, rules: new MemoryRules(w.clock), rights: new StoredRights({ store, clock: w.clock }), budgets: new StoredBudgets({ store, clock: w.clock }), sources: new StoredSourceAnswers({ store, clock: w.clock }), files: new StoredCaseFiles({ store, keys: w.keys }), memory: new MadeUpAgentMemory() })
     return JSON.parse(JSON.stringify(result)) as Json
   })
@@ -141,5 +141,44 @@ describe('a step with values that the area hides', () => {
     expect(JSON.stringify(model.requests[1])).toContain(EMAIL)
     expect(JSON.stringify(model.requests)).not.toContain(IBAN)
     expect(booked).toHaveLength(1)
+  })
+
+  test('an agent whose days are moved counts right, and the system and the person get the true days', async () => {
+    const settings = { content: { places: { to_model: { date: 'hide' } }, hiddenAs: { date: 'moved' } } }
+    await sql`update areas set settings = ${JSON.stringify(settings)}::text::jsonb where id = 'finance'`
+    const scope = await w.newRun()
+    const day = (text: string): number => Date.parse(text) / 86_400_000
+    const iso = (days: number): string => new Date(days * 86_400_000).toISOString().slice(0, 10)
+    const planVisit = { ...bookRefund, name: 'plan-visit', ref: { kind: 'action' as const, id: 'plan-visit' }, input: { type: 'object' as const, properties: { on: { type: 'string' as const, format: 'date' as const }, after: { type: 'integer' as const } }, required: ['on', 'after'], additionalProperties: false as const } }
+    let read: string[] = []
+    const model = new PlayedModel([
+      says('', calls(['get-invoice', { number: 'R-1' }, 'call-1'])),
+      ({ messages }) => {
+        read = [...messages[2]!.text.matchAll(/\[date \d+ \w{5} ([^\]]+)\]/g)].map((one) => one[1]!)
+        const [from, to] = read.map(day)
+        return says('', calls(['plan-visit', { on: iso(to! + 14), after: to! - from! }, 'call-2']))
+      },
+      says('{"decision":"refund"}'),
+    ])
+    const planned: Json[] = []
+    const gateway = new PlayedGateway({
+      'get-invoice': () => ({ kind: 'done', output: { moved_in: '2026-05-03', moved_out: '10 May 2026', number: 4711 }, receipt: 'seen' }),
+      'plan-visit': async ({ input }): Promise<ActionResult> => {
+        const { value, unknown } = await newChecks().reveal({ areaId: scope.areaId, caseId: scope.caseId, value: input })
+        planned.push(unknown.length === 0 ? value : { unknown: unknown.length })
+        return { kind: 'done', output: 'planned', receipt: 'attempt-1' }
+      },
+    })
+    const engine = new MemoryEngine({ clock: new ManualClock() })
+    program(scope, model, gateway, engine, [readInvoice, planVisit])
+    await engine.start({ runId: scope.runId, program: 'step', input: null })
+    expect(JSON.stringify(await endOf(engine, scope.runId))).toContain('"decision":"refund"')
+
+    expect(planned).toEqual([{ on: '2026-05-24', after: 7 }])
+    // the model has read other days, and how to write one of its own
+    expect(read).toHaveLength(2)
+    for (const text of [JSON.stringify(model.requests), await rowsOf(scope)]) for (const value of ['2026-05-03', '10 May 2026', '2026-05-24']) expect(text).not.toContain(value)
+    expect(model.requests[0]!.instructions).not.toContain('[date 0')
+    expect(model.requests[1]!.instructions).toMatch(/you write as "\[date 0 [a-z]{5} 26 April 2026\]"/)
   })
 })

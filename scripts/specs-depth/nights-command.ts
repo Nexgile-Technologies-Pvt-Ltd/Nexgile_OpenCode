@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
-import { ANSWERS, judgeOf, UsageError, type Arguments } from './command.ts'
+import { ANSWERS, JUDGE_BUDGET_USD, judgeOf, UsageError, type Arguments } from './command.ts'
 import { compareNights, type Comparison, type Written } from './compare.ts'
 import { judgeRelease, nightOf, type Verdict } from './gate.ts'
 import { changesOf, nightBefore, type Change } from './nights/change.ts'
@@ -140,7 +140,7 @@ async function night({ words, options }: Arguments): Promise<number> {
     judge: judgeOf(options, process.env),
     sheet: (product) => readSheet(ANSWERS, product),
     by: options.by === 'night' ? 'night' : 'hand',
-    ...(options.budget ? { budgetUsd: Number(options.budget) } : {}),
+    budgetUsd: options.budget ? Number(options.budget) : JUDGE_BUDGET_USD,
   })
   const before = nightBefore(allNights(dir).nights, made)
   const between = before && commitsBetween(before.commit, made.commit)

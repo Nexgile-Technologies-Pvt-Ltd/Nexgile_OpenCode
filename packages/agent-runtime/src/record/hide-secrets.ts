@@ -20,9 +20,9 @@ const VALUES_OF_FIELDS = new Set(['value', 'values'])
 const COOKIE_LINE = /^([ \t]*(?:set-)?cookie[ \t]*:[ \t]*)[^\s=;,]+=.*$/gim
 
 /** Whether a field with this name holds a secret. `words`: not when it is a number, which counts something, such as `tokens: 512` or `pass: 3`. */
-type Secret = 'all' | 'words'
+export type Secret = 'all' | 'words'
 
-function secretOf(name: string): Secret | null {
+export function secretOf(name: string): Secret | null {
   const letters = name.toLowerCase().replace(/[^a-z0-9]/g, '')
   if (SECRET_WHOLE_NAMES.has(letters) || SECRET_NAMES.test(letters) || PASSWORD_AGAIN.test(letters)) return 'all'
   const one = letters.replace(/s$/, '')

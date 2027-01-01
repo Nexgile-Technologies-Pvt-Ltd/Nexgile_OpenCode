@@ -23,7 +23,7 @@ import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { OpenList } from '../database/DatabaseComparison'
@@ -33,7 +33,7 @@ import { importIsWorking } from '../database/model'
 import { OffNotice } from '../database/parts'
 import { useQuietRead } from '../feature-rules/useQuietRead'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { designTextPath, uploadedCodePath, uploadedFilePath, type ImportedFilePlace } from '../paths'
 import { projectAllows } from '../permissions'
 import { comparedVersions, fileCount, LEFT_OUT_KEYS, readyVersions, uploadProblem } from './model'
@@ -84,13 +84,14 @@ function Loader({ org, project, importId, client }: PageProps) {
 }
 
 function CodeView({ org, project, item, asked, client, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; item: CodeImportDetail; asked: { version: number | null; from: number | null; to: number | null }; client: SpecsClient; onChanged(): void }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const id = useId()
   const on = useFlag('specs.code_uploads', org.orgId)
   const [deleting, setDeleting] = useState(false)
   const [sending, setSending] = useState(false)
   const mayManage = projectAllows(project, 'repositories.manage')
-  const mayTake = on && item.current !== null && item.fullName !== null && canCreateWorkspace(org.role) && projectAllows(project, 'document.edit')
+  const mayTake = on && item.current !== null && item.fullName !== null && canCreateWorkspace(org) && projectAllows(project, 'document.edit')
   const ready = readyVersions(item.versions)
   const shown = ready.find((v) => v.number === asked.version) ?? ready[0]
   const compared = comparedVersions(ready, asked)
@@ -131,7 +132,7 @@ function CodeView({ org, project, item, asked, client, onChanged }: { org: Curre
           <VersionDetails key={shown.number} orgId={org.orgId} projectId={project.id} importId={item.id} number={shown.number} link={link} client={client} />
         </section>
       )}
-      {deleting && <DeleteUploadDialog orgId={org.orgId} item={item} client={client} onClose={() => setDeleting(false)} onDeleted={() => navigateShell(designTextPath(org.slug, project.key), { isGone: true })} />}
+      {deleting && <DeleteUploadDialog orgId={org.orgId} item={item} client={client} onClose={() => setDeleting(false)} onDeleted={() => leadOn(designTextPath(org.slug, project.key), { isGone: true })} />}
     </div>
   )
 }

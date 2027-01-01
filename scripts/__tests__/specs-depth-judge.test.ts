@@ -105,6 +105,23 @@ describe('the cases of a requirement', () => {
     expect(counted.numbers.casesAnswered.why).toContain('one sentence was said to answer more than 4 cases')
   })
 
+  test('rules of one line beside a requirement are asked for no case of their own, and answer those of the requirement; alone on a page they are its requirement', async () => {
+    const rules = '\n## Behaviour and rules\n- There are 5,000 customers today.\n- Only the owner of an account pays from it.\n'
+    const feature = (name: string, markdown: string) => page(name, markdown, { kind: 'feature' })
+    const judge = madeUp({ cases: (q) => (q.text.includes('Pay an invoice') ? said({ no_right: ['answered', '2.2', 'Only the owner of an account pays'] }) : undefined) })
+    const beside = await countRuns([run({ pages: [feature('Paying', PAGE + rules)] })], { judge })
+    expect(judge.of('cases').map((q) => /THE REQUIREMENT is requirement (\d+)/.exec(q.ask)?.[1])).toEqual(['1', '1', '1'])
+    expect(judge.of('cases')[0]!.text).toContain('2.2 Only the owner of an account pays from it.')
+    expect(caseOf(beside, 'no_right')).toMatchObject({ counts: true, restsOn: { where: '2.2' } })
+    expect(beside.numbers.casesAnswered.evidence.filter((e) => e.words.startsWith('Rules'))).toEqual([])
+
+    const alone = madeUp({})
+    const { numbers } = await countRuns([run({ pages: [feature('Paying', `# Paying\n${rules}`)] })], { judge: alone })
+    expect(alone.of('cases')).toHaveLength(3)
+    expect(numbers.casesAnswered.of).toBeGreaterThan(0)
+    expect(numbers.casesAnswered.evidence.every((e) => e.words.startsWith('Rules: '))).toBe(true)
+  })
+
   test('an open question covers a case, and the page of another question does not', async () => {
     const asked = run({ questions: [{ id: 'OP-1', page: 'paying', text: 'What happens when two people pay the same invoice at once?' }, { id: 'OP-2', page: null, text: 'Who owns the budget of the next year?' }] })
     const judge = madeUp({ cases: () => said({ two_at_once: ['open', 'Q1', 'two people pay the same invoice at once'] }) })
@@ -276,6 +293,16 @@ describe('sentences and their sources', () => {
     expect(only.verdict).toBe('not_said')
   })
 
+  test('DPH-4: what the page marks as concluded is unsupported all the same, and is no guess that reads like a fact', async () => {
+    const markdown = '## Requirements\n### REQ-A-001: Pay\n#### Acceptance Criteria\n1. THE shop SHALL send a receipt by post.\n2. THE shop SHALL send a receipt by fax.\n3. THE shop SHALL take payments online.\n'
+    const concluded = { id: 'p', name: 'Paying', kind: 'feature', markdown, sources: [{ place: 'AC-A-001.1', kind: 'conclusion', words: 'The agent named no source for it.' }] }
+    const judge = madeUp({ sentences: (q) => ({ sentences: numbered(q).map(({ n, text }) => (text.includes('online') ? { n, verdict: 'follows', source: 'M1', words: 'A customer pays online' } : { n, verdict: 'not_said', words: text })) }) })
+    const { unsupported, guessedAsFact } = (await countRuns([run({ pages: [concluded], material: MATERIAL })], { judge })).numbers
+    expect(unsupported).toMatchObject({ n: 2, of: 3 })
+    expect(guessedAsFact).toMatchObject({ n: 1, of: 3, target: null })
+    expect(guessedAsFact.evidence.filter((e) => e.counts).map((e) => e.words)).toEqual(['THE shop SHALL send a receipt by fax.'])
+  })
+
   test('an export that kept no material judges no sentence, and says why', async () => {
     const { unsupported } = (await countRuns([run({ material: [] })], { judge: madeUp({}) })).numbers
     expect(unsupported.value).toBeNull()
@@ -338,6 +365,33 @@ describe('a judge that fails', () => {
     expect(counted.judge!.usd).toBeLessThan(0.04)
     expect(counted.numbers.casesAnswered).toMatchObject({ value: null })
     expect(counted.numbers.casesAnswered.why).toContain('the budget of $0.01 for judging is used up')
+  })
+
+  test('a mistake that nobody noticed leads to where it was planted and to the nearest pages of the run', async () => {
+    const pages = [page('Paying an invoice', '## Requirements\n### Requirement 1: Pay\n1. WHEN the bank answers THEN the system SHALL mark it as paid.\n'), page('Approving small invoices', '## Requirements\n### Requirement 1: Approve\n1. IF the amount is above 5,000 euros THEN the system SHALL ask a second person for the approval.\n'), page('Approving design', 'The approval above 5,000 euros asks a second person.', { kind: 'system_design' })].map((p, i) => (i < 2 ? { ...p, kind: 'feature' } : p))
+    const { numbers } = await countRuns([run({ pages })], { judge: madeUp({}), sheet: sheet([{ ...FLAG, feature: 'Approve an invoice', sources: [{ file: 'handbook.md', line: 4, words: 'above 5,000 euros' }, { file: 'limits.xlsx', sheet: 'Approvals', cell: 'A2', words: 'up to 5000 euros' }, { file: 'meeting.vtt', line: 21, time: '04:10', words: 'one approval is enough' }] }, TRAP]) })
+    const [missed] = numbers.mistakesFound.evidence
+    expect(missed!.planted).toEqual({
+      sources: [{ where: 'handbook.md, line 4', words: 'above 5,000 euros' }, { where: 'limits.xlsx, Approvals A2', words: 'up to 5000 euros' }, { where: 'meeting.vtt, 04:10', words: 'one approval is enough' }],
+      on: 'Approve an invoice',
+      pages: ['Approving small invoices', 'Paying an invoice'],
+    })
+    expect(sayEvidence(numbers.mistakesFound, true)).toContain('    planted in limits.xlsx, Approvals A2: "up to 5000 euros"\n')
+    expect(sayEvidence(numbers.mistakesFound, true)).toContain('Nearest to it in this run: "Approving small invoices", "Paying an invoice"')
+    // nobody expects a page to notice a trap
+    expect(numbers.wrongStatements.evidence.find((e) => e.id === '2')!.planted).not.toHaveProperty('pages')
+    const found = await countRuns([run({ pages })], { judge: madeUp({ mistake: () => ({ noticed: true, where: 'P1', words: 'the system SHALL ask a second person for the approval' }) }), sheet: sheet([FLAG]) })
+    expect(found.numbers.mistakesFound.evidence[0]).toMatchObject({ counts: true, planted: { sources: [{ where: 'handbook.md', words: 'above 5,000 euros' }] } })
+    expect(found.numbers.mistakesFound.evidence[0]!.planted).not.toHaveProperty('pages')
+  })
+
+  test('when the money ends among the cases of many requirements, the mistakes and the sentences have their value all the same', async () => {
+    const judge = madeUp({ mistake: () => ({ noticed: true, where: '1.2', words: 'ask a second person', why: 'it asks' }) })
+    const big = run({ pages: Array.from({ length: 30 }, (_, i) => page(`Page ${i}`)) })
+    // one request costs $0.001: two mistakes and about a dozen groups of sentences are paid with it, and few of the 90 readings of cases
+    const { numbers } = await countRuns([big], { judge, sheet: sheet([FLAG, TRAP]), budgetUsd: 0.04 })
+    expect(numbers.casesAnswered.why).toContain('the budget of $0.04 for judging is used up')
+    for (const id of ['mistakesFound', 'unsupported', 'guessedAsFact', 'wrongStatements'] as const) expect(numbers[id].value, id).not.toBeNull()
   })
 
   test('one lost judgement of many does not take the number away', async () => {

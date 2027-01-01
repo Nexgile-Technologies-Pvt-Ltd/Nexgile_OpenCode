@@ -189,7 +189,7 @@ export async function listNamedObjects(tx: AreaTx, { after, limit }: { after: st
       union all select ${tx.area} || '/runs/' || q.run_id || '/' || f.digest, f.digest, f.size from question_files f join questions q on q.area_id = f.area_id and q.id = f.question_id where f.area_id = ${tx.area} and f.state <> 'gone'
       union all select ${tx.area} || '/files/' || f.id || '/' || (p.part ->> 0), p.part ->> 0, null from files f cross join lateral jsonb_array_elements(f.parts) p (part) where f.area_id = ${tx.area} and f.state <> 'gone'
       union all select ${tx.area} || '/runs/' || run_id || '/observations/' || id || '/' || kept_digest, kept_digest, kept_size from observations where area_id = ${tx.area} and kept_digest is not null and deleted_at is null
-      union all select ${tx.area} || '/releases/' || id || '/' || archive_digest, archive_digest, archive_size from releases where area_id = ${tx.area}
+      union all select ${tx.area} || '/releases/' || id || '/' || archive_digest, archive_digest, archive_size from releases where area_id = ${tx.area} and not is_call
       -- a long one lies there, and its row has the name: record/private-part.ts says how
       union all select ${tx.area} || '/runs/' || run_id || '/private-' || encode(substring(body from 2 for 32), 'hex'), encode(substring(body from 2 for 32), 'hex'), ('x' || encode(substring(body from 34 for 8), 'hex'))::bit(64)::bigint
         from conversation_sheets where area_id = ${tx.area} and length(body) = 41 and get_byte(body, 0) = 1

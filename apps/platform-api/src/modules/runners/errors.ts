@@ -8,12 +8,13 @@ import { ApiError } from '../../http/errors.ts'
  * `ensureRunning` could not give a running runner: unknown or deleted workspace, failed, over the organisation's limit
  * (`quota`) or the environment's (`capacity`, OPS-13), too slow, its owner left the organisation (it runs again once an
  * admin transfers it), OPS-16's `cloud.runner.wake` is off, or an operator suspended it or its organisation (`suspended`,
- * OPS-13), or the machine of the organisation on which it lies is away, removed or full (`machine`, MCH-9; the message says which).
+ * OPS-13), the machine of the organisation on which it lies is away, removed or full (`machine`, MCH-9; the message says which), or a person
+ * stopped it and the caller leaves such a one alone (`not_running`).
  */
 export class WorkspaceUnavailableError extends Error {
   readonly code = 'workspace_unavailable'
   constructor(
-    readonly reason: 'not_found' | 'deleted' | 'failed' | 'quota' | 'capacity' | 'timeout' | 'no_provider' | 'owner_left' | 'feature_disabled' | 'suspended' | 'machine',
+    readonly reason: 'not_found' | 'deleted' | 'failed' | 'quota' | 'capacity' | 'timeout' | 'no_provider' | 'owner_left' | 'feature_disabled' | 'suspended' | 'machine' | 'machine_away' | 'not_running',
     message = `workspace_unavailable: ${reason}`,
     /** `cause`: the refusal as a route answers it, where there is one. */
     options?: { cause?: unknown },
@@ -28,6 +29,11 @@ export function runnerProviderNotConfigured(): ApiError {
 }
 
 /** 402 `quota_exceeded` for the organisation's workspace or concurrent-runner limit (until PLT-11's plans). */
+/** 409: MCH-10, the size `gpu` where our cloud has no card for the organisation. */
+export function noCardInCloud(): ApiError {
+  return new ApiError('conflict', 'Our cloud has no machine with a graphics card for this organisation. Choose another size, or a machine of your own that has one.', { details: { reason: 'no_machine', problem: 'no_card' } })
+}
+
 export function quotaExceeded(limit: 'workspaces' | 'running', max: number): ApiError {
   const message =
     limit === 'workspaces'

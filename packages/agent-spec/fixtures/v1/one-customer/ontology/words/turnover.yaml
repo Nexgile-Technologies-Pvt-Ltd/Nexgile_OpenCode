@@ -1,0 +1,9 @@
+id: turnover
+title: Turnover
+description: What we have invoiced without tax. An invoice that was cancelled does not count.
+also: [revenue, sales]
+stands_for: { number: turnover }
+state: approved
+source: { kind: person, ref: The head of finance }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

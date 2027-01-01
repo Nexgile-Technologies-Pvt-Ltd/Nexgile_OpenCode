@@ -38,11 +38,13 @@ import { followDeletedDocuments } from '../demands/link-rows.ts'
 import { deputiesToTell, standsInFor, type DeputiesAt } from '../deputies/store.ts'
 import { arrangeFeatures, lastPlace, liftChildren, liveFeatures } from '../feature-tree.ts'
 import { setSpecFeatures, specFeatures } from '../features.ts'
+import { fullDepthOf } from '../full-depth.ts'
 import { askForReport } from '../impact/ask.ts'
 import { isPersonal } from '../parity/service.ts'
 import { checkRoom, documentCounts, requireProjectDoc, type ProjectDocRow } from '../project-docs.ts'
 import { createSpec, getSpecRow, touchProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { projectWritingStandard } from '../templates.ts'
+import { uuidArray } from '../work-items/rules.ts'
 import { createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
 import * as store from './store.ts'
 import type { RetirementRow } from './store.ts'
@@ -288,6 +290,11 @@ export async function decideRetirement(tx: OrgTx, ctx: SpecsContext, env: Retire
 async function retireNow(tx: OrgTx, ctx: SpecsEventContext, env: RetirementTelling, who: Pick<SpecsEvent, 'source' | 'actorUserId'>, doc: ProjectDocRow, plan: RetirementRow, at: Date): Promise<void> {
   await store.writePlan(tx, { ...plan, state: 'retired', retiredAt: at }, at)
   await tx.named('specs.retirement.retire')`update spec_documents set retired_at = ${at}, lock = 'approved' where org_id = ${tx.orgId} and id = ${doc.id}`
+  // DGN-5: how it works inside leaves the product with it
+  if (fullDepthOf(tx.orgId)) {
+    await tx.named('specs.retirement.retire_design')`
+      update spec_documents set retired_at = ${at}, lock = 'approved' where org_id = ${tx.orgId} and design_feature_id = ${doc.id} and deleted_at is null and retired_at is null`
+  }
   await liftChildren(tx, doc.id)
   await followDeletedDocuments(tx, ctx, who, { documentId: doc.id }, true)
   await recordSpecsEvent(tx, ctx, { projectId: doc.projectId, verb: 'specs.feature_retirement.retired', objectType: 'spec_document', objectId: doc.id, documentId: doc.id, ...who, data: { project_id: doc.projectId } })
@@ -317,11 +324,15 @@ export async function retireDue(tx: OrgTx, ctx: SpecsEventContext, env: Retireme
 export async function bringBack(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, documentId: string, body: BringFeatureBackBody): Promise<void> {
   const { doc, plan, at } = await heldPlan(tx, ctx, documentId, body.version, actor)
   if (plan.state !== 'retired') throw wrongState('The feature is not retired.')
-  checkRoom(ctx, await documentCounts(tx, doc.projectId), 1, 'feature')
+  const [design] = await tx.named('specs.retirement.retired_design')<{ id: string }>`
+    select id from spec_documents where org_id = ${tx.orgId} and design_feature_id = ${doc.id} and deleted_at is null and retired_at is not null`
+  const counts = await documentCounts(tx, doc.projectId)
+  checkRoom(ctx, counts, 1, 'feature')
+  if (design) checkRoom(ctx, counts, 1, 'design')
   const [stored] = await tx.named('specs.retirement.place')<{ parentId: string | null }>`select parent_id as "parentId" from spec_documents where org_id = ${tx.orgId} and id = ${doc.id}`
   const parent = stored?.parentId ? arrangeFeatures(await liveFeatures(tx, doc.projectId)).find((f) => f.id === stored.parentId) : undefined
   const keepsPlace = !stored?.parentId || (parent !== undefined && parent.level < FEATURE_TREE_MAX_DEPTH)
-  await tx.named('specs.retirement.bring_back')`update spec_documents set retired_at = null, lock = 'none' where org_id = ${tx.orgId} and id = ${doc.id}`
+  await tx.named('specs.retirement.bring_back')`update spec_documents set retired_at = null, lock = 'none' where org_id = ${tx.orgId} and id = any(${uuidArray([doc.id, ...(design ? [design.id] : [])])}::uuid[])`
   if (!keepsPlace) await tx.named('specs.retirement.to_top')`update spec_documents set parent_id = null, position = ${await lastPlace(tx, doc.projectId, doc.id)} where org_id = ${tx.orgId} and id = ${doc.id}`
   await store.writePlan(tx, { ...plan, state: 'brought_back', backBy: actor.userId, backAt: at, backReason: body.reason }, at)
   await followDeletedDocuments(tx, ctx, eventActor(actor), { documentId: doc.id }, false)

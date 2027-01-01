@@ -196,3 +196,40 @@ describe('THR-20: each run continues one thread, and a GitHub event trigger', ()
     expect(removed.runMode).toBeUndefined()
   })
 })
+
+describe('AUT-2: a task without times of its own', () => {
+  const input = { projectId: 'p', name: 'Look at the alarm', prompt: 'Look at {{event.title}}', cron: '', noTimes: true }
+  const withTimes = (more: Partial<AutomationMatcher> = {}): Record<string, unknown> => ({ ...buildProjectScheduleMatcher({ ...input, noTimes: false, cron: '0 9 * * 1' }, 'id1', NOW), ...more })
+
+  it('has no cron, so no minute starts it, and nothing waits for its next run', () => {
+    const matcher = buildProjectScheduleMatcher(input, 'id1', NOW)
+    expect(matcher).toEqual({ id: 'id1', name: 'Look at the alarm', projectId: 'p', actions: [{ type: 'prompt', prompt: 'Look at {{event.title}}' }] })
+    expect(AutomationMatcherSchema.safeParse(matcher).success).toBe(true)
+    expect(matcherMatchesWithContext(matcher as AutomationMatcher, 'SchedulerTick', { matchValue: '', payload: {} })).toBe(false)
+    expect(summarizeSchedules([{ automations: { SchedulerTick: [matcher] } }] as never, new Date(NOW))).toEqual({ scheduledCount: 0, nextRunAt: null })
+  })
+
+  it('is asked for in words: an empty schedule alone is still a mistake, and so are both', () => {
+    expect(() => validateProjectScheduleInput({ ...input, noTimes: undefined })).toThrow('5-field cron')
+    expect(() => validateProjectScheduleInput({ ...input, cron: '0 9 * * 1' })).toThrow('has no schedule')
+    expect(() => validateProjectScheduleInput({ ...input, runAt: '2026-12-25T09:30:00.000Z' })).toThrow('has no schedule')
+    expect(() => validateProjectScheduleInput({ ...input, noTimes: 'yes' as never })).toThrow('times of its own')
+    expect(() => validateProjectScheduleInput({ ...input, prompt: ' ' })).toThrow('Describe')
+  })
+
+  it('an edit takes the times away and gives them back, and leaves the rest', () => {
+    const github = { githubTrigger: { event: 'pull_request.opened', filters: [] } as never, githubTriggerSince: '2026-11-01T00:00:00.000Z' }
+    const without = applyScheduleEdit(withTimes({ ...github, enabled: false, labels: ['a'] }), input, NOW)
+    expect(without).not.toHaveProperty('cron')
+    // somebody had switched it off: it stays off
+    expect(without).toMatchObject({ enabled: false, labels: ['a'], ...github })
+    expect(applyScheduleEdit(without, { ...input, noTimes: false, cron: '0 8 * * 1' }, NOW)).toMatchObject({ cron: '0 8 * * 1', enabled: false })
+  })
+
+  it('a task whose one time has come goes on without one', () => {
+    const once = (runAt: string) => withTimes({ cron: '30 9 1 11 *', runAt, enabled: false })
+    const over = applyScheduleEdit(once('2026-11-01T09:30:00.000Z'), input, NOW)
+    expect(['cron', 'runAt', 'enabled'].filter(name => name in over)).toEqual([])
+    expect(applyScheduleEdit(once('2026-12-01T09:30:00.000Z'), input, NOW)).toMatchObject({ enabled: false })
+  })
+})

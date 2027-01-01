@@ -3,7 +3,7 @@
  * both have to say yes. A yes of OPA opens nothing: limits, approvals and every other check of the gateway come after it as always.
  */
 import { type OpaAnswer, type OpaInput, readOpaAnswer } from '@nexgile/agent-spec/company-checks'
-import type { CheckFinding, PolicyAnswer, PolicyDecider, PolicyQuestion, Principal } from '../contracts/index.ts'
+import type { CheckFinding, PolicyAnswer, PolicyDecider, PolicyQuestion, Principal, WhyNotTo } from '../contracts/index.ts'
 import { resourceOf } from '../policy/index.ts'
 import type { AreaCheck, AreaChecks } from './area-checks.ts'
 import { askServer, type AskParts, NoAnswer, type OpaServer } from './servers.ts'
@@ -12,6 +12,7 @@ export interface OpaParts extends AskParts {
   servers: readonly OpaServer[]
   checksOf(areaId: string): AreaChecks
   onAway(areaId: string, server: OpaServer, why: NoAnswer): void
+  whyNotTo?: WhyNotTo | undefined
 }
 
 const TYPES = { agent: 'Agent', workflow: 'Workflow', person: 'Person' } as const satisfies Record<Principal['kind'], string>
@@ -26,7 +27,7 @@ export function opaInputOf({ areaId, principal, tool, object, input, mode, perso
   }
 }
 
-export function besideOpa(decider: PolicyDecider, { servers, checksOf, onAway, ...ask }: OpaParts): PolicyDecider {
+export function besideOpa(decider: PolicyDecider, { servers, checksOf, onAway, whyNotTo, ...ask }: OpaParts): PolicyDecider {
   if (servers.length === 0) return decider
 
   async function decisionOf(server: OpaServer, question: PolicyQuestion, signal: AbortSignal): Promise<OpaAnswer | null> {
@@ -51,17 +52,31 @@ export function besideOpa(decider: PolicyDecider, { servers, checksOf, onAway, .
       const checks = checksOf(question.areaId)
       const asked = servers.flatMap((server) => (Object.hasOwn(checks, server.id) ? [{ server, check: checks[server.id]! }] : []))
       if (asked.length === 0) return own
-      const answers = await Promise.all(asked.map(async ({ server, check }) => ({ server, check, answer: await decisionOf(server, question, signal) })))
+      const answers = await Promise.all(asked.map(async ({ server, check }): Promise<Asked> => {
+        const kept = (await whyNotTo?.(question.areaId, { runId: question.runId }, server.id)) ?? null
+        return { server, check, kept, answer: kept === null ? await decisionOf(server, question, signal) : null }
+      }))
       return together(own, answers)
     },
   }
 }
 
-function together(own: PolicyAnswer, answers: ReadonlyArray<{ server: OpaServer; check: AreaCheck; answer: OpaAnswer | null }>): PolicyAnswer {
+/** `kept`: why it did not get the question, because the class of the case does not let it go there. */
+interface Asked {
+  server: OpaServer
+  check: AreaCheck
+  answer: OpaAnswer | null
+  kept: string | null
+}
+
+function together(own: PolicyAnswer, answers: readonly Asked[]): PolicyAnswer {
   const no = answers.filter(({ answer }) => answer?.allow === false)
   if (no.length > 0) return { allowed: false, decidedBy: no.map(({ server, answer }) => ({ id: nameOf(server, answer!), file: null })), errors: [], checks: no.map(({ server, answer }) => ({ check: server.name, says: 'refuse', reason: answer!.reason })) }
   const away = answers.filter(({ answer }) => answer === null)
-  const checks = away.map(({ server, check }): CheckFinding => ({ check: server.name, says: ({ go_on: 'note', ask: 'ask', stop: 'refuse' } as const)[check.away], reason: null, isAway: true }))
+  // to wait for one that will never get it helps nobody, so a person decides
+  const checks = away.map(({ server, check, kept }): CheckFinding => ({
+    check: server.name, says: ({ go_on: 'note', ask: 'ask', stop: kept === null ? 'refuse' : 'ask' } as const)[check.away], reason: kept, isAway: true, ...(kept !== null && { isForGood: true as const }),
+  }))
   return {
     allowed: checks.every(({ says }) => says !== 'refuse'),
     decidedBy: [...own.decidedBy, ...answers.flatMap(({ server, answer }) => (answer ? [{ id: nameOf(server, answer), file: null }] : []))],

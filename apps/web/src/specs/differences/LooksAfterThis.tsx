@@ -23,8 +23,8 @@ import { SPECS_LINK_ACTION } from '../components/specs-styles'
 import { useQuietRead, type ReadState } from '../feature-rules/useQuietRead'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { seesLess } from '../permissions'
-import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { PersonForm, PRESS } from './PersonForm'
+import type { SpecsProblem } from '../specs-errors'
+import { PersonForm, personProblem, PRESS } from './PersonForm'
 
 type T = (key: string, values?: Record<string, unknown>) => string
 
@@ -109,7 +109,7 @@ export function LookedAfterLine({ client, orgId, project, documentId, className 
       setDone(userId === null || !now.person ? t('specs.differences.lookedAfter.savedNone') : now.person.userId === me ? t('specs.differences.lookedAfter.savedYou') : t('specs.differences.lookedAfter.saved', { name: now.person.name ?? t('specs.members.unnamed') }))
       setOpen(false)
     } catch (error) {
-      setProblem(specsProblem(error))
+      setProblem(personProblem(error))
       // they may not change it any more, or whom they chose may not answer any more
       await reload(true)
     } finally {

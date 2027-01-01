@@ -1,4 +1,5 @@
 /** The budgets of an area: for whom, how much, what is used now and what happens at the end. A row opens to who has used what, what was given on top, and the ways to change it. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { Fragment, type ReactNode, useEffect, useId, useState } from 'react'
 import { areaPath } from '../../state/address.ts'
 import { useTexts } from '../../state/console.tsx'
@@ -43,10 +44,10 @@ export function BudgetList({ area, budgets, timeZone, wanted, settings, onPick }
     if (wanted !== null) setOpen(wanted)
   }, [wanted])
   const isLong = budgets.length > FIRST_ROWS
-  const words = search.trim().toLocaleLowerCase(language)
+  const words = lookedFor(search.trim())
   const named = budgets.map((budget) => ({ budget, name: nameOf(texts, budget, area.name) }))
   const found = named
-    .filter(({ budget, name }) => words === '' || `${name} ${budget.packageTitle ?? ''} ${budget.id}`.toLocaleLowerCase(language).includes(words))
+    .filter(({ budget, name }) => words === '' || lookedFor(`${name} ${budget.packageTitle ?? ''} ${budget.id}`).includes(words))
     .toSorted((a, b) => ORDER.indexOf(a.budget.for) - ORDER.indexOf(b.budget.for) || a.name.localeCompare(b.name, language) || a.budget.id.localeCompare(b.budget.id))
   const first = isAll ? found : found.slice(0, FIRST_ROWS)
   // the one that the address asks for is there, however many stand before it

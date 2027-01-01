@@ -3,7 +3,7 @@
  * the area. `read_by` in `agent_memory_state` says how far an entry is. What an agent does not read any more is in no answer, also while its rows
  * are still there. What of it answers a question is decided in `../agent-memory`.
  */
-import { originColumns } from './agent-memory.ts'
+import { holdMemories, originColumns } from './agent-memory.ts'
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { MemoryEntryKey, MemoryEntryListed } from './memory-seen.ts'
 import { byTheIndex, COMPARED_ONE_BY_ONE, comparedWith, numbersOf, sized, TAKEN_AT_LEAST } from './vectors.ts'
@@ -12,6 +12,8 @@ import { byTheIndex, COMPARED_ONE_BY_ONE, comparedWith, numbersOf, sized, TAKEN_
 export interface MemoryToRead extends MemoryEntryKey {
   version: number
   text: string
+  /** Null: a person or a program has written it. */
+  runId: string | null
 }
 
 /** Of which agent. Null: of every one. Both empty: what programs have written. */
@@ -70,12 +72,13 @@ export async function addMemoryWords(tx: AreaTx, entries: ReadonlyArray<MemoryEn
     on conflict (area_id, memory_id, number) do update set version = excluded.version, words = excluded.words, model = null, embedding = null`
 }
 
-/** Entries whose words nobody has written down: from before there was a search, or by a program that knows nothing of it. They are held, so of two programs each gets others. */
+/** Entries whose words nobody has written down: from before there was a search, or by a program that knows nothing of it. They are held with their memories, so of two programs each gets others. */
 export async function takeMemoryWithoutWords(tx: AreaTx, most: number): Promise<MemoryToRead[]> {
   return all(await sqlOf(tx)<MemoryToRead>`
-    select s.memory_id as memory, s.number, s.version, e.text
+    select s.memory_id as memory, s.number, s.version, e.text, e.run_id as "runId"
     from agent_memory_state s join agent_memory_entries e on e.area_id = s.area_id and e.memory_id = s.memory_id and e.number = s.number and e.version = s.version
-    where s.area_id = ${tx.area} and s.read_by is null and s.deletion_id is null order by s.memory_id, s.number limit ${most} for update of s skip locked`)
+      join agent_memories m on m.area_id = s.area_id and m.id = s.memory_id
+    where s.area_id = ${tx.area} and s.read_by is null and s.deletion_id is null order by s.memory_id, s.number limit ${most} for no key update of m skip locked for update of s skip locked`)
 }
 
 /** Entries that need a vector of this model. Until then no other program gets them. */
@@ -86,13 +89,14 @@ export async function takeMemoryWithoutVector(tx: AreaTx, model: string, { most,
         and (reading_until is null or reading_until < ${now}) order by read_by, memory_id, number limit ${most} for update skip locked
     )
     update agent_memory_state s set reading_until = ${until} from taken t join agent_memory_entries e on e.area_id = ${tx.area} and e.memory_id = t.memory_id and e.number = t.number
-    where s.area_id = ${tx.area} and s.memory_id = t.memory_id and s.number = t.number and e.version = s.version returning s.memory_id as memory, s.number, s.version, e.text`)
+    where s.area_id = ${tx.area} and s.memory_id = t.memory_id and s.number = t.number and e.version = s.version returning s.memory_id as memory, s.number, s.version, e.text, e.run_id as "runId"`)
 }
 
 /** Null in the place of a vector: this model has none for the text. An entry that is another one by now, or gone, is left out. */
 export async function addMemoryVectors(tx: AreaTx, model: string, vectors: ReadonlyArray<MemoryEntryKey & { version: number; vector: ArrayLike<number> | null }>): Promise<void> {
   if (vectors.length === 0) return
   const rows = JSON.stringify(vectors.map(({ memory, number, version, vector }) => ({ memory, number, version, embedding: vector && `{${sized(vector)}}` })))
+  await holdMemories(tx, vectors.map(({ memory }) => memory))
   await sqlOf(tx)`
     with newest as (
       update agent_memory_state s set read_by = ${model}, reading_until = null from jsonb_to_recordset(${rows}::text::jsonb) as r (memory text, number int, version int, embedding text)
@@ -105,6 +109,7 @@ export async function addMemoryVectors(tx: AreaTx, model: string, vectors: Reado
 /** Others may read these again: the model did not answer, or the program ends. */
 export async function letGoMemory(tx: AreaTx, entries: readonly MemoryEntryKey[]): Promise<void> {
   if (entries.length === 0) return
+  await holdMemories(tx, entries.map(({ memory }) => memory))
   await sqlOf(tx)`
     update agent_memory_state s set reading_until = null from jsonb_to_recordset(${JSON.stringify(entries)}::text::jsonb) as r (memory text, number int)
     where s.area_id = ${tx.area} and s.memory_id = r.memory and s.number = r.number and s.reading_until is not null`

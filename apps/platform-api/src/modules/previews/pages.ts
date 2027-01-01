@@ -29,8 +29,9 @@ export interface DoorPage {
 export const isPage = ({ method, headers }: Pick<Request, 'method' | 'headers'>): boolean =>
   (method === 'GET' || method === 'HEAD') && (headers.get('sec-fetch-dest') === 'document' || (!headers.has('sec-fetch-dest') && (headers.get('accept') ?? '').includes('text/html')))
 
+/** A page with a form sends its referrer to its own address: without one the browser names the origin `null`, and the door takes a form only from itself. */
 export function doorPage(request: Pick<Request, 'method' | 'headers'>, page: DoorPage): Response {
-  const headers: Record<string, string> = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', ...(page.again !== undefined && { 'retry-after': String(page.again) }) }
+  const headers: Record<string, string> = { 'cache-control': 'no-store', 'referrer-policy': page.startAgain ? 'same-origin' : 'no-referrer', 'x-content-type-options': 'nosniff', ...(page.again !== undefined && { 'retry-after': String(page.again) }) }
   if (!isPage(request)) return Response.json({ error: { code: page.code, message: `${page.title}. ${page.text}` } }, { status: page.status, headers })
   return new Response(renderPage(page), {
     status: page.status,
@@ -77,6 +78,10 @@ export const PAGES = {
     command: of.own?.command, output: of.own?.output, ...(of.own?.to != null && { startAgain: { to: of.own.to } }),
   }),
   threadClosed: (askName: string): DoorPage => ({ status: 410, code: 'thread_closed', title: 'The work on this app is finished', text: `Its thread was closed, and the folder that the app ran in is gone. Ask ${askName} where to see it now.` }),
+  /** SHW-6, for a person's own editor. */
+  signedOut: (): DoorPage => ({ status: 401, code: 'signed_out', title: 'The way in has ended', text: 'Open the editor again from the workspace.' }),
+  editorStarts: (percent: number | null): DoorPage => ({ status: 503, code: 'editor_starting', title: 'The editor starts', text: percent === null ? 'This page opens by itself in a few seconds.' : `The workspace gets the editor first: ${percent} %. This page opens by itself.`, again: 2 }),
+  editorFailed: (text: string): DoorPage => ({ status: 503, code: 'editor_failed', title: 'The editor cannot start', text }),
   sleeps: (url: string): DoorPage => ({ status: 503, code: 'workspace_sleeps', title: 'The workspace sleeps', text: 'Nobody used it for a while, so it was stopped.', link: { href: url, text: 'Wake it up' } }),
   cannotWake: (askName: string): DoorPage => ({ status: 503, code: 'workspace_not_started', title: 'The workspace cannot start right now', text: `As many workspaces run as may run at once, or the last start failed. Try again later, or ask ${askName}, who sees why.` }),
 } as const

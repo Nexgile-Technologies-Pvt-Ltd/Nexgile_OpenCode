@@ -54,12 +54,7 @@ const AVOIDS: Readonly<Record<string, string>> = { tolls: 'avoidTolls', motorway
 const msOf = (value: unknown): number => (typeof value === 'string' && /^\d+(\.\d+)?s$/.test(value) ? Number(value.slice(0, -1)) * SECOND : 0)
 const minutes = (ms: number): number => Math.round(ms / MINUTE)
 const inUtc = (at: number): string => `${new Date(at).toISOString().slice(0, 19)}Z`
-function timeOf(value: Json | undefined, what: string): number | null {
-  if (!isText(value)) return null
-  const at = Date.parse(value)
-  if (Number.isNaN(at)) throw new BadInput(`"${what}" is no time.`)
-  return at
-}
+const timeOf = (value: Json | undefined): number | null => (isText(value) ? Date.parse(value) : null)
 
 interface Asked {
   by: string
@@ -72,7 +67,7 @@ interface Asked {
 function askedIn({ input, now }: Pick<FunctionParts, 'input' | 'now'>): Asked {
   const by = isText(input.by) ? input.by : CAR
   const isDriven = by === CAR || by === MOTORBIKE
-  const [leave, arrive] = [timeOf(input.leaveAt, 'leaveAt'), timeOf(input.arriveAt, 'arriveAt')]
+  const [leave, arrive] = [timeOf(input.leaveAt), timeOf(input.arriveAt)]
   if (leave !== null && arrive !== null) throw new BadInput('Say when to leave or when to be there, and not both.')
   const avoid = Array.isArray(input.avoid) ? input.avoid.map(String) : []
   if (avoid.length > 0 && !isDriven) throw new BadInput('Only a way by car or motorbike can avoid something.')
@@ -211,7 +206,7 @@ const way: AppFunction = async ({ input, ask, now, note }) => {
   if (!route) return { isFound: false }
   if (fallbackInfo !== undefined && asked.hasTraffic) note('Google had no traffic for this, so these are the times without it.')
 
-  const order = route.optimizedIntermediateWaypointIndex?.filter((one) => one >= 0) ?? over.map((_, index) => index)
+  const order = route.optimizedIntermediateWaypointIndex ?? over.map((_, index) => index)
   const stops = [from, ...order.map((one) => over[one]!), to]
   const numbers = [places.origin, ...order.map((one) => places.intermediates?.find((each) => (each.intermediateWaypointRequestIndex ?? 0) === one)), places.destination]
   const legs = route.legs ?? []
@@ -350,7 +345,7 @@ const heights: AppFunction = async ({ input, ask }) => {
 }
 
 const timeZone: AppFunction = async ({ input, ask, now }) => {
-  const at = timeOf(input.at, 'at') ?? now().getTime()
+  const at = timeOf(input.at) ?? now().getTime()
   const { timeZoneId, timeZoneName, rawOffset, dstOffset } = said<{ timeZoneId: string; timeZoneName: string; rawOffset: number; dstOffset: number }>(await ask({ at: 'maps', method: 'GET', path: '/timezone/json', query: { location: '${input.spot}', timestamp: '${input.seconds}', language: '${input.language}' } }, { spot: spotOf({ latitude: Number(input.latitude), longitude: Number(input.longitude) }), seconds: Math.floor(at / SECOND), ...(isText(input.language) && { language: input.language }) }), (one) => isText(one.timeZoneId) && Number.isFinite(one.rawOffset) && Number.isFinite(one.dstOffset))
   return { timeZone: timeZoneId, name: timeZoneName, minutesAhead: Math.round((rawOffset + dstOffset) / 60), isSummerTime: dstOffset !== 0, localTime: new Date(at + (rawOffset + dstOffset) * SECOND).toISOString().slice(0, 16).replace('T', ' ') }
 }

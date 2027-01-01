@@ -17,6 +17,7 @@ import { defaultPolicyReaderDeps, readPolicySources, type PolicyReaderDeps, type
 import type { ManagedSettingKey, ManagedSettings, ManagedSettingsProblem, ManagedSettingsSource, ManagedSettingsState } from './types.ts';
 import { MANAGED_SETTING_KEYS } from './types.ts';
 import { setManagedSettingsProvider } from './runtime.ts';
+import { rulesOfSession, withRules } from '../rule-sets/in-force.ts';
 
 /** Merge raw sources (highest precedence first) into the enforced state. */
 export function resolveManagedSettings(sources: RawPolicySource[], now: Date = new Date()): ManagedSettingsState {
@@ -81,9 +82,9 @@ export function getManagedSettingsState(): ManagedSettingsState {
 // Browser-safe modules (model lists, etc.) read the enforced values through runtime.ts.
 setManagedSettingsProvider(() => getManagedSettings());
 
-/** Shorthand for the enforced values. */
-export function getManagedSettings(): ManagedSettings {
-  return getManagedSettingsState().settings;
+/** Shorthand for the enforced values, with the rules that hold for this chat, or for the whole workspace without one (CTL-6). */
+export function getManagedSettings(sessionId?: string | null): ManagedSettings {
+  return withRules(getManagedSettingsState().settings, rulesOfSession(sessionId));
 }
 
 export function isManaged(key: ManagedSettingKey): boolean {
@@ -95,12 +96,16 @@ export function refreshManagedSettings(): ManagedSettingsState {
   const previous = cached;
   cached = null;
   const next = getManagedSettingsState();
-  if (!previous || fingerprint(previous) !== fingerprint(next)) {
-    for (const listener of listeners) {
-      try { listener(next); } catch { /* a listener's failure must not stop the others */ }
-    }
-  }
+  if (!previous || fingerprint(previous) !== fingerprint(next)) announceManagedSettings();
   return next;
+}
+
+/** Tells the listeners that what holds may be different now: the policies, or the sets of rules in them (CTL-6). */
+export function announceManagedSettings(): void {
+  const state = getManagedSettingsState();
+  for (const listener of listeners) {
+    try { listener(state); } catch { /* a listener's failure must not stop the others */ }
+  }
 }
 
 /** Called after `refreshManagedSettings()` finds a change. Returns an unsubscribe function. */

@@ -2,7 +2,7 @@
  * The input of a workflow as a form: what a person has written, and what the Runtime gets of it. Unlike the form of a question, an input
  * can have groups of fields and lists, so what is written has the same shape as the input.
  */
-import { answerOf, fieldsOf, type FormField, isUnclear } from '@nexgile/agent-spec/answers'
+import { answerOf, clearOf, fieldsOf, type FormField } from '@nexgile/agent-spec/answers'
 import type { ListData, ObjectData } from '@nexgile/agent-spec/schema'
 
 type FieldSchema = ObjectData['properties'][string]
@@ -115,8 +115,7 @@ export function draftOf(schema: FieldSchema, value: unknown): Draft | undefined 
   if (typeof value === 'boolean') return value ? 'yes' : 'no'
   const text = String(value)
   if (schema.type !== 'string') return text
-  // a number that could be read in two ways gets one more digit
-  if (schema.format === 'decimal') return isUnclear(text) ? `${text}0` : text
+  if (schema.format === 'decimal') return clearOf(text)
   return schema.format === 'date-time' ? localMoment(new Date(text)) : text
 }
 

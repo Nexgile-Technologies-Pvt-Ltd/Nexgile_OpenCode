@@ -31,8 +31,8 @@ function agent(profile: 'coding' | 'default' = 'coding', provider: 'anthropic' |
 }
 
 /** Fake PR watcher callbacks for the session; merged after the agent registered its own. */
-function prWatch(result: { ok: boolean; skipped?: 'branch-pr' } = { ok: true }) {
-  const binds: Array<{ ref: string; skipBranchPr?: boolean }> = []
+function prWatch(result: { ok: boolean; skipped?: 'branch-pr'; underTemplate?: string } = { ok: true }) {
+  const binds: Array<{ ref: string; skipBranchPr?: boolean; opened?: boolean }> = []
   mergeSessionScopedToolCallbacks(SESSION, {
     prWatch: {
       bind: async (input) => { binds.push(input); return result },
@@ -59,7 +59,7 @@ describe('post-tool hook: pin the PR gh pr create opened', () => {
     const claude = agent()
     const binds = prWatch()
     const out = await claude.pinCreatedPrHook(bash('git push -u origin feat/x && gh pr create --fill', `Creating pull request\n\n${PR_URL}\n`))
-    expect(binds).toEqual([{ ref: PR_URL, skipBranchPr: true }])
+    expect(binds).toEqual([{ ref: PR_URL, skipBranchPr: true, opened: true }])
     expect(out.hookSpecificOutput?.additionalContext).toContain(PR_URL)
   })
 
@@ -83,6 +83,22 @@ describe('post-tool hook: pin the PR gh pr create opened', () => {
     const pi = agent('coding', 'pi')
     const binds = prWatch()
     expect(await pi.pinCreatedPr('gh pr create --fill', PR_URL)).toContain(PR_URL)
-    expect(binds).toEqual([{ ref: PR_URL, skipBranchPr: true }])
+    expect(binds).toEqual([{ ref: PR_URL, skipBranchPr: true, opened: true }])
+  })
+  it("says that the description follows the team's template now, also when the pull request is the folder's own", async () => {
+    const claude = agent()
+    prWatch({ ok: true, underTemplate: '.github/pull_request_template.md' })
+    const out = await claude.pinCreatedPrHook(bash('gh pr create --fill', PR_URL))
+    expect(out.hookSpecificOutput?.additionalContext).toContain('template')
+    prWatch({ ok: true, skipped: 'branch-pr', underTemplate: '.github/pull_request_template.md' })
+    const own = await claude.pinCreatedPrHook(bash('gh pr create --fill', PR_URL))
+    expect(own.hookSpecificOutput?.additionalContext).toContain('template')
+  })
+
+  it('a description that a person agreed to stays: the file of the approved words', async () => {
+    const claude = agent()
+    const binds = prWatch()
+    await claude.pinCreatedPrHook(bash('gh pr create --title x --body-file .nexgile-gh-pr-body.md', PR_URL))
+    expect(binds).toEqual([{ ref: PR_URL, skipBranchPr: true, opened: false }])
   })
 })

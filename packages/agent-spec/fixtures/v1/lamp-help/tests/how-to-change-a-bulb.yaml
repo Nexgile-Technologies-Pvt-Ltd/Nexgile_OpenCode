@@ -1,0 +1,11 @@
+id: how-to-change-a-bulb
+title: Looks into the help pages before it answers
+agent: help
+person: { account: somebody, roles: [role:visitor] }
+input: {}
+talk:
+  - How do I change a bulb?
+expect:
+  state: done
+  judge:
+    - Does the answer say that the lamp has to be switched off first?

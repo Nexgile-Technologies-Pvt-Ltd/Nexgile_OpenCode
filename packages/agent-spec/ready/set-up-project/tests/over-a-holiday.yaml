@@ -1,0 +1,16 @@
+id: over-a-holiday
+title: The last day of a piece of work falls on a public holiday, so it goes on to the next day of work
+workflow: set-up
+input: { order: "2030-22", customer: Fabrikam, name: Stand at the fair, wants: "The stand has to be painted. That takes ten days of work.", begins: 2030-04-08, where: asana, template: fair, people: [], freeDays: [2030-04-19, 2030-04-22] }
+recorded:
+  - { read: templates, gave: [{ template: t-1, name: Shop opening }, { template: t-2, name: Fair }] }
+  - { read: template-in-asana, gave: { template: t-2, name: Fair, dates: [{ date: "1", name: Project Start Date }], roles: [] } }
+  - { action: make-project-in-asana, gave: { project: p-1, name: Stand at the fair, link: "https://asana.test/p-1", sections: [{ section: s-1, name: Before }, { section: s-2, name: After }] } }
+  - { read: projects-in-asana, gave: [{ project: p-1, name: Stand at the fair, about: "Order 2030-22 of Fabrikam.", isArchived: false, link: "https://asana.test/p-1" }] }
+  - { read: work-in-asana, gave: [{ task: w-1, title: Order the lamps, isDone: false, link: "https://asana.test/w-1" }] }
+  - { action: add-work-in-asana, with: { section: s-1, title: Paint the stand, due: 2030-04-23 }, gave: { task: w-2, link: "https://asana.test/w-2" } }
+  - { read: work-in-asana, gave: [{ task: w-1, title: Order the lamps, isDone: false, link: "https://asana.test/w-1" }, { task: w-2, title: Paint the stand, isDone: false, link: "https://asana.test/w-2" }] }
+expect:
+  result: ready
+  output: ["not is_missing(${output.went_in}) and len(${output.went_in}) == 1"]
+  actions: [{ action: make-project-in-asana, times: 1 }, { action: add-work-in-asana, times: 1 }]

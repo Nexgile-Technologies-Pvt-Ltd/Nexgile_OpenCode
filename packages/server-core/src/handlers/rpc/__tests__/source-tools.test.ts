@@ -14,6 +14,7 @@ import { NO_SIGN_IN_FOUND, summariseServerError } from '@nexgile/shared/mcp-conf
 import { RPC_CHANNELS, type SourceTestOutcome } from '@nexgile/shared/protocol'
 import { setBundledAssetsRoot } from '@nexgile/shared/utils'
 import { getSourceCredentialManager, loadSource, saveSourceConfig, type FolderSourceConfig } from '@nexgile/shared/sources'
+import { OwnSignInRefusal, setOwnSignIns } from '@nexgile/shared/sources/own-sign-ins'
 import { clearSourceFailure } from '../../../sources/test-source'
 import { registerSourcesHandlers } from '../sources'
 
@@ -251,5 +252,34 @@ describe('"Test now" of a source that could not connect once (#1235)', () => {
     failed('asks', { type: 'mcp', connectionStatus: 'needs_auth', mcp: { transport: 'http', url: 'http://127.0.0.1:1/mcp', authType: 'oauth' } })
     clearSourceFailure(root, 'asks')
     expect(configOf('asks').connectionStatus).toBe('needs_auth')
+  })
+})
+
+describe('a source that each person signs in to themselves (CTL-7)', () => {
+  const by = (sub: string) => ({ principal: { kind: 'person', sub, name: sub, role: 'viewer' } })
+  const signedInThere = new Set<string>()
+  beforeEach(() => {
+    signedInThere.clear()
+    setOwnSignIns({
+      ruleOf: ({ config }) => (config.slug === 'desk' ? { id: 'desk-id', slug: 'desk', name: 'Desk', mode: 'own', isKey: false, address: config.mcp!.url! } : null),
+      signInsOf: async (who, rules) => new Map(rules.map(rule => [rule.id, who.kind === 'person' ? (signedInThere.has(who.id) ? { state: 'signed_in', person: who.id, signIn: '1' } : { state: 'needed', person: who.id }) : { state: 'nobody' }])),
+      call: async (who, rule, call) => {
+        if (who.kind !== 'person') throw new OwnSignInRefusal('nobody', 'nobody')
+        return fetch(rule.address, { method: call.method, headers: { ...call.headers, authorization: `Bearer ${who.id}` }, ...(call.body === undefined ? {} : { body: call.body }) })
+      },
+    })
+    accepted.add('mia')
+    saveSourceConfig(root, { id: 'desk', name: 'Desk', slug: 'desk', enabled: true, provider: 'custom', type: 'mcp', isAuthenticated: false, connectionStatus: 'failed', connectionError: 'Refused', mcp: { transport: 'http', url: `http://127.0.0.1:${mcp.port}/mcp`, authType: 'oauth' } } as FolderSourceConfig)
+  })
+  afterAll(() => setOwnSignIns(null))
+
+  it('lists the tools and is tested with the account of whoever looks, and asks everybody else to sign in', async () => {
+    signedInThere.add('mia')
+    expect((await getTools(by('mia'), WORKSPACE, 'desk')).tools?.map(tool => tool.name)).toEqual(['read_page'])
+    expect(await getTools(by('eddie'), WORKSPACE, 'desk')).toEqual({ success: false, error: NEEDS_SIGN_IN })
+    expect(await testSource(by('eddie'), WORKSPACE, 'desk')).toEqual({ status: 'needs_auth' })
+    expect(await testSource(by('mia'), WORKSPACE, 'desk')).toEqual({ status: 'connected' })
+    // a call of the platform is nobody's
+    expect((await getTools({}, WORKSPACE, 'desk')).success).toBe(false)
   })
 })

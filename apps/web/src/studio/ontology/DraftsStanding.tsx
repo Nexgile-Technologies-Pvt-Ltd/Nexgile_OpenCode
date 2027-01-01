@@ -24,11 +24,11 @@ export function daysProblem({ from, until }: Days): 'studio.map.drafts.standing.
   return until !== '' && until < from ? 'studio.map.drafts.standing.lastBeforeFirst' : null
 }
 
-/** What the person says. It stays when they choose another file. `onChange`: other words are another request, also when the one before did not come through. */
-export function useStanding(onChange: () => void) {
+/** What the person says. It stays when they choose another file. `onChange`: other words are another request, also when the one before did not come through. `first`: what is suggested. */
+export function useStanding(onChange: () => void, first: { to: typeof NOBODY; days: Days } = { to: NOBODY, days: { from: '', until: '' } }) {
   const { t } = useTranslation()
-  const [to, setTo] = useState(NOBODY)
-  const [days, setDays] = useState<Days>({ from: '', until: '' })
+  const [to, setTo] = useState(first.to)
+  const [days, setDays] = useState<Days>(first.days)
   const [wrong, setWrong] = useState<{ owner: string | null; days: string | null }>({ owner: null, days: null })
   // the clock of the organisation is suggested, and until it is known the one of the person
   const [clock, setClock] = useState(() => browserTimeZone() ?? 'UTC')

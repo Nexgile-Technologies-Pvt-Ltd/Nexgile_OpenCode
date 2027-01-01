@@ -32,3 +32,11 @@ export function rememberCustomModeNames(modes: readonly ModeConfig[]): void {
 export function modeNameForSlug(slug: string | undefined): string {
   return (slug ? customModeNames.get(slug) : undefined) ?? resolveSessionMode(slug).name
 }
+
+/**
+ * Whether the other end said that it does not know a mode which this app was built with (WIS-5): a workspace that started before
+ * the last update. A mode of one's own that somebody deleted meanwhile is unknown for another reason.
+ */
+export function isModeOfNewerApp(slug: string, error: unknown): boolean {
+  return isBuiltinModeSlug(slug) && (error instanceof Error ? error.message : String(error)).includes('Unknown mode:')
+}

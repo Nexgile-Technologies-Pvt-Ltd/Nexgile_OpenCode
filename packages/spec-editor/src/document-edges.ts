@@ -5,9 +5,14 @@
  *
  * In a document that ends or starts with a block that keeps the caret (a table, code, Markdown kept as written) the caret
  * goes beside the block, where typing makes a paragraph: inside, what is typed then is code, or a part of the comment.
+ *
+ * Ctrl+Up and Ctrl+Down (Option on macOS), also with Shift, go to the beginning and the end of the paragraph, and pressed there to those of the
+ * one before and after. For the browser a paragraph ends at the mark of a comment, so in a criterion with one they went up by a line of the
+ * screen, and a criterion that was cut stayed in part.
  */
-import { Extension } from '@tiptap/core'
+import { Extension, isMacOS } from '@tiptap/core'
 import { GapCursor } from '@tiptap/pm/gapcursor'
+import type { ResolvedPos } from '@tiptap/pm/model'
 import { TextSelection, type Command } from '@tiptap/pm/state'
 import { N } from './nodes.ts'
 
@@ -36,6 +41,21 @@ export function toTextEdge(edge: 'start' | 'end', { extend = false }: { extend?:
   }
 }
 
+/** The beginning or the end of the paragraph, heading or criterion that the caret is in; there already, of the one beside it. */
+export function toParagraphEdge(edge: 'start' | 'end', { extend = false }: { extend?: boolean } = {}): Command {
+  return ({ doc, selection, tr }, dispatch) => {
+    const { $head, $anchor } = selection
+    // the lines of code are the browser's own paragraphs
+    if (!(selection instanceof TextSelection) || $head.parent.type.spec.code) return false
+    const edgeOf = ($at: ResolvedPos) => (edge === 'start' ? $at.start() : $at.end())
+    const here = edgeOf($head)
+    const next = here === $head.pos ? TextSelection.findFrom(doc.resolve(edge === 'start' ? $head.before() : $head.after()), edge === 'start' ? -1 : 1, true) : null
+    const to = doc.resolve(next && next.$head.parent.type.name !== N.frontMatter ? edgeOf(next.$head) : here)
+    dispatch?.(tr.setSelection(extend ? TextSelection.between($anchor, to) : TextSelection.create(doc, to.pos)).scrollIntoView())
+    return true
+  }
+}
+
 export const SpecDocumentEdgeKeys = Extension.create({
   name: 'specDocumentEdgeKeys',
   addKeyboardShortcuts() {
@@ -44,6 +64,8 @@ export const SpecDocumentEdgeKeys = Extension.create({
       return toDocumentEdge(edge)(state, view.dispatch) || toTextEdge(edge)(state, view.dispatch)
     }
     const select = (edge: 'start' | 'end') => () => toTextEdge(edge, { extend: true })(this.editor.state, this.editor.view.dispatch)
+    const paragraph = (edge: 'start' | 'end', extend = false) => () => toParagraphEdge(edge, { extend })(this.editor.state, this.editor.view.dispatch)
+    const byParagraph = isMacOS() ? 'Alt' : 'Ctrl'
     return {
       'Mod-End': go('end'),
       'Mod-Home': go('start'),
@@ -53,6 +75,10 @@ export const SpecDocumentEdgeKeys = Extension.create({
       'Shift-Mod-Home': select('start'),
       'Shift-Cmd-ArrowDown': select('end'),
       'Shift-Cmd-ArrowUp': select('start'),
+      [`${byParagraph}-ArrowUp`]: paragraph('start'),
+      [`${byParagraph}-ArrowDown`]: paragraph('end'),
+      [`Shift-${byParagraph}-ArrowUp`]: paragraph('start', true),
+      [`Shift-${byParagraph}-ArrowDown`]: paragraph('end', true),
     }
   },
 })

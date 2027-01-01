@@ -48,9 +48,14 @@ describe('what belongs together', () => {
   })
 
   test('a finished ticket goes with the last work that names it, and stands alone when none does', () => {
-    const ticket = (id: string, key: string): JoinableWork => ({ ...works(`Ticket ${key}`)[0]!, id, repository: null, sha: null, tickets: [key], files: [], place: 0 })
-    const list = [...works({ tickets: ['SHOP-1'] }, { tickets: ['SHOP-1'], day: 200 }), ticket('x', 'SHOP-1'), ticket('y', 'SHOP-2')]
-    expect(joined(list).one).toEqual(['a', 'bx', 'y'])
+    const ticket = (id: string, key: string, day = 210): JoinableWork => ({ ...works({ title: `Ticket ${key}`, day })[0]!, id, repository: null, sha: null, tickets: [key], files: [], place: 0 })
+    const done = works({ tickets: ['SHOP-1'] }, { tickets: ['SHOP-1'], day: 200 })
+    expect(joined([...done, ticket('x', 'SHOP-1'), ticket('y', 'SHOP-2')]).one).toEqual(['a', 'bx', 'y'])
+    // closed only when somebody tidied up
+    expect(joined([...done, ticket('x', 'SHOP-1', 900)]).one).toEqual(['a', 'bx'])
+    // closed long before the work that names it again: that is other work, and as old as itself
+    expect(joined([...done, ticket('x', 'SHOP-1', 5)]).one).toEqual(['ax', 'b'])
+    expect(joined([done[1]!, ticket('x', 'SHOP-1', 5)]).one).toEqual(['b', 'x'])
   })
 
   test('the same commit, or the same words of the same second, in two repositories', () => {

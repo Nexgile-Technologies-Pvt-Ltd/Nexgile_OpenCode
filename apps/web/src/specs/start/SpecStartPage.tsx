@@ -29,6 +29,7 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { useKnownSession } from '../../shell/session'
+import { useTaken } from '../../shell/use-taken'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { useConnectAi } from '../agent/connect-ai'
 import { mayConnect } from '../agent/missing-ai'
@@ -71,7 +72,7 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
   const heading = usePageHeadingFocus()
   const { snapshot, store } = useSpecsProjects(org.orgId, client)
   const projects = useMemo(() => startableProjects(snapshot.items), [snapshot.items])
-  const mayCreate = canCreateProject(org.role)
+  const mayCreate = canCreateProject(org)
   const hasPlaces = usePlacesOffered(org.orgId)
   const mayConnectPlaces = useCanConnectPlaces(org)
   const [isConnected, setConnected] = useState(false)
@@ -83,8 +84,8 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
   const starter = useMemo(() => new ProjectStarter(client, org.orgId), [client, org.orgId])
   const userId = useKnownSession().session?.user.id ?? ''
   // what comes from the first page is newer than what was begun here
+  const draft = useTaken(`draft:specs:${org.slug}`, () => takeDraft('specs', org.slug))
   const [begun] = useState(() => {
-    const draft = takeDraft('specs', org.slug)
     if (!draft) return readStart(userId, org.orgId)
     const already: Already[] = [...(draft.repository ? ['code' as const] : []), ...(draft.files?.length ? ['documents' as const] : [])]
     return { text: draft.text, already, repository: draft.repository ?? undefined, chosen: null, name: null, places: [], asked: [], files: draft.files ?? [], lost: [] }

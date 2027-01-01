@@ -4,7 +4,7 @@
  * zone, the "Named only" filter, the pair Compare starts with, the kind and source badges, what a person may do, and
  * the notice editors see after a restore.
  */
-import { dateTimeFormat } from '../../format'
+import { dateTimeFormat, formatList } from '../../format'
 import type { DocumentVersionKind, DocumentVersionSummary, SuggestionSource } from '@nexgile/platform-client'
 import { SOURCE_BADGE_KEYS } from '../suggestions/panel-model'
 import { wordsForInitials } from '../../initials'
@@ -129,6 +129,16 @@ export function authorNames(version: Pick<DocumentVersionSummary, 'authors'>, t:
 export function takenOverBy(version: Pick<DocumentVersionSummary, 'revision' | 'createdBy' | 'createdByName' | 'sources'>, t: Translate): string | null {
   if (version.revision !== null || version.createdBy === null || !version.sources.includes('agent')) return null
   return version.createdByName ?? t('specs.versions.someone')
+}
+
+/** The sentence of such a version, with the pages that the same press took over (BIG-3); null for every other. */
+export function takenOverWords(version: Pick<DocumentVersionSummary, 'revision' | 'createdBy' | 'createdByName' | 'sources' | 'takenWith'>, t: Translate, locale: string): string | null {
+  const name = takenOverBy(version, t)
+  const others = version.takenWith
+  if (name === null || !others) return name === null ? null : t('specs.versions.takenOver', { name })
+  const more = others.others - others.names.length
+  if (more > 0) return t('specs.versions.takenOverWithMore', { name, names: others.names.join(', '), count: more })
+  return t('specs.versions.takenOverWith', { name, names: formatList(others.names, { locale }) })
 }
 
 /** Two letters for an avatar ("Ana Lima" → "AL"). */

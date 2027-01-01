@@ -19,6 +19,7 @@ import { appendProjectChatEntry, newThreadsId, orderProjectChat, readProjectChat
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
 import { CARD_THREADS_MAX } from '@nexgile/shared/threads/cards'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
+import type { ThreadMachinesOffer } from '@nexgile/shared/threads/machines'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import type { ThreadsToolCallbacks } from '@nexgile/session-tools-core'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
@@ -63,6 +64,7 @@ let root: string
 let sessions: FakeSessions
 let coordinator: ProjectCoordinator
 const started: string[] = []
+let offer: ThreadMachinesOffer | null = null
 const messaged: Array<{ threadId: string; text: string }> = []
 
 beforeEach(() => {
@@ -72,12 +74,14 @@ beforeEach(() => {
   sessions = new FakeSessions()
   started.length = 0
   messaged.length = 0
+  offer = null
   coordinator = new ProjectCoordinator(
     {
       sessions: sessions.api,
       settings: () => DEFAULT_THREADS_SETTINGS,
       changed: () => {},
       isFolderTrusted: () => true,
+      machinesOffer: () => offer,
       onThreadStarted: (_ws, _project, thread) => { started.push(thread.title) },
       messageThread: (_ws, _project, threadId, text) => { messaged.push({ threadId, text }) },
     },
@@ -211,6 +215,55 @@ describe('A budget the person gave', () => {
     const plan = ofKind(project.slug, 'plan_card')[0]!
     coordinator.cardAction('ws', project.slug, plan.id, { action: 'start_plan', threads: plan.threads })
     expect(threadsOf(project.slug).map(t => [t.title, t.budget?.usd])).toEqual([['One', 0.5], ['Two', undefined], ['Planned', 2]])
+  })
+})
+
+describe('Where a thread works (MCH-2)', () => {
+  const some: ThreadMachinesOffer = { max: 3, ownSize: 'small', sizes: [{ size: 'small', cpus: 1, memoryMiB: 2048 }, { size: 'medium', cpus: 2, memoryMiB: 4096 }] }
+
+  it('is said to the coordinator, taken from its tools, and changed by the person on the card and in the plan', async () => {
+    const project = newProject()
+    updateProject(root, project.slug, { threadSettings: { startPolicy: 'start', worksOn: { own: true, size: 'medium' } } })
+    offer = some
+    const refused: string[] = []
+    sessions.script = async (tools, wake) => {
+      expect(wake).toContain('Threads work on: machines of their own (medium), each a copy')
+      await tools.startThread({ title: 'Started', task: 'v', machine: 'small' })
+      await tools.startThread({ title: 'Large', task: 'v', machine: 'large' }).catch((e: Error) => { refused.push(e.message) })
+      await tools.proposeThreads!({ operation: 'post', threads: ['1', '2', '3'].map(key => ({ key, title: `Suggested ${key}`, task: key, ...(key === '1' ? { machine: 'workspace' as const } : {}) })) })
+      await tools.planThreads!({ operation: 'post', threads: [{ key: 'a', title: 'Planned', task: 'z', machine: 'medium' }, { key: 'b', title: 'Planned too', task: 'z' }] })
+      return 'Here they are.'
+    }
+    coordinator.postMessage('ws', project.slug, 'Do them')
+    await coordinator.idle('ws', project.id)
+    expect(refused).toEqual(['There is no "large" machine: small, medium.'])
+
+    const card = ofKind(project.slug, 'suggested_threads')[0]!
+    coordinator.cardAction('ws', project.slug, card.id, { action: 'start', key: '2', worksOn: { own: true, size: 'small' } })
+    coordinator.cardAction('ws', project.slug, card.id, { action: 'start_all', worksOn: { 3: { own: false }, 2: { own: false } } })
+    const plan = ofKind(project.slug, 'plan_card')[0]!
+    coordinator.cardAction('ws', project.slug, plan.id, { action: 'edit_plan', threads: plan.threads.map(th => ({ ...th, worksOn: { own: th.key === 'b' } })) })
+    coordinator.cardAction('ws', project.slug, plan.id, { action: 'start_plan' })
+    expect(threadsOf(project.slug).map(t => [t.title, t.worksOn])).toEqual([
+      ['Started', { own: true, size: 'small' }], ['Suggested 2', { own: true, size: 'small' }], ['Suggested 1', { own: false }], ['Suggested 3', { own: false }],
+      ['Planned', { own: false }], ['Planned too', { own: true }],
+    ])
+  })
+
+  it('is no question where there are no machines: nothing is said of them, and one that is asked for is refused', async () => {
+    const project = newProject()
+    updateProject(root, project.slug, { threadSettings: { startPolicy: 'start', worksOn: { own: true } } })
+    let refused = ''
+    sessions.script = async (tools, wake) => {
+      expect(wake).not.toContain('Threads work on')
+      await tools.startThread({ title: 'One', task: 'v', machine: 'small' }).catch((e: Error) => { refused = e.message })
+      await tools.startThread({ title: 'Two', task: 'v', machine: 'workspace' })
+      return 'ok'
+    }
+    coordinator.postMessage('ws', project.slug, 'Do them')
+    await coordinator.idle('ws', project.id)
+    expect(refused).toContain('machine of the workspace here')
+    expect(threadsOf(project.slug).map(t => [t.title, t.worksOn])).toEqual([['Two', undefined]])
   })
 })
 

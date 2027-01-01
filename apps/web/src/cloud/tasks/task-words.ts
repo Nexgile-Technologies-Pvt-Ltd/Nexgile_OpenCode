@@ -1,5 +1,6 @@
 /** The words and small rules of a task's address and of what came in (AUT-1): no React, no window. */
-import type { TaskMessage, TaskMessageState, TaskOverview, TaskWaitReason } from '@nexgile/platform-client'
+import { TASK_TRIGGER_LIMITS, type TaskMessage, type TaskMessageState, type TaskOverview, type TaskWaitReason } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
 import { codeOf, invalidPaths, reasonOf } from '../../shell/errors'
 import { agentsProblem, type AgentsProblem } from '../agents/agents-errors'
 
@@ -7,6 +8,8 @@ export type Tone = 'success' | 'warning' | 'destructive' | 'default' | 'accent'
 
 /** What a message's state is called, and its colour. The words say it all: the colour only helps. */
 export const STATES: Readonly<Record<TaskMessageState, { key: string; tone: Tone }>> = {
+  checking: { key: 'cloud.taskStarts.state.checking', tone: 'accent' },
+  asking: { key: 'cloud.taskStarts.state.asking', tone: 'warning' },
   waiting: { key: 'cloud.taskStarts.state.waiting', tone: 'default' },
   queued: { key: 'cloud.taskStarts.state.queued', tone: 'default' },
   working: { key: 'cloud.taskStarts.state.working', tone: 'accent' },
@@ -24,6 +27,8 @@ export const stateOf = (message: Pick<TaskMessage, 'state' | 'nothingNew'>): { k
   message.state === 'finished' && message.nothingNew ? { key: 'cloud.taskStarts.state.nothingNew', tone: 'default' } : STATES[message.state]
 
 export const REASONS: Readonly<Record<NonNullable<TaskMessage['reason']>, string>> = {
+  loop_guard: 'cloud.taskStarts.reason.loopGuard',
+  no_write_access: 'cloud.taskStarts.reason.noWriteAccess',
   signature_missing: 'cloud.taskStarts.reason.signatureMissing',
   signature_wrong: 'cloud.taskStarts.reason.signatureWrong',
   signature_old: 'cloud.taskStarts.reason.signatureOld',
@@ -32,6 +37,18 @@ export const REASONS: Readonly<Record<NonNullable<TaskMessage['reason']>, string
   task_gone: 'cloud.taskStarts.reason.taskGone',
   waited_too_long: 'cloud.taskStarts.reason.waitedTooLong',
   rights: 'cloud.taskStarts.reason.rights',
+  limit_hour: 'cloud.taskStarts.reason.limitHour',
+  limit_day: 'cloud.taskStarts.reason.limitDay',
+  limit_month: 'cloud.taskStarts.reason.limitMonth',
+  limit_zero: 'cloud.taskStarts.reason.limitZero',
+  limit_unknown: 'cloud.taskStarts.reason.limitUnknown',
+  check_no: 'cloud.taskStarts.reason.checkNo',
+  check_unsure: 'cloud.taskStarts.reason.checkUnsure',
+  check_failed: 'cloud.taskStarts.reason.checkFailed',
+  person_no: 'cloud.taskStarts.reason.personNo',
+  questions_full: 'cloud.taskStarts.reason.questionsFull',
+  nobody_answered: 'cloud.taskStarts.reason.nobodyAnswered',
+  no_check: 'cloud.taskStarts.reason.noCheck',
   other: 'cloud.taskStarts.reason.other',
 }
 
@@ -45,25 +62,44 @@ export const WAITS: Readonly<Record<TaskWaitReason, string>> = {
   owner_left: 'cloud.taskStarts.wait.ownerLeft',
   unreachable: 'cloud.taskStarts.wait.unreachable',
   old_version: 'cloud.taskStarts.wait.oldVersion',
+  limit: 'cloud.taskStarts.wait.limit',
 }
 /** What goes by itself; for the others somebody has to do something. */
-export const goesByItself = (reason: TaskWaitReason): boolean => reason === 'waking' || reason === 'line' || reason === 'unreachable'
+export const goesByItself = (reason: TaskWaitReason): boolean => reason === 'waking' || reason === 'line' || reason === 'unreachable' || reason === 'limit'
 
 const PROBLEMS: Readonly<Record<string, string>> = {
   stale: 'cloud.taskStarts.problem.stale',
   not_found: 'cloud.taskStarts.problem.gone',
   task_off: 'cloud.taskStarts.problem.taskOff',
+  feature_disabled: 'cloud.taskStarts.triggers.kindOff',
 }
 const CONFLICTS: Readonly<Record<string, string>> = {
+  same: 'cloud.taskStarts.triggers.same',
   waiting: 'cloud.taskStarts.problem.waits',
   no_content: 'cloud.taskStarts.problem.noContent',
   too_many: 'cloud.taskStarts.problem.tooMany',
+  limit_hour: 'cloud.taskStarts.problem.limitHour',
+  limit_day: 'cloud.taskStarts.problem.limitDay',
+  limit_month: 'cloud.taskStarts.problem.limitMonth',
+  limit_zero: 'cloud.taskStarts.problem.limitZero',
+  limit_unknown: 'cloud.taskStarts.problem.limitUnknown',
+  no_model: 'cloud.taskStarts.check.noModel',
+  budget: 'cloud.taskStarts.problem.checkBudget',
+  workspace_not_running: 'cloud.taskStarts.problem.asleep',
+  workspace_outdated: 'cloud.taskStarts.problem.oldVersion',
+  answered: 'cloud.taskStarts.problem.answered',
+  not_asked: 'cloud.taskStarts.problem.answered',
+  asking: 'cloud.taskStarts.problem.asks',
+  checking: 'cloud.taskStarts.problem.checking',
 }
 
 export function taskProblem(error: unknown): AgentsProblem {
   const code = codeOf(error) ?? ''
   const reason = reasonOf(error) ?? ''
   if (code === 'conflict' && CONFLICTS[reason]) return { key: CONFLICTS[reason] }
+  // the workspace is there and says nothing: another try may do
+  if (code === 'unavailable' && reason.startsWith('runner_')) return { key: 'cloud.taskStarts.problem.noAnswer' }
+  if (code === 'limit_reached') return { key: 'cloud.taskStarts.triggers.full', values: { number: formatNumber(TASK_TRIGGER_LIMITS.perTask) } }
   if (PROBLEMS[code]) return { key: PROBLEMS[code] }
   if (code === 'validation_failed') {
     const path = invalidPaths(error)[0] ?? ''

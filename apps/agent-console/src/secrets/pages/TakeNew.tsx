@@ -6,6 +6,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { Field } from '../../ui/PageField.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { dayOf } from '../../ui/time.ts'
+import { useSaw } from '../../ui/use-saw.ts'
 import { keepWords, type OneSecret, titleOf, type Use, useWords } from '../words.ts'
 import { Refused } from './Refused.tsx'
 
@@ -21,9 +22,11 @@ interface TakeNewProps {
   onLost(error: unknown): void
   onDone(): void
   toHeading(): HTMLElement | null
+  /** Of a key for steps: what becomes of the one before. */
+  about?: string
 }
 
-export function TakeNew({ area, one, missing, isOff, at, refresh, onLost, onDone, toHeading }: TakeNewProps) {
+export function TakeNew({ area, one, missing, isOff, at, refresh, onLost, onDone, toHeading, about }: TakeNewProps) {
   const { t } = useTexts()
   const { client } = useConsole()
   const id = useId()
@@ -32,15 +35,19 @@ export function TakeNew({ area, one, missing, isOff, at, refresh, onLost, onDone
   const [isPast, setPast] = useState(false)
   const [done, setDone] = useState<Answer<'secrets.take'> | null>(null)
   const { next } = one
+  /** The one that was tested before their eyes: another one that somebody has put there since is not taken with it. */
+  const saw = useSaw(next.id)
   const newOnly = one.uses.filter(({ takesOld }) => !takesOld)
   const words = new Intl.ListFormat(useTexts().language)
   const shared = {
     confirmLook: 'main' as const,
     title: t('secrets.take.title', { name: titleOf(one) }),
-    failed: (failure: Parameters<typeof Refused>[0]['failure']) => <Refused failure={failure} />,
+    // it is here because a new value waits: then it is another one
+    failed: (failure: Parameters<typeof Refused>[0]['failure']) => (failure.error?.reason === 'nothing_waits' ? <Notice kind="bad">{t('secrets.refused.waitsAlready')}</Notice> : <Refused failure={failure} />),
     refresh: () => void refresh(),
     at,
     onOpen: () => {
+      saw.open()
       setDay('')
       setPast(false)
       setDone(null)
@@ -56,7 +63,7 @@ export function TakeNew({ area, one, missing, isOff, at, refresh, onLost, onDone
   }
   const send = async (anyway?: string): Promise<void> => {
     try {
-      setDone(await client('secrets.take', { params: { area, secret: one.name }, body: { id: next.id, ...(anyway && { anyway }), ...(day !== '' && { renewBy: day }) } }))
+      setDone(await saw.send((id) => client('secrets.take', { params: { area, secret: one.name }, body: { id, ...(anyway && { anyway }), ...(day !== '' && { renewBy: day }) } })))
     } catch (error) {
       onLost(error)
       throw error
@@ -69,7 +76,7 @@ export function TakeNew({ area, one, missing, isOff, at, refresh, onLost, onDone
   }
   const body = (
     <>
-      <p className="text-label">{next.keepHours === 0 ? t('secrets.take.more.not') : t('secrets.take.more', { time: keepWords(t, next.keepHours) })}</p>
+      <p className="text-label">{about ?? (next.keepHours === 0 ? t('secrets.take.more.not') : t('secrets.take.more', { time: keepWords(t, next.keepHours) }))}</p>
       {newOnly.length > 0 && <Notice title={t('secrets.take.newOnly')}>{words.format(newOnly.map((use) => useWords(t, use)))}</Notice>}
       {one.from === 'page' && (
         <Field field="renewBy" label={t('secrets.take.day')} hint={t('secrets.take.day.hint')} error={isPast ? t('secrets.day.past') : null}>

@@ -33,14 +33,14 @@ function once<Value extends object, Words>(words: (value: Value) => Words): (val
   }
 }
 
-const KINDS = { objects: 'object', links: 'link', reads: 'read', rules: 'rule', actions: 'action', numbers: 'number', examples: 'example' } as const satisfies Record<string, StudioMapKind>
+const KINDS = { objects: 'object', links: 'link', things: 'thing', words: 'word', reads: 'read', rules: 'rule', actions: 'action', numbers: 'number', examples: 'example' } as const satisfies Record<string, StudioMapKind>
 type MapPart = keyof typeof KINDS
 
 /** "true" is another way to write "always". */
 const meant = (content: object): string => JSON.stringify(content).replaceAll('"when":"true"', '"when":"always"')
 
 /** How many small changes there are at least, for each part of the map: fewer would say that the examples have lost some. */
-const AT_LEAST: Record<MapPart, number> = { objects: 2_000, links: 70, reads: 4_000, rules: 800, actions: 3_700, numbers: 90, examples: 30 }
+const AT_LEAST: Record<MapPart, number> = { objects: 2_000, links: 70, things: 10, words: 5, reads: 4_000, rules: 800, actions: 3_700, numbers: 90, examples: 30 }
 test.each(Object.keys(KINDS) as MapPart[])('each small change to an entry of the map changes what its page says: %s', (part) => {
   const unseen: string[] = []
   let tried = 0
@@ -90,7 +90,11 @@ test('each small change to a step changes the picture or its side page', () => {
     // ids are names for the file. There, a second attempt never comes, so the wait before it is none
     if (isSame(was, is)) unseen.push(...meaningOf(before, after, ['step.renamed', 'branch.renamed', 'form_field.renamed']).map((key) => `${key}: ${what}`)
       // which question and classes were measured says a digest, and the check of the package when it is another one by now
-      .filter((one) => !/set_right\.of = /.test(one)).filter((one) => !/steps\.1[23]\.retry\.wait /.test(one)))
+      .filter((one) => !/set_right\.of = /.test(one)).filter((one) => !/steps\.1[23]\.retry\.wait /.test(one))
+      // blocks become a page and a value becomes JSON, whether the file says so or not
+      .filter((one) => !/^step\.as\.removed: .*steps\.1[79]\.as gone/.test(one))
+      // a heading of a list of parts is a large one, whether the file says so or not
+      .filter((one) => !/^step\.blocks\.changed: .*steps\.17\.blocks\.0\.level gone/.test(one)))
   }
   expect(unseen).toEqual([])
   expect(tried).toBeGreaterThan(1_000)

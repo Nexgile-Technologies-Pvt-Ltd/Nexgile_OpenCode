@@ -55,37 +55,7 @@
  * `specs.approval_policy.changed`, with ids, phases, codes and counts; never a note or a reason.
  */
 import type { Db, OrgTx, SqlFragment } from '@nexgile/db'
-import {
-  APPROVAL_LIMITS,
-  ApprovalPolicy as ApprovalPolicySchema,
-  ApprovalStepRules as ApprovalStepRulesSchema,
-  changeRequestKey,
-  DEFAULT_APPROVAL_POLICY,
-  SPECS_APPROVE_SCOPE,
-  type ApproveContract,
-  type ApprovalCandidates,
-  type ApprovalPolicy,
-  type ApprovalPolicyResult,
-  type ApprovedContract,
-  type ApproverRole,
-  type ApprovalStepRules,
-  type PhaseApprovalRule,
-  type ReopenPhaseBody,
-  type GuestApprovalState,
-  type SPECS_APPROVAL_ROUTES,
-  type SpecApprovals,
-  type SpecPhase,
-  type SignatureRule,
-  type SpecPhaseApproval,
-  type SpecPhaseApprovalResult,
-  type SpecPhaseReopen,
-  type SpecPhaseSendBack,
-  type SpecPhaseSendBackResult,
-  type SpecReviewRequest,
-  type UpdateApprovalPolicyBody,
-  type WithdrawReason,
-  type EarlierApprovals,
-} from '@nexgile/platform-client'
+import { APPROVAL_LIMITS, type ApprovalCandidates, type ApprovalPolicy, ApprovalPolicy as ApprovalPolicySchema, type ApprovalPolicyResult, type ApprovalStepRules, ApprovalStepRules as ApprovalStepRulesSchema, type ApproveContract, type ApprovedContract, type ApproverRole, changeRequestKey, DEFAULT_APPROVAL_POLICY, type EarlierApprovals, type GuestApprovalState, type MemberStanding, type PhaseApprovalRule, type ReopenPhaseBody, type SignatureRule, type SpecApprovals, type SpecPhase, type SpecPhaseApproval, type SpecPhaseApprovalResult, type SpecPhaseReopen, type SpecPhaseSendBack, type SpecPhaseSendBackResult, type SpecReviewRequest, type SPECS_APPROVAL_ROUTES, SPECS_APPROVE_SCOPE, type UpdateApprovalPolicyBody, type WithdrawReason } from '@nexgile/platform-client'
 import {
   approvalProgress,
   DEFAULT_STEP_ID,
@@ -106,6 +76,7 @@ import { approvePhase, currentPhase, flowPhases, isGatedFlow, isPhaseApproved, p
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { orgScope } from '../authz/authorize.ts'
 import { guestDocument, type GuestDocument } from '../authz/guest.ts'
+import { standingOfRow } from '../authz/own-roles.ts'
 import type { FlagKey } from '../flags/registry.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
@@ -117,7 +88,7 @@ import type { NotificationPayload } from '../notifications/catalogue.ts'
 import { createSpecsNotifier, type SpecsNotifier } from '../notifications/producers.ts'
 import type { Logger } from '../observability/logger.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
-import { registerOnMemberRemoved, registerOnMemberRoleChanged } from '../modules/orgs/hooks.ts'
+import { registerOnMemberRemoved, registerOnMemberRoleChanged, registerOnRightsLost } from '../modules/orgs/hooks.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from './activity.ts'
 import {
   APPROVAL_STEPS_FLAG,
@@ -136,7 +107,7 @@ import {
 } from './approval-policy.ts'
 import { forgetPersonInTemplates, newSpecPolicy } from './approval-templates.ts'
 import { approverOf, belongsTo, deputyMayApprove, deputyNeeds, ROLE_RANK, roleMayApprove, sourceMayApprove, type Acting, type ApprovingRole, type Who } from './approver-rules.ts'
-import { combineRoles, effectiveAccess, findLiveProject, readOnlyRow, specsCheckOf, type SpecsActor, type SpecsCheck, type SpecsRole } from './authz.ts'
+import { combineRoles, effectiveAccess, findLiveProject, readOnlyRow, runsProject, type SpecsActor, type SpecsCheck, specsCheckOf, type SpecsRole } from './authz.ts'
 import { onlyChangedBySince } from './collab/authors.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, runMaterializedHandlers, type DocumentMaterialized } from './collab/materialize.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
@@ -169,7 +140,7 @@ import { draftSourcesOf, type RestsOn } from './requirement-sources.ts'
 import { changedSourcesOf } from './source-changes/rows.ts'
 import { coverageOn, missingInSpec } from './source-coverage.ts'
 import { isStarterText, type FirstText } from './starter-text.ts'
-import type { SpecsChangeActor } from './store.ts'
+import { lockProjectsOf, type SpecsChangeActor } from './store.ts'
 import { registerLockedDecisionCheck, type LockedDecisionCheck } from './suggestions.ts'
 import { notifyReworded } from './work-items/notify.ts'
 
@@ -248,7 +219,7 @@ export function roleMayApprovePhase(policy: ApprovalPolicy, phase: SpecPhase, us
 
 /** `mayReopen`'s rule for a role: owners and admins, and anyone who may approve. Pure. */
 export function roleMayReopen(policy: ApprovalPolicy, userId: string, role: SpecsRole | null, phase?: SpecPhase): boolean {
-  if (role === 'owner' || role === 'admin') return true
+  if (runsProject(role)) return true
   return phase ? roleMayApprovePhase(policy, phase, userId, role) : roleMayApprove(policy, userId, role)
 }
 
@@ -324,15 +295,15 @@ export interface ProjectPerson {
 export async function projectPeople(tx: OrgTx, projectId: string): Promise<ProjectPerson[]> {
   const project = await findLiveProject(tx, projectId)
   if (!project) return []
-  const rows = await tx.named('specs.approvals.people')<{ userId: string; displayName: string | null; orgRole: 'owner' | 'admin' | 'editor' | 'viewer'; projectRole: SpecsRole | null }>`
-    select m.user_id::text as "userId", u.display_name as "displayName", m.role as "orgRole", pm.role as "projectRole"
+  const rows = await tx.named('specs.approvals.people')<{ userId: string; displayName: string | null; who: MemberStanding; projectRole: SpecsRole | null }>`
+    select m.user_id::text as "userId", u.display_name as "displayName", ${standingOfRow(tx)} as who, pm.role as "projectRole"
     from memberships m
     join organizations o on o.id = m.org_id
     left join users u on u.id = m.user_id
     left join spec_project_members pm on pm.project_id = ${projectId} and pm.user_id = m.user_id
     where m.org_id = ${tx.orgId} and o.deleted_at is null and u.deleted_at is null`
   return rows.flatMap((r) => {
-    const role = combineRoles(r.orgRole, r.projectRole, project.visibility)
+    const role = combineRoles(r.who, r.projectRole, project.visibility)
     return role ? [{ userId: r.userId, displayName: r.displayName ? r.displayName.slice(0, 200) : null, role }] : []
   })
 }
@@ -1232,38 +1203,54 @@ export async function withdrawApprovalOf(env: ApprovalsEnv, actor: SpecsChangeAc
 
 /**
  * Withdraws (`approver_removed`) every open approval of a phase that is not approved yet whose approver may no longer
- * approve it, in the caller's transaction: of one project (a member or policy change) or of one person across the
- * organisation (they left it). A guest's approval stays: it was theirs to give, whatever became of their access (SGN-2).
+ * approve it, in the caller's transaction: of one project (a member change), of one spec (a policy change) or of some people
+ * across the organisation (they left it, or may do less in it). A guest's approval stays: it was theirs to give, whatever became of their access (SGN-2).
  * One a deputy gave (SGN-8) stands while the person could approve there and the deputy still has the role it needs; the
  * end of their time takes nothing back. Returns how many were withdrawn.
  */
-export async function withdrawStaleApprovals(tx: OrgTx, events: SpecsEventContext, scope: { projectId: string } | { userId: string }, at: Date = new Date()): Promise<number> {
+export async function withdrawStaleApprovals(tx: OrgTx, events: SpecsEventContext, scope: { projectId: string } | { specId: string } | { userIds: readonly string[] }, at: Date = new Date()): Promise<number> {
   const projectId = 'projectId' in scope ? scope.projectId : null
-  const userId = 'userId' in scope ? scope.userId : null
-  const rows = await tx.named('specs.approvals.stale_candidates')<{ id: string; specId: string; projectId: string; phase: SpecPhase; stepId: string; userId: string; forUserId: string | null; workflow: unknown; approvalPolicy: unknown; approvalSteps: unknown }>`
-    select a.id, a.for_user_id::text as "forUserId", a.spec_id::text as "specId", a.project_id::text as "projectId", a.phase, a.step_id as "stepId", a.user_id::text as "userId", s.workflow, s.approval_policy as "approvalPolicy", s.approval_steps as "approvalSteps"
-    from spec_phase_approvals a join specs s on s.id = a.spec_id and s.org_id = a.org_id
-    where a.org_id = ${tx.orgId} and a.withdrawn_at is null and a.user_id is not null and a.guest_domain is null and s.deleted_at is null
-      and (${projectId}::uuid is null or a.project_id = ${projectId}::uuid)
-      and (${userId}::uuid is null or a.user_id = ${userId}::uuid or a.for_user_id = ${userId}::uuid)
-    order by a.created_at, a.id`
-  let withdrawn = 0
+  const specId = 'specId' in scope ? scope.specId : null
+  const userIds = 'userIds' in scope ? uuidArray(scope.userIds) : null
   const roles = new Map<string, SpecsRole | null>()
-  for (const r of rows) {
-    const workflow = parseWorkflowState(r.workflow)
-    if (!workflow || workflow.approvals[r.phase]) continue
-    const policy = policyOf(r.approvalPolicy, r.approvalSteps)
-    const roleHere = async (id: string) => {
-      const key = `${r.projectId}:${id}`
-      if (!roles.has(key)) roles.set(key, await roleOn(tx, { userId: id }, r.projectId))
-      return roles.get(key) ?? null
+  /** Those that no longer fit: of `held`, or wherever they are. */
+  const read = async (held: string | null) => {
+    const rows = await tx.named('specs.approvals.stale_candidates')<{ id: string; specId: string; projectId: string; phase: SpecPhase; stepId: string; userId: string; forUserId: string | null; workflow: unknown; approvalPolicy: unknown; approvalSteps: unknown }>`
+      select a.id, a.for_user_id::text as "forUserId", a.spec_id::text as "specId", a.project_id::text as "projectId", a.phase, a.step_id as "stepId", a.user_id::text as "userId", s.workflow, s.approval_policy as "approvalPolicy", s.approval_steps as "approvalSteps"
+      from spec_phase_approvals a join specs s on s.id = a.spec_id and s.org_id = a.org_id
+      where a.org_id = ${tx.orgId} and a.withdrawn_at is null and a.user_id is not null and a.guest_domain is null and s.deleted_at is null
+        and (${projectId}::uuid is null or a.project_id = ${projectId}::uuid) and (${specId}::uuid is null or a.spec_id = ${specId}::uuid)
+        and (${userIds}::uuid[] is null or a.user_id = any(${userIds}::uuid[]) or a.for_user_id = any(${userIds}::uuid[]))
+        and (${held}::uuid[] is null or a.spec_id = any(${held}::uuid[]))
+      order by a.created_at, a.id`
+    const stale: Array<Pick<(typeof rows)[number], 'id' | 'specId' | 'projectId' | 'phase'> & { policy: ApprovalPolicy }> = []
+    for (const r of rows) {
+      const workflow = parseWorkflowState(r.workflow)
+      if (!workflow || workflow.approvals[r.phase]) continue
+      const policy = policyOf(r.approvalPolicy, r.approvalSteps)
+      const roleHere = async (id: string) => {
+        const key = `${r.projectId}:${id}`
+        if (!roles.has(key)) roles.set(key, await roleOn(tx, { userId: id }, r.projectId))
+        return roles.get(key) ?? null
+      }
+      const role = await roleHere(r.userId)
+      // the step it was given in: its people decide, not another step's
+      const step = stepsOfPhase(policy, r.phase).find((s) => s.id === r.stepId)
+      if (step && (r.forUserId ? deputyMayApprove(step, { userId: r.forUserId, role: await roleHere(r.forUserId) }, role) : roleMayApprove(step, r.userId, role))) continue
+      stale.push({ ...r, policy })
     }
-    const role = await roleHere(r.userId)
-    // the step it was given in: its people decide, not another step's
-    const step = stepsOfPhase(policy, r.phase).find((s) => s.id === r.stepId)
-    if (step && (r.forUserId ? deputyMayApprove(step, { userId: r.forUserId, role: await roleHere(r.forUserId) }, role) : roleMayApprove(step, r.userId, role))) continue
+    return stale
+  }
+  const found = await read(null)
+  if (found.length === 0) return 0
+  // The specs first, as whoever approves, reopens or sends back one has it before its approvals: else the two wait for each other. What they did
+  // while this waited is read again: a phase that was approved meanwhile keeps its approvals.
+  const specs = uuidArray([...new Set(found.map((r) => r.specId))])
+  await tx.named('specs.approvals.stale_specs')`select 1 from specs where org_id = ${tx.orgId} and id = any(${specs}::uuid[]) order by id for no key update`
+  const rows = await read(specs)
+  for (const r of rows) {
     await withdrawRows(tx, [r.id], null, 'approver_removed', at)
-    const now = standingFrom(policy, r.phase, await openApprovals(tx, r.specId, r.phase))
+    const now = standingFrom(r.policy, r.phase, await openApprovals(tx, r.specId, r.phase))
     await recordSpecsEvent(tx, events, {
       projectId: r.projectId,
       verb: 'specs.phase.approval_withdrawn',
@@ -1275,9 +1262,8 @@ export async function withdrawStaleApprovals(tx: OrgTx, events: SpecsEventContex
       actorUserId: null,
       data: { specId: r.specId, phase: r.phase, approvalId: r.id, reason: 'approver_removed', count: now.count, required: now.required },
     })
-    withdrawn++
   }
-  return withdrawn
+  return rows.length
 }
 
 // ---- reopen ----
@@ -1443,7 +1429,7 @@ export async function updatePolicyOf(env: ApprovalsEnv, tx: OrgTx, actor: SpecsC
   const spec = await lockSpec(tx, specId)
   await (env.check ?? specsCheckOf())(tx, actor, 'document.read', { projectId: spec.projectId, specId })
   const role = await roleOn(tx, actor, spec.projectId)
-  if (actor.source !== 'person' || (role !== 'owner' && role !== 'admin')) throw new ApiError('forbidden', 'Only owners and admins of the project can change the approval policy.')
+  if (actor.source !== 'person' || !runsProject(role)) throw new ApiError('forbidden', 'Only owners and admins of the project can change the approval policy.')
   requireFieldsUnchanged<PolicyPatch>(expected, spec.approvalPolicy, POLICY_FIELDS.filter((f) => f in patch))
   requireStepsFlag(env.flagEnabled, tx.orgId, actor.userId, patch)
   if (!spec.approvalPolicy.signature) requireSignatureFlag(env.flagEnabled, tx.orgId, actor.userId, patch)
@@ -1469,7 +1455,7 @@ export async function updatePolicyOf(env: ApprovalsEnv, tx: OrgTx, actor: SpecsC
     dropped.push(...(await refitPhase(env, tx, changed, phase, before, people, at)))
     opened.push({ phase, before, now: await standingOf(tx, changed, phase) })
   }
-  const withdrawn = dropped.length + (await withdrawStaleApprovals(tx, env.events, { projectId: spec.projectId }, at))
+  const withdrawn = dropped.length + (await withdrawStaleApprovals(tx, env.events, { specId }, at))
   const fields = POLICY_FIELDS.filter((f) => f in patch)
   await recordSpecsEvent(tx, env.events, {
     projectId: spec.projectId,
@@ -1493,7 +1479,7 @@ export async function updatePolicyOf(env: ApprovalsEnv, tx: OrgTx, actor: SpecsC
 export async function approvalCandidates(tx: OrgTx, actor: SpecsChangeActor, specId: string): Promise<ApprovalCandidates> {
   const spec = await lockSpec(tx, specId, { forUpdate: false })
   const role = await roleOn(tx, actor, spec.projectId)
-  if (role !== 'owner' && role !== 'admin') throw new ApiError('forbidden', 'Only owners and admins of the project can change the approval policy.')
+  if (!runsProject(role)) throw new ApiError('forbidden', 'Only owners and admins of the project can change the approval policy.')
   const people = (await approversOf(tx, spec)).flatMap(({ userId, displayName, role: r, guest }): ApprovalCandidates['items'] => {
     if (guest) return [{ userId, displayName, role: 'guest', guest: { domain: guest.domain, phases: [...guest.phases] } }]
     return r !== 'guest' && ROLE_RANK[r] >= ROLE_RANK.editor ? [{ userId, displayName, role: r as ApproverRole }] : []
@@ -1971,7 +1957,7 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
     const p = userId === null ? undefined : acting.standsInFor.find((x) => x.userId === userId)
     return p ? { standsInFor: { userId: p.userId, displayName: p.displayName, until: p.until } } : {}
   }
-  const managesPolicy = actor.source === 'person' && (role === 'owner' || role === 'admin')
+  const managesPolicy = actor.source === 'person' && runsProject(role)
   const open = await openApprovals(tx, specId)
   const openRequests = await readRequests(tx, specId, { open: true })
   const docs = await tx.named('specs.approvals.documents')<{ id: string; kind: string; name: string | null; revision: number }>`
@@ -2249,6 +2235,22 @@ export async function readGuestSigning(tx: OrgTx, actor: SpecsActor, documents: 
 // ---- somebody leaves ----
 
 /**
+ * Somebody leaves the organisation, or this project: every spec that they approved or that asks them, held at once and in one order, before
+ * anything of it and before the work items. Two who leave at the same moment, and whoever approves one of the specs meanwhile, come one after
+ * the other and never wait for each other. Call it first; `withdrawStaleApprovals` and `forgetApprover` follow.
+ */
+export async function holdSpecsOfLeaver(tx: OrgTx, userId: string, projectId: string | null = null): Promise<void> {
+  // whoever changes a project has it before its specs; who takes somebody out of one project has that one by now
+  if (projectId === null) await lockProjectsOf(tx, userId)
+  await tx.named('specs.approvals.leaver_specs')`
+    select 1 from specs s where s.org_id = ${tx.orgId} and (${projectId}::uuid is null or s.project_id = ${projectId}::uuid) and (
+      jsonb_exists(s.approval_policy -> 'approvers', ${userId}::text) or strpos(s.approval_steps::text, ${userId}) > 0
+      or exists (select 1 from spec_review_requests q where q.org_id = s.org_id and q.spec_id = s.id and ${userId}::uuid = any(q.requested_of))
+      or exists (select 1 from spec_phase_approvals a where a.org_id = s.org_id and a.spec_id = s.id and a.withdrawn_at is null and (a.user_id = ${userId}::uuid or a.for_user_id = ${userId}::uuid)))
+    order by s.id for no key update`
+}
+
+/**
  * A person who left the organisation, or this project, is no longer named in its policies and its review requests (a request of only
  * them goes): nothing waits for somebody who cannot come. Call it after `withdrawStaleApprovals`, which reads the policies.
  */
@@ -2282,14 +2284,18 @@ export function startApprovals(env: ApprovalsEnv): () => void {
   const offCheck = registerLockedDecisionCheck(lockedDecisionCheck(env))
   const eventsOf = (audit: SpecsEventContext['audit']): SpecsEventContext => ({ audit, ...(env.events.onActivityJob ? { onActivityJob: env.events.onActivityJob } : {}) })
   const offRemoved = registerOnMemberRemoved('specs.approvals', async (tx, e) => {
-    await withdrawStaleApprovals(tx, eventsOf(e.audit), { userId: e.userId }, e.at)
+    await holdSpecsOfLeaver(tx, e.userId)
+    await withdrawStaleApprovals(tx, eventsOf(e.audit), { userIds: [e.userId] }, e.at)
     await forgetApprover(tx, e.userId)
     await forgetPersonInTemplates(tx, e.userId)
     await endDeputiesOfLeaver(tx, env.notifier, e)
   })
   // an organisation admin demoted, or an owner: their effective role on projects without a role of their own drops
   const offRoleChanged = registerOnMemberRoleChanged('specs.approvals', async (tx, e) => {
-    await withdrawStaleApprovals(tx, eventsOf(e.audit), { userId: e.userId }, e.at)
+    await withdrawStaleApprovals(tx, eventsOf(e.audit), { userIds: [e.userId] }, e.at)
+  })
+  const offRightsLost = registerOnRightsLost('specs.approvals', async (tx, e) => {
+    await withdrawStaleApprovals(tx, env.events, { userIds: e.userIds }, e.at)
   })
   // SGN-11: what a signed approval stands on is not deleted
   const offReleases = registerReleaseGuard('specs.signatures', keepSignedRelease)
@@ -2300,6 +2306,7 @@ export function startApprovals(env: ApprovalsEnv): () => void {
     offCheck()
     offRemoved()
     offRoleChanged()
+    offRightsLost()
     offReleases()
     offDocumentMaterialized('specs.approvals.outdated')
   }

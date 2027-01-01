@@ -6,8 +6,8 @@
  * It never costs a step more than two seconds. Then the step goes on with the copy, compared by words, and the next ones do not ask for a while.
  */
 import { checkSeal } from '../../area-settings/index.ts'
-import { pause } from '../../clock/index.ts'
 import type { Clock } from '../../contracts/index.ts'
+import { timeLimit } from '../../engine/time-limit.ts'
 import type { Fetch } from '../../http/index.ts'
 import type { RuntimeKeys } from '../../record/case-keys.ts'
 import {
@@ -15,7 +15,7 @@ import {
 } from '../../store/index.ts'
 import type { Meanings } from '../choose.ts'
 import { ServiceIdentities } from './identities.ts'
-import { type MemoryServiceKind, memoryServiceKind } from './kinds.ts'
+import { type MemoryServiceKind, memoryServiceKind, promisesOf, type ServicePromises, titleOf } from './kinds.ts'
 import { type MemoryService, ServiceProblem, type StandingEntry, type Within } from './service.ts'
 import { memoryServiceSchema, type MemoryServiceSettings } from './settings.ts'
 import type { TalkService } from './talks.ts'
@@ -46,8 +46,8 @@ export interface MemoryServicesParts {
   withinMs?(areaId: string): number
   /** The key of the service. Rejects with `ServiceProblem` when there is none, or nobody can read it (`keys.ts`). */
   key(areaId: string, kind: string, settings: MemoryServiceSettings): Promise<string>
-  /** What of a text may leave the network, by the rules of the area. Null: nothing. */
-  forOutside(areaId: string, text: string, release?: string): Promise<string | null>
+  /** What of a text may leave the network, by the rules of the area. Null: nothing. `to`: the kind of the service, for the rules about classes such as PROTECTED. */
+  forOutside(areaId: string, text: string, about: { to: string; release?: string | undefined }): Promise<string | null>
   /** Hears why a question went without the service, for the log. Never a word of the question. */
   onAway?(areaId: string, why: string): void
   /** An entry was not found there: somebody looks at it now. */
@@ -58,8 +58,10 @@ export interface MemoryServicesParts {
 export interface OpenService {
   row: MemoryServiceRow
   kind: MemoryServiceKind
+  /** For people: its name, or for a service of the company its host. */
   title: string
   settings: MemoryServiceSettings
+  promises: ServicePromises
   service: MemoryService
   /** Its part for conversations. Null: it has none. Whether the area uses it says `row.talks`. */
   talks: TalkService | null
@@ -75,7 +77,7 @@ export interface Standing {
 
 export class MemoryServices {
   /** When somebody who waits may ask again, by area. */
-  private readonly alone = new Map<string, number>()
+  private readonly alone = new Map<string, { since: number; until: number }>()
 
   private readonly identities: ServiceIdentities
 
@@ -111,8 +113,8 @@ export class MemoryServices {
     if (!setting || setting.name !== settingOfService(row.kind) || checkSeal(this.parts.keys, areaId, setting) !== 'right') return null
     const read = memoryServiceSchema(kind).safeParse(setting.value)
     if (!read.success || this.parts.mayUse?.(areaId, row, read.data) === false) return null
-    const options = { settings: read.data, key: () => this.parts.key(areaId, row.kind, read.data), fetch: this.parts.fetch, identities: this.identities }
-    return { row, kind, title: kind.title, settings: read.data, service: kind.open(options), talks: kind.talks?.open(options) ?? null }
+    const options = { settings: read.data, key: () => this.parts.key(areaId, row.kind, read.data), fetch: this.parts.fetch, identities: this.identities, now: () => this.parts.clock.now().getTime() }
+    return { row, kind, title: titleOf(kind, read.data), settings: read.data, promises: promisesOf(kind, read.data), service: kind.open(options), talks: kind.talks?.open(options) ?? null }
   }
 
   /** The same, only when agents read from it. */
@@ -126,11 +128,13 @@ export class MemoryServices {
   async look(areaId: string, open: OpenService, { memory, about }: { memory: string; about: string }, words: string | null, { release, signal }: { release?: string; signal?: AbortSignal } = {}): Promise<Looked | 'service_away'> {
     return this.within(areaId, signal, async (over) => {
       const within = { space: open.row.space, about, memory }
-      const question = words === null ? null : await this.parts.forOutside(areaId, words, release)
-      const [listed, found] = await Promise.allSettled([this.listed(areaId, open, within, over), question === null ? null : open.service.find(within, question, MOST_FOUND, over)])
+      // one that cannot find is not asked, and this database compares
+      const isAsked = words !== null && open.service.find !== undefined
+      const question = isAsked ? await this.parts.forOutside(areaId, words, { to: open.row.kind, release }) : null
+      const [listed, found] = await Promise.allSettled([this.listed(areaId, open, within, over), question === null ? null : open.service.find!(within, question, MOST_FOUND, over)])
       if (listed.status === 'rejected') throw listed.reason
       const near = found.status === 'fulfilled' ? found.value : null
-      return { open, standing: listed.value, question: near && new Map(near.map(({ id, likeness }) => [id, likeness])), without: words === null || near ? null : question === null ? 'kept' : 'service_away' }
+      return { open, standing: listed.value, question: near && new Map(near.map(({ id, likeness }) => [id, likeness])), without: !isAsked || near ? null : question === null ? 'kept' : 'service_away' }
     })
   }
 
@@ -143,7 +147,7 @@ export class MemoryServices {
     }
     const all: StandingEntry[] = []
     for (let after: string | null = null; ; ) {
-      const { entries, next }: Awaited<ReturnType<MemoryService['list']>> = await service.list(within, after, signal)
+      const { entries, next }: Awaited<ReturnType<NonNullable<MemoryService['list']>>> = await service.list!(within, after, signal)
       all.push(...entries)
       // one memory has 200 entries at most. Whoever fills it over there with others does not hold up an agent
       if (next === null || all.length >= MOST_LISTED) return all
@@ -159,11 +163,12 @@ export class MemoryServices {
     // nobody has decided yet about what is missing there: as long as that is so, no agent gets it
     const not = new Set(rows.filter(({ state }) => state === 'missing').map(({ number }) => number))
     if (looked === 'service_away') return { not, meanings: { without: 'service_away' } }
-    const listed = new Map(looked.standing.map(({ id, text }) => [id, text]))
+    // null: it is still reading the text that it was given
+    const listed = new Map(looked.standing.map(({ id, text, still }) => [id, still ? null : text]))
     const gone = rows.filter(({ state, there, seenAt }) => (state === 'there' || state === 'doubt') && there !== null && !listed.has(there) && now.getTime() - (seenAt?.getTime() ?? 0) > JUST_SEEN_MS)
     for (const { number } of gone) not.add(number)
     // agents get the text of this database in any case, and somebody looks at it now
-    const other = rows.filter(({ number, state, there }) => state === 'there' && there !== null && listed.has(there) && texts.has(number) && listed.get(there) !== texts.get(number))
+    const other = rows.filter(({ number, state, there }) => state === 'there' && there !== null && listed.get(there) != null && texts.has(number) && listed.get(there) !== texts.get(number))
     if (gone.length + other.length > 0) {
       await doubtMemoryOutside(tx, looked.open.row.id, memory, [...gone, ...other].map(({ number }) => number))
       this.parts.onDoubt?.(tx.area)
@@ -177,11 +182,11 @@ export class MemoryServices {
   /** The entries of the whole area that a question is about. Null: the area keeps its memory in this database. */
   async near(areaId: string, words: string, most: number, signal?: AbortSignal): Promise<{ open: OpenService; found: ReadonlyArray<{ id: string; likeness: number }> } | { without: 'service_away' | 'kept' } | null> {
     const open = await this.parts.store.inArea(areaId, (tx) => this.used(tx, areaId), 'memory.service')
-    // one that finds in one person alone leaves the whole area to this database, which has a copy of every text
-    if (!open || open.kind.promises.area === 'here') return null
+    // one that finds in one person alone, or not at all, leaves the whole area to this database, which has a copy of every text
+    if (!open || open.promises.area === 'here') return null
     const got = await this.within(areaId, signal, async (over) => {
-      const question = await this.parts.forOutside(areaId, words)
-      return question === null ? ('kept' as const) : { open, found: await open.service.find({ space: open.row.space }, question, most, over) }
+      const question = await this.parts.forOutside(areaId, words, { to: open.row.kind })
+      return question === null ? ('kept' as const) : { open, found: await open.service.find!({ space: open.row.space }, question, most, over) }
     })
     return typeof got === 'string' ? { without: got } : got
   }
@@ -208,26 +213,27 @@ export class MemoryServices {
     return this.within(areaId, undefined, ask)
   }
 
-  /** The service answers again: whoever waits may ask it. */
-  answers(areaId: string): void {
-    this.alone.delete(areaId)
+  /** The service answers: whoever waits may ask it. `askedAt`: when it was asked. An answer from before it fell silent says nothing of now. */
+  answers(areaId: string, askedAt: Date): void {
+    if ((this.alone.get(areaId)?.since ?? 0) <= askedAt.getTime()) this.alone.delete(areaId)
   }
 
   private async within<T>(areaId: string, signal: AbortSignal | undefined, ask: (over: AbortSignal) => Promise<T>): Promise<T | 'service_away'> {
     const { clock, onAway } = this.parts
-    if ((this.alone.get(areaId) ?? 0) > clock.now().getTime()) return 'service_away'
+    if ((this.alone.get(areaId)?.until ?? 0) > clock.now().getTime()) return 'service_away'
     const over = new AbortController()
     const either = signal ? AbortSignal.any([signal, over.signal]) : over.signal
     try {
       const withinMs = this.parts.withinMs?.(areaId) ?? SERVICE_WITHIN_MS
-      const late = pause(clock, withinMs, either).then(() => {
+      const late = timeLimit(clock, withinMs, either).then(() => {
         throw new ServiceProblem('away', `It did not answer within ${withinMs / 1000} seconds.`)
       })
       return await Promise.race([ask(either), late])
     } catch (error) {
       signal?.throwIfAborted()
       if (!(error instanceof ServiceProblem)) throw error
-      this.alone.set(areaId, clock.now().getTime() + Math.max(LEFT_ALONE_MS, error.waitMs ?? 0))
+      const since = clock.now().getTime()
+      this.alone.set(areaId, { since, until: since + Math.max(LEFT_ALONE_MS, error.waitMs ?? 0) })
       onAway?.(areaId, error.message)
       return 'service_away'
     } finally {

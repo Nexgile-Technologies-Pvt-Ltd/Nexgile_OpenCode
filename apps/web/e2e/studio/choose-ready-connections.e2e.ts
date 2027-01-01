@@ -247,7 +247,7 @@ test.describe('when something is in the way', () => {
   test('nothing found, another kind of system, and back again with the keyboard where it was', async ({ page, org }) => {
     const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
     await openReady(page, org, project, 'refund')
-    await page.keyboard.type('launch a rocket to the moon')
+    await page.keyboard.type('boil the potatoes')
     await expect(dialog(page).getByText(en('studio.ready.none'))).toBeVisible()
     await expect(page.locator('[data-ready-count]')).toHaveAttribute('data-ready-count', '0')
     await page.locator('[data-ready-find]').fill('   ')

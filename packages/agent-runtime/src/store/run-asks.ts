@@ -3,6 +3,7 @@
  * fields of `RunFinder` are asked with the same words, so one value and a list with that value alone find the same runs.
  */
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
+import type { Severity } from '@nexgile/agent-spec/content-rules'
 import type { Decimal } from '../contracts/json.ts'
 import { partOf, type AreaTx } from './internal.ts'
 import { FINAL_RUN_STATES, type RunState, type StarterKind } from './runs.ts'
@@ -25,6 +26,13 @@ export interface PartOfPackage {
   id: string
 }
 
+/** `supplier` is `south`. Two packages can call different things by the same name. */
+export interface RunChoice {
+  package?: string
+  connection: string
+  key: string
+}
+
 /** One thing that is asked of a run. `any`: one of these holds. */
 export type RunAsk = {
   /** Those of which it does not hold, also when nobody knows whether it does. */
@@ -32,6 +40,8 @@ export type RunAsk = {
 } & (
   | { by: 'package' | 'release' | 'error' | 'tag' | 'model' | 'case' | 'conversation'; any: readonly string[] }
   | { by: 'workflow' | 'agent' | 'tool'; any: readonly PartOfPackage[] }
+  /** A choice of a connection that its start has made (TOL-2). */
+  | { by: 'choice'; any: readonly RunChoice[] }
   | { by: 'state'; any: readonly RunState[] }
   | { by: 'startedBy'; any: readonly StarterKind[] }
   /** Null: it has none. */
@@ -42,6 +52,9 @@ export type RunAsk = {
   | { by: 'events'; any: readonly string[]; since?: Date }
   /** What one person at least thinks of it. */
   | { by: 'mark'; any: ReadonlyArray<'good' | 'bad'> }
+  /** A rule of the area found something as bad as one of these in it, or one of these rules did: `value/iban`, `rule/promises-return` (GRD-4). */
+  | { by: 'severity'; any: readonly Severity[] }
+  | { by: 'rule'; any: readonly string[] }
   /** Whole numbers: how long it worked, the time to the first word, and tokens. A run of which nobody knows the number is in neither part. */
   | { by: 'workedMs' | 'firstWordMs' | 'tokens' | 'thinking'; more?: number; less?: number }
   | { by: 'costUsd'; more?: Decimal; less?: Decimal }
@@ -136,8 +149,12 @@ function meantBy(tx: AreaTx, ask: RunAsk): SqlFragment {
     case 'tool': return partsOf(tx, ask.any, (ids) => usesOne(tx, 'tool', ids))
     case 'model': return ask.any.includes(ANY_MODEL) ? part`exists (select 1 from unnest(f.uses) use where use ^@ 'model:')` : usesOne(tx, 'model', ask.any)
     case 'who': return part`exists (select 1 from (${orOfRuns(tx, ask.any.map((who) => ownRuns(tx, who, true)))}) x where x.id = f.run_id)`
+    case 'choice': return orOf(tx, ask.any.map(({ package: name, connection, key }) =>
+      part`(${name === undefined ? part`` : part`f.package = ${name} and`} f.run_id in (select x.id from runs x where x.area_id = ${tx.area} and x.connections is not null and x.connections -> ${connection}::text ->> 'key' = ${key}))`))
     case 'tag': return isIn(tx, part`run_tags x`, oneOf(tx, part`x.tag`, ask.any))
     case 'has': return orOf(tx, ask.any.map((one) => part`(${RUNS_WITH[one](tx)})`))
+    case 'severity': return isIn(tx, part`rule_finds x`, oneOf(tx, part`x.severity`, ask.any))
+    case 'rule': return isIn(tx, part`rule_finds x`, oneOf(tx, part`(x.what || '/' || x.rule)`, ask.any))
     case 'mark': return isIn(tx, part`run_marks x`, part`x.is_good = any(string_to_array(${ask.any.map((mark) => mark === 'good').join(',')}, ',')::boolean[])`)
     case 'channel': case 'language': {
       const column = ask.by === 'channel' ? part`x.channel` : part`x.language`

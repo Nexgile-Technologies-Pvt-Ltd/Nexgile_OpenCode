@@ -7,7 +7,8 @@
  * menu says them whole.
  *
  * Marks (DPH-6) are short facts that can be pressed. After the fact they take their short words, one after the other from the
- * front; then the people leave and the second button, and then the marks but for the last one, which says what is open. Where the
+ * front; then the second button leaves, then the marks but for the last one, which says what is open, and only then the people: that somebody
+ * else writes here now is the first thing to know. Where the
  * others made room, they have all their words again.
  */
 
@@ -17,7 +18,7 @@ export interface BarWidths {
   room: number
   gap: number
   title: number
-  /** The (i) that explains the word of the page; it stands beside the name and never leaves. */
+  /** What never leaves beside the name: the (i) that explains the word of the page, and the steps through a list. */
   word?: number
   state: number
   /** How wide the state may be; without it `STATE_MAX`. */
@@ -92,9 +93,9 @@ function fitWith({ room, gap, title, word = 0, state, fact, people, chip = 0, ac
   const isTooMuch = () => titleRoom + (withFact ? factRoom : 0) + others(withPeople, buttons) > room
   if (isTooMuch()) withFact = false
   given.forEach((_, i) => isTooMuch() && (marks[i] = 'short'))
-  if (isTooMuch()) withPeople = false
   while (isTooMuch() && buttons > 1 && given.length > 0) buttons -= 1
   given.forEach((_, i) => i < given.length - 1 && isTooMuch() && (marks[i] = 'hidden'))
+  if (isTooMuch()) withPeople = false
   if (isTooMuch() && marks.length > 0) marks[marks.length - 1] = 'hidden'
   while (isTooMuch() && buttons > 0) buttons -= 1
   if (isTooMuch()) withChip = false

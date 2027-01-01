@@ -225,7 +225,7 @@ export async function takeText(env: StudioEnv, tx: OrgTx, by: Writer, projectId:
 
   const of = (ids: readonly string[]) => ids.map((id): [string, string] => [`agents/${id}.yaml`, now.get(`agents/${id}.yaml`)!])
   const always = agents.slice(0, new Set(input.always).size)
-  const [first, others] = [await packageReading().letRead({ files: of(always), skill: text.name, always: true }), await packageReading().letRead({ files: of(agents.slice(always.length)), skill: text.name })]
+  const [first, others] = [await packageReading().letRead({ files: of(always), skill: text.name, always: true, hasFiles: newest.length > 1 }), await packageReading().letRead({ files: of(agents.slice(always.length)), skill: text.name })]
   const reads = { files: [...first.files, ...others.files], broken: [...first.broken, ...others.broken] }
   refuseFull([first, others])
   if (reads.broken.length > 0) throw conflict('broken_agent', 'Nobody can read what is written in the file of this agent. Repair it first.', { file: reads.broken[0] })
@@ -275,10 +275,11 @@ export async function createProjectWith(env: StudioEnv, tx: OrgTx, by: Writer, i
     if (one.version !== text.version) throw conflict('newer_text', 'Somebody wrote a newer version of this text.', { version: text.version })
     if (files.some(({ path }) => path.startsWith(`skills/${text.name}/`))) throw conflict('name_taken', `This project has a skill "${text.name}" of its own.`, { name: text.name })
     const agents = files.filter(({ path }) => /^agents\/[^/]+\.yaml$/.test(path))
-    const read = await packageReading().letRead({ files: agents.map(({ path, content }): [string, string] => [path, content]), skill: text.name, always: one.read === 'always' })
+    const folder = await folderAt(tx, one.textId, text)
+    const read = await packageReading().letRead({ files: agents.map(({ path, content }): [string, string] => [path, content]), skill: text.name, always: one.read === 'always', hasFiles: folder.length > 1 })
     refuseFull([read])
     const reads = new Map(read.files)
-    files = [...files.map((file) => ({ ...file, content: reads.get(file.path) ?? file.content })), ...(await folderAt(tx, one.textId, text)).map(({ path, content }) => ({ path, content }))]
+    files = [...files.map((file) => ({ ...file, content: reads.get(file.path) ?? file.content })), ...folder.map(({ path, content }) => ({ path, content }))]
     for (const writer of await db.writersOf(tx, one.textId, text.version, 0)) if (writer !== by.userId) writers.add(writer)
     taken.push({ ...one, name: text.name, unitId: text.unitId, agents: reads.size })
   }

@@ -17,6 +17,7 @@ import { readsFilesOf } from '../repo-sync/store.ts'
 import { registerCollect } from './collect.ts'
 import { FULL_DEPTH_FLAG } from './events.ts'
 import { readPastWorkKind } from './kind.ts'
+import { watchFeatures } from './link-feature.ts'
 import { registerWork, watchPastWork } from './work.ts'
 
 export interface PastWorkEnv {
@@ -68,8 +69,10 @@ export function startPastWork(deps: AppDeps): () => void {
   const envOf = () => pastWorkEnv(deps)
   const offKind = registerAgentJobKind(readPastWorkKind(envOf))
   const offWork = watchPastWork(envOf)
+  const offFeatures = watchFeatures(envOf)
   return () => {
     offKind()
     offWork()
+    offFeatures()
   }
 }

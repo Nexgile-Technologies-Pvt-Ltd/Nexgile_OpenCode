@@ -9,7 +9,7 @@ import { SETTINGS_TAB_KEYS } from '../pages/settings-groups'
 import {
   aiTestSetPath, automationPath, changePath, configTablesPath, cutoverPath, databaseImportPath, demandsPath, designPath, differencePath, drawingPath, feedbackConnectPath, feedbackItemPath, knowledgeDeletedPath,
   knowledgeFilePath, knowledgeFolderPath, knowledgeSourcePath, lostProgramPath, mergePath, oldSpecsPlanPath, oldSystemPath, openPointPath, parityPath, programmeReleasesPath, projectHistoryPath, projectPath, projectRequestPath, projectSettingsPath, questionSetPath,
-  releasePath, releasesPath, type SettingsTab, sharedRequirementsPath, skillProposalPath, skillsPath, testBugPath, testCasePath, testDataSetPath, testRunPath, themePath, unusedCodePath, uploadedCodePath, urgentFixPath, workItemPath,
+  releasePath, releasesPath, type SettingsTab, sharedRequirementsPath, skillProposalPath, skillsPath, templatesPath, type TemplateTab, testBugPath, testCasePath, testDataSetPath, testRunPath, themePath, unusedCodePath, uploadedCodePath, urgentFixPath, workItemPath,
   workItemsPath,
 } from '../paths'
 import { seesLess, visibleSettingsTabs } from '../permissions'
@@ -99,8 +99,8 @@ export const PAGES: Readonly<Record<string, Page | null>> = {
 /** The letters before a number, as people write them; the others are known by their name alone. */
 const PREFIX: Readonly<Record<string, string>> = { test_case: 'TC-', test_bug: 'BUG-', feedback_item: 'FB-', feedback_theme: 'THM-', open_point: 'OP-', change_request: 'CR-', demand: '' }
 
-/** The tab of the settings in which a line about a setting was made; the first that fits. */
-const SETTING_OF: ReadonlyArray<[verb: RegExp, tab: SettingsTab]> = [
+/** The tab of the settings in which a line about a setting was made; the first that fits. `of`: which tab of Templates, while the page has some (DPH-2). */
+const SETTING_OF: ReadonlyArray<[verb: RegExp, tab: SettingsTab, of?: TemplateTab]> = [
   [/^specs\.project\.(?:updated|writing_rules_added)$/, 'general'],
   [/^specs\.member\./, 'members'],
   [/^specs\.area_member\./, 'parts'],
@@ -109,7 +109,9 @@ const SETTING_OF: ReadonlyArray<[verb: RegExp, tab: SettingsTab]> = [
   [/^specs\.pr_sync\./, 'pull-requests'],
   [/^specs\.(?:drift|new_code)\.settings_changed$/, 'drift-checks'],
   [/^specs\.feedback\.form_/, 'feedback-form'],
-  [/^specs\.(?:template|requirement_cases)\./, 'templates'],
+  [/^specs\.requirement_cases\./, 'templates', 'feature'],
+  [/^specs\.writing_standard\./, 'templates', 'change'],
+  [/^specs\.template\./, 'templates'],
   [/^specs\.term\./, 'terms'],
   [/^specs\.variants\./, 'variants'],
   [/^specs\.approval_default\./, 'approvals'],
@@ -117,7 +119,7 @@ const SETTING_OF: ReadonlyArray<[verb: RegExp, tab: SettingsTab]> = [
   [/^specs\.design_category\./, 'design-categories'],
   [/^specs\.test_accounts\./, 'test-accounts'],
   [/^specs\.security_contacts\./, 'security-contacts'],
-  [/^specs\.(?:standards|writing_standard)\./, 'standards'],
+  [/^specs\.standards\./, 'standards'],
   [/^specs\.urgent_fix\.settings_changed$/, 'urgent-fixes'],
   [/^specs\.project_request\.settings_changed$/, 'requests'],
   [/^specs\.programme\./, 'programmes'],
@@ -128,8 +130,8 @@ const SETTING_OF: ReadonlyArray<[verb: RegExp, tab: SettingsTab]> = [
 
 /** The setting that a line is about, for whoever may open it. */
 function settingOf(entry: SpecActivityEntry, at: ActivityPlaceAt): ActivityPlace | null {
-  const tab = SETTING_OF.find(([verb]) => verb.test(entry.verb))?.[1]
-  return tab && at.settings?.includes(tab) ? { label: at.t('specs.project.activity.settingsTab', { tab: at.t(SETTINGS_TAB_KEYS[tab]) }), href: projectSettingsPath(at.orgSlug, at.projectKey, tab) } : null
+  const [, tab, of] = SETTING_OF.find(([verb]) => verb.test(entry.verb)) ?? []
+  return tab && at.settings?.includes(tab) ? { label: at.t('specs.project.activity.settingsTab', { tab: at.t(SETTINGS_TAB_KEYS[tab]) }), href: of ? templatesPath(at.orgSlug, at.projectKey, of) : projectSettingsPath(at.orgSlug, at.projectKey, tab) } : null
 }
 
 /** The thing that a line is about; null when the entry does not name one. Long names are shortened. */

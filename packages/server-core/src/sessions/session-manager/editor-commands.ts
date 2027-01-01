@@ -301,6 +301,8 @@ export async function runEditorCommand<K extends EditorCommandRequest['kind']>(
   this: SessionManager,
   sessionId: string,
   request: Extract<EditorCommandRequest, { kind: K }>,
+  /** Who asks, where the host knows its people. */
+  by?: string,
 ): Promise<EditorCommandResultMap[K]> {
   const managed = requireSession(this, sessionId)
   const req = request as EditorCommandRequest
@@ -347,7 +349,7 @@ export async function runEditorCommand<K extends EditorCommandRequest['kind']>(
     case 'migratePlan':
       return migratePlanFor(projectRootOf(managed), { includeGlob: req.includeGlob, removeOriginals: req.removeOriginals }, { workspaceRoot: managed.workspace.rootPath }) as R
     case 'mcpPrompts':
-      return await listMcpPrompts(managed) as R
+      return await listMcpPrompts(managed, by) as R
     case 'migrateApply': {
       const plan = planSkillMigration(projectRootOf(managed), { includeGlob: req.includeGlob, removeOriginals: req.removeOriginals })
       const result = applySkillMigration(plan, req.itemIds)

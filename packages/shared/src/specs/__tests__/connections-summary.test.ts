@@ -55,7 +55,9 @@ describe('the sentence', () => {
     const item = node('work_item', { key: 'SHP-1', state: 'todo' })
     const of = (kind: string, nodes: Node[], more: Partial<SummaryOf> = {}) => say(about(nodes, { start: { ref: `${kind}:d`, kind, title: 'Checkout', state: 'open', place: {} }, ...more }))
     // an auditor who read only "SHP-1 not done yet." would think that the rest is in order
-    for (const kind of ['feature', 'spec']) expect([of(kind, [item]), of(kind, []), of(kind, [item, ...tests('proved')]), of(kind, [item], { closed: ['tests'] })]).toEqual(['SHP-1 not done yet, no test yet.', 'Nothing is connected yet.', 'SHP-1 not done yet, its test passed.', 'SHP-1 not done yet.'])
+    for (const kind of ['feature', 'spec']) expect([of(kind, [item]), of(kind, []), of(kind, [item, ...tests('proved')]), of(kind, [item], { closed: ['tests'] })]).toEqual(['SHP-1 not done yet, no test yet.', 'Nothing is connected yet.', 'SHP-1 not done yet, one test passed.', 'SHP-1 not done yet.'])
+    // "its test passed" would say so of the whole page, where another requirement has none
+    expect(of('spec', [item, ...tests('proved', 'proved')])).toBe('SHP-1 not done yet, all 2 tests passed.')
     for (const kind of ['page', 'design']) expect(of(kind, [item])).toBe('SHP-1 not done yet.')
   })
   test('what could not be read, or is not for this person, is not called missing', () => {

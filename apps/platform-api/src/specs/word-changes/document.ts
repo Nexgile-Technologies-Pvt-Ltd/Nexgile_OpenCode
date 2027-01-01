@@ -130,13 +130,19 @@ export function writeRules(live: LiveText, edits: readonly RuleEdit[]): Written 
   return out
 }
 
-/** Writes other words into headings: every heading that says exactly this. To be called inside a change of the document. */
-export function writeHeadings(live: LiveText, edits: readonly HeadingEdit[]): Written {
+/** Writes other words into headings: every heading that says exactly this, or with `first` only the one the text begins with. To be called inside a change of the document. */
+export function writeHeadings(live: LiveText, edits: readonly HeadingEdit[], opts: { first?: boolean } = {}): Written {
   const before = rulesIn(live)
   const out: Written = { done: new Map(), refused: [] }
   const places: Array<{ edit: HeadingEdit; pos: number }> = []
+  let isFirst = true
   live.adapter.read(live.doc, live.kind).descendants((node, pos) => {
-    if (node.type.name !== N.heading) return !node.isTextblock
+    if (opts.first && !isFirst) return false
+    if (node.type.name !== N.heading) {
+      if (node.isTextblock && node.childCount > 0) isFirst = false
+      return !node.isTextblock
+    }
+    isFirst = false
     const edit = edits.find((e) => e.now === node.textContent.replace(/\s+/g, ' ').trim())
     if (edit) places.push({ edit, pos: pos + 1 })
     return false

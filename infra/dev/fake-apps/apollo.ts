@@ -133,6 +133,7 @@ export function createApollo(around: Around): AppService {
   let keys = new Map<string, Key>()
   let isCrowded = 0
   let mostMatches = Infinity
+  let saysCredits = true
   let phonesAfter = 0
   let count = 0
   const fresh = (kind: string): string => apolloId(`${kind}/new/${++count}`)
@@ -169,6 +170,7 @@ export function createApollo(around: Around): AppService {
 
   function reset(): void {
     ;[isCrowded, mostMatches, phonesAfter, count] = [0, Infinity, 0, 0]
+    saysCredits = true
     const [ours, theirs] = [teamOf('fabrikam', ['olivia', 'adam', 'eddie', 'mia', 'victor']), teamOf('globex', ['grace', 'gus'])]
     teams = [ours, theirs]
     keys = new Map(teams.map((team) => [apolloKey(team.key), { value: apolloKey(team.key), team, paths: null, isEnded: false }]))
@@ -348,7 +350,7 @@ export function createApollo(around: Around): AppService {
     const matches = details.map((one) => matched(Object.fromEntries(WHO.map((name) => [name, one[name] ?? null]))))
     const found = [...new Set(matches.filter((one) => one !== null))]
     pays(team, found.length, found.map(({ key }) => key))
-    return { status: 200, body: { status: 'success', error_code: null, error_message: null, total_requested_enrichments: details.length, unique_enriched_records: found.length, missing_records: matches.filter((one) => one === null).length, credits_consumed: found.length, matches: matches.map((one) => one && personShown(team, one)).slice(0, mostMatches) } }
+    return { status: 200, body: { status: 'success', error_code: null, error_message: null, total_requested_enrichments: details.length, unique_enriched_records: found.length, missing_records: matches.filter((one) => one === null).length, ...(saysCredits && { credits_consumed: found.length }), matches: matches.map((one) => one && personShown(team, one)).slice(0, mostMatches) } }
   }
   function phonesOf(team: Team, request: string): Answer {
     if (!/^-?\d{1,19}$/.test(request)) throw no(400, { code: 'WEBHOOK_RESULT.VALIDATION.REQUEST_ID_INVALID', message: 'The request_id is not a valid signed 64-bit integer.' })
@@ -783,7 +785,7 @@ export function createApollo(around: Around): AppService {
       plan: { takes: '{ "plan": "free" | "paid", "team"? }', run(input: Input) { onlyFields(input, 'plan', 'team'); if (input.plan !== 'free' && input.plan !== 'paid') throw new BadCommand('plan is free or paid'); named(input).plan = input.plan } },
       crowded: { takes: '{ "calls": 2 } the next calls are refused because Apollo itself has too much to do', run(input: Input) { onlyFields(input, 'calls'); if (!Number.isInteger(input.calls)) throw new BadCommand('calls is a whole number'); isCrowded = input.calls as number } },
       phones_after: { takes: '{ "seconds": 5 } so long Apollo looks for a phone', run(input: Input) { onlyFields(input, 'seconds'); if (!Number.isInteger(input.seconds)) throw new BadCommand('seconds is a whole number'); phonesAfter = (input.seconds as number) * 1_000 } },
-      half_an_answer: { takes: '{ "people": 3 } the next answers about many people have only so many of them. Without it, all', run(input: Input) { onlyFields(input, 'people'); mostMatches = (input.people as number | undefined) ?? Infinity } },
+      half_an_answer: { takes: '{ "people"?: 3, "credits"?: false } the next answers about many people have only so many of them, or do not say what they have cost. Without both, all of it', run(input: Input) { onlyFields(input, 'people', 'credits'); mostMatches = (input.people as number | undefined) ?? Infinity; saysCredits = input.credits !== false } },
       contact_deleted: {
         takes: '{ "contact": "66e3…" } somebody has deleted it in Apollo',
         run(input: Input) {

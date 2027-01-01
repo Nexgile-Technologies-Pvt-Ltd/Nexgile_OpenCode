@@ -12,6 +12,7 @@ import type { FieldProblems } from '../../../settings/components/use-checked-for
 import { ShellLink } from '../../../shell/ShellLink'
 import { LINK } from '../../changes/parts'
 import type { StudioClient } from '../../home-store'
+import { useOnce } from '../../once'
 import { FIELD } from '../../release/parts'
 import { Refused, useHostedForm } from '../real/form'
 import { isChanged } from '../real/words'
@@ -46,10 +47,12 @@ export function AskDialog({ client, orgId, orgSlug, copies, onCopies, onClose }:
   const { t } = useTranslation()
   const { moments, days, others, hostedId } = copies
   const [zone] = useState(browserTimeZone)
+  const once = useOnce()
   const { fields, id, parts, problems, busy, error, under, submit, forget } = useHostedForm<AskField>({
     place: `hosted.restore.${hostedId}`, was: FIELDS, check: (typed) => checkAsk(typed, copies), of: PATHS, words: copiesProblem,
     async send({ how, at, copyId, reason }) {
-      onCopies(await client.call('studio.hosted.askRestore', { params: { orgId }, body: { hostedId, to: how === 'day' ? { copyId } : { at: new Date(timeOf(at)).toISOString() }, reason: reason.trim() } }))
+      const body = { hostedId, to: how === 'day' ? { copyId } : { at: new Date(timeOf(at)).toISOString() }, reason: reason.trim() }
+      onCopies(await once(body, (idempotencyKey) => client.call('studio.hosted.askRestore', { params: { orgId }, body }, { idempotencyKey })))
       onClose()
     },
   })
@@ -105,8 +108,9 @@ export function RestoreDialog({ step, client, orgId, orgSlug, copies, onCopies, 
   const moment = one.moment ? formatDateTime(one.moment) : t('studio.hosted.copies.newest')
   const name = one.askedBy?.name || t('studio.changes.maker.nobody')
   const common = { name: `hosted-restore-${step}`, busyLabel: t('studio.runtimes.busy'), describe: copiesProblem, onClose }
-  const send = (work: () => Promise<StudioHostedCopies>) => async () => {
-    onCopies(await work())
+  const once = useOnce()
+  const send = (work: (idempotencyKey: string) => Promise<StudioHostedCopies>) => async () => {
+    onCopies(await once(step, work))
     onClose()
   }
   if (step === 'use') {
@@ -119,17 +123,17 @@ export function RestoreDialog({ step, client, orgId, orgSlug, copies, onCopies, 
             <ul role="list" className="flex list-disc flex-col gap-1 ps-5"><li>{t('studio.hosted.copies.useGone')}</li><li>{t('studio.hosted.copies.useOutside')}</li><li>{t('studio.hosted.copies.useWaits')}</li></ul>
           </>
         }
-        onConfirm={send(() => client.call('studio.hosted.useRestore', { params, body: {} }))}
+        onConfirm={send((idempotencyKey) => client.call('studio.hosted.useRestore', { params, body: {} }, { idempotencyKey }))}
       />
     )
   }
   const { title, text, button, danger, work } = {
-    yes: { title: 'studio.hosted.copies.yesTitle', text: 'studio.hosted.copies.yesText', button: 'studio.hosted.copies.yes', danger: false, work: () => client.call('studio.hosted.answerRestore', { params, body: { yes: true } }) },
-    no: { title: 'studio.hosted.copies.noTitle', text: 'studio.hosted.copies.noText', button: 'studio.hosted.copies.no', danger: true, work: () => client.call('studio.hosted.answerRestore', { params, body: { yes: false } }) },
+    yes: { title: 'studio.hosted.copies.yesTitle', text: 'studio.hosted.copies.yesText', button: 'studio.hosted.copies.yes', danger: false, work: (idempotencyKey: string) => client.call('studio.hosted.answerRestore', { params, body: { yes: true } }, { idempotencyKey }) },
+    no: { title: 'studio.hosted.copies.noTitle', text: 'studio.hosted.copies.noText', button: 'studio.hosted.copies.no', danger: true, work: (idempotencyKey: string) => client.call('studio.hosted.answerRestore', { params, body: { yes: false } }, { idempotencyKey }) },
     drop: {
       title: one.state === 'asked' ? 'studio.hosted.copies.takeBackTitle' : 'studio.hosted.copies.throwTitle', text: one.state === 'asked' ? 'studio.hosted.copies.takeBackText' : 'studio.hosted.copies.throwText',
       button: one.state === 'asked' ? 'studio.hosted.copies.takeBack' : one.state === 'making' ? 'studio.hosted.copies.stop' : 'studio.hosted.copies.throwAway', danger: one.state !== 'asked',
-      work: () => client.call('studio.hosted.dropRestore', { params, body: {} }),
+      work: (idempotencyKey: string) => client.call('studio.hosted.dropRestore', { params, body: {} }, { idempotencyKey }),
     },
   }[step]
   return <ConfirmDialog {...common} title={t(title)} confirmLabel={t(button)} danger={danger} onConfirm={send(work)} description={<p dir="auto" className="wrap-anywhere">{t(text, { name, moment, count: C.lookDays })}</p>} />
@@ -141,12 +145,14 @@ export function WindowDialog({ client, orgId, copies, onCopies, onClose }: Copie
   const { t } = useTranslation()
   const { hostedId, edits, window: hours, update } = copies
   const [was, setWas] = useState(edits)
+  const once = useOnce()
   const zones = useMemo(() => timeZones(hours.timeZone), [hours.timeZone])
   const { fields, id, parts, busy, error, under, submit, forget } = useHostedForm<'day' | 'hour' | 'timeZone'>({
     place: `hosted.window.${hostedId}`, was: { day: String(hours.day), hour: String(hours.hour), timeZone: hours.timeZone }, check: () => ({}), of: { timeZone: 'timeZone' }, words: copiesProblem,
     async send({ day, hour, timeZone }) {
       try {
-        onCopies(await client.call('studio.hosted.setWindow', { params: { orgId }, body: { was, day: Number(day), hour: Number(hour), timeZone } }))
+        const body = { day: Number(day), hour: Number(hour), timeZone }
+        onCopies(await once(body, (idempotencyKey, seen) => client.call('studio.hosted.setWindow', { params: { orgId }, body: { was: seen, ...body } }, { idempotencyKey }), was))
         onClose()
       } catch (caught) {
         const now = isChanged(caught) ? await client.call('studio.hosted.copies', { params: { orgId } }).catch(() => null) : null
@@ -187,12 +193,13 @@ export function WindowDialog({ client, orgId, copies, onCopies, onClose }: Copie
 export function NowDialog({ client, orgId, copies, onCopies, onClose }: CopiesDialogProps) {
   const { t } = useTranslation()
   const [one] = useState(copies.update!)
+  const once = useOnce()
   return (
     <ConfirmDialog
       name="hosted-update-now" title={t('studio.hosted.updates.nowTitle', { version: one.to })} confirmLabel={t('studio.hosted.updates.nowDo')} busyLabel={t('studio.runtimes.busy')} describe={copiesProblem} onClose={onClose}
       description={<><p>{t('studio.hosted.updates.nowText')}</p><p>{t('studio.hosted.updates.nowElse', { time: windowWords(t, one.beginsAt, copies.window.timeZone) })}</p></>}
       onConfirm={async () => {
-        onCopies(await client.call('studio.hosted.updateNow', { params: { orgId, updateId: one.id }, body: {} }))
+        onCopies(await once('now', (idempotencyKey) => client.call('studio.hosted.updateNow', { params: { orgId, updateId: one.id }, body: {} }, { idempotencyKey })))
         onClose()
       }}
     />

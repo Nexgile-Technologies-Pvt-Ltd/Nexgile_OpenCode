@@ -311,6 +311,7 @@ test('who sees what: every role on the pages and on their routes, and another ar
 })
 
 test('an area without the pages that change settings, and without the other parts for programs', async ({ page, context, bench }) => {
+  await bench.asWritten('tasset')
   await bench.signInAs(context, 'Adam Admin', { tasset: ['administrator'] })
   await page.goto(`${bench.address}/areas/tasset/programs`)
   await expect(page.getByRole('heading', { level: 1, name: 'For programs' })).toBeVisible()
@@ -403,7 +404,7 @@ test('a policy whose sign-in ends in the middle, and whose answer takes five sec
   await expect(card(page, 'Versions').getByRole('row')).toHaveCount(2)
 })
 
-test('a thousand calls, a phone, German, and both themes', async ({ page, context, bench }) => {
+test('a thousand calls, a phone, German, and both themes', { tag: '@speed' }, async ({ page, context, bench }) => {
   await bench.signInAs(context, 'Adam Admin', { pauldron: ['administrator'] })
   await page.goto(bench.address)
   const long = `${'Größenwahn 🧾 مراجعة <b>'.repeat(4)}`.slice(0, 100)
@@ -421,11 +422,11 @@ test('a thousand calls, a phone, German, and both themes', async ({ page, contex
   // from opening the page to what stands on it, 20 times
   const took: number[] = []
   for (let i = 0; i < 20; i++) {
-    await page.goto('about:blank')
-    const from = performance.now()
+    // not by way of an empty page: Safari's engine now and then never shows the page that comes after it, though the answer is there
     await page.goto(`${bench.address}/areas/pauldron/programs/guard/calls`, { waitUntil: 'commit' })
+    // asked in the page with each frame: `expect` looks again only after half a second
+    took.push(await (await page.waitForFunction(() => document.querySelectorAll('main [data-call]').length === 50 && performance.now(), null, { polling: 'raf' })).jsonValue() as number)
     await expect(calls.getByRole('row')).toHaveCount(51)
-    took.push(performance.now() - from)
   }
   took.sort((a, b) => a - b)
   console.log(`1,000 calls: ${took[9]!.toFixed(0)} ms (median), ${took[18]!.toFixed(0)} ms (p95)`)

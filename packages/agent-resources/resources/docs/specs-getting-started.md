@@ -105,6 +105,9 @@ person signs in with a wrong password five times, THE system SHALL lock the acco
 type `/` in the text, or open **More actions** > **Add to the text**: **Insert requirement** and **Insert EARS criterion** put the right form in,
 with an example. How writing together, suggestions and comments work is on [Editing specs](./specs-editing.md).
 
+A new feature has one page. What you say about it goes into that page, as long as nothing of it is built. The page of a feature says what it
+does. A change says what will be different, and stands below the feature.
+
 When the requirements are ready, somebody approves them and the design begins ([Approvals](./specs-approvals.md)). When the
 tasks are approved, each becomes a work item ([Work items](./specs-work-items.md)).
 
@@ -115,6 +118,8 @@ tasks are approved, each becomes a work item ([Work items](./specs-work-items.md
   **Restore**.
 - **Copy a project:** **Requirements** > **More actions** > **Copy project** makes a new one with the same documents, templates and
   settings, without specs, work items, tests, releases, knowledge files and people. A link between two copied pages leads to the copy.
+  If copying stopped in the middle, the home of the new project says **This copy is not complete** to its Owners: **Copy the
+  rest** brings what is missing, **Keep it as it is** ends the notice.
 - **Delete a spec, a feature, a design or another document:** open it, then delete it in **More actions** (Owners and
   Admins). For 30 days it stands under **Deleted specs and documents** at the end of the page **Requirements**, where the
   same people **Restore** it with its text, comments and versions. After that it is gone for good.

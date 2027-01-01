@@ -1,7 +1,7 @@
 /** What holds in a unit, in words (ORG-3, docs/agents/units.md#rules-from-above). Without React. */
 import type { TFunction } from 'i18next'
-import { SUMMARIES, type AppSummary } from '@nexgile/agent-connectors/catalogue'
-import { CONTENT_PLACES, CONTENT_SHAPES, isStricter, STRICTER_RULES } from '@nexgile/agent-spec/content'
+import { SYSTEMS, type SystemSummary } from '@nexgile/agent-connectors/systems'
+import { CONTENT_PLACES, CONTENT_SHAPES, isStricter, SHAPES_BY_CHOICE, STRICTER_RULES } from '@nexgile/agent-spec/content'
 import { written } from '@nexgile/agent-spec/signs'
 import { STUDIO_UNIT_LIMIT_LIMITS, type StudioUnitContent, type StudioUnitHolds, type StudioUnitLimit, type StudioUnitRef, type StudioUnitRuleField, type StudioUnitRuleSet, type StudioUnitRules } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
@@ -14,7 +14,7 @@ import { dollars, unitProblem } from './unit-words'
 export const FIELDS = ['content', 'models', 'connections', 'monthUsd', 'approverOfUnit'] as const satisfies readonly StudioUnitRuleField[]
 export type RuleRow = (typeof FIELDS)[number]
 
-const APPS: ReadonlyMap<string, AppSummary> = new Map(SUMMARIES.map((app) => [app.id, app]))
+const APPS: ReadonlyMap<string, SystemSummary> = new Map(SYSTEMS.map((app) => [app.id, app]))
 /** By name. A system that the catalogue does not have any more is called by its id. */
 export const appName = (id: string): string => APPS.get(id)?.name ?? id
 
@@ -101,6 +101,16 @@ export const NOTHING: StudioUnitRuleSet = { models: null, connections: null, mon
 /** The set that the person writes, as it is now. */
 export const setOf = ({ sets, writes }: StudioUnitRules): { rules: StudioUnitRuleSet; number: number } => sets.find(({ layer }) => layer === writes?.layer) ?? { rules: NOTHING, number: 0 }
 
+/** Lists in one order, and amounts as numbers: the service keeps them in an order of its own, and 4000.50 as 4000.5. */
+function plain(one: unknown): unknown {
+  if (Array.isArray(one)) return one.map((each) => JSON.stringify(plain(each))).toSorted()
+  if (one !== null && typeof one === 'object') return Object.fromEntries(Object.entries(one).toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([name, value]) => [name, plain(value)]))
+  return typeof one === 'string' && /^\d+(?:\.\d+)?$/.test(one) ? Number(one) : one
+}
+/** Whether a set says everything that somebody wrote for it. */
+export const isSaidIn = (rules: StudioUnitRuleSet, part: Partial<StudioUnitRuleSet>): boolean =>
+  (Object.keys(part) as StudioUnitRuleField[]).every((field) => JSON.stringify(plain(rules[field])) === JSON.stringify(plain(part[field])))
+
 /** The least that may be written about a kind of data in a place, when something above says more than nothing about it. */
 export const leastOf = (above: readonly StudioUnitContent[], kind: string, place: string): string | null => above.find((one) => one.kind === kind && one.place === place)?.rule ?? null
 /** What can be chosen for it. */
@@ -108,9 +118,11 @@ export const rulesFor = (above: readonly StudioUnitContent[], kind: string, plac
   const least = leastOf(above, kind, place)
   return STRICTER_RULES.filter((rule) => least === null || rule === least || isStricter(rule, least))
 }
+/** The kinds that a line can be about. Those that an area asks for one by one come with the group `saf`, and one that a line has already stays (GRD-7). */
+export const kindsFor = (hasMore: boolean, now?: string): readonly string[] => CONTENT_SHAPES.filter((kind) => hasMore || kind === now || !SHAPES_BY_CHOICE.some((one) => one === kind))
 /** The first kind and place about which nothing is written yet, for a new line. */
-export function nextContent(content: readonly StudioUnitContent[], above: readonly StudioUnitContent[]): StudioUnitContent | null {
-  for (const kind of CONTENT_SHAPES) {
+export function nextContent(content: readonly StudioUnitContent[], above: readonly StudioUnitContent[], kinds: readonly string[] = CONTENT_SHAPES): StudioUnitContent | null {
+  for (const kind of kinds) {
     for (const place of CONTENT_PLACES) {
       if (content.some((one) => one.kind === kind && one.place === place)) continue
       const rules = rulesFor(above, kind, place)

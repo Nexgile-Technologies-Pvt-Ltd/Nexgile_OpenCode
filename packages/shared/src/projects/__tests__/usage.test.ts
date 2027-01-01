@@ -19,7 +19,7 @@ import {
   usageDay,
   type ProjectUsageRecord,
 } from '../usage.ts'
-import { appendProjectUsageRecord, getProjectUsageLedgerPath, readProjectUsageRecords } from '../usage-ledger.ts'
+import { appendProjectUsageRecord, getProjectUsageLedgerPath, keepOneProjectUsageRecord, readProjectUsageRecords } from '../usage-ledger.ts'
 import { createProject, getProjectPath, loadProject, updateProject } from '../storage.ts'
 
 let tempDir: string
@@ -166,6 +166,15 @@ describe('a model with no known price (PRJ-10-12)', () => {
 })
 
 describe('the ledger', () => {
+  it('one record can stand for all of a session, whatever was written of it before', () => {
+    createProject(root, { name: 'Ledger' })
+    const dir = getProjectPath(root, 'ledger')
+    keepOneProjectUsageRecord(dir, record({ sessionId: 'elsewhere', costUsd: 1 }))
+    appendProjectUsageRecord(dir, record({ sessionId: 'a', costUsd: 2 }))
+    keepOneProjectUsageRecord(dir, record({ sessionId: 'elsewhere', costUsd: 3 }))
+    expect(readProjectUsageRecords(dir).map(r => [r.sessionId, r.costUsd])).toEqual([['a', 2], ['elsewhere', 3]])
+  })
+
   it('appends one line per turn and reads them back, skipping torn lines', () => {
     const project = createProject(root, { name: 'Ledger' })
     const dir = getProjectPath(root, project.slug)

@@ -33,7 +33,7 @@ export interface Question {
 }
 
 /** The organisation's record of who did what, by ids alone (docs/specs/private-area.md#what-the-numbers-say). */
-const IS_THE_RECORD: ReadonlySet<string> = new Set<RouteId>(['audit.list', 'audit.follow', 'audit.export'])
+const IS_THE_RECORD: ReadonlySet<string> = new Set<RouteId>(['audit.list', 'audit.follow', 'audit.export', 'audit.overview', 'audit.overview.file', 'audit.look', 'audit.seal'])
 
 /** The space in use is a sum over the whole organisation, which counts what is private too, and says nothing else of it (the same page). */
 const withoutTheSum: Partial<Record<RouteId, (text: string) => string>> = {

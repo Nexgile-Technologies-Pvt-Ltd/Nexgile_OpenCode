@@ -7,8 +7,9 @@
  * - Whatever goes wrong here, the question alone is searched, and the answer says why.
  * - The same question gets the same draft for as long as this program runs, so it costs once.
  */
-import { pause } from '../clock/index.ts'
+import { OF_NO_CASE, withTextsOf } from '../classes/index.ts'
 import type { Clock, Decimal, ModelClient, ModelFailure } from '../contracts/index.ts'
+import { timeLimit } from '../engine/time-limit.ts'
 import { NoMoneyLeft, PriceUnknown, Purse } from '../quality/purse.ts'
 import { holdDraftMoney, settleDraftMoney, type Store } from '../store/index.ts'
 
@@ -82,7 +83,7 @@ export class Drafts {
     if (!known) void made.then((got) => got instanceof NoDraft && this.kept.get(key) === made && this.kept.delete(key))
     if (this.kept.size > KEPT) this.kept.delete(this.kept.keys().next().value!)
     const over = new AbortController()
-    const late = pause(clock, withinMs, over.signal).then(() => new NoDraft('late', `The model gave no draft within ${withinMs / 1000} seconds.`), () => new NoDraft('late', ''))
+    const late = timeLimit(clock, withinMs, over.signal).then(() => new NoDraft('late', `The model gave no draft within ${withinMs / 1000} seconds.`), () => new NoDraft('late', ''))
     const stopped = signal ? new Promise<never>((_, reject) => (signal.aborted ? reject(signal.reason as Error) : signal.addEventListener('abort', () => reject(signal.reason as Error), { once: true }))) : null
     try {
       const got = await Promise.race([made, late, ...(stopped ? [stopped] : [])])
@@ -113,6 +114,16 @@ export class Drafts {
     })
     if (said instanceof NoDraft) return said.why === 'no_money' ? new NoDraft('no_money', `The drafts of this base may cost ${mostUsd} US dollars a day, and one more could cost more than is left of it.`) : said
     return said.text
+  }
+
+  /** What one such call costs at the most, before anybody asks: the model gets this much text, whatever stands in it. */
+  async mostFor({ areaId }: { areaId: string }, { instructions, text, maxOutputTokens }: Pick<Written, 'instructions' | 'text' | 'maxOutputTokens'>): Promise<Decimal | NoDraft> {
+    const { models, roleOf, labelsOf } = this.parts
+    const role = roleOf(areaId)
+    if (role === null) return new NoDraft('no_model', '')
+    // only how long the text is counts, so no rule for a class of information takes a model away here
+    const price = await withTextsOf(OF_NO_CASE, async () => models.highestCost({ areaId, releaseDigest: '', role, labels: await labelsOf(areaId), instructions, messages: [{ role: 'user', text }], tools: [], maxOutputTokens, thinks: false }))
+    return price.kind === 'cost' ? price.usd : new NoDraft('no_price', '')
   }
 
   /** As `write`, out of other money. `isCut`: the model had more to say, and the most that it may write was reached. */

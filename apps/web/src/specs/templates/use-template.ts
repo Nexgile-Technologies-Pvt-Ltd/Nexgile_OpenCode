@@ -6,7 +6,7 @@
  * nothing. Somebody else's save meanwhile is said, and the text typed here stays until it is saved or discarded.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { FEATURE_TEMPLATE_MAX_BYTES, MAX_TEMPLATE_BYTES, WORK_ITEM_LIMITS, type SpecProjectDetail, type TemplateDetail, type TemplateSummary, type TemplateTypeName } from '@nexgile/platform-client'
+import { FEATURE_TEMPLATE_MAX_BYTES, MAX_TEMPLATE_BYTES, memberAllows, type MemberStanding, type SpecProjectDetail, type TemplateDetail, type TemplateSummary, type TemplateTypeName, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { codeOf } from '../../shell/errors'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useStable } from '../../shell/use-stable'
@@ -30,8 +30,8 @@ export function templateLimit(type: TemplateTypeName): number {
 const utf8Bytes = (text: string) => new TextEncoder().encode(text).length
 
 /** Whether the person may change the templates of a scope: project admins and owners, organisation owners and admins. */
-export function canEditTemplates(scope: TemplateScope, org: Pick<CurrentOrg, 'role'>, project: Pick<SpecProjectDetail, 'allowed'>): boolean {
-  return scope === 'org' ? org.role === 'owner' || org.role === 'admin' : projectAllows(project, 'project.manage')
+export function canEditTemplates(scope: TemplateScope, org: MemberStanding, project: Pick<SpecProjectDetail, 'allowed'>): boolean {
+  return scope === 'org' ? memberAllows(org, 'specs.manage') : projectAllows(project, 'project.manage')
 }
 
 type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; problem: SpecsProblem }
@@ -141,7 +141,10 @@ export function useTemplate({ org, project, client, scope, selected, userId, onN
     }
   }, [client, failed, org.orgId, project.id, scope])
 
-  /** `quiet`: the editor stays on the screen meanwhile, for whoever is typing in it. */
+  /**
+   * `quiet`: the editor stays on the screen meanwhile, for whoever is typing in it. What was read is given back also when a newer reading
+   * overtook it: that one shows it, and whoever asked still has their answer.
+   */
   const loadDetail = useCallback(async (quiet = false): Promise<TemplateDetail | undefined> => {
     const mine = ++round.current
     if (!selected) return
@@ -150,7 +153,7 @@ export function useTemplate({ org, project, client, scope, selected, userId, onN
       const answer = scope === 'org'
         ? await client.call('specs.orgTemplates.get', { params: { orgId: org.orgId, type: selected } })
         : await client.call('specs.templates.get', { params: { orgId: org.orgId, projectId: project.id, type: selected } })
-      if (mine !== round.current) return
+      if (mine !== round.current) return answer
       setDetail({ status: 'ready', value: { ...answer, key: `${scope}:${selected}` } })
       // the very text that stands here unsaved is stored: somebody else saved it, or this page did while the person was on another one
       setDrafts(all => withoutDraft(all, `${scope}:${selected}`, answer.markdown))
@@ -180,7 +183,7 @@ export function useTemplate({ org, project, client, scope, selected, userId, onN
     const seen = detail.status === 'ready' ? detail.value.updatedAt : null
     void loadDetail(true).then(now => {
       // the question was about the text before: whoever still wants ours back reads this one first
-      if (!confirmReset || !userId || !now || now.updatedAt === seen || now.updatedBy === userId) return
+      if (!confirmReset || !userId || !now || now.updatedAt === seen || now.updatedBy === userId || showing.current !== draftKey) return
       setConfirmReset(false)
       setProblem({ key: 'specs.project.templates.notTakenBack' })
     })
@@ -239,10 +242,11 @@ export function useTemplate({ org, project, client, scope, selected, userId, onN
         void loadList()
         if (showing.current !== key) return
         // the very text stands there: it was saved the first time, and only the answer got lost
-        if ((await loadDetail())?.markdown === text) {
-          forgetDraft(key, text)
-          setSaved('saved')
-        } else setProblem({ key: 'specs.project.templates.changedMeanwhile' })
+        const isOurs = (await loadDetail())?.markdown === text
+        if (isOurs) forgetDraft(key, text)
+        if (showing.current !== key) return
+        if (isOurs) setSaved('saved')
+        else setProblem({ key: 'specs.project.templates.changedMeanwhile' })
         return
       }
       const found = failed(error, selected)

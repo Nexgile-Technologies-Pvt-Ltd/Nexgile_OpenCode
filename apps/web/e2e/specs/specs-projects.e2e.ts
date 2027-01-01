@@ -54,7 +54,7 @@ import { groupsOf } from '../../src/specs/pages/settings-groups.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { setFlag } from '../support/admin.ts'
 import { atProvider, pressOnProvider, recordOrg, signedInRequestContext, STAGING_DIR } from '../support/people.ts'
-import { onDevelopmentServer } from '../support/perf.ts'
+import { isDevelopmentVersion } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
@@ -1575,7 +1575,7 @@ test('a project of 500 specs: its home shows all 500 after the navigation (times
 // 1,917 and 1,889 ms (its retry) in Cloud CI on ef15b71d1, and 530 ms on 1182d4dc7.
 test('@perf a project of 500 specs: its home is ready under 1 s after the navigation (Chromium, built app)', async ({ page, browser, browserName, specsTeam }) => {
   test.skip(browserName !== 'chromium', 'the budget is measured in Chromium')
-  test.skip(await onDevelopmentServer(page), 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
+  test.skip(await isDevelopmentVersion(page), 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
   test.setTimeout(600_000)
   const { ms } = await fiveHundredSpecs({ page, browser, browserName, specsTeam })
   expect(ms, 'from the navigation to data-ready with 500 specs').toBeLessThan(1_000)

@@ -19,6 +19,7 @@ async function asked(kind: string, afterMs: number, agentId: string | null) {
     return new Promise<ToolOutcome>((resolve) => setTimeout(() => resolve({ kind: 'done', output: 'awake', at: '2027-03-01T08:00:00.000Z', version: null, more: false, notes: [], used: { statedBytes: 10, readBytes: 5, ms: 7 } }), afterMs))
   }
   const parts = {
+    clock: { now: () => new Date() },
     connectors: { of: async () => ({ kind, read, write: read }) },
     content: { check: async ({ value }: { value: unknown }) => ({ verdict: 'pass', value }) },
     facts: { isForTests: async () => true },

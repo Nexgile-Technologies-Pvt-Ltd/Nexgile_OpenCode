@@ -16,6 +16,8 @@ export interface AccessParts {
   own: SecretSource
   /** The value of a key, wherever it lies. The operators of the area hear of one that cannot be read. */
   readKey(areaId: string, server: Pick<CloudServer, 'id' | 'name'>, place: OuterPlace): Promise<string>
+  /** Why no text may go to this service now, not even one that is made up: a sentence. Null: it may. */
+  whyNot?(id: string): string | null
 }
 export interface Asked {
   areaId: string
@@ -34,7 +36,8 @@ function accessOf(server: CloudServer, { fetch, clock, google, own, readKey }: A
   const now = () => machineNow(clock)
   const setting = `checks.${server.id}.access`
   switch (server.kind) {
-    case 'azure-content-safety': {
+    case 'azure-content-safety':
+    case 'azure-ai-language': {
       const { access, signInAddress, audience } = server
       if (access !== 'machine' && 'key' in access) {
         return async ({ areaId }) => {

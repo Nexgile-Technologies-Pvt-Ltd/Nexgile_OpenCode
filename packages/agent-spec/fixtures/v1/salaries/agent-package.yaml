@@ -1,0 +1,7 @@
+# Files and values that come and go encrypted. The keys stand in the area, under the names that the steps say. No key stands here.
+format: nexgile.agents/v1
+name: salaries
+version: "1.0.0"
+title: Salaries of the provider
+description: Opens the encrypted salary file of the provider, adds it up, encrypts the account numbers, writes the encrypted file for the bank, and answers with a signature. Two more open the receipt of the bank and the new account numbers of people.
+owner: role:payroll-lead

@@ -26,7 +26,7 @@ import { COMMENT_LIMITS, type CommentAnchor, type DifferenceState } from '@nexgi
 import { ApiError } from '../../http/errors.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { firstFoundForm, quoteForms } from '../../mcp/tools/quote-forms.ts'
-import { orgGitSettings } from '../../modules/git/git-settings.ts'
+import { isReadByPerson } from '../../modules/git/git-settings.ts'
 import { documentAccess, readOnlyRow } from '../../specs/authz.ts'
 import type { StoredPlace } from '../../specs/comment-kinds.ts'
 import { anchorOf, checkBody, insertThread, renewFirstComment, reopenAnsweredThread, resolveAnsweredThread, type CommentActor, type CommentsEnv } from '../../specs/comments.ts'
@@ -135,7 +135,7 @@ async function readToMark(tx: OrgTx, publicUrl: string, id: string): Promise<ToM
     where x.org_id = ${tx.orgId} and x.difference_id = ${id}`
   const places = ((await placesOf(tx, [id])).get(id) ?? []).map((p): Marked => ({ ...p, threadId: null, isOpen: null, createdBy: null, body: null, other: null, ...threads.find((t) => t.position === p.position) }))
   // guests do not read it (`membersOnly`); people with a role on a part of the project do, and see no code
-  const isHidden = (await orgGitSettings(tx)).agentReadsPersonAccess || (await readersOfLess(tx, d.projectId)).parts
+  const isHidden = (await isReadByPerson(tx)) || (await readersOfLess(tx, d.projectId)).parts
   const names = isHidden
     ? []
     : await tx.named('drift.differences.marks_repositories')<{ id: string; name: string }>`

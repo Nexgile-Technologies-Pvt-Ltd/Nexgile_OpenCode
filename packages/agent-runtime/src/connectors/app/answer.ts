@@ -27,13 +27,14 @@ export function refusedBehind(answer: Json | undefined, no: SaysNo | undefined, 
   if (meaning === 'day_used_up') return usedUp(system, said)
   const status = meaning === null ? refusal.status : STATUS[meaning]
   if (status === null) return new CallFailure('refused', 'error_in_answer', `${system} refused this.${said}`)
-  return failureOf(status, { system, headers, now: at, words: said, waitMs: untilReset(refusals, headers, at), said: meaning === null ? `(it answered ${status} for this)` : code === null || code === words ? '' : `("${/^[\w.-]{1,60}$/.test(code) ? code : 'a code of its own'}")` })
+  return failureOf(status, { system, headers, now: at, words: said, waitMs: untilReset(refusals, { answer, headers, now: at }), said: meaning === null ? `(it answered ${status} for this)` : code === null || code === words ? '' : `("${/^[\w.-]{1,60}$/.test(code) ? code : 'a code of its own'}")` })
 }
 
-/** How long its limit still holds. Null: no header of its own says it. The last one counts where several limits are reached. */
-function untilReset(refusals: AppDescription['refusals'], headers: Headers, now: Date): number | null {
-  const all = (refusals?.resets ?? []).flatMap(({ header, in: unit, while: only }) => {
-    const value = headers.get(header)?.trim() ?? ''
+/** How long its limit still holds. Null: neither a header of its own nor the answer says it. The last one counts where several limits are reached. */
+function untilReset(refusals: AppDescription['refusals'], { answer, headers, now }: { answer: Json | undefined; headers: Headers; now: Date }): number | null {
+  const all = (refusals?.resets ?? []).flatMap(({ header, at: place, in: unit, while: only }) => {
+    const there = place === undefined || answer === undefined ? undefined : valueAt(answer, place)
+    const value = header === undefined ? (typeof there === 'number' ? String(there) : typeof there === 'string' ? there.trim() : '') : (headers.get(header)?.trim() ?? '')
     if (!/^\d{1,15}(?:\.\d+)?$/.test(value) || (only && headers.get(only.header)?.trim() !== only.is)) return []
     return [Math.ceil(Number(value) * (unit === 'milliseconds' ? 1 : 1000)) - (unit === 'seconds_from_now' ? 0 : now.getTime())]
   })
@@ -64,7 +65,7 @@ export function meantBy(answer: Json | undefined, status: number, refusals: AppD
   const words = answer === undefined ? [] : typeof answer === 'string' ? [answer] : details.flatMap(({ at: place, says }) => valuesAt(answer, stepsOf(place)).map((one) => line(one, says))).filter((one): one is string => typeof one === 'string')
   // one place can say the same as another one, with more around it
   const own = [...new Set(words)].filter((one, _, every) => !every.some((other) => other !== one && other.includes(one)))
-  const wait = untilReset(refusals, headers, now)
+  const wait = untilReset(refusals, { answer, headers, now })
   return { as: meaning === null || meaning === 'day_used_up' ? meaning : STATUS[meaning], words: own.length === 0 ? null : own.join(' '), ...(wait !== null && { waitMs: wait }), ...(all.length > 0 && { codes: all }) }
 }
 /** An error of SOAP has a code too, and it means the same as in the other answers of the system: it is put where they have it. */

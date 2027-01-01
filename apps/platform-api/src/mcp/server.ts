@@ -8,18 +8,25 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv'
 import { SPECS_MCP_SERVER_NAME } from '@nexgile/platform-client/mcp-tools'
-import { SPECS_MCP_INSTRUCTIONS } from './instructions.ts'
+import { instructionsFor } from './instructions.ts'
 import type { McpToolContext, McpToolDeps } from './tools/define.ts'
-import { registerSpecsMcpTools } from './tools/index.ts'
+import { registerSpecsMcpTools, SPECS_MCP_TOOL_MODULES } from './tools/index.ts'
 
 let validator: AjvJsonSchemaValidator | undefined
 
+/** Whether these tools are there for the caller, and why not when their sign-in is for them. */
+const standsOf = (caller: { organisations: readonly unknown[]; without: string } | undefined) => (!caller ? 'none' : caller.organisations.length > 0 ? 'on' : { off: caller.without })
+
 export function createSpecsMcpServer(deps: McpToolDeps, ctx: McpToolContext): McpServer {
+  // DOR-3: a sign-in may be for the threads of Cowork alone
+  const hasSpecs = ctx.principal.scopes.some((scope) => scope === 'specs:read' || scope === 'specs:write')
+  // USE-8: or for the company map
+  const { codeThreads, companyMap } = ctx
   const server = new McpServer({ name: SPECS_MCP_SERVER_NAME, version: deps.app.config.version }, {
-    instructions: SPECS_MCP_INSTRUCTIONS,
+    instructions: instructionsFor({ hasSpecs, codeThreads: standsOf(codeThreads), companyMap: standsOf(companyMap) }),
     capabilities: { tools: {} },
     jsonSchemaValidator: (validator ??= new AjvJsonSchemaValidator()),
   })
-  registerSpecsMcpTools(server, deps, ctx)
+  registerSpecsMcpTools(server, deps, ctx, hasSpecs ? SPECS_MCP_TOOL_MODULES : [])
   return server
 }

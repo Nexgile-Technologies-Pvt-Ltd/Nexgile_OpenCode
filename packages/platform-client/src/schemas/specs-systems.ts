@@ -20,7 +20,8 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id } from './common.ts'
-import { KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_STATES, SYSTEM_SIGN_IN_STATES } from './knowledge-connections.ts'
+import { KNOWLEDGE_CONNECTION_LIMITS } from './knowledge-connections.ts'
+import { KNOWLEDGE_CONNECTION_STATES, SYSTEM_SIGN_IN_STATES } from './limits-and-names.ts'
 
 export const SYSTEM_LIMITS = {
   /** Questions to the systems of a project in one answer or one draft. */

@@ -6,8 +6,10 @@ import { type Shown, useConsole, usePlace, useTexts } from '../../state/console.
 import { LinkButton } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { KnownPart } from '../../ui/Page.tsx'
+import { Segments } from '../../ui/Segments.tsx'
 import { factsPath } from '../address.ts'
 import { type FactsAnswer, type FactsView, isTheirs, sourcesOf, withTheirs } from '../facts.ts'
+import { askedIn, type View, VIEWS, wordsOfAsked } from '../whole/asked.ts'
 import { AroundThing, FindThing } from './AroundThing.tsx'
 import { AskFacts, useAskedFacts } from './AskFacts.tsx'
 import type { OfBase } from './BasePage.tsx'
@@ -18,6 +20,8 @@ import { Readings } from './Readings.tsx'
 
 /** It has much to say to an administrator, and nobody waits for it who asks a question. */
 const WHERE = { path: 'knowledge-bases/where-facts-lie', load: async () => (await withLateTexts(import('./WhereFactsLie.tsx'), 'bases', 'bases.facts', 'bases.graph', 'changes')).WhereFactsLie }
+/** All of them at once draws, counts and filters, and most people come here with a question about one thing. */
+const WHOLE = { path: 'knowledge-bases/whole-graph', load: async () => (await withLateTexts(import('./WholeFacts.tsx'), 'bases', 'bases.facts', 'bases.whole', 'inside', 'sending')).WholeFacts }
 
 export function Facts(of: OfBase) {
   const { t } = useTexts()
@@ -34,21 +38,48 @@ export function Facts(of: OfBase) {
 
 function Loaded({ of, view, known }: { of: OfBase; view: FactsView; known: Shown<FactsView> }) {
   const { area, base, me } = of
+  const { address } = useConsole()
+  usePlace()
+  const asked = askedIn(address.query())
+  /** Beside the choice of the view, where the whole graph puts how one takes it along. */
+  const [besideViews, setBesideViews] = useState<HTMLElement | null>(null)
+  // whoever may ask sees all facts too, also those that nobody has approved yet
+  const mayView = view.may.ask && view.counts.approved + view.counts.draft > 0
+  const isWhole = mayView && asked.view !== 'one'
   // a graph of the company can answer before anybody has read a fact out of a document
   const mayAsk = view.may.ask && (view.counts.approved > 0 || view.theirs !== null)
   const where = (mayMoveFacts(area.roles) || view.graph !== null || view.theirs !== null) && <OpenPage page={WHERE} area={area} base={base} me={me} view={view} refresh={known.refresh} />
   return (
     <div className="space-y-5">
-      <Chips area={area.id} base={base.id} view={view} />
-      {mayAsk && (
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Chips area={area.id} base={base.id} view={view} />
+        {mayView && (
+          <div className="flex flex-wrap items-center gap-2">
+            <WhichView chosen={asked.view} onChoose={(next) => address.go(factsPath(area.id, base.id, '', wordsOfAsked({ ...asked, view: next })))} />
+            <div ref={setBesideViews} className="empty:hidden" />
+          </div>
+        )}
+      </div>
+      {isWhole && (
+        <OpenPage page={WHOLE} area={area} base={base} view={view} refresh={known.refresh} beside={besideViews}>
+          {where}
+        </OpenPage>
+      )}
+      {mayAsk && !isWhole && (
         <Asking of={of} view={view} refresh={known.refresh}>
           {where}
         </Asking>
       )}
-      {view.links.length === 0 ? <Begin area={area.id} base={base} view={view} /> : <Readings area={area.id} base={base} view={view} known={known} />}
-      {!mayAsk && <div className="max-w-100 empty:hidden">{where}</div>}
+      {view.links.length === 0 ? <Begin area={area.id} base={base} view={view} /> : !isWhole && <Readings area={area.id} base={base} view={view} known={known} />}
+      {!mayAsk && !isWhole && <div className="max-w-100 empty:hidden">{where}</div>}
     </div>
   )
+}
+
+/** One thing with what lies around it, or all of them. What somebody has chosen in the one stays in the others. */
+function WhichView({ chosen, onChoose }: { chosen: View; onChoose(view: View): void }) {
+  const { t } = useTexts()
+  return <Segments label={t('bases.facts.view')} field="view" options={VIEWS.map((id) => ({ id, name: t(`bases.facts.view.${id}`) }))} chosen={chosen} onChoose={onChoose} />
 }
 
 const CHIP = 'inline-flex min-h-7 max-w-full items-center rounded-2xl px-2.5 py-0.5 text-label font-medium pointer-coarse:min-h-11'

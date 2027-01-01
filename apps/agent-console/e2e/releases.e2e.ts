@@ -1,8 +1,9 @@
 /** Operators see what a release changes before they activate it, and step back as easily: in the Console with the real Runtime (CNS-4). */
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
-import { expect, test, TOO_LARGE_FOR_NGINX, type Bench } from './support/bench.ts'
+import { ALL_ON, expect, test, TOO_LARGE_FOR_NGINX, type Bench } from './support/bench.ts'
 import { fits } from './support/fits.ts'
+import { settled } from './support/settled.ts'
 
 const main = (page: Page) => page.getByRole('main')
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
@@ -63,6 +64,51 @@ test('a new limit is read before it is activated, open runs stay with the old on
   await expect(active(page)).toContainText('Otto Meyer')
   const at = `${bench.address}/api/v1/areas/forest/releases`
   expect(((await (await page.request.get(`${at}?only=active`)).json()) as { releases: unknown[] }).releases).toMatchObject([{ id: first, before: { id: second }, activated: { reason: 'It was too much' } }])
+})
+
+test('what stands still without its agent or its workflow is read before a release is activated or retired, and is a problem afterwards', async ({ context, bench }) => {
+  const area = 'orrery'
+  await bench.tell('bookings', { area, sponsor: 'Paula Sponsor' })
+  const { releaseId: other } = await bench.tell('bookingRelease', { area, agent: 'refund-clerk', booker: 'Pays back' })
+  const page = await open(bench, context, area, `/${other}`, ['administrator', 'operator'], 'Ada Lang')
+  const keep = async (setting: string, value: object) => {
+    const answer = await page.request.put(`${bench.address}/api/v1/areas/${area}/settings/${setting}`, { headers: { origin: new URL(bench.address).origin }, data: { value, replaces: null, reason: 'For a test' } })
+    expect([answer.status(), (await answer.json()).error ?? null]).toEqual([200, null])
+  }
+  const limit = { for: 'agent', package: 'bookings', agent: 'refund-booker', atEnd: 'warn' }
+  await keep('budgets.a-month', { ...limit, per: 'month', money: '50.00' })
+  await keep('budgets.a-day', { ...limit, per: 'day', money: '5.00' })
+  await keep('alerts.fails', { on: true, when: { kind: 'runs_failed', percent: 5, package: 'bookings', agent: 'refund-booker' }, forMinutes: 5, tell: [{ by: 'webhook', address: 'https://on-call.example/hook' }] })
+  await keep('schedules.bookings_mail__k3f9a2xy', { title: 'Each morning', at: ['0 7 * * *'], timeZone: 'Europe/Berlin', input: { invoiceId: { value: 'INV-1' }, amount: { value: '10.00' } }, case: 'each_time' })
+
+  // the other version has the workflow, and an agent with another name
+  await page.reload()
+  const notice = 'This stands still then, because its agent or its workflow is not there any more'
+  await main(page).getByRole('button', { name: /^Activate 1\.0\.\d+$/ }).click()
+  await expect(dialog(page)).toContainText(notice)
+  await expect(dialog(page)).toContainText('2 limits for “Books refunds” stop nobody.')
+  await expect(dialog(page)).toContainText('An alert about “Books refunds” never comes.')
+  await expect(dialog(page)).not.toContainText('Each morning')
+  await expectAccessible(page)
+  await confirm(page, 'The agent has a better name', 'Activate now')
+  await expect(dialog(page)).toHaveCount(0)
+  await page.goto(`${bench.address}/areas/${area}/problems`)
+  await expect(main(page)).toContainText('The budget "a-day" stops nobody: the active release of "bookings" has no agent "refund-booker".')
+  await expect(main(page)).toContainText('The budget "a-month" stops nobody')
+  await expect(main(page)).toContainText('The alert "fails" never comes')
+  await expect(main(page)).not.toContainText('Each morning')
+
+  // without any version the schedule stands still too; what does so already is not said again
+  await page.goto(`${bench.address}/areas/${area}/releases/${other}`)
+  await main(page).getByRole('button', { name: 'Retire it' }).click()
+  await expect(dialog(page)).toContainText(notice)
+  await expect(dialog(page)).toContainText('The schedule “Each morning” starts nothing.')
+  await expect(dialog(page)).not.toContainText('Books refunds')
+  await fits(page)
+  await confirm(page, 'Nobody needs it', 'Retire now')
+  await expect(dialog(page)).toHaveCount(0)
+  await page.goto(`${bench.address}/areas/${area}/problems`)
+  await expect(main(page)).toContainText('Each morning')
 })
 
 test('a release whose agents may not use a system yet says so before and after it is activated, until somebody gives the access', async ({ context, bench }) => {
@@ -133,7 +179,7 @@ test('a release that needs an account at a business system names what is missing
   await expect(list.filter({ hasText: '“narrow”' })).toHaveCount(2)
   await expect(list.filter({ hasText: '“narrow”: no account' })).toHaveCount(1)
   // the area does not have the pages of the connections
-  await expect(list.filter({ hasText: '“narrow”: its' })).toHaveText('“narrow”: its settings do not allow this: Delete a task and nobody-knows. An administrator of this area ticks it on the page of the connection.')
+  await expect(list.filter({ hasText: '“narrow”: its' })).toHaveText('“narrow”: its settings do not allow this: Delete a task and nobody-knows. An administrator of this area ticks it on the page of the connection.' + (ALL_ON ? ' Open the connection' : ''))
   await expect(list.filter({ hasText: '“elsewhere”' })).toHaveText('“elsewhere” leads to Todoist, and this release was made for Google Workspace. An administrator of this area makes a connection to Google Workspace.')
   const link = main(page).getByRole('link', { name: 'Open the page of Todoist' })
   await expect(link).toHaveCount(1)
@@ -234,25 +280,30 @@ test('two releases that nobody can compare here: the page and the dialog say why
   await expect(region(page, 'What it does that the one before did not').getByRole('alert')).toHaveText('One of the two releases cannot be read any more, so nobody can say what is different.')
 })
 
-test('another operator is faster: nothing is replaced that this person has not seen', async ({ browser, bench }) => {
-  await bench.tell('bookings', { area: 'river', limit: LIMIT('5000.00') })
-  const { releaseId: mine } = await bench.tell('bookingRelease', { area: 'river', limit: LIMIT('8000.00') })
-  const { releaseId: theirs } = await bench.tell('bookingRelease', { area: 'river', limit: LIMIT('9000.00') })
+for (const [when, area] of [['in the moment of the click', 'river'], ['while the question stands there', 'delta']] as const) test(`another operator is faster, ${when}: nothing is replaced that this person has not seen`, async ({ browser, bench }) => {
+  await bench.tell('bookings', { area, limit: LIMIT('5000.00') })
+  const { releaseId: mine } = await bench.tell('bookingRelease', { area, limit: LIMIT('8000.00') })
+  const { releaseId: theirs } = await bench.tell('bookingRelease', { area, limit: LIMIT('9000.00') })
   const [one, two] = await Promise.all([browser.newContext(), browser.newContext()])
-  const page = await open(bench, one, 'river', `/${mine}`)
+  const page = await open(bench, one, area, `/${mine}`)
   await main(page).getByRole('button', { name: /^Activate/ }).click()
   await dialog(page).getByLabel('Why?').fill('Mine')
-  // the page would find out by itself within seconds; here the other one comes in the moment of the click
-  await page.route('**/releases?only=active*', (route) => route.abort())
-  const other = await open(bench, two, 'river', `/${theirs}`, ['operator'], 'Mia')
+  // the page finds out by itself within seconds, also behind the dialog; in the moment of the click it does not know yet
+  if (area === 'river') await page.route('**/releases?only=active*', (route) => route.abort())
+  const other = await open(bench, two, area, `/${theirs}`, ['operator'], 'Mia')
   await main(other).getByRole('button', { name: /^Activate/ }).click()
   await confirm(other, 'Theirs', 'Activate now')
   await expect(region(other, 'Release')).toContainText('Activated by')
+  if (area === 'delta') {
+    await page.waitForResponse(async (one) => one.url().includes('releases?only=active') && (await one.text()).includes(theirs), { timeout: 40_000 })
+    await settled(page)
+    await expect(dialog(page)).toContainText(/Before: At most EUR\s5,000\.00.*After: At most EUR\s8,000\.00/s)
+  }
   await dialog(page).getByRole('button', { name: 'Activate now' }).click()
   await expect(dialog(page).getByRole('alert')).toContainText('Somebody else was faster: another release is active now.')
   await expect(dialog(page).getByLabel('Why?')).toHaveValue('Mine')
   await expectAccessible(page)
-  expect(((await (await page.request.get(`${bench.address}/api/v1/areas/river/releases?only=active`)).json()) as { releases: Array<{ id: string }> }).releases[0]!.id).toBe(theirs)
+  expect(((await (await page.request.get(`${bench.address}/api/v1/areas/${area}/releases?only=active`)).json()) as { releases: Array<{ id: string }> }).releases[0]!.id).toBe(theirs)
   await page.unroute('**/releases?only=active*')
   await expect(dialog(page)).toContainText(/Before: At most EUR\s9,000\.00.*After: At most EUR\s8,000\.00/s, { timeout: 15_000 })
   await dialog(page).getByRole('button', { name: 'Activate now' }).click()
@@ -271,7 +322,7 @@ test('an auditor reads everything and has no button, and the Runtime refuses the
   await page.goto(`${bench.address}/areas/lake/releases/${releaseId}`)
   await expect(region(page, 'What it does that the active one does not')).toContainText('Limit')
   await main(page).getByRole('button', { name: 'Show the report' }).click()
-  await expect(region(page, 'The report of its tests').getByRole('region')).toContainText('The rules')
+  await expect(region(page, 'The report of its tests').getByRole('group')).toContainText('The rules')
   await expectAccessible(page)
   await expect(main(page).getByRole('button', { name: /Activate|Retire|Delete|Stop/ })).toHaveCount(0)
   const headers = { origin: new URL(bench.address).origin }
@@ -291,7 +342,11 @@ test('a file: none chosen, one that is no release, a real one, and the way from 
   await button.click()
   await expect(install.getByRole('alert')).toHaveText('Choose a file first.')
   const file = install.getByLabel('A signed release, such as')
+  await file.setInputFiles({ name: 'empty.gz', mimeType: 'application/gzip', buffer: Buffer.alloc(0) })
+  await button.click()
+  await expect(install.getByRole('alert')).toHaveText('This file is empty.')
   await file.setInputFiles({ name: 'letter.gz', mimeType: 'application/gzip', buffer: Buffer.from('Dear customer') })
+  await expect(install.getByRole('alert')).toHaveCount(0)
   await button.click()
   await expect(install).toContainText('This file is no signed release.')
   // nginx in front, as it is before somebody raises its limit; then one that is too large for the Runtime itself
@@ -364,7 +419,11 @@ test('the answer to an activation is lost: the page finds out that it was done; 
   await expect(main(page).getByText(/^Stopped: the release “bookings/)).toBeVisible()
   await main(page).getByRole('button', { name: 'Retire it' }).click()
   await expect(dialog(page)).toContainText('After that no release of this package is active, and nothing new starts.')
-  await confirm(page, 'It is over', 'Retire now')
+  // the Runtime takes 1,000 characters here, so the field does not take more of them either
+  await dialog(page).getByLabel('Why?').fill('')
+  await page.keyboard.insertText(`It is over. ${'x'.repeat(1_500)}`)
+  await expect(dialog(page).getByLabel('Why?')).toHaveValue(`It is over. ${'x'.repeat(988)}`)
+  await dialog(page).getByRole('button', { name: 'Retire now' }).click()
   await expect(region(page, 'Release')).toContainText('Retired')
   await expect(region(page, 'Release')).toContainText('It is over')
   await expect(main(page).getByRole('button', { name: /^Activate/ })).toBeVisible()
@@ -412,7 +471,19 @@ test('Studio signed a release again that is here: the page says that only the re
   await reads.goto(`${bench.address}/areas/meadow/releases`)
   await expect(region(reads, 'New in Studio')).toContainText('It is here, and is not trusted any more.')
   await expect(region(reads, 'New in Studio').getByRole('button')).toHaveCount(0)
+  await expect(region(reads, 'New in Studio')).toContainText('An operator of this area installs them.')
+  await expect(region(reads, 'New in Studio').getByRole('link')).toHaveCount(0)
   await other.close()
+
+  // whoever gives the roles of this area, and has not this one, finds the way to it (#2211)
+  const third = await browser.newContext()
+  await bench.signInAs(third, 'Olivia', { meadow: ['administrator'] })
+  const gives = await third.newPage()
+  await listed(gives)
+  await gives.goto(`${bench.address}/areas/meadow/releases`)
+  await region(gives, 'New in Studio').getByRole('link', { name: 'See who has this role, or give it to somebody' }).click()
+  await expect(gives.getByRole('heading', { level: 1, name: 'People and keys' })).toBeVisible()
+  await third.close()
 })
 
 test('in German on a small screen with the keyboard alone; releases of Studio can be installed from the same page', async ({ browser, bench }) => {

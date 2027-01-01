@@ -9,7 +9,11 @@ type Attributes = Record<string, string>
 export type Rich = Look & ({ text: string } | { mention: { url: string; label: string; type?: string } } | { date: Attributes } | { math: string } | { preview: Attributes })
 export type BlockType = 'paragraph' | 'heading' | 'bullet' | 'number' | 'todo' | 'toggle' | 'quote' | 'callout' | 'divider' | 'code' | 'equation' | 'table' | 'media' | 'child' | 'columns' | 'column' | 'contents' | 'synced' | 'unknown'
 /** `data`: what the tag says beside the text, such as `color`, `level`, `source`. `rows`: of a table. */
-export interface Block { type: BlockType; rich: Rich[]; children: Block[]; data: Attributes; rows?: Rich[][][] }
+export interface Block {
+  type: BlockType; rich: Rich[]; children: Block[]; data: Attributes; rows?: Rich[][][]
+  /** What the API says of it beside its text. `rows`: the numbers of the rows of a table. */
+  own?: { id: string; by: string; at: number; changedBy: string; changedAt: number; rows: string[] }
+}
 export interface Warning { code: string; message: string }
 
 export class MarkdownError extends Error {

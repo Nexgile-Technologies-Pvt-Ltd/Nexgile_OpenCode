@@ -308,6 +308,8 @@ export interface CompiledBashPattern {
   source: string;
   /** Human-readable comment explaining what this pattern allows */
   comment?: string;
+  /** It is the beginning of a command that somebody named for one thread (AUT-6): so many words are theirs, and each word behind them is looked at. */
+  named?: number;
 }
 
 /**

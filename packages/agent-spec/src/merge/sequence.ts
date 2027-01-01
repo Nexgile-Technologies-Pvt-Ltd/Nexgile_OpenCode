@@ -85,6 +85,8 @@ export interface SequenceConflict {
 export type JoinedSequence = { pieces: string[] } | { conflicts: SequenceConflict[] }
 /** Whose words stand where two changes do not go together, for a person who will decide. Without a side nothing is joined then. */
 export type Side = 'theirs' | 'mine'
+/** Beside the two sides: what was there before both. That is for versions that are joined to find what two others have in common. */
+export type Words = Side | 'base'
 
 /**
  * Both changes in one list. Two changes that touch the same piece are a conflict, unless both made the same of it. When both put
@@ -92,11 +94,15 @@ export type Side = 'theirs' | 'mine'
  *
  * `isCode`: a line of a program belongs to the one beside it. So two changes with no line between them are a conflict, too.
  */
-export function joinSequences(base: readonly string[], theirs: readonly string[], mine: readonly string[], prefer?: Side, isCode = false): JoinedSequence {
+export function joinSequences(base: readonly string[], theirs: readonly string[], mine: readonly string[], prefer?: Words | ((conflict: SequenceConflict) => Words | undefined), isCode = false): JoinedSequence {
   const theirParts = replacedParts(base, theirs)
   const myParts = replacedParts(base, mine)
-  if ((!theirParts || !myParts) && prefer) return { pieces: [...(prefer === 'mine' ? mine : theirs)] }
-  if (!theirParts || !myParts) return { conflicts: [{ base: [...base], theirs: [...theirs], mine: [...mine] }] }
+  const sideOf = (conflict: SequenceConflict): Words | undefined => (typeof prefer === 'function' ? prefer(conflict) : prefer)
+  if (!theirParts || !myParts) {
+    const all = { base: [...base], theirs: [...theirs], mine: [...mine] }
+    const side = sideOf(all)
+    return side ? { pieces: all[side] } : { conflicts: [all] }
+  }
 
   const touch = isCode ? touchOrMeet : touchOnly
   const isInside = (from: number, to: number) => from < to || (isCode && from === to)
@@ -141,8 +147,12 @@ export function joinSequences(base: readonly string[], theirs: readonly string[]
       const myText = sideText(base, mine, myParts.slice(firstB, m), from, to)
       keep(from)
       if (theirText.length === myText.length && theirText.every((piece, i) => piece === myText[i])) pieces.push(...theirText)
-      else if (prefer) pieces.push(...(prefer === 'mine' ? myText : theirText))
-      else conflicts.push({ base: base.slice(from, to), theirs: theirText, mine: myText })
+      else {
+        const conflict = { base: base.slice(from, to), theirs: theirText, mine: myText }
+        const side = sideOf(conflict)
+        if (side) pieces.push(...conflict[side])
+        else conflicts.push(conflict)
+      }
       at = to
       continue
     }

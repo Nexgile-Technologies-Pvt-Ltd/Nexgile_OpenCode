@@ -1,3 +1,4 @@
+import type { InformationClass } from './classes.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 
 export interface ModelToolCall {
@@ -48,6 +49,13 @@ export interface ModelRequest {
   areaId: string
   /** The run that asks: it keeps the models that it began with. Missing: a question outside of a run, which gets the models of now. */
   runId?: string
+  /**
+   * Of a question outside of a run: the cases whose texts it holds. An empty list: of no case, such as made-up texts. Where the area has rules for classes
+   * of information, a question that says neither `runId` nor this counts as one with texts of the highest class.
+   */
+  textsOf?: readonly string[]
+  /** Beside that, or for texts that belong to no case: the class of information that stands in them, such as `au.protected`. The highest one counts. */
+  ofClass?: InformationClass
   /** The release that asks. The reserve model is only taken when this release has passed its tests with it. */
   releaseDigest: string
   /** The name of the role in `models.yaml`: `main`, `reserve`, `judge`. The settings of the area say which model it is. */
@@ -61,6 +69,8 @@ export interface ModelRequest {
   maxOutputTokens: number
   /** False: the model answers at once, also when the settings of the area let it think. For a question whose answer matters little. */
   thinks?: false
+  /** So many tokens fewer the texts have because of their short lists (STP-4). The answer says what they would have cost, and no vendor hears of it. */
+  shorterBy?: number
   /** What the agent asks for in its package. What the settings of the area do not allow becomes the nearest value that they do. */
   temperature?: number
   topP?: number
@@ -211,6 +221,11 @@ interface WithPictures {
   hadPictures?: true
 }
 
+interface Shorter {
+  /** What the tokens of `ModelRequest.shorterBy` would have cost beside the others of this call, in US dollars. Null: nobody set a price for the model. */
+  shorterUsd?: Decimal | null
+}
+
 interface Measured {
   /** Missing: the area has the part `models` off, or the answer comes from a recording. */
   measured?: ModelMeasured
@@ -218,7 +233,7 @@ interface Measured {
   keepsThinking?: true
 }
 
-export type ModelAnswer = OfList & OfLevel & WithPictures & Measured & AnswerOfOne
+export type ModelAnswer = OfList & OfLevel & WithPictures & Shorter & Measured & AnswerOfOne
 type AnswerOfOne =
   | {
       kind: 'answer'
@@ -269,6 +284,11 @@ export interface ModelWatch {
   enough: AbortSignal
 }
 
+/** Whose texts somebody hands on, for the rules about classes of information such as PROTECTED (GRD-3). Without a word about it they count as of the highest class. */
+export type OfTexts = Pick<ModelRequest, 'runId' | 'textsOf' | 'ofClass'>
+/** Why the texts of a case, or of a run, may not go to a system of the area, by its name in the settings. Null: they may. */
+export type WhyNotTo = (areaId: string, of: OfTexts, system: string) => Promise<string | null>
+
 /** Calls a model (RTM-5). Which one, with which key and at which price, stands in the settings of the area, not in a package. */
 export interface ModelClient {
   /**
@@ -290,7 +310,7 @@ export interface ModelClient {
    * - Restart: nothing is kept.
    * - Cancel: does not concern it.
    */
-  takesPictures?(request: Pick<ModelRequest, 'areaId' | 'runId' | 'role' | 'labels'>): Promise<number | null>
+  takesPictures?(request: Pick<ModelRequest, 'areaId' | 'runId' | 'textsOf' | 'ofClass' | 'role' | 'labels'>): Promise<number | null>
 
   /**
    * Whether the settings name a model for this role. Without this method: yes, and a call says when there is none.
@@ -299,7 +319,7 @@ export interface ModelClient {
    * - Restart: nothing is kept.
    * - Cancel: does not concern it.
    */
-  hasModel?(request: Pick<ModelRequest, 'areaId' | 'runId' | 'role' | 'labels'>): Promise<boolean>
+  hasModel?(request: Pick<ModelRequest, 'areaId' | 'runId' | 'textsOf' | 'ofClass' | 'role' | 'labels'>): Promise<boolean>
 
   /**
    * The levels of a role that this agent may use (MDL-3). Null: all of its requests go to the model of the role, because the settings name no others,

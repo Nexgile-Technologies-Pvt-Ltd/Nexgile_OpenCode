@@ -1,0 +1,5 @@
+id: rule-into-the-backlog
+title: Without a next sprint it goes back
+rule: where-open-goes
+input: {}
+expect: { output: ["${output.to} == 'backlog'"] }

@@ -14,6 +14,8 @@
   --map-wrong-open: color-mix(in srgb, var(--info-raw) 5%, var(--background));
   --map-behind: var(--surface-sunken);
   --map-mark: var(--destructive-text);
+  --map-feature: var(--accent-text);
+  --map-feature-ground: color-mix(in srgb, var(--accent-raw) 11%, var(--background));
 }
 .map-paper {
   --map-text: #1a1b1c;
@@ -29,6 +31,8 @@
   --map-wrong-open: #fefaf3;
   --map-behind: #fff;
   --map-mark: #bc0013;
+  --map-feature: #006c63;
+  --map-feature-ground: #e4f5f4;
 }
 
 /* ── the picture ──────────────────────────────────────────────────────────── */
@@ -51,6 +55,19 @@
   & .map-word { fill: var(--map-soft); paint-order: stroke; stroke: var(--map-behind); stroke-width: 4; stroke-linejoin: round; }
   & .map-arrow-line { fill: none; stroke: var(--map-edge); stroke-width: 1.5; }
   & .map-arrow-head { fill: var(--map-edge); stroke: none; }
+
+  /* The features on a box (DGN-4). One with something open has another ground, and a dot: it is told without colour too */
+  & .map-feature-ground { fill: var(--map-feature-ground); stroke: var(--map-feature-ground); }
+  & .map-feature-words { fill: var(--map-feature); }
+  & .map-feature[data-open] {
+    /* a line of its own: a box with a difference has the same ground */
+    & .map-feature-ground { fill: var(--map-wrong-ground); stroke: color-mix(in srgb, var(--map-wrong-edge) 45%, var(--map-wrong-ground)); }
+    & .map-feature-words, & .map-feature-dot { fill: var(--map-wrong); }
+  }
+  & .map-feature[data-more] {
+    & .map-feature-ground { fill: var(--map-ground); stroke: var(--map-edge); }
+    & .map-feature-words { fill: var(--map-soft); }
+  }
 }
 
 .map-box {
@@ -65,6 +82,8 @@
   &:is([data-state=not_checked], [data-state=unknown]) .map-outline { stroke-width: 1.75; stroke-dasharray: .1 4; stroke-linecap: round; }
   &[data-state=not_written] .map-outline { stroke-dasharray: 2 6; }
   &[data-state=concluded] .map-outline { stroke: var(--map-soft); stroke-width: 1.75; stroke-dasharray: 9 3 2 3; }
+  /* What somebody with a part of the project is told nothing of (DGN-4) */
+  &[data-state=hidden] { & .map-outline { fill: var(--map-quiet); stroke: var(--map-quiet); } & .map-name { fill: var(--map-soft); font-weight: 400; } }
 }
 
 .map-picture {
@@ -94,10 +113,30 @@
     &:is(:hover, :focus-visible) > .map-sign-ring { fill: var(--map-quiet); stroke: var(--accent-solid); }
     &:focus-visible > .map-sign-ring { stroke-width: 3; }
   }
-  & .map-box:hover .map-outline { stroke: var(--accent-solid); }
+  & .map-box[data-state=hidden] { cursor: inherit; }
+  & .map-box:not([data-state=hidden]):hover .map-outline { stroke: var(--accent-solid); }
   /* the ring of the focus, drawn as the edge: an outline of a `g` is a rectangle, and not every browser draws it */
   & .map-box[aria-current] .map-outline { stroke: var(--accent-solid); stroke-width: 2.5; }
   & .map-box:focus-visible .map-outline { stroke: var(--accent-solid); stroke-width: 3.5; }
+  & .map-feature {
+    cursor: pointer;
+    outline: none;
+
+    &:hover .map-feature-ground { stroke: var(--accent-solid); }
+    &[aria-pressed=true] .map-feature-ground { stroke: var(--accent-solid); stroke-width: 2; }
+    &:focus-visible .map-feature-ground { stroke: var(--accent-solid); stroke-width: 3; }
+  }
+  /* Somebody looks at one feature: the parts that it does not touch step back */
+  & [data-strong=false] { opacity: .28; }
+  & .map-feature[data-strong=false] { opacity: .5; &:is(:hover, :focus-visible) { opacity: 1; } }
+  & .map-box[data-strong=true] .map-outline { stroke: var(--accent-solid); stroke-width: 2.5; }
+  & .map-arrow[data-strong=true] {
+    & > .map-arrow-line { stroke: var(--accent-solid); stroke-width: 2; }
+    & > .map-arrow-head { fill: var(--accent-solid); }
+    & > .map-word { fill: var(--map-text); }
+  }
+  & .map-step { pointer-events: none; & > rect { fill: var(--accent-solid); } & > text { fill: var(--on-accent); } }
+  & .map-box[data-map-drop] .map-outline { fill: var(--map-feature-ground); stroke: var(--accent-solid); stroke-width: 3.5; }
   & .map-arrow[data-near] {
     & > .map-arrow-line { stroke: var(--accent-solid); stroke-width: 2; }
     & > .map-arrow-head { fill: var(--accent-solid); }
@@ -117,7 +156,14 @@
     --map-wrong-open: Canvas;
     --map-behind: Canvas;
     --map-mark: CanvasText;
-    & .map-box:is(:focus-visible, [aria-current]) .map-outline { stroke: Highlight; }
+    --map-feature: CanvasText;
+    --map-feature-ground: Canvas;
+    & .map-feature-ground { stroke: CanvasText !important; }
+    & .map-feature:is(:hover, :focus-visible, [aria-pressed=true]) .map-feature-ground { stroke: Highlight !important; }
+    & [data-strong=false] { opacity: 1; & .map-outline { stroke-dasharray: 1 5; } }
+    & .map-box[data-state=hidden] .map-outline { stroke: CanvasText; }
+    & .map-step { & > rect { fill: Highlight; } & > text { fill: HighlightText; } }
+    & .map-box:is(:focus-visible, [aria-current], [data-strong=true], [data-map-drop]) .map-outline { stroke: Highlight; }
     & .map-sign:focus-visible > .map-sign-ring { stroke: Highlight; }
   }
 }
@@ -199,6 +245,10 @@
   &:is([data-state=work], [data-state=changed]) { border-width: 2px; border-color: var(--text-secondary); }
   &:is([data-state=not_checked], [data-state=unknown], [data-state=not_written]) { border-style: dotted; }
   &[data-state=concluded] { border-style: dashed; border-color: var(--text-secondary); }
+  &[data-state=open] { border-color: transparent; background: radial-gradient(circle at .3rem 50%, var(--info-text) .1rem, transparent .14rem), color-mix(in srgb, var(--info-raw) 18%, var(--background)); }
+  &[data-state=quiet] { border-color: transparent; background: color-mix(in srgb, var(--accent-raw) 18%, var(--background)); }
+  &[data-state=hidden] { border-color: transparent; background: var(--fill-pressed); }
+  @media (forced-colors: active) { &:is([data-state=open], [data-state=quiet], [data-state=hidden]) { border-color: CanvasText; } }
 }
 .map-legend-button { min-height: 1.75rem; padding: 0 .625rem !important; font-size: var(--fs-label-sm); @media (pointer: coarse) { min-height: 2.75rem; } }
 
@@ -244,6 +294,233 @@
     &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -1px; }
     @media (pointer: coarse) { width: 2.75rem; height: 2.75rem; }
   }
+}
+
+/* ── the features (DGN-4) ─────────────────────────────────────────────────── */
+
+/* What is known of the part or the feature that was pressed. It is under the picture, so that no box is behind it */
+.map-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: .375rem;
+  padding: .625rem .875rem .75rem;
+  border: 1px solid var(--accent-solid);
+  border-radius: .625rem;
+  background: var(--background);
+  font-size: var(--fs-label-sm);
+
+  & > div:not(.map-card-head) { min-width: 0; }
+  & .map-ways { flex: 0 1 auto; flex-wrap: wrap; & > button { height: auto; min-height: 1.75rem; } @media (pointer: coarse) { & > button { min-height: 2.75rem; } } }
+}
+.map-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .375rem .625rem;
+
+  & > h2 {
+    display: flex;
+    min-width: min(100%, 9rem);
+    max-width: calc(100% - 2.5rem);
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: .625rem;
+    font-size: var(--fs-label);
+    font-weight: 600;
+    outline: none;
+    overflow-wrap: anywhere;
+
+    & > .map-row-state { font-size: var(--fs-label-sm); }
+    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 2px; border-radius: .25rem; }
+  }
+}
+.map-card-close {
+  display: inline-flex;
+  width: 1.75rem;
+  height: 1.75rem;
+  align-items: center;
+  justify-content: center;
+  /* at the end of the first line, whatever wraps */
+  order: 1;
+  margin-inline-start: auto;
+  border-radius: .5rem;
+  color: var(--text-secondary);
+
+  & > svg { width: 1rem; height: 1rem; }
+  &:hover { background: var(--fill-hover); }
+  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -1px; }
+  @media (pointer: coarse) { width: 2.75rem; height: 2.75rem; }
+}
+.map-card-line {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+
+  &:is(div) { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; & > span { min-width: 0; } }
+  &:is(p) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+}
+/* Over a list the card stays at the top while the rows go by, and no row that gets the focus is behind it */
+.map-rows > .map-card, .part-map[data-view=list] > .map-card { position: sticky; z-index: 2; top: 0; max-height: 45dvh; overflow-y: auto; }
+:is(.map-rows, .part-map[data-view=list])[data-under-card] > :not(.map-card) :is(a, button) { scroll-margin-top: 45dvh; }
+/* How a request goes: at most a few lines of the room, the rest is scrolled to */
+.map-way {
+  max-height: 7.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: .25rem;
+
+  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 2px; }
+  & > h3 { font-weight: 600; }
+  & > ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: .125rem 1rem; }
+  & li { display: flex; min-width: 0; gap: .5rem; padding-block: .125rem; & > span:last-child { min-width: 0; overflow-wrap: anywhere; } }
+}
+.map-way-number {
+  display: inline-flex;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: .625rem;
+  background: var(--accent-solid);
+  color: var(--on-accent);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  forced-color-adjust: none;
+}
+
+.map-feature-chip {
+  display: inline-flex;
+  max-width: 100%;
+  min-height: 1.5rem;
+  align-items: center;
+  gap: .3125rem;
+  padding: .0625rem .5rem;
+  border: 1px solid transparent;
+  border-radius: .375rem;
+  background: color-mix(in srgb, var(--accent-raw) 11%, var(--background));
+  color: var(--accent-text);
+  font-size: var(--fs-label-sm);
+  font-weight: 500;
+  text-align: start;
+
+  & > bdi { min-width: 0; overflow-wrap: anywhere; }
+  &[data-open] { background: color-mix(in srgb, var(--info-raw) 13%, var(--background)); color: var(--info-text); &::before { width: .3125rem; height: .3125rem; flex: none; border-radius: 50%; background: currentColor; content: ''; } }
+  &[data-more] { border-color: var(--border-control); background: var(--background); color: var(--text-secondary); }
+  &:hover { border-color: var(--accent-solid); }
+  &[aria-pressed=true] { border-color: var(--accent-solid); box-shadow: 0 0 0 1px var(--accent-solid); }
+  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+  @media (pointer: coarse) { min-height: 2.75rem; padding-inline: .75rem; }
+  @media (forced-colors: active) { border-color: CanvasText; &[data-open]::before { background: CanvasText; } &[aria-pressed=true] { outline: 2px solid Highlight; } }
+}
+:is(.map-row-features, .map-tray > ul) { display: flex; min-width: 0; flex-wrap: wrap; gap: .3125rem; & > li { min-width: 0; max-width: 100%; } }
+.map-row-features { padding-block-start: .375rem; padding-inline-start: 2.375rem; }
+/* The rows that a feature does not touch step back; their words can still be read */
+.map-list li[data-strong=false] > .map-row { border-color: var(--border); border-width: 1px; background: transparent; & > * { opacity: .75; } }
+.map-list li[data-strong=true] > .map-row { border-color: var(--accent-solid); box-shadow: 0 0 0 1px var(--accent-solid); }
+
+/* Those that stand nowhere yet, under the map */
+.map-tray {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .375rem .75rem;
+  font-size: var(--fs-label-sm);
+
+  & > p { flex: none; max-width: 100%; font-weight: 500; }
+  & > ul { flex: 1 1 18rem; }
+  /* all of 500 are scrolled through, and the map keeps its room */
+  & > ul[data-all] { max-height: 9rem; overflow-y: auto; overscroll-behavior: contain; padding: .125rem; }
+}
+.map-tray-hint { color: var(--text-secondary); font-weight: 400; }
+
+/* A feature on its way to another part */
+.map-carried {
+  position: fixed;
+  inset-block-start: 0;
+  left: 0;
+  z-index: 60;
+  max-width: 16rem;
+  overflow: hidden;
+  padding: .1875rem .5rem;
+  border: 1px solid var(--accent-solid);
+  border-radius: .375rem;
+  background: var(--background);
+  box-shadow: var(--elev-2);
+  color: var(--accent-text);
+  font-size: var(--fs-label-sm);
+  font-weight: 500;
+  pointer-events: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root[data-map-carrying] { user-select: none; & * { cursor: grabbing !important; } }
+
+/* The map for somebody with a role on a part of the project: a page as every other, with the picture in it */
+.part-map {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: .75rem;
+
+  & > .map-stage { height: clamp(20rem, 100dvh - 24rem, 40rem); min-height: 0; flex: none; overflow: hidden; border: 1px solid var(--border); border-radius: .625rem; }
+}
+.part-map-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+  font-size: var(--fs-label-sm);
+
+  & > p { min-width: 0; color: var(--text-secondary); }
+}
+
+/* Say where it lives: the parts to tick */
+.map-place {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: .125rem;
+
+  & > label {
+    display: flex;
+    min-height: 2.25rem;
+    align-items: start;
+    gap: .625rem;
+    padding: .3125rem .5rem;
+    border-radius: .5rem;
+    font-size: var(--fs-label-sm);
+    cursor: pointer;
+
+    &[data-inside] { margin-inline-start: 1.625rem; }
+    &:hover { background: var(--fill-hover); }
+    &:has(:focus-visible) { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    & > input { width: 1rem; height: 1rem; flex: none; margin-block-start: .125rem; accent-color: var(--accent-solid); outline: none; }
+    @media (pointer: coarse) { min-height: 2.75rem; align-items: center; & > input { width: 1.25rem; height: 1.25rem; margin: 0; } }
+  }
+}
+.map-place-by { display: block; color: var(--text-secondary); overflow-wrap: anywhere; }
+
+/* The same in words, before the text of the system or of a part */
+.map-features-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: .75rem;
+  margin-block-end: 1.5rem;
+  font-size: var(--fs-label-sm);
+
+  & h2 { font-size: var(--fs-label-lg); font-weight: 600; }
+  & dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: .75rem 1.5rem; }
+  & dl > div { min-width: 0; }
+  & dt { font-weight: 600; overflow-wrap: anywhere; }
+  & li { padding-block: .0625rem; overflow-wrap: anywhere; }
+  & a:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; border-radius: .125rem; }
+  @media (pointer: coarse) { & li { min-height: 2.75rem; padding-block: .75rem; } }
 }
 
 /* What stands over the picture; between its cards the picture can be moved */
@@ -434,22 +711,25 @@
     margin-block-start: .25rem;
   }
 }
-.map-tree-row > a {
+.map-tree-row > :is(a, span) {
   display: flex;
   min-height: 2rem;
   align-items: center;
   gap: .5rem;
   padding: .1875rem .625rem;
+  padding-inline-start: calc(.625rem + min(var(--level, 0), 6) * .875rem);
   border-radius: .5rem;
 
   & > svg { width: 1rem; height: 1rem; flex: none; color: var(--text-secondary); }
   & > span:first-of-type { min-width: 0; flex: 1; overflow-wrap: anywhere; }
-  &:hover { background: var(--fill-hover); }
+  &:is(a):hover { background: var(--fill-hover); }
   &[aria-current] { background: var(--accent-tint); color: var(--accent-text); font-weight: 600; & > svg { color: inherit; } }
   &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
   @media (pointer: coarse) { min-height: 2.75rem; }
   @media (forced-colors: active) { &[aria-current] { outline: 2px solid Highlight; outline-offset: -2px; } }
 }
+/* nobody wrote it yet */
+.map-tree-row[data-empty] > a > span:first-of-type { color: var(--text-tertiary); }
 .map-tree-count { flex: none; color: var(--info-text); font-size: var(--fs-caption); font-weight: 600; font-variant-numeric: tabular-nums; }
 .map-tree-all {
   min-height: 1.75rem;
@@ -547,12 +827,14 @@
   & [data-box-line] { font-size: var(--fs-label); line-height: 1.5; }
 
   & > .map-switch {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 4rem), 1fr));
+    /* each as wide as its word: no word is broken on a phone */
+    flex-wrap: wrap;
     padding: .25rem;
     border: 1px solid var(--border);
     border-radius: .75rem;
     background: var(--surface-sunken);
+
+    & > button { flex: 1 1 auto; }
   }
 
   & [data-box-show] {

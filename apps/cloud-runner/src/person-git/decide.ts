@@ -27,9 +27,12 @@ export type Acting =
 export function decide(choice: Pick<RunnerPersonGit, 'identity' | 'required' | 'isHere'>, server: Pick<RunnerPersonGitServer, 'person' | 'needs'>, who: GitTurnPerson | 'idle'): Acting {
   const bot = (why: Extract<ActingAt, { as: 'bot' }>['why'], beside: Named | null = null): Acting => ({ as: 'bot', why, beside })
   if (choice.identity === 'bot') return bot(null)
-  if (choice.identity === 'bot_with_person') return bot(null, who !== 'idle' && who.kind === 'person' && choice.isHere ? server.person : null)
+  if (choice.identity === 'bot_with_person') {
+    const beside = who !== 'idle' && who.kind === 'person' && choice.isHere ? server.person : null
+    return bot(!beside && who !== 'idle' && who.kind === 'nobody' ? who.start ?? 'no_person' : null, beside)
+  }
   if (who === 'idle') return { as: 'nobody', why: 'idle', person: null }
-  if (who.kind === 'nobody') return bot('no_person')
+  if (who.kind === 'nobody') return bot(who.start ?? 'no_person')
   const orNobody = (why: Exclude<NobodyReason, 'ended' | 'sso' | 'idle'>): Acting => (choice.required ? { as: 'nobody', why, person: null } : bot(why))
   if (who.kind === 'several') return orNobody('several')
   if (!choice.isHere) return orNobody('away')
@@ -43,8 +46,11 @@ export function shown(acting: Acting, server: Pick<RunnerPersonGitServer, 'provi
   const { provider } = server
   const host = nameOf(server)
   if (acting.as === 'person') return { as: 'person', provider, host, login: acting.person.login, name: acting.person.name }
-  return { as: acting.as, why: acting.why, provider, host } as ActingAt
+  if (acting.as === 'bot') return { as: 'bot', why: acting.why, ...(acting.beside && { beside: acting.beside.name }), provider, host }
+  return { as: 'nobody', why: acting.why, provider, host }
 }
+
+const NO_PERSON = 'Nobody known asked for this, and this organisation wants commits and pull requests in the name of a person.'
 
 /** Why nothing is done, for whoever reads the output of the command. The page's name is the one that the web app shows. */
 export function refusalWords(why: NobodyReason, provider: ActingAt['provider']): string {
@@ -56,7 +62,10 @@ export function refusalWords(why: NobodyReason, provider: ActingAt['provider']):
     several: 'More than one person wrote what is worked on now, and this organisation wants commits and pull requests in the name of one. A message from one of them alone lets it go on.',
     away: 'The person who asked for this is not in the workspace now, and this organisation wants commits and pull requests in their name.',
     no_sign_in: `This organisation wants commits and pull requests in the name of the person who works, and nobody can link an account at this ${server} yet.`,
-    no_person: 'Nobody known asked for this, and this organisation wants commits and pull requests in the name of a person.',
+    no_person: NO_PERSON,
+    schedule: NO_PERSON,
+    event: NO_PERSON,
+    service: NO_PERSON,
     idle: 'Nobody works in this session now, so nothing is done in the name of a person. Write a message in it to go on.',
   }
   return `${words[why]} Nothing was done, in nobody's name.`

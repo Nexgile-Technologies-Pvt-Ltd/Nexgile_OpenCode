@@ -23,6 +23,8 @@ export interface UsageTitles {
   workflow(packageName: string, id: string): string | null
   package(name: string): string | null
   centre(id: string): string | null
+  /** What the area calls one of several connections under one name of a package, and what it calls the name. Both null: nothing of its own. */
+  choice(packageName: string, name: string, key: string): { nameTitle: string | null; title: string | null }
 }
 
 export type Cell = string | number | { readonly decimal: string }

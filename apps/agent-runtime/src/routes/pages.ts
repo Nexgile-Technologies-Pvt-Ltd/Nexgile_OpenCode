@@ -110,6 +110,7 @@ export const pageRoutes = [
   }),
   route({
     id: 'pages.find',
+    asks: true,
     method: 'POST',
     path: '/api/v1/areas/:area/pages/find',
     who,

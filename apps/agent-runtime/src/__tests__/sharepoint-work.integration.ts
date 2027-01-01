@@ -12,6 +12,7 @@ import { graphOf } from '../../../../infra/dev/__tests__/fake-apps/graph-help.ts
 import { DEV_ENTRA } from '../../../../infra/dev/fake-apps/microsoft/entra.ts'
 import { type Asked, dataIn, type Script, type ScriptAnswer, type ScriptedModelServer, startScriptedModel } from '../package-tests/__tests__/scripted-model.ts'
 import { AccountsWorld, pageOf } from './accounts-world.ts'
+import { asksOperators } from './asked-runs.ts'
 import type { TestBrowser } from './browser.ts'
 import { agent, agentWorkflow, filesOfOffice, FREE } from './google-office.ts'
 import { installedRelease } from './installed-release.ts'
@@ -43,8 +44,6 @@ const seen = (read: string, given: JsonObject, field: string, value: string) => 
 const once = (...key: string[]) => ({ key: ['${run.caseId}', ...key], ...FREE })
 const FILE = { library: '${input.library}', file: '${input.file}' }
 const knows = (expect: string) => ({ check: { read: 'who', with: FILE, expect } })
-/** What everybody sees and who may open what is asked first, whatever a package says: here those who look after the area. */
-const asksOperators = (files: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(files).map(([path, text]) => [path, text.replaceAll('role:shop-lead', 'role:operator')]))
 const files: Record<string, string> = asksOperators(filesOfOffice({ office: OFFICE },
   entry('mails', { action: 'find-mails', title: 'Mails', takes: ['from', 'folder'] }),
   entry('mail-folders', { action: 'find-folders', title: 'Folders of mail', takes: [], limit: 100 }),

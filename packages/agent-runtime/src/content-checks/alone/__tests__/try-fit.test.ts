@@ -54,6 +54,18 @@ describe('what the page shows', () => {
     expect(await fitOf('And for Austria?', only())).toMatchObject({ agent: 'none', topics: { is: 'none' } })
   })
 
+  test('letters without sense that a small model takes for a name or a company are still without sense when names and companies are hidden', async () => {
+    const hides: Content = { sense: {}, places: { input: { name: 'hide', user_name: 'hide', organisation: 'hide' } } }
+    for (const [text, kind] of [['azertyuiop', 'user_name'], ['zxcvbnm asdfghjkl', 'organisation'], ['Asdkj Qwpoei zxmcn', 'organisation']] as const) {
+      const { tried, fit } = await look(text, hides)
+      expect([text, tried.found.map((find) => 'kind' in find && find.kind), fit!.agent, fit!.sense!.why]).toEqual([text, [kind], 'none', 'random'])
+      // what a model would read holds none of it
+      expect(tried.reads.filter((part) => typeof part === 'string').join('')).not.toMatch(/azerty|asdf|Qwpo/)
+    }
+    // a name alone is an answer
+    for (const text of ['Kim Example', 'Szczepan Brzezinski', 'Contoso GmbH']) expect([text, (await fitOf(text, hides)).agent]).toEqual([text, 'all'])
+  })
+
   test('a text without sense, and texts that only look like one', async () => {
     const [nonsense, broken, ...fine] = await Promise.all(['asdkj qwe asdkj qwe', 'Ã¼Ã¤Ã¶ Ã¼Ã¤', 'SKU-4711/BX', 'ok', 'const a = b.map((c) => c + 1);', 'Llanfairpwllgwyngyll', 'ok thx'].map((text) => fitOf(text, { sense: {} })))
     for (const one of [nonsense!, broken!]) {
@@ -101,7 +113,7 @@ describe('it is what the step of an agent does', () => {
     const then = await fitText({
       ctx: { step: async (_key: string, work: (attempt: number, signal: AbortSignal) => Promise<Json>) => work(1, new AbortController().signal), now: () => new Date() } as never,
       record: { append: async ({ event }: { event: RunEvent }) => void events.push(event) } as never,
-      scope: { areaId: 'a', runId: 'r', caseId: 'c' } as never, actor: { kind: 'system', id: 'x' } as never, step: 's', labels: [], models: { hasModel: async () => true }, ask, waitsUntil: null, fails: () => null,
+      scope: { areaId: 'a', runId: 'r', caseId: 'c' } as never, actor: { kind: 'system', id: 'x' } as never, step: 's', labels: [], models: { hasModel: async () => true }, content: { reveal: async ({ value }: { value: Json }) => ({ value, revealed: [], unknown: [] }) } as never, ask, waitsUntil: null, fails: () => null,
     }, fit, { text, sense: text, before, beside: [], unread: [] })
     return { then: then!, event: events[0] as never }
   }

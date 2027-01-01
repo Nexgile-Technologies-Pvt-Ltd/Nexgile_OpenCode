@@ -1616,8 +1616,11 @@ describe('Get started on a product that is partly built, partly new (RPL-4)', ()
     expect(existing.store.workflows.get('get_started')!.state).toEqual({ step: 'knowledge', product: 'existing' })
     const fresh = await runStart()
     expect(fresh.store.workflows.get('get_started')!.state).toEqual(AT_DESIGN)
-    // what the skill says of them has not changed
-    expect(startSkill.markdown).toContain('- **An existing product**: Get started is for a new product. Say that the **Reverse engineering** skill writes the documents from the code (choose it with "/" in the question box), save `product: existing`, and stop: write nothing.')
+    // what the skill says of them
+    const existingSays = startSkill.markdown.split('\n').find((line) => line.startsWith('- **An existing product**: Get started is for a new product.'))
+    expect(existingSays).toContain('the words **Write down what the product does** (never an address you make up)')
+    expect(existingSays).toContain('the **Reverse engineering** skill writes the documents from the code (choose it with "/" in the question box).')
+    expect(existingSays).toEndWith('Then save `product: existing`, and stop: write nothing.')
     expect(startSkill.markdown).toContain('- **A new product**: save `product: new` at step `product`, and go on to step 2 in the same answer.')
   })
 })
@@ -6341,12 +6344,19 @@ describe('Check design references on the market project', () => {
     expect(offeredTools({ ...ALL_ON, tools: false })).toEqual([])
   })
 
-  test('a passage copied across the line or with its Markdown link is refused (anchor_not_found); copied from the text, the same comment is accepted', async () => {
+  test('a passage copied across the line is refused (anchor_not_found); copied from the text, the same comment is accepted', async () => {
     const body = (REFERENCE_COMMENTS.payouts.arguments as { body: string }).body
     const acrossLines = call('comment_on_document', { document: payoutsDesign.id, quote: { exact: 'all in euro cents as charge(orderId, amountCents) takes them. The job keeps 10% of the sum' }, body })
-    const withLink = call('comment_on_document', { document: payoutsDesign.id, quote: { exact: 'the charges [#PaymentService](http://localhost:5180/o/acme-dev/specs/MKT/design/components/PaymentService) made' }, body })
-    const chat = await runReferences([[referencesReads(), dependantReads(), { calls: [acrossLines, withLink] }, { calls: [REFERENCE_COMMENTS.payouts] }, { text: 'One comment, on the third try.' }]])
-    expect(chat.turns[0]!.calls.slice(-3).map((c) => c.code)).toEqual(['anchor_not_found', 'anchor_not_found', null])
+    const chat = await runReferences([[referencesReads(), dependantReads(), { calls: [acrossLines] }, { calls: [REFERENCE_COMMENTS.payouts] }, { text: 'One comment, on the second try.' }]])
+    expect(chat.turns[0]!.calls.slice(-2).map((c) => c.code)).toEqual(['anchor_not_found', null])
+    expect(chat.store.threads).toHaveLength(1)
+  })
+
+  test('a passage copied with its Markdown link is found by the words of the link (WLK-1); with a link of other words it is refused', async () => {
+    const body = (REFERENCE_COMMENTS.payouts.arguments as { body: string }).body
+    const withLink = (words: string) => call('comment_on_document', { document: payoutsDesign.id, quote: { exact: `the charges [${words}](http://localhost:5180/o/acme-dev/specs/MKT/design/components/PaymentService) made` }, body })
+    const chat = await runReferences([[referencesReads(), dependantReads(), { calls: [withLink('#PayoutService')] }, { calls: [withLink('#PaymentService')] }, { text: 'One comment, on the second try.' }]])
+    expect(chat.turns[0]!.calls.slice(-2).map((c) => c.code)).toEqual(['anchor_not_found', null])
     expect(chat.store.threads).toHaveLength(1)
   })
 

@@ -28,7 +28,7 @@ steps:
           pieces: { heading: Pieces, type: whole }
           needed: { heading: Needed by, type: date, optional: true }
           remark: { heading: Remark, optional: true }
-      # This sheet has two rows with headings, and no name above the numbers of the parts.
+      # This sheet has two rows with headings, and no name above the numbers of the parts. Of all prices, only those of this order are taken.
       prices:
         rows_of: ${input.file}
         sheet: 2
@@ -36,6 +36,7 @@ steps:
         columns:
           number: { column: A }
           price: { heading: "Price, net", type: decimal }
+        where: { number: 'pick(${steps.order.output.lines}, "part")' }
       priced:
         each: 'merge(${steps.order.output.lines}, ${steps.order.output.prices}, "part = number", "both")'
         fields: { total: "${item.pieces} * ${item.price}" }

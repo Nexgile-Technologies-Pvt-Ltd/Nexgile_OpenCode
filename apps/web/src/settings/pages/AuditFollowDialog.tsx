@@ -4,7 +4,7 @@
  * An owner or admin makes a service token, which stays when they leave; an auditor makes one of their own.
  */
 import { useTranslation } from 'react-i18next'
-import { AUDIT_ROUTES, roleAllows } from '@nexgile/platform-client'
+import { AUDIT_ROUTES, memberAllows } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink } from '../../specs/components/parts'
@@ -22,7 +22,7 @@ export function AuditFollowDialog({ onClose }: { onClose(): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const { address, tryIt } = followAddress(org.orgId, window.location.origin)
-  const forEverybody = roleAllows(org.role, 'api_token.service.manage')
+  const forEverybody = memberAllows(org, 'api_token.service.manage')
   return (
     <SettingsDialog
       name="audit-follow"

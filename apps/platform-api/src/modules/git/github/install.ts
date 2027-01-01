@@ -305,7 +305,7 @@ export async function completeInstall(git: GitServices, authorizer: Authorizer, 
     // 4. The installation as the App sees it.
     let inst: AppInstallation
     try {
-      inst = (await git.client.request<AppInstallation>({ endpoint: 'app.installation', path: `/app/installations/${installationId}`, auth: { kind: 'jwt', jwt: await signer.jwt() }, rateLimitKey: 'app' })).data
+      inst = (await git.client.request<AppInstallation>({ endpoint: 'app.installation', path: `/app/installations/${installationId}`, auth: await signer.auth(), rateLimitKey: 'app' })).data
     } catch (err) {
       if (err instanceof GitHubNotFoundError) {
         await consume(git, found1, now)

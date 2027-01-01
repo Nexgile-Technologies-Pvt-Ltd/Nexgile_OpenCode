@@ -18,7 +18,7 @@ import type { Locator, Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { pressStep } from './support/document-actions.ts'
-import { clientOf, createProject, addProjectMember, createSpec, expect, openShown, openSpec, reloadShown, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, createProject, addProjectMember, createSpec, expect, isInDepth, openShown, openSpec, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { seedDocument, untilStored, writeFromOutside } from './support/spec-editor.ts'
 
 const FLAG = 'specs.code_owners'
@@ -43,6 +43,18 @@ const CODE = {
 /src/open/
 !/src/none/    ${TEAM}
 `,
+}
+
+/** What somebody did before the organisation had `specs.full_depth`. */
+async function withoutDepth<T>(team: SpecsTeam, act: () => Promise<T>): Promise<T> {
+  await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
+  try {
+    await expect.poll(() => isInDepth(team), { timeout: 45_000 }).toBe(false)
+    return await act()
+  } finally {
+    await setFlag('specs.full_depth', '--remove-deny-org', team.orgSlug)
+    await expect.poll(() => isInDepth(team), { timeout: 45_000 }).toBe(true)
+  }
 }
 
 const setting = (page: Page) => page.locator('[data-code-owners-setting]')
@@ -158,10 +170,16 @@ test('RPO-12: owners in the settings, on a recovery run and where review is aske
   const recovery = `${specsPaths.project(team.orgSlug, KEY)}/recovery`
   await test.step('a recovery run: areas along the owners, the filter, and a choice on its page', async () => {
     const page = eddie.page
-    await openShown(page, team, recovery, page.locator('[data-recovery-plan]'))
-    await page.locator('[data-recovery-plan]').click()
-    await page.locator('[data-recovery-files]').fill('60')
-    await page.locator('[data-recovery-files]').press('Enter')
+    if (await isInDepth(team)) {
+      // in full depth a run begins with the tree of the features, which needs a model: this one began before, and is read as it is today
+      const run = await withoutDepth(team, () => clientOf(team, eddie).call('specs.recovery.create', { params, body: { filesPerArea: 60 } }))
+      await openShown(page, team, `${recovery}?run=${run.id}`, page.locator('[data-recovery-run-state]'))
+    } else {
+      await openShown(page, team, recovery, page.locator('[data-recovery-plan]'))
+      await page.locator('[data-recovery-plan]').click()
+      await page.locator('[data-recovery-files]').fill('60')
+      await page.locator('[data-recovery-files]').press('Enter')
+    }
     await expect(page.locator('[data-recovery-run-state="planned"]')).toBeVisible({ timeout: 60_000 })
     await expect(areas(page)).toHaveCount(4)
     await expect(ownersOf(area(page, 'src/billing'))).toHaveText(`Code owners: ${TEAM} (Adam Admin)`)

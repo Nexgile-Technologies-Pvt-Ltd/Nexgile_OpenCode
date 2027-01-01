@@ -22,6 +22,7 @@ type Rows = Record<string, unknown[]>
 /** A stub `HandoffEnv`: `withOrg` runs the callback on a transaction whose named queries answer `rows[name]`. */
 function stubEnv(rows: Rows, opts: { flag?: boolean } = {}) {
   const asked: string[] = []
+  const hosts: unknown[] = []
   let opened = 0
   const tx = {
     orgId: ORG,
@@ -43,8 +44,14 @@ function stubEnv(rows: Rows, opts: { flag?: boolean } = {}) {
       },
     },
     flagEnabled: () => opts.flag ?? true,
+    rights: {
+      beforeWork: async (who: unknown, at: unknown) => {
+        expect(opened).toBe(0)
+        hosts.push([who, at])
+      },
+    },
   } as unknown as HandoffEnv
-  return { env, asked, opened: () => opened }
+  return { env, asked, hosts, opened: () => opened }
 }
 
 const input = (o: Partial<StartCloudTaskInput> = {}): StartCloudTaskInput => ({ orgId: ORG, projectId: PROJECT, prompt: 'Read the README.', budgetUsd: 1, runAs: PERSON, ...o })
@@ -59,7 +66,7 @@ async function refusal(p: Promise<unknown>): Promise<Pick<ApiError, 'code' | 'st
   return { code: e.code, status: e.status, details: e.details, message: e.message }
 }
 
-const workspaceRow = (o: Record<string, unknown> = {}) => ({ id: WS, name: 'Dana', state: 'running', role: 'editor', orgRole: 'member', repositories: [REPO], lastRun: null, lastActive: new Date('2026-12-01T00:00:00Z'), ...o })
+const workspaceRow = (o: Record<string, unknown> = {}) => ({ id: WS, name: 'Dana', state: 'running', role: 'editor', who: { role: 'editor' }, repositories: [REPO], lastRun: null, lastActive: new Date('2026-12-01T00:00:00Z'), ...o })
 
 const liveProject: Rows = {
   'specs.authz.project': [{ id: PROJECT, visibility: 'private', kind: 'project' }],
@@ -89,6 +96,7 @@ describe('input checks (refused before the database)', () => {
       expect([r.code, r.status]).toEqual(['validation_failed', 400])
       expect((r.details as Array<{ path: string }>)[0]?.path).toBe(path)
       expect(s.opened()).toBe(0)
+      expect(s.hosts).toEqual([])
     })
   }
 
@@ -118,6 +126,15 @@ describe('the workspace', () => {
     expect(mostRecentlyUsed([a, c])?.id).toBe('a')
     expect(mostRecentlyUsed([c, a])?.id).toBe('a')
     expect(mostRecentlyUsed([])).toBeNull()
+  })
+})
+
+describe('the repositories that the person may read', () => {
+  test('the Git hosts are asked for the person the task runs as, before the transaction opens', async () => {
+    const s = stubEnv({ ...liveProject, 'handoff.start_task.workspace': [] })
+    expect((await refusal(startCloudTaskWith(s.env, input({ workspaceId: WS })))).code).toBe('not_found')
+    expect(s.hosts).toEqual([[{ orgId: ORG, userId: PERSON }, { workspaceId: WS, projectId: PROJECT }]])
+    expect(s.opened()).toBe(1)
   })
 })
 
@@ -152,7 +169,7 @@ describe('refusals', () => {
   })
 
   test('runAs only a viewer, or an editor who is an organisation viewer: 403 run_as_no_access', async () => {
-    for (const row of [workspaceRow({ role: 'viewer' }), workspaceRow({ role: 'editor', orgRole: 'viewer' })]) {
+    for (const row of [workspaceRow({ role: 'viewer' }), workspaceRow({ role: 'editor', who: { role: 'viewer' } })]) {
       const s = stubEnv({ ...liveProject, 'handoff.options.workspaces': [row] })
       expect((await refusal(startCloudTaskWith(s.env, input()))).code).toBe('run_as_no_access')
     }

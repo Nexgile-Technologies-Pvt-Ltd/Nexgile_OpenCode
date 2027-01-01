@@ -1,6 +1,7 @@
 /** The marked cases of the steps `classify` in the database (FLW-6; migration 0518_studio_class_cases.sql says what the rows mean). Every function runs in the caller's organisation transaction. */
 import type { OrgTx } from '@nexgile/db'
 import { textArray } from '../../modules/oauth/clients.ts'
+import type { Seen } from '../tests/store.ts'
 
 /** A step of a project. */
 export interface At {
@@ -67,20 +68,41 @@ export interface KeptCase {
   markedAt: Date | null
   addedBy: string | null
   createdAt: Date
+  /** Its number where somebody added it, the branch where that was, and the one where somebody marked it. */
+  firstId: string
+  madeIn: string
+  markedIn: string | null
 }
-export const keptCases = (tx: OrgTx, projectId: string, after: string | null, limit: number): Promise<KeptCase[]> =>
+/** With `bring`: only those that the branch `to` does not know (../promotions/seen.ts) and does not have. */
+export const keptCases = (tx: OrgTx, projectId: string, after: string | null, limit: number, bring: { to: string; seen: Seen } | null = null): Promise<KeptCase[]> =>
   tx.named('studio.classes.kept')<KeptCase>`
-    select id, workflow, step, about_encrypted as about, content_encrypted as content, bytes, class, marked_by as "markedBy", marked_at as "markedAt", added_by as "addedBy", created_at as "createdAt" from studio_class_cases
-    where org_id = ${tx.orgId} and project_id = ${projectId} and (${after}::uuid is null or id > ${after}::uuid) order by id limit ${limit}`
+    select id, workflow, step, about_encrypted as about, content_encrypted as content, bytes, class, marked_by as "markedBy", marked_at as "markedAt", added_by as "addedBy", created_at as "createdAt",
+      coalesce(first_id, id) as "firstId", coalesce(made_in, project_id) as "madeIn", case when class is not null then coalesce(marked_in, project_id) end as "markedIn"
+    from studio_class_cases c where org_id = ${tx.orgId} and project_id = ${projectId} and (${after}::uuid is null or id > ${after}::uuid)
+      and (${bring?.to ?? null}::uuid is null or (coalesce(c.made_in, c.project_id) <> ${bring?.to ?? null}::uuid
+        and not exists (select 1 from jsonb_to_recordset((${{ seen: bring?.seen ?? [] }}::jsonb)->'seen') as k(branch uuid, at timestamptz) where k.branch = coalesce(c.made_in, c.project_id) and c.created_at <= k.at)
+        and not exists (select 1 from studio_class_cases t where t.org_id = c.org_id and t.project_id = ${bring?.to ?? null}::uuid and coalesce(t.first_id, t.id) = coalesce(c.first_id, c.id))))
+    order by id limit ${limit}`
 export async function insertKept(tx: OrgTx, projectId: string, c: KeptCase): Promise<void> {
   await tx.named('studio.classes.insert_kept')`
-    insert into studio_class_cases (org_id, id, project_id, workflow, step, about_encrypted, content_encrypted, bytes, class, marked_by, marked_at, added_by, created_at)
-    values (${tx.orgId}, ${c.id}, ${projectId}, ${c.workflow}, ${c.step}, ${c.about}, ${c.content}, ${c.bytes}, ${c.class}, ${c.markedBy}, ${c.markedAt}, ${c.addedBy}, ${c.createdAt})`
+    insert into studio_class_cases (org_id, id, project_id, workflow, step, about_encrypted, content_encrypted, bytes, class, marked_by, marked_at, added_by, created_at, first_id, made_in, marked_in)
+    values (${tx.orgId}, ${c.id}, ${projectId}, ${c.workflow}, ${c.step}, ${c.about}, ${c.content}, ${c.bytes}, ${c.class}, ${c.markedBy}, ${c.markedAt}, ${c.addedBy}, ${c.createdAt}, ${c.firstId}, ${c.madeIn}, ${c.markedIn})`
+}
+
+/** Which class somebody marked in one branch goes to the same case in another one that does not know it, unless somebody marked it over there meanwhile. */
+export async function bringMarks(tx: OrgTx, from: string, to: string, seen: { target: Seen; source: Seen }): Promise<void> {
+  await tx.named('studio.classes.bring_marks')`
+    update studio_class_cases t set class = c.class, marked_by = c.marked_by, marked_at = c.marked_at, marked_in = coalesce(c.marked_in, c.project_id) from studio_class_cases c
+    where c.org_id = ${tx.orgId} and c.project_id = ${from} and t.org_id = c.org_id and t.project_id = ${to} and coalesce(t.first_id, t.id) = coalesce(c.first_id, c.id)
+      and c.class is not null and (c.marked_at, coalesce(c.marked_in, c.project_id)) is distinct from (t.marked_at, coalesce(t.marked_in, t.project_id)) and coalesce(c.marked_in, c.project_id) <> ${to}
+      and not exists (select 1 from jsonb_to_recordset((${{ seen: seen.target }}::jsonb)->'seen') as k(branch uuid, at timestamptz) where k.branch = coalesce(c.marked_in, c.project_id) and c.marked_at <= k.at)
+      and (t.marked_at is null or coalesce(t.marked_in, t.project_id) = ${from}
+        or exists (select 1 from jsonb_to_recordset((${{ seen: seen.source }}::jsonb)->'seen') as k(branch uuid, at timestamptz) where k.branch = coalesce(t.marked_in, t.project_id) and t.marked_at <= k.at))`
 }
 
 export async function markCase(tx: OrgTx, at: At, id: string, mark: { class: string; userId: string; at: Date } | null): Promise<void> {
   await tx.named('studio.classes.mark')`
-    update studio_class_cases set class = ${mark?.class ?? null}, marked_by = ${mark?.userId ?? null}, marked_at = ${mark?.at ?? null} where ${here(tx, at)} and id = ${id}`
+    update studio_class_cases set class = ${mark?.class ?? null}, marked_by = ${mark?.userId ?? null}, marked_at = ${mark?.at ?? null}, marked_in = null where ${here(tx, at)} and id = ${id}`
 }
 
 export async function deleteCases(tx: OrgTx, at: At, ids: readonly string[]): Promise<number> {

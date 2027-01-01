@@ -171,6 +171,8 @@ export interface ServerMemory {
   /** Co-editing rooms and sockets open on the instance. */
   roomsOpen: number
   connections: number
+  /** How many things of each kind of the engine it keeps. */
+  kinds: Record<string, number>
 }
 
 const ORIGIN = new URL(BASE).origin

@@ -143,7 +143,7 @@ async function dropStored(tx: OrgTx, env: Pick<CodeImportsEnv, 'objects'>, v: Ve
 
 /** The import that gets its next version, locked. */
 export async function nextVersion(tx: OrgTx, env: CodeImportsEnv, importId: string, kind: CodeImportKind): Promise<ImportRow> {
-  const row = await requireImport(tx, importId, { lock: true })
+  const row = await requireImport(tx, importId, { lock: 'change' })
   if (row.kind !== kind) throw new ApiError('conflict', kind === 'database' ? 'This is uploaded code, not a database.' : 'This is an imported database, not uploaded code.', { details: { reason: 'other_kind' } })
   const versions = await versionsOf(tx, [importId])
   if (versions.some((v) => v.state === 'processing')) throw new ApiError('conflict', 'A file of this import is still being read. Wait for it first.', { details: { reason: 'import_running' } })
@@ -216,7 +216,7 @@ export async function readVersion(env: CodeImportsEnv, orgId: string, versionId:
 
 async function keep(tx: OrgTx, env: CodeImportsEnv, importId: string, versionId: string, objectId: string, result: ReadingResult): Promise<boolean> {
   const at = new Date(env.specs.now())
-  const row = await getImport(tx, importId, { lock: true })
+  const row = await getImport(tx, importId, { lock: 'change' })
   const version = await getVersion(tx, versionId, { lock: true })
   if (!row || version?.state !== 'processing') return false
   await env.objects.delete(tx, tx.orgId, objectId)
@@ -303,7 +303,7 @@ async function dropImport(tx: OrgTx, env: Pick<CodeImportsEnv, 'objects'>, row: 
 }
 
 export async function removeImport(tx: OrgTx, env: CodeImportsEnv, actor: SpecsChangeActor, importId: string): Promise<void> {
-  const row = await requireImport(tx, importId, { lock: true })
+  const row = await requireImport(tx, importId, { lock: 'delete' })
   const versions = await versionsOf(tx, [importId])
   await dropImport(tx, env, row)
   const ready = versions.filter((v) => v.state === 'ready').length

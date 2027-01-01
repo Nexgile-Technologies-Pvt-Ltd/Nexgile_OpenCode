@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'bun:test'
+import { setupI18n } from '@nexgile/shared/i18n'
 import { computeNextRuns, cronProblem, describeCron, editedAutomationNote, historyRowText, upcomingRuns, weekdayNames } from '../utils'
+
+setupI18n()
 
 // `/schedule mon and wed at 14:30 …` showed "At 14:30 (weekday: 1,3)" and a Sunday task
 // "At 08:00 (weekday: 0)": the days are now named.

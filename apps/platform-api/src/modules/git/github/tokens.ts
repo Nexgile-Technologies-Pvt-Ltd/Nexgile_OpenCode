@@ -248,12 +248,11 @@ export class InstallationTokenService implements GitHubTokenService {
 
   private async fetchToken(installation: InstallationRow, externalIds: string[], permissions: Record<string, string>, key: string): Promise<CacheEntry> {
     const generation = this.generation.get(installation.id) ?? 0
-    const jwt = await this.options.signer.jwt()
     const res = await this.options.client.request<AccessTokenAnswer>({
       endpoint: 'app.installation.access_tokens',
       method: 'POST',
       path: `/app/installations/${encodeURIComponent(installation.externalId)}/access_tokens`,
-      auth: { kind: 'jwt', jwt },
+      auth: await this.options.signer.auth(),
       json: { ...(externalIds.length > 0 ? { repository_ids: externalIds.map(Number) } : {}), permissions },
       rateLimitKey: 'app',
     })

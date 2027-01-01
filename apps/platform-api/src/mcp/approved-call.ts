@@ -31,6 +31,7 @@ import { newCallScope, toolCallRecorder } from './audit.ts'
 import { SPECS_AGENT_CLIENT_ID } from './client-tools.ts'
 import { createMcpMetrics } from './metrics.ts'
 import { createSpecsMcpServer } from './server.ts'
+import { ofThePlatform } from '../modules/address-lists/came-from.ts'
 import { programPrincipal } from './restricted.ts'
 import { boundTurn, type McpStore } from './store.ts'
 import { callRegisteredTool, TOOL_TIMEOUT_MS } from './tools/define.ts'
@@ -163,6 +164,8 @@ export async function runHeldCall(deps: AppDeps, store: McpStore, orgId: string,
         return runTurnCall(deps, store, { orgId, projectId: held.projectId, userId: held.personId, ...call, turn: { ...turn, approved: true, ...(turn.automation ? { automation: { ...turn.automation, approved: true } } : {}) } }, req)
       }
       const program = programPrincipal(held)
+      // the program was at an address of the organisation when it wrote this; now a person let it through
+      if (program) ofThePlatform(program.principal)
       return program ? callOnce(deps, store, call, { ...program, turn: null }, req) : { code: 'not_found', text: 'It is not known any more which program wrote this.' }
     })
   } catch (err) {

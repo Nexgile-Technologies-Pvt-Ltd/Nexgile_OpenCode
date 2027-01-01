@@ -68,6 +68,11 @@ describe('parseReportFile', () => {
     expect(file.numbers.find(n => n.id === 'totalMemoryMb')).toMatchObject({ unit: 'MB', budget: 1400 })
   })
 
+  it('reads code-index.json as numbers of the service, with their budgets', () => {
+    const file = parseReportFile(JSON.stringify({ platform: 'linux', metrics: { codeIndexSearch200P95Ms: 121 }, budgets: { codeIndexSearch200P95Ms: 1500 } }), '/tmp/code-index.json')
+    expect(file.numbers).toEqual([{ id: 'codeIndexSearch200P95Ms', name: 'Words over 200 repositories (p95)', value: 121, budget: 1500, unit: 'ms', group: 'service' }])
+  })
+
   it('reads packaged-start.json as the installed-app group, with no budget', () => {
     const file = readReportFile(join(FIXTURES, 'packaged-start.json'))
     expect(file.numbers).toEqual([{ id: 'packagedColdStartMs', name: 'Installed app cold start to first window', value: 3120, budget: null, unit: 'ms', group: 'packaged' }])

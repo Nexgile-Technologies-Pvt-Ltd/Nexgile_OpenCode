@@ -14,7 +14,7 @@ import { deletePersonalData, StoredRunRecord } from '../../record/index.ts'
 import { giveFilesToRun } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { pdfFile } from '../../testing/made-up-documents.ts'
-import { MOST_SIDE, takenOut } from '../case-pictures.ts'
+import { MOST_SIDE, takenOut } from '../../recognition/for-models.ts'
 import { type ShownToModels, StoredCaseFiles, StoredCasePictures } from '../index.ts'
 
 let t: TestStore
@@ -251,4 +251,24 @@ test('the words that a check has taken out: a number in pieces, one beside a wor
   expect(out('13 of 3704 13', `13 of ${S}`)).toEqual(['13', '3704'])
   expect(out('nothing to hide', 'nothing to hide')).toEqual([])
   expect(out('', '')).toEqual([])
+})
+
+test('of a file that a step has opened with a key, an agent gets neither the text nor a picture, unless it may read it, and the work itself gets the text (#2169)', async () => {
+  const id = await handIn(sheet)
+  await readBy(id, reads('Invoice'), CHECKED)
+  const text = await handIn(new TextEncoder().encode('Vera gets 5254.35'), 'wage.txt')
+  const files = new StoredCaseFiles({ store: t.store, keys: KEYS })
+  const scope = { ...owner, releaseDigest: '' } as never
+  const look = async () => {
+    const read = await files.read(scope, text)
+    const work = await files.read(scope, text, undefined, 'for work')
+    const { pictures } = await casePictures().forModel(owner, named(id, 1), { allowed: [] }, signal)
+    return [read?.kind === 'no_text' ? read.why : read?.kind, work?.kind, JSON.stringify(read).includes('5254.35'), pictures.length]
+  }
+  const before = await look()
+  expect(before).toEqual(['text', 'text', true, 1])
+  for (const [opened, is] of [['{}', ['opened', 'text', false, 0]], ['{"agents": true}', before]] as const) {
+    await sql`update files set opened = ${opened}::text::jsonb where id in (${id}, ${text})`
+    expect(await look()).toEqual(is as never)
+  }
 })

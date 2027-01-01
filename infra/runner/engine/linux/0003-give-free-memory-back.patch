@@ -1,0 +1,47 @@
+Free memory goes back to the host
+
+With the kernel's own reporting of free pages. Measured: 326 MB idle, 641 to 807 MB while a container uses 500 MB, 343 MB
+five seconds after it ended.
+
+--- a/arch/um/kernel/physmem.c
++++ b/arch/um/kernel/physmem.c
+@@ -127,3 +127,39 @@
+ "    be more, and the excess, if it's ever used, will just be swapped out.\n"
+ "	Example: mem=64M\n\n"
+ );
++
++#ifdef CONFIG_PAGE_REPORTING
++#include <linux/page_reporting.h>
++#include <linux/scatterlist.h>
++
++/*
++ * Memory that is free here goes back to the host, which has it used until
++ * then: the whole physical memory is one file of the host, and the range is
++ * taken out of it. Whoever gets the pages next finds zeros.
++ */
++static int physmem_report(struct page_reporting_dev_info *dev,
++			  struct scatterlist *sgl, unsigned int nents)
++{
++	struct scatterlist *sg;
++	unsigned int i;
++	int err;
++
++	for_each_sg(sgl, sg, nents, i) {
++		err = os_drop_memory(sg_virt(sg), sg->length);
++		if (err)
++			return err;
++	}
++	return 0;
++}
++
++static struct page_reporting_dev_info physmem_reporting = {
++	.report = physmem_report,
++	.order = 6,
++};
++
++static int __init physmem_reporting_init(void)
++{
++	return page_reporting_register(&physmem_reporting);
++}
++late_initcall(physmem_reporting_init);
++#endif

@@ -11,12 +11,13 @@ import type { Json, JsonObject } from '../../json.ts'
 import type { AppFunction } from '../index.ts'
 import { type DriveFile, EVERYWHERE, folderIn, KINDS, nameIsFree, quoted, realFile } from './drive.ts'
 import { type Asks, got, sent } from '../asking.ts'
-import { isText } from '../common.ts'
+import { inAnswer, isText } from '../common.ts'
 import { listed } from './common.ts'
 
 /** `{{customer}}`, also with blanks inside. */
 const PLACE = /\{\{\s*(?!\s)([^{}\n]{0,199}[^{}\s])\s*\}\}/g
-const MARK = 'nexgile_call'
+/** Stands among the properties of a file that a try before this one has made. */
+export const MARK = 'nexgile_call'
 
 /** All texts, each paragraph on its own: a place that goes over the end of one is none. */
 function textsIn(value: Json | undefined, found: string[] = []): string[] {
@@ -70,7 +71,7 @@ const fillTemplate: AppFunction = async (parts) => {
     await nameIsFree(parts, name, folder)
     await writeDown({ begun: true })
     const { value } = await sent(parts, 'POST', '/files/{template}/copy', { at: 'drive', values: { template: template.id }, query: { ...EVERYWHERE, fields: 'id' }, body: { name, parents: [folder], appProperties: { [MARK]: run.uuid! } } })
-    file = (value as { id: string }).id
+    file = inAnswer((value as { id: string }).id, 'the number of the copy')
   }
   if (known?.file !== file) await writeDown({ file })
   const requests = [...places].flatMap(([place, written]) => written.map((text): Json => ({ replaceAllText: { containsText: { text, matchCase: true }, replaceText: values.get(place)! } })))
@@ -79,9 +80,9 @@ const fillTemplate: AppFunction = async (parts) => {
   return { file, name, link: `https://docs.google.com/${isDocument ? 'document' : 'presentation'}/d/${file}/edit` }
 }
 /** The copy that the try before this one has made. */
-async function copyWith(parts: Asks, uuid: string): Promise<string | null> {
+export async function copyWith(parts: Asks, uuid: string): Promise<string | null> {
   const { all } = await listed<{ id: string }>(parts, '/files', 'files', 1, { at: 'drive', query: { ...EVERYWHERE, includeItemsFromAllDrives: true, corpora: 'allDrives', q: `appProperties has { key=${quoted(MARK)} and value=${quoted(uuid)} } and trashed = false`, fields: 'nextPageToken,files(id)' } })
-  return all[0]?.id ?? null
+  return all[0] ? inAnswer(all[0].id, 'the number of the copy') : null
 }
 
 const findPlaces: AppFunction = async (parts) => {

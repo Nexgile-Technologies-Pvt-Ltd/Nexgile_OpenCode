@@ -21,6 +21,9 @@ bun run specs:depth fetch             # brings the nights here that GitHub keeps
   do come first.
 - **Each number leads to its sentences** with one press: what was not found, which statement no source supports, which criterion
   names no source. The address of a number can be sent to somebody (`#<run>/<number>`).
+- **A planted mistake that was not found** says where it was planted (the file, the line and its words), on which feature the answer
+  sheet expects it, and which pages of this run are nearest to it: there somebody should have noticed it.
+- **What nobody judged** has a list of its own beside the others ("Not judged"), and counts neither for a number nor against it.
 - **The last 30 runs** can be opened, two of one night as well. A night without a run has a gap in its line. A file that cannot
   be read is left out, and the page names it.
 - **A part that failed** stands above everything, with the step at which it ended. Numbers without a value say why.

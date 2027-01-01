@@ -6,7 +6,7 @@ import { SaveDraft, useSettingDraft, WaitingChange } from '../../pages/SettingDr
 import { type Shown, useTexts } from '../../state/console.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
-import { KnownPart } from '../../ui/Page.tsx'
+import { Failed, KnownPart } from '../../ui/Page.tsx'
 import { dateIn } from '../../ui/time.ts'
 import type { Space } from '../look.ts'
 
@@ -43,7 +43,7 @@ export function HowLong({ area, me, known, refresh }: HowLongProps) {
   const mayChange = area.roles.includes('administrator') && (area.features?.includes('settings') ?? false)
   const time = known.data?.time
   return (
-    <section aria-labelledby={id} className="h-full rounded-lg border bg-paper px-4 py-4" data-tour-at="kept">
+    <section aria-labelledby={id} className="flex-1 rounded-lg border bg-paper px-4 py-4" data-tour-at="kept">
       <h2 id={id} className="mb-2 text-label-lg font-semibold">
         {t('areaFiles.days.title')}
       </h2>
@@ -70,7 +70,7 @@ function Choice({ area, me, now, refresh }: Pick<HowLongProps, 'area' | 'me' | '
     return (
       <>
         <p className="text-label font-medium">{daysText(texts, now)}</p>
-        {isLocked ? <p className="mt-2 text-label text-secondary">{t('content.change.locked')}</p> : error && <ErrorNotice error={error} />}
+        {isLocked ? <p className="mt-2 text-label text-secondary">{t('content.change.locked')}</p> : <Failed error={error} />}
       </>
     )
   }

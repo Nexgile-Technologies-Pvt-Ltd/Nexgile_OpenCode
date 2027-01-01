@@ -20,6 +20,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { FakeGithubHelpers } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
+import { expectNoToolLink, openToolLink } from './support/feature-tools.ts'
 import { seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -90,8 +91,7 @@ test('RPO-15: naming the forks, the table, the evidence, the cost, a feature tha
   const [admin, editor, viewer] = [team.people[ADMIN]!.page, team.people[EDITOR]!.page, team.people[VIEWER]!.page]
 
   await test.step('from the features by keyboard; who may not manage repositories is told who can', async () => {
-    await openShown(editor, team, pathOf(team, '/features'), editor.locator('[data-forks-link]'))
-    await editor.locator('[data-forks-link]').focus()
+    await (await openToolLink(editor, team, KEY, 'forks')).focus()
     await editor.keyboard.press('Enter')
     await expect(editor.locator('[data-forks-none]')).toContainText(w('noneReader'))
     await expect(editor.locator('[data-forks-edit]')).toHaveCount(0)
@@ -261,8 +261,7 @@ test('RPO-15: naming the forks, the table, the evidence, the cost, a feature tha
       await reloadShown(editor, team, editor.locator('[data-forks-off]'))
       await expect(cell(editor, 'cart', NORDWIND)).toBeVisible()
       for (const name of ['edit', 'compare', 'start']) await expect(editor.locator(`[data-forks-${name}]`)).toHaveCount(0)
-      await openShown(editor, team, pathOf(team, '/features'), editor.locator('[data-features-list]'))
-      await expect(editor.locator('[data-forks-link]')).toHaveCount(0)
+      await expectNoToolLink(editor, team, KEY, 'forks')
     } finally {
       await setFlag('specs.product_forks', '--remove-deny-org', team.orgSlug)
     }

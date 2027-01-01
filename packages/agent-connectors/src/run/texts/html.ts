@@ -12,6 +12,8 @@ export interface Tag {
   inside: Array<Tag | string>
   /** As the system wrote it. */
   raw: string
+  /** Where that begins in the text that was read. */
+  from: number
 }
 
 const TAG = /<!--[^]*?(?:-->|$)|<!\[CDATA\[([^]*?)(?:\]\]>|$)|<(\/?)([A-Za-z][\w:.-]*)((?:\s+[\w:.-]+\s*(?:=\s*(?:"[^"]*"|'[^']*'))?)*)\s*(\/?)>/g

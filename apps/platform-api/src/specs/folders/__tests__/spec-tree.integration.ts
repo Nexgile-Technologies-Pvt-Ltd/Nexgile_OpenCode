@@ -461,8 +461,8 @@ describe('a feature is the one page of its name (DPH-7)', () => {
     expect(specOf(tree, shop).featureIds!.toSorted()).toEqual([shop.docs.checkout!, shop.docs.later!].toSorted())
     expect(tree.specs.find((x) => x.id === loose)).not.toHaveProperty('featureIds')
     const off = await treeOf(shop, s.P.whole, await depth(false))
-    // (`depth` is DPH-6's, under the same switch)
-    const added = new Set(['onePage', 'featureIds', 'depth'])
+    // (`depth` is DPH-6's and `designPlaces` DGN-5's, under the same switch)
+    const added = new Set(['onePage', 'featureIds', 'depth', 'designPlaces'])
     expect(off).toEqual(JSON.parse(JSON.stringify(tree), (key, value) => (added.has(key) ? undefined : value)))
     // a feature that is in the bin is none
     await s.w.t.admin`update spec_documents set deleted_at = now() where id = ${shop.docs.later!}`
@@ -572,7 +572,7 @@ describe('many', () => {
     return shop
   }
 
-  test('three questions to the database, whatever the size, also when no text was read before', async () => {
+  test('three questions to the database, whatever the size, and one more for the texts that were not read before', async () => {
     const own = () => asked.filter((name) => name.startsWith('specs.tree.') || name.startsWith('specs.suggestions.'))
     const small = await aShop()
     const large = await aLarge(20, 300)
@@ -581,7 +581,7 @@ describe('many', () => {
       for (const round of ['cold', 'warm']) {
         asked.length = 0
         await treeOf(shop, s.P.whole, counting)
-        expect([round, own()]).toEqual([round, ['specs.tree.read', 'specs.tree.flags', 'specs.suggestions.pending_by_document']])
+        expect([round, own()]).toEqual([round, ['specs.tree.read', ...(round === 'cold' ? ['specs.tree.texts'] : []), 'specs.tree.flags', 'specs.suggestions.pending_by_document']])
       }
       // and the texts need not come along another time
       const { rows } = await s.w.t.db.withOrg(s.A, async (tx) => ({ rows: await treeRows(tx, shop.projectId) }), { userId: s.P.whole.userId })

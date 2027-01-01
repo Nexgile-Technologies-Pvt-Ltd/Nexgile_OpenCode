@@ -8,7 +8,7 @@ import { placeFrom, placeText } from '@nexgile/agent-runtime/knowledge-bases'
 import { getObservations, getPersonInArea, listRuns, listTalkers, placesOfReceipts, type SearchSettings } from '@nexgile/agent-runtime/store'
 import { valuesOf } from '@nexgile/agent-spec/documents'
 import { fillFromInput } from '@nexgile/agent-spec/expr'
-import { type AgentPackage, basesAsOne, personIn, SearchReadCallSchema, type SearchWay } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, basesAsOne, personIn, type SearchAge, SearchReadCallSchema, type SearchWay } from '@nexgile/agent-spec/schema'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import type { Runtime } from '../runtime.ts'
@@ -29,6 +29,7 @@ export interface SearchOfRun {
   question: string
   by: SearchWay | null
   limit: number | null
+  age: SearchAge | null
   where: SearchSettings['where']
   whereOfCase: Array<{ field: string; case: string }>
   isForDecision: boolean
@@ -94,7 +95,7 @@ export async function searchOfRun(runtime: Runtime, area: string, caller: Caller
   if (done.personalDataDeleted && (await whyWithout(runtime, area, place.runId, place.done)) === 'left') throw new HttpError('conflict', 'What this search has found left the record after the run, because the terms of a system do not allow to keep it, and the question with it.', { reason: 'left' })
   if (done.personalDataDeleted) throw new HttpError('conflict', 'The personal data of this case is deleted, and the question with it.', { reason: 'deleted' })
 
-  const { search, by = null, limit = null, where = [] } = call.data
+  const { search, by = null, limit = null, age = null, where = [] } = call.data
   // with what the list of people says of them today
   const person = personIn(search).length === 0 ? null : await personToday(runtime, area, seen.forPerson, place.runId)
   const filled = fillFromInput(search, seen.input as JsonObject, { person })
@@ -111,7 +112,7 @@ export async function searchOfRun(runtime: Runtime, area: string, caller: Caller
       ? { base: null, version: null, group: { label: 'label' in group ? group.label : null, bases: open, versions: Object.fromEntries(versions.filter(([id]) => open.includes(id))) }, inIndex: open.some((id) => runtime.indexDesk.isRead(area, id)) }
       // a base that was empty then has shown no document. When nothing was found, the index of today is the better guess
       : { base: asked, version: version === undefined ? null : Number(version), group: null, inIndex: version === undefined && ((seen.documents ?? []).length > 0 || runtime.indexDesk.isRead(area, asked)) }),
-    question: typeof filled.value === 'string' ? filled.value : JSON.stringify(filled.value), by, limit,
+    question: typeof filled.value === 'string' ? filled.value : JSON.stringify(filled.value), by, limit, age,
     where: where.flatMap(({ field, is, value, today = false, or_empty: orEmpty = false, case: ofCase }) => (ofCase === undefined ? [{ field, is, values: today ? [] : (valuesOf(value) ?? []), today, orEmpty }] : [])),
     whereOfCase: where.flatMap(({ field, case: ofCase }) => (ofCase === undefined ? [] : [{ field, case: ofCase }])),
     isForDecision: read!.use === 'decide', person: seen.forPerson === null ? null : { id: seen.forPerson, name: names!.get(seen.forPerson) ?? null }, at: seen.at,

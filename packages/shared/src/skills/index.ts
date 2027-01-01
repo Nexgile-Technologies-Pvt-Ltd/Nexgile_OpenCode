@@ -34,7 +34,7 @@ export {
   loadNestedSkills,
   type NestedSkillsLoad,
 } from './storage.ts';
-export { BUILTIN_SKILL_NEEDS_TOOL, builtinSkillsDir, isBuiltinSkillUsable, setBuiltinSkillsDirForTests, setSpecsOffered } from './builtin-skills.ts';
+export { BUILTIN_SKILL_NEEDS_TOOL, builtinSkillsDir, isBuiltinSkillUsable, setBuiltinSkillsDirForTests, offerIncidentSkill, offerMeasuringSkills, setSpecsOffered } from './builtin-skills.ts';
 export * from './skill-paths.ts';
 export { NESTED_SKILL_SOURCES, NESTED_SKILLS_MAX_DEPTH, NESTED_SKILLS_MAX_FOLDERS, findNestedSkillFolders, nestedSkillName, nestedSkillScope } from './nested-skills.ts';
 export * from './org-skills-types.ts';

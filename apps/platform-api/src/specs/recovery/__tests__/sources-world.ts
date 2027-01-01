@@ -4,9 +4,10 @@
  */
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { SPECS_RECOVERY_ROUTES, type RecoveryRun, type RecoverySources } from '@nexgile/platform-client'
+import { SPECS_RECOVERY_ROUTES, SPECS_RECOVERY_TREE_ROUTES, type RecoveryRun, type RecoverySources } from '@nexgile/platform-client'
 import { checkSpecAgentChatRequest, type SpecAgentChatEvent, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
+import { asksForDesigns, designsAsked, designText } from '../../../../test/helpers/design-answers.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
 import { addKnowledgeFile } from '../../../../test/helpers/knowledge-file.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -68,12 +69,16 @@ export interface FileRows {
   languages?: string[]
 }
 
+const ROUTES = { ...SPECS_RECOVERY_ROUTES, ...SPECS_RECOVERY_TREE_ROUTES }
+
 export class SourcesWorld {
   readonly people = {} as Record<Who, Person>
   readonly turns: Turn[] = []
   /** What a test's agent did wrong: it must stay empty. */
   readonly problems: string[] = []
   script: Script = async () => undefined
+  /** The answers after the areas that write how the features work inside (DGN-3). They are no `turns`, and the script does not see them. */
+  readonly designs: Turn[] = []
   isOn = true
   private runner!: FakeRunnerCalls
   private readonly git: Record<'shop' | 'mail', string> = { shop: Bun.randomUUIDv7(), mail: Bun.randomUUIDv7() }
@@ -84,7 +89,7 @@ export class SourcesWorld {
     readonly w: OrgsWorld,
     readonly app: WorldApp,
     readonly c: TwoOrgContext,
-    private readonly sctx: SpecsContext,
+    readonly sctx: SpecsContext,
   ) {
     const stamp = Date.now().toString(36)
     this.names = { shop: `acme-${stamp}/shop`, mail: `acme-${stamp}/mail` }
@@ -199,13 +204,14 @@ export class SourcesWorld {
         return call('propose_document', input)
       },
     }
-    this.turns.push(t)
+    const isDesigns = asksForDesigns(req.prompt)
+    ;(isDesigns ? this.designs : this.turns).push(t)
     let seq = 0
     const usage = { inputTokens: 10, outputTokens: 5, costUsd: 0.1, model: 'deepseek-chat', toolCalls: 1 }
     const push = (event: Omit<SpecAgentChatEvent, 'chatId' | 'messageId' | 'seq'>) => void this.runner.push('specs:agentChatEvent', [ENGINE_WS, { chatId: req.chatId, messageId: req.messageId, seq: ++seq, ...event }])
     void (async () => {
       try {
-        const said = await this.script(t)
+        const said = isDesigns ? await this.writeDesigns(t) : await this.script(t)
         await this.minute()
         if (typeof said === 'object') push({ kind: 'error', error: said.error as 'timeout', usage, toolsUnreachable: false })
         else push({ kind: 'done', text: said ?? 'Done.', usage, toolsUnreachable: false, ...(req.repositories?.length ? { commits: Object.fromEntries(req.repositories.map((r) => [r, COMMIT])) } : {}) })
@@ -215,6 +221,18 @@ export class SourcesWorld {
       }
     })()
     return { sessionId: `session-${this.turns.length}`, continued: false, toolsReachable: true }
+  }
+
+  private async writeDesigns(t: Turn): Promise<void> {
+    for (const { feature, name, open } of designsAsked(t.req.prompt)) {
+      const input = { type: 'system_design', scope: 'module', title: `${feature} design`, name, summary: 'From the code', markdown: designText(), ...(open.length > 0 ? { open } : {}) }
+      let made = await t.call('propose_document', input)
+      if (made.structuredContent?.code === 'rules_not_read') {
+        for (const skill of (made.structuredContent.details as { skills: Array<{ name: string }> }).skills) await t.call('read_skill', { project: /\bSO\d+\b/.exec(t.req.prompt)?.[0], skill: skill.name })
+        made = await t.call('propose_document', input)
+      }
+      if (made.isError) throw new Error(made.content?.[0]?.text)
+    }
   }
 
   /** An answer takes a minute; whoever holds one moves its lease on meanwhile. */
@@ -310,8 +328,8 @@ export class SourcesWorld {
     }
   }
 
-  async call(who: Person | null, name: keyof typeof SPECS_RECOVERY_ROUTES, params: Record<string, string>, body?: unknown, query = ''): Promise<Answer> {
-    const r = SPECS_RECOVERY_ROUTES[name]
+  async call(who: Person | null, name: keyof typeof ROUTES, params: Record<string, string>, body?: unknown, query = ''): Promise<Answer> {
+    const r = ROUTES[name]
     const path = r.path.replace(/:(\w+)/g, (_, k: string) => (k === 'orgId' ? this.orgId : params[k]!))
     const a = await this.app.call(who, r.method, path + query, body)
     if (a.status < 300) r.response.parse(a.body)
@@ -331,7 +349,8 @@ export class SourcesWorld {
     return a.body as RecoveryRun
   }
 
+  /** The answers of the run, without those that write the designs (`designs`). */
   async jobs(ids: { runId: string }): Promise<Array<{ kind: string; state: string; error: string | null }>> {
-    return (await this.w.t.admin`select kind, state, error from recovery_jobs where run_id = ${ids.runId} order by started_at, id`) as Array<{ kind: string; state: string; error: string | null }>
+    return (await this.w.t.admin`select j.kind, j.state, j.error from recovery_jobs j left join recovery_areas a on a.id = j.area_id where j.run_id = ${ids.runId} and a.page is null order by j.started_at, j.id`) as Array<{ kind: string; state: string; error: string | null }>
   }
 }

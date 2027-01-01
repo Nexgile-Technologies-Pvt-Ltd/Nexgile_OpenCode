@@ -1,4 +1,5 @@
 /** `alerts/<id>`: one alert that was told, the page behind the link of its messages. Whoever looks after it says so here, and then nobody hears of it again before it is over. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { ApiError, type Answer } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
@@ -21,7 +22,8 @@ import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { pathTo } from '../asked.ts'
-import { foundMore, foundTitle, hostOf, isOfDay, minutesIn, placeOf, type Rule, stateOfTold, whenIn, whenMore, whenTitle, whyWords } from '../words.ts'
+import { foundMore, foundTitle, hostOf, isOfDay, minutesIn, placeOf, type Rule, stateOfTold, whenIn, whenMore, whenTitle } from '../words.ts'
+import { whyWords } from '../shared.ts'
 import { BackToAlerts } from './ToldList.tsx'
 
 type One = Answer<'alerts.told_one'>
@@ -107,7 +109,7 @@ function Taking({ area, me, told, at, refresh }: { area: string; me: string; tol
           </Button>
         )}
       </div>
-      <p className="text-label text-secondary">{t(isOfDay(told) ? 'alerts.next.day' : overAt !== null ? 'alerts.next.over' : taken !== null ? 'alerts.next.taken' : told.againAt !== null ? 'alerts.next.again' : 'alerts.next.once', { at: whenIn(texts, told.againAt ?? told.openedAt, Date.now(), told.timeZone) })}</p>
+      <p className="text-label text-secondary">{t(isOfDay(told) ? 'alerts.next.day' : overAt !== null ? 'alerts.next.over' : taken !== null ? 'alerts.next.taken' : told.againAt !== null ? 'alerts.next.again' : 'alerts.next.once', { at: whenIn(texts, told.againAt ?? told.openedAt, serverNow(), told.timeZone) })}</p>
       <Said when={said} isAnswer className="empty:hidden">
         {said && <Notice kind="good">{t(said.text, { who: said.who ?? '' })}</Notice>}
       </Said>

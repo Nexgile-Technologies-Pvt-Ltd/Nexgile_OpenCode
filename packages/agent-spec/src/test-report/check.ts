@@ -76,12 +76,12 @@ export async function checkReport({ report: bytes, package: pkg, digest, models,
 
   const set = report.test_set
   if (locked) {
-    if ((await testSetDigest(casesOf(pkg, locked), pkg.judges)) !== set.digest) add('another_test_set', 'The test set was changed after the tests. Run them again.')
+    if ((await testSetDigest(casesOf(pkg, locked), pkg)) !== set.digest) add('another_test_set', 'The test set was changed after the tests. Run them again.')
   } else {
     // without the locked cases nobody can work out the digest. The open ones have to be those of the package, and the package has its own digest
     const open = mainPart(report).cases.filter((one) => !one.locked)
     const isSame = open.length === Object.keys(pkg.tests).length && open.every(({ id, must }) => Object.hasOwn(pkg.tests, id) && must === (pkg.tests[id]!.must ?? true))
-    if (!isSame || (set.locked === 0 && (await testSetDigest(casesOf(pkg), pkg.judges)) !== set.digest)) add('another_test_set', 'The cases of the report are not the tests of this package. Run them again.')
+    if (!isSame || (set.locked === 0 && (await testSetDigest(casesOf(pkg), pkg)) !== set.digest)) add('another_test_set', 'The cases of the report are not the tests of this package. Run them again.')
   }
 
   const tools = await toolDigests(pkg)

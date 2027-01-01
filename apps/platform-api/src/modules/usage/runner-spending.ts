@@ -51,6 +51,8 @@ export const SPENDING: SpendingTable = {
     'codeRelease:compare': null,
     'codeHistory:lines': null,
     'codeHistory:merged': null,
+    'security:surveyRepository': null,
+    'security:readCode': null,
   },
   'code-index': {
     'workspaces:get': null,
@@ -58,6 +60,8 @@ export const SPENDING: SpendingTable = {
     'codebaseIndex:refresh': null,
     'codebaseIndex:search': null,
     'codebaseIndex:apiCalls': null,
+    'codebaseIndex:pack': null,
+    'codebaseIndex:packRead': null,
     'codeGraph:uses': null,
     'codeGraph:reach': null,
     'codeGraph:settingTables': null,
@@ -72,18 +76,33 @@ export const SPENDING: SpendingTable = {
     'threads:getProject': null,
     'threads:sendToThread': 'cloud_run',
   },
+  // CLI-5: a chat that arrives takes no step by itself
+  'chat-moves': { 'chatMoves:prepare': null, 'chatMoves:take': null, 'chatMoves:drop': null, 'chatMoves:look': null, 'chatMoves:give': null, 'chatMoves:gone': null },
+  publications: { 'publications:make': null, 'publications:piece': null },
+  // CLI-8, EVR-4: the answer or the message of a person who sees the chat or thread, which goes on with it as after one in the app
+  'all-work': { 'allWork:answer': 'thread', 'allWork:tell': 'thread' },
+  // SHW-4: a message or an answer of somebody with whom the chat was shared goes into it as words in the app do. The chat asks for their budget before its
+  // turn, keeps the words and says so. Refused here they would wait for a workspace that runs
+  'shared-chats': { 'sharedChats:follow': null, 'sharedChats:look': null, 'sharedChats:say': null, 'sharedChats:answer': null },
   // SHW-2: a visitor's comment is work for the thread of the app, at the cost of who shared it
   previews: { 'previews:describe': null, 'previews:apps': null, 'previews:start': null, 'previews:comment': 'thread', 'previews:link': null },
+  // SHW-6: an editor is a person's own work, without a model
+  'web-editor': { 'webEditor:open': null, 'webEditor:state': null, 'webEditor:close': null },
   // EVR-1: an answer to a message on a phone goes to the thread as the person's own message, and the agent works on
   push: {
     'workspaces:get': null,
     'threads:getWait': null,
     'threads:answerWait': 'thread',
   },
+  // DOR-4, CLI-2: a yes from a chat program or the terminal lets the thread go on, which it does with its own budget
+  'cowork-chat': { 'workspaces:get': null, 'threads:answerOutsideAsk': 'thread' },
+  // AUT-8: words for the coordinator of a workstream, and a yes to the threads that it suggests
+  'cowork-workstreams': { 'workspaces:get': null, 'threads:outsideWorkstream': 'thread' },
   'cowork-doors': {
     'workspaces:get': null,
     'threads:startOutsideThread': 'thread',
     'threads:sendToOutsideThread': 'thread',
+    'threads:readOutsideThread': null,
     'threads:stopThread': null,
     'threads:getProject': null,
   },
@@ -96,6 +115,8 @@ export const SPENDING: SpendingTable = {
     'machine:hold': null,
     'machine:release': null,
     'machine:load': null,
+    'machine:thread': null,
+    'machine:home': null,
   },
   // The build runs the commands of the environment, and no agent
   environments: {
@@ -107,6 +128,8 @@ export const SPENDING: SpendingTable = {
   'task-starts': {
     'workspaces:get': null,
     'automations:startTasks': 'automation',
+    // a script says whether a run begins, and no model is asked
+    'automations:checkStarts': null,
   },
 }
 
@@ -116,8 +139,12 @@ export function workOfCall(service: string, channel: string): SpendWork | null {
   return channels && Object.hasOwn(channels, channel) ? (channels[channel] ?? null) : null
 }
 
-/** Studio's assistant and the automatic review of pull requests use the channels of the agent of Specs. */
-const workOfAgent = (kind: string | undefined): SpendWork => (kind === 'studio_agent' ? 'studio' : kind === 'review_agent' ? 'review' : 'specs')
+/** AUT-8: a look at a workstream, where it lives, and a pause cost nothing. */
+const COSTS_NOTHING = new Set(['list', 'lives', 'asks', 'pause'])
+const isFree = (channel: string, [, request]: readonly unknown[]): boolean => channel === 'threads:outsideWorkstream' && COSTS_NOTHING.has((request as { do?: string } | undefined)?.do ?? '')
+
+/** Studio's assistant, the automatic review of pull requests and the searches of repositories use the channels of the agent of Specs. */
+const workOfAgent = (kind: string | undefined): SpendWork => (kind === 'studio_agent' ? 'studio' : kind === 'review_agent' ? 'review' : kind === 'search_agent' ? 'scan' : 'specs')
 
 /** `detail` of the refusal. */
 export const BUDGET_ENDED = 'budget_ended'
@@ -143,7 +170,7 @@ export function withBudgets(calls: RunnerCalls, o: { db: Db; budgets: Pick<Budge
   return {
     ...calls,
     callRunner: async (target, channel, args, opts) => {
-      const work = workOfCall(opts.service, channel)
+      const work = isFree(channel, args) ? null : workOfCall(opts.service, channel)
       if (work && o.budgets.on(target.orgId)) await mayStart(target.orgId, target.workspaceId, work, opts.actingFor)
       return calls.callRunner(target, channel, args, opts) as Promise<never>
     },

@@ -31,8 +31,8 @@ export interface TreeHeadProps {
   /** What the person can add; nothing: no button. */
   adds: readonly TreeAdd[]
   addLabel?: string
-  /** How much a long tree has in all. */
-  count?: string | null
+  /** How much a long tree has in all, as a number and in words. */
+  count?: { number: string; words: string } | null
 }
 
 export function TreeHead({ title, count = null, filterId, isFilterOpen, isFiltered, onFilter, adds, addLabel }: TreeHeadProps) {
@@ -40,8 +40,13 @@ export function TreeHead({ title, count = null, filterId, isFilterOpen, isFilter
   const words = t(isFilterOpen ? 'specs.tree.filter.close' : 'specs.tree.filter.open')
   return (
     <>
-      <h2 id={TREE_TITLE_ID}>{title}</h2>
-      {count !== null && <span className="shrink-0 text-label-sm text-muted-foreground" data-tree-count="">{count}</span>}
+      <h2 id={TREE_TITLE_ID} title={count?.words}>{title}</h2>
+      {count !== null && (
+        <span className="frame-tree-count" title={count.words} data-tree-count="">
+          <span aria-hidden="true">{count.number}</span>
+          <span className="sr-only">{count.words}</span>
+        </span>
+      )}
       <button type="button" className="frame-button" aria-label={words} title={words} aria-expanded={isFilterOpen} aria-controls={isFilterOpen ? filterId : undefined} onClick={onFilter} data-tree-filter-button="" data-on={isFiltered ? '' : undefined}>
         <ListFilter aria-hidden="true" />
       </button>

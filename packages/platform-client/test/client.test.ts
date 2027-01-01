@@ -36,7 +36,7 @@ describe('the default route table', () => {
 describe('a client that starts with a part of the routes', () => {
   const partial = (moreRoutes: () => Promise<typeof TEST_ROUTES>) => {
     const { fetch, calls } = mockFetch((call) => (call.method === 'DELETE' ? new Response(null, { status: 204 }) : json(THING)))
-    return { calls, client: createClient<typeof TEST_ROUTES>({ baseUrl: BASE, auth: { type: 'cookie' }, fetch, routes: { 'things.get': TEST_ROUTES['things.get'] }, moreRoutes }) }
+    return { calls, client: createClient<typeof TEST_ROUTES>({ baseUrl: BASE, auth: { type: 'cookie' }, fetch, retryDelaysMs: [1, 1], routes: { 'things.get': TEST_ROUTES['things.get'] }, moreRoutes }) }
   }
   const params = { orgId: ORG, thingId: 'one' }
 
@@ -66,13 +66,25 @@ describe('a client that starts with a part of the routes', () => {
     expect(unknown?.code).toBe('not_found')
   })
 
+  test('a table whose file is lost on the way is asked for again, as often as a request, and all who wait get it', async () => {
+    let lost = 2
+    let loads = 0
+    const { client: c, calls } = partial(async () => {
+      loads++
+      if (lost-- > 0) throw new TypeError('Failed to fetch dynamically imported module')
+      return TEST_ROUTES
+    })
+    await Promise.all([c.call('things.delete', { params }), c.call('things.delete', { params })])
+    expect([loads, calls.length]).toEqual([3, 2])
+  })
+
   /** What begins with `things.` loads alone. Each load answers when `open` says so. */
   const inParts = (part: Partial<typeof TEST_ROUTES>) => {
     const { fetch, calls } = mockFetch((call) => (call.method === 'DELETE' ? new Response(null, { status: 204 }) : json(THING)))
     const loads: string[] = []
     const wait: Record<'part' | 'all', Promise<void>> = { part: Promise.resolve(), all: Promise.resolve() }
     const c = createClient<typeof TEST_ROUTES>({
-      baseUrl: BASE, auth: { type: 'cookie' }, fetch, routes: {},
+      baseUrl: BASE, auth: { type: 'cookie' }, fetch, retryDelaysMs: [1, 1], routes: {},
       moreRoutes: async () => {
         loads.push('all')
         await wait.all
@@ -132,7 +144,8 @@ describe('a client that starts with a part of the routes', () => {
     expect(calls).toHaveLength(0)
     wait.part = Promise.resolve()
     expect(await c.call('things.get', { params })).toEqual(THING)
-    expect(loads).toEqual(['part', 'part'])
+    // three times for the first call, as a request
+    expect(loads).toEqual(['part', 'part', 'part', 'part'])
   })
 })
 
@@ -333,6 +346,21 @@ describe('retries', () => {
     expect((await failure(c.call('things.create', { params: { orgId: ORG }, body: { name: 'one' } }))).code).toBe('internal')
   })
 
+  test('a page in the place of an answer is from something on the way: its 403 says nothing about a role, and its 404 nothing about what was asked for', async () => {
+    const page = (status: number) => new Response('<!doctype html><title>Blocked</title>', { status, headers: { 'content-type': 'text/html; charset=utf-8' } })
+    for (const status of [200, 403, 404, 405, 407, 451]) {
+      const { c, calls } = client(() => page(status))
+      const e = await failure(c.call('things.create', { params: { orgId: ORG }, body: { name: 'one' } }))
+      expect([e.status, e.code, e.reason, e.message]).toEqual([0, 'network', 'answered_on_the_way', `things.create: something on the way answered, with HTTP ${status}`])
+      expect(calls).toHaveLength(1)
+    }
+    // these mean the same, whoever says them, and what is no page is from the service
+    for (const [status, code] of [[401, 'unauthenticated'], [413, 'payload_too_large'], [429, 'rate_limited']] as const) {
+      expect((await failure(client(() => page(status)).c.call('things.create', { params: { orgId: ORG }, body: { name: 'one' } }, { retry: false }))).code).toBe(code)
+    }
+    expect((await failure(client(() => new Response('', { status: 403 })).c.call('things.create', { params: { orgId: ORG }, body: { name: 'one' } }))).code).toBe('forbidden')
+  })
+
   test('an error names the method of its call, so that a page asks a reading again and never a change', async () => {
     const away = client(() => new Response('', { status: 502 })).c
     const cut = client(() => 'network').c
@@ -365,6 +393,39 @@ describe('retries', () => {
     const e = await failure(c.call('things.create', { params: { orgId: ORG }, body: { name: 'one' } }))
     expect(e.code).toBe('unavailable')
     expect(calls).toHaveLength(1)
+  })
+
+  test('a change that the service knows again is asked for again without a key, and what is gone after that was deleted', async () => {
+    const at = { params: { orgId: ORG, thingId: 't' } }
+    const rename = (c: PlatformClient<typeof TEST_ROUTES>, retry?: boolean) => c.call('things.rename', { ...at, body: { name: 'two', was: 'one' } }, { retry })
+    const lost = client((_, n) => (n === 0 ? 'network' : json(THING)))
+    expect(await rename(lost.c)).toEqual(THING)
+    expect(lost.calls).toHaveLength(2)
+    expect([...lost.calls[1]!.headers]).toEqual([...lost.calls[0]!.headers])
+    expect(lost.calls[1]!.headers.has('idempotency-key')).toBe(false)
+    expect(lost.calls[1]!.body).toEqual(lost.calls[0]!.body)
+    const away = client(() => 'network')
+    expect((await failure(rename(away.c))).code).toBe('network')
+    expect(away.calls).toHaveLength(3)
+    const once = client(() => 'network')
+    expect((await failure(rename(once.c, false))).code).toBe('network')
+    expect(once.calls).toHaveLength(1)
+    // what is said the second time counts: somebody else can have been faster
+    const faster = client((_, n) => (n === 0 ? 'network' : apiError('conflict', 409)))
+    expect((await failure(rename(faster.c))).code).toBe('conflict')
+
+    const gone = client((_, n) => (n === 0 ? 'network' : apiError('not_found', 404)))
+    expect(await gone.c.call('things.forget', at)).toBeUndefined()
+    const unpinned = client((_, n) => (n === 0 ? 'network' : apiError('not_found', 404)))
+    expect(await unpinned.c.call('things.unpin', at)).toEqual({})
+    const never = client(() => apiError('not_found', 404))
+    expect((await failure(never.c.call('things.forget', at))).code).toBe('not_found')
+    const other = client((_, n) => (n === 0 ? 'network' : apiError('not_found', 404)))
+    expect((await failure(rename(other.c))).code).toBe('not_found')
+    // a route that does not say so is asked once
+    const plain = client(() => 'network')
+    expect((await failure(plain.c.call('things.delete', at))).code).toBe('network')
+    expect(plain.calls).toHaveLength(1)
   })
 
   test('with an idempotency key a POST is retried with the same Idempotency-Key, also through 409 idempotency_in_progress', async () => {
@@ -601,6 +662,13 @@ describe('If-None-Match (PLT-09 secrets)', () => {
     },
   }
   const put = { params: { orgId: ORG, name: 'DEPLOY_TOKEN' }, body: { value: 'value-1', kind: 'env' as const } }
+
+  test('an answer of the platform before, which does not say "for builds": the secret is not for builds', async () => {
+    const { forBuilds: _, ...before } = SECRET.secret
+    const m = mockFetch(() => json({ secret: before }))
+    const answer = await createPlatformClient({ baseUrl: BASE, auth: { type: 'cookie' }, fetch: m.fetch }).call('secrets.org.put', put)
+    expect(answer.secret).toMatchObject({ name: 'DEPLOY_TOKEN', shareWithWorkspaces: false, forBuilds: false })
+  })
 
   test("ifNoneMatch '*' sends If-None-Match: * on a PUT; without it no such header is sent", async () => {
     const m = mockFetch(() => json(SECRET, 201))

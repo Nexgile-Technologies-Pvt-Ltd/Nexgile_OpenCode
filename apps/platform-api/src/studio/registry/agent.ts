@@ -2,7 +2,9 @@
 import type { OrgTx } from '@nexgile/db'
 import { STUDIO_AGENTS_LIMITS, STUDIO_REGISTRY_LIMITS as L, type StudioAgentPage, type StudioAgentWork } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
-import { findAgents, ORDER, placeOf } from '../agents/service.ts'
+import { agentOfStep } from '../agents/parts.ts'
+import { factsInPackages } from '../agents/facts.ts'
+import { findAgents, ORDER, placeOf, readingUntil } from '../agents/service.ts'
 import { filesOf, person, readFiles } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
 import { runRelease } from '../releases/run.ts'
@@ -18,7 +20,7 @@ function asksFor(value: unknown, agent: string): boolean {
   if (Array.isArray(value)) return value.some((one) => asksFor(one, agent))
   if (value === null || typeof value !== 'object') return false
   const step = value as Record<string, unknown>
-  return ((step.kind === 'agent' || step.kind === 'improve' || step.kind === 'plan' || step.kind === 'computer') && step.agent === agent) || Object.values(step).some((one) => asksFor(one, agent))
+  return agentOfStep(step) === agent || Object.values(step).some((one) => asksFor(one, agent))
 }
 
 async function workflowsWith(tx: OrgTx, projectId: string, version: number, agent: string): Promise<StudioAgentPage['usedBy']> {
@@ -51,7 +53,8 @@ export async function agentPage(tx: OrgTx, projectId: string, id: string, now: n
   const note = (await db.listNotes(tx, projectId)).find(({ agent }) => agent === id)
   const from = daysAgo(now, L.days)
   const told = toldOf(agents, await db.projectsOfPackages(tx), { runtimes, works: await db.worksSince(tx, from), heard: await db.heardOfAgents(tx) })
-  const item = ownItem(found, note, folders, told, await db.lookedAt(tx), now)
+  const facts = (await factsInPackages(tx, [found], readingUntil())).get(`${projectId} ${id}`)
+  const item = ownItem(found, facts, note, folders, told, await db.lookedAt(tx), now)
 
   const counted = new Set(told.placesOf.get(`${projectId} ${id}`))
   const packages = [...new Set([...counted].map((place) => (told.works.get(place) ?? told.heard.get(place))!.package))]

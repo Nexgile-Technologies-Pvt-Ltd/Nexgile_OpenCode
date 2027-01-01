@@ -311,9 +311,17 @@ export function createTalk(base: GraphBase): Area {
     if ([...c.query.keys()].length > 0) throw failure(400, 'BadRequest', 'Query options are not allowed here.')
     return { status: 200, body: { '@odata.context': `${contextOf(place)}/$entity`, ...shown(place, message, c) } }
   }
+  /** What the owner of a team agreed to when the app came in: https://learn.microsoft.com/en-us/graph/api/channel-list-messages#permissions */
+  const agreed: Route['agreed'] = {
+    needs: ['ChannelMessage.Read.Group'],
+    there(at) {
+      const place = rooms().teams().find(t => t.groupId === at.team)?.channels.find(p => p.id === at.channel)
+      return place ? rooms().consents(place) : []
+    },
+  }
   /** The same address for a message of a channel, for an answer to it, and for a message of a chat. */
-  const eachMessage = (method: string, more: string, person: { channel: string[]; chat: string[] }, run: Route['run'], { app = null as { channel: string[]; chat: string[] } | null, chats = ['/chats/{chat}/messages'] } = {}): Route[] => [
-    ...['/{message}', '/{message}/replies/{reply}'].map(at => ({ on: `${method} ${IN_CHANNEL}${at}${more}`, person: person.channel, app: app?.channel ?? null, run })),
+  const eachMessage = (method: string, more: string, person: { channel: string[]; chat: string[] }, run: Route['run'], { app = null as { channel: string[]; chat: string[] } | null, chats = ['/chats/{chat}/messages'], isRead = false } = {}): Route[] => [
+    ...['/{message}', '/{message}/replies/{reply}'].map(at => ({ on: `${method} ${IN_CHANNEL}${at}${more}`, person: person.channel, app: app?.channel ?? null, ...(isRead && { agreed }), run })),
     ...chats.map(at => ({ on: `${method} ${at}/{message}${more}`, person: person.chat, app: app?.chat ?? null, run })),
   ]
   const MINE = '~/chats/{chat}/messages'
@@ -322,14 +330,14 @@ export function createTalk(base: GraphBase): Area {
   return {
     speaks: 'teams',
     routes: [
-      { on: `GET ${IN_CHANNEL}`, person: READS.channel, app: READS.channel.filter(name => name !== 'ChannelMessage.ReadWrite'), run: ofChannel },
+      { on: `GET ${IN_CHANNEL}`, person: READS.channel, app: READS.channel.filter(name => name !== 'ChannelMessage.ReadWrite'), agreed, run: ofChannel },
       { on: `POST ${IN_CHANNEL}`, person: SEND.channel, app: null, run: c => write(c, channelOf(c), null) },
-      { on: `GET ${IN_CHANNEL}/{message}/replies`, person: READS.channel, app: READS.channel.filter(name => name !== 'ChannelMessage.ReadWrite'), run: answersOf },
+      { on: `GET ${IN_CHANNEL}/{message}/replies`, person: READS.channel, app: READS.channel.filter(name => name !== 'ChannelMessage.ReadWrite'), agreed, run: answersOf },
       { on: `POST ${IN_CHANNEL}/{message}/replies`, person: SEND.channel, app: null, run(c) {
         const place = channelOf(c)
         return write(c, place, parentOf(c, place))
       } },
-      ...eachMessage('GET', '', READS, one, { app: { channel: ['ChannelMessage.Read.All', 'Group.Read.All', 'Group.ReadWrite.All'], chat: ofApp(['Chat.Read', 'Chat.ReadWrite']) }, chats: ['/chats/{chat}/messages', MINE] }),
+      ...eachMessage('GET', '', READS, one, { app: { channel: ['ChannelMessage.Read.All', 'Group.Read.All', 'Group.ReadWrite.All'], chat: ofApp(['Chat.Read', 'Chat.ReadWrite']) }, chats: ['/chats/{chat}/messages', MINE], isRead: true }),
       // the picture itself: https://learn.microsoft.com/en-us/graph/api/chatmessagehostedcontent-get
       ...eachMessage('GET', '/hostedContents/{picture}/$value', { channel: ['ChannelMessage.Read.All', 'Group.Read.All', 'Group.ReadWrite.All'], chat: READS.chat }, (c) => {
         const place = placeOf(c)
@@ -338,7 +346,7 @@ export function createTalk(base: GraphBase): Area {
         const picture = message.deleted ? undefined : message.pictures?.find(one => one.id === c.at.picture)
         if (!picture) throw failure(404, 'NotFound', 'The hosted content is not there.')
         return { status: 200, headers: { 'content-type': picture.type }, body: picture.bytes }
-      }, { app: { channel: ['ChannelMessage.Read.All', 'Group.Read.All', 'Group.ReadWrite.All'], chat: ofApp(['Chat.Read', 'Chat.ReadWrite']) } }),
+      }, { app: { channel: ['ChannelMessage.Read.All', 'Group.Read.All', 'Group.ReadWrite.All'], chat: ofApp(['Chat.Read', 'Chat.ReadWrite']) }, isRead: true }),
       ...eachMessage('PATCH', '', { channel: ['ChannelMessage.ReadWrite', 'Group.ReadWrite.All'], chat: ['Chat.ReadWrite'] }, edit),
       // a message of a chat goes at the address of whoever wrote it
       ...eachMessage('POST', '/softDelete', { channel: ['ChannelMessage.ReadWrite'], chat: ['Chat.ReadWrite'] }, remove, { chats: [MINE] }),

@@ -1,0 +1,21 @@
+id: get-parcel
+title: Look for a parcel
+object: parcel
+connection: shop
+call: { method: GET, path: "/parcels/{parcelId}" }
+input:
+  type: object
+  properties:
+    parcelId: { type: string, title: Number of the parcel, minLength: 1, maxLength: 40 }
+  required: [parcelId]
+output:
+  type: object
+  properties:
+    parcelId: { type: string }
+    place: { type: string }
+    customerNumber: { type: string }
+  required: [parcelId, place, customerNumber]
+state: approved
+source: { kind: service, ref: shop, place: "GET /parcels/{parcelId}" }
+owner: role:service-head
+valid: { from: 2026-01-01, until: null }

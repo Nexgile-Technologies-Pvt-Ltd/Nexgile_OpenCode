@@ -50,9 +50,11 @@ function serve() {
     async fetch(request) {
       const { pathname, searchParams, origin } = new URL(request.url)
       if (pathname === '/token') return Response.json({ access_token: secretOf('token'), token_type: 'Bearer', expires_in: 3600, scope: repeats([decodeURIComponent(/client_secret=([^&]+)/.exec(await request.text())![1]!)], 'token') })
-      const sent = request.headers.get('x-api-key') ?? request.headers.get('authorization')!
+      const sent = request.headers.get('x-api-key') ?? request.headers.get('authorization')
+      // the test of a connection first looks whether the address answers at all, without a key. Then it asks with the key and hears it back, as a run does
+      if (sent === null) return new Response(null, { status: 401 })
       const secrets = [sent, sent.replace(/^(Bearer|Basic) /, ''), ...(sent.startsWith('Basic ') ? [atob(sent.slice(6)), atob(sent.slice(6)).replace('agents:', '')] : [])]
-      const { how, by = '' } = (request.method === 'GET' ? { how: searchParams.get('how') } : await request.json()) as { how: How; by?: string }
+      const { how, by = '' } = (request.method === 'GET' ? { how: searchParams.get('how') ?? 'as_check' } : await request.json()) as { how: How; by?: string }
       const isFirst = !calls.some((one) => one.how === how && one.by === by && one.sent === sent)
       calls.push({ how, method: request.method, by, sent })
       const said = repeats(secrets, how)

@@ -20,7 +20,7 @@ export interface SignsIn {
   client_certificate?: boolean | undefined
 }
 
-export type PartName = 'token' | 'key' | 'password' | 'secret' | 'key_password' | 'certificate' | 'certificate_key' | 'certificate_password' | 'access_key_id' | 'secret_access_key' | 'session_token' | 'organisation_key'
+export type PartName = 'token' | 'key' | 'signing_key' | 'password' | 'secret' | 'key_password' | 'certificate' | 'certificate_key' | 'certificate_password' | 'access_key_id' | 'secret_access_key' | 'session_token' | 'organisation_key'
 interface Part extends SecretPart {
   name: PartName
 }
@@ -45,7 +45,8 @@ function ofWay(signIn: unknown): Part[] {
   // a page asks before anybody has checked the settings
   const given = (typeof said === 'object' && said !== null ? said : {}) as Record<string, unknown>
   switch (way) {
-    case 'header':
+    // a system that is asked with the key, and takes a signature with other words at some of its addresses
+    case 'header': return 'signs' in signIn && signIn.signs !== undefined ? [need('key'), may('signing_key')] : [need('key')]
     case 'path': return [need('key')]
     case 'basic':
     case 'soap_header': return [need('password')]
@@ -64,7 +65,7 @@ function ofWay(signIn: unknown): Part[] {
 }
 
 /** How an account signs in to a database when the settings do not name a way. */
-export const usualWay = (system: unknown): string => ({ snowflake: 'key_pair', databricks: 'oauth', bigquery: 'machine', dynamodb: 'machine' })[String(system)] ?? 'password'
+export const usualWay = (system: unknown): string => ({ snowflake: 'key_pair', databricks: 'oauth', salesforce: 'oauth', dynamics: 'oauth', bigquery: 'machine', dynamodb: 'machine' })[String(system)] ?? 'password'
 
 /** Where BigQuery answers when the settings name no host. */
 export const HOST_OF_BIGQUERY = 'bigquery.googleapis.com'
@@ -73,7 +74,7 @@ export const hostOfDynamo = (region: string): string => `dynamodb.${region}.amaz
 
 /** What says which database it is, who reads there, and how the line is protected. The others are its limits, and what stands before a name that has none. */
 const WAY_OF_DATABASE = [
-  'system', 'host', 'port', 'srv', 'replica_set', 'account', 'project', 'database', 'catalog', 'sign_in', 'user', 'auth_database', 'tenant', 'client_id', 'sign_in_url', 'service_name', 'token_url', 'scope', 'role', 'external_id', 'region', 'cluster', 'workgroup', 'credentials_url', 'sts_url', 'tls', 'ca',
+  'system', 'host', 'port', 'srv', 'replica_set', 'account', 'project', 'database', 'catalog', 'sign_in', 'user', 'auth_database', 'tenant', 'client_id', 'sign_in_url', 'service_name', 'token_url', 'scope', 'role', 'external_id', 'region', 'cluster', 'workgroup', 'credentials_url', 'sts_url', 'services', 'client', 'tls', 'ca',
   // the database hears for whom it reads, and it may show each person other rows
   'person_setting',
 ]
@@ -101,7 +102,7 @@ const ofDatabase = (way: string): SecretPart[] =>
     : [{ name: way, isRequired: true, isLong: true }, { name: `${way}_password`, isRequired: false, isLong: false }, { name: 'password', isRequired: false, isLong: false }]
 
 /** A certificate is the whole account there: it stands for a service principal, or for a user of its own. */
-const CERTIFICATE_ALONE: readonly unknown[] = ['sqlserver', 'mongodb']
+const CERTIFICATE_ALONE: readonly unknown[] = ['sqlserver', 'mongodb', 'dynamics']
 const withCertificate = (isAlone: boolean): SecretPart[] => ofDatabase('certificate').filter(({ name }) => !isAlone || name !== 'password')
 
 /** Of an index that a company has already: some are services over HTTP, others are databases. */

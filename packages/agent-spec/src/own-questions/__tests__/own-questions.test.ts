@@ -1,8 +1,9 @@
 /** What the Runtime itself asks is found again in its English words, and is said in the language of the reader. What others have written stays as it is. */
 import { describe, expect, test } from 'bun:test'
 import { fieldsOf } from '../../answers/index.ts'
+import { SEVERITIES } from '../../content-rules/index.ts'
 import { CONTENT_HARMS, CONTENT_SHAPES, HARM_LEVELS } from '../../content-rules/words.ts'
-import { type Counted, countedIn, readCounted } from '../counted.ts'
+import { type Counted, countedIn, readCounted } from '../titles/counted.ts'
 import { answerIn, askedAbout, fieldsIn, kindOfTitle, OWN_KINDS, type OwnKind, ownQuestion, titleIn, titleOfApprovalIn, titleOfPackage, titleOfPress, type ValuesOf, wordsOfField } from '../index.ts'
 import { ASKED_BACK, type Kind, OWN, PACKAGE as LOAD, PRESS, SENTENCES } from '../words.ts'
 
@@ -154,7 +155,7 @@ describe('questions of before', () => {
 describe('what the check of the content has found', () => {
   const ALL: Counted[] = [
     ...CONTENT_SHAPES.flatMap((kind) => [{ kind, count: 1 }, { kind, count: 12 }]), { kind: 'own', name: 'Projects, "secret" 2', count: 3 },
-    ...CONTENT_HARMS.flatMap((harm) => HARM_LEVELS.map((level, at) => ({ kind: 'harm' as const, harm, level, count: at + 1 }))), { kind: 'check', name: 'Export, "EU"', isAway: false }, { kind: 'check', name: 'Works council', isAway: true },
+    ...CONTENT_HARMS.flatMap((harm) => HARM_LEVELS.map((level, at) => ({ kind: 'harm' as const, harm, level, count: at + 1 }))), ...SEVERITIES.map((severity) => ({ kind: 'rule' as const, name: 'Zusagen, "2 x', severity })), { kind: 'check', name: 'Export, "EU"', isAway: false }, { kind: 'check', name: 'Works council', isAway: true },
   ]
   test('each kind is read again, alone and with all others', () => {
     for (const one of ALL) expect(readCounted(countedIn('en', [one]))).toEqual([one])
@@ -167,6 +168,15 @@ describe('what the check of the content has found', () => {
     for (const text of ['', '1', '1 cat', '1 email address,', '1 email address and a cat', '1 email address, ', 'email addresses']) expect(readCounted(text)).toBeNull()
     expect(titleIn('de', 'May the step "a" give a model 3 cats?')).toBe('Darf das im Schritt „a“ an ein Modell gehen: 3 cats?')
   })
+})
+
+test('our own check of the rules in words says its name and its reason in the language of whoever reads, and a server of the company its own', () => {
+  const what = countedIn('en', [{ kind: 'check', name: 'rules in words', isAway: true }, { kind: 'check', name: 'exports', isAway: true }])
+  const asked = askedAbout('let_in', { workflow: 'Answer a letter', what, help: false, reasons: '"rules in words" says: The model that judges the text needed longer than the 2.5 s that the rules allow.\n"exports" says: The model that judges the text gave no answer.\n"Promises a return" says: It promises a gain.' })
+  const german = ownQuestion('de', asked)!
+  expect(german.title).toBe('Darf an diesem Vorgang gearbeitet werden? Darin steht: etwas, das die Prüfung „Regeln in Worten“ nicht ansehen konnte, etwas, das die Prüfung „exports“ nicht ansehen konnte')
+  expect(german.theirs!.text).toBe('„Regeln in Worten“ sagt: Das Modell, das den Text beurteilt, brauchte länger als die 2,5 s, die die Regeln erlauben.\n„exports“ sagt: The model that judges the text gave no answer.\n„Verspricht einen Ertrag“ sagt: It promises a gain.')
+  expect(ownQuestion('en', asked)!.theirs!.text).toContain('"rules in words" says: The model that judges the text needed longer than the 2.5 s that the rules allow.')
 })
 
 describe('words that make trouble', () => {

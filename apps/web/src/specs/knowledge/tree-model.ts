@@ -14,7 +14,7 @@
  */
 import { KNOWLEDGE_TREE_LEVELS, KnowledgeTree, type TreeFolder } from '@nexgile/spec-model/knowledge-tree'
 import { isMeetingKind } from '@nexgile/platform-client'
-import type { Drawing, KnowledgeFile, KnowledgeFileNeed, KnowledgeFolder, KnowledgeSharedSource, KnowledgeSource, KnowledgeTreeItem, KnowledgeTreeMoveBody, KnowledgeTreeRef } from '@nexgile/platform-client'
+import type { Drawing, KnowledgeFile, KnowledgeFileNeed, KnowledgeFolder, KnowledgePlaceState, KnowledgeSharedSource, KnowledgeSource, KnowledgeTreeItem, KnowledgeTreeMoveBody, KnowledgeTreeRef } from '@nexgile/platform-client'
 import type { TreeArrow, TreeLine, TreePlace } from '../contents/spec-tree'
 import { drawingPath, drawingsPath, knowledgeFilePath, knowledgeFolderPath, knowledgeSourcePath, privateFolderPath } from '../paths'
 import { ancestorsOf } from './folders-model'
@@ -184,6 +184,11 @@ const topKey = (of: TreeOf): string => groupKey(of === ONLY_YOU ? 'private' : 'o
 export function keepsSomething(levels: TreeLevels): boolean {
   const own = levels.get(levelKey(ONLY_YOU, null))
   return own !== undefined && (own.items.length > 0 || own.state === 'failed')
+}
+
+/** WLK-1: the project has something that can be read, and nothing is being read any more. What only the person sees is nothing that a project knows. */
+export function knowsSomething({ levels, place }: { levels: TreeLevels; place: KnowledgePlaceState | null }): boolean {
+  return place?.reading === 0 && [...levels].some(([key, { items }]) => !key.startsWith(`${ONLY_YOU}/`) && items.some((item) => item.status === 'ready' || item.below > 0))
 }
 
 function sourceNode(place: TreePlace, from: TreeSource): SourceNode {

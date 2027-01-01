@@ -1,11 +1,12 @@
 /** The summary of a pull request as its rows say it (PRQ-1): the same text whether the review has just ended or a person closed a finding since. */
 import type { OrgTx } from '@nexgile/db'
 import { pullRequestUrl } from './hosts.ts'
+import { productOf, wordsOfHost } from './hosts/words.ts'
 import { findingsOf, type FindingCounts, type FindingRow, type ReviewRepositoryRow, type ReviewRow } from './store.ts'
 import { reasonWords, summaryComment, type FindingWords } from './texts.ts'
 
 export const wordsOf = (f: FindingRow): FindingWords => ({
-  id: f.id, path: f.path, line: f.line ?? f.saidLine, severity: f.severity, category: f.category, certainty: f.certainty, title: f.title, reason: f.reason, failure: f.failure, suggestion: f.suggestion, code: f.code,
+  id: f.id, path: f.path, line: f.line ?? f.saidLine, startLine: f.startLine, severity: f.severity, category: f.category, certainty: f.certainty, title: f.title, reason: f.reason, failure: f.failure, suggestion: f.suggestion, code: f.code, rule: f.rule, rulePath: f.rulePath,
 })
 
 const EMPTY: FindingCounts = { must: 0, should: 0, note: 0, solved: 0, dropped: 0, files: 0, filesRead: 0, lines: 0 }
@@ -23,7 +24,8 @@ export interface Summary {
   findings: FindingRow[]
 }
 
-export async function summaryOf(tx: OrgTx, row: ReviewRow, repository: Pick<ReviewRepositoryRow, 'provider' | 'htmlUrl'>, missing: string | null = row.status === 'failed' ? reasonWords(row.reason) : null): Promise<Summary> {
+export async function summaryOf(tx: OrgTx, row: ReviewRow, repository: Pick<ReviewRepositoryRow, 'provider' | 'htmlUrl'>, missing?: string | null): Promise<Summary> {
+  const words = wordsOfHost(productOf(repository))
   const findings = await findingsOf(tx, row.repositoryId, row.prNumber)
   const counts = countsNow(row, findings)
   const text = summaryComment({
@@ -34,8 +36,10 @@ export async function summaryOf(tx: OrgTx, row: ReviewRow, repository: Pick<Revi
     solved: findings.filter((f) => f.status === 'solved' && f.solvedSha === row.headSha).map((f) => f.title),
     notRead: row.notRead ?? [],
     moreFiles: counts.moreFiles === true,
-    missing,
+    missing: missing !== undefined ? missing : row.status === 'failed' || row.status === 'skipped' ? reasonWords(row.reason, words, row.finishedAt) : null,
+    isLeftOut: row.status === 'skipped',
+    rules: row.rules,
     url: null,
-  })
+  }, words)
   return { text, counts, findings }
 }

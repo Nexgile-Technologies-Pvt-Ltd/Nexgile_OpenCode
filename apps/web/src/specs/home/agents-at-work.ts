@@ -112,6 +112,9 @@ function jobParts(work: Of<'document_job'>, t: Translate): WorkPart[] {
   return filled((slots) => t(work.state === 'done' ? keys.did : keys.doing, slots), { what: label ? name(label) : plain(t('specs.project.atWork.job.document')) })
 }
 
+/** A run over a whole product has families of features from the moment when its tree was approved, also once it was stopped and where the switch is off. */
+const hasBegunToWrite = (work: Of<'recovery_run'>): boolean => work.isWhole === true && work.progress !== null && work.step !== 'planning' && work.step !== 'reading'
+
 /** What a line says, in its parts. */
 export function workParts(work: AgentWork, t: Translate, locale: string): WorkPart[] {
   switch (work.kind) {
@@ -122,9 +125,10 @@ export function workParts(work: AgentWork, t: Translate, locale: string): WorkPa
     case 'chat_answer':
       return answerParts(work, t)
     case 'recovery_run': {
-      if (work.waitsFor === 'start') return plain(t(work.of === 'check' ? 'specs.project.atWork.recovery.checkPlan' : 'specs.project.atWork.recovery.plan'))
-      if (work.state === 'done') return plain(t(work.of === 'check' ? 'specs.project.atWork.recovery.checked' : 'specs.project.atWork.recovery.recovered'))
-      return plain(t(work.of === 'check' ? 'specs.project.atWork.recovery.checking' : work.writing ? 'specs.project.atWork.recovery.writing' : 'specs.project.atWork.recovery.recovering'))
+      const words = RECOVERY_WORDS[work.of === 'check' ? 'check' : work.isWhole ? 'whole' : 'write']
+      if (work.waitsFor === 'start') return plain(t(words.plan))
+      if (work.state === 'done') return plain(t(words.done))
+      return plain(t(work.writing || hasBegunToWrite(work) ? 'specs.project.atWork.recovery.writing' : words.doing))
     }
     case 'document_job':
       return jobParts(work, t)
@@ -165,6 +169,13 @@ const FAILED_STEP_KEYS: Readonly<Record<NonNullable<Of<'cloud_run'>['failedStep'
   try: 'specs.project.atWork.failedStep.try',
   pull_request: 'specs.project.atWork.failedStep.pullRequest',
 }
+
+/** What a run is about: rules that are checked, code that is read area by area, or a whole product from one tree of its features (it may have no code at all). */
+const RECOVERY_WORDS = {
+  check: { plan: 'specs.project.atWork.recovery.checkPlan', doing: 'specs.project.atWork.recovery.checking', done: 'specs.project.atWork.recovery.checked' },
+  write: { plan: 'specs.project.atWork.recovery.plan', doing: 'specs.project.atWork.recovery.recovering', done: 'specs.project.atWork.recovery.recovered' },
+  whole: { plan: 'specs.project.atWork.recovery.tree', doing: 'specs.project.atWork.recovery.makingTree', done: 'specs.project.atWork.recovery.written' },
+} as const
 
 const RECOVERY_WAITS_KEYS: Readonly<Record<NonNullable<Of<'recovery_run'>['waitsFor']>, string>> = {
   start: 'specs.project.atWork.waits.start',

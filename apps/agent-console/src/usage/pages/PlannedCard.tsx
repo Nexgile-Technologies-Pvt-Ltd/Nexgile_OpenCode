@@ -21,7 +21,7 @@ import type { PlannedFormProps } from './PlannedForm.tsx'
 
 const EVERY_MS = 60_000
 /** Large, and most people never open it. */
-const FORM = { path: 'cost/planned', load: async () => (await withLateTexts(import('./PlannedForm.tsx'), 'agents.stop', 'alerts', 'budgets', 'changes', 'inbox.problem', 'setting', 'severity', 'tries.why', 'usage')).PlannedForm }
+const FORM = { path: 'cost/planned', load: async () => (await withLateTexts(import('./PlannedForm.tsx'), 'alerts', 'changes', 'setting', 'usage')).PlannedForm }
 /** Of those whom the last one did not reach. The record of the area has them all. */
 const FIRST_PEOPLE = 5
 /** In place of a name: the form for a new one. */

@@ -18,10 +18,10 @@ const view = (over: Partial<SpecsWebSearchViewProps> = {}) =>
 describe('web search for the agent (AGT-8)', () => {
   test('owners and admins switch it (org.update, as the route checks); editors and viewers read it', () => {
     for (const role of ORG_ROLES) {
-      expect([role, aiPageControls(role).editPolicy]).toEqual([role, roleAllows(role, 'org.update')])
-      expect([role, aiPageControls(role).editPolicy]).toEqual([role, role === 'owner' || role === 'admin'])
+      expect([role, aiPageControls({ role }).editPolicy]).toEqual([role, roleAllows(role, 'org.update')])
+      expect([role, aiPageControls({ role }).editPolicy]).toEqual([role, role === 'owner' || role === 'admin'])
       // the AI page, where the section is, is listed for every member
-      expect([role, pageAllowed(orgSettingsRegistry.page('ai')!, role)]).toEqual([role, true])
+      expect([role, pageAllowed(orgSettingsRegistry.page('ai')!, { role })]).toEqual([role, true])
     }
   })
 

@@ -1,5 +1,5 @@
 /** The checks of the content for a program in a sealed box: what it prints and writes comes from outside, and with sites, what it knows can leave. */
-import { type ContentNote, saysSomething } from '../content-checks/note.ts'
+import { type ContentNote, keptNote, saysSomething } from '../content-checks/note.ts'
 import { isTooDeep } from '../content-checks/depth.ts'
 import type { BoxCall, BoxFile, ContentChecks, ContentPlace, Json, RunScope } from '../contracts/index.ts'
 
@@ -81,7 +81,7 @@ async function look(content: ContentChecks, { areaId, caseId, runId }: RunScope,
     files: withValues(files, read.map(({ value: is }) => is), names),
     // nobody is asked for a program, so what a person would have to allow does not go on
     isHeld: note.verdict !== 'pass',
-    note: saysSomething(note) ? { place, verdict: note.verdict, found: note.found, ...(note.harms && { harms: note.harms }), ...(note.checks && { checks: note.checks }), marks: note.marks, gaps: note.gaps, raisesApproval: note.raisesApproval } : null,
+    note: saysSomething(note) ? { place, ...keptNote(note) } : null,
   }
 }
 

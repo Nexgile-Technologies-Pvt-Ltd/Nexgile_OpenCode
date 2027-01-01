@@ -16,11 +16,14 @@ export const KNOWLEDGE_TEXT_PARTS_BEFORE = 4
 /** Headings in the table of contents; a longer file shows its upper levels only. */
 export const KNOWLEDGE_CONTENTS_MAX = 1_000
 
+/** The words that a flag of a page quotes which nobody took over yet: the page of the run and the number of the flag. */
+export const WaitingFlagPassage = z.string().regex(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.\d{1,3}$/i)
+
 export const KnowledgeTextQuery = z.strictObject({
   /** The version to read; without it, the last one that was read. */
   version: z.coerce.number().int().min(1).max(2_147_483_647).optional(),
-  /** The id of a passage, or the number of a search hit. */
-  passage: z.union([Id, z.string().regex(/^\d{1,18}$/)]).optional(),
+  /** The id of a passage or of a comment that quotes it, the number of a search hit, or a flag that waits with its page. */
+  passage: z.union([Id, z.string().regex(/^\d{1,18}$/), WaitingFlagPassage]).optional(),
   /** The first part of the answer; without it, the start, or a little before the passage. */
   from: z.coerce.number().int().min(0).max(1_000_000).optional(),
 })

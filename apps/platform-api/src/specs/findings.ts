@@ -18,21 +18,7 @@
  *   (`report_count`): one open or dismissed stays as it is, a fixed one is open again and its people are told.
  */
 import type { OrgTx } from '@nexgile/db'
-import {
-  SECURITY_FINDING_LIMITS,
-  type MakeSecurityWorkItemBody,
-  type SPECS_FINDING_ROUTES,
-  type SecurityContacts,
-  type SecurityFinding,
-  type SecurityFindingEvidence,
-  type SecurityFindingKind,
-  type SecurityFindingSeverity,
-  type SecurityFindingState,
-  type SecurityFindingSummary,
-  type SpecsRole,
-  type UpdateSecurityFindingBody,
-  workItemKey,
-} from '@nexgile/platform-client'
+import { isOwner, type MakeSecurityWorkItemBody, SECURITY_FINDING_LIMITS, type SecurityContacts, type SecurityFinding, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SecurityFindingState, type SecurityFindingSummary, type SPECS_FINDING_ROUTES, type SpecsRole, type UpdateSecurityFindingBody, workItemKey } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { orgScope, type ResourceRef } from '../authz/authorize.ts'
 import type { AuditDetailsOf } from '../audit/catalogue.ts'
@@ -45,7 +31,7 @@ import { requireUnchanged } from '../http/unchanged.ts'
 import { decodeCursor, encodeCursor } from '../modules/orgs/store.ts'
 import { createSpecsNotifier, type SpecsNotifier } from '../notifications/producers.ts'
 import { auditActorOf } from './activity.ts'
-import { effectiveAccess, findLiveProject, specsActionsOf, type ProjectAccess } from './authz.ts'
+import { effectiveAccess, findLiveProject, ownsProject, type ProjectAccess, specsActionsOf } from './authz.ts'
 import { contactsOf, FINDING_COLUMNS, FINDING_FROM, isContact, peopleOf, requireFinding, seenBySomebody, visibleTo, type FindingRow } from './finding-access.ts'
 import { mergedEvidence, sameFinding } from './finding-match.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, WRITES } from './http.ts'
@@ -102,7 +88,7 @@ async function audit<A extends FindingAction>(tx: OrgTx, env: FindingsEnv, actor
 // ── contacts ────────────────────────────────────────────────────────────────
 
 /** Only an Owner of the project, or of the organisation, names its security contacts, and nobody while it is read only (RPL-9). */
-const mayChangeContacts = (access: ProjectAccess): boolean => access.heldRole === null && (access.role === 'owner' || access.orgRole === 'owner')
+const mayChangeContacts = (access: ProjectAccess): boolean => access.heldRole === null && (ownsProject(access.role) || (access.who !== null && isOwner(access.who)))
 
 async function contactsJson(tx: OrgTx, projectId: string, userId: string): Promise<SecurityContacts> {
   const project = await findLiveProject(tx, projectId)
@@ -163,8 +149,8 @@ async function findingJson(tx: OrgTx, findingId: string, userId: string): Promis
   const { row, contacts } = await requireFinding(tx, findingId, userId)
   const people = await peopleOf(tx, row, contacts)
   const project = await findLiveProject(tx, row.projectId)
-  const { role, orgRole } = project ? await effectiveAccess(tx, { userId }, project) : { role: null, orgRole: null }
-  const actions = role ? specsActionsOf(role, orgRole) : []
+  const { role, who } = project ? await effectiveAccess(tx, { userId }, project) : { role: null, who: null }
+  const actions = role ? specsActionsOf(role, who) : []
   return {
     ...summaryJson(row),
     description: row.description,
@@ -253,8 +239,8 @@ async function addPeople(tx: OrgTx, findingId: string, userIds: readonly string[
 async function requirePersonOfProject(tx: OrgTx, projectId: string, userId: string, path: string): Promise<void> {
   const project = await findLiveProject(tx, projectId)
   if (!project) throw new ApiError('not_found')
-  const { role, orgRole } = await effectiveAccess(tx, { userId }, project)
-  if (!orgRole) throw new ApiError('not_org_member')
+  const { role, who } = await effectiveAccess(tx, { userId }, project)
+  if (!who) throw new ApiError('not_org_member')
   if (!role) throw invalid(path, 'must have a role on this project')
 }
 

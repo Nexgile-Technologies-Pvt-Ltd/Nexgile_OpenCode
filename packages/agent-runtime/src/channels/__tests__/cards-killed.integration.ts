@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import { peopleWorld, refundRequest } from '../../people/__tests__/world.ts'
 import { setAskingChannels, setChannels } from '../../store/index.ts'
-import type { Message } from '../channel.ts'
+import type { Message } from '../../chat/index.ts'
 import { ChannelDesk } from '../desk.ts'
 import { MadeUpChannel, MadeUpTalks } from '../testing/index.ts'
 import { KEYS, SECRET } from './world.ts'

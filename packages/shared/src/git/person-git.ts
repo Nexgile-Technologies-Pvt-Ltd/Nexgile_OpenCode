@@ -7,19 +7,26 @@
  * Browser-safe: no Node imports.
  */
 
+/** What starts work with no person in front of it: a schedule, an event, or a token of the organisation. */
+export const NO_PERSON_STARTS = ['schedule', 'event', 'service'] as const;
+export type NoPersonStart = (typeof NO_PERSON_STARTS)[number];
+
 /** For whom a session works at this moment (server-core `turn-persons.ts`). */
-export type GitTurnPerson = { kind: 'person'; id: string } | { kind: 'several' } | { kind: 'nobody' };
+export type GitTurnPerson = { kind: 'person'; id: string } | { kind: 'several' } | { kind: 'nobody'; start?: NoPersonStart };
 
 /**
- * Why our bot does it although the organisation chose the person: nobody known asked, two people asked together, they linked no
- * account, they are not in the workspace now, or nobody can sign in at this server from here.
+ * Why our bot does it although the organisation chose the person: nobody known asked (`no_person`, or what started it), two people
+ * asked together, they linked no account, they are not in the workspace now, or nobody can sign in at this server from here.
  */
-export type BotReason = 'no_person' | 'several' | 'not_linked' | 'away' | 'no_sign_in';
+export const BOT_REASONS = ['no_person', ...NO_PERSON_STARTS, 'several', 'not_linked', 'away', 'no_sign_in'] as const;
+export type BotReason = (typeof BOT_REASONS)[number];
+export const isNoPerson = (why: BotReason | null): boolean => why === 'no_person' || (NO_PERSON_STARTS as readonly (string | null)[]).includes(why);
 /** Why nothing is done at all: also an access that works no more, and a session that does not work now. */
 export type NobodyReason = BotReason | 'ended' | 'sso' | 'idle';
 
 export type ActingName =
-  | { as: 'bot'; why: BotReason | null }
+  /** `beside`: the name of the person whom its commits name as well. */
+  | { as: 'bot'; why: BotReason | null; beside?: string }
   | { as: 'person'; login: string; name: string }
   | { as: 'nobody'; why: NobodyReason };
 
@@ -27,6 +34,8 @@ export type ActingAt = ActingName & {
   provider: 'github' | 'gitlab' | 'azure_devops' | 'bitbucket';
   /** The server's name: `github.com`, `dev.azure.com/contoso`. */
   host: string;
+  /** CTL-5: our bot pushes there only what the person may push, and their account, which says so, is there. */
+  hasAccount?: boolean;
 };
 
 /** What the person can do themselves about a "nobody": link an account, or link it again. */
@@ -45,7 +54,14 @@ export interface AccountAsk {
   needs: AccountNeed;
   /** Where they link it. */
   page: string;
+  /** CTL-5: a push of our bot waits for it, which pushes only what they may push themselves. */
+  isBots?: boolean;
 }
+
+/** Whose name a pull request has, and for our bot why: its card says it. */
+export type PullRequestName = { as: 'person'; name: string } | { as: 'bot'; why?: BotReason; beside?: string };
+/** For whom a pull request was opened: who works in a session, or who pressed a button. */
+export type OpenedFor = { sessionId: string } | { personId: string };
 
 export interface PersonGitSession {
   id: string;
@@ -53,6 +69,8 @@ export interface PersonGitSession {
   hasHooks: boolean;
   /** For whom it works now; asked again at each use, since somebody else may write into a running turn. */
   person: () => GitTurnPerson;
+  /** The folders that it works in, and the chat that people see: of a helper of an agent, the one that it helps. */
+  place: () => { folders: string[]; chat: { id: string; title?: string } };
 }
 
 export interface PersonGitHost {
@@ -67,6 +85,13 @@ export interface PersonGitHost {
   commandEnv(sessionId: string, env: Readonly<Record<string, string | undefined>>): Record<string, string>;
   /** The environment for Git that the app runs because this person pressed a button. Empty: as without this. */
   handsOf(personId: string): Promise<Record<string, string>>;
+  /**
+   * What Git that the app runs by itself, or for somebody whom it does not know, gets besides `env`: a commit has the name that it had
+   * without this, and is signed where the organisation signs (PRQ-7). Never throws. Empty: as without this.
+   */
+  ownEnv(env: Readonly<Record<string, string | undefined>>): Promise<Record<string, string>>;
+  /** Null: nothing is known of it, or the organisation did not ask for the name of a person. `isBots`: the Git server says that a bot opened it. */
+  openedAs(by: OpenedFor, pull: { url: string; head: string; isBots?: boolean }): PullRequestName | null;
   /** A command was refused because an account is missing, and later that it is there. Returns a function that stops it. */
   onAsk(listener: (ask: AccountAsk, state: 'needed' | 'there') => void): () => void;
 }
@@ -97,6 +122,7 @@ export function personGitNote(at: readonly ActingAt[]): string | null {
 }
 
 /** When the account is there: the turn that goes on by itself begins with this. */
-export function accountThereNote(ask: Pick<AccountAsk, 'provider'>): string {
+export function accountThereNote(ask: Pick<AccountAsk, 'provider' | 'isBots'>): string {
+  if (ask.isBots) return `The person linked their ${GIT_SERVER_NAMES[ask.provider]} account. Pushes work again where they may push themselves. Go on with what waited for it, if something still does.`;
   return `The person linked their ${GIT_SERVER_NAMES[ask.provider]} account. Commits, pushes and pull requests work again, in their name. Go on with what waited for it, if something still does.`;
 }

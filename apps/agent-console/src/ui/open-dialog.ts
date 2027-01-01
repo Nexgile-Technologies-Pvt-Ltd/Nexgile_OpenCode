@@ -8,10 +8,14 @@ import { wordsOf } from './words-of.ts'
  *
  * Words that come to the page behind the dialog, or in the moment in which it closes, are heard after it, such as what became of a press after a new sign-in. For Firefox the
  * whole page is new then, and it says nothing of an alert that comes back with the page. So the voice of the Console says those words, for every browser.
+ *
+ * A dialog whose heading can have the focus begins there. Chromium does so by itself. Firefox goes past it to the first button, which is the one that closes the dialog.
  */
 export function openDialog(dialog: HTMLDialogElement | null, voice: Voice): void {
   for (const box of alertsBehind(dialog)) quiet(box)
   dialog?.showModal()
+  const heading = dialog?.querySelector<HTMLElement>('h2[tabindex="-1"]')
+  if (heading && document.activeElement && heading.compareDocumentPosition(document.activeElement) & Node.DOCUMENT_POSITION_FOLLOWING) heading.focus({ preventScroll: true })
   dialog?.addEventListener('close', () => {
     if (document.querySelector('dialog:modal')) return
     const boxes = alertsBehind(dialog).map((box) => ({ box, words: wordsOf(box) }))

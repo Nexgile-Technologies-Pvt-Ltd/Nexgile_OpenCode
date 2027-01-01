@@ -199,7 +199,6 @@ export {
 } from './sync.ts';
 export { goOnWith, joinParts, missingOfPlan, parseSpecAgentCases, parseSpecAgentOpenQuestions, SPEC_AGENT_PARTS_MAX, writesInParts, type NextPart, type SpecAgentNamedCase, type SpecAgentOpenQuestion } from './agent-job-parts.ts';
 export { answerJson, answerJsonBlocks, type AnswerJsonBlock } from './answer-json.ts';
-export { buildStarterDocument } from './starter-documents.ts';
 export {
   SPEC_AGENT_JOB_KINDS,
   SPEC_AGENT_STEERING_TARGETS,
@@ -241,6 +240,10 @@ export {
   parseSpecAgentDocumentReply,
   checkSpecAgentJobRequest,
   askForSpecAgentAnswer,
+  askForSpecAgentLastWords,
+  SPEC_AGENT_LAST_WORDS_AT,
+  SPEC_AGENT_LAST_WORDS_HEADING,
+  takesLastWords,
   holdsSpecAgentAnswer,
   specAgentAnswerTag,
   specAgentJobSourceSlug,

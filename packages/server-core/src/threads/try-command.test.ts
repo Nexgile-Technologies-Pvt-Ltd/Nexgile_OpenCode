@@ -1,6 +1,8 @@
 /** CWK-4: a command of what is tried out without pages runs in a sandbox that cannot change the code, and its end is always said. */
 import { afterEach, describe, expect, it } from 'bun:test'
+import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { setCommandLauncher, type LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { runTryCommand, triedCommandText, tryCommandsHere } from './try-command'
 
@@ -45,6 +47,17 @@ describe.skipIf(process.platform === 'win32')('try_command', () => {
     const waiting = run('sleep 30', { signal: stop.signal })
     setTimeout(() => stop.abort(), 200)
     expect((await waiting).timedOut).toBe(false)
+  })
+
+  it('a Stop while the sandbox is made lets no command begin', async () => {
+    const stop = new AbortController()
+    const mark = join(mkdtempSync(join(tmpdir(), 'try-command-')), 'ran')
+    setCommandLauncher(Object.assign(async (request: LaunchRequest) => {
+      stop.abort(new Error('Stopped'))
+      return { file: '/bin/sh', args: ['-c', request.command], env: { PATH: process.env.PATH ?? '' } }
+    }))
+    await expect(run(`touch ${mark}`, { signal: stop.signal })).rejects.toThrow('Stopped')
+    expect(existsSync(mark)).toBe(false)
   })
 
   it('keeps the end of a long output', async () => {

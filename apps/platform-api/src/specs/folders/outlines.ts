@@ -23,8 +23,8 @@ class Outlines {
   /** The one that was used last stands last. */
   private readonly kept = new Map<string, DocumentParts>()
   private chars = 0
-  /** The digests that the project's documents had when somebody last read them. */
-  private readonly ofProject = new Map<string, string[]>()
+  /** The digests that the project's documents had when somebody last read them, by the document's id. */
+  private readonly ofProject = new Map<string, ReadonlyMap<string, string>>()
 
   get(kind: string, sha: string): DocumentParts | undefined {
     const key = keyOf(kind, sha)
@@ -41,20 +41,32 @@ class Outlines {
     const key = keyOf(kind, sha)
     if (!this.kept.has(key)) this.chars += parts.size + EACH_CHARS
     this.kept.set(key, parts)
-    for (const [oldest, { size }] of this.kept) {
+    for (const oldest of this.kept.keys()) {
       if (this.chars <= KEPT_CHARS || oldest === key) break
-      this.kept.delete(oldest)
-      this.chars -= size + EACH_CHARS
+      this.throwOut(oldest)
     }
     return parts
   }
 
-  /** Digests of texts that need not be read again for this project. */
-  known(projectId: string): string[] {
-    return (this.ofProject.get(projectId) ?? []).flatMap((key) => (this.kept.has(key) ? [key.slice(key.indexOf(':') + 1)] : []))
+  private throwOut(key: string): void {
+    const parts = this.kept.get(key)
+    if (!parts) return
+    this.kept.delete(key)
+    this.chars -= parts.size + EACH_CHARS
   }
 
-  remember(projectId: string, keys: string[]): void {
+  /** Whether it is known what this project's documents were when somebody read them. */
+  knows(projectId: string): boolean {
+    return this.ofProject.has(projectId)
+  }
+
+  /** Nobody asks for the text that a document had before: where people write all day, those would fill the room that is there for others. */
+  remember(projectId: string, keys: ReadonlyMap<string, string>): void {
+    const before = this.ofProject.get(projectId)
+    for (const [id, key] of keys) {
+      const old = before?.get(id)
+      if (old !== undefined && old !== key) this.throwOut(old)
+    }
     this.ofProject.delete(projectId)
     this.ofProject.set(projectId, keys)
     if (this.ofProject.size > PROJECTS) this.ofProject.delete(this.ofProject.keys().next().value!)
@@ -85,11 +97,13 @@ export async function partsOf(db: Pick<Db, 'withOrg'>, reader: { orgId: string; 
     return outlines.get(kind, sha) ?? outlines.add(kind, sha, markdown)
   }
   const missing = new Map<string, KindWithParts>()
-  for (const { id, kind, sha, markdown } of rows) {
+  let isNews = false
+  for (const { id, kind, sha, markdown, parts: kept } of rows) {
     if (!hasParts(kind)) continue
-    const parts = outlines.get(kind, sha) ?? (markdown === null ? undefined : await parse(kind, sha, markdown))
+    const parts = kept ?? (markdown === null ? undefined : await parse(kind, sha, markdown))
     if (parts) found.set(id, parts)
     else missing.set(id, kind)
+    isNews ||= !kept
   }
   while (missing.size > 0) {
     const texts = await db.withOrg(reader.orgId, (tx) => readTexts(tx, [...missing.keys()]), { userId: reader.userId, name: 'specs.contents.tree.texts' })
@@ -100,9 +114,7 @@ export async function partsOf(db: Pick<Db, 'withOrg'>, reader: { orgId: string; 
       missing.delete(id)
     }
   }
-  outlines.remember(
-    projectId,
-    rows.flatMap(({ kind, sha }) => (hasParts(kind) ? [keyOf(kind, sha)] : [])),
-  )
+  // only a text that is new here can have taken the place of another
+  if (isNews || !outlines.knows(projectId)) outlines.remember(projectId, new Map(rows.flatMap(({ id, kind, sha }) => (hasParts(kind) ? [[id, keyOf(kind, sha)] as const] : []))))
   return found
 }

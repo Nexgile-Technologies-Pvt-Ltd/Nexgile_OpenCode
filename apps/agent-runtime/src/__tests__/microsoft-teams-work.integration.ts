@@ -10,6 +10,7 @@ import { packageOf } from '@nexgile/agent-runtime/triggers/testing'
 import { DEV_ENTRA } from '../../../../infra/dev/fake-apps/microsoft/entra.ts'
 import { type Asked, dataIn, type Script, type ScriptAnswer, type ScriptedModelServer, startScriptedModel } from '../package-tests/__tests__/scripted-model.ts'
 import { AccountsWorld, pageOf } from './accounts-world.ts'
+import { asksOperators } from './asked-runs.ts'
 import type { TestBrowser } from './browser.ts'
 import { agent, agentWorkflow, filesOfOffice, FREE } from './google-office.ts'
 import { installedRelease } from './installed-release.ts'
@@ -25,8 +26,6 @@ const seen = (read: string, given: JsonObject, field: string, value: string) => 
 const THERE = seen('talks', { channel: '${input.channel}' }, 'text', '${input.text}')
 const HOUR = 3_600_000
 
-/** What goes to many people or changes who may do what is asked first, whatever a package says: here those who look after the area. */
-const asksOperators = (files: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(files).map(([path, text]) => [path, text.replaceAll('role:shop-lead', 'role:operator')]))
 const rows = (channel: string): Record<string, string> => asksOperators(filesOfOffice({ office: OFFICE },
   // an answer of more than 40,000 characters loses its middle, so an agent gets a part that fits, and is told where to read on
   entry('talks', { action: 'read-channel-messages', title: 'Messages of a channel', gives: ['message', 'answerTo', 'writtenBy', 'writtenAt', 'text', 'link'], limit: 70 }),

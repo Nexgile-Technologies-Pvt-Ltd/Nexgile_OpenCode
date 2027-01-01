@@ -11,6 +11,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { textArray } from '../modules/oauth/clients.ts'
 import { letterWays } from './accents.ts'
+import { findMarks } from './highlight.ts'
 import { SEARCH_CONFIGS, type SearchConfig } from './passage.ts'
 import { hasRuns, readQuestion, typedWords, usualForms, wordsToTry, type Question } from './words.ts'
 
@@ -91,6 +92,36 @@ export async function begunQueries(tx: OrgTx, text: string): Promise<QuestionQue
   return rows.some((row) => row.isStop) ? null : queriesOf(rows)
 }
 
+/** The words of a question as they were typed, and how many of them say something. */
+export interface ExactWords {
+  /** `tsquery` text of configuration `simple`: all of the words, each phrase as one. */
+  query: string
+  /** The same for a vector that holds the words as written with the weights A and C (Search in Specs). */
+  weighted: string
+  words: number
+}
+
+/** A word of a `tsquery` as text, for PostgreSQL: in quotes, where a quote stands twice and a backslash before what follows it. */
+const LEXEME = String.raw`('(?:[^'\\]|''|\\.)*')`
+
+/**
+ * The words of `text` as they stand there, without those that say nothing in English, to put what has them before what has other forms of
+ * them ("voucher" before "vouchers"); null for a question with an `or`, and for one of runs alone.
+ */
+export async function exactWords(tx: OrgTx, text: string): Promise<ExactWords | null> {
+  const typed = typedWords(text)
+  if (!typed) return null
+  const asked = [...typed.words.filter((word) => !hasRuns(word)), ...typed.kept.filter((phrase) => phrase.startsWith('"')).map((phrase) => phrase.replaceAll('"', ' '))]
+  if (asked.length === 0) return null
+  const [row] = await tx.named('search.languages.exact')<{ query: string | null; weighted: string | null; words: number }>`
+    select string_agg(q.words, ' & ') as query, string_agg(regexp_replace(q.words, ${LEXEME}, ${'\\1:AC'}, 'g'), ' & ') as weighted, count(*)::int as words
+    from (
+      select '(' || phraseto_tsquery('simple', w.word)::text || ')' as words from unnest(${textArray(asked)}::text[]) as w(word)
+      where numnode(plainto_tsquery('english', w.word)) > 0 and numnode(phraseto_tsquery('simple', w.word)) > 0
+    ) q`
+  return row?.query && row.weighted ? { query: row.query, weighted: row.weighted, words: row.words } : null
+}
+
 /** A question of which some words may be missing: how many are looked for, from the most on. */
 export interface SomeWords {
   words: string[]
@@ -155,4 +186,46 @@ export async function anyWordQueries(tx: OrgTx, asked: string, runs: string | nu
     ) q
     where numnode(q.query) > 0 and (c.config <> 'simple' or ${runs}::text is not null) order by c.n`
   return rows.length > 0 ? queriesOf(rows) : null
+}
+
+/** What PostgreSQL writes around a word that it marks: characters that no stored text has. */
+const MARK = { start: '\uE000', end: '\uE001' }
+const MARK_ALL = `HighlightAll=true, StartSel="${MARK.start}", StopSel="${MARK.end}"`
+
+/** The places of the marks in a text that is marked with `MARK`. */
+function placesOfMarks(marked: string): Array<[number, number]> {
+  const places: Array<[number, number]> = []
+  let at = 0
+  let from: number | null = null
+  for (const char of marked) {
+    if (char === MARK.start) from = at
+    else if (char === MARK.end) {
+      if (from !== null && at > from) places.push([from, at])
+      from = null
+    } else at += char.length
+  }
+  return places
+}
+
+/**
+ * Where each of these texts, which are shown as they are, has the words that `asked` finds, in every form that one of its languages knows
+ * ("deputies" for "deputy"), and the words of `marks`: `[start, end)` in UTF-16 units, in order and without overlaps.
+ */
+export async function markWords(tx: OrgTx, shown: readonly string[], asked: QuestionQueries, marks: Question['marks']): Promise<Array<Array<[number, number]>>> {
+  if (shown.length === 0) return []
+  const rows = await tx.named('search.languages.marks')<{ i: number; marked: string }>`
+    select t.i::int - 1 as i, ts_headline(l.config::regconfig, t.text, l.query, ${MARK_ALL}) as marked
+    from jsonb_array_elements_text((${{ v: shown }}::jsonb) -> 'v') with ordinality as t(text, i)
+    cross join unnest(${asked.configs}::text[], ${asked.queries}::text[]::tsquery[]) as l(config, query)`
+  const found = shown.map((text) => findMarks(text, marks))
+  for (const { i, marked } of rows) found[i]!.push(...placesOfMarks(marked))
+  return found.map((places) => {
+    const merged: Array<[number, number]> = []
+    for (const [from, to] of places.toSorted((a, b) => a[0] - b[0] || b[1] - a[1])) {
+      const last = merged.at(-1)
+      if (last && from <= last[1]) last[1] = Math.max(last[1], to)
+      else merged.push([from, to])
+    }
+    return merged
+  })
 }

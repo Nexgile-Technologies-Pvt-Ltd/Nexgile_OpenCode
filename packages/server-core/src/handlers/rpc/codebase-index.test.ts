@@ -185,7 +185,7 @@ describe('registration', () => {
   it('registers its channels with the runner\'s indexes', () => {
     const h = harness([])
     expect([...h.handlers.keys()].sort()).toEqual([...HANDLED_CHANNELS].sort())
-    expect([...HANDLED_CHANNELS]).toEqual(['codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search', 'codebaseIndex:apiCalls'])
+    expect([...HANDLED_CHANNELS]).toEqual(['codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search', 'codebaseIndex:apiCalls', 'codebaseIndex:pack', 'codebaseIndex:packRead'])
   })
 })
 

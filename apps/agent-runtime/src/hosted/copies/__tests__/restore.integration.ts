@@ -153,6 +153,15 @@ test.skipIf(!HAS_POSTGRES)('from the copy of yesterday to the point of the one o
   await there.close()
 }, 60_000)
 
+test.skipIf(!HAS_POSTGRES)('a moment is copied only when the file of the log with it is there', async () => {
+  for (let nth = 0; nth < 10; nth++) {
+    await add('row of a moment')
+    const [{ file }] = (await sql`select pg_walfile_name(pg_current_wal_insert_lsn()) as file`) as [{ file: string }]
+    await copies.flush(AbortSignal.timeout(10_000))
+    expect(await place.get(logName(CHAIN, file)), file).not.toBeNull()
+  }
+}, 30_000)
+
 test.skipIf(!HAS_POSTGRES)('what waits here and cannot be copied stays, and nothing counts as copied until it is', async () => {
   let isAway = true
   const folder = join(own.folder, 'log.out')
@@ -222,6 +231,15 @@ test.skipIf(!HAS_POSTGRES)('copies that are not whole are refused, and nothing i
   expect(await changed(logName(CHAIN, made.from), () => null, () => why(first))).toBe('The log does not begin with the copy')
   expect(await changed(logName(CHAIN, piece), (bytes) => bytes.subarray(0, 50), () => why(first, { to: { kind: 'point' }, pointOf: second }))).toContain('it was cut off')
 }, 100_000)
+
+test.skipIf(!HAS_POSTGRES)('whoever is told to stop before it begins copies nothing and brings nothing back', async () => {
+  const stopped = { signal: AbortSignal.abort(new Error('told to stop')) }
+  const id = Bun.randomUUIDv7()
+  await expect(copy(id, stopped)).rejects.toThrow('told to stop')
+  expect(await Array.fromAsync(place.list(`base/${id}/`))).toEqual([])
+  await expect(back(first, { kind: 'end' }, stopped)).rejects.toThrow('told to stop')
+  expect(await readdir(join(own.folder, `back-${n}`))).toEqual([])
+}, 30_000)
 
 test('the files of the log follow each other', () => {
   expect(after('000000010000000000000001')).toBe('000000010000000000000002')

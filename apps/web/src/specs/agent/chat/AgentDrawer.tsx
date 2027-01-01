@@ -32,6 +32,7 @@ import './agent-drawer.css'
 import { isMac } from '@/lib/platform'
 import { platform } from '../../../shell/platform'
 import { shownText } from '../../editor/shown-text'
+import { useSetFlag } from '../../../shell/flags'
 import { useKnownSession } from '../../../shell/session'
 import type { AgentChat } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
@@ -39,6 +40,7 @@ import { OnItsWay, partCode, useFetchedAhead, useOnDemand } from '../../componen
 import { useAgentWorks, WorkingAgentIcon } from './AgentWorks'
 import { ChatTabs } from './ChatHistory'
 import { pageSlot } from './page-slot'
+import { hasFingers } from './fingers'
 import { DrawerGetStartedStrip } from './GetStarted'
 import { chatTabsKey, chatThatGoesOn, closeChatTab, openChatTab, readChatTabs, writeChatTabs } from './history'
 import {
@@ -331,6 +333,8 @@ function Chat(props: AskAgentProps) {
 function AgentDrawer({ project, client }: { project: AgentProject; client: ChatClient }) {
   const { t } = useTranslation()
   const s = useAgentDrawer()
+  // the four starts and the suggested skills of a new chat are longer than the drawer: its box is in sight from the start, as beside a document
+  const isInDepth = useSetFlag('specs.full_depth', project.orgId)
   const store = useMemo(() => chatStoreFor(client, { orgId: project.orgId, projectId: project.projectId }), [client, project.orgId, project.projectId])
   // each time it opens, the list is read again (a chat started in another tab, or deleted there); a store made just
   // now is reading it already
@@ -390,7 +394,10 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
     handledFocus = s.focusRequest
     const box = question.current
     isAwaited.current = !box
-    if (box) box.focus()
+    // WLK-1: on a phone a question that waits comes before the box, whose keyboard would cover it
+    const asked = hasFingers() ? aside.current?.querySelector<HTMLElement>('[data-course-question]') : null
+    if (asked) asked.focus({ preventScroll: true })
+    else if (box) box.focus()
     else aside.current?.querySelector<HTMLElement>('[data-agent-drawer-title]')?.focus()
   }, [s.focusRequest, isHidden])
 
@@ -439,7 +446,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
   const removed = chip === null && s.removed !== null ? shown : null
   // AGT-6: Share on work item offers the item the page shows
   const itemKey = shown?.itemKey ?? null
-  const share = useMemo(() => ({ client, orgId: project.orgId, canShare: project.canShare === true, itemKey }), [client, project.orgId, project.canShare, itemKey])
+  const share = useMemo(() => ({ client, orgId: project.orgId, canShare: project.canShare === true, canAsk: project.canWrite === true, itemKey }), [client, project.orgId, project.canShare, project.canWrite, itemKey])
 
   return (
     <aside
@@ -476,10 +483,11 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
           skills={skills}
           share={share}
           part={project.part === true}
+          mayKeep={project.canKeepFiles === true}
           starters={project.canWrite === true && offersStarters(looking?.context)}
           models={pick}
           tabs={tabs}
-          layout={s.seat === null ? 'stack' : 'dock'}
+          layout={s.seat === null && !isInDepth ? 'stack' : 'dock'}
           canDownload={typeof client.download === 'function'}
           {...(onCiteHere ? { onCiteHere } : {})}
         />

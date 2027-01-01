@@ -16,6 +16,8 @@ export interface Asked {
   filter: Filter
   /** Only what these agents did. Null: every agent. */
   agents: readonly AgentAsked[] | null
+  /** The ids of the judges that are chosen at first, as in the round that somebody wants again. Null: those of the daily sample. */
+  judges: readonly string[] | null
   most: number
 }
 
@@ -28,12 +30,13 @@ export function askedOf(query: URLSearchParams): Asked {
     const [name, agent, ...more] = one.split('/')
     return name && agent && more.length === 0 ? [{ package: name, agent }] : []
   })
+  const judges = [...new Set(partsOf(query.get('judges')))]
   const most = /^\d{1,3}$/.test(query.get('most') ?? '') ? Number(query.get('most')) : 0
-  return { runs: runs.length === 0 ? null : runs.slice(0, MOST_RUNS), filter: filterOf(query), agents: agents.length === 0 ? null : agents, most: most >= 1 && most <= MOST_RUNS ? most : MOST_RUNS }
+  return { runs: runs.length === 0 ? null : runs.slice(0, MOST_RUNS), filter: filterOf(query), agents: agents.length === 0 ? null : agents, judges: judges.length === 0 ? null : judges, most: most >= 1 && most <= MOST_RUNS ? most : MOST_RUNS }
 }
 
-export function judgePath(area: string, { runs, filter, agents, most }: Omit<Partial<Asked>, 'filter'> & { filter: Filter }): string {
-  const more = { ...(agents && { agents: agents.map((one) => `${one.package}/${one.agent}`).join() }), ...(most !== undefined && most !== MOST_RUNS && { most: String(most) }) }
+export function judgePath(area: string, { runs, filter, agents, judges, most }: Omit<Partial<Asked>, 'filter'> & { filter: Filter }): string {
+  const more = { ...(agents && { agents: agents.map((one) => `${one.package}/${one.agent}`).join() }), ...(judges && { judges: judges.join() }), ...(most !== undefined && most !== MOST_RUNS && { most: String(most) }) }
   const words = runs ? `?${new URLSearchParams({ runs: runs.join(), ...more }).toString()}` : addressOf(filter, { more })
   return areaPath(area, 'quality', 'judge-runs') + words
 }

@@ -5,6 +5,7 @@
  */
 import { isKnowledgeImageType } from '../limits.ts'
 import { imageInfo } from '@nexgile/file-readers/image-info'
+import { encodePng } from '@nexgile/file-readers/png'
 import type { PageImage } from './engine.ts'
 import { exifOrientation } from './exif.ts'
 
@@ -43,6 +44,27 @@ async function openPdf(bytes: Uint8Array): Promise<PageSource> {
     },
   }
 }
+
+/** The longer side of a page that somebody looks at: a model is shown no more of it. */
+const SHOWN_SIDE = 2000
+
+/** DPH-8: a page of a PDF in colour, as a PNG file of at most `maxBytes`; null for a page that is not there. */
+export async function pagePicture(bytes: Uint8Array, number: number, maxBytes: number): Promise<Uint8Array | null> {
+  const { PDFiumLibrary } = await import('@hyzyla/pdfium')
+  const document = await (await PDFiumLibrary.init()).loadDocument(bytes)
+  if (number > document.getPageCount()) return null
+  const page = document.getPage(number - 1)
+  try {
+    const { originalWidth, originalHeight } = page.getOriginalSize()
+    if (!(originalWidth > 0 && originalHeight > 0)) return null
+    const { data, width, height } = await page.render({ scale: SHOWN_SIDE / Math.max(originalWidth, originalHeight), colorSpace: 'RGBA', render: 'bitmap' })
+    return encodePng({ width, height, kind: RGBA, data }, maxBytes)
+  } finally {
+    page.close()
+  }
+}
+/** As pdf.js counts the kinds of pixels (`Pixels.kind`). */
+const RGBA = 3
 
 function openImage(bytes: Uint8Array): PageSource {
   const info = imageInfo(bytes)

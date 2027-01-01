@@ -36,6 +36,7 @@
 import { readFileSync } from 'node:fs'
 import type { Browser, Locator, Page } from '@playwright/test'
 import type { AgentChat } from '@nexgile/platform-client'
+import { savedAt } from '../support/downloads.ts'
 import { platformScript, setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel, StartScriptedModel } from '../support/fixtures.ts'
@@ -194,7 +195,7 @@ test.describe('a person’s chat history (AGT-5)', () => {
     await moveBack(older.chat.id, 4)
     const working = await startChat(team, ANA, projectId, 'Draft the release notes')
 
-    await page.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/ask`)
+    await openShown(page, team, `${specsPaths.project(team.orgSlug, target.project.key)}/ask`, chatPage(page).locator('[data-chat-list]'))
     const list = chatPage(page).locator('[data-chat-list]')
     await expect(item(list, answered.chat.id)).toBeVisible({ timeout: 15_000 })
     // Today holds the two of today (the latest first), then Yesterday, then the day four days ago
@@ -236,6 +237,8 @@ test.describe('a person’s chat history (AGT-5)', () => {
     await choose(page, list, older.chat.id, 'pin')
     await expect(row(group(list, 'pinned'), older.chat.id)).toBeVisible()
     expect(await list.locator('[data-chat-group]').first().getAttribute('data-chat-group')).toBe('pinned')
+    // it stands in another place, and whoever works with the keyboard goes along
+    await expect(menuButton(group(list, 'pinned'), older.chat.id)).toBeFocused()
     await expect(page.locator('[data-chat-history-said]')).toHaveText(en('specs.agent.chat.history.said.pinned', { title: 'What did the review say?' }))
     await expect(group(list, 'day')).toHaveCount(0)
 
@@ -294,7 +297,7 @@ test.describe('a person’s chat history (AGT-5)', () => {
     await choose(page, list, yesterday.chat.id, 'archive')
     await expect(item(list, yesterday.chat.id)).toHaveCount(0)
     await expect(page.locator('[data-chat-new]').first()).toBeFocused()
-    await page.reload()
+    await reloadShown(page, team, chatPage(page).locator('[data-chat-list]'))
     await expect(item(list, answered.chat.id)).toBeVisible({ timeout: 15_000 })
     await expect(item(list, yesterday.chat.id)).toHaveCount(0)
     await expect(row(group(list, 'pinned'), older.chat.id)).toBeVisible()
@@ -313,7 +316,7 @@ test.describe('a person’s chat history (AGT-5)', () => {
     await choose(page, list, answered.chat.id, 'download')
     const file = await download
     expect(nameOf(file.suggestedFilename(), browserName)).toBe('How long is the lockout.md')
-    const markdown = readFileSync(await file.path(), 'utf8')
+    const markdown = readFileSync(await savedAt(file), 'utf8')
     expect(markdown.startsWith('# How long is the lockout?\n')).toBe(true)
     const you = markdown.indexOf('## You · ')
     const agent = markdown.indexOf('## Agent · ')
@@ -327,7 +330,7 @@ test.describe('a person’s chat history (AGT-5)', () => {
     const viewer = team.people[VIEWER]!.page
     const own = await startChat(team, VIEWER, projectId, 'What is in this project?')
     await cancelAnswer(team, VIEWER, own.chat.id)
-    await viewer.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/ask`)
+    await openShown(viewer, team, `${specsPaths.project(team.orgSlug, target.project.key)}/ask`, chatPage(viewer).locator('[data-chat-list]'))
     const viewerList = chatPage(viewer).locator('[data-chat-list]')
     await expect(item(viewerList, own.chat.id)).toBeVisible({ timeout: 15_000 })
     await expect(viewerList.locator('[data-chat-item]')).toHaveCount(1)
@@ -367,8 +370,7 @@ test.describe('a person’s chat history (AGT-5)', () => {
     await expect(tabs.locator(`[data-chat-tab="${third.chat.id}"] [data-chat-tab-open]`)).toHaveAttribute('aria-current', 'true')
     // the second was read when opened: no mark in its tab
     await expect(tabs.locator(`[data-chat-tab="${second.chat.id}"] [data-chat-mark]`)).toHaveCount(0)
-    await page.reload()
-    await expect(drawer(page)).toBeVisible({ timeout: 15_000 })
+    await reloadShown(page, team, drawer(page))
     await expect(tabs.locator('[data-chat-tab]')).toHaveCount(3)
     // a tab opens its chat
     await tabs.locator(`[data-chat-tab="${third.chat.id}"] [data-chat-tab-open]`).click()
@@ -471,7 +473,7 @@ test.describe('BRN-1.2: what Reverse engineering answers with (a diagram, featur
 
     const chat = await startChat(team, ANA, projectId, 'Write this project’s documents from its code.')
     const answer = (p: Page) => chatPage(p).locator('[data-chat-message="agent"]').last()
-    await page.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/ask`)
+    await openShown(page, team, `${specsPaths.project(team.orgSlug, target.project.key)}/ask`, chatPage(page).locator('[data-chat-list]'))
     await item(chatPage(page).locator('[data-chat-list]'), chat.chat.id).click()
 
     // while the answer is written, the block is its text, even once its fence is closed
@@ -504,7 +506,7 @@ test.describe('BRN-1.2: what Reverse engineering answers with (a diagram, featur
 
     // after a reload (the page opens on a new chat) the chat's answer is drawn again; at 320 px it fits without a
     // sideways scroll
-    await page.reload()
+    await reloadShown(page, team, chatPage(page).locator('[data-chat-list]'))
     await item(chatPage(page).locator('[data-chat-list]'), chat.chat.id).click()
     await expect(answer(page).locator('[data-diagram="drawn"] [data-diagram-drawing] svg')).toBeVisible({ timeout: 15_000 })
     await page.setViewportSize({ width: 320, height: 800 })
@@ -514,7 +516,7 @@ test.describe('BRN-1.2: what Reverse engineering answers with (a diagram, featur
     const viewer = team.people[VIEWER]!.page
     const own = await startChat(team, VIEWER, projectId, 'Draw the areas')
     await finishAnswer(own.chat.id, `\`\`\`mermaid\n${SCOPE}\n\`\`\``)
-    await viewer.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/ask`)
+    await openShown(viewer, team, `${specsPaths.project(team.orgSlug, target.project.key)}/ask`, chatPage(viewer).locator('[data-chat-list]'))
     await expect(item(chatPage(viewer).locator('[data-chat-list]'), chat.chat.id)).toHaveCount(0)
     await item(chatPage(viewer).locator('[data-chat-list]'), own.chat.id).click()
     await expect(answer(viewer).locator('[data-diagram="drawn"] [data-diagram-drawing] svg')).toBeVisible({ timeout: 15_000 })

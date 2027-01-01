@@ -39,6 +39,12 @@ interface PlaceRow {
 /** All that a requirement says, whatever its number, its marks and the numbers of its criteria are. */
 export const requirementSha = (requirement: Pick<CasedRequirement, 'title' | 'story' | 'criteria'>): string => new Bun.CryptoHasher('sha256').update(wordsOfRequirement(requirement)).digest('hex')
 
+/** The words that a case of a requirement was read with: its own, and those of the criteria of other requirements that answer it. */
+export function readSha(requirement: CasedRequirement, answers: readonly AnsweringCriterion[]): string {
+  const own = new Set(requirement.criteria.map((c) => c.anchor))
+  return requirementSha({ ...requirement, criteria: [...requirement.criteria, ...answers.filter((c) => !c.gone && !own.has(c.anchor))] })
+}
+
 /** A title alone is too little to know a requirement by. */
 const isKnowable = (r: CasedRequirement) => r.story !== '' || r.criteria.length > 0
 
@@ -114,9 +120,11 @@ async function giveToOther(tx: OrgTx, documentId: string, sha: string, rows: rea
 async function moveTo(tx: OrgTx, documentId: string, to: CasedRequirement, rows: readonly PlaceRow[], after: readonly SourceAnchor[]): Promise<void> {
   const own = new Set(to.criteria.map((c) => c.anchor))
   const inside = after.filter((a) => own.has(a.id))
+  // its own criteria first; one of another requirement that answers a case is found when that one came along
+  const place = (all: readonly AnsweringCriterion[]) => followCriteria(followCriteria(all.map((c) => ({ ...c, gone: true as const })), [], inside), inside, after)
   await writeRows(
     tx,
     documentId,
-    rows.map((r) => ({ id: r.id, anchor: to.anchor, text: to.title, gone: false, goneSha: null, criteria: followCriteria(r.criteria.map((c) => ({ ...c, gone: true as const })), [], inside) })),
+    rows.map((r) => ({ id: r.id, anchor: to.anchor, text: to.title, gone: false, goneSha: null, criteria: place(r.criteria) })),
   )
 }

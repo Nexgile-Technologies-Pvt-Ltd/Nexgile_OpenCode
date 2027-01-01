@@ -16,6 +16,7 @@ import { expireGuests, guestExpiryEnv } from '../src/specs/guests/expiry.ts'
 import { createNotifier } from '../src/notifications/notify.ts'
 import { MetricsRegistry } from '../src/observability/metrics.ts'
 import devPlans from './fixtures/plans/dev-plans.json'
+import { HOME, onlyFromOffice } from './helpers/address-list.ts'
 import { guardedValue } from './helpers/secret-guard.ts'
 import { addMember, createOrg, orgsWorld, uniqueEmail, type Answer, type OrgRef, type OrgsWorld, type Person, type WorldApp } from './helpers/two-orgs.ts'
 
@@ -329,6 +330,14 @@ describe('several colleagues, more time, and "I am done"', () => {
     await open(it, url)
     expect([(await finish(other, handover.id)).status, (await finish(c.owner, handover.id)).status, await git(c, it)]).toEqual([404, 404, 200])
     expect((await finish(it, handover.id, 'x'.repeat(501))).status).toBe(400)
+    // CTL-4: not from an address that the organisation did not list, and nobody else hears of a list
+    await onlyFromOffice(w, c.org.id, 'on', [app])
+    try {
+      const away = (who: Person) => app.call(who, 'POST', `/api/v1/me/setup-handovers/${handover.id}/finish`, { note: null }, { 'x-test-ip': HOME })
+      expect([(await away(it)).body.error.code, (await away(other)).body.error.code]).toEqual(['address_refused', 'not_found'])
+    } finally {
+      await onlyFromOffice(w, c.org.id, null, [app])
+    }
     const done = await finish(it, handover.id, '  The staging host is still missing.  ')
     expect([done.status, done.text]).toEqual([204, ''])
     expect([await git(c, it), (await mine(it)).length, (await open(it, url)).status, (await finish(it, handover.id)).status]).toEqual([404, 0, 404, 404])

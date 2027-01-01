@@ -9,7 +9,7 @@
 import { asText } from '../../calls/html.ts'
 import { BadInput, NotDone } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { isText, squeezed } from '../common.ts'
+import { inAnswer, isText, squeezed } from '../common.ts'
 import type { AppFunction, FunctionParts, Prepare, PrepareParts } from '../index.ts'
 import { base64Of } from '../files.ts'
 import { kindOfId } from './kinds.ts'
@@ -36,7 +36,7 @@ export const TASK: Kind = {
 }
 /** Which state says that a task is done, each company has set up itself. */
 export async function stateDone(parts: Pick<PrepareParts, 'ask'>, wanted?: Json): Promise<string> {
-  const states = (await rowsOf(parts, 'SELECT ApiName FROM TaskStatus WHERE IsClosed = true ORDER BY SortOrder ASC')).map(({ ApiName }) => String(ApiName))
+  const states = (await rowsOf(parts, 'SELECT ApiName FROM TaskStatus WHERE IsClosed = true ORDER BY SortOrder ASC')).flatMap(({ ApiName }) => (isText(ApiName) ? [ApiName] : []))
   if (states.length === 0) throw new BadInput('Salesforce has no state here that says that a task is done.')
   if (wanted === undefined) return states[0]!
   if (!states.includes(String(wanted))) throw new BadInput(`A task that is done has one of these states: ${states.map((one) => `"${one}"`).join(', ')}.`)
@@ -46,12 +46,13 @@ export async function stateDone(parts: Pick<PrepareParts, 'ask'>, wanted?: Json)
 const finishTask: AppFunction = async (parts) => {
   const { input, ask, known, writeDown } = parts
   const task = (await read(TASK)({ ...parts, own: [] })) as JsonObject
+  const id = inAnswer(task.Id, 'the number of the task')
   const status = await stateDone(parts, input.status)
-  const before = isText(known?.status) ? known.status : String(task.Status)
-  if (task.IsClosed === true) return { task: task.Id!, status: before, wasDone: known === null }
+  const before = isText(known?.status) ? known.status : String(inAnswer(task.Status, 'the state of the task'))
+  if (task.IsClosed === true) return { task: id, status: before, wasDone: known === null }
   if (known === null) await writeDown({ status: before })
-  await ask({ method: 'PATCH', path: '/sobjects/Task/{id}', body: { Status: '${input.status}' } }, { id: task.Id!, status }, { mayRepeat: true })
-  return { task: task.Id!, status: before, wasDone: false }
+  await ask({ method: 'PATCH', path: '/sobjects/Task/{id}', body: { Status: '${input.status}' } }, { id, status }, { mayRepeat: true })
+  return { task: id, status: before, wasDone: false }
 }
 const changeTask: Prepare = (parts) => { besideLead(parts.input); return changes(TASK, parts) }
 
@@ -166,14 +167,14 @@ const findNotes: AppFunction = async (parts) => {
     const links = await rowsOf(parts, `SELECT ContentDocumentId FROM ContentDocumentLink WHERE LinkedEntityId = ${quoted(about)} AND ContentDocument.FileType = 'SNOTE' ORDER BY SystemModstamp DESC LIMIT ${MOST_NOTES + 1}`)
     if (links.length > MOST_NOTES) parts.note(`This record has more than ${MOST_NOTES} notes, and only the newest ${MOST_NOTES} were looked at.`)
     if (links.length === 0) { await mustBeThere(parts, about); return { found: [] } }
-    where.push(among('Id', links.slice(0, MOST_NOTES).map(({ ContentDocumentId: id }) => String(id))))
+    where.push(among('Id', links.slice(0, MOST_NOTES).map(({ ContentDocumentId: id }) => String(inAnswer(id, 'the number of a note')))))
   }
   return { found: await rowsOf(parts, asked(columns, 'ContentNote', where, ` ORDER BY LastModifiedDate DESC, Id ASC LIMIT ${limit + 1}`)) }
 }
 async function noteAt(parts: FunctionParts): Promise<JsonObject> {
   const id = idOf(parts.input.note, 'note')
   const [row] = await rowsOf(parts, asked(await noteColumns(parts), 'ContentNote', [`Id = ${quoted(id)}`], ''))
-  if (row) return row
+  if (row) return { ...row, Id: row.Id ?? id }
   await parts.ask({ method: 'GET', path: '/sobjects/ContentNote/{id}', query: { fields: 'Id' } }, { id })
   throw new TypeError('a note that is there and cannot be found')
 }
@@ -188,7 +189,7 @@ const readNote: AppFunction = async (parts) => {
   const row = await noteAt(parts)
   const links = await rowsOf(parts, `SELECT LinkedEntityId, LinkedEntity.Name, LinkedEntity.Type FROM ContentDocumentLink WHERE ContentDocumentId = ${quoted(String(row.Id))}`)
   // whoever has written it is linked too, and is nothing that the note is about
-  const about = links.map(({ LinkedEntityId: record, LinkedEntity: linked }) => ({ record: String(record), name: ((linked as JsonObject | null)?.Name ?? null) as string | null, kind: ((linked as JsonObject | null)?.Type ?? null) as string | null })).filter(({ record }) => !record.startsWith('005'))
+  const about = links.map(({ LinkedEntityId: record, LinkedEntity: linked }) => ({ record: String(record ?? ''), name: ((linked as JsonObject | null)?.Name ?? null) as string | null, kind: ((linked as JsonObject | null)?.Type ?? null) as string | null })).filter(({ record }) => record !== '' && !record.startsWith('005'))
   return { ...row, text: asText(await pageAt(parts, String(row.Id))), about }
 }
 const escaped = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')

@@ -150,8 +150,8 @@ describe('the shape of data', () => {
     expect(places(ObjectDataSchema, field({ type: 'string', types: ['image/*'], max_bytes: 5 }))).toEqual(['properties.a.types wrong_value', 'properties.a.max_bytes wrong_value'])
     expect(onlyProblem(ObjectDataSchema, field({ type: 'string', format: 'uri', max_bytes: 5 }), 'properties.a.max_bytes')).toBe('"max_bytes" belongs to a file. Add "format: file", or take "max_bytes" out.')
     const file = (more: object) => places(ObjectDataSchema, field({ type: 'string', format: 'file', ...more }))
-    expect([file({ types: [] }), file({ types: ['pdf'] }), file({ max_bytes: 0 }), file({ max_bytes: 50 * 1024 * 1024 + 1 }), file({ currency: 'EUR' })].map((found) => found.length)).toEqual([1, 1, 1, 1, 1])
-    expect(file({ max_bytes: 50 * 1024 * 1024 })).toEqual([])
+    expect([file({ types: [] }), file({ types: ['pdf'] }), file({ max_bytes: 0 }), file({ max_bytes: 100 * 1024 * 1024 + 1 }), file({ currency: 'EUR' })].map((found) => found.length)).toEqual([1, 1, 1, 1, 1])
+    expect(file({ max_bytes: 100 * 1024 * 1024 })).toEqual([])
   })
 })
 

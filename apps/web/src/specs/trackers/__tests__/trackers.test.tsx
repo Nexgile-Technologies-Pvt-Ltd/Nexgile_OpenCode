@@ -10,7 +10,7 @@ import { en, ORG_ID, PROJECT_ID, render, textOf } from '../../__tests__/fixtures
 import { CATEGORY_KEYS, COMMENT_OUT_KEYS, commentReadingKeys, commentReadings, didWords, failure, FIELD_KIND_KEYS, isWorking, namesIn, namesProblem, PHASE_WORDS, phaseOf, progressOf, projectHref, trackerProblem, waitKey } from '../model'
 import { TrackerCard, type TrackerCardProps } from '../TrackerCard'
 import { NextStep, WhereCard } from '../WhereTickets'
-import { connectedHomes, TRACKER_HOMES } from '../where-model'
+import { connectedHomes, homesToChoose, TRACKER_HOMES } from '../where-model'
 
 const NOW = Date.parse('2026-12-23T12:00:00.000Z')
 const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
@@ -257,8 +257,8 @@ describe('a repository of GitHub and a project of GitLab', () => {
 describe('where do your tickets live?', () => {
   const kinds = TRACKER_HOMES.map((home) => home.kind)
 
-  test('four trackers to choose from, one is chosen, and its three levels under it', () => {
-    expect(kinds).toEqual(['jira', 'azure_devops', 'github', 'gitlab'])
+  test('the trackers to choose from, one is chosen, and its three levels under it', () => {
+    expect(kinds).toEqual(['jira', 'azure_devops', 'github', 'gitlab', 'linear'])
     for (const kind of kinds) {
       const html = render(<WhereCard kind={kind} onChoose={nothing} />)
       expect([...html.matchAll(/data-where="(\w+)"/g)].map((m) => m[1]!)).toEqual(kinds)
@@ -267,6 +267,18 @@ describe('where do your tickets live?', () => {
       expect(textOf(html)).not.toMatch(/specs\.|\{\{/)
     }
     expect(textOf(render(<WhereCard kind="jira" onChoose={nothing} />))).toContain('Bitbucket')
+  })
+
+  test('DOR-8: Linear is one of them only while agents work in tickets, or when it is connected already', () => {
+    const without = kinds.filter((kind) => kind !== 'linear')
+    expect(homesToChoose(false).map((home) => home.kind)).toEqual(without)
+    expect(homesToChoose(false, new Set(['jira'] as const)).map((home) => home.kind)).toEqual(without)
+    expect(homesToChoose(false, new Set(['linear'] as const)).map((home) => home.kind)).toEqual(kinds)
+    expect(homesToChoose(true).map((home) => home.kind)).toEqual(kinds)
+    const html = render(<WhereCard kind="jira" homes={homesToChoose(false)} onChoose={nothing} />)
+    expect([...html.matchAll(/data-where="(\w+)"/g)].map((m) => m[1]!)).toEqual(without)
+    expect(projectHref({ kind: 'linear', address: 'https://linear.app/contoso', key: 'ENG' })).toBe('https://linear.app/contoso/team/ENG/all')
+    expect(commentReadings('linear', 'open')).toEqual(['none', 'open'])
   })
 
   test('the next step: the projects when it is connected, else its form and the guide for its administrator', () => {

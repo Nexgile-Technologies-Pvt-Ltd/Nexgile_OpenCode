@@ -30,6 +30,12 @@ test('without names the number stands there, as a system gets it', () => {
   expect(words(read(`Look at ${idOf(1)}`, false))).toBe(`Look at ${idOf(1)}`)
 })
 
+test('the line break at the end of a question over several lines is no sign for people, and the value for a system keeps it', () => {
+  expect(words(read('Is this right?\n'))).toBe('Is this right?')
+  expect(words(read('Is this right?\n\n'))).toBe('Is this right?↵')
+  expect(words(read('INV-1\n', false))).toBe('INV-1↵')
+})
+
 test('of a text with a thousand numbers only the first ten get a name', () => {
   const text = Array.from({ length: 12 }, (_, n) => idOf(n + 1)).join(' ')
   const all = renderToStaticMarkup(<ConsoleProvider console={console}><LongText text={text} nameFile={(id) => `[${id.slice(-2)}]`} /></ConsoleProvider>)

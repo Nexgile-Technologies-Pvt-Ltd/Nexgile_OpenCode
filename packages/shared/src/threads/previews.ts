@@ -18,6 +18,8 @@ export interface ThreadPreview {
   url: string
   /** When the address ends. */
   until: string
+  /** The commit that the app showed when the thread's last turn ended. */
+  commit?: string
 }
 
 const START = '<!-- nexgile-preview -->'
@@ -28,15 +30,24 @@ const shortCommit = (commit: string | undefined): string | undefined => (commit 
 /** Only what an address of ours can look like: it goes into text that a Git server shows as Markdown. */
 export const isPreviewUrl = (url: string): boolean => /^https?:\/\/[a-z0-9.-]+(?::\d{1,5})?\/$/.test(url) && url.length <= 400
 
-/** `body` with the section about the address, in place of the one that was there; without it when there is none (any more). */
-export function withPreviewLink(body: string, preview: ThreadPreview | undefined, commit?: string): string {
+/** Room that the section takes at most, with the empty line before it. */
+export const PREVIEW_SECTION_ROOM = 640
+
+/**
+ * `body` with the section about the address, in place of the one that was there; without it when there is none (any more). A Git server takes a text of
+ * `room` characters: words of people are never cut for the section, so it is left out where it does not fit.
+ */
+export function withPreviewLink(body: string, preview: ThreadPreview | undefined, commit?: string, room = Number.POSITIVE_INFINITY): string {
   const start = body.indexOf(START)
   const end = body.indexOf(END)
-  const without = start >= 0 && end > start ? `${body.slice(0, start).trimEnd()}\n\n${body.slice(end + END.length).trimStart()}`.trim() : body.trimEnd()
+  // a section whose end a Git server cut off goes as well
+  const after = end > start ? body.slice(end + END.length).trimStart() : ''
+  const without = start >= 0 ? `${body.slice(0, start).trimEnd()}\n\n${after}`.trim() : body.trimEnd()
   if (!preview || !isPreviewUrl(preview.url)) return without
   const at = shortCommit(commit)
   const section = [START, `**See it running:** ${preview.url}${at ? ` (shows ${at})` : ''}`, '', `It opens for the people it was shared with, until ${preview.until.slice(0, 10)}.`, END].join('\n')
-  return without ? `${without}\n\n${section}` : section
+  const text = without ? `${without}\n\n${section}` : section
+  return text.length <= room ? text : without
 }
 
 /** Where on the page a comment stands, as the page itself says it. */

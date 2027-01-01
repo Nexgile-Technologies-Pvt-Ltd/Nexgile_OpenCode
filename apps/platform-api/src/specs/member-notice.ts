@@ -9,7 +9,7 @@ import { combineRoles } from './authz.ts'
 import type { MemberView } from './reads.ts'
 
 export async function tellAddedMember(tx: OrgTx, notifier: SpecsNotifier, actorId: string, projectId: string, member: MemberView): Promise<void> {
-  const role = combineRoles(member.orgRole, member.role, 'private')
+  const role = combineRoles(member.who, member.role, 'private')
   if (member.userId === actorId || !role) return
   const [row] = await tx.named('specs.member.notice')<{ key: string; name: string; actorName: string | null }>`
     select p.key, left(p.name, 200) as name, (select nullif(btrim(left(u.display_name, 200)), '') from users u where u.id = ${actorId}::uuid) as "actorName"

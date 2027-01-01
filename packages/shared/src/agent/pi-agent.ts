@@ -52,8 +52,10 @@ import { withStartupManagedAuthEnv } from '../config/llm-connections.ts'
 import { COMMAND_ENV_DENY_ENV, withoutDeniedEnv } from '../sandbox/command-env.ts'
 import { isSandboxForced } from '../sandbox/settings.ts'
 import { getExtraCommandEnv, getSecretCommandEnv } from './extra-env.ts'
+import { type ProcessRules, rulesOfSession, saidBySets } from '../rule-sets/in-force.ts'
 import { SECRET_ENV_NAMES_ENV } from './secret-output.ts'
 import { PiSteerTracker } from './pi-agent/steer-tracker.ts'
+import { afterCallInEditor } from './editor/index.ts'
 
 export { PI_BACKEND_SESSION_TOOL_NAMES } from './pi-agent/helpers.ts'
 
@@ -96,6 +98,9 @@ export function buildPiSubprocessEnv(input: {
   };
 }
 
+/** CTL-6: what a process knows of rules that was told nothing. */
+export const NO_RULES_TOLD = JSON.stringify({ network: null, saidBy: '', without: [] } satisfies ProcessRules);
+
 /**
  * Backend implementation using the Pi coding agent SDK via subprocess.
  *
@@ -121,6 +126,8 @@ export class PiAgent extends BaseAgent {
   subprocessCwd: string | null = null;
   /** The start of the subprocess under way, which every caller of ensureSubprocess waits for */
   subprocessStarting: Promise<void> | null = null;
+  /** The agent was ended (`destroy`, `disposeForRestart`): a start still under way must leave no process behind */
+  isEnded = false;
 
   subprocessReadyResolve: (() => void) | null = null;
 
@@ -150,6 +157,8 @@ export class PiAgent extends BaseAgent {
   agentRunActive = false;
 
   abortReason?: AbortReason;
+  /** Of the turn under way: its message is in the subprocess's conversation (ChatOptions). */
+  onPromptHeard?: () => void;
 
   /** Aborted when the current turn stops; tool checks started in the turn watch it. */
   turnAbort = new AbortController();
@@ -559,6 +568,10 @@ export class PiAgent extends BaseAgent {
     return subprocessRequests.requestRuntimeConfigUpdate.call(this, update)
   }
 
+  startAhead(): Promise<void> {
+    return this.ensureSubprocess()
+  }
+
   override ensureBranchReady(): Promise<void> {
     return subprocessRequests.ensureBranchReady.call(this)
   }
@@ -595,6 +608,24 @@ export class PiAgent extends BaseAgent {
   override updateAdditionalDirectories(dirs: string[]): void {
     super.updateAdditionalDirectories(dirs);
     if (this.subprocess) this.send({ type: 'set_additional_directories', dirs });
+  }
+
+  /** What the subprocess was last told of the rules of its chat; it begins without any. */
+  rulesTold = NO_RULES_TOLD;
+
+  /** CTL-6: what of the rules the subprocess holds itself. It hears of them before its first command, and before the next one after each change; without any, nothing. */
+  rulesForProcess(): ProcessRules {
+    const sessionId = this.config.session?.id;
+    return { network: rulesOfSession(sessionId).network ?? null, saidBy: saidBySets(sessionId, 'network'), without: this.secretsTakenAway() };
+  }
+
+  override rulesChanged(): void {
+    if (!this.subprocess) return;
+    const rules = this.rulesForProcess();
+    const told = JSON.stringify(rules);
+    if (told === this.rulesTold) return;
+    this.rulesTold = told;
+    this.send({ type: 'set_rules', rules });
   }
 
   override setThinkingLevel(level: ThinkingLevel): void {
@@ -679,6 +710,8 @@ export class PiAgent extends BaseAgent {
     isError: boolean;
   }): Promise<void> {
     const context = await this.runPostToolUseHooks(req.toolName, req.input, req.output, req.isError, this.turnAbort.signal, req.toolCallId);
+    // After the hooks, which may have put the file into its form: the editor shows what stands there now (CLI-3)
+    await afterCallInEditor({ sessionId: this.config.session?.id, toolName: req.toolName, callId: req.toolCallId, input: req.input, cwd: this.resolvedCwd() });
     this.send({ type: 'post_tool_use_response', requestId: req.requestId, ...(context ? { context } : {}) });
   }
 

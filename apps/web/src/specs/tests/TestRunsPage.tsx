@@ -25,7 +25,7 @@ import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { useNow } from '../../shell/use-now'
 import { FoundSaid } from '../components/FoundSaid'
 import { ShellLink, SkeletonRows } from '../components/parts'
@@ -34,7 +34,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useInAddress } from '../hooks/useInAddress'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { testRunPath } from '../paths'
 import { testsProblem, type TestsProblem } from './errors'
 import { roleThatCounts, seesLess } from '../permissions'
@@ -227,6 +227,7 @@ export function runsInBar(t: TFunction, { rights, onNew }: { rights: TestsRights
 
 function RunsController({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
+  const leadOn = useWayFromHere()
   const [filters, setFilters] = useInAddress(runFiltersOf, runFiltersSearch)
   const [list, setList] = useState<RunsList>(EMPTY_LIST)
   const [creating, setCreating] = useState(false)
@@ -310,7 +311,7 @@ function RunsController({ org, project, client }: { org: CurrentOrg; project: Sp
           onCreated={(answer) => {
             justCreated = { runId: answer.run.id, skipped: answer.skipped }
             setCreating(false)
-            navigateShell(testRunPath(org.slug, project.key, answer.run.id))
+            leadOn(testRunPath(org.slug, project.key, answer.run.id))
           }}
         />
       )}

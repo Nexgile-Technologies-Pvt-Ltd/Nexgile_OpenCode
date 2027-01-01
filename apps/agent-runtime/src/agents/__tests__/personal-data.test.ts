@@ -119,6 +119,19 @@ test('through the key and the title of a document that a step keeps in a knowled
   expect(given('${steps.look.output.title}', [{ ...keep, connection: 'other', key: 'about', name: 'About ${steps.one.output.name}' }, look])).toEqual([])
 })
 
+test('through a step that encrypts: an agent reads what is behind the sign only where the step lets it, and what stays open stands there as before', () => {
+  const protect = (rest: object) => [{ id: 'locked', title: 'Locked', kind: 'protect', way: 'aes-256-gcm', key: 'north', value: '${steps.one.output}', ...rest }]
+  const decrypt = (rest: object = {}) => protect({ do: 'decrypt', ...rest })
+  expect(given('${steps.locked.output.value}', decrypt())).toEqual([])
+  expect(given('${steps.locked.output.value.name}', decrypt({ agents_may_read: true }))).toEqual([ONE])
+  expect(given('${steps.locked.output.value.customerId}', decrypt({ agents_may_read: true }))).toEqual([])
+  // only one field of it was locked, so the others are read by everybody
+  expect(given('${steps.locked.output.value.name}', protect({ do: 'encrypt', fields: ['customerId'] }))).toEqual([ONE])
+  expect(given('${steps.locked.output.value.name}', decrypt({ fields: ['customerId'] }))).toEqual([ONE])
+  // which key it was says nothing about anybody
+  expect(given('${steps.locked.output.key}', decrypt({ agents_may_read: true }))).toEqual([])
+})
+
 test('from one workflow into another, and back', () => {
   /** `outer` reads a customer, starts `inner` with `hands`, and gives the agent `value`. `inner` gives its agent `takes`. */
   const between = ({ hands = {}, takes = 'Nothing', gives, value = 'Nothing' }: { hands?: object; takes?: unknown; gives?: object; value?: unknown }) => {

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { type PackageContentRules, PackageContentRulesSchema } from '@nexgile/agent-spec/schema'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, type Json, ORDER_MARKS } from '../../contracts/index.ts'
 import { type Random, randomFrom } from '../../testing/random.ts'
-import { type AddedRules, addedRules, addsNothing, type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, MemoryHiddenValues, NOTHING_ASKED, parseContentPolicy, policyOfPackage, withPackage } from '../index.ts'
+import { type AddedRules, addedRules, addsNothing, type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, MemoryHiddenValues, NOTHING_ASKED, parseContentPolicy, policyOfPackage, rulesOfRelease, withPackage } from '../index.ts'
 
 const AREA_RULES = ['let_through', 'note', 'hide', 'ask', 'refuse'] as const
 const asks = (rules: object): ContentPolicy => policyOfPackage(PackageContentRulesSchema.parse(rules))
@@ -144,7 +144,7 @@ describe('in any combination', () => {
 })
 
 describe('what a package adds, for whoever reads the rules of the area', () => {
-  const NOTHING: AddedRules = { data: [], own: [], topics: [], harm: [], ordersWait: false, onlyTopics: [], sense: null }
+  const NOTHING: AddedRules = { data: [], hiddenAs: {}, own: [], topics: [], harm: [], ordersWait: false, onlyTopics: [], sense: null, severity: { then: [], of: [] }, judged: { questions: [], own: [] } }
   const adds = (area: ContentPolicy, rules: object): AddedRules => addedRules(area, withPackage(area, asks(rules)))
   const WAITS = Object.fromEntries(ORDER_MARKS.map((mark) => [mark, 'approval']))
   const area = parseContentPolicy({
@@ -262,5 +262,24 @@ describe('a text of its runs', () => {
     expect(await Promise.all(['strict', 'other'].map((release) => twoWords.settledTo!({ ...at, release }, `${settled} `)))).toEqual(['This is about '.length, settled.length + 1])
     expect(await checks.check({ ...at, release: 'strict', place: 'to_system', value: `${settled}.`, forPerson: true })).toMatchObject({ value: 'This is about [own 1 kfzqt].' })
     expect(await checks.check({ ...at, release: 'other', place: 'to_system', value: `${settled}.`, forPerson: true })).toMatchObject({ value: `${settled}.` })
+  })
+})
+
+describe('an agent for people without an account (#2177)', () => {
+  const agent = { chat: { public: { tools: [], texts: {} }, open_to: ['role:visitor'] } }
+  const rules = (own: object | null, isPublic: boolean) => rulesOfRelease({ manifest: own ? { content_rules: PackageContentRulesSchema.parse(own) } : {}, agents: isPublic ? { help: agent } : {} } as unknown as Parameters<typeof rulesOfRelease>[0])
+
+  test('a release with one has strict rules, whatever the area says, and one without it has only its own', () => {
+    expect(rules(null, false)).toBeNull()
+    const { places } = withPackage(parseContentPolicy({}), rules(null, true)!)
+    for (const place of CONTENT_PLACES) for (const kind of ['card', 'iban', 'us_ssn', 'secret'] as const) expect(CONTENT_RULES.indexOf(places[place][kind])).toBeGreaterThanOrEqual(CONTENT_RULES.indexOf('hide'))
+    const harm = withPackage(parseContentPolicy({}), rules(null, true)!).harm!
+    for (const place of ['input', 'to_system'] as const) for (const kind of ['hate', 'threats', 'sexual'] as const) expect([place, kind, harm.places[place][kind].medium, harm.places[place][kind].high]).toEqual([place, kind, 'refuse', 'refuse'])
+    expect(harm.places.input.self_harm.low).toBe('refuse')
+  })
+  test('what the package or the area says stricter still holds', () => {
+    const { places } = rules({ data: [{ kinds: ['card', 'email'], places: ['input'], then: 'refuse' }] }, true)!
+    expect([places.input.card, places.input.email, places.to_model.card]).toEqual(['refuse', 'refuse', 'hide'])
+    expect(withPackage(parseContentPolicy({ places: { input: { iban: 'refuse' } } }), rules(null, true)!).places.input.iban).toBe('refuse')
   })
 })

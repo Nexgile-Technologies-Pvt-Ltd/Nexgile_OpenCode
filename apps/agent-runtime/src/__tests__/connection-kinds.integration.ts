@@ -8,7 +8,7 @@ import type { Json, JsonObject, ToolCall } from '@nexgile/agent-runtime/contract
 import { listSecrets } from '@nexgile/agent-runtime/store'
 import { addTestRelease, addTestRun } from '@nexgile/agent-runtime/store/testing'
 import { readTool } from '@nexgile/agent-spec/mcp'
-import { DEV_TODOIST, type FakeApps, startFakeApps } from '../../../../infra/dev/fake-apps.ts'
+import { DEV_TODOIST, type FakeApps, n8nKey, startFakeApps } from '../../../../infra/dev/fake-apps.ts'
 import { DEV_SERVICELY, type FakeBusiness, startFakeBusiness, type World } from '../../../../infra/dev/fake-business.ts'
 import { KEY, type MadeUpServers, partsShop, startFakeOAuthMcp } from '../../../../infra/dev/fake-oauth-mcp.ts'
 import { DEV_GIT_TOKEN, type FakeGitHost, startFakeGitHost } from '../../../../infra/dev/fake-git-host.ts'
@@ -156,6 +156,18 @@ test('a system of the catalogue: with a key, at a made-up copy that only tests m
   expect(await save('todo', 'app', settings, key)).toMatchObject({ status: 400, error: { fields: [{ field: 'settings.made_up' }] } })
   expect(await save('todo', 'app', settings, key, { test: true })).toMatchObject({ status: 200, secret: 'kept' })
   expect(await api('POST', '/connections/todo/test')).toMatchObject({ ok: true, steps: [{ state: 'yes' }, {}, { state: 'yes', message: expect.stringContaining('It is "') }, {}, {}], ready: { app: 'todoist', look: { account: { name: expect.any(String) } } } })
+})
+
+test('a system on a server of the company: only at a host that the settings file names, and the second address of it is held to the same (#2148)', async () => {
+  const key = { key: n8nKey() }
+  const at = (fields: object) => save('flows', 'app', { app: 'n8n', sign_in: 'key', fields }, key)
+  for (const [field, fields] of [['host', { host: '10.20.30.40:5678' }], ['webhooks', { host: '127.0.0.1:5678', webhooks: '10.20.30.40/flows' }]] as const) {
+    expect(await at(fields)).toMatchObject({ status: 400, error: { fields: [{ field: `settings.fields.${field}`, message: expect.stringMatching(/leads into the network of the Runtime.*"connectionHosts"/) }] } })
+  }
+  // where a cloud gives its machines their keys: nobody can name it
+  expect(await at({ host: '169.254.169.254' })).toMatchObject({ status: 400, error: { fields: [{ field: 'settings.fields.host', message: expect.stringContaining('never calls') }] } })
+  expect(await get('flows')).toMatchObject({ status: 404 })
+  expect(await at({ host: '127.0.0.1:5678' })).toMatchObject({ status: 200, secret: 'kept' })
 })
 
 test('an MCP server with every field of its settings', async () => {

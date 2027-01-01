@@ -45,7 +45,8 @@ async function turnOff({ runtime: { store, clock, areaSettings, newParts, settin
 }
 
 beforeAll(async () => {
-  t = await createInstallation((text) => text.replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n'))
+  // the parts go on and off through the page here, and what a settings file names is locked for it
+  t = await createInstallation((text) => text.replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n'), undefined, { off: 'as-written' })
   program = await start({ parts: () => [] })
   await turnOn(program, AREA_FEATURES)
   await program.stop()
@@ -78,7 +79,9 @@ async function rowsNow(): Promise<Snapshot> {
   const all: Snapshot = new Map()
   for (const { name, keys } of tables) {
     if (OF_THE_MOMENT.test(name)) continue
-    const rows = (await t.owner.unsafe(`select jsonb_build_array(${keys.map((key) => `"${key}"`).join(', ')})::text as key from ${name.split('.').map((one) => `"${one}"`).join('.')} where ${WHAT_STAYS[name] ?? 'true'}`)) as Array<{ key: string }>
+    // the id of a trouble is a number that says nothing to whoever reads that it is gone
+    const said = name === 'public.troubles' ? [...keys, 'code'] : keys
+    const rows = (await t.owner.unsafe(`select jsonb_build_array(${said.map((key) => `"${key}"`).join(', ')})::text as key from ${name.split('.').map((one) => `"${one}"`).join('.')} where ${WHAT_STAYS[name] ?? 'true'}`)) as Array<{ key: string }>
     all.set(name, new Set(rows.map(({ key }) => key)))
   }
   return all

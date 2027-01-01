@@ -14,7 +14,7 @@ import type { AppRequest } from '../../schema/index.ts'
 import { type Asks, each, jsonIn, sent } from '../asking.ts'
 import { columnName, columnNumber, FIRST_DAY, givenIn, numberOf, type ShownAs } from '../cells.ts'
 import { dateOf, dayAt, dayOf, minuteAt, momentAt, written } from '../clock.ts'
-import { isText } from '../common.ts'
+import { inAnswer, isText } from '../common.ts'
 import type { AskedAnswer, AskHow, FunctionParts } from '../index.ts'
 import type { ShowParts } from '../shown.ts'
 import { listed } from './common.ts'
@@ -224,9 +224,9 @@ export function tableNamed(all: readonly Table[], name: Json | undefined): Table
   if (!found) throw new BadInput(`This workbook has no table "${String(name).slice(0, 100)}". It has ${named(all.map((one) => one.name))}.`)
   return found
 }
-export const areaOfTable = async (book: Pick<Book, 'ask' | 'place'>, table: string): Promise<Area> => areaOf((await asked<{ address: string }>(book, '/tables/{table}/range', { table }, 'address')).address)
-export const columnsOfTable = async (book: Pick<Book, 'ask' | 'place'>, table: string): Promise<string[]> => (await asked<{ value: Array<{ name: string }> }>(book, '/tables/{table}/columns', { table }, 'name')).value.map(({ name }) => name)
-export const areaOfSheet = async (book: Pick<Book, 'ask' | 'place'>, sheet: string): Promise<Area> => areaOf((await asked<{ address: string }>(book, '/worksheets/{sheet}/usedRange(valuesOnly=true)', { sheet }, 'address')).address, true)
+export const areaOfTable = async (book: Pick<Book, 'ask' | 'place'>, table: string): Promise<Area> => areaOf((await asked<{ address: string }>(book, '/tables/{table}/range', { table: inAnswer(table, 'the name of a table') }, 'address')).address)
+export const columnsOfTable = async (book: Pick<Book, 'ask' | 'place'>, table: string): Promise<string[]> => (await asked<{ value: Array<{ name: string }> }>(book, '/tables/{table}/columns', { table: inAnswer(table, 'the name of a table') }, 'name')).value.map(({ name }) => name)
+export const areaOfSheet = async (book: Pick<Book, 'ask' | 'place'>, sheet: string): Promise<Area> => areaOf((await asked<{ address: string }>(book, '/worksheets/{sheet}/usedRange(valuesOnly=true)', { sheet: inAnswer(sheet, 'the name of a sheet') }, 'address')).address, true)
 
 // ── Places ────────────────────────────────────────────────────────────────────────────
 
@@ -291,7 +291,7 @@ export async function areaIn(book: Book, text: Json | undefined, { isWritten = f
     if (of === undefined) throw new BadInput('This workbook has no sheet.')
     return cells === null ? areaOfSheet(book, of) : whole ? { sheet: of, ...cells } : inUse(book, { sheet: of, ...cells })
   }
-  const range = await askedFor<{ address?: string }>(book, '/names/{name}/range', { name: wanted }, 'address')
+  const range = await askedFor<{ address?: string }>(book, '/names/{name}/range', { name: inAnswer(wanted, 'the name of a range') }, 'address')
   if (!isText(range?.address)) throw new BadInput(`This workbook has no sheet and no named range "${wanted.slice(0, 100)}". Its sheets are ${named(sheets.map((one) => one.name))}. Cells are written such as "April!C5:C7".`)
   const its = placeAt(range.address)
   if (its === null) throw new BadInput(`"${wanted.slice(0, 100)}" names several places at once. Name one of them, such as "April!C5:C7".`)

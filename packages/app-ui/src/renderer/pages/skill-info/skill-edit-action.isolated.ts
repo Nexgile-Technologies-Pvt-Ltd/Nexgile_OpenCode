@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it, mock } from 'bun:test'
 
 // the worker '?url' import is Vite's, with no module behind it under bun test
 mock.module('pdfjs-dist/build/pdf.worker.min.mjs?url', () => ({ default: '' }))
+mock.module('../../dictation/capture-worklet.js?url&no-inline', () => ({ default: '' }))
 // the real pdfjs-dist cannot load under bun test (it builds a DOMMatrix when it loads)
 mock.module('pdfjs-dist', () => ({ GlobalWorkerOptions: { workerSrc: '' }, getDocument: () => ({}) }))
 // the real ThemeContext cannot load under bun test (it reads the bundled themes with import.meta.glob)

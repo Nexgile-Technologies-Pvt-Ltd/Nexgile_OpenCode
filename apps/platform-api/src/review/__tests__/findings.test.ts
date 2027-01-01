@@ -12,7 +12,7 @@ const files = [
   { path: 'src/other.ts', previousPath: null, hunks: [] },
 ]
 const said = (o: Partial<ReviewFinding> = {}): ReviewFinding => ({
-  file: 'src/user/name.ts', line: 11, endLine: null, code: '  const name = user.name', severity: 'must', category: 'correctness', certainty: 'sure', title: 'A missing user crashes', reason: 'user may be undefined', failure: 'a() throws', suggestion: '  const name = user?.name ?? ""', ...o,
+  file: 'src/user/name.ts', line: 11, endLine: null, code: '  const name = user.name', severity: 'must', category: 'correctness', certainty: 'sure', title: 'A missing user crashes', reason: 'user may be undefined', failure: 'a() throws', suggestion: '  const name = user?.name ?? ""', kind: null, rule: null, ...o,
 })
 const settle = (o: Partial<ReviewFinding> = {}, isNew = () => true, mask = maskWith([])) => settleFinding(said(o), files, mask, isNew)
 const settled = (o: Partial<ReviewFinding> = {}): SettledFinding => {
@@ -70,7 +70,7 @@ describe('secrets', () => {
     expect(mask('a.ts', 'const dbPassword = "Sommer2026!"')('The password Sommer2026! stands in line 4')).toBe('The password [REDACTED] stands in line 4')
     expect(mask('.env', 'DB_PASSWORD=hunter2x\nPORT=8080')('hunter2x and 8080')).toBe('[REDACTED] and 8080')
     expect(mask('values.yaml', 'adminPassword: geheim99')('it is geheim99')).toBe('it is [REDACTED]')
-    expect(mask('a.py', `client(api_key='A1b2C3d4E5f6G7h8I9j0K1l2')`)('A1b2C3d4E5f6G7h8I9j0K1l2')).toBe('A1b2[REDACTED]')
+    expect(mask('a.py', `client(api_key='A1b2C3d4E5f6G7h8I9j0K1l2')`)('A1b2C3d4E5f6G7h8I9j0K1l2')).toBe('A1b2[REDACTED]') // gitleaks:allow: a test value, not a secret (OPS-05)
   })
 
   test('types, names and placeholders are none', () => {
@@ -97,7 +97,7 @@ describe('secrets', () => {
 })
 
 describe('the same finding again', () => {
-  const key = (o: Partial<FindingKey> = {}): FindingKey => ({ path: 'src/a.ts', anchor: 'A', category: 'correctness', title: 'A basket without a voucher crashes', ...o })
+  const key = (o: Partial<FindingKey> = {}): FindingKey => ({ path: 'src/a.ts', anchor: 'A', category: 'correctness', title: 'A basket without a voucher crashes', kind: null, ...o })
 
   test('on the same line in other words, or elsewhere in the file with the same words', () => {
     expect(isSame(key(), key({ title: 'Crash when the voucher is missing in the basket' }))).toBe(true)

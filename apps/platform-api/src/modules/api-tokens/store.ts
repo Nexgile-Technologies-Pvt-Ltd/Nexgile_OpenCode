@@ -71,13 +71,25 @@ export async function lookupToken(db: Db, hash: Buffer): Promise<TokenLookup | n
   }
 }
 
-/** `last_used_at` and `last_used_ip`, at most once every 5 minutes per token (the caller checks the age). */
+/** The rights of the organisation's own roles that a service token has (CTL-3, authz/own-roles.ts). */
+export async function rightsOfToken(db: Db, orgId: string, id: string): Promise<string[]> {
+  const [row] = await db.withOrg(orgId, (tx) => tx.named('api_tokens.own_rights')<{ rights: string[] }>`select own_token_rights(${orgId}, ${id}) as rights`, { name: 'api_tokens.own_rights' })
+  return row?.rights ?? []
+}
+
+/** A token that nobody used for so many days, and is used again, is worth a look (audit/overview/look.ts): its last rest is kept. */
+export const TOKEN_REST_DAYS = 90
+
+/** `last_used_at` and `last_used_ip`, at most once every 5 minutes per token (the caller checks the age), and the last time that it was used after a rest of months. */
 export async function touchToken(db: Db, orgId: string, id: string, at: Date, ip: string): Promise<void> {
+  const rested = new Date(at.getTime() - TOKEN_REST_DAYS * 86_400_000)
   await db.withOrg(
     orgId,
     (tx) =>
       tx.named('api_tokens.touch')`
-        update api_tokens set last_used_at = ${at}, last_used_ip = ${isIp(ip) ? ip : null}::inet
+        update api_tokens set last_used_at = ${at}, last_used_ip = ${isIp(ip) ? ip : null}::inet,
+          rested_from = case when coalesce(last_used_at, created_at) < ${rested} then coalesce(last_used_at, created_at) else rested_from end,
+          rested_until = case when coalesce(last_used_at, created_at) < ${rested} then ${at}::timestamptz else rested_until end
         where id = ${id} and (last_used_at is null or last_used_at < ${new Date(at.getTime() - TOUCH_EVERY_MS)})`,
     { name: 'api_tokens.touch' },
   )

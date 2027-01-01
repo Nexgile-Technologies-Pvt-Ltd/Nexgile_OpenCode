@@ -1,0 +1,23 @@
+id: delete-sprint-in-jira
+title: Delete a planned sprint
+description: Takes back one that the workflow has made. Its issues go back into the backlog. The product owner says yes first.
+object: sprint
+connection: jira
+call: { action: delete-sprint, version: "1" }
+input:
+  type: object
+  properties:
+    board: { type: string, title: Number of the board, minLength: 1, maxLength: 255 }
+    sprint: { type: string, title: Number of the sprint, minLength: 1, maxLength: 255 }
+  required: [board, sprint]
+effect: final
+undo: null
+key_sent_as: connection
+key: ["${run.caseId}", "${input.sprint}"]
+check: { read: sprints-in-jira, with: { board: "${input.board}" }, expect: 'len(where(${output}, "sprint", "==", ${input.sprint})) == 0' }
+limit: { count_of: actions, max: 20, per: day, for: workflow }
+approval: { when: always, by: role:product-owner, stand_in: role:team-lead, deadline: 2d }
+state: approved
+source: { kind: document, ref: documents/how-we-plan-sprints.md, place: When it is over, quote: "A sprint that was made by mistake is deleted as long as nobody has started it" }
+owner: role:product-owner
+valid: { from: 2026-01-01, until: null }

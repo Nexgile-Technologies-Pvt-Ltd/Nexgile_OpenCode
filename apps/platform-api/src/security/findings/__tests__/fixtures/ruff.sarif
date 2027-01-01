@@ -1,0 +1,274 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "runs": [
+    {
+      "results": [
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///tmp/sarif/src/urllib3-2.2.1/src/urllib3/_collections.py"
+                },
+                "region": {
+                  "endColumn": 19,
+                  "endLine": 331,
+                  "startColumn": 13,
+                  "startLine": 331
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "Use of `assert` detected"
+          },
+          "ruleId": "S101"
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///tmp/sarif/src/urllib3-2.2.1/src/urllib3/http2.py"
+                },
+                "region": {
+                  "endColumn": 15,
+                  "endLine": 158,
+                  "startColumn": 9,
+                  "startLine": 158
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "Use of `assert` detected"
+          },
+          "ruleId": "S101"
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///tmp/sarif/src/urllib3-2.2.1/src/urllib3/http2.py"
+                },
+                "region": {
+                  "endColumn": 21,
+                  "endLine": 173,
+                  "startColumn": 13,
+                  "startLine": 172
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "`try`-`except`-`pass` detected, consider logging the exception"
+          },
+          "ruleId": "S110"
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///tmp/sarif/src/urllib3-2.2.1/src/urllib3/response.py"
+                },
+                "region": {
+                  "endColumn": 19,
+                  "endLine": 289,
+                  "startColumn": 13,
+                  "startLine": 289
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "Use of `assert` detected"
+          },
+          "ruleId": "S101"
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///tmp/sarif/src/urllib3-2.2.1/src/urllib3/response.py"
+                },
+                "region": {
+                  "endColumn": 15,
+                  "endLine": 809,
+                  "startColumn": 9,
+                  "startLine": 809
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "Use of `assert` detected"
+          },
+          "ruleId": "S101"
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///tmp/sarif/src/urllib3-2.2.1/src/urllib3/util/connection.py"
+                },
+                "region": {
+                  "endColumn": 17,
+                  "endLine": 130,
+                  "startColumn": 9,
+                  "startLine": 129
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "`try`-`except`-`pass` detected, consider logging the exception"
+          },
+          "ruleId": "S110"
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///tmp/sarif/src/urllib3-2.2.1/src/urllib3/util/retry.py"
+                },
+                "region": {
+                  "endColumn": 45,
+                  "endLine": 301,
+                  "startColumn": 30,
+                  "startLine": 301
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "Standard pseudo-random generators are not suitable for cryptographic purposes"
+          },
+          "ruleId": "S311"
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///tmp/sarif/src/urllib3-2.2.1/src/urllib3/util/ssltransport.py"
+                },
+                "region": {
+                  "endColumn": 15,
+                  "endLine": 138,
+                  "startColumn": 9,
+                  "startLine": 138
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "Use of `assert` detected"
+          },
+          "ruleId": "S101"
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///tmp/sarif/src/urllib3-2.2.1/src/urllib3/util/ssltransport.py"
+                },
+                "region": {
+                  "endColumn": 19,
+                  "endLine": 161,
+                  "startColumn": 13,
+                  "startLine": 161
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "Use of `assert` detected"
+          },
+          "ruleId": "S101"
+        }
+      ],
+      "tool": {
+        "driver": {
+          "informationUri": "https://github.com/astral-sh/ruff",
+          "name": "ruff",
+          "rules": [
+            {
+              "fullDescription": {
+                "text": "## What it does\nChecks for uses of the `assert` keyword.\n\n## Why is this bad?\nAssertions are removed when Python is run with optimization requested\n(i.e., when the `-O` flag is present), which is a common practice in\nproduction environments. As such, assertions should not be used for runtime\nvalidation of user input or to enforce  interface constraints.\n\nConsider raising a meaningful error instead of using `assert`.\n\nThe rule exempts assertions within a `TYPE_CHECKING` block, assuming these are needed to satisfy\na type checker.\n\n## Example\n```python\nassert x > 0, \"Expected positive value.\"\n```\n\nUse instead:\n```python\nif not x > 0:\n    raise ValueError(\"Expected positive value.\")\n\n# or even better:\nif x <= 0:\n    raise ValueError(\"Expected positive value.\")\n```\n"
+              },
+              "help": {
+                "text": "Use of `assert` detected"
+              },
+              "helpUri": "https://docs.astral.sh/ruff/rules/assert",
+              "id": "S101",
+              "properties": {
+                "id": "S101",
+                "kind": "flake8-bandit",
+                "name": "assert",
+                "problem.severity": "error"
+              },
+              "shortDescription": {
+                "text": "Use of `assert` detected"
+              }
+            },
+            {
+              "fullDescription": {
+                "text": "## What it does\nChecks for uses of the `try`-`except`-`pass` pattern.\n\n## Why is this bad?\nThe `try`-`except`-`pass` pattern suppresses all exceptions. Suppressing\nexceptions may hide errors that could otherwise reveal unexpected behavior,\nsecurity vulnerabilities, or malicious activity. Instead, consider logging\nthe exception.\n\n## Example\n```python\ntry:\n    ...\nexcept Exception:\n    pass\n```\n\nUse instead:\n```python\nimport logging\n\ntry:\n    ...\nexcept Exception as exc:\n    logging.exception(\"Exception occurred\")\n```\n\n## Options\n- `lint.flake8-bandit.check-typed-exception`\n\n## References\n- [Common Weakness Enumeration: CWE-703](https://cwe.mitre.org/data/definitions/703.html)\n- [Python documentation: `logging`](https://docs.python.org/3/library/logging.html)\n"
+              },
+              "help": {
+                "text": "`try`-`except`-`pass` detected, consider logging the exception"
+              },
+              "helpUri": "https://docs.astral.sh/ruff/rules/try-except-pass",
+              "id": "S110",
+              "properties": {
+                "id": "S110",
+                "kind": "flake8-bandit",
+                "name": "try-except-pass",
+                "problem.severity": "error"
+              },
+              "shortDescription": {
+                "text": "`try`-`except`-`pass` detected, consider logging the exception"
+              }
+            },
+            {
+              "fullDescription": {
+                "text": "## What it does\nChecks for uses of cryptographically weak pseudo-random number generators.\n\n## Why is this bad?\nCryptographically weak pseudo-random number generators are insecure, as they\nare easily predictable. This can allow an attacker to guess the generated\nnumbers and compromise the security of the system.\n\nInstead, use a cryptographically secure pseudo-random number generator\n(such as using the [`secrets` module](https://docs.python.org/3/library/secrets.html))\nwhen generating random numbers for security purposes.\n\nIn [preview], this rule will also flag references to these generators.\n\n## Example\n```python\nimport random\n\nrandom.randrange(10)\n```\n\nUse instead:\n```python\nimport secrets\n\nsecrets.randbelow(10)\n```\n\n## References\n- [Python documentation: `random` — Generate pseudo-random numbers](https://docs.python.org/3/library/random.html)\n\n[preview]: https://docs.astral.sh/ruff/preview/\n"
+              },
+              "help": {
+                "text": "Standard pseudo-random generators are not suitable for cryptographic purposes"
+              },
+              "helpUri": "https://docs.astral.sh/ruff/rules/suspicious-non-cryptographic-random-usage",
+              "id": "S311",
+              "properties": {
+                "id": "S311",
+                "kind": "flake8-bandit",
+                "name": "suspicious-non-cryptographic-random-usage",
+                "problem.severity": "error"
+              },
+              "shortDescription": {
+                "text": "Standard pseudo-random generators are not suitable for cryptographic purposes"
+              }
+            }
+          ],
+          "version": "0.16.9"
+        }
+      }
+    }
+  ],
+  "version": "2.1.0"
+}

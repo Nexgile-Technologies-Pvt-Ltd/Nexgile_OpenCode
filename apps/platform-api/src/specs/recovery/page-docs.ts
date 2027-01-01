@@ -4,7 +4,7 @@
  * leads there (design-docs/links.ts).
  */
 import type { OrgTx } from '@nexgile/db'
-import { designPageHeadings, designPageProblems, designPageScope } from '@nexgile/spec-model/design-pages'
+import { designPageHeadings, designPageProblems, designPageScope, type DesignPageKind, type SystemPageKind } from '@nexgile/spec-model/design-pages'
 import { featureFilePath } from '@nexgile/spec-model/features'
 import { sectionHeadings, unwrittenSections } from '@nexgile/spec-model/feature-template'
 import { defaultDesignExportPath } from '@nexgile/spec-model/project-docs'
@@ -44,7 +44,7 @@ export async function designIdsOf(tx: OrgTx, runId: string, names: readonly stri
 export const isUnwritten = (markdown: string): boolean => unwrittenSections(markdown).length * 2 > sectionHeadings(markdown).length
 
 /** The sections that a page has to have in this project. */
-export async function headingsOfPage(tx: OrgTx, projectId: string, page: Pick<AreaPage, 'kind'>): Promise<string[]> {
+export async function headingsOfPage(tx: OrgTx, projectId: string, page: { kind: DesignPageKind }): Promise<string[]> {
   const { language } = await projectWritingStandard(tx, projectId)
   return designPageHeadings(page.kind, language, await projectTemplateText(tx, projectId, `system-design-${designPageScope(page.kind)}`))
 }
@@ -130,16 +130,19 @@ const willBe = (state: AreaRow['state']) => state !== 'failed' && state !== 'lef
 /** The files of documents that a page may link to although the repository does not have them: every page of the run, and every feature of the run and the project. */
 export async function addressesOfRun(tx: OrgTx, runId: string, projectId: string): Promise<Set<string>> {
   const address = await designAddress(tx, projectId)
-  const pages = (await readAreas(tx, runId)).flatMap((a) => (a.page && willBe(a.state) ? [address(a.page.name)] : []))
+  const pages = (await readAreas(tx, runId)).flatMap((a) => (a.page && a.page.kind !== 'features' && willBe(a.state) ? [address(a.page.name)] : []))
   const proposed = (await readDocuments(tx, runId)).map((d) => (d.kind === 'feature' ? featureAddress(d.name) : address(d.name)))
   const there = await tx.named('specs.recovery.page_addresses')<{ kind: string; name: string }>`
     select kind, name from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind in ('feature', 'system_design') and name is not null and deleted_at is null`
   return new Set([...pages, ...proposed, ...there.map((d) => (d.kind === 'feature' ? featureAddress(d.name) : address(d.name)))].map((path) => path.slice(1)))
 }
 
+/** A page about the system, and not the designs of an area's features. */
+export const isOfSystem = (page: AreaPage): page is AreaPage & { kind: SystemPageKind } => page.kind !== 'features'
+
 export interface PageNow {
   id: string
-  kind: 'overview' | 'part' | 'piece'
+  kind: SystemPageKind
   key: string
   title: string
   address: string
@@ -154,7 +157,7 @@ export async function pagesOfDesign(tx: OrgTx, runId: string, projectId: string,
   const address = await designAddress(tx, projectId)
   const documents = opts.texts ? await readDocuments(tx, runId) : []
   const out: PageNow[] = []
-  const rows = (await readAreas(tx, runId)).flatMap((a) => (a.page ? [{ ...a, page: a.page }] : []))
+  const rows = (await readAreas(tx, runId)).flatMap((a) => (a.page && isOfSystem(a.page) ? [{ ...a, page: a.page }] : []))
   const there = await designIdsOf(tx, runId, rows.map((a) => a.page.name))
   for (const a of rows) {
     let text: string | null = null

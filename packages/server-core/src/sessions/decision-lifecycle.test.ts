@@ -61,6 +61,8 @@ describe('decision points in the session lifecycle', () => {
       ;(sm as any).markQueuedContinuation = async () => {}
       const answers = new Map<string, (delivery: 'steer' | 'queue') => void>()
       ;(sm as any).decideMidTurnDelivery = (_managed: unknown, message: string) => new Promise(resolve => answers.set(message, resolve))
+      const changed: string[] = []
+      sm.setOwnSecretsHost({ turnChanged: (id: string) => { changed.push(id) } } as any)
 
       await sm.sendMessage(managed.id, 'also add a changelog entry')
       await sm.sendMessage(managed.id, 'wait, use tabs not spaces')
@@ -73,6 +75,9 @@ describe('decision points in the session lifecycle', () => {
       answers.get('also add a changelog entry')!('queue')
       await tick()
       expect(redirects).toEqual(['wait, use tabs not spaces'])
+      // whose secrets the commands have is asked again for the words that the turn has now (CTL-8), not for those that wait
+      expect(changed).toEqual([managed.id])
+      sm.setOwnSecretsHost(null)
       expect(managed.messageQueue.map(entry => entry.message)).toEqual(['also add a changelog entry'])
       expect(managed.messages.find(m => m.content === 'wait, use tabs not spaces')?.isQueued).toBe(false)
     })

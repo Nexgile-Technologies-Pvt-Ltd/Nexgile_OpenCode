@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { type AgentStepRequest, runAgentStep, type StepTool } from '../../agent-step/index.ts'
 import { calls, nothingKept, PlayedModel, PlayedStops, says, stepRequest, TestContext } from '../../agent-step/__tests__/support.ts'
-import type { RunScope } from '../../contracts/index.ts'
+import type { JsonObject, RunScope } from '../../contracts/index.ts'
 import { type GatewayWorld, gatewayWorld } from '../../gateway/__tests__/world.ts'
 import { MadeUpAgentMemory } from '../../testing/made-up-agent-memory.ts'
 import { StoredSourceAnswers } from '../../knowledge/index.ts'
@@ -14,19 +14,20 @@ import { PostgresQuestions, StoredCaseFiles } from '../../people/index.ts'
 import { StoredBudgets, StoredRights } from '../../teams/index.ts'
 import { MemoryRules } from '../../testing/index.ts'
 import { findLawSet, switchedOn, withSets } from '@nexgile/agent-spec/content-rules'
-import { DEFAULT_CONTENT_POLICY, joinPolicies, NOTHING_ASKED, parseContentPolicy, storedHiddenValues } from '../index.ts'
+import { DEFAULT_CONTENT_POLICY, joinPolicies, NOTHING_ASKED, parseContentPolicy, processMeaningFinder, storedHiddenValues } from '../index.ts'
 
 const IBAN = 'DE89 3704 0044 0532 0130 00'
 const CARD = '4111 1111 1111 1111'
 /** Each value as it was written, and as a system takes it. */
 const VALUES = [IBAN, CARD].flatMap((value) => [value, value.replaceAll(' ', '')])
 
+const meanings = processMeaningFinder()
 let w: GatewayWorld
 let scope: RunScope
 beforeAll(async () => {
-  w = await gatewayWorld()
+  w = await gatewayWorld({ meanings })
 })
-afterAll(() => w?.drop())
+afterAll(() => Promise.all([w?.drop(), meanings.close()]))
 beforeEach(async () => {
   w.content = DEFAULT_CONTENT_POLICY
   w.people.clock.forward(24 * 3_600_000)
@@ -40,7 +41,7 @@ const tools: StepTool[] = [
   { ref: { kind: 'read', id: 'get-invoice' }, name: 'get-invoice', description: 'Reads one invoice.', input: { type: 'object', properties: { invoiceId: text }, required: ['invoiceId'] } },
   { ref: { kind: 'action', id: 'book-refund' }, name: 'book-refund', description: 'Books a refund.', input: { type: 'object', properties: { invoiceId: text, amount: text, note: text }, required: ['invoiceId', 'amount'] } },
 ]
-const requestOf = (letter: string): AgentStepRequest => ({ ...stepRequest({ tools }), scope, input: { letter }, observationIds: [] })
+const requestOf = (letter: string | JsonObject): AgentStepRequest => ({ ...stepRequest({ tools }), scope, input: typeof letter === 'string' ? { letter } : letter, observationIds: [] })
 /** Reads the invoice, books it with the account of the letter and the card of the invoice as it sees them, and is done. */
 const clerk = (invoiceId: string, amount: string) =>
   new PlayedModel([
@@ -52,7 +53,7 @@ const clerk = (invoiceId: string, amount: string) =>
     },
     says('{"decision":"refund"}'),
   ])
-const step = (model: PlayedModel, letter: string, kept = nothingKept()) =>
+const step = (model: PlayedModel, letter: string | JsonObject, kept = nothingKept()) =>
   runAgentStep(requestOf(letter), { ctx: new TestContext(kept), models: model, gateway: w.gateway, record: w.record, stops: new PlayedStops(), content: w.parts.content, questions: w.people.questions, rules: new MemoryRules(w.people.clock), rights: new StoredRights({ store: w.people.t.store, clock: w.people.clock }), budgets: new StoredBudgets({ store: w.people.t.store, clock: w.people.clock }), sources: new StoredSourceAnswers({ store: w.people.t.store, clock: w.people.clock }), files: new StoredCaseFiles({ store: w.people.t.store, keys: w.keys }), memory: new MadeUpAgentMemory() })
 /** Everything that the database holds about this run and its case, in the words of PostgreSQL. */
 const rows = async (): Promise<string> => {
@@ -81,6 +82,25 @@ test('the model, the record, the ledger and the database have signs, and the sys
   expect(kept).toMatch(/\[iban 1 \w+\]/)
   // the same without the checks: the test would see a value that gets through
   expect(() => holdsNoValue(`Please pay it back to ${IBAN}.`)).toThrow()
+})
+
+test('a name that one field gives away reaches the model in no other field, and stands in no row', async () => {
+  const names = { name: 'hide' } as const
+  w.content = parseContentPolicy({ places: { input: names, from_outside: names, to_model: names, to_system: names } })
+  const NAME = 'Summer Rain'
+  w.finance.invoices.set('inv-name', { invoiceId: 'inv-name', amount: '20.00', words: 'Rain is likely.' })
+  const model = new PlayedModel([
+    says('', calls(['get-invoice', { invoiceId: 'inv-name' }, 'call-1'])),
+    ({ messages }) => says('', calls(['book-refund', { invoiceId: 'inv-name', amount: '20.00', note: `For ${/\[person 1 \w+\]/.exec(JSON.stringify(messages))![0]}` }, 'call-2'])),
+    says('{"decision":"refund"}'),
+  ])
+  const result = await step(model, { subject: `${NAME}, 4 pieces`, letter: `My name is ${NAME}. Please pay back the order.` })
+  expect(result.kind).toBe('done')
+  const seen = JSON.stringify(model.requests)
+  expect(seen).toMatch(/\[person 1 \w+\], 4 pieces/)
+  expect(seen).toContain('Rain is likely.')
+  for (const words of [seen, await rows()]) expect(words).not.toContain(NAME)
+  expect(w.finance.writes.map(({ input }) => input.note)).toEqual([`For ${NAME}`])
 })
 
 test('with the rules for PCI DSS the number of a card stands nowhere, encrypted neither, and it goes nowhere (GRD-1)', async () => {

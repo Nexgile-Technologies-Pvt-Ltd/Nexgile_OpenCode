@@ -25,6 +25,7 @@ import {
 } from '@nexgile/platform-client'
 import { compareAnchorIds, sourceAnchorsOf, writtenAnchorId, type SourceAnchor } from '@nexgile/spec-model'
 import { specFinished } from '@nexgile/spec-model/features'
+import { ApiError } from '../../http/errors.ts'
 import { codeLinkUrl, type CodeLinkPlace } from '../design-docs/store.ts'
 import { commentWords, opensSource, type OpenNames, type SourceRow } from '../requirement-sources.ts'
 import { codeLinesUrl } from '../rule-evidence/rows.ts'
@@ -162,7 +163,8 @@ const sourceOf = (x: LinkRow['x']): Parameters<typeof opensSource>[0] & { kind: 
 function sourceNode(walk: Walk, ref: string, x: NonNullable<LinkRow['x']>, quote: string | null): OpenConnectionNode {
   const { kind, missingFileId, passageRemovedAt, label } = sourceOf(x)
   const url = field(x, 'url')
-  const base = { ref, key: null, state: null, fact: null, place: url ? { url: cut(url, 2048) } : {} }
+  const fits: ConnectionFact | null = typeof x.fit === 'number' ? { code: 'fits', fit: x.fit } : null
+  const base = { ref, key: null, state: null, fact: fits, place: url ? { url: cut(url, 2048) } : {} }
   if (kind === 'knowledge') return { ...base, kind: 'knowledge', title: label ?? '', state: missingFileId ? 'not_in_project' : passageRemovedAt ? 'removed' : 'deleted' }
   const said = walk.details.said.get(field(x, 'id') ?? '')
   const body = kind === 'comment' ? commentWords(said?.body ?? '') : null
@@ -174,7 +176,7 @@ function sourceNode(walk: Walk, ref: string, x: NonNullable<LinkRow['x']>, quote
     // an open point by its number and what it asks
     key: kind === 'open_point' ? label : null,
     title: cut(oneLine(kind === 'open_point' ? (field(x, 'point') ?? '') : (body ?? label ?? quote ?? url ?? '')), TITLE_CHARS),
-    fact: at ? { code: 'said', name: name?.slice(0, 200) ?? null, at: new Date(at).toISOString() } : null,
+    fact: at ? { code: 'said', name: name?.slice(0, 200) ?? null, at: new Date(at).toISOString() } : fits,
   }
 }
 
@@ -245,11 +247,14 @@ export function thingsOf(walk: Walk): { things: Map<string, Thing>; edges: Conne
         const headings = new Set(rows.flatMap((r) => field(r.x, 'heading') ?? []))
         const seconds = new Set(rows.flatMap((r) => walk.details.spoken.get(passageOf(r) ?? '')?.second ?? []))
         const fact: ConnectionFact | null = seconds.size === 1 ? { code: 'minute', second: [...seconds][0]! } : headings.size === 1 ? { code: 'heading', text: cut([...headings][0]!, 300) } : null
-        return { ref, kind, key: null, title: cut(file.name, TITLE_CHARS), state: walk.details.withdrawn.has(id) ? 'withdrawn' : 'here', fact, place: {} }
+        // SOU-5: it may be the reason of a rule, and no source of anything here
+        const fit = Math.max(0, ...rows.map((r) => (typeof r.x?.fit === 'number' ? r.x.fit : 0)))
+        const isCompared = rows.length > 0 && rows.every((r) => typeof r.x?.fit === 'number')
+        return { ref, kind, key: null, title: cut(file.name, TITLE_CHARS), state: walk.details.withdrawn.has(id) ? 'withdrawn' : 'here', fact: isCompared ? { code: 'fits', fit } : fact, place: {} }
       }
       case 'work_item': {
         const i = details.items.get(id)
-        return i ? { ref, kind, key: `${project.key}-${i.number}`, title: i.title, state: i.status, fact: i.statusName ? { code: 'status', name: cut(i.statusName, 40) } : null, place: {} } : null
+        return i ? { ref, kind, key: `${project.key}-${i.number}`, title: i.title, state: i.status, fact: i.fromPast ? { code: 'from_past' } : i.statusName ? { code: 'status', name: cut(i.statusName, 40) } : null, place: {} } : null
       }
       case 'theme': {
         const h = details.themes.get(id)
@@ -295,8 +300,12 @@ export function thingsOf(walk: Walk): { things: Map<string, Thing>; edges: Conne
     return thing
   }
   const start = put(walk.start, 0, null)
+  // it was there when the walk began: somebody deleted it meanwhile, unless a part of the answer could not be read
+  if (!start && walk.missing.size === 0) throw new ApiError('not_found')
   if (!start) throw new Error('connections: the thing asked about could not be read')
 
+  /** The passages of one file that is gone name one thing, as they did while it was there. */
+  const goneFiles = new Map<string, string>()
   for (const [i, r] of walk.rows.entries()) {
     const step = walk.found.get(r.t)!
     const isPlace = (ref: string) => kindOf(ref) === 'requirement' || kindOf(ref) === 'criterion'
@@ -316,9 +325,14 @@ export function thingsOf(walk: Walk): { things: Map<string, Thing>; edges: Conne
     else if (field(r.x, 'kind') && field(r.x, 'id') && !opens(r.x!)) hidden = kindOf(t) === 'knowledge' || field(r.x, 'kind') === 'knowledge' ? 'knowledge' : 'source'
     else if (kindOf(t) === 'knowledge' && !walk.files.has(idOf(t))) {
       // not known whether they may: the part is missing
-      if (walk.missing.has('sources')) continue
+      if (walk.missing.has('sources') || walk.gone.has(idOf(t))) continue
       hidden = 'knowledge'
     } else if (walk.isGuest && r.x?.evidence === true) hidden = 'code'
+    if (!hidden && kindOf(t) === 'source' && field(r.x, 'kind') === 'knowledge') {
+      const file = JSON.stringify([field(r.x, 'label'), field(r.x, 'fileId'), field(r.x, 'missingFileId'), r.x?.passageRemoved === true, r.x?.fit ?? null])
+      t = goneFiles.get(file) ?? t
+      goneFiles.set(file, t)
+    }
     const thing = put(hidden ? `closed:${field(r.x, 'id') ?? `${t}|${f}|${i}`}` : t, step, hidden)
     if (!thing) continue
     const edge: ConnectionEdge = edgeOf({ f, t: thing.id, m: r.m, d: r.d })
@@ -354,6 +368,8 @@ function compareThings(a: Thing, b: Thing): number {
   if (a.step !== b.step) return a.step - b.step
   if (a.kind !== b.kind) return CONNECTION_KINDS.indexOf(a.kind) - CONNECTION_KINDS.indexOf(b.kind)
   if (!a.node || !b.node) return a.node ? -1 : b.node ? 1 : a.id < b.id ? -1 : 1
+  const past = (x: Thing) => (x.node?.fact?.code === 'from_past' ? 1 : 0)
+  if (past(a) !== past(b)) return past(a) - past(b)
   if (a.node.place.anchor && b.node.place.anchor && a.node.place.documentId === b.node.place.documentId) return compareAnchorIds(a.node.place.anchor, b.node.place.anchor)
   return numberOf(a.node.key) - numberOf(b.node.key) || a.node.title.localeCompare(b.node.title, 'en') || (a.id < b.id ? -1 : 1)
 }

@@ -23,6 +23,7 @@ import { feedbackItemPath, themePath } from '../paths'
 import { bodyParts, fieldProblem, quotePlace, type FeedbackProblem } from './model'
 import { FeedbackProblemNotice, LabelledSelect } from './parts'
 import { ThemeOptions } from './ThemeOptions'
+import { useUnsentFields } from '../../studio/unsent'
 
 /** The item's text with its quoted parts marked. */
 export function QuotedBody({ body, quotes, bodyRef }: { body: string; quotes: readonly FeedbackQuote[]; bodyRef?: RefObject<HTMLParagraphElement> }) {
@@ -98,6 +99,7 @@ export function useBodySelection(root: RefObject<HTMLElement>, body: string): { 
 }
 
 export interface QuoteFormProps {
+  itemId: string
   body: string
   themes: readonly Theme[]
   picked: Picked | null
@@ -108,12 +110,17 @@ export interface QuoteFormProps {
   onQuote(input: { themeId: string; text: string; start: number; end: number }): void
 }
 
+/** Where the words of a quote stay that somebody began and did not send. */
+export const unsentQuote = (itemId: string): string => `feedback.${itemId}.quote`
+
 /** **Quote in theme**: the words (selected in the text above, or typed), the theme they back, and the button. */
-export function QuoteForm({ body, themes, picked, isTranslated = false, busy, problem, onQuote }: QuoteFormProps) {
+export function QuoteForm({ itemId, body, themes, picked, isTranslated = false, busy, problem, onQuote }: QuoteFormProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [words, setWords] = useState(picked?.text ?? '')
-  const [themeId, setThemeId] = useState('')
+  // what was begun is there again when the person comes back to the message (EAS-3), or signs in again
+  const { fields: { words, themeId }, type } = useUnsentFields(unsentQuote(itemId), { words: picked?.text ?? '', themeId: '' })
+  const setWords = useCallback((next: string) => type('words', next), [type])
+  const setThemeId = (next: string) => type('themeId', next)
   const [local, setLocal] = useState<FeedbackProblem | null>(null)
   // new words selected in the text replace what the field holds
   useEffect(() => {
@@ -121,7 +128,7 @@ export function QuoteForm({ body, themes, picked, isTranslated = false, busy, pr
       setWords(picked.text)
       setLocal(null)
     }
-  }, [picked])
+  }, [picked, setWords])
   const open = themes.filter((th) => th.status !== 'archived')
   const shown = local ?? problem
   const wordsError = shown?.field === 'text' ? t(shown.key, shown.values) : null

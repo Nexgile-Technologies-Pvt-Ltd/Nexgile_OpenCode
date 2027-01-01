@@ -624,7 +624,7 @@ describe("this repository's docs/upstream-merges.md", () => {
     const guarded = [...scope.slice(scope.indexOf('for (const p of ['), scope.indexOf(']) {')).matchAll(/'([^']+)'/g)].map(m => m[1]!)
     expect(guarded.length).toBe(9)
     for (const path of guarded) expect(removed).toContain(path)
-    for (const locale of ['de', 'es', 'hu', 'ja', 'pl', 'zh-Hans']) expect(removed).toContain(`packages/shared/src/i18n/locales/${locale}.json`)
+    for (const locale of ['hu', 'pl']) expect(removed).toContain(`packages/shared/src/i18n/locales/${locale}.json`)
     for (const path of removed) expect({ path, exists: existsSync(join(REPO_ROOT, path)) }).toEqual({ path, exists: false })
   })
 

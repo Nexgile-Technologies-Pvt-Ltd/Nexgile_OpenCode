@@ -17,3 +17,17 @@ export async function walkTo(page: Page, wanted: Locator, { presses = 120, each 
   }
   throw new Error(`The keyboard does not come to ${wanted}`)
 }
+
+/** The focus can be seen: a line stands around it, and it is not outside the window. What a page gives the focus to by itself, to be read on from there, has none. */
+export async function focusShows(page: Page): Promise<void> {
+  const isSeen = () => page.evaluate(() => {
+    const at = document.activeElement
+    if (at === null || at === document.body || at.getAttribute('tabindex') === '-1') return true
+    const [style, box] = [getComputedStyle(at), at.getBoundingClientRect()]
+    // the line stands outside of the box. Firefox scrolls to nothing of whose line of text one pixel is in the window already, on every site
+    const line = style.outlineStyle === 'none' ? 0 : Math.max(0, Number.parseFloat(style.outlineOffset) + Number.parseFloat(style.outlineWidth))
+    return (style.outlineStyle !== 'none' || style.boxShadow !== 'none') && (box.height === 0 || (box.bottom + line > 0 && box.top - line < innerHeight))
+  })
+  // Safari scrolls to a field a moment after it has the keyboard
+  await expect.poll(isSeen, { message: 'the focus can be seen', timeout: 1000, intervals: [50, 100, 200] }).toBe(true)
+}

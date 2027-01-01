@@ -125,6 +125,11 @@ export interface RunReportRow {
   /** Why it ended before everything was written. */
   early: RecoveryReportEarly | null
   order: ReportOrder | null
+  /**
+   * That it ended was not said yet: it is said with how much a person has to decide, which is right once the agent said which lines ask the same (`tellEndedOnce`).
+   * `by`: who stopped it, and hears nothing of it.
+   */
+  tell?: { by: string | null } | null
 }
 
 export async function readRunReport(tx: OrgTx, runId: string, opts: { lock?: boolean } = {}): Promise<RunReportRow | null> {

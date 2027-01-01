@@ -1,0 +1,11 @@
+table Calendar
+
+	column Date
+		dataType: dateTime
+		isKey
+		summarizeBy: none
+		sourceColumn: [Date]
+
+	partition Calendar = calculated
+		mode: import
+		source = CALENDAR(DATE(2024, 1, 1), DATE(2026, 12, 31))

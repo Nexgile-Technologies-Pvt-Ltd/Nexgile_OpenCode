@@ -14,7 +14,8 @@
  * given: `CollabService.open` reads their rights itself, and again when a notification arrives meanwhile.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { registerOnMemberRemoved, registerOnMemberRoleChanged } from '../../modules/orgs/hooks.ts'
+import { hasToSignInThere } from '../../authz/authorize.ts'
+import { registerOnMemberRemoved, registerOnMemberRoleChanged, registerOnRightsLost } from '../../modules/orgs/hooks.ts'
 import { documentAccess } from '../authz.ts'
 import type { RoomRights } from './room.ts'
 
@@ -45,12 +46,13 @@ export function parseRightsPayload(payload: string): RightsScope | null {
 
 let isRegistered = false
 
-/** PLT-04's hooks: the open connections of a member who was removed or has another role are checked once that commits (idempotent). */
+/** PLT-04's hooks: the open connections of a member who was removed or has another role or fewer rights are checked once that commits (idempotent). */
 export function registerCollabRightsHooks(): void {
   if (isRegistered) return
   isRegistered = true
   registerOnMemberRemoved('specs.collab.rights', (tx) => notifyOrgRightsChanged(tx))
   registerOnMemberRoleChanged('specs.collab.rights', (tx) => notifyOrgRightsChanged(tx))
+  registerOnRightsLost('specs.collab.rights', (tx) => notifyOrgRightsChanged(tx))
 }
 
 /** The rights of a room's connected people now: one transaction of the document's organisation. */
@@ -76,4 +78,15 @@ export async function readRoomRights(db: Db, orgId: string, documentId: string, 
 export async function isStillSignedIn(db: Db, userId: string, sessionId: string): Promise<boolean> {
   const rows = await db.withUser(userId, (tx) => tx.named('specs.collab.session_check')`select 1 from user_sessions where id = ${sessionId} and revoked_at is null`, { name: 'specs.collab.session_check' })
   return rows.length > 0
+}
+
+/** LST-3: whether the organisation turned its own sign-in on meanwhile, and this session came in elsewhere. */
+export async function hasToSignInElsewhere(db: Db, orgId: string, userId: string, sessionId: string, options: { ssoEnforcementOff?: boolean } = {}): Promise<boolean> {
+  const [session] = await db.withUser(
+    userId,
+    (tx) => tx.named('specs.collab.session_provider')<{ identity_provider_id: string | null }>`select identity_provider_id from user_sessions where id = ${sessionId}`,
+    { name: 'specs.collab.session_provider' },
+  )
+  const principal = { kind: 'user' as const, userId, sessionId, identityProviderId: session?.identity_provider_id ?? null }
+  return db.withOrg(orgId, (tx) => hasToSignInThere(tx, principal, options), { name: 'specs.collab.sso_check' })
 }

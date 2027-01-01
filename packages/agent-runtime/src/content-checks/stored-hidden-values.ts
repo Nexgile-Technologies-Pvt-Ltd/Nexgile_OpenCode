@@ -4,10 +4,11 @@
  */
 import type { ContentKind } from '../contracts/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
-import { forgetHiddenValues, getHiddenValues, type HiddenValueRow, hideValues, listHiddenValues, type NewHiddenValue, type NumberPeople, type Store } from '../store/index.ts'
-import type { CaseRef, HiddenValues, ValueToHide } from './hidden-values.ts'
+import { type CaseMoveRow, forgetHiddenValues, getCaseMove, getHiddenValues, type HiddenKind, type HiddenValueRow, hideValues, listDaysOfCase, listHiddenValues, type NewHiddenValue, type NumberValues, type Store } from '../store/index.ts'
+import { givenOf, isWorkedOut, newMove } from './days/kept.ts'
+import { type CaseMove, type CaseRef, type HiddenValues, type ValueToHide, workedOutDays } from './hidden-values.ts'
+import { numbersFor } from './numbers-of-values.ts'
 import { createSealer, type Sealer } from './seal.ts'
-import { People } from './persons.ts'
 import { newTag, signOf, signsIn } from './signs.ts'
 
 export interface StoredHiddenValuesOptions {
@@ -15,23 +16,28 @@ export interface StoredHiddenValuesOptions {
   /** The keys of the Runtime from its settings (`readRuntimeKeys`). */
   keys: RuntimeKeys
   now?: () => Date
+  /** By how many days those of a new case move. Without it: drawn for each. */
+  moveOf?(): number
 }
 
 /** Where a value belongs: it opens nowhere else. */
-export const aboutHiddenValue = (ref: CaseRef, kind: ContentKind): string[] => ['hidden value', ref.areaId, ref.caseId, kind]
+export const aboutHiddenValue = (ref: CaseRef, kind: HiddenKind): string[] => ['hidden value', ref.areaId, ref.caseId, kind]
 
-/** What a sign stands for. Fails with `CannotDecrypt` when the settings lack the key, or the bytes were changed. */
-export const openHiddenValue = (sealer: Sealer, ref: CaseRef, { kind, ciphertext, keyId }: Pick<HiddenValueRow, 'kind' | 'ciphertext' | 'keyId'>): string => sealer.open({ bytes: ciphertext, keyId }, aboutHiddenValue(ref, kind))
+type Encrypted = { kind: HiddenKind } & Pick<HiddenValueRow, 'ciphertext' | 'keyId'>
+/** A value as the case keeps it: of a date also what it means. Fails with `CannotDecrypt` when the settings lack the key, or the bytes were changed. */
+export const openKeptValue = (sealer: Sealer, ref: CaseRef, { kind, ciphertext, keyId }: Encrypted): string => sealer.open({ bytes: ciphertext, keyId }, aboutHiddenValue(ref, kind))
+/** What a sign stands for. Fails as `openKeptValue`. */
+export const openHiddenValue = (sealer: Sealer, ref: CaseRef, row: Encrypted): string => givenOf(row.kind, openKeptValue(sealer, ref, row))
 
-/** The same person keeps one number in a case (`persons.ts`). A name whose key is not here belongs to nobody that comes later. */
-const peopleOf = (sealer: Sealer, ref: CaseRef, values: readonly ValueToHide[]): NumberPeople => (known, last) => {
-  const people = new People(known.map((row) => ({ number: row.number, name: nameIn(sealer, ref, row) })), last)
-  return (index) => people.numberFor(values[index]!.value)
+/** The same person and the same day keep one number in a case (`numbers-of-values.ts`). A value whose key is not here belongs to nothing that comes later. */
+const numbersOf = (sealer: Sealer, ref: CaseRef, values: readonly ValueToHide[]): NumberValues => (kind, known, last) => {
+  const numbers = numbersFor(kind, known.map((row) => ({ number: row.number, value: keptIn(sealer, ref, row) })), last)
+  return (index) => numbers.numberFor(values[index]!.value)
 }
 
-function nameIn(sealer: Sealer, ref: CaseRef, row: HiddenValueRow): string | null {
+function keptIn(sealer: Sealer, ref: CaseRef, row: HiddenValueRow): string | null {
   try {
-    return openHiddenValue(sealer, ref, row) || null
+    return openKeptValue(sealer, ref, row) || null
   } catch {
     return null
   }
@@ -40,9 +46,20 @@ function nameIn(sealer: Sealer, ref: CaseRef, row: HiddenValueRow): string | nul
 /** What stands in the row of a value that nobody keeps: nothing. No hidden value is empty, so such a sign is one that means nothing any more. */
 export const NOT_KEPT = ''
 
-export function storedHiddenValues({ store, keys, now = () => new Date() }: StoredHiddenValuesOptions): HiddenValues {
+export function storedHiddenValues({ store, keys, now = () => new Date(), moveOf = newMove }: StoredHiddenValuesOptions): HiddenValues {
   const sealer = createSealer(keys)
+  const moveIn = (ref: CaseRef, row: CaseMoveRow | null): CaseMove | null => (row ? { tag: row.tag, days: Number(openKeptValue(sealer, ref, { kind: 'moved_by', ...row })) } : null)
+  const movedBy = async (ref: CaseRef, { make }: { make: boolean }): Promise<CaseMove | null> => {
+    const known = await store.inArea(ref.areaId, (tx) => getCaseMove(tx, ref.caseId), 'hidden_values.move')
+    if (known || !make) return moveIn(ref, known)
+    const [value, about] = [String(moveOf()), aboutHiddenValue(ref, 'moved_by')]
+    const sealed = sealer.seal(value, about)
+    // two programs that make one at the same moment get the same
+    return moveIn(ref, await store.inArea(ref.areaId, (tx) => getCaseMove(tx, ref.caseId, { digest: sealer.digests(value, about)[0]!, ciphertext: sealed.bytes, keyId: sealed.keyId, at: now() }), 'hidden_values.move_from_now'))
+  }
   return {
+    movedBy,
+
     async signsFor(ref, values) {
       if (values.length === 0) return []
       const idOf = ({ kind, key }: ValueToHide) => `${kind}:${key}`
@@ -53,7 +70,7 @@ export function storedHiddenValues({ store, keys, now = () => new Date() }: Stor
         const sealed = sealer.seal(isKept ? value : NOT_KEPT, aboutHiddenValue(ref, kind))
         return { kind, digests: sealer.digests(key, aboutHiddenValue(ref, kind)), ciphertext: sealed.bytes, keyId: sealed.keyId }
       })
-      const known = await store.inArea(ref.areaId, (tx) => hideValues(tx, { caseId: ref.caseId, tag: newTag(), values: wanted, numberPeople: peopleOf(sealer, ref, all), at: now() }), 'hidden_values.hide')
+      const known = await store.inArea(ref.areaId, (tx) => hideValues(tx, { caseId: ref.caseId, tag: newTag(), values: wanted, numberValues: numbersOf(sealer, ref, all), at: now() }), 'hidden_values.hide')
       const signs = new Map([...first.keys()].map((id, i) => [id, signOf(known.values[i]!.kind, known.values[i]!.number, known.tag)]))
       return values.map((value) => signs.get(idOf(value))!)
     },
@@ -70,7 +87,14 @@ export function storedHiddenValues({ store, keys, now = () => new Date() }: Stor
         const value = wanted.has(sign) ? openHiddenValue(sealer, ref, row) : NOT_KEPT
         if (value !== NOT_KEPT) values.set(sign, value)
       }
+      // a day that a model has worked out from the days of the case
+      if (refs.some(({ kind, number }) => kind === 'date' && isWorkedOut(number))) for (const [sign, day] of workedOutDays([...wanted], await movedBy(ref, { make: false }))) values.set(sign, day)
       return values
+    },
+
+    async daysOf(ref, most) {
+      const rows = await store.inArea(ref.areaId, (tx) => listDaysOfCase(tx, ref.caseId, most), 'hidden_values.days')
+      return new Map(rows.map((row): [string, string] => [signOf(row.kind, row.number, row.tag), openKeptValue(sealer, ref, row)]).filter(([, value]) => value !== NOT_KEPT))
     },
 
     async allOf(ref) {

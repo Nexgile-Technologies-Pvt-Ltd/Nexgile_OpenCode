@@ -81,7 +81,7 @@ describe('a formula', () => {
 
 describe('a number', () => {
   test('those of the example are right, and know which columns they use', () => {
-    for (const number of Object.values(numbers)) expect([number.id, checkNumber(number, objects[number.object]!).problems]).toEqual([number.id, []])
+    for (const number of Object.values(numbers)) expect([number.id, checkNumber(number, objects[number.object!]!).problems]).toEqual([number.id, []])
     const turnover = checkNumber(numbers.turnover!, order)
     expect([turnover.currency, turnover.columns]).toEqual(['EUR', ['net_amount', 'state', 'order_day']])
     expect(checkNumber(numbers['new-customers']!, customer).columns).toEqual(['segment', 'since'])

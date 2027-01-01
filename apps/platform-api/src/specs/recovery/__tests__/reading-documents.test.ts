@@ -1,6 +1,6 @@
 /** WHL-1: which texts of a repository are guides, and what the tree says of the files of Knowledge that were read or not. */
 import { describe, expect, test } from 'bun:test'
-import { guidesOf, knowledgeRead, type KnowledgeFileToRead } from '../reading-documents.ts'
+import { guidesOf, knowledgeRead, knowledgeRows, type KnowledgeFileToRead } from '../reading-documents.ts'
 import { documentItems } from '../reading-kind.ts'
 import { sourceKey, type KeyMeaning } from '../tree-findings.ts'
 
@@ -71,5 +71,15 @@ describe('what the tree says of Knowledge', () => {
       ['documents', 'Wiki', 1, 0, 'too_many'],
       ['knowledge', 'Knowledge', 3, 0, 'no_access'],
     ])
+  })
+  test('one without a text to read has its reason, and no tick at the start; a whole folder that is still being read is one row', () => {
+    const waiting = (why: 'held' | 'in_work' | 'failed', count: number) => Array.from({ length: count }, (_, i) => ({ id: `${why}${i}`, title: `${why} ${i}.md`, why }))
+    const said = (notReady: ReturnType<typeof waiting>) => knowledgeRows({ files: [file({ title: 'Handbook' })], closed: 1, notReady }, new Set(), 60).slice(1).map((r) => [r.id, r.name, r.files, r.read, r.why, r.leave])
+    expect(said([...waiting('held', 1), ...waiting('failed', 1)])).toEqual([
+      ['held0', 'held 0.md', 1, 0, 'held', null],
+      ['failed0', 'failed 0.md', 1, 0, 'failed', null],
+      [null, 'Knowledge', 1, 0, 'no_access', null],
+    ])
+    expect(said([...waiting('in_work', 11), ...waiting('held', 10)]).map((r) => r[2])).toEqual([11, ...Array.from({ length: 10 }, () => 1), 1])
   })
 })

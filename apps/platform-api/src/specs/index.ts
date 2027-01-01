@@ -7,6 +7,8 @@ import type {
   CODE_REPOSITORIES_ROUTES,
   MODEL_WORDS_ROUTES,
   SPECS_AGENT_CHAT_ROUTES,
+  SPECS_PAGE_TAKE_ROUTES,
+  SPECS_SENT_PAGE_ROUTES,
   SPECS_PAGES_TO_TAKE_ROUTES,
   SPECS_AGENT_JOB_ROUTES,
   SPECS_APPROVAL_ROUTES,
@@ -93,10 +95,13 @@ import type {
   SPECS_OLD_SPECS_ROUTES,
   SPECS_CODE_SORTS_ROUTES,
   SPECS_PAST_WORK_ROUTES,
+  SPECS_RULE_REASONS_ROUTES,
   SPECS_RULE_VERDICT_ROUTES,
   SPECS_DEPTH_ROUTES,
+  SPECS_SEVERAL_ANSWERS_ROUTES,
   SPECS_RULE_SAMPLE_ROUTES,
   SPECS_VALUE_CHANGE_ROUTES,
+  SPECS_OUTSIDE_ACTION_ROUTES,
   SPECS_WORD_CHANGE_ROUTES,
   SPECS_OLD_SYSTEM_FILE_ROUTES,
   SPECS_OLD_SYSTEM_ROUTES,
@@ -134,6 +139,8 @@ import { approvalHandlers } from './approvals.ts'
 import { attachmentHandlers } from './attachments.ts'
 import { agentChatHandlers } from './agent-chat/handlers.ts'
 import { pagesToTakeHandlers } from './agent-chat/pages-to-take-routes.ts'
+import { sentPageHandlers } from './page-sends/routes.ts'
+import { pageTakeHandlers } from './page-takes/routes.ts'
 import { agentJobHandlers } from './agent-jobs/handlers.ts'
 import { statusProposalHandlers } from './agent-jobs/status-proposal-handlers.ts'
 import { checksHandlers } from './checks/handlers.ts'
@@ -177,6 +184,7 @@ import { areaHandlers } from './areas/routes.ts'
 import { memberHandlers } from './members.ts'
 import { projectDocHandlers } from './project-docs.ts'
 import { deletedDocumentHandlers } from './deleted-documents.ts'
+import { projectDocNameHandlers } from './name-in-text.ts'
 import { projectHomeHandlers } from './project-home.ts'
 import { workflowRunHandlers } from './workflow-runs.ts'
 import { projectHandlers } from './projects.ts'
@@ -210,10 +218,13 @@ import { cutoverHandlers } from './cutover/routes.ts'
 import { recheckHandlers } from './feature-rechecks/routes.ts'
 import { codeSortsHandlers } from './code-sorts/routes.ts'
 import { pastWorkHandlers } from './past-work/routes.ts'
+import { ruleReasonsHandlers } from './rule-reasons/routes.ts'
 import { ruleVerdictsHandlers } from './rule-verdicts/routes.ts'
 import { depthCheckHandlers } from './depth/check-routes.ts'
+import { severalAnswersHandlers } from './several-answers/routes.ts'
 import { oldSystemFileHandlers } from './old-system-files/routes.ts'
 import { valueChangesHandlers } from './value-changes/routes.ts'
+import { outsideActionsHandlers } from './outside-actions/routes.ts'
 import { wordChangesHandlers } from './word-changes/routes.ts'
 import { ruleSampleHandlers } from './rule-samples/routes.ts'
 import { oldSystemHandlers } from './old-system/routes.ts'
@@ -294,6 +305,8 @@ export function specsHandlers(
     typeof SPECS_STATUS_PROPOSAL_ROUTES &
     typeof SPECS_AGENT_CHAT_ROUTES &
     typeof SPECS_PAGES_TO_TAKE_ROUTES &
+    typeof SPECS_PAGE_TAKE_ROUTES &
+    typeof SPECS_SENT_PAGE_ROUTES &
     Pick<typeof MODEL_WORDS_ROUTES, 'specs.modelWords.get'> &
     typeof SPECS_CHECKS_ROUTES &
     typeof SPECS_APPROVAL_ROUTES &
@@ -333,11 +346,14 @@ export function specsHandlers(
     typeof SPECS_OLD_SPECS_ROUTES &
     typeof SPECS_CODE_SORTS_ROUTES &
     typeof SPECS_PAST_WORK_ROUTES &
+    typeof SPECS_RULE_REASONS_ROUTES &
     typeof SPECS_RULE_VERDICT_ROUTES &
     typeof SPECS_DEPTH_ROUTES &
+    typeof SPECS_SEVERAL_ANSWERS_ROUTES &
     typeof SPECS_RULE_SAMPLE_ROUTES &
     typeof SPECS_WORD_CHANGE_ROUTES &
     typeof SPECS_VALUE_CHANGE_ROUTES &
+    typeof SPECS_OUTSIDE_ACTION_ROUTES &
     typeof SPECS_OLD_SYSTEM_FILE_ROUTES &
     typeof SPECS_OLD_SYSTEM_ROUTES &
     typeof SPECS_FORK_ROUTES &
@@ -407,6 +423,7 @@ export function specsHandlers(
     ...featureDesignHandlers(deps),
     ...projectDocHandlers(deps),
     ...deletedDocumentHandlers(deps),
+    ...projectDocNameHandlers(deps),
     ...designDocHandlers(deps),
     ...skillHandlers(deps),
     ...featureHandlers(deps),
@@ -422,6 +439,8 @@ export function specsHandlers(
     ...statusProposalHandlers(deps),
     ...agentChatHandlers(deps),
     ...pagesToTakeHandlers(deps),
+    ...pageTakeHandlers(deps),
+    ...sentPageHandlers(deps),
     ...checksHandlers(deps),
     ...approvalHandlers(deps),
     ...approvalTemplateHandlers(deps),
@@ -460,10 +479,13 @@ export function specsHandlers(
     ...oldSpecsHandlers(deps),
     ...codeSortsHandlers(deps),
     ...pastWorkHandlers(deps),
+    ...ruleReasonsHandlers(deps),
     ...ruleVerdictsHandlers(deps),
     ...depthCheckHandlers(deps),
+    ...severalAnswersHandlers(deps),
     ...wordChangesHandlers(deps),
     ...valueChangesHandlers(deps),
+    ...outsideActionsHandlers(deps),
     ...oldSystemFileHandlers(deps),
     ...ruleSampleHandlers(deps),
     ...oldSystemHandlers(deps),

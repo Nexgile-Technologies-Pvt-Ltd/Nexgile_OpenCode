@@ -40,10 +40,15 @@
  * it used is read as it passes. At the end of a budget it is answered 403 `budget_ended`. A connection without a key has
  * a grant for this too (`none`): the token is taken away and nothing put in its place.
  *
+ * CTL-13: with `look`, every text of a request is looked at first (`message-rules/gate.ts`): it goes on as it came, with other words in it, or not at all
+ * (403 `message_rules`, with the sentence that the agent shows).
+ *
  * Nothing of a request is logged but its outcome (`onOutcome`): never the token, the key, a header, the path or a body.
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { readdirSync, readFileSync, readlinkSync } from 'node:fs'
+import type { LookPass } from '../message-rules/gate.ts'
+import { LEFT_OUT } from '../message-rules/says.ts'
 import { readUsage, type Reader, type UsedTokens } from '../spending/measure.ts'
 import { awsRegionOfHost, sigV4AccessKeyId, signAwsRequest, SIGV4_REQUEST_HEADERS, type AwsCredentials } from './sigv4.ts'
 import { CredentialRefused } from './token-sources.ts'
@@ -70,6 +75,7 @@ export type KeyProxyResult =
   | 'credential_refused'
   | 'upstream_error'
   | 'budget_ended'
+  | 'message_rules'
   | 'bad_request'
 
 export interface KeyProxyOutcome {
@@ -79,6 +85,8 @@ export interface KeyProxyOutcome {
   /** For `forwarded`: the upstream's status, and the time the proxy added before the request left (ms). */
   status?: number
   addedMs?: number
+  /** For `forwarded`: how long its texts were looked at (ms). */
+  lookedMs?: number
 }
 
 /** Where a grant's host is reached: its origin (`https://api.deepseek.com`) and the path prefixes a request may use. */
@@ -144,6 +152,8 @@ export interface KeyGrant {
   readonly hosts: readonly string[]
   /** The reason of the last `credential_refused` answer for this grant, or null (none yet, or a credential loaded since). */
   refusal(): string | null
+  /** What the last request of this grant was told when the rules for messages held it back (CTL-13), or null when it went. */
+  heldBack(): string | null
   revoke(): void
 }
 
@@ -153,6 +163,7 @@ interface Grant {
   input: KeyGrantInput
   credential: GrantCredential
   refusal: string | null
+  heldBack: string | null
 }
 
 /** Which process a loopback connection from `peerPort` comes from: its environment, or null when none is found. */
@@ -162,6 +173,8 @@ export interface KeyProxyOptions {
   onOutcome?: (outcome: KeyProxyOutcome) => void
   /** Budgets in money (CTL-1). */
   spending?: (request: AskedRequest, signal: AbortSignal) => Promise<SpendPass>
+  /** The rules for messages (CTL-13). */
+  look?: (request: AskedRequest, signal: AbortSignal) => Promise<LookPass>
   /** For tests: the fetch that reaches the upstream. */
   fetch?: typeof fetch
   /**
@@ -423,9 +436,28 @@ export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProx
         }
       }
 
+      let encoding = req.headers.get('content-encoding')
+      const request = () => ({ sessionId, connectionSlug: grant.input.connectionSlug, method: req.method, path, body, encoding })
+      const lookedFrom = performance.now()
+      if (opts.look) {
+        // Whatever goes wrong here, nothing leaves that nobody looked at
+        const looked = await opts.look(request(), req.signal).catch((): LookPass => ({ state: 'refused', status: 403, message: LEFT_OUT.failed }))
+        if (looked?.state === 'refused') {
+          outcome({ result: 'message_rules', sessionId })
+          grant.heldBack = looked.message
+          return Response.json({ type: 'error', error: { type: 'key_proxy', code: 'message_rules', message: looked.message } }, { status: looked.status })
+        }
+        grant.heldBack = null
+        if (looked) {
+          body = looked.body.buffer
+          encoding = null
+        }
+      }
+      const lookedMs = performance.now() - lookedFrom
+
       // Before the key is read: a request can wait for minutes until a budget has room, and a sign-in runs out meanwhile
       const asked = performance.now()
-      const pass = opts.spending ? await opts.spending({ sessionId, connectionSlug: grant.input.connectionSlug, method: req.method, path, body, encoding: req.headers.get('content-encoding') }, req.signal) : null
+      const pass = opts.spending ? await opts.spending(request(), req.signal) : null
       const waitedMs = performance.now() - asked
       if (pass?.state === 'refused') {
         outcome({ result: 'budget_ended', sessionId })
@@ -457,6 +489,7 @@ export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProx
       for (const [name, value] of req.headers) {
         if (!HOP_BY_HOP.has(name.toLowerCase())) headers.set(name, value)
       }
+      if (encoding === null) headers.delete('content-encoding')
       const upstreamUrl = new URL(`${target.origin}${path}`)
       for (const [name, value] of url.searchParams) upstreamUrl.searchParams.append(name, value)
       if (found && credential.kind === 'none') {
@@ -487,7 +520,7 @@ export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProx
           return denyFree(502, 'no_key')
         }
       }
-      const addedMs = performance.now() - arrived - waitedMs
+      const addedMs = performance.now() - arrived - waitedMs - lookedMs
       let upstream: Response
       try {
         upstream = await upstreamFetch(upstreamUrl, { method: req.method, headers, ...(body ? { body } : {}), redirect: 'manual', signal: req.signal })
@@ -519,7 +552,7 @@ export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProx
           }
         }
       }
-      outcome({ result: found ? 'forwarded' : 'forwarded_anonymous', sessionId, status: upstream.status, addedMs })
+      outcome({ result: found ? 'forwarded' : 'forwarded_anonymous', sessionId, status: upstream.status, addedMs, ...(opts.look && { lookedMs }) })
       const out = new Headers()
       // Bun's fetch has already decoded the body: its length and encoding no longer hold
       for (const [name, value] of upstream.headers) {
@@ -545,13 +578,14 @@ export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProx
       if (!credential) throw new Error('A key proxy grant needs a credential (loadKey or credential).')
       const route = randomBytes(16).toString('hex')
       const token = `nxkp_${randomBytes(32).toString('base64url')}`
-      const grant: Grant = { route, digest: digestOf(token), input, credential, refusal: null }
+      const grant: Grant = { route, digest: digestOf(token), input, credential, refusal: null, heldBack: null }
       grants.set(route, grant)
       return {
         token,
         baseUrl: `http://127.0.0.1:${port}/k/${route}`,
         hosts: [...input.targets.keys()],
         refusal: () => grant.refusal,
+        heldBack: () => grant.heldBack,
         revoke: () => { grants.delete(route) },
       }
     },

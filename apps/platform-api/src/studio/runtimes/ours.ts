@@ -32,7 +32,7 @@ export interface LentOrder {
 
 /** Holds as long as the operator's mark and the key do. `r` is the row that stands for our Runtime in the other organisation. */
 const lentBy = (tx: Tx, { runtimeId, publicKey }: Ours) => tx.fragment`
-  studio_runtimes r join organizations g on g.id = r.org_id and g.deleted_at is null and g.suspended_at is null
+  studio_runtimes r join organizations g on g.id = r.org_id and g.deleted_at is null and g.suspended_at is null and g.key_locked_at is null
   join studio_runtimes ours on ours.id = r.stands_for and ours.id = ${runtimeId} and ours.is_ours and ours.public_key = ${publicKey}`
 
 /** Those of these orders that belong to other organisations and that somebody still waits for. */
@@ -145,7 +145,7 @@ export async function setTestRuntime(db: Db, runtimeId: string | null, o: { audi
       const [before] = await tx.named('studio.ours.before')<{ id: string }>`select id from studio_runtimes where is_ours for update`
       const [next] = runtimeId === null ? [] : await tx.named('studio.ours.next')<{ id: string; name: string; organization: string; isTest: boolean }>`
         select r.id, r.name, g.slug as organization, jsonb_path_exists(r.said, '$.areas[*] ? (@.isTest == true)') and not jsonb_path_exists(r.said, '$.areas[*] ? (@.isTest == false)') as "isTest"
-        from studio_runtimes r join organizations g on g.id = r.org_id where r.id = ${runtimeId} and r.public_key is not null and g.deleted_at is null and g.suspended_at is null for update of r`
+        from studio_runtimes r join organizations g on g.id = r.org_id where r.id = ${runtimeId} and r.public_key is not null and g.deleted_at is null and g.suspended_at is null and g.key_locked_at is null for update of r`
       if (runtimeId !== null && !next) throw new TestRuntimeError('no Runtime with this id is paired')
       if (next && !next.isTest) throw new TestRuntimeError('this Runtime has an area for real work, or it has not said yet that all of its areas are for tests')
       const answer = { name: next?.name ?? null, organization: next?.organization ?? null }

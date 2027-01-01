@@ -28,6 +28,8 @@ export const nameOf = (release: Release): string => `${release.package}@${releas
 export const listed = (names: readonly string[], word: string): string => `the ${word}${names.length === 1 ? '' : 's'} ${names.join(', ')}`
 /** Roles of models that only stand in for others, and that nobody has set up. */
 export const reserveNote = (roles: readonly string[], area: string): string[] => (roles.length === 0 ? [] : [`The settings of the Runtime name no model for ${listed(roles, 'role')} in ${area}. It only stands in when another model is away, so everything works without it.`])
+/** Keys of the area with which its steps encrypt or sign (docs/agents/protect.md). A Runtime of an older version does not say it. */
+export const keyNote = (keys: readonly string[] = [], area: string): string[] => (keys.length === 0 ? [] : [`${area} does not have ${listed(keys, 'key')}, so the steps that encrypt or sign with ${keys.length === 1 ? 'it' : 'them'} fail. An administrator makes ${keys.length === 1 ? 'it' : 'them'} in the Console, on the page "Secrets".`])
 /** Agents and workflows of a release that may not use a system yet, as the Runtime names them. */
 export interface MissingAccess { kind: 'agent' | 'workflow'; id: string; title: string; connections: string[] }
 /** A Runtime of an older version does not say it. */
@@ -56,8 +58,8 @@ export interface MissingBase {
   base: string
   connections: string[]
   /** Only the first three stop an activation. With `no_label`, `base` is the label. */
-  why: 'not_there' | 'not_open' | 'no_label' | 'not_approved' | 'takes_nothing' | 'not_for_them'
-  /** With `not_for_them`: the people who may not search there. */
+  why: 'not_there' | 'not_open' | 'no_label' | 'not_approved' | 'takes_nothing' | 'not_for_them' | 'not_in_all'
+  /** With the last two: the people who may not search there. */
   roles?: string[]
 }
 const BASE_IS: Readonly<Record<MissingBase['why'], (base: string, name: string, roles: readonly string[]) => string>> = {
@@ -67,6 +69,7 @@ const BASE_IS: Readonly<Record<MissingBase['why'], (base: string, name: string, 
   not_approved: (base) => `"${base}" is not approved for decisions. Its owner approves the version that is there.`,
   takes_nothing: (base, name) => `"${base}" takes no documents from workflows of the package "${name}", so the steps that bring one end with a problem. Whoever owns the base allows it on the page of the knowledge base in the Console, under "Who may", at "Packages whose workflows bring documents".`,
   not_for_them: (base, name, roles) => `People with the role ${roles.join(' or ')} may use "${name}" and may not search in "${base}", so it finds nothing there for them. Whoever owns the base can let them.`,
+  not_in_all: (base, name, roles) => `People with the role ${roles.join(' or ')} may use "${name}" and may not search in "${base}", so it answers them from its other knowledge bases alone. That is right when they shall not read "${base}".`,
 }
 const sayBase = (name: string) => ({ base, why, roles = [] }: MissingBase): string => `  ${BASE_IS[why](base, name, roles)}`
 /** Knowledge bases that stop an activation. */
@@ -77,9 +80,11 @@ export const closedBases = (missing: readonly MissingBase[] = [], name: string, 
 /** Those that stop nothing: the release works, and not everything of it does what it could. */
 export const baseNote = (missing: readonly MissingBase[] = [], name: string, area: string): string[] => {
   const [waiting, others] = [missing.filter(({ why }) => why === 'not_approved'), missing.filter(({ why }) => why === 'takes_nothing' || why === 'not_for_them')]
+  const partly = missing.filter(({ why }) => why === 'not_in_all')
   return [
     ...(waiting.length === 0 ? [] : [`Its agents decide nothing by ${waiting.length === 1 ? 'this knowledge base' : 'these knowledge bases'} of ${area} yet:`, ...waiting.map(sayBase(name))]),
     ...(others.length === 0 ? [] : [`Not everything of it works with ${others.length === 1 ? 'this knowledge base' : 'these knowledge bases'} of ${area} yet:`, ...others.map(sayBase(name))]),
+    ...(partly.length === 0 ? [] : ['Some people find less than others:', ...partly.map(sayBase(name))]),
   ]
 }
 export const stateOf = ({ isActive, state }: Release): string => (isActive ? 'active' : state)

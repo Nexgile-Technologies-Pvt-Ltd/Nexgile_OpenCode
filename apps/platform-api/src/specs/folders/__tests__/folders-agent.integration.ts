@@ -18,6 +18,8 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { AgentChatProposal } from '@nexgile/platform-client'
 import { BASE, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { readRulesOf } from '../../../../test/helpers/skills-read.ts'
+import { setFullDepth } from '../../../../test/helpers/full-depth.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../../modules/oauth/internal-agent.ts'
 import { areaWorld, OURS, SECRET, traces, type AreaWorld } from '../../areas/__tests__/world.ts'
@@ -99,11 +101,7 @@ async function turnOf(who: Person, projectId: string): Promise<Turn> {
   await s.w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${s.A}, ${chatId}, 'agent', 'streaming', 0.5)`
   const issued = await issueInternalAgentToken(s.w.t.db, { userId: who.userId, orgId: s.A, projectId, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(s.w.clock.now), turn: { chatId, messageId } })
   tokens.push(issued.accessToken)
-  await s.w.t.admin`
-    update spec_agent_chat_messages set skill_reads = (
-      select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d
-      where d.project_id = ${projectId} and d.kind = 'skill' and d.deleted_at is null)
-    where id = ${messageId}`
+  await readRulesOf(s.w.t, messageId)
   return { chatId, messageId, token: issued.accessToken }
 }
 async function tool(turn: Turn, name: string, args: Record<string, unknown>, via: Pick<WorldApp, 'fetch'> = s.w): Promise<ToolResult> {
@@ -277,6 +275,10 @@ describe('propose_document with a folder', () => {
 
   test('documents proposed without a folder: the answer says so, and one structure puts their cards in folders by their ids', async () => {
     const shop = await aShop()
+    // DPH-7: where features have one page each, a project without folders is asked for none
+    await setFullDepth(s.w, true, s.A)
+    expect(said(await document(await turnOf(s.P.whole, shop.projectId), { type: 'spec', title: 'Refunds' }))).not.toContain('It has no folder yet')
+    await setFullDepth(s.w, false, s.A)
     const turn = await turnOf(s.P.whole, shop.projectId)
     const spec = await document(turn, { type: 'spec', title: 'Instalments' })
     expect(said(spec)).toContain('It has no folder yet')
@@ -304,6 +306,7 @@ describe('propose_document with a folder', () => {
     expect((await index(shop)).filter((l) => /^[1-9]/.test(l))).toEqual(['1 Foundations/', '2 Money/', '2.1 Cards in Money', '2.2 Instalments in Money'])
     const read = ReadSpecIndexOutput.parse((await tool(await turnOf(s.P.whole, shop.projectId), 'read_spec_index', { project: shop.key })).structuredContent)
     expect(read.parts.find((p) => p.title === 'Prices')).toMatchObject({ kind: 'product', number: '1.1' })
+    await setFullDepth(s.w, true, s.A)
   })
 
   test('a new spec whose name the project has since is refused, not made a second time', async () => {

@@ -28,7 +28,7 @@
 
 import { redactSecretsInText } from '../utils/redaction.ts'
 import type { RunModels } from './run-models.ts'
-import { threadState, type ThreadState } from './state.ts'
+import { stateToTell, type ThreadState } from './state.ts'
 import { THREADS_DONE_WHEN_MAX, THREADS_MAX_DONE_WHEN, THREADS_TITLE_MAX, type ThreadPr, type ThreadRecord, type ThreadRetry, type ThreadStopReason } from './types.ts'
 
 /** The work item a thread works on, and the cloud run (or desktop run) that started it. */
@@ -416,6 +416,7 @@ const STOP_REASON_WORDS: Record<ThreadStopReason, string> = {
   paused: 'The workstream was paused.',
   rewound: 'A person rewound it.',
   archived: 'The workstream was archived.',
+  rules: 'A set of rules stopped it. It goes on by itself once the rules allow it.',
 }
 
 /** A stop reason in words: a known code's sentence, else the text as it is. */
@@ -533,6 +534,8 @@ export interface StartWorkItemThreadRequest {
   models?: RunModels
   /** CWK-2: what a person asked to be changed after the run ended. The run's thread gets the words and goes on; nothing is started anew. */
   change?: WorkItemThreadAsk
+  /** CTL-6: who asked, and the automation that did (`person:<id>`, `automation:<id>`), for the sets of rules that hold for its work. */
+  from?: readonly string[]
 }
 
 /** CWK-2: a change somebody asked for, which begins the run's `round` (2 or later; the same round twice is taken once). */
@@ -551,6 +554,7 @@ export interface WorkItemThreadAsk {
  * - `folder_missing`: the folder (or the project's) does not exist;
  * - `folder_not_trusted`: the folder is not trusted (RUN-05 trusts a connected repository's checkout);
  * - `paused`: the project is paused or archived;
+ * - `message_rules`: a rule of the organisation for messages refuses its text (CTL-13);
  * - `daily_cap`: Settings → Workstreams' Daily cap is reached;
  * - `cost_limit`: the project's cost limit is reached;
  * - `budget_invalid`: the budget is not above 0 and at most `MAX_BUDGET_USD`;
@@ -558,7 +562,7 @@ export interface WorkItemThreadAsk {
  * - `thread_gone`: a `change` for a run whose thread is no longer here (CWK-2).
  */
 export const WORK_ITEM_THREAD_REFUSALS = [
-  'threads_off', 'invalid_input', 'project_not_found', 'folder_missing', 'folder_not_trusted', 'paused', 'daily_cap', 'cost_limit', 'budget_invalid', 'disk_full', 'thread_gone',
+  'threads_off', 'invalid_input', 'project_not_found', 'folder_missing', 'folder_not_trusted', 'paused', 'daily_cap', 'cost_limit', 'budget_invalid', 'disk_full', 'thread_gone', 'message_rules',
 ] as const
 export type WorkItemThreadRefusal = (typeof WORK_ITEM_THREAD_REFUSALS)[number]
 
@@ -615,12 +619,12 @@ export function threadCloudRunId(thread: Pick<ThreadRecord, 'workItem' | 'cloudT
 
 /** The event a cloud run's thread (a work item's or a cloud task's) gives now, or null for any other thread. */
 export function workItemThreadChange(
-  thread: Pick<ThreadRecord, 'id' | 'mode' | 'workItem' | 'cloudTask' | 'pr' | 'branch' | 'lastReport' | 'stopped' | 'budget' | 'resolvedAt' | 'needsYou' | 'running' | 'sessionId' | 'setup' | 'waitFailed' | 'folderRequest'> & Partial<Pick<ThreadRecord, 'runSteps' | 'retry'>>,
+  thread: Pick<ThreadRecord, 'id' | 'mode' | 'workItem' | 'cloudTask' | 'pr' | 'branch' | 'lastReport' | 'stopped' | 'budget' | 'resolvedAt' | 'needsYou' | 'running' | 'sessionId' | 'setup' | 'waitFailed' | 'folderRequest'> & Partial<Pick<ThreadRecord, 'runSteps' | 'retry' | 'heldBack'>>,
   at: Date,
 ): WorkItemThreadChange | null {
   const runId = threadCloudRunId(thread)
   if (!runId) return null
-  const state = threadState(thread)
+  const state = stateToTell(thread)
   const waits = state === 'working' ? thread.retry : undefined
   const summary = (waits ? waits.detail : thread.lastReport?.report.summary)?.trim()
   // Until the words of a change are in its chat, how the thread stands is still the end of the round before

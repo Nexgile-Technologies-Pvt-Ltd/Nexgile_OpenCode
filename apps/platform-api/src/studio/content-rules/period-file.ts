@@ -25,7 +25,7 @@ export async function periodFile(env: ReleaseEnv & { db: Db }, orgId: string, ac
   // the words of secret lists stand in the signed files
   const mayHaveSigned = format === 'zip' && actor.mayWrite && seesSecrets(actor)
   const { period, signed } = await env.db.withOrg(orgId, async (tx) => {
-    const period = await countPeriod(env, tx, actor, ask, days ? (rows, areas) => days.add(rows, areas) : undefined)
+    const period = await countPeriod(env, tx, actor, ask, days ? { onDays: (rows, areas) => days.add(rows, areas), requests: STUDIO_RULES_PERIOD_LIMITS.requestsInFile } : {})
     const signed: Array<{ name: string; bytes: Uint8Array }> = []
     if (mayHaveSigned) for (const { row } of period.versions) signed.push(await fileOf(env, tx, row.number))
     return { period, signed: mayHaveSigned ? signed : null }

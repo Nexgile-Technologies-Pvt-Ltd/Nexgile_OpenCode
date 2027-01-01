@@ -5,6 +5,7 @@
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'fs'
 import { dirname, join } from 'path'
+import { atomicWriteFileSync } from '../utils/files.ts'
 import type { ProjectUsageRecord } from './usage.ts'
 
 export function getProjectUsageLedgerPath(projectDir: string): string {
@@ -21,6 +22,14 @@ export function appendProjectUsageRecord(projectDir: string, record: ProjectUsag
   } catch {
     return false
   }
+}
+
+/** MCH-2: `record` is the only one of its session from now on: what the project's chats on other machines cost, on the machine of a thread. */
+export function keepOneProjectUsageRecord(projectDir: string, record: ProjectUsageRecord): void {
+  const others = readProjectUsageRecords(projectDir).filter(r => r.sessionId !== record.sessionId)
+  const path = getProjectUsageLedgerPath(projectDir)
+  mkdirSync(dirname(path), { recursive: true })
+  atomicWriteFileSync(path, [...others, record].map(r => `${JSON.stringify(r)}\n`).join(''))
 }
 
 /** The ledger's records; a torn or hand-edited line is skipped. */

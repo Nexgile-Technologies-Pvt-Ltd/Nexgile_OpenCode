@@ -12,6 +12,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { Locator, Page } from '@playwright/test'
 import { strFromU8, unzipSync } from 'fflate'
+import { savedAt } from '../support/downloads.ts'
 import { localStack, NEEDS_LOCAL_STACK } from '../support/notifications.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -41,7 +42,7 @@ async function exported(page: Page, section: Locator): Promise<Archive> {
   await expect(row).toHaveAttribute('data-export-status', 'ready', { timeout: 180_000 })
   const saved = page.waitForEvent('download')
   await row.locator('[data-export-download]').click()
-  const files = Object.entries(unzipSync(readFileSync(await (await saved).path()))).map(([name, bytes]) => [name, strFromU8(bytes)] as const)
+  const files = Object.entries(unzipSync(readFileSync(await savedAt(await saved)))).map(([name, bytes]) => [name, strFromU8(bytes)] as const)
   const text = (name: string) => {
     const found = files.find(([n]) => n === name)
     if (!found) throw new Error(`${name} is not in the archive: ${files.map(([n]) => n).join(', ')}`)

@@ -4,7 +4,7 @@ import { type AreaOfMe, isHere } from '../../pages/index.ts'
 import type { Answer } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
-import { Waiting } from '../../ui/Page.tsx'
+import { Failed, Waiting } from '../../ui/Page.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Notice } from '../../ui/Notice.tsx'
@@ -13,6 +13,7 @@ import { nameIn, type RunEventView } from '../types.ts'
 import { indentOf, moneyIn } from '../step-words.ts'
 import type { Words } from '../words.ts'
 import { RunTimes } from './RunTimes.tsx'
+import { SentLists } from './SentLists.tsx'
 
 type Run = Answer<'runs.get'>
 type Asked = Answer<'runs.agents'>['asked'][number]
@@ -22,10 +23,12 @@ const ENDS = ['done', 'failed', 'canceled', 'open'] as const
 
 export function AgentsView({ area, run, events, words }: { area: AreaOfMe; run: Run; events: readonly RunEventView[]; words: Words }) {
   const { t } = useTexts()
-  if (!isHere({ feature: 'models' }, area)) return <WhoAskedWhom area={area.id} run={run} />
+  const lists = <SentLists area={area.id} run={run.id} events={events} words={words} />
+  if (!isHere({ feature: 'models' }, area)) return <>{lists}<WhoAskedWhom area={area.id} run={run} /></>
   return (
     <>
       <RunTimes area={area} run={run} events={events} words={words} />
+      {lists}
       <h2 className="mb-2 font-semibold">{t('times.who.title')}</h2>
       <WhoAskedWhom area={area.id} run={run} />
     </>
@@ -37,7 +40,7 @@ function WhoAskedWhom({ area, run }: { area: string; run: Run }) {
   const { data, error, refresh, isLost } = useAnswer('runs.agents', { params: { area, run: run.id } }, OVER.has(run.state) ? {} : { every: EVERY_MS })
   // the last answer can be older than the end
   useEffect(() => void refresh(), [run.state])
-  if (!data) return error ? <ErrorNotice error={error} /> : <Waiting isLost={isLost} />
+  if (!data) return error ? <Failed error={error} /> : <Waiting isLost={isLost} />
   const { asked } = data
   if (!asked.some(({ kind }) => kind !== 'workflow')) return <Notice>{t('runs.agents.none')}</Notice>
 
@@ -74,7 +77,7 @@ function WhoAskedWhom({ area, run }: { area: string; run: Run }) {
                 <th scope="row" className={`${CELL} min-w-48 font-normal`}>
                   <div className={indentOf(depthOf(place))}>
                     {place.askedBy !== null && <span className="sr-only">{t('runs.agents.askedBy', { who: nameOf(places.get(place.askedBy)!) })} </span>}
-                    <span className="font-medium break-words">{nameOf(place)}</span>
+                    <span className="font-medium wrap-anywhere">{nameOf(place)}</span>
                     <span className="text-secondary"> · {place.kind === 'agent' ? t('runs.agents.step', { step: stepIn(place) }) : t(`runs.agents.kind.${place.kind}`)}{packageOf(place) !== null && ` · ${visible(packageOf(place)!)}`}</span>
                   </div>
                 </th>

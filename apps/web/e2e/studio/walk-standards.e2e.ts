@@ -12,6 +12,7 @@ import { readFile } from 'node:fs/promises'
 import type { Browser, Locator, Page } from '@playwright/test'
 import { asksPerson, dayAfter, findLawSet, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import { StudioRulesPeriod } from '@nexgile/platform-client'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -210,15 +211,15 @@ test('three standards from the switch to the report: cards that nobody keeps, fi
       await withRequest(ADMIN, (adam) => approveRules(adam, org))
       await page.goto(rulesPath(org))
       await expect(page.locator('[data-rules-badge="good"]')).toHaveText('Version 3 works everywhere', { timeout: 90_000 })
-      // a report is about days that are over: what happened today becomes yesterday, here and in both Runtimes
+      // a report is about days that are over: what happened today becomes a day that is over in both places. In the night of Kiel it is still the day before in Austin
+      const yesterday = (timeZone: string) => dayAfter(new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()), -1)
+      const day = [yesterday('Europe/Berlin'), yesterday('America/Chicago')].toSorted()[0]!
       for (const place of both) {
         await place.tell('stop')
         await place.tell('start')
-        await place.tell('dayOver')
+        await place.tell('dayOver', { day })
       }
       await longAgo(org, 3)
-      const yesterday = (timeZone: string) => dayAfter(new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()), -1)
-      const day = [yesterday('Europe/Berlin'), yesterday('America/Chicago')].toSorted()[0]!
       const asked = `?view=report&from=${day}&to=${day}`
       const texts = page.locator('[data-time-set="pci-dss"] [data-time-rule="cards"]')
       await expect(async () => {
@@ -229,7 +230,7 @@ test('three standards from the switch to the report: cards that nobody keeps, fi
       await expect(texts).toHaveAttribute('data-verdict', 'held')
       await shot(page, '4-the-report')
       const [saved] = await Promise.all([page.waitForEvent('download'), page.locator('[data-time-save="json"]').click()])
-      const text = (await readFile(await saved.path())).toString()
+      const text = (await readFile(await savedAt(saved))).toString()
       const report = StudioRulesPeriod.parse(JSON.parse(text))
       await test.info().attach('report.json', { body: text })
       expect(report.sets.map(({ id }) => id)).toEqual([...STANDARDS])

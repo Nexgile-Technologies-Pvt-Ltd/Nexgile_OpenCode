@@ -197,6 +197,17 @@ describe('a chat at the end of a budget', () => {
     expect(await sm.goOnWith('unknown')).toEqual({ state: 'nothing' })
   })
 
+  it('asks anew for a person who says that there is more now, and not for the clock', async () => {
+    chat()
+    await sm.sendMessage('c1', 'One', undefined, undefined, by('mia'))
+    const asked: Array<boolean | undefined> = []
+    setTurnBudgets(async (_, isAskedAgain) => { asked.push(isAskedAgain); return end })
+    await sm.goOnWith('c1', true)
+    await sm.goOnWith('c1')
+    await sm.goOnAfterBudget(true)
+    expect(asked).toEqual([true, false, false])
+  })
+
   it('does not go on by itself when the person said so; the next message goes on with all', async () => {
     const managed = chat()
     await sm.sendMessage('c1', 'One', undefined, undefined, by('mia'))

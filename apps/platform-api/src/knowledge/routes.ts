@@ -60,7 +60,7 @@ import {
   type KnowledgeCaller,
 } from './authz.ts'
 import { ExtractError, extractorFor, ExtractUnavailable, type KnowledgeExtractor, type PersonalDataExamples } from './extractor.ts'
-import { createNote, deleteFile, fileDetail, fileJson, findFile, listFiles, retryFile, updateFile, versionObject, type KnowledgeActor, type KnowledgeContext } from './files.ts'
+import { createNote, deleteFile, fileDetail, fileJson, findFile, listFiles, lockKnowledge, retryFile, updateFile, versionObject, type KnowledgeActor, type KnowledgeContext } from './files.ts'
 import { noteMarkdown, noteOfDocument, openNoteDocument } from './documents.ts'
 import { createFolder, deleteFolder, listFolders, updateFolder } from './folders.ts'
 import { recognisedText } from './file-pages.ts'
@@ -118,7 +118,7 @@ const FILE_UPLOADS: readonly RateLimitRule[] = [
 const CHECKS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 600 }
 const CHANGES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 /** Each reads a whole file again, as an upload does: whoever has a hundred that could not be read tries them all. */
-const RETRIES: RateLimitRule = { key: 'user', limit: 240, windowSeconds: 3600 }
+const RETRIES: RateLimitRule[] = [{ key: 'user', limit: 120, windowSeconds: 60 }, { key: 'user', limit: 240, windowSeconds: 3600 }]
 const PASSWORDS: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 3600 }
 const DOWNLOADS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 3600 }
 const READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
@@ -470,6 +470,8 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
         const done = await deps.db.withOrg(
           params.orgId,
           async (tx) => {
+            // the file may go (`deleteFile`)
+            await lockKnowledge(tx)
             const file = await findFile(tx, params.fileId, { lock: true })
             if (!file) throw new ApiError('not_found')
             const { fileLeft, purge } = await decidePersonalData(tx, { objects: deps.objects, deleteFile }, file, body, { actor, audit: deps.auditSink, now: deps.now() })

@@ -39,7 +39,8 @@ describe('every class', () => {
       expect(spec.owner).toMatch(OWNER)
       expect(typeof spec.canRead).toBe('function')
       expect(Number.isInteger(spec.maxBytes) && spec.maxBytes > 0).toBe(true)
-      if (spec.uploadedBy !== 'server') expect(spec.maxBytes).toBeLessThanOrEqual(MAX_BROWSER_UPLOAD_BYTES)
+      // One signed PUT takes so much; what goes in parts may be larger
+      if (spec.uploadedBy !== 'server' && !spec.goesOnHours) expect(spec.maxBytes).toBeLessThanOrEqual(MAX_BROWSER_UPLOAD_BYTES)
       if (spec.contentTypes !== 'any') {
         expect(spec.contentTypes.length).toBeGreaterThan(0)
         for (const t of spec.contentTypes) expect(t).toMatch(MEDIA_TYPE)

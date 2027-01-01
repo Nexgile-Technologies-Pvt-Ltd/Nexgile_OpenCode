@@ -19,12 +19,13 @@ import { LINK, Problem, Reading } from '../changes/parts'
 import { toFirstWrong } from '../first-wrong'
 import { useOnce } from '../once'
 import { useNameInTitle } from '../project/title'
+import { versionInText } from '../company-map/words'
 import { useKept } from '../tests/use-kept'
 import { Untouched } from '../tests/Untouched'
 import { Needs, Warnings } from './Needs'
 import type { ReleasesProps } from './Overview'
 import { LABEL, Marks, Part, Refused, Step, useStep, WordsField } from './parts'
-import { Report } from './Report'
+import { Report, rowHrefOf } from './Report'
 import { Again, OtherSignature, type OnAsked } from './Again'
 import { Scripts } from './Scripts'
 import { Sign } from './Sign'
@@ -65,7 +66,7 @@ function Different({ client, params, orgSlug, details: { release, before, needs 
   return (
     <Part title={t('studio.releases.different.title')} name="different">
       {release.againOf !== undefined && <p data-same-files="">{t('studio.releases.again.sameFiles')}</p>}
-      {(before || release.againOf === undefined) && <p>{before ? of === null ? t('studio.releases.different.since', { version: before.version }) : t('studio.branches.release.since', { version: before.version, branch: before.branch!.name }) : t('studio.releases.different.first')}</p>}
+      {(before || release.againOf === undefined) && <p>{before ? of === null ? t('studio.releases.different.since', { version: before.version }) : t('studio.branches.release.since', { version: before.version, branch: before.branch!.name }) : release.branch ? t('studio.branches.release.first', { branch: release.branch.name }) : t('studio.releases.different.first')}</p>}
       {elsewhere !== null && <Notice tone="info"><span dir="auto" className="wrap-anywhere" data-elsewhere="">{elsewhere}</span></Notice>}
       <ShellLink href={pathOf({})} className={`${LINK} w-fit`} data-open-comparison="">{t('studio.releases.different.link')}</ShellLink>
       {error !== null && <Problem error={error} onRetry={again} />}
@@ -89,7 +90,7 @@ export function Gaps({ report, open }: { report: StudioReleaseDetails['report'];
     <ul role="list" className="flex min-w-0 list-disc flex-col gap-1 ps-5">
       {report && !report.comparedWith && <li data-not-compared="">{t('studio.releases.notTested.noComparison')}</li>}
       {notChecked.map(({ rule, message }) => <li key={rule} dir="auto" className="wrap-anywhere" data-not-checked={rule}>{message}</li>)}
-      {report && report.reserves.length === 0 && <li data-no-reserve="">{t('studio.releases.notTested.noReserve')}</li>}
+      {report && report.models.length > 0 && report.reserves.length === 0 && <li data-no-reserve="">{t('studio.releases.notTested.noReserve')}</li>}
       {failedReserves.length > 0 && <li dir="auto" className="wrap-anywhere" data-reserve-failed="">{t('studio.releases.notTested.reserveFailed', { count: failedReserves.length, models: formatList(failedReserves.map(({ name }) => name)) })}</li>}
       {open > 0 && <li data-open-cases={open}>{t('studio.releases.notTested.openCases', { count: open, number: formatNumber(open) })}</li>}
     </ul>
@@ -246,7 +247,7 @@ export function OneRelease({ client, params, orgSlug, isPersonal, isOfSome, head
     onSay(words, holds)
     onChanged()
   }
-  const { release, needs, editors, report, may } = details
+  const { release, needs, editors, report, may, companyMap } = details
   const { asked, reviewed, published, takenBack, state, isOutdated, forTests } = release
   const isLive = (state === 'asked' || state === 'approved') && !isOutdated
   const isAllRead = isCompared && (forTests || areTestsRead)
@@ -280,6 +281,8 @@ export function OneRelease({ client, params, orgSlug, isPersonal, isOfSome, head
           {state === 'withdrawn' && <li data-release-step="withdrawn">{t('studio.releases.happened.withdrawn')}</li>}
         </ol>
         <p className="text-label-sm text-secondary">{t('studio.releases.steps.version', { version: release.projectVersion })} <span className="font-mono wrap-anywhere" data-digest="">{release.digest}</span></p>
+        {companyMap && <p className="text-label-sm text-secondary" data-made-with={companyMap.version.number ?? companyMap.version.at}>{t('studio.releases.steps.companyMap', { version: versionInText(t, companyMap.version), count: companyMap.copies, number: formatNumber(companyMap.copies) })}</p>}
+        {release.places && <p dir="auto" className="text-label-sm wrap-anywhere" data-release-goes-to={release.places.length}>{t('studio.releases.goesTo', { places: formatList(release.places.map(({ runtime, area }) => runtime === null ? area : t('studio.releases.need.place.one', { area, runtime }))) })}</p>}
         {may.withdraw && (
           <>
             <Refused error={refused} />
@@ -317,7 +320,7 @@ export function OneRelease({ client, params, orgSlug, isPersonal, isOfSome, head
       <Different client={client} params={params} orgSlug={orgSlug} details={details} newest={newest} onRead={onCompared} />
       {!forTests && (
         <Part title={t('studio.releases.report.title')} name="report">
-          {report ? <Report orgId={params.orgId} report={report} version={release.version} onAllow={allow} /> : <p data-no-report="">{t('studio.releases.report.none')}</p>}
+          {report ? <Report orgId={params.orgId} report={report} version={release.version} onAllow={allow} rowHref={rowHrefOf(orgSlug, params.projectId)} /> : <p data-no-report="">{t('studio.releases.report.none')}</p>}
         </Part>
       )}
       {isLive && !forTests && <NotTested client={client} params={params} report={report} onRead={onTestsRead} />}

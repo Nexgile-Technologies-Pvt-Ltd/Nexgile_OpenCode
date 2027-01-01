@@ -6,15 +6,20 @@ import { asksForSources, type Knows, verdictsFor } from '@nexgile/agent-runtime/
 import type { Program } from '../program.ts'
 import { addPerson } from './callers.ts'
 import { type Heard, helpdeskIn, HelpdeskWorld, type Says, withDamage } from './helpdesk.ts'
+import { OWNER } from './knowledge-base.ts'
 import { activate } from './orders.ts'
 import { KNOWS, LETTER, ORDER, RULES, sourcedLetters } from './sourced-letters.ts'
 
 /** What the agents of such an area do when too few sentences of an answer have a source. */
-const BELOW = { 'cited-asks': 'person', 'cited-says': 'say_so', 'cited-again': 'try_again', 'cited-long': 'person' } as const
+const BELOW = { 'cited-asks': 'person', 'cited-says': 'say_so', 'cited-again': 'try_again', 'cited-long': 'person', 'cited-scan': 'say_so' } as const
 export const CITED_AREAS = Object.keys(BELOW)
+/** Its rules stand in a knowledge base, whose documents may be scans (BLD-4). */
+export const CITED_SCAN = 'cited-scan'
+export const SCANS = 'notes'
 
 /** Which words of a source say which sentence of the help desk. */
 const HELPS: Knows = {
+  'The driver wrote': '3 boxes wet',
   '**A lamp can be returned': 'A lamp can be returned within 30 days', 'A lamp can be returned': 'A lamp can be returned within 30 days', 'After that it can': 'After that it can be exchanged', 'The money is on your account': null, 'We pay the postage': null,
   'Goods that arrive broken': 'Goods that arrive broken', 'The customer sends': 'The customer sends a picture', 'Is there anything': 'nothing', 'The invoice INV-1 is paid': 'status: paid', 'It is about': 'amount: 120.00', 'Good that you ask': 'nothing', 'The boss': null, 'You are': null,
 }
@@ -28,6 +33,7 @@ function helps({ asked, answers }: Heard): Says {
     const [sign = ''] = /\[source \d+\]/.exec(answers[0] ?? '') ?? []
     return `${LAMP.replace('SIGN', sign)}${isTold ? '' : ' The money is on your account within two days.'} Is there anything else?`
   }
+  if (/driver/i.test(said)) return answers.length === 0 ? { tool: 'find-rules', input: { question: 'boxes wet' } } : `The driver wrote that 3 boxes are wet. ${/\[source \d+\]/.exec(answers[0]!)?.[0] ?? ''}`
   if (/broken/i.test(said)) return answers.length === 0 ? { tool: 'find-rules', input: { question: said } } : 'Good that you ask.\n\n- Goods that arrive broken are refunded in full.\n- The customer sends a picture.\n- We pay the postage.\n\n| What | Who |\n| --- | --- |\n| The boss decides about it. | Finance |'
   if (/INV-1/.test(said)) return answers.length === 0 ? { tool: 'get-invoice', input: { invoiceId: 'INV-1' } } : `The invoice INV-1 is paid. It is about EUR ${/wrongly/.test(said) ? '121.00' : '120.00'}.`
   return 'Good that you ask.'
@@ -76,6 +82,10 @@ export class SourcesDesk {
     this.areas.add(area)
     const sources = `{ every_sentence: true, below: ${BELOW[area as keyof typeof BELOW]} }`
     const { files, change } = withDamage()
+    if (area === CITED_SCAN) {
+      await program.runtime.bases.make(area, OWNER, { id: SCANS, title: 'Delivery notes', about: '', owner: 'administrator', editors: ['editors'], searchers: ['employee'], agents: ['*'], needsApproval: false, forTests: false, keepDays: 365 })
+      change!['connections.yaml'] = ['kind: documents', `kind: knowledge\n    base: ${SCANS}`]
+    }
     const [from, to] = change!['agents/refunds.yaml']!
     await helpdeskIn(program, { files: files!, change: { ...change, 'agents/refunds.yaml': [from, `sources: ${sources}\n${to}`] } }, area)
     const { identities, clock } = program.runtime

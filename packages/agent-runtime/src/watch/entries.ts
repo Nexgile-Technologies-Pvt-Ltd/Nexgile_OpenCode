@@ -83,7 +83,12 @@ function entriesOf(pkg: AgentPackage): EntryInUse[] {
       query: queryOf(pkg, part, id),
       usedBy: () => usersAmong((uses ??= usesIn(pkg))({ part, id })),
     })),
-  )
+  ).flatMap((entry) => [entry, ...variantsOf(entry, needs)])
+}
+
+/** The variants of a table that come from somewhere else than their rule. When that has changed, only they are looked at again. The days are those of the rule. */
+function variantsOf(rule: EntryInUse, needs: ReadonlyMap<string, EntryNeeds>): EntryInUse[] {
+  return [...needs].flatMap(([key, { title, owner, digest, needs: own, of }]) => (of !== undefined && `rule/${of}` === rule.entry ? [{ ...rule, entry: `rule/${key.slice('rules/'.length)}`, title, owner: whoOf(owner), digest, lastDay: null, needs: own }] : []))
 }
 
 function queryOf(pkg: AgentPackage, part: EntryPart, id: string): JsonObject | null {

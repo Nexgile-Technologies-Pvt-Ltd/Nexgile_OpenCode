@@ -9,6 +9,7 @@ import { UsageDesk } from '@nexgile/agent-runtime/usage'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
 import { errorWords, type Log } from './log.ts'
+import { AfterParts } from './new-parts/where-on.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
 import type { BeingMadeOptions } from './use/being-made.ts'
@@ -33,6 +34,7 @@ export function createUsage({ settings, areaSettings, store, clock, log }: Usage
   const isOn = (area: string): boolean => hasFeature(settings, area, 'usage')
   const usage = new UsageDesk({ store, clock, rulesOf: (area) => (isOn(area) ? areaSettings.of(area, 'usage') : null) })
   const stopped = new AbortController()
+  const after = new AfterParts({ clock, log, signal: stopped.signal })
   let loop = Promise.resolve()
 
   const look = async (area: string): Promise<void> => {
@@ -64,6 +66,8 @@ export function createUsage({ settings, areaSettings, store, clock, log }: Usage
     }
   }
   const forget = areaSettings.onChange(({ areaId, names }) => {
+    // the part went on: nobody waits for the next round, and until the area is counted there is no report
+    if (names.includes('parts.usage') && isOn(areaId)) after.do(`usage ${areaId}`, () => look(areaId))
     if (names.includes('usage')) void usage.ready(areaId).catch((err: unknown) => log.error('usage_rules_failed', { area: areaId, ...errorWords(err) }))
   })
   return {
@@ -78,6 +82,7 @@ export function createUsage({ settings, areaSettings, store, clock, log }: Usage
         forget()
         stopped.abort()
         await loop
+        await after.idle()
       },
     },
   }

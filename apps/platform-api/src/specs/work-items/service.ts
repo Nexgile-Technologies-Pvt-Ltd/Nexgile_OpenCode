@@ -27,6 +27,8 @@ import {
   COMMENT_LIMITS,
   normalizeExternalUrl,
   TICKET_KIND_NAMES,
+  ticketKindOf,
+  ticketRef,
   trackerName,
   WORK_ITEM_ACTOR_SOURCES,
   WORK_ITEM_LIMITS,
@@ -67,7 +69,7 @@ import { findCycle, graphOf } from './dependencies.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { notifyItemChange } from './notify.ts'
 import { enqueueReconcile } from './queue.ts'
-import { findItem, hasTaskLine, itemJson, keyOf, keysOf, namesOfPlaces, readItem, ticketJson, type CommentRow, type LinkRow, type WorkItemRow } from './records.ts'
+import { findItem, hasTaskLine, itemJson, keyOf, keysOf, lockItems, namesOfPlaces, readItem, ticketJson, type CommentRow, type LinkRow, type WorkItemRow } from './records.ts'
 import { chars, DEFAULT_WORK_ITEM_LIMITS, historyValue, isSection, isTooLongForSection, labelColour, OPEN_STATUSES, sameValue, sectionThatFits, statusRefusal, textArray, uuidArray, type WorkItemLimitName, type WorkItemLimits } from './rules.ts'
 import { defaultStatus, statusOfProject, type StatusRow } from './statuses.ts'
 import type { StoredTaskRef } from './tasks-doc.ts'
@@ -76,6 +78,7 @@ import { applyAgain, applySoonFor } from '../../trackers/sync/queue.ts'
 import type { FromTicket } from '../../trackers/sync/rules.ts'
 import { unpair } from '../../trackers/sync/store.ts'
 import { countingStates, isBlockedByProgram, type LinkedRequestState } from '../github/status-rules.ts'
+import { ofToday } from '../past-work/today.ts'
 
 /** Where a work item change writes besides its rows: the audit sink, the clock and the limits (tests lower them). */
 export interface WorkItemsContext extends SpecsEventContext {
@@ -265,9 +268,11 @@ async function checkAssignee(tx: OrgTx, project: ProjectRef, userId: string, ite
 /** The item `ref` names in the project, or 400. */
 async function itemOfProject(tx: OrgTx, projectId: string, ref: string, path: string): Promise<string> {
   const found = WORK_ITEM_REF_PATTERN.test(ref) ? await findItem(tx, ref) : null
-  if (!found || found.projectId !== projectId) throw invalid(path, 'must be a work item of the same project')
+  if (!found || found.projectId !== projectId) throw notOfProject(path)
   return found.id
 }
+
+const notOfProject = (path: string) => invalid(path, 'must be a work item of the same project')
 
 /** 400 when setting `parentId` as the parent of `itemId` would make the item its own ancestor. AGT-2.2's `propose_move` checks it too. */
 export async function checkParent(tx: OrgTx, itemId: string, parentId: string): Promise<void> {
@@ -400,7 +405,7 @@ export async function createWorkItem(tx: OrgTx, c: WorkItemsContext, by: WorkIte
     returning next_item_number - 1 as number`
   const number = taken[0]?.number
   if (!number) throw new ApiError('not_found')
-  const [{ n }] = (await wholeProject(tx, () => tx.named('specs.work_items.count')<{ n: number }>`select count(*)::int as n from work_items where org_id = ${tx.orgId} and project_id = ${projectId}`)) as [{ n: number }]
+  const [{ n }] = (await wholeProject(tx, () => tx.named('specs.work_items.count')<{ n: number }>`select count(*)::int as n from work_items where org_id = ${tx.orgId} and project_id = ${projectId} and ${ofToday(tx, 'work_items')}`)) as [{ n: number }]
   const max = limitsOf(c).itemsPerProject
   if (n >= max) throw limitReached(c, 'work_items_per_project', max)
 
@@ -678,7 +683,7 @@ function refuseTicketOwned(row: WorkItemRow, owned: ReadonlySet<WorkItemField>, 
   const fields = [...owned].filter((f) => wanted[f])
   if (fields.length === 0) return
   const { key, url } = ticket
-  throw new ApiError('set_in_tracker', `${TICKET_KIND_NAMES[ticket.kind]} sets this field. Change it in ${key}.`, { details: { fields, key, url } })
+  throw new ApiError('set_in_tracker', `${TICKET_KIND_NAMES[ticket.kind]} sets this field. Change it in ${key}.`, { details: { fields, key, url, tracker: ticket.kind } })
 }
 
 /**
@@ -774,7 +779,7 @@ export const blockedThere = (kind: string, key: string) => `Blocked in ${tracker
 
 /**
  * Applies what the item's ticket `key` says (trackers/sync): one history event of source `tracker` a field, with the
- * ticket's key as `source_ref` and no actor, the activity and audit row, a new version, and the task line's checkbox
+ * ticket as `source_ref` (`ticketRef`) and no actor, the activity and audit row, a new version, and the task line's checkbox
  * written back. The tracker's rules are not ours: Done needs no merged pull request here and nobody claims anything. Nobody is
  * notified, because the tracker tells its people itself. `labeledBy` says who put these labels on there, when that is known
  * (CWK-6), and null for a label that the ticket had before the item followed its labels: nobody put that one on now. Answers
@@ -823,9 +828,10 @@ export async function applyFromTicket(tx: OrgTx, c: WorkItemsContext, row: WorkI
     if (row.status === 'canceled') await setTaskRef(tx, row.id, { ...(row.taskRef as StoredTaskRef), line: 'wanted' })
     await enqueueReconcile(tx, row.taskRef.specId, { itemId: row.id, version: row.version + 1 })
   }
-  await writeEvents(tx, row, 'tracker', null, changes, at, key)
+  const ref = ticketRef(ticketKindOf(row.ticket?.kind ?? ''), key)
+  await writeEvents(tx, row, 'tracker', null, changes, at, ref)
   const after = (await readItem(tx, row.id)) as WorkItemRow
-  await writeStatusEvent(tx, row, after, 'tracker', null, at, key)
+  await writeStatusEvent(tx, row, after, 'tracker', null, at, ref)
   const verb: ItemVerb = !statusChanged ? 'specs.work_item.updated' : to === 'canceled' ? 'specs.work_item.canceled' : row.status === 'canceled' ? 'specs.work_item.restored' : 'specs.work_item.updated'
   const added = after.labels.filter((l) => !row.labels.some((b) => b.id === l.id))
   const who = added.length > 0 ? ((await labeledBy?.(added.map((l) => l.name))) ?? added.map(() => 'unknown')) : []
@@ -850,10 +856,10 @@ export async function recordTicketChange(tx: OrgTx, c: WorkItemsContext, item: W
 }
 
 /**
- * JSY-2.2: the link by which an item has the ticket `key` at `url`: the one that is there, or a new one that nobody made
+ * JSY-2.2: the link by which an item has the ticket `ref` (`ticketRef`) at `url`: the one that is there, or a new one that nobody made
  * by hand. Null when the item has all the links it can have. The caller holds the item's row.
  */
-export async function linkTicket(tx: OrgTx, c: WorkItemsContext, item: WorkItemRow, url: string, key: string): Promise<LinkRow | null> {
+export async function linkTicket(tx: OrgTx, c: WorkItemsContext, item: WorkItemRow, url: string, ticket: string): Promise<LinkRow | null> {
   const ref = { url, title: null }
   const there = await sameLink(tx, item.id, 'external', ref)
   if (there) return there
@@ -865,7 +871,7 @@ export async function linkTicket(tx: OrgTx, c: WorkItemsContext, item: WorkItemR
   }
   const link: LinkRow = { id: Bun.randomUUIDv7(), itemId: item.id, kind: 'external', ref, origin: 'mention', createdBy: null, createdAt: new Date(c.now()) }
   await insertLink(tx, item, link)
-  await writeEvents(tx, item, 'tracker', null, [{ field: 'links', old: null, new: linkSummary(link) }], link.createdAt, key)
+  await writeEvents(tx, item, 'tracker', null, [{ field: 'links', old: null, new: linkSummary(link) }], link.createdAt, ticket)
   await recordSpecsEvent(tx, c, {
     projectId: item.projectId,
     verb: 'specs.work_item.linked',
@@ -881,7 +887,7 @@ export async function linkTicket(tx: OrgTx, c: WorkItemsContext, item: WorkItemR
 /** JSY-2.2: somebody changed these fields in the ticket `key`, and Nexgile put them right there: the history says what they were. A text is not kept. */
 export async function recordPutRight(tx: OrgTx, c: WorkItemsContext, item: WorkItemRow, fields: ReadonlyArray<{ field: WorkItemTicketField; from: string | null; to: string | null }>, key: string): Promise<void> {
   const said = (field: WorkItemTicketField, value: string | null) => ({ field, value: historyValue(field, value) })
-  await writeEvents(tx, item, 'tracker', null, fields.map(({ field, from, to }) => ({ field: 'putRight', old: said(field, from), new: said(field, to) })), new Date(c.now()), key)
+  await writeEvents(tx, item, 'tracker', null, fields.map(({ field, from, to }) => ({ field: 'putRight', old: said(field, from), new: said(field, to) })), new Date(c.now()), ticketRef(ticketKindOf(item.ticket?.kind ?? ''), key))
 }
 
 // ---- pull requests (SPC-12) ----
@@ -1010,6 +1016,15 @@ const openLinkedChildren = (tx: OrgTx, itemId: string) => tx.named('specs.work_i
   where org_id = ${tx.orgId} and parent_id = ${itemId} and status not in ('canceled', 'done') and task_ref is not null and detached_at is null
   order by number`
 
+/** `openLinkedChildren` of the item, of those, and so on. */
+const openLinkedBelow = async (tx: OrgTx, itemId: string): Promise<string[]> => (await tx.named('specs.work_items.open_linked_below')<{ id: string }>`
+  with recursive below(id) as (
+    select id from work_items where org_id = ${tx.orgId} and parent_id = ${itemId} and status not in ('canceled', 'done') and task_ref is not null and detached_at is null
+    union
+    select w.id from work_items w join below b on w.parent_id = b.id where w.org_id = ${tx.orgId} and w.status not in ('canceled', 'done') and w.task_ref is not null and w.detached_at is null
+  )
+  select id from below`).map((w) => w.id)
+
 /** 409 `version_conflict` carrying the item as it is now. */
 async function versionConflict(_tx: OrgTx, row: WorkItemRow): Promise<ApiError> {
   return new ApiError('version_conflict', undefined, { details: { current: itemJson(row) } })
@@ -1022,6 +1037,12 @@ async function versionConflict(_tx: OrgTx, row: WorkItemRow): Promise<ApiError> 
  * sub-task keeps its status; its line goes with the block and it is detached).
  */
 export async function cancelWorkItem(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string, version?: number, opts: { children?: boolean; statusId?: string } = {}): Promise<WorkItemRow> {
+  // the whole family at once and by id, as every change of several items takes them: one by one, the item would come before a sub-task that is older
+  if (opts.children) await lockItems(tx, [itemId, ...(await openLinkedBelow(tx, itemId))])
+  return cancelWithChildren(tx, c, actor, itemId, version, opts)
+}
+
+async function cancelWithChildren(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string, version: number | undefined, opts: { children?: boolean; statusId?: string }): Promise<WorkItemRow> {
   const row = await readItem(tx, itemId, { forUpdate: true })
   if (!row) throw new ApiError('not_found')
   if (version !== undefined && version !== row.version) throw await versionConflict(tx, row)
@@ -1032,7 +1053,7 @@ export async function cancelWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
         details: { reason: 'has_children', children: children.slice(0, 100).map((ch) => keyOf({ projectKey: row.projectKey, number: ch.number })) },
       })
     }
-    for (const child of children) await cancelWorkItem(tx, c, actor, child.id, undefined, { children: true })
+    for (const child of children) await cancelWithChildren(tx, c, actor, child.id, undefined, { children: true })
   }
   // WI-4: a board column of category Canceled names its status
   return updateWorkItem(tx, c, actor, itemId, { status: 'canceled', ...(opts.statusId ? { statusId: opts.statusId } : {}) })
@@ -1061,10 +1082,14 @@ export async function restoreWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Wor
 /**
  * Delete an item (admins): refused (409 `work_item_linked`) while pull requests, threads or web addresses are linked, unless they go
  * with it (`withLinks`: a card of the chat is taken back, with the address it gave the item). Its number is never used again.
+ * 409 `run_active` while an agent builds it, whoever deletes it: the run would go with the item, and nobody could stop the agent.
  */
 export async function deleteWorkItem(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string, opts: { withLinks?: boolean } = {}): Promise<void> {
   const row = await readItem(tx, itemId, { forUpdate: true })
   if (!row) throw new ApiError('not_found')
+  const [run] = await tx.named('specs.work_items.run_at_work')<{ id: string; status: string }>`
+    select id, status from work_item_runs where org_id = ${tx.orgId} and work_item_id = ${row.id} and status in ('starting', 'running', 'needs_you') limit 1`
+  if (run) throw new ApiError('run_active', `An agent builds ${keyOf(row)}: stop its run first.`, { details: { item: keyOf(row), runId: run.id, status: run.status } })
   const links = await tx.named('specs.work_items.link_count')<{ n: number }>`
     select count(*)::int as n from work_item_links where org_id = ${tx.orgId} and item_id = ${row.id} and unlinked_at is null`
   if (!opts.withLinks && (links[0]?.n ?? 0) > 0) throw new ApiError('work_item_linked', undefined, { details: { links: links[0]?.n ?? 0 } })
@@ -1090,6 +1115,11 @@ export async function addDependency(tx: OrgTx, c: WorkItemsContext, actor: WorkI
   await lockCircles(tx, row.projectId)
   // one change of a project's graph at a time, so two adds cannot close a loop between them
   await tx.named('specs.work_items.dependency_lock')`select pg_advisory_xact_lock(hashtextextended(${`work_item_dependencies:${row.projectId}`}, 0))`
+  // both stay until this is stored: one that somebody deleted since it was read answers as one that never was
+  const there = await tx.named('specs.work_items.dependency_ends')<{ id: string }>`
+    select id from work_items where org_id = ${tx.orgId} and id = any(${uuidArray([row.id, otherId])}::uuid[]) order by id for key share`
+  if (!there.some((item) => item.id === row.id)) throw new ApiError('not_found')
+  if (!there.some((item) => item.id === otherId)) throw notOfProject('body.waitsFor')
   const exists = await tx.named('specs.work_items.dependency_exists')<{ origin: string }>`
     select origin from work_item_dependencies where org_id = ${tx.orgId} and item_id = ${row.id} and waits_for_id = ${otherId}`
   if (exists[0]) return
@@ -1217,7 +1247,8 @@ export async function addLink(tx: OrgTx, c: WorkItemsContext, actor: WorkItemAct
 
 /** Unlink (the row stays with `unlinked_at`). 404 when the link is not an active one of the item. */
 export async function removeLink(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string, linkId: string): Promise<void> {
-  const row = await readItem(tx, itemId)
+  // the item before its link, as whoever deletes the item has them: the history below names the item
+  const row = await readItem(tx, itemId, { forUpdate: true })
   if (!row) throw new ApiError('not_found')
   const at = new Date(c.now())
   const rows = await tx.named('specs.work_items.link_unlink')<LinkRow>`
@@ -1362,11 +1393,12 @@ function limitReachedComments(c: WorkItemsContext): ApiError {
 export async function unassignRemovedMember(tx: OrgTx, c: WorkItemsContext, projectId: string, userId: string, opts: { outside?: boolean } = {}): Promise<number> {
   const at = new Date(c.now())
   const items = await tx.named('specs.work_items.unassign')<{ id: string; projectId: string }>`
-    update work_items set assignee_user_id = null, version = version + 1, updated_at = ${at}
-    where org_id = ${tx.orgId} and project_id = ${projectId} and assignee_user_id = ${userId}
-      and status = any(${`{${OPEN_STATUSES.join(',')}}`}::text[])
-      ${opts.outside ? tx.fragment`and id not in (select item_id from area_items_of(${userId}))` : tx.fragment``}
-    returning id, project_id as "projectId"`
+    with theirs as (
+      select id from work_items where org_id = ${tx.orgId} and project_id = ${projectId} and assignee_user_id = ${userId} and status = any(${`{${OPEN_STATUSES.join(',')}}`}::text[])
+        ${opts.outside ? tx.fragment`and id not in (select item_id from area_items_of(${userId}))` : tx.fragment``}
+      order by id for no key update)
+    update work_items w set assignee_user_id = null, version = version + 1, updated_at = ${at} from theirs where w.org_id = ${tx.orgId} and w.id = theirs.id
+    returning w.id, w.project_id as "projectId"`
   for (const it of items) {
     await writeEvents(tx, it, 'system', null, [{ field: 'assignee', old: userId, new: null }], at)
     const row = (await readItem(tx, it.id)) as WorkItemRow

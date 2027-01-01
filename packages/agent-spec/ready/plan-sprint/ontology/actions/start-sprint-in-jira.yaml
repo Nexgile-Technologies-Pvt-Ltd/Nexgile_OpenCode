@@ -1,0 +1,31 @@
+id: start-sprint-in-jira
+title: Start the sprint
+description: From now on the team works on it. The product owner says yes first, and sees what is in it.
+object: sprint
+connection: jira
+call: { action: start-sprint, version: "1" }
+input:
+  type: object
+  properties:
+    board: { type: string, title: Number of the board, minLength: 1, maxLength: 255 }
+    sprint: { type: string, title: Number of the sprint, minLength: 1, maxLength: 255 }
+    startsAt: { type: string, title: Begins, format: date-time }
+    endsAt: { type: string, title: Ends, format: date-time }
+  required: [board, sprint, startsAt, endsAt]
+output:
+  type: object
+  properties:
+    sprint: { type: string, title: Its number }
+    state: { type: string, title: "Planned, running or closed" }
+  required: [sprint, state]
+effect: final
+undo: null
+key_sent_as: connection
+key: ["${run.caseId}", "${input.sprint}"]
+check: { read: sprints-in-jira, with: { board: "${input.board}" }, expect: 'len(where(where(${output}, "sprint", "==", ${input.sprint}), "state", "==", "running")) == 1' }
+limit: { count_of: actions, max: 10, per: day, for: workflow }
+approval: { when: always, by: role:product-owner, stand_in: role:team-lead, deadline: 2d }
+state: approved
+source: { kind: document, ref: documents/how-we-plan-sprints.md, place: Who decides, quote: "The product owner reads the list and starts the sprint, or says no." }
+owner: role:product-owner
+valid: { from: 2026-01-01, until: null }

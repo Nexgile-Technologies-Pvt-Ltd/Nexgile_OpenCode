@@ -87,6 +87,30 @@ describe('one round', () => {
     expect(round([ask('q', 'd', 1, 0)], room({ running: ['a', 'b', 'c'], max: 1 }))).toEqual({ begin: '', start: '', wait: 'q:plan' })
   })
 
+  test('on machines of the organisation: no place in our environment is needed, but one of the plan', () => {
+    const rows = [ask('there', 'a', 1, 3), ask('here', 'b', 1, 2), ask('there2', 'c', 1, 1)]
+    const elsewhere = new Set(['a', 'c'])
+    expect(round(rows, room({ max: null, capacity: 0, elsewhere }))).toEqual({ begin: 'there there2', start: 'a c', wait: 'here:capacity' })
+    expect(round(rows, room({ max: 1, elsewhere }))).toEqual({ begin: 'there', start: 'a', wait: 'here:plan there2:plan' })
+  })
+
+  test('one that waits for a machine of its pool holds up nobody who needs none of that pool, and takes no place of the plan', () => {
+    const rows = [ask('m1', 'a', 1, 5), ask('m1b', 'a', 1, 4), ask('m2', 'b', 1, 3), ask('q', 'c', 1, 2), ask('m3', 'd', 1, 1)]
+    const asked: string[] = []
+    const free = { windows: 0, linux: 1 }
+    const poolOf: Record<string, keyof typeof free> = { a: 'windows', b: 'windows', d: 'linux' }
+    const hasMachine = (id: string) => (asked.push(id), free[poolOf[id]!] > 0 && free[poolOf[id]!]-- > 0)
+    expect(round(rows, room({ max: 2, elsewhere: new Set(['a', 'b', 'd']), hasMachine }))).toEqual({ begin: 'q m3', start: 'c d', wait: 'm1:machine m1b:machine m2:machine' })
+    // each workspace is looked at once
+    expect(asked).toEqual(['a', 'b', 'd'])
+  })
+
+  test('a machine that becomes free goes to the first of those who wait for it, and the next one waits on', () => {
+    const rows = [ask('m1', 'a', 1, 5), ask('m2', 'b', 1, 4)]
+    let places = 1
+    expect(round(rows, room({ max: null, elsewhere: new Set(['a', 'b']), hasMachine: () => places-- > 0 }))).toEqual({ begin: 'm1', start: 'a', wait: 'm2:machine' })
+  })
+
   test('a thousand requests are looked at in a moment', () => {
     const rows = Array.from({ length: 1_000 }, (_, i) => ask(`r${i}`, `w${i % 300}`, ((i % 3) + 1) as LineRank, i % 40, `p${i % 17}`))
     const began = performance.now()

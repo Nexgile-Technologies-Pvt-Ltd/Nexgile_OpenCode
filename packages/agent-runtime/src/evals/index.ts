@@ -2,12 +2,13 @@
 export { runnableOf } from './agent-alone.ts'
 export { changesBetween, isTwin, sayChange, type Change } from './changes.ts'
 export { CannotTest } from './check.ts'
-export { answerIn, evidenceOf, filesOpened, type SeenRun, type SeenStep } from './evidence.ts'
+export { evidenceOf, filesOpened, type SeenRun, type SeenStep } from './evidence.ts'
 export { eventsOf, lineOfStep, numberOfMessage, seenTalk } from './work.ts'
 export { givenKept } from './kept.ts'
 export { type AnswersJudged, type AnswerToJudge, judgeAnswers, type JudgeAnswersOptions, type Said } from './judge-answers.ts'
 export { judgingCost, type JudgingPrices } from './judging-cost.ts'
-export { judgeRun, type Judged } from './judges.ts'
+export { type JudgedAgent, judgedInTest, type JudgedWork, looksAtCalls, placesOfJudges } from './judged-in-test.ts'
+export { judgedRun, judgeRun, type Judged } from './judges.ts'
 export { JUDGE_ROLE, modelJudge } from './model-judge.ts'
 export { ANSWERS_OF_THE_TEST, OtherAnswers, type OtherInTest } from './others.ts'
 export { differenceOfRows, rowsGiven, withMadeUpRows } from './rows.ts'
@@ -18,5 +19,5 @@ export { caseRunsOf, isGood, runTests, type RunTestsOptions, type TestReport } f
 export { testRelease, type ReleaseBench, type ReleaseRun, type TestReleaseOptions } from './test-release.ts'
 export { shownIn } from './talks.ts'
 export {
-  CHECKS, type ActionChanges, type AskedForm, type AttemptFact, type Bench, type CheckKind, type Evidence, type Failure, type FaultOrder, type GivenFiles, type Judge, type Look, type OpenAsk, type OpenWait, type Rated, type Room, type RunFacts, type SaidInTalk, type SentInTalk, type TestResult, type TestSystem, type ToRate,
+  CHECKS, type ActionChanges, type AskedForm, type AttemptFact, type Bench, type CheckKind, type Evidence, type Failure, type FaultOrder, type GivenFile, type GivenFiles, type Judge, type Look, type OpenAsk, type OpenWait, type Rated, type Room, type RunFacts, type SaidInTalk, type SentInTalk, type TestResult, type TestSystem, type ToRate,
 } from './types.ts'

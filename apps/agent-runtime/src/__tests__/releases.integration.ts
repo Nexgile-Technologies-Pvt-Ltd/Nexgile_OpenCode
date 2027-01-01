@@ -61,7 +61,7 @@ test('a build server installs a release and does it again; an operator sets the 
       id: expect.any(String), package: 'refund', version: '2.0.0', digest: expect.stringMatching(/^[0-9a-f]{64}$/), signer: 'Test', signedAt: '2026-12-20T10:00:00.000Z', releasedBy: 'person:mia@acme.test', state: 'installed', stateReason: null,
       installedAt: expect.any(String), installedBy: { id: server.id, name: 'operator of finance' }, bytes: file.length, isActive: false, activated: null, before: null,
     },
-    missingConnections: ['ledgerly'], missingModels: [], missingReserves: ['reserve'], missingAccess: [{ kind: 'agent', id: 'letter-reader' }, { kind: 'workflow', id: 'refund', title: 'Refund a customer', connections: ['ledgerly'] }].map((one) => expect.objectContaining({ package: 'refund', ...one })), missingAsks: null,
+    missingConnections: ['ledgerly'], missingSystems: [{ connection: 'ledgerly', kind: 'http', access: 'itself' }], missingModels: [], missingReserves: ['reserve'], missingAccess: [{ kind: 'agent', id: 'letter-reader' }, { kind: 'workflow', id: 'refund', title: 'Refund a customer', connections: ['ledgerly'] }].map((one) => expect.objectContaining({ package: 'refund', ...one })), missingAsks: null,
   })
   expect(await call(program, server, 'POST', at, file)).toMatchObject({ status: 200, body: first.body })
 
@@ -202,7 +202,7 @@ const activated = async (options: TestReleaseOptions): Promise<string> => {
 const rowsOf = (runs: string[]): Promise<RunRow[]> => inFinance((tx) => Promise.all(runs.map((id) => getRun(tx, id))))
 const areAll = (runs: string[], state: string) => until(`${runs.length} runs are ${state}`, async () => (await rowsOf(runs)).every((run) => run.state === state))
 /** The word from outside, for every run that waits for it with this amount. */
-const sayGo = (amount: string, eventId: string) => program.runtime.workflows.events.tell({ areaId: 'finance', event: 'go', key: amount, value: {}, eventId })
+const sayGo = (amount: string, eventId: string) => program.runtime.workflows.events.tell({ areaId: 'finance', event: 'go', key: amount, value: {}, eventId, by: { kind: 'person', id: 'person-1' } })
 /** The row of the table that has decided, out of the record of the run. */
 const rowOf = async (runId: string): Promise<string | null | undefined> =>
   (await program.runtime.record.read({ areaId: 'finance', runId, after: 0, limit: 50 })).flatMap(({ event }) => (event.type === 'rule.decided' ? [event.row] : []))[0]

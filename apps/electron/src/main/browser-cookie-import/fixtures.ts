@@ -9,7 +9,7 @@ import { join, dirname } from 'path'
 import { createHash } from 'crypto'
 import { openSqliteDatabase } from './sqlite'
 import { chromiumUserDataDir, firefoxRootDirs, type CookieSourceEnv } from './sources'
-import { deriveCbcKey, encryptCbc, encryptGcm } from './chromium-crypto'
+import { deriveCbcKey, encryptCbc, encryptGcm } from '@nexgile/shared/credentials/chromium-cipher'
 
 export interface FixtureCookie {
   host: string

@@ -20,7 +20,7 @@ import { createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, restoreSpe
 import { SEARCH_CHUNK_CHARS } from '../chunking.ts'
 import { SEARCH_HANDLER, startSearchIndex } from '../index.ts'
 import { indexDocument, indexThread, wrote } from '../indexer.ts'
-import { verifySearchIndex } from '../jobs.ts'
+import { registerSearchJobs, SEARCH_VERIFY_JOB, verifyFrom, verifySearchIndex } from '../jobs.ts'
 import { reindexSearch, type ReindexCursor } from '../reindex.ts'
 
 setDefaultTimeout(60_000)
@@ -317,6 +317,77 @@ describe('when indexing fails', () => {
     expect((await chunks({ objectId: item.id }))[0]?.text).toContain('Audit trail of sign-ins')
     // a second run finds nothing to fix
     expect((await verifySearchIndex(w.t.db, Date.now())).fixed).toBe(0)
+  })
+})
+
+describe('an index that is a day behind', () => {
+  const DAY = 86_400_000
+  /** What the worker does every 10 minutes. */
+  const verify = async (now: number) => {
+    const jobs = new JobRegistry()
+    registerSearchJobs(jobs)
+    const { logger, lines } = createCapturingLogger({ env: 'test', version: 'test' })
+    const ctx = { jobId: 'job', kind: SEARCH_VERIFY_JOB, orgId: null, attempt: 1, maxAttempts: 3, log: logger, signal: new AbortController().signal, db: w.t.db, queue, now: () => new Date(now) } as unknown as JobContext
+    await jobs.get(SEARCH_VERIFY_JOB)!.handler({}, ctx)
+    return lines
+  }
+  /** The last run that came through, and one after it that failed. */
+  const ranAt = async (at: number) => void await w.t.admin`
+    insert into jobs (id, kind, payload, status, run_at, finished_at, dedupe_key) values
+      (gen_random_uuid(), ${SEARCH_VERIFY_JOB}, '{}', 'done', ${new Date(at)}, ${new Date(at + 5_000)}, ${`verified ${at}`}),
+      (gen_random_uuid(), ${SEARCH_VERIFY_JOB}, '{}', 'dead', ${new Date(at + 600_000)}, ${new Date(at + 900_000)}, ${`failed ${at}`})`
+  /** An item whose own job failed for good. */
+  const lateItem = async (title: string, at: number) => {
+    const m = await aProject()
+    const { body } = await w.call(owner, 'POST', `${org()}/spec-projects/${m.projectId}/work-items`, { title, specId: m.specId })
+    await w.t.admin`update specs set updated_at = ${new Date(at)} where id = ${m.specId}`
+    await w.t.admin`update work_items set updated_at = ${new Date(at)} where id = ${body.id}`
+    await w.t.admin`delete from spec_search_chunks where object_id = ${body.id}`
+    return body.id as string
+  }
+
+  beforeEach(async () => {
+    await w.t.admin`delete from jobs where kind = ${SEARCH_VERIFY_JOB}`
+  })
+
+  test('what changed since the last run that came through is found again, however long ago that was', async () => {
+    const now = Date.now()
+    const item = await lateItem('Lanterns for the harbour', now - 20 * 3_600_000)
+    // the hour before now has nothing of it
+    await verifySearchIndex(w.t.db, now)
+    expect(await chunks({ objectId: item })).toEqual([])
+    await ranAt(now - DAY)
+    await verify(now)
+    expect((await chunks({ objectId: item }))[0]?.text).toContain('Lanterns for the harbour')
+  })
+
+  test('it looks back an hour at least, to ten minutes before that run, and a week at most', async () => {
+    const now = Date.now()
+    expect(await verifyFrom(w.t.db, now)).toBe(now - 7 * DAY)
+    await ranAt(now - 30 * DAY)
+    expect(await verifyFrom(w.t.db, now)).toBe(now - 7 * DAY)
+    await ranAt(now - 2 * DAY)
+    expect(await verifyFrom(w.t.db, now)).toBe(now - 2 * DAY - 600_000)
+    await ranAt(now - 600_000)
+    expect(await verifyFrom(w.t.db, now)).toBe(now - 3_600_000)
+  })
+
+  test('one thing that cannot be indexed holds up no other, and the job says so and does not count as done', async () => {
+    const now = Date.now()
+    await ranAt(now - DAY)
+    const [bad, good] = [await lateItem('Broken bell', now - 20 * 3_600_000), await lateItem('Mended bell', now - 20 * 3_600_000)]
+    // the first one's job ran while the second one was made
+    await w.t.admin`delete from spec_search_chunks where object_id in (${bad}, ${good})`
+    await w.t.admin`alter table spec_search_chunks add constraint no_broken check (text not like '%Broken bell%') not valid`
+    try {
+      await expect(verify(now)).rejects.toThrow(/^1 of \d+ changed things could not be indexed; \d+ others were$/)
+      expect((await chunks({ objectId: good }))[0]?.text).toContain('Mended bell')
+      expect(await chunks({ objectId: bad })).toEqual([])
+    } finally {
+      await w.t.admin`alter table spec_search_chunks drop constraint no_broken`
+    }
+    await verify(now)
+    expect((await chunks({ objectId: bad }))[0]?.text).toContain('Broken bell')
   })
 })
 

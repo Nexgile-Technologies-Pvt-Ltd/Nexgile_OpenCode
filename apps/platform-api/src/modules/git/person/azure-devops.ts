@@ -15,7 +15,7 @@ import { MICROSOFT_LOGIN_HOST } from '../../../knowledge/connections/kinds.ts'
 import { AZURE_DESCRIPTION_MAX, AZURE_TITLE_MAX, shortened } from '../../../specs/repo-sync/azure-host-client.ts'
 import { AZURE_API_VERSION } from '../azure-devops/api.ts'
 import type { FetchRules } from '../gitlab.ts'
-import { commitEmail, commitName, HostAway, HostSaidNo, type AsPerson, type PersonWork, type RegisteredHost } from './hosts.ts'
+import { type AtServer, commitEmail, commitName, HostAway, HostSaidNo, type AsPerson, type PersonWork, type RegisteredHost } from './hosts.ts'
 import { askAs, askForAccess, kept, listOf, objectIn, openedOr, part, textOf, type SignInParts } from './oauth.ts'
 
 const NAME = 'Azure DevOps'
@@ -73,12 +73,18 @@ export function azurePeople(parts: SignInParts): RegisteredHost {
   }
 }
 
+/** `<organisation>/<project>/<repository>`; the organisation is in the server's address. */
+const placeOf = ({ repository }: { repository: AtServer }) => {
+  const [, project = '', name = ''] = repository.fullName.split('/')
+  return { project: `${repository.baseUrl}/${encodeURIComponent(project)}`, name: encodeURIComponent(name) }
+}
+/** A repository's own part of the API. */
+export function azureRepositoryApi(as: { repository: AtServer }): string {
+  const { project, name } = placeOf(as)
+  return `${project}/_apis/git/repositories/${name}`
+}
+
 export function azureWork(rules: FetchRules): PersonWork {
-  /** `<organisation>/<project>/<repository>`; the organisation is in the server's address. */
-  const placeOf = ({ repository }: AsPerson) => {
-    const [, project = '', name = ''] = repository.fullName.split('/')
-    return { project: `${repository.baseUrl}/${encodeURIComponent(project)}`, name: encodeURIComponent(name) }
-  }
   const externalIdOf = async (as: AsPerson): Promise<string> => {
     const { project, name } = placeOf(as)
     const res = await askAs(rules, `${project}/_apis/git/repositories/${name}?${version}`, { name: NAME, token: as.token, signal: as.signal })

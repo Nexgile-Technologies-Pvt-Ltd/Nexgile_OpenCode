@@ -6,10 +6,15 @@ export class NoBox extends Error {
   override readonly name = 'NoBox'
 }
 
+/** Boxes can be made here, and there is no place for another one now. */
+export class NoRoom extends Error {
+  override readonly name = 'NoRoom'
+}
+
 export interface OpenBox {
   /** Of the container, for the log. */
   readonly name: string
-  /** What the first program of the box says. It ends when the box does. */
+  /** What the first program of the box says. It ends when the box does, and rejects with `NoBox` when it could not become one. */
   readonly output: AsyncIterable<Uint8Array>
   /** It has a network, which only a rule outside of it closes. Then it gets nothing before it has said that the network is closed. */
   readonly hasNetwork?: boolean

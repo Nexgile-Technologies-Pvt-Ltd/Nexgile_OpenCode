@@ -33,7 +33,14 @@ export function followVersionLink(documentId: string, search: string, leave: () 
   return stop
 }
 
-export function useLinkedVersion(documentId: string): void {
+/**
+ * Whether an address is that of the document of `kind`: it changes before the page does, and a design that sees the version of its
+ * requirements there would ask for what is not its own (WLK-3).
+ */
+export const isAddressOf = (location: Pick<Location, 'origin' | 'pathname'>, kind: string): boolean =>
+  documentAddress(location, kind).startsWith(`${location.origin}${location.pathname.replace(/\/$/, '')}`)
+
+export function useLinkedVersion(documentId: string, kind: string): void {
   const search = useShellSearch()
-  useEffect(() => followVersionLink(documentId, search), [documentId, search])
+  useEffect(() => (isAddressOf(window.location, kind) ? followVersionLink(documentId, search) : undefined), [documentId, kind, search])
 }

@@ -3,6 +3,8 @@
  * judged, a few at once, and others for the runs that people have judged at once (EVA-4). No run waits for it. docs/agents/quality.md is the page.
  */
 import { pause } from '@nexgile/agent-runtime/clock'
+import type { ClassDesk } from '@nexgile/agent-runtime/classes'
+import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Clock, ContentChecks, ModelClient, Stops } from '@nexgile/agent-runtime/contracts'
 import { StoredChatTurns } from '@nexgile/agent-runtime/conversations'
 import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime/documents'
@@ -41,18 +43,21 @@ export interface QualityBase {
   releases: StoredReleases
   stops: Pick<Stops, 'covering'>
   content: ContentChecks
+  /** Nobody judges a case with a class whose texts stay in it: a judgement goes to people who may not see the case, and its numbers to Studio (GRD-3). */
+  classes: Pick<ClassDesk, 'openOnly'>
   models: Pick<ModelClient, 'call' | 'highestCost'>
+  code: CodeDesk
   files: PicturesOfCases & { office: OpensOldFiles | null }
   programId: string
   clock: Clock
   log: Log
 }
 
-export function createQuality({ settings, areaSettings, store, record, releases, stops, content, models, files, programId, clock, log }: QualityBase, { everyMs, leaseMs, roundEveryMs = 5_000, roundLeaseMs }: QualityTimes = { everyMs: 30_000 }): { quality: QualityDesk; rounds: RoundDesk; part: Part } {
+export function createQuality({ settings, areaSettings, store, record, releases, stops, content, classes, models, code, files, programId, clock, log }: QualityBase, { everyMs, leaseMs, roundEveryMs = 5_000, roundLeaseMs }: QualityTimes = { everyMs: 30_000 }): { quality: QualityDesk; rounds: RoundDesk; part: Part } {
   const isOn = (area: string): boolean => hasFeature(settings, area, 'quality')
   const keys = settings.encryptionKeys
   const base = {
-    store, keys, record, releases, stops, content, models, clock, program: programId,
+    store, keys, record, releases, stops, content, models, code, clock, program: programId,
     files: new StoredCaseFiles({ store, keys, pictures: files, reader: createDocumentReader({ office: files.office }) }),
     chats: new StoredChatTurns({ store, keys, clock }),
     modelOf: (area: string, role: string) => areaSettings.of(area, 'models')[role]?.model ?? null,
@@ -75,13 +80,13 @@ export function createQuality({ settings, areaSettings, store, record, releases,
   const run = async (area: string, signal: AbortSignal): Promise<void> => {
     while (!signal.aborted) {
       try {
-        const { sampled, warned } = await quality.round(area)
+        const { sampled, warned } = await classes.openOnly([area], () => quality.round(area))
         for (const { package: name, agent, day, kind, runs, chosen } of sampled) if (runs > 0) log.info('quality_sampled', { area, package: name, agent, day, kind, runs, chosen })
         for (const { package: name, agent, kind, tool, warning } of warned) log.info('quality_warned', { area, package: name, agent, kind, ...(tool !== undefined && { tool }), why: warning.why, version: warning.version })
         const began = clock.now().getTime()
         const judge = async (): Promise<void> => {
           // a new day, a new setting: from time to time it looks again, also in the middle of a long sample
-          while (!signal.aborted && clock.now().getTime() - began < Math.max(everyMs, 1_000) && (await quality.judgeNext(area, signal)) !== 'nothing');
+          while (!signal.aborted && clock.now().getTime() - began < Math.max(everyMs, 1_000) && (await classes.openOnly([area], () => quality.judgeNext(area, signal))) !== 'nothing');
         }
         await Promise.all(Array.from({ length: AT_ONCE }, judge))
       } catch (err) {
@@ -93,7 +98,7 @@ export function createQuality({ settings, areaSettings, store, record, releases,
   /** What people have asked for is judged beside the sample, and does not wait for it. */
   const runRounds = async (area: string, signal: AbortSignal): Promise<void> => {
     while (!signal.aborted) {
-      const became = await rounds.work(area, signal).catch((error: unknown) => void (signal.aborted || log.warn('quality_rounds_wait', { area, ...errorWords(error) })))
+      const became = await classes.openOnly([area], () => rounds.work(area, signal)).catch((error: unknown) => void (signal.aborted || log.warn('quality_rounds_wait', { area, ...errorWords(error) })))
       if (became !== 'worked') await rounds.waitFor(area, roundEveryMs, signal)
     }
   }

@@ -31,7 +31,7 @@ function seal(key: Uint8Array, plaintext: Uint8Array, aad: Uint8Array): { iv: Ui
 
 function open(key: Uint8Array, iv: Uint8Array, ct: Uint8Array, tag: Uint8Array, aad: Uint8Array): Uint8Array | null {
   try {
-    const d = createDecipheriv('aes-256-gcm', key, iv)
+    const d = createDecipheriv('aes-256-gcm', key, iv, { authTagLength: 16 })
     d.setAAD(aad)
     d.setAuthTag(tag)
     return new Uint8Array(Buffer.concat([d.update(ct), d.final()]))

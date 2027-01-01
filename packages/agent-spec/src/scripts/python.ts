@@ -1,6 +1,6 @@
 /** Reads a script in Python 3.12. The grammar is the one of the editor in Studio (Lezer), which is more patient than Python: what it lets pass and Python does not is looked for here. */
 import { parser } from '@lezer/python'
-import { DEEPEST, unread, type RunFunction, type ScriptProblem, type ScriptReading, type UsedField, type Written } from './reading.ts'
+import { DEEPEST, type FunctionName, type NamedValues, unread, type RunFunction, type ScriptProblem, type ScriptReading, type UsedField, type Written } from './reading.ts'
 
 type Tree = ReturnType<typeof parser.parse>
 type Node = Tree['topNode']
@@ -14,7 +14,7 @@ const isStatement = ({ name }: Node): boolean => /(?:Statement|Definition)$/.tes
 /** The functions and classes with a body of their own. */
 const isInside = (name: string): boolean => name === 'FunctionDefinition' || name === 'LambdaExpression' || name === 'ClassDefinition'
 
-export function readPython(script: string): ScriptReading {
+export function readPython(script: string, name: FunctionName): ScriptReading {
   // blanks behind the last line are nothing for Python, and the grammar begins a line with them
   const text = script.trimEnd()
   const read = treeOf(text)
@@ -23,9 +23,9 @@ export function readPython(script: string): ScriptReading {
   const word = (node: Node | null | undefined): string => (node ? text.slice(node.from, node.to) : '')
   const top = childrenOf(tree.topNode)
   const functionOf = (node: Node): Node => (node.name === 'DecoratedStatement' ? (node.lastChild ?? node) : node)
-  const found = top.map(functionOf).filter((node) => node.name === 'FunctionDefinition' && word(node.getChild('VariableName')) === 'run').at(-1)
-  const given = top.find((node) => node.name === 'AssignStatement' && word(node.firstChild) === 'run')
-  const run: RunFunction | null = found ? runOf(found, text) : given ? { at: given.from, takesOne: null, results: [], givesNothing: false, isGenerator: false } : null
+  const found = top.map(functionOf).filter((node) => node.name === 'FunctionDefinition' && word(node.getChild('VariableName')) === name).at(-1)
+  const given = top.find((node) => node.name === 'AssignStatement' && word(node.firstChild) === name)
+  const run: RunFunction | null = found ? runOf(found, text) : given ? { at: given.from, takesOne: null, results: [], givesNothing: false, isGenerator: false, named: null } : null
   return { problem: null, imports: importsOf(tree, text), run, uses: found ? usesOf(found, text) : [] }
 }
 
@@ -209,6 +209,9 @@ function runOf(node: Node, text: string): RunFunction {
   let needed = 0
   let most = 0
   let isNamedOnly = false
+  const named: Array<NamedValues['values'][number]> = []
+  let isOpen = false
+  let isBehindFirst = false
   let needsNamed = false
   const parts = list ? childrenOf(list).filter(({ name }) => !['(', ')', 'TypeDef', 'Comment'].includes(name)) : []
   const params: Node[][] = [[]]
@@ -216,7 +219,10 @@ function runOf(node: Node, text: string): RunFunction {
   for (const [first, ...more] of params) {
     if (!first) continue
     const word = text.slice(first.from, first.to)
-    if (word === '**') continue
+    if (word === '**') {
+      isOpen = true
+      continue
+    }
     if (word === '*') {
       if (more.length > 0) most = Infinity
       isNamedOnly = true
@@ -224,6 +230,8 @@ function runOf(node: Node, text: string): RunFunction {
     }
     if (first.name !== 'VariableName') continue
     const hasValue = more.some(({ name }) => name === 'AssignOp')
+    if (isBehindFirst || isNamedOnly) named.push({ name: word, hasDefault: hasValue, at: first.from })
+    isBehindFirst = true
     if (isNamedOnly) needsNamed ||= !hasValue
     else {
       most++
@@ -241,7 +249,7 @@ function runOf(node: Node, text: string): RunFunction {
     returns++
     results.push(more.length > 0 ? { is: 'unknown', at: value.from } : writtenOf(value, text, 0))
   })
-  return { at: node.from, takesOne: needed <= 1 && most >= 1 && !needsNamed, results, givesNothing: returns === 0 && !alwaysFails(node), isGenerator }
+  return { at: node.from, takesOne: needed <= 1 && most >= 1 && !needsNamed, results, givesNothing: returns === 0 && !alwaysFails(node), isGenerator, named: { values: named, isOpen } }
 }
 
 /** A function that is not written yet, `raise NotImplementedError`, says so itself. */

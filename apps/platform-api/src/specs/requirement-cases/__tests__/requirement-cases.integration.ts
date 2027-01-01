@@ -343,7 +343,7 @@ describe('how the requirements of a page stand with the cases', () => {
     expect(out).toEqual({ recorded: 5, skipped: 2 })
     const states = await statesAt(documentId)
     const of = (id: string) => stateOf(states, APPROVE.title, id)!
-    expect(of('normal_way')).toMatchObject({ state: 'answered', criteria: ['1.1'], source: 'agent', isOutdated: false })
+    expect(of('normal_way')).toMatchObject({ state: 'answered', criteria: ['1.1', '2.1'], source: 'agent', isOutdated: false })
     expect(of('no_right')).toMatchObject({ state: 'missing', criteria: [] })
     expect(of('limits').state).toBe('missing')
     expect(of('nothing_yet')).toMatchObject({ state: 'not_needed', reason: 'It shows no list.', source: 'agent' })
@@ -482,6 +482,41 @@ describe('what was said follows the text', () => {
     expect((await statesAt(documentId)).requirements.map((r) => r.cases.filter((x) => x.state !== 'unchecked').length)).toEqual([0])
     await rewrite(documentId, [LIST, APPROVE])
     expect(await read(documentId)).toEqual({ normal_way: 'answered 2.1', no_right: 'answered 2.2', limits: 'not_needed' })
+  })
+
+  test('a criterion of another requirement of the page answers a case too, as long as it stands there', async () => {
+    const projectId = await aProject()
+    const documentId = await aPage(projectId)
+    await found(documentId, [{ anchor: '1', caseId: 'no_right', state: 'answered', criteria: ['2.1'] }])
+    const now = async (id = documentId, title: string = APPROVE.title) => {
+      const states = await statesAt(id)
+      const { state, criteria, isOutdated } = stateOf(states, title, 'no_right')!
+      return [state, ...criteria, ...(isOutdated ? ['outdated'] : [])].join(' ')
+    }
+    expect(await now()).toBe('answered 2.1')
+    // the two change places
+    await rewrite(documentId, [LIST, APPROVE])
+    expect(await now()).toBe('answered 1.1')
+    // its words are other ones now: whoever looks is told, as for the requirement's own words
+    const STRANGER: Req = { title: 'Pay an invoice', criteria: ['WHEN the day comes THE SYSTEM SHALL pay it.'] }
+    await rewrite(documentId, [STRANGER, APPROVE])
+    expect(await now()).toBe('answered 1.1 outdated')
+    await rewrite(documentId, [LIST, APPROVE])
+    expect(await now()).toBe('answered 1.1')
+    // it is taken out, and comes back
+    await rewrite(documentId, [APPROVE])
+    expect(await now()).toBe('missing outdated')
+    await rewrite(documentId, [LIST, APPROVE])
+    expect(await now()).toBe('answered 1.1')
+    // cut out alone it finds nothing that answers it there; together with the other one it does
+    const alone = await aPage(projectId, [STRANGER])
+    await rewrite(documentId, [LIST])
+    await rewrite(alone, [STRANGER, APPROVE])
+    expect(await now(alone)).toBe('missing outdated')
+    const both = await aPage(projectId, [STRANGER])
+    await rewrite(alone, [STRANGER])
+    await rewrite(both, [STRANGER, APPROVE, LIST])
+    expect(await now(both)).toBe('answered 3.1')
   })
 
   test('when it is cut out of one page and put into another, whichever is stored first', async () => {

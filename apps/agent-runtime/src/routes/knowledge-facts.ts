@@ -16,7 +16,7 @@ import { asked as askedBase, at as placeOf, BasePath, type Context, limit, Maker
 const feature = 'knowledge_facts' as const
 const FACTS = `${ONE}/facts`
 
-const CODES: Record<FactRefusal, HttpErrorCode> = { changed: 'conflict', person_only: 'forbidden', no_kinds: 'conflict', bad_kinds: 'bad_request', is_reading: 'conflict', nothing_to_read: 'conflict', not_paused: 'conflict', too_little: 'bad_request', full: 'conflict' }
+const CODES: Record<FactRefusal, HttpErrorCode> = { changed: 'conflict', person_only: 'forbidden', no_kinds: 'conflict', bad_kinds: 'bad_request', is_reading: 'conflict', nothing_to_read: 'conflict', not_paused: 'conflict', too_little: 'bad_request', full: 'conflict', too_slow: 'unavailable' }
 export async function asked<T>(work: Promise<T>): Promise<T> {
   try {
     return await askedBase(work)
@@ -44,6 +44,7 @@ export const cursor = <T>(schema: z.ZodType<T>) =>
 export const nextOf = (at: object | null): string | null => at && Buffer.from(JSON.stringify(at)).toString('base64url')
 
 export const Number = z.string().regex(/^[1-9]\d{0,17}$/, 'is not the number of something in this list')
+export const FACTS_PATH = FACTS
 const Kind = KindSchema
 const Link = LinkKindSchema
 const Thing = z.object({ id: z.string(), kind: z.string(), name: z.string(), /** Every other name that a person has said to mean the same. */ also: z.array(z.string()) })
@@ -63,6 +64,9 @@ export const Fact = z.object({
   state: State,
   /** Whoever has approved or refused it. Null: nobody yet. */
   decided: z.object({ by: Maker, at: Time, /** The rule for trusted sources has approved it, and this person has made the rule. */ byRule: z.boolean() }).nullable(),
+  /** In percent: how sure the model was that has read it, as it says itself. Null: nobody knows. */
+  sure: z.int().nullable(),
+  foundAt: Time,
   document: z.object({ name: z.string(), title: z.string(), version: z.int(), /** Where the original stands, at this place. Null: only here. */ address: z.string().nullable() }),
   /** Another approved fact says something that cannot be true at the same time. */
   contradicts: z.boolean(),
@@ -72,6 +76,7 @@ const Shown = z.record(z.string(), z.string())
 /** A fact on the way to an answer. One that stands in a graph of the customer has no document, and names that graph in its place. */
 const FactOfAnswer = Fact.extend({
   document: Fact.shape.document.nullable(),
+  foundAt: Time.nullable(),
   /** Of the path, from 1. Null: it says otherwise than one that lies on the way. */
   step: z.int().nullable(),
   graph: z.object({ /** Such as `Neo4j, database "plant"`. */ title: z.string(), from: Shown, to: Shown, link: Shown }).nullable(),
@@ -107,9 +112,9 @@ const Reading = z.object({
 })
 const Step = z.object({ from: Kind, link: Link, /** It is gone the other way round. */ isBack: z.boolean(), to: Kind })
 const Named = z.object({ id: z.string(), kind: z.string(), name: z.string() })
-const NotAsked = z.array(z.string())
-/** `empty`: no link is approved yet. `begins`, `fills`: the facts are being written there. `goes`: they are taken away there. */
-export const GraphState = z.enum(['empty', 'begins', 'fills', 'ready', 'goes'])
+export const NotAsked = z.array(z.string())
+/** `empty`: no link is approved yet. `begins`, `fills`: the facts are being written there. `goes`: they are taken away there. `classed`: a document has a class that may not lie there. */
+export const GraphState = z.enum(['empty', 'begins', 'fills', 'ready', 'goes', 'classed'])
 const View = z.object({
   may: z.object({ ask: z.boolean(), /** Approve and join. */ decide: z.boolean(), /** Let a model read documents. */ read: z.boolean(), /** Say which kinds are approved. */ set: z.boolean(), /** Say which sources are trusted. */ trust: z.boolean() }),
   /** Of the base: the one that answers. 0: there is none yet. */
@@ -143,16 +148,16 @@ const View = z.object({
   graph: z.object({ title: z.string(), /** `ready`: questions are answered there. Until then they are answered here. */ state: GraphState, /** So many of ours were changed over there, and wait for a person. */ differences: z.int() }).nullable(),
 })
 
-type Factual = Omit<FactRow, 'document'> & { document: FactRow['document'] | null; contradicts?: boolean }
+type Factual = Omit<FactRow, 'document' | 'foundAt'> & { document: FactRow['document'] | null; foundAt: Date | null; contradicts?: boolean }
 const sideOf = ({ id, kind, name, main }: FactRow['from']): z.input<typeof Side> => ({ id, kind, name: main, written: name })
 const documentOf = ({ name, title, version, about }: FactRow['document'], place: string): z.input<typeof Fact>['document'] => ({ name, title, version, address: addressOfPart(about, place) })
 export async function factsOf(ctx: Pick<Context, 'runtime' | 'area'>, all: ReadonlyArray<FactRow & { contradicts?: boolean }>): Promise<Array<z.input<typeof Fact>>> {
-  return (await allFactsOf(ctx, all)).map((one, i) => ({ ...one, document: documentOf(all[i]!.document, one.place) }))
+  return (await allFactsOf(ctx, all)).map((one, i) => ({ ...one, foundAt: all[i]!.foundAt, document: documentOf(all[i]!.document, one.place) }))
 }
 async function allFactsOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, all: readonly Factual[]): Promise<Array<Omit<z.input<typeof FactOfAnswer>, 'step' | 'graph'>>> {
   const maker = await makersIn(runtime, area, all.map(({ decidedBy }) => (decidedBy === null ? null : { kind: 'person', id: decidedBy })))
-  return all.map(({ id, from, link, to, words, place, part, state, decidedBy, decidedAt, byRule, document, contradicts = false }) => ({
-    id, from: sideOf(from), link, to: sideOf(to), words, place, part, state, contradicts, decided: decidedBy === null ? null : { by: maker({ kind: 'person', id: decidedBy }), at: decidedAt!, byRule },
+  return all.map(({ id, from, link, to, words, place, part, state, decidedBy, decidedAt, byRule, sure, foundAt, document, contradicts = false }) => ({
+    id, from: sideOf(from), link, to: sideOf(to), words, place, part, state, sure, foundAt, contradicts, decided: decidedBy === null ? null : { by: maker({ kind: 'person', id: decidedBy }), at: decidedAt!, byRule },
     document: document && documentOf(document, place),
   }))
 }
@@ -260,6 +265,7 @@ export const knowledgeFactRoutes = [
     params: BasePath,
     query: z.object({ /** `next` of the page before. */ after: cursor(z.strictObject({ count: z.int(), document: z.uuid() })).optional(), limit: limit(50, 200) }),
     answer: z.object({ documents: z.array(z.object({ document: z.string(), name: z.string(), title: z.string(), /** The source that has brought it. */ source: z.string().nullable(), count: z.int() })), next: z.string().nullable() }),
+    errors: ['conflict'],
     async handle(ctx) {
       const { groups, next } = await asked(ctx.runtime.facts.waiting(...at(ctx), { after: ctx.query.after ?? null, limit: ctx.query.limit }))
       return { documents: groups.map(({ document, name, title, source, count }) => ({ document, name, title, source, count })), next: nextOf(next) }
@@ -275,6 +281,7 @@ export const knowledgeFactRoutes = [
     params: BasePath.extend({ /** As `knowledge_facts.waiting` names it. */ document: z.uuid() }),
     query: z.object({ state: State.default('draft'), after: cursor(z.strictObject({ part: z.int(), id: Number })).optional(), limit: limit(50, 200) }),
     answer: z.object({ facts: z.array(Fact), next: z.string().nullable() }),
+    errors: ['conflict'],
     async handle(ctx) {
       const { facts, next } = await asked(ctx.runtime.facts.ofDocument(...at(ctx), ctx.params.document, { states: [ctx.query.state], after: ctx.query.after ?? null, limit: ctx.query.limit }))
       return { facts: await factsOf(ctx, facts), next: nextOf(next) }
@@ -290,6 +297,7 @@ export const knowledgeFactRoutes = [
     params: BasePath,
     body: z.strictObject({ facts: z.array(Number).min(1).max(FACT_LIMITS.decided), /** What the caller has seen. A fact that somebody else has decided by now stays as it is. */ was: State.exclude(['gone']), /** `draft`: they wait for a person again. */ is: State.exclude(['gone']) }).refine(({ was, is }) => was !== is, { path: ['is'], message: 'is what they are already' }),
     answer: z.object({ changed: z.int() }),
+    errors: ['conflict'],
     handle: (ctx) => asked(ctx.runtime.facts.decide(...at(ctx), ctx.body.facts, { was: ctx.body.was, is: ctx.body.is })),
   }),
   route({
@@ -302,6 +310,7 @@ export const knowledgeFactRoutes = [
     params: BasePath,
     query: z.object({ /** The beginning of a name, or a name as another document writes it. */ search: Search.optional(), kind: z.string().max(63).optional(), after: cursor(z.strictObject({ key: z.string(), id: Number })).optional(), limit: limit(50, 200) }),
     answer: z.object({ things: z.array(Thing), next: z.string().nullable() }),
+    errors: ['conflict'],
     async handle(ctx) {
       const { search, kind, after, limit: most } = ctx.query
       const { things, next } = await asked(ctx.runtime.facts.things(...at(ctx), { ...(search !== undefined && { find: search }), kind: kind ?? null, after: after ?? null, limit: most }))
@@ -318,6 +327,7 @@ export const knowledgeFactRoutes = [
     params: BasePath.extend({ thing: Number }),
     query: z.object({ /** The most facts of each link. */ each: limit(FACT_LIMITS.around, 100) }),
     answer: z.object({ thing: Thing, facts: z.array(Fact), counts: z.array(z.object({ link: z.string(), isBack: z.boolean(), count: z.int() })), /** So many facts about it wait for a person. */ drafts: z.int(), /** Sources of which nobody can say now who may read their documents. */ notAsked: NotAsked }),
+    errors: ['conflict'],
     async handle(ctx) {
       const { thing, facts, ...rest }: AroundThing = await asked(ctx.runtime.facts.around(...at(ctx), ctx.params.thing, { each: ctx.query.each }))
       return { ...rest, thing: thingOf(thing), facts: await factsOf(ctx, facts) }
@@ -339,6 +349,7 @@ export const knowledgeFactRoutes = [
       count: z.int(),
       next: z.string().nullable(),
     }),
+    errors: ['conflict'],
     async handle(ctx) {
       const { pairs, count, next } = await asked(ctx.runtime.facts.pairs(...at(ctx), { state: ctx.query.state, after: ctx.query.after ?? null, limit: ctx.query.limit }))
       const maker = await makersIn(ctx.runtime, ctx.area, pairs.map(({ decidedBy }) => (decidedBy === null ? null : { kind: 'person', id: decidedBy })))
@@ -362,6 +373,7 @@ export const knowledgeFactRoutes = [
   // ── Asking ─────────────────────────────────────────────────────────────────
   route({
     id: 'knowledge_facts.ask',
+    asks: true,
     method: 'POST',
     path: `${FACTS}/questions`,
     who,
@@ -394,6 +406,7 @@ export const knowledgeFactRoutes = [
       /** Something of the graph of the customer that is asked together with the facts can be missing. `away`: it does not answer. `kept`: the rules of the area keep a name here. */
       missing: z.enum(['away', 'kept']).nullable(),
     }),
+    errors: ['conflict'],
     async handle(ctx) {
       const { facts, path, ...answer }: FactAnswer & { version: number } = await asked(ctx.runtime.facts.ask(...at(ctx), ctx.body.question, { limit: ctx.body.limit, signal: ctx.request.signal }))
       const shown = await allFactsOf(ctx, facts)

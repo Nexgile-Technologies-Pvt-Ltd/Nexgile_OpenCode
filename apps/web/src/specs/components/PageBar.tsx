@@ -13,11 +13,11 @@
  * first entry that is left. Shift+F10 on the name of the page (`data-names-page`), which is where a keyboard stands after a
  * page has opened, opens the menu too.
  */
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type ReactNode, type Ref, type RefObject } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import * as Menu from '@radix-ui/react-dropdown-menu'
-import { Check, Ellipsis, Search, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, Check, Ellipsis, Search, type LucideIcon } from 'lucide-react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatList } from '../../format'
 import { initialsOf } from '../../initials'
@@ -113,6 +113,10 @@ export type PageBarActions = readonly [first?: PageBarAction | false | null, sec
 
 export interface PageBarProps {
   title: string
+  /** `title` names the list that this page came from, and leads back there (EAS-3): the page has its own heading below. */
+  back?: string
+  /** The steps through that list (`walk/WalkSteps.tsx`). They never go into the menu. */
+  walk?: ReactNode
   /** The name is the heading of the page (`h1`). False where the text below begins with it, as in a document. */
   isHeading?: boolean
   headingRef?: Ref<HTMLHeadingElement>
@@ -147,11 +151,30 @@ const watchPhone = (tell: () => void) => {
   query.addEventListener('change', tell)
   return () => query.removeEventListener('change', tell)
 }
-const useIsPhone = () => useSyncExternalStore(watchPhone, () => window.matchMedia(PHONE).matches, () => false)
+export const useIsPhone = () => useSyncExternalStore(watchPhone, () => window.matchMedia(PHONE).matches, () => false)
+
+/**
+ * For a menu that is a sheet from below in a narrow window. It opens when the mouse is pressed and then lies over its button, so letting go
+ * would choose the entry that came under the mouse. Only a press that began in the sheet chooses there.
+ */
+export function useSheetPress() {
+  const isPhone = useIsPhone()
+  const isOwn = useRef(false)
+  return {
+    trigger: { onPointerDown: () => void (isOwn.current = false) },
+    content: {
+      onPointerDownCapture: () => void (isOwn.current = true),
+      onPointerUpCapture: (event: ReactPointerEvent) => {
+        if (isPhone && !isOwn.current) event.stopPropagation()
+        isOwn.current = false
+      },
+    },
+  }
+}
 
 const isThere = <T,>(value: T | false | '' | null | undefined): value is T => Boolean(value)
 
-export function PageBar({ title, isHeading = true, headingRef, state, fact, chip, marks = [], people = [], peopleLabel, actions = [], menu = [], menuOpen }: PageBarProps) {
+export function PageBar({ title, back, walk, isHeading = back === undefined, headingRef, state, fact, chip, marks = [], people = [], peopleLabel, actions = [], menu = [], menuOpen }: PageBarProps) {
   const { t, i18n } = useTranslation()
   const place = useContext(PlaceWordContext)
   const word = isHeading ? place : null
@@ -174,21 +197,34 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, chip
   const faces = people.slice(0, people.length > PAGE_BAR_FACES ? PAGE_BAR_FACES : undefined)
   const more = people.length - faces.length
   // Everything that has a width: what stands in the bar changed, so it is measured again before the page is painted
-  const drawn = JSON.stringify([title, word?.words.question, state?.label, !!state?.icon, fact, chip?.label, marks.map(m => [m.id, m.label, m.short, !!m.icon]), faces.map(p => p.name), more, buttons.map(b => [b.id, b.label, !!b.icon, !!b.primary])])
-  useBeforePaint(measure, [measure, drawn])
+  const drawn = JSON.stringify([title, back !== undefined, walk !== undefined, word?.words.question, state?.label, !!state?.icon, fact, chip?.label, marks.map(m => [m.id, m.label, m.short, !!m.icon]), faces.map(p => p.name), more, buttons.map(b => [b.id, b.label, !!b.icon, !!b.primary])])
+  const sizes = useRef<ResizeObserver | null>(null)
+  useBeforePaint(() => {
+    measure()
+    // What stands beside the bar can take its room in the same step, after this: a side sheet that is drawn anew gives the room free and takes it
+    // again, so the bar is as wide as it was and nobody is told. Watched anew, it is measured once more when all of it stands, before it is painted
+    if (!bar.current || !sizes.current) return
+    sizes.current.unobserve(bar.current)
+    sizes.current.observe(bar.current)
+  }, [measure, drawn])
   useEffect(() => {
     if (!bar.current || typeof ResizeObserver === 'undefined') return
     // At once: drawn a moment later, the parts would lie over each other until then
     const observer = new ResizeObserver(() => flushSync(measure))
+    sizes.current = observer
     observer.observe(bar.current)
+    // "10 of 12" is wider than "9 of 12"
+    const steps = bar.current.querySelector('[data-bar-walk] > *')
+    if (steps) observer.observe(steps)
     // Another font has other widths
     let isGone = false
     void document.fonts?.ready.then(() => !isGone && measure())
     return () => {
       isGone = true
+      sizes.current = null
       observer.disconnect()
     }
-  }, [measure])
+  }, [measure, walk !== undefined])
   useBeforePaint(() => {
     // What had the focus went into the menu: the keyboard goes on at its button
     const part = left.current
@@ -217,7 +253,11 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, chip
 
   return (
     <header ref={bar} className="page-bar" data-page-bar="">
-      <Name ref={isHeading ? headingRef : undefined} tabIndex={isHeading ? -1 : undefined} data-names-page={isHeading ? '' : undefined} dir="auto" className="page-bar-title" title={title} data-cut={fit.title === 'cut' ? '' : undefined} data-bar-part="title">{title}</Name>
+      {back === undefined ? (
+        <Name ref={isHeading ? headingRef : undefined} tabIndex={isHeading ? -1 : undefined} data-names-page={isHeading ? '' : undefined} dir="auto" className="page-bar-title" title={title} data-cut={fit.title === 'cut' ? '' : undefined} data-bar-part="title">{title}</Name>
+      ) : (
+        <PageBack href={back} title={title} isCut={fit.title === 'cut'} />
+      )}
       {word && <WordTipButton tip={word.tip} question={word.words.question} inBar="page-bar-button page-bar-word" />}
       {state && (
         <span className="page-bar-state" data-tone={state.tone ?? 'neutral'} title={state.label} data-cut={fit.state === 'cut' ? '' : undefined} data-long={state.isLong ? '' : undefined} data-bar-part="state">
@@ -244,6 +284,7 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, chip
             )}
           </ul>
         )}
+        {walk && <div className="contents" data-bar-walk="">{walk}</div>}
         {buttons.map(action => <BarButton key={action.id} action={action} isOut={leaving.includes(action)} />)}
         {fit.menu && (
           <MoreMenu dots={dots} menu={menu} first={inMenu} isOfPage kept={menuOpen} label={menuWords} goesOn={goesOn !== undefined} data={{ 'data-bar-part': 'menu', 'data-page-bar-menu': '' }}>
@@ -256,6 +297,27 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, chip
         )}
       </div>
     </header>
+  )
+}
+
+function PageBack({ href, title, isCut }: { href: string; title: string; isCut: boolean }) {
+  return (
+    <a
+      href={href}
+      onClick={event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+        event.preventDefault()
+        navigateShell(href, { byLink: true })
+      }}
+      className="page-bar-title page-bar-back"
+      title={title}
+      data-cut={isCut ? '' : undefined}
+      data-bar-part="title"
+      data-page-back=""
+    >
+      <ArrowLeft aria-hidden="true" className="rtl:rotate-180" />
+      <span dir="auto">{title}</span>
+    </a>
   )
 }
 
@@ -316,6 +378,7 @@ export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, class
   const groups = groupsOf(menu)
   const hasSearch = first.length + groups.reduce((sum, group) => sum + group.entries.length, 0) > PAGE_BAR_SEARCH_FROM
   const isPhone = useIsPhone()
+  const press = useSheetPress()
   // A menu holds nothing but its entries: with a field over them it is a box with a menu in it. So it is on a phone, where it lies over the
   // page as a sheet and nothing behind it can be reached
   const isBox = hasSearch || isPhone
@@ -331,7 +394,7 @@ export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, class
       if (next) openedFrom.current = null
       setOpen(next)
     }}>
-      <Menu.Trigger ref={button} aria-haspopup={isBox ? 'dialog' : 'menu'} className={className} aria-label={words} title={words} {...data}>
+      <Menu.Trigger ref={button} aria-haspopup={isBox ? 'dialog' : 'menu'} className={className} aria-label={words} title={words} {...data} {...press.trigger}>
         {goesOn ? <RingAround><Ellipsis className="size-4" /></RingAround> : <Ellipsis aria-hidden="true" />}
       </Menu.Trigger>
       <Menu.Portal>
@@ -343,6 +406,7 @@ export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, class
           loop
           className="page-bar-menu"
           data-page-bar-entries=""
+          {...press.content}
           // While the page loads its name takes the focus as it arrives (`usePageHeadingFocus`). The person is in this menu by then.
           onFocusOutside={event => {
             const to = event.detail.originalEvent.target
@@ -445,14 +509,18 @@ function widthsOf(bar: HTMLElement) {
   const part = (name: string) => bar.querySelector<HTMLElement>(`[data-bar-part="${name}"]`)?.getBoundingClientRect().width ?? 0
   const style = getComputedStyle(bar)
   const letters = textScale()
+  const gap = parseFloat(style.columnGap) || 0
   const room = bar.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd)
   bar.dataset.measuring = ''
   try {
+    // the (i) beside the name, and the steps through a list
+    const steps = bar.querySelector('[data-bar-walk] > *')?.getBoundingClientRect().width ?? 0
+    const neverLeaves = Math.ceil(part('word')) + (steps > 0 ? Math.ceil(steps) + (part('word') > 0 ? gap : 0) : 0)
     return {
       room,
-      gap: parseFloat(style.columnGap) || 0,
+      gap,
       title: Math.ceil(part('title')),
-      word: Math.ceil(part('word')),
+      word: neverLeaves,
       state: Math.ceil(part('state')),
       ...(bar.querySelector('[data-bar-part="state"][data-long]') ? { stateMax: LONG_STATE_MAX } : {}),
       fact: Math.ceil(part('fact')),

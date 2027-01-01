@@ -6,7 +6,7 @@ import type { InsideRules } from '../../http/inside.ts'
 import type { Mail, Mailer } from '../../people/mail/mailer.ts'
 import { Receiver } from '../../programs/testing/index.ts'
 import { sealSecret } from '../../secrets/stored.ts'
-import { type AlertTimeRow, type AreaTx, giveRole, listAlertTimesNow, type PersonInArea, putAlertSecret, putConnection, putConnectionTest, putPerson } from '../../store/index.ts'
+import { addRuleFinds, type AlertTimeRow, type AreaTx, giveRole, listAlertTimesNow, type PersonInArea, putAlertSecret, putConnection, putConnectionTest, putPerson } from '../../store/index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { AlertDesk, type AlertDeskOptions, type AlertRule, alertSchema, wayKey } from '../index.ts'
 
@@ -72,7 +72,7 @@ export class AlertsWorld {
   /** Nothing of the last test is left. */
   async clean(start?: string): Promise<void> {
     if (start) this.clock.at = new Date(start)
-    for (const table of ['alert_messages', 'alert_times', 'alert_secrets', 'alert_rounds', 'alert_looks', 'troubles', 'connection_tests', 'connections', 'model_states', 'approvals', 'run_facts', 'run_series', 'schedule_starts', 'triggers', 'action_attempts', 'quality_days', 'usage_days', 'usage_lines', 'identities', 'runs', 'cases']) await this.sql.unsafe(`delete from ${table}`)
+    for (const table of ['alert_messages', 'alert_times', 'alert_secrets', 'alert_rounds', 'alert_looks', 'troubles', 'connection_tests', 'connections', 'model_states', 'approvals', 'run_facts', 'run_series', 'schedule_calls', 'starts', 'schedule_starts', 'triggers', 'action_attempts', 'quality_days', 'usage_days', 'usage_lines', 'identities', 'runs', 'cases']) await this.sql.unsafe(`delete from ${table}`)
     this.mails.length = 0
     this.mailFails = null
     this.rules = {}
@@ -191,6 +191,19 @@ export class AlertsWorld {
       on conflict (area_id, id) do update set next_at = excluded.next_at, paused_at = excluded.paused_at`
   }
 
+  /** A call that a schedule makes by itself, of the schedule with this id. `status`: what came back. Null: no answer. */
+  async callOf(id: string, at: Date, { status = 204, good = status !== null && status < 300, tookMs = 80, tell = {} }: { status?: number | null; good?: boolean; tookMs?: number; tell?: object } = {}): Promise<void> {
+    const run = crypto.randomUUID()
+    const says = { title: `Export ${id.slice(-1)}`, call: { connection: 'stock', method: 'POST', path: '/x', tell } }
+    await this.sql`insert into triggers (area_id, id, package, workflow, kind, next_at, by_area, created_at) values ('finance', ${id}, 'call._', 'call:address', 'schedule', ${LATER}, ${says}, ${at})
+      on conflict (area_id, id) do update set by_area = excluded.by_area`
+    await this.sql`insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at) values ('finance', ${run}, 'call._', 'call:address', ${run}, ${run}, ${LATER}, ${at})`
+    await this.sql`insert into runs (area_id, id, case_id, release_id, package, workflow, state, started_by_kind, started_by, created_at, started_at, ended_at, error)
+      values ('finance', ${run}, ${run}, 'finance-refunds-1.0.0', 'call._', 'call:address', ${good ? 'done' : 'failed'}, 'schedule', ${id}, ${at}, ${at}, ${at}, ${good ? null : { code: 'system_away', message: '' }})`
+    await this.sql`insert into starts (area_id, run_id, trigger_id, asked_at, begun_at, given_at) values ('finance', ${run}, ${id}, ${at}, ${at}, ${at})`
+    await this.sql`insert into schedule_calls (area_id, id, trigger_id, run_id, at, took_ms, status, problem, begins, is_cut) values ('finance', ${crypto.randomUUID()}, ${id}, ${run}, ${at}, ${tookMs}, ${status}, ${good ? null : 'system_away'}, null, false)`
+  }
+
   /**
    * A run of the schedule `nightly` that failed for the last time now, each half an hour after the one before. `asks`: a person has to go on with it.
    * `waits`: the next try comes. `tellsEach`: the operators want to hear of each. Gives the first run.
@@ -248,6 +261,17 @@ export class AlertsWorld {
       await this.sql`insert into quality_runs (area_id, run_id, agent, package, day, version, why, place, state, score, is_low, severity, chosen_at, ended_at) values ('finance', ${run}, ${agent}, 'refunds', ${at}::timestamptz::date, '1.0.0', 'sample', ${run}, 'judged', 1, true, ${severity}, ${at}, ${at})`
       await this.sql`insert into quality_scores (area_id, run_id, agent, judge, title, result, least, most, good_from, severity, at) values ('finance', ${run}, ${agent}, ${judge}, ${title}, 0, 0, 1, 1, ${severity}, ${at})`
     }
+  }
+
+  /** A rule found something: in runs that are tests for nobody's count of runs, or in texts that were not let in. */
+  async ruled(at: Date, severity: Severity, { rule = 'promises-return', runs = 1, texts = 0, agent = 'clerk' }: { rule?: string; runs?: number; texts?: number; agent?: string } = {}): Promise<void> {
+    const find = { what: 'rule' as const, rule, severity, follows: 'warn' as const, count: 1 }
+    for (let index = 0; index < runs; index++) {
+      const run = await this.begun(at, 'running', 'refund')
+      await this.over(run, at, 1000)
+      await this.t.store.inArea('finance', (tx) => addRuleFinds(tx, { run }, [find], at))
+    }
+    for (let index = 0; index < texts; index++) await this.t.store.inArea('finance', (tx) => addRuleFinds(tx, { agent, package: 'refunds' }, [find], at))
   }
 
   /** The last day of an agent. */

@@ -7,6 +7,7 @@ import { yjsAdapter as A, type SpecAnchor } from '../collab/adapter.ts'
 import { parseSpecMarkdown, serializeSpecDoc } from '../codec.ts'
 import { applyUndo, findUndo, storedUndo, undoPlaces, type StoredUndoPlace } from '../decision-undo.ts'
 import type { SpecDocumentKind } from '../kinds.ts'
+import { setListNumbers } from '../list-numbers.ts'
 import { newLinesPlace } from '../new-lines.ts'
 import { decideSuggestion, overtakenBy, proposeSuggestion, suggestionsIn } from '../suggestions.ts'
 
@@ -134,6 +135,42 @@ describe('one accepted suggestion is undone', () => {
       expect(A.toMarkdown(doc, KIND)).toBe(was)
     })
   }
+
+  test('DPH-1: requirements that came with it got their numbers since: it goes with them, and not when somebody wrote in it', () => {
+    const more: Change = { kind: 'replace', exact: 'Requirement 2: Prices after the merge', text: '### Share a basket\n\nWHOEVER has REQ-SHR-001 may do it.\n\n#### Acceptance Criteria\n\n1. WHEN somebody shares it THE SYSTEM SHALL send a **link**.\n1. IF the link is old THEN THE SYSTEM SHALL say so.\n\n### Requirement 2: Prices after the merge' }
+    const numbered = (then?: (doc: Y.Doc) => void) => {
+      const doc = A.fromMarkdown(REQUIREMENTS, KIND)
+      const was = A.toMarkdown(doc, KIND)
+      propose(doc, 's', more)
+      const kept = accept(doc, ['s']).get('s')
+      typed(doc, 'Share a basket', 'REQ-SHR-001: ', 'before')
+      A.edit(doc, KIND, (tr) => {
+        tr.doc.descendants((node, pos) => {
+          if (node.type.name === 'orderedList' && node.textContent.includes('send a link')) setListNumbers(tr, pos, new Map([[1, 4]]))
+        })
+      }, 'test')
+      expect(A.toMarkdown(doc, KIND)).toContain('### REQ-SHR-001: Share a basket')
+      expect(A.toMarkdown(doc, KIND)).toContain('4. IF the link is old')
+      then?.(doc)
+      const now = A.toMarkdown(doc, KIND)
+      return { isBack: undo(doc, kept), text: A.toMarkdown(doc, KIND), was, now }
+    }
+    const back = numbered()
+    expect([back.isBack, back.text]).toEqual([true, back.was])
+    const changes: Array<(doc: Y.Doc) => void> = [
+      (doc) => typed(doc, 'Share a basket', ' with a friend'),
+      (doc) => typed(doc, 'send a ', 'short '),
+      (doc) => typed(doc, 'REQ-SHR-001 may', ' and an address'),
+      (doc) => A.edit(doc, KIND, (tr) => {
+        const { from, to } = A.findQuote(doc, KIND, { exact: 'is old', prefix: '', suffix: '' }) as { from: number; to: number }
+        tr.addMark(from, to, tr.doc.type.schema.marks.bold!.create())
+      }, 'test'),
+    ]
+    for (const change of changes) {
+      const kept = numbered(change)
+      expect([kept.isBack, kept.text]).toEqual([false, kept.now])
+    }
+  })
 
   test('what others wrote meanwhile stays, also in the same line', () => {
     const doc = A.fromMarkdown(REQUIREMENTS, KIND)

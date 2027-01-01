@@ -1,8 +1,5 @@
 import type { Round } from '../round.ts'
-import { has } from './help.ts'
-
-/** The smallest picture there is: one point. */
-const POINT = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (sign) => sign.charCodeAt(0))
+import { has, POINT } from './help.ts'
 
 /** What it posts can be seen by everybody until the check takes it away again. A message stays, and only a person can name the account in a post. */
 export const x: Round = {
@@ -41,7 +38,7 @@ export const x: Round = {
 
     await part(async () => {
       const other = given('other')
-      const [{ person: number }] = await read('find-person', { person: `@${String(other).replace(/^@/, '')}` }, { has: (all) => all.length === 1 })
+      const { person: number } = (await read('find-person', { person: `@${String(other).replace(/^@/, '')}` }, { has: (all) => all.length === 1 }))[0]
       await part(async () => {
         const wanted = given('list')
         const { list } = pick(await read('read-lists', {}), (one: any) => one.listName === wanted, 'a list of this name')

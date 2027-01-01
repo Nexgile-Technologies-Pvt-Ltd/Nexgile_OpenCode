@@ -22,6 +22,7 @@ import { ChoiceList, useChoices } from '../sources/SourceTarget'
 import type { Choices } from '../sources/choices'
 import { useVersionTimes } from '../versions/parts'
 import { CLAUSE_FIELDS, ClauseFacts, clauseFormOf, ClauseFields, clauseSays, DeliveryState, firstFault, type ClauseForm } from './clause'
+import { unlessGone } from '../specs-errors'
 import { CHANGE_KEYS, characters, demandsProblem, KIND_KEYS, needsReason, NOTE_KEYS, REASON_KEYS, stateKey, statesOf, whyEmpty, type DemandKind } from './model'
 import { describedBy, FIELD, KindBadge, Labelled, Quote, RequirementName, SELECT, StateBadge, type DemandsClient } from './parts'
 
@@ -70,6 +71,13 @@ export function followed(form: Form, before: Demand, now: Demand): Form {
   const isStated = form.state !== old.state || form.reason !== old.reason
   for (const f of FIELDS) if (form[f] === old[f] && !(isStated && (f === 'state' || f === 'reason'))) Object.assign(out, { [f]: next[f] })
   return out
+}
+
+/** Both changed the same of it, to something else: then the person decides, when they save. */
+export function meets(form: Form, before: Demand, now: Demand): boolean {
+  const [old, next] = [formOf(before), formOf(now)]
+  const bothChanged = (fields: readonly (keyof Form)[]) => fields.some((f) => form[f] !== old[f]) && fields.some((f) => next[f] !== old[f]) && fields.some((f) => form[f] !== next[f])
+  return bothChanged(['state', 'reason']) || FIELDS.some((f) => bothChanged([f]))
 }
 
 /** Where the words stand: the file, its headings, the row of a sheet. */
@@ -149,6 +157,12 @@ export function DemandDialog({ client, orgId, orgSlug, projectId, projectKey, li
         {failed === null ? <SkeletonRows rows={3} label={t('specs.demands.loading')} /> : failed === 'gone' ? <Notice>{t('specs.demands.demand.gone')}</Notice> : <SpecsProblemNotice problem={demandsProblem(failed)} onRetry={() => setRound((n) => n + 1)} />}
       </SettingsDialog>
     )
+  }
+
+  // The list behind the dialog was read again: it goes on from there. Who opened it right after a change of their own is not asked about that change
+  if (known && known.revision > demand.revision && theirs === null && !busy && !meets(form, demand, known)) {
+    setForm(followed(form, demand, known))
+    setDemand(known)
   }
 
   const body = answerBody(demand, form)
@@ -306,7 +320,8 @@ export function DemandDialog({ client, orgId, orgSlug, projectId, projectKey, li
                           data-requirement-remove=""
                           onClick={() =>
                             void run(async () => {
-                              take(await client.call('specs.demandLinks.delete', { params: { ...params, demandId, linkId: r.id } }))
+                              const now = (await unlessGone(client.call('specs.demandLinks.delete', { params: { ...params, demandId, linkId: r.id } }))) ?? (await read())
+                              if (now) take(now)
                               setSaid(t('specs.demands.requirement.removed'))
                               document.getElementById(`${id}-requirements`)?.focus()
                             })

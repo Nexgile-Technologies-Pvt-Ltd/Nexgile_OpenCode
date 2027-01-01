@@ -66,7 +66,7 @@ test('no version goes along when the write takes another connection than the rea
 test('somebody was faster after the second read: the run hears data_changed and which read it was', async () => {
   const request = await rested()
   w.finance.next = ['has_changed']
-  expect(await w.gateway.act(request)).toEqual({ kind: 'refused', code: 'data_changed', message: 'The record in Ledgerly has changed since it was read (HTTP 412). Read it again and decide again.', changed: request.observationIds })
+  expect(await w.gateway.act(request)).toEqual({ kind: 'refused', code: 'data_changed', message: 'The record in Ledgerly has changed since it was read (HTTP 412). Read it again and decide again.', changed: request.observationIds, said: { by: 'system', words: 'The record in Ledgerly has changed since it was read (HTTP 412).' } })
   expect(versionsSent()).toEqual(['"7"'])
   // the record of the run has the words of the system
   const ends = (await w.events(scope.runId)).flatMap((event) => (event.type === 'action.refused' ? [event.problem.code] : []))
@@ -81,5 +81,5 @@ test('somebody was faster after the second read: the run hears data_changed and 
 
 test('a system that finds another version although none was sent refuses with its own code', async () => {
   Object.assign(w.finance, { version: null, next: ['has_changed'] })
-  expect(await w.gateway.act(await rested())).toEqual({ kind: 'refused', code: 'version_changed', message: 'The record in Ledgerly has changed since it was read (HTTP 412).' })
+  expect(await w.gateway.act(await rested())).toEqual({ kind: 'refused', code: 'version_changed', message: 'The record in Ledgerly has changed since it was read (HTTP 412).', said: { by: 'system', words: 'The record in Ledgerly has changed since it was read (HTTP 412).' } })
 })

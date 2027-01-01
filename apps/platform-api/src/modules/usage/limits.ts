@@ -8,10 +8,13 @@
  *
  * Monthly limits count from the organisation's `period_anchor_day` (1 to 28, UTC); daily ones from 00:00 UTC.
  */
+import { RESOURCE_CLASS_NAMES } from '@nexgile/platform-client'
 import { z } from 'zod'
 import { METER_NAMES, type Meter } from './meters.ts'
 
-export const RESOURCE_CLASSES = ['small', 'medium', 'large'] as const
+export const RESOURCE_CLASSES = RESOURCE_CLASS_NAMES
+/** No list means every size, but one with a graphics card costs so much that a plan has to name it (MCH-10). */
+export const planHasSize = (list: readonly string[] | null, size: string): boolean => (list === null ? size !== 'gpu' : list.includes(size))
 
 const Count = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).nullable()
 
@@ -22,11 +25,12 @@ export const LIMIT_SCHEMAS = {
   'workspaces.max': Count,
   'runners.running.max': Count,
   'runner.seconds.monthly': Count,
-  'runner.resource_classes': z.array(z.enum(RESOURCE_CLASSES)).min(1).max(3).nullable(),
+  'runner.resource_classes': z.array(z.enum(RESOURCE_CLASSES)).min(1).max(RESOURCE_CLASSES.length).nullable(),
   'ai.cost_estimate_microusd.monthly': Count,
   'specs.agent_jobs.daily': Count,
   'storage.bytes.max': Count,
   'api_tokens.service.max': Count,
+  'code_index.repositories.max': Count,
   'quota.grace_percent': z.number().int().min(0).max(100),
 } as const
 
@@ -141,6 +145,7 @@ const EMPTY: Limits = {
   'specs.agent_jobs.daily': null,
   'storage.bytes.max': null,
   'api_tokens.service.max': null,
+  'code_index.repositories.max': null,
   'quota.grace_percent': 10,
 }
 

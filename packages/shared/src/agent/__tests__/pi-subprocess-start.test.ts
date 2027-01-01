@@ -6,6 +6,7 @@
  * went to different ones (the takeover test's next turn never called its tool on the Linux runner).
  */
 import { describe, expect, it } from 'bun:test';
+import { join } from 'node:path';
 import { PiAgent } from '../pi-agent.ts';
 import type { BackendConfig } from '../backend/types.ts';
 
@@ -45,6 +46,29 @@ describe('PiAgent.ensureSubprocess', () => {
     // Once it runs, nothing starts again
     await agent.ensureSubprocess();
     expect(spawn.spawns()).toBe(1);
+  });
+
+  it('a start ahead of the first message is the start that the message waits for', async () => {
+    const agent = new PiAgent(createConfig());
+    const spawn = slowSpawn(agent, 30);
+    await Promise.all([agent.startAhead(), agent.ensureSubprocess()]);
+    expect(spawn.spawns()).toBe(1);
+  });
+
+  it('leaves no process behind when the agent is ended while it starts', async () => {
+    for (const end of [(agent: PiAgent) => agent.destroy(), (agent: PiAgent) => agent.disposeForRestart()]) {
+      const program = join(import.meta.dir, 'pi-subprocess-start.test.ts');
+      const agent = new PiAgent({ ...createConfig(), runtime: { paths: { piServer: program, node: process.execPath } } } as never);
+      let read!: () => void;
+      (agent as any).getPiAuth = () => new Promise(resolve => { read = () => resolve(null); });
+      (agent as any).getApiKey = async () => undefined;
+      const starting = agent.startAhead();
+      starting.catch(() => {});
+      await end(agent);
+      read();
+      await expect(starting).rejects.toThrow('The agent was ended while its process started');
+      expect((agent as any).subprocess).toBeNull();
+    }
   });
 
   it('a start that fails fails every caller that waited for it, and the next call starts again', async () => {

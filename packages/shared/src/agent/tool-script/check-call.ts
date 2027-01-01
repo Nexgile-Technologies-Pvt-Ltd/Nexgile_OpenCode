@@ -17,9 +17,12 @@
 
 import type { PermissionCallback } from '../backend/types.ts'
 import { applyGuardedModeCheck, needsGuardedModeCheck, type GuardedModeCheck } from '../core/guarded-mode.ts'
+import { throughPullRequestGate } from '../core/pull-request-gate.ts'
 import type { HooksJsonPreToolUseResult } from '../core/hooks-json-runtime.ts'
 import {
+  beforeToolChecks,
   forceHookPermissionPrompt,
+  refusedMeanwhile,
   runPreToolUseChecks,
   type PreToolUseCheckResult,
   type PreToolUseInput,
@@ -54,6 +57,7 @@ export async function checkScriptedToolCall(
     if (hooksJson.updatedInput) input = hooksJson.updatedInput
 
     const checkInput = deps.buildCheckInput(toolName, input)
+    await beforeToolChecks(toolName, input)
     let result = runPreToolUseChecks(checkInput)
     if (result.type === 'source_activation_needed') {
       return {
@@ -65,6 +69,7 @@ export async function checkScriptedToolCall(
     if (needsGuardedModeCheck(result, checkInput, deps.guardedModeCheck)) {
       result = await applyGuardedModeCheck(result, checkInput, deps.guardedModeCheck, { signal })
     }
+    result = await throughPullRequestGate(result, { toolName, input, sessionId: checkInput.sessionId, workingDirectory: checkInput.workingDirectory, signal })
 
     let finalInput = input
     switch (result.type) {
@@ -94,6 +99,8 @@ export async function checkScriptedToolCall(
           approvalTtlSeconds: result.approvalTtlSeconds,
         }, result.remember, signal)
         if (allowed !== true) return { allowed: false, reason: typeof allowed === 'string' ? allowed : 'permission denied by user' }
+        const meanwhile = await refusedMeanwhile(checkInput)
+        if (meanwhile) return { allowed: false, reason: meanwhile }
         finalInput = result.modifiedInput ?? input
         break
       }

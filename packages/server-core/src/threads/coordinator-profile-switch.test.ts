@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CONFIG_DIR, type LlmConnection } from '@nexgile/shared/config'
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
+import { setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
 import { readThreadsIndex } from '@nexgile/shared/threads'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
@@ -25,6 +26,7 @@ class Sessions {
   readonly moves: Array<[string, string | null, string | undefined]> = []
   refuseMove: string | null = null
   private readonly chats = new Map<string, { llmConnection?: string; model?: string }>()
+  readonly has = (id: string, chat: { llmConnection?: string; model?: string }) => { this.chats.set(id, chat) }
   private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
   readonly api = {
     createSession: async (_ws: string, options?: CreateSessionOptions) => {
@@ -165,6 +167,22 @@ describe("the coordinator's profile set to another provider", () => {
     await say(project.slug, project.id, 'And the docs?')
     expect(sessions.moves).toEqual([['coord-1', null, 'deepseek']])
     expect(readThreadsIndex(root, project.slug).coordinatorChoice).toBeUndefined()
+  })
+
+  it('CTL-6: a set of rules that does not allow the model which nobody chose: the same chat takes the default of the rules; a chosen one stays and is refused', async () => {
+    const [free, chosen] = [createProject(root, { name: 'Shop' }), createProject(root, { name: 'Office' })]
+    setCoordinator(chosen.slug, { connection: 'deepseek', model: 'deepseek-v4-pro' })
+    for (const project of [free, chosen]) await say(project.slug, project.id, 'What is in the repo?')
+    // As a chat's own record says it: each one is made with the model that counted then
+    for (const id of ['coord-1', 'coord-2']) sessions.has(id, { llmConnection: 'deepseek', model: 'deepseek-v4-pro' })
+    setRulesOfSessions(() => ({ rules: { models: ['other-*'] }, saidBy: {} }))
+    try {
+      for (const project of [free, chosen, free]) await say(project.slug, project.id, 'And the tests?')
+      expect(sessions.moves).toEqual([['coord-1', null, 'deepseek']])
+      expect(sessions.created).toHaveLength(2)
+    } finally {
+      setRulesOfSessions(null)
+    }
   })
 
   it('a chat that never had a choice stays as it is', async () => {

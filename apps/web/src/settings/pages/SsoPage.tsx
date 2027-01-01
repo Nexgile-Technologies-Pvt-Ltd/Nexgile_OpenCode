@@ -15,6 +15,7 @@
  * Writes need a sign-in within 5 minutes: a 401 `reauth_required` is the session's (it signs the owner in again and
  * comes back here). The rules are in `sso-model.ts`.
  */
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowRight, Globe, KeyRound, Plus, ShieldCheck } from 'lucide-react'
 import { SettingsCard } from '../components/SettingsCard'
@@ -26,6 +27,7 @@ import { useErrorSummary } from '../../pages/error-summary'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { useStillHere } from '../../shell/use-still-here'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
@@ -302,6 +304,7 @@ function ProviderRow({ provider, otherActive, onChange }: { provider: SsoProvide
   const write = useWrite()
   const [confirm, setConfirm] = useState<'disable' | 'remove' | null>(null)
   const [newMetadata, setNewMetadata] = useState(false)
+  const stillHere = useStillHere()
   const params = { orgId: org.orgId, providerId: provider.id }
   const actions = providerActions(provider, otherActive).filter(action => !org.handedStep || action === 'test')
 
@@ -310,7 +313,11 @@ function ProviderRow({ provider, otherActive, onChange }: { provider: SsoProvide
     if (action === 'metadata') return setNewMetadata(true)
     if (action === 'test') {
       // the provider's sign-in page in this tab; it comes back to this page with the result
-      return void write.run(async () => window.location.assign((await platform.call('sso.providers.test', { params })).url), () => {}, testStartProblem)
+      const isHere = stillHere()
+      return void write.run(async () => {
+        const { url } = await platform.call('sso.providers.test', { params })
+        if (isHere()) window.location.assign(url)
+      }, () => {}, testStartProblem)
     }
     void write.run(() => platform.call('sso.providers.activate', { params }), onChange)
   }
@@ -472,7 +479,7 @@ function ProviderForm({ onDone, onCancel }: { onDone(): void; onCancel(): void }
         <div className="grid min-w-0 gap-4 lg:grid-cols-2 [&>div:first-child]:col-span-full [&>div]:min-w-0">
           <TextField id={`${id}-issuer`} label={t('web.sso.providers.form.issuer')} hint={t('web.sso.providers.form.issuerHint')} value={draft.oidcIssuer} spellCheck={false} autoComplete="off" error={fault('oidcIssuer')} onChange={e => set({ oidcIssuer: e.target.value })} />
           <TextField id={`${id}-client`} label={t('web.sso.providers.form.clientId')} value={draft.oidcClientId} spellCheck={false} autoComplete="off" error={fault('oidcClientId')} onChange={e => set({ oidcClientId: e.target.value })} />
-          <TextField id={`${id}-secret`} type="password" label={t('web.sso.providers.form.clientSecret')} hint={t('web.sso.providers.form.clientSecretHint')} value={draft.oidcClientSecret} autoComplete="off" error={fault('oidcClientSecret')} onChange={e => set({ oidcClientSecret: e.target.value })} />
+          <TextField id={`${id}-secret`} type="password" label={t('web.sso.providers.form.clientSecret')} hint={t('web.sso.providers.form.clientSecretHint')} value={draft.oidcClientSecret} {...KEY_FIELD} error={fault('oidcClientSecret')} onChange={e => set({ oidcClientSecret: e.target.value })} />
         </div>
       ) : (
         <SamlMetadataField id={`${id}-metadata`} value={draft.samlMetadataXml} error={fault('samlMetadataXml')} onChange={samlMetadataXml => set({ samlMetadataXml })} />

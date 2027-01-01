@@ -12,6 +12,7 @@ import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import { type ContentChecksOptions, createContentChecks, MemoryHiddenValues } from '@nexgile/agent-runtime/content-checks'
 import type { Clock, Decimal, ModelClient } from '@nexgile/agent-runtime/contracts'
 import { sum } from '@nexgile/agent-runtime/models'
+import { askSeveral } from '@nexgile/agent-runtime/ontology-checks'
 import { DraftModelFailed, draftModel } from '@nexgile/agent-runtime/sql-reader'
 import { OrderFailed, OrderLeft, type OrderRunner } from '@nexgile/agent-runtime/studio-link'
 import { TABLES_LIMITS as L, type TablesChecked, type TablesDrafted, type TablesListed, type TablesWork } from '@nexgile/agent-spec/studio-link'
@@ -75,7 +76,7 @@ type WorkOf<K extends TablesWork['do']> = Extract<TablesWork, { do: K }>
 const counted = (done: TablesListed | TablesDrafted | TablesChecked): Record<string, number | string> =>
   'tables' in done ? { tables: done.tables.length + done.more } : 'finds' in done ? { finds: done.finds.length, missed: done.missed.length, costUsd: done.costUsd } : { entries: done.entries.length }
 
-async function listTables({ reader, title }: Database): Promise<TablesListed> {
+export async function listTables({ reader, title }: Database): Promise<TablesListed> {
   const { tooMuch } = await reader.account()
   const tables = await reader.list()
   // no name of a package is so long, so nobody could draft it
@@ -123,7 +124,7 @@ async function checkEntries({ clock }: StudioTablesOptions, connection: string, 
   const map: BusinessMap = {
     entries: entries.map(({ kind, id, content }) => ({ kind, content: { title: '', ...content, id }, state: 'draft', writtenBy: { kind: 'program', name: 'studio' }, writtenAt: at })), removed: [],
   }
-  const looks = await checkMap({ map, databases: new Map([[connection, { reader, rows, ...(zone !== null && { zone }) }]]), today: at.slice(0, 10), examples: false, signal })
+  const looks = await checkMap({ map, databases: new Map([[connection, { reader, rows, ...(zone !== null && { zone }) }]]), today: at.slice(0, 10), examples: false, several: askSeveral, signal })
   const file = resultsFile(looks, 'studio-tables', at)
   return { at, entries: file.entries.map(({ results, ...one }) => ({ ...one, results: results.map(({ name, outcome, note }) => ({ name, outcome, ...(note !== undefined && { note: sentence(note) }) })) })) }
 }

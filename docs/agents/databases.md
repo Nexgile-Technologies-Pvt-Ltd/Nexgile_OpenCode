@@ -1,6 +1,6 @@
 # Databases of a company
 
-An agent reads the databases of a company where they are, live, and changes nothing in them: PostgreSQL, SQL Server, Oracle, MySQL and MariaDB, the warehouses Snowflake, Databricks, BigQuery and Redshift, and MongoDB and DynamoDB, which keep documents. This page says how an administrator prepares a database, what a package writes for a read, and what an agent gets. The code is in `packages/agent-runtime/src/connectors/sql`.
+An agent reads the databases of a company where they are, live, and changes nothing in them: PostgreSQL, SQL Server, Oracle, MySQL and MariaDB, the warehouses Snowflake, Databricks, BigQuery and Redshift, and MongoDB and DynamoDB, which keep documents. Salesforce, SAP, ServiceNow and Dynamics 365 are asked in the same way, and have [a page of their own](app-sources.md). This page says how an administrator prepares a database, what a package writes for a read, and what an agent gets. The code is in `packages/agent-runtime/src/connectors/sql`.
 
 The rules that make this safe do not depend on a model:
 
@@ -21,6 +21,7 @@ The rules that make this safe do not depend on a model:
 | [Redshift](#prepare-redshift) | Amazon keeps the version, for a cluster and for Redshift Serverless | Password, or a role or an access key of AWS | No |
 | [MongoDB](#prepare-mongodb), also Atlas | 4.4 or later | Password, or a certificate of its own | No |
 | [DynamoDB](#prepare-dynamodb) | Amazon keeps one version for all | A role of AWS, without a key, or an access key | No |
+| [Salesforce, SAP, ServiceNow, Dynamics 365](app-sources.md), with the part `app_sources` | Their makers keep one for all. SAP: OData 2 and 4 | An app with OAuth, a password (SAP, ServiceNow), or a certificate (Dynamics 365) | No |
 
 The Runtime speaks to each of them by itself: no program of the maker is installed beside it. All but PostgreSQL and SQL Server are new, and so are the ways into SQL Server without a password. An area has them with the part `connections`, from the page [**New parts**](new-parts.md#turn-a-part-on-and-off) or with [`features: [connections]`](runtime.md#new-parts-of-an-area) in its settings. They were tried with servers in containers, the oldest of these versions and the newest one of December 2026: SQL Server 2017, 2019, 2022 and 2025 (there is no image of 2016), MySQL 8.0 and 9.7, MariaDB 10.6 and 12.3, MongoDB 4.4 and 8.3, and not in Atlas. Oracle was tried only with 23ai, because there is no free image of 19c. **Snowflake, Databricks, BigQuery and Redshift were tried with made-up services** that follow their documents and refuse what these say is refused, and not yet with an account there. **DynamoDB** was tried with the program that AWS gives to developers (3.3), behind a made-up service that checks the signatures and the rights as AWS describes them, and not yet with an account. The identities of **Microsoft Entra** come from a made-up service too, and a door before a real SQL Server looks at their tokens. The tickets of **Kerberos** come from a real one, that of MIT, and not from a Windows domain.
 
@@ -33,6 +34,8 @@ With `features: [connections, settings]` in the area, administrators connect a d
 3. For a warehouse, look at **Limits of one question**: the seconds, the megabytes and the rows. The grey numbers hold when you write none ([Warehouses](#warehouses)).
 4. Press **Test now**. The Runtime signs in, counts the tables that the account can read, and tries to make a table with a name of its own. The database has to refuse that. The page shows the answer to each of the five questions ([The test](connections.md#the-test)), so you know where to look when one is wrong. A warehouse that sleeps wakes up first, which takes up to a minute.
 5. Press **Keep it** and write a reason. The button is there only after a test of exactly what stands in the form went well, and the Runtime holds to the same rule for every other program ([connections.md](connections.md#a-database-is-tested-before-it-is-kept)). Then agents can read there within five seconds.
+
+**Check everything** on its page then asks the database step by step: its version, what the login may do, and, in a schema that you make with a script of the page, each type, 100,000 rows and the rows of one person ([Check everything](check-a-connection.md#from-the-page-of-a-database-an-index-a-model-or-a-check-of-texts)).
 
 The [page of the connection](connections.md#the-page) (`…/connections/all/<name>`) shows the same fields. Another limit holds at once. Another machine, database or account, and another way to sign in, wait for a second administrator, and then somebody gives the secret of the new account.
 
@@ -358,7 +361,7 @@ call:
 - Every digit of a number is kept: 34 of them in MongoDB (`Decimal128`), and 38 in DynamoDB. Give such a field the type text, or `format: decimal` for an amount.
 - `is_empty` finds documents without the field, with `null` in it, with a text without a letter (`""`), or with an empty list.
 - Capital letters matter, also where the collection takes "open" and "Open" for the same.
-- They take no query of your own. People can ask MongoDB [questions in plain language](questions.md#documents-of-mongodb), and DynamoDB not: [why](questions.md#why-dynamodb-takes-no-questions). Neither of the two knows a person, so `person: row_rules` is refused. Name the field with the person: `person: { column: owner }`.
+- They take no query of your own. People can ask MongoDB [questions in plain language](questions.md#documents-of-mongodb), and DynamoDB not: [why](questions.md#why-dynamodb-takes-no-questions). What is in a database, with a first description of its collections and tables, an administrator sees [in the Console](questions.md#in-the-console). Neither of the two knows a person, so `person: row_rules` is refused. Name the field with the person: `person: { column: owner }`.
 
 ## Prepare MongoDB
 
@@ -384,6 +387,8 @@ For one machine, `host` is its address and `srv` is left out. Without `port` it 
 - With `replica_set: rs0` the Runtime finds the machine of the set that takes the writes, and stays with the set when another one takes over. Without it, only the machine at `host` is asked. When this one is a copy, each answer says that nobody knows how far it is behind.
 - The machines that a set or a cluster names have to be in the domain of `host`, or be the same machine. Else the read is refused, so that no answer of a database leads the password elsewhere.
 - With `sign_in: certificate` the certificate is the account (X.509). Its user is made in the database `$external`, with the subject of the certificate as its name. The secret of the connection is JSON: `{"certificate": "…", "certificate_password": "…"}`, with the certificate and its key as PEM, one below the other.
+- **MongoDB checks rights only when somebody has turned that on** (`security.authorization: enabled`, or `--auth`; Atlas always does). A server without it lets every account change everything, so the test
+  refuses the connection and says why.
 - **MongoDB has no read that would hold back a write**, so an account that can change anything is refused, also in another database, with the right that is too much. The roles `readWrite`, `dbOwner` and `atlasAdmin` have such rights. A role of your own may have `find`, `listCollections`, `listIndexes`, `collStats` and what else only looks.
 - To see only some collections, make a role of your own: `db.createRole({ role: "agents", privileges: [{ resource: { db: "shop", collection: "orders" }, actions: ["find", "listIndexes", "collStats"] }], roles: [] })`.
 - A read without an index goes through the whole collection, and MongoDB ends it after 5 seconds. Make an index for what a read compares and sorts by.
@@ -457,7 +462,7 @@ A [question in plain language](questions.md#how-a-question-runs) is a query that
 and what it would read is compared with `most_megabytes` of the connection:
 
 ```yaml
-kind: postgresql               # also mysql, mariadb and mongodb, and the warehouses above
+system: postgresql             # also mysql, mariadb and mongodb, and the warehouses above
 most_megabytes: 500            # without it, 500
 ```
 

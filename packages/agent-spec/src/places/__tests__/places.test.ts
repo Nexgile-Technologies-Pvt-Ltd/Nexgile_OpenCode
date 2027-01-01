@@ -41,7 +41,7 @@ const say = (id: string, message: string, more = '') => `{ id: ${id}, title: Say
 
 /** Where a test writes a file, a case has its number, and nobody knows which. */
 const withoutFiles = (value: unknown): unknown =>
-  typeof value !== 'object' || value === null || Array.isArray(value) ? value : Object.fromEntries(Object.entries(value).map(([name, inner]) => [name, typeof inner === 'object' && inner !== null && ('text' in inner || 'files' in inner) && 'name' in inner ? '' : inner]))
+  typeof value !== 'object' || value === null || Array.isArray(value) ? value : Object.fromEntries(Object.entries(value).map(([name, inner]) => [name, typeof inner === 'object' && inner !== null && 'name' in inner && ('text' in inner || 'files' in inner || Object.keys(inner).length === 1) ? '' : inner]))
 
 describe('the example packages', () => {
   test('each of them is valid and has no error in an expression', () => {

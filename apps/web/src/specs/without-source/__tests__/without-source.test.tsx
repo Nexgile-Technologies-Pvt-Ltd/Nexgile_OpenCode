@@ -47,7 +47,7 @@ describe('the page', () => {
   test('a project that does not ask for a source says so, with the way to the setting for who may change it', () => {
     const markup = page(listOf({ required: false }))
     expect(textOf(markup)).toContain(en('specs.sources.without.optional'))
-    expect(markup).toContain('href="/o/acme-dev/specs/NEX/settings/templates"')
+    expect(markup).toContain('href="/o/acme-dev/specs/NEX/settings/templates?tab=change"')
     const reader = page(listOf({ required: false }), { mayManage: false })
     expect(reader).toContain('data-without-optional')
     expect(reader).not.toContain('/settings/')

@@ -3,6 +3,7 @@ import type { OrgTx } from '@nexgile/db'
 import { CONTENTS_DOCUMENTS, type ContentsDocument } from '@nexgile/platform-client'
 import type { FinishWorkflow } from '@nexgile/spec-model/spec-finish'
 import { contentsKey, type ContentsChanges, type ContentsFolder, type ContentsItem } from '@nexgile/spec-model/spec-contents'
+import { ofToday } from '../past-work/today.ts'
 
 export interface FolderRow extends ContentsFolder {
   description: string | null
@@ -107,7 +108,7 @@ export async function readProgress(tx: OrgTx, projectId: string): Promise<SpecPr
     from specs s
     left join (
       select i.spec_id, count(*) filter (where i.status <> 'canceled') as total, count(*) filter (where i.status = 'done') as done, array_agg(distinct i.status) as statuses
-      from work_items i where i.org_id = ${tx.orgId} and i.project_id = ${projectId} and i.spec_id is not null group by i.spec_id
+      from work_items i where i.org_id = ${tx.orgId} and i.project_id = ${projectId} and i.spec_id is not null and ${ofToday(tx, 'i')} group by i.spec_id
     ) w on w.spec_id = s.id
     where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.deleted_at is null`
 }

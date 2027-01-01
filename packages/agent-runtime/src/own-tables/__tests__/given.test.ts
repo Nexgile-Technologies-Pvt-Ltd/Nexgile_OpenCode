@@ -57,6 +57,19 @@ describe('the tables in the files of a person', () => {
     expect(askableGiven([{ ...customers, unique: [] }, orders], [], 'UTC').askable.links).toEqual([])
   })
 
+  test('a list inside of the rows of another one, in JSON, belongs to them by the column that names them, and by nothing else', () => {
+    const orders = table('shop.json', null, [column('id', 'whole'), column('state')], { ofSheets: 3, unique: ['id', 'state'] })
+    const lines = table('shop.json', 'lines', [column('shop_id', 'whole'), column('id', 'whole'), column('state')], { place: { caseId: 'c1', file: 'shop.json', sheet: 2 }, ofSheets: 3, unique: ['id'], within: { sheet: 1, column: 'shop_id', of: 'id' } })
+    const serials = table('shop.json', 'lines.serials', [column('lines_id', 'whole'), column('serials')], { place: { caseId: 'c1', file: 'shop.json', sheet: 3 }, ofSheets: 3, unique: [], within: { sheet: 2, column: 'lines_id', of: 'id' } })
+    const linksOf = (given: GivenTable[]) => askableGiven(given, [], 'UTC').askable.links.map(({ from, to, many }) => [`${from.table}.${from.fields[0]}`, `${to.table}.${to.fields[0]}`, many])
+    expect(linksOf([orders, lines, serials])).toEqual([['shop-lines.shop_id', 'shop.id', 'from'], ['shop-lines-serials.lines_id', 'shop-lines.id', 'from']])
+    // the same place in another file, or in a file of another case, is not the one around it
+    expect(linksOf([{ ...orders, place: { caseId: 'c1', file: 'other', sheet: 1 } }, { ...lines, columns: lines.columns.slice(0, 1), unique: [] }])).toEqual([])
+    const { askable } = askableGiven([orders, lines], [], 'UTC')
+    expect(askable.tables.map(({ name, title }) => [name, title])).toEqual([['shop', 'shop.json'], ['shop_lines', 'shop.json, list "lines"']])
+    expect(checkQuestion('select o.state, count(*) from shop_lines l join shop o on l.shop_id = o.id group by o.state', askable, { today: () => '2026-06-15', limit: 10 }).ok).toBe(true)
+  })
+
   test('stand beside those of the package, and every row of them is that of the person', () => {
     const none = { tables: [], links: [], numbers: [], examples: [] }
     const given = askableGiven([table('a.csv', null, [column('a')])], [], 'Europe/Berlin')

@@ -52,6 +52,7 @@ export function vendorModel(connectionName: string, connection: VendorConnection
     called: choice.knownAs === undefined ? [choice.model] : [choice.model, choice.knownAs],
     isHere: false,
     labels: connection.labels,
+    connection: connectionName,
     least: null,
     scale: null,
     atOnce: way.atOnce,

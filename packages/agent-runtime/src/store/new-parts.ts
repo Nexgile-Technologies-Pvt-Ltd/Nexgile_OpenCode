@@ -55,3 +55,10 @@ export async function countOpenRunsOf(tx: AreaTx, digests: readonly string[]): P
     select count(*)::int as count from runs r join releases l on l.area_id = r.area_id and l.id = r.release_id
     where r.area_id = ${tx.area} and r.ended_at is null and l.digest = any(array(select jsonb_array_elements_text(${JSON.stringify(digests)}::text::jsonb)))`)!.count
 }
+
+/** Runs that are not over, whose start has chosen this connection of the area (docs/agents/connection-choices.md). */
+export async function countOpenRunsWithChoice(tx: AreaTx, connection: string): Promise<number> {
+  return one(await sqlOf(tx)<Counted>`
+    select count(*)::int as count from runs r where r.area_id = ${tx.area} and r.ended_at is null and r.connections is not null
+      and exists (select 1 from jsonb_each(r.connections) c where c.value ->> 'connection' = ${connection})`)!.count
+}

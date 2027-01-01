@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createIdempotencyKey, type SkillProposal, type SkillProposalKind, type SkillProposalSummary } from '@nexgile/platform-client'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { statusOf } from '../../shell/errors'
+import { useOwnRoleChange } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { AUTOMATIONS_REFRESH_MS } from './model'
@@ -89,6 +90,14 @@ export function useProposals(client: SpecsClient, orgId: string, projectId: stri
     },
     [client, scope, show],
   )
+
+  // with another role the buttons of this person are other ones: also those of what was decided here, and of a sheet that is open
+  const shown = useRef<readonly string[]>([])
+  shown.current = [...new Set([...(list.status === 'ready' ? list.items.filter((p) => p.state !== 'waits').map((p) => p.id) : []), ...Object.keys(whole)])]
+  useOwnRoleChange(orgId, projectId, () => {
+    void reload()
+    for (const id of shown.current) void read(id)
+  })
 
   const press = async (p: { id: string; kind: SkillProposalKind }, call: (at: { params: { orgId: string; projectId: string; proposalId: string } }, once: { idempotencyKey: string }) => Promise<SkillProposal>): Promise<boolean> => {
     if (pressed.current.has(p.id)) return false

@@ -18,7 +18,8 @@ steps:
     title: Since when?
     kind: data
     results:
-      since: date_add(${run.startedAt}, 0 - ${input.days}, "days")
+      # From the first minute of that day on, so that a round asks for the same whenever it begins on a day
+      since: parse_date(format_date(date_add(today(), 0 - ${input.days}, "days"), "yyyy-MM-dd 00:00"), "yyyy-MM-dd HH:mm")
   - id: look
     title: Look into the four systems
     kind: parallel

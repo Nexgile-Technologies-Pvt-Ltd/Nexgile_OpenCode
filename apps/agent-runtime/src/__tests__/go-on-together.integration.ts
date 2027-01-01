@@ -18,7 +18,7 @@ let lea: TestCaller
 let sara: TestCaller
 beforeAll(async () => {
   outside = startOutsideOfBookings()
-  t = await createInstallation(forBookings(outside.origin))
+  t = await createInstallation(forBookings(outside.origin), undefined, { off: ['connections'] })
   program = await t.start({ env: t.env, fetch: (url, init) => fetch(url, init) })
   otto = await addPerson(program, 'Otto', { finance: ['operator'] })
   lea = await addPerson(program, 'Lea', { finance: ['finance-lead'] })

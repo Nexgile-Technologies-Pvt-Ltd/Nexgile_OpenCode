@@ -8,7 +8,8 @@ import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { type KnownPerson, privatePlaces, type StoreSummary, summaryOf, withoutApprovals } from '@nexgile/agent-spec/app-store'
 import { checkPackage, WAITS_FOR_A_PERSON } from '@nexgile/agent-spec/check'
 import { bytesOfWords, readPackage, wordsOf } from '@nexgile/agent-spec/files'
-import { STUDIO_STORE_LIMITS as L, type StudioStoreRefusal } from '@nexgile/platform-client'
+import type { StudioStoreRefusal } from '@nexgile/platform-client'
+import { STUDIO_STORE_LIMITS as L } from '@nexgile/platform-client/schemas/studio-store'
 import type { Texts } from '../reading/tasks.ts'
 
 export interface ShelveTask {

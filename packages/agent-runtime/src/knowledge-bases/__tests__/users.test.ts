@@ -7,7 +7,7 @@ import { askersIn, type BaseAsker, basesIn, broughtTo, cannotSearch, cannotSearc
 
 const read = async (name: string, from = 'ready'): Promise<AgentPackage> => {
   const folder = join(import.meta.dir, '../../../../agent-spec', from, name)
-  const paths = await Array.fromAsync(new Bun.Glob('**/*').scan({ cwd: folder }))
+  const paths = (await Array.fromAsync(new Bun.Glob('**/*').scan({ cwd: folder }))).map((path) => path.replaceAll('\\', '/'))
   const found = readPackage(new Map(await Promise.all(paths.map(async (path) => [path, await Bun.file(join(folder, path)).bytes()] as const))))
   if (!found.ok) throw new Error(JSON.stringify(found.problems))
   return found.package.model

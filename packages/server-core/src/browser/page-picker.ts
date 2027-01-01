@@ -14,6 +14,7 @@
  */
 
 import type { BrowserPickedElement } from '@nexgile/shared/protocol'
+import { PAGE_EDITS_SCRIPT } from './page-edits'
 
 /** Describes an element: a selector that finds it, its tag, its words (a field's label, never its value), its box. */
 export const DESCRIBE_ELEMENT_SOURCE = `
@@ -68,9 +69,11 @@ export const DESCRIBE_ELEMENT_SOURCE = `
 
 /**
  * The picker: resolves with the element the user clicks (described), or null when cancelled.
- * A second picker cancels the first.
+ * A second picker cancels the first. `isDeep` (SHW-5) also reaches into open shadow roots and into frames of the same
+ * address, says of a frame of another site that it was meant, and hands the element to the script that changes the page by
+ * hand (`PAGE_EDITS_SCRIPT`), which is there before it.
  */
-export const PICKER_SCRIPT = `(() => new Promise((resolve) => {
+const pickerScript = (isDeep: boolean): string => `(() => new Promise((resolve) => {
   ${DESCRIBE_ELEMENT_SOURCE}
   if (window.__nexgilePicker) window.__nexgilePicker.cancel()
   const host = document.createElement('div')
@@ -90,32 +93,84 @@ export const PICKER_SCRIPT = `(() => new Promise((resolve) => {
   const show = (el) => {
     current = el
     if (!el) { box.style.display = 'none'; return }
-    const r = el.getBoundingClientRect()
+    const r = placed(el)
     box.style.display = 'block'
     box.style.left = r.left + 'px'; box.style.top = r.top + 'px'
     box.style.width = Math.max(r.width, 2) + 'px'; box.style.height = Math.max(r.height, 2) + 'px'
     label.textContent = describe(el).selector
     if (r.top < 22) { label.style.bottom = 'auto'; label.style.top = '0'; label.style.marginBottom = '0' } else { label.style.top = 'auto'; label.style.bottom = '100%'; label.style.marginBottom = '2px' }
   }
+  const isDeep = ${isDeep}
   const at = (event) => {
-    const el = document.elementFromPoint(event.clientX, event.clientY)
+    let el = isDeep ? event.composedPath().find((one) => one.nodeType === 1) : document.elementFromPoint(event.clientX, event.clientY)
+    if (isDeep && el === host) {
+      for (const cover of covers.values()) cover.style.display = 'none'
+      el = document.elementFromPoint(event.clientX, event.clientY)
+      for (const cover of covers.values()) cover.style.display = 'block'
+    }
     return el && el !== host ? el : null
   }
+  // A frame of another site keeps the pointer for itself: something clear lies over it while the picker is on
+  const covers = new Map()
+  let covering = 0
+  const cover = () => {
+    for (const frame of document.querySelectorAll('iframe, frame')) {
+      let isOwn = false
+      try { isOwn = !!frame.contentDocument } catch {}
+      if (isOwn) continue
+      if (!covers.has(frame)) {
+        const one = document.createElement('div')
+        one.style.cssText = 'position:fixed;display:block;pointer-events:auto;background:transparent'
+        shadow.insertBefore(one, box)
+        covers.set(frame, one)
+      }
+      const r = frame.getBoundingClientRect()
+      const { style } = covers.get(frame)
+      style.left = r.left + 'px'; style.top = r.top + 'px'; style.width = r.width + 'px'; style.height = r.height + 'px'
+    }
+    covering = requestAnimationFrame(cover)
+  }
+  if (isDeep) cover()
+  const placed = (el) => {
+    const r = el.getBoundingClientRect()
+    let left = r.left
+    let top = r.top
+    for (let view = el.ownerDocument.defaultView; isDeep && view && view !== window && view.frameElement; view = view.parent) {
+      const frame = view.frameElement
+      const f = frame.getBoundingClientRect()
+      left += f.left + frame.clientLeft
+      top += f.top + frame.clientTop
+    }
+    return { left, top, width: r.width, height: r.height }
+  }
+  const windows = [window]
+  const withFrames = (doc) => {
+    for (const frame of doc.querySelectorAll('iframe, frame')) {
+      try { if (frame.contentDocument && frame.contentWindow) { windows.push(frame.contentWindow); withFrames(frame.contentDocument) } } catch {}
+    }
+  }
+  if (isDeep) withFrames(document)
   const swallow = (event) => { if (!event.isTrusted) return; event.preventDefault(); event.stopImmediatePropagation() }
   const onMove = (event) => { if (event.isTrusted) show(at(event)) }
   const onClick = (event) => {
     if (!event.isTrusted) return
     swallow(event)
     const el = at(event) || current
+    if (isDeep) window.__nexgileEdits.take(el)
     finish(el ? describe(el) : null)
   }
   const onKey = (event) => { if (event.isTrusted && event.key === 'Escape') { swallow(event); finish(null) } }
   const swallowed = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'dblclick', 'contextmenu', 'auxclick']
   const finish = (value) => {
-    window.removeEventListener('mousemove', onMove, true)
-    window.removeEventListener('click', onClick, true)
-    window.removeEventListener('keydown', onKey, true)
-    for (const type of swallowed) window.removeEventListener(type, swallow, true)
+    for (const one of windows) {
+      try {
+        one.removeEventListener('mousemove', onMove, true)
+        one.removeEventListener('click', onClick, true)
+        one.removeEventListener('keydown', onKey, true)
+        for (const type of swallowed) one.removeEventListener(type, swallow, true)
+      } catch {}
+    }
+    cancelAnimationFrame(covering)
     host.remove()
     document.documentElement.style.cursor = previousCursor
     if (window.__nexgilePicker === picker) window.__nexgilePicker = null
@@ -123,11 +178,15 @@ export const PICKER_SCRIPT = `(() => new Promise((resolve) => {
   }
   const picker = { cancel: () => finish(null) }
   window.__nexgilePicker = picker
-  window.addEventListener('mousemove', onMove, true)
-  window.addEventListener('click', onClick, true)
-  window.addEventListener('keydown', onKey, true)
-  for (const type of swallowed) window.addEventListener(type, swallow, true)
+  for (const one of windows) {
+    one.addEventListener('mousemove', onMove, true)
+    one.addEventListener('click', onClick, true)
+    one.addEventListener('keydown', onKey, true)
+    for (const type of swallowed) one.addEventListener(type, swallow, true)
+  }
 }))()`
+export const PICKER_SCRIPT = pickerScript(false)
+export const DEEP_PICKER_SCRIPT = `(${PAGE_EDITS_SCRIPT}, ${pickerScript(true)})`
 
 export const CANCEL_PICKER_SCRIPT = 'window.__nexgilePicker ? (window.__nexgilePicker.cancel(), true) : false'
 

@@ -1,4 +1,4 @@
-/** The four searches against a made-up one of each, which takes and refuses what the real one does (`infra/dev/fake-web/searches.ts`). */
+/** The five searches against a made-up one of each, which takes and refuses what the real one does (`infra/dev/fake-web/searches.ts`). */
 import { describe, expect, test } from 'bun:test'
 import { createMadeUpWeb, CUSTOMS, done, KEYS, type Listed, OUTSIDE, POST, rigOf, rows, SEARCH_NAMES, settingsOf, SITES, TRACKING } from './world.ts'
 
@@ -29,7 +29,7 @@ describe.each([...SEARCH_NAMES])('the search with %s', (name) => {
     const { fetch } = loose
     loose.fetch = async (input, init) => {
       const url = String(input).replace(/\+?(?:OR\+)?site%3A[^&+]+/g, '')
-      return fetch(url, typeof init?.body === 'string' ? { ...init, body: init.body.replace(/"(?:include|allowed)_domains":\[[^\]]*\]/g, '"allowed_domains_":[]').replace('"allowed_domains_":[],', '').replace(',"allowed_domains_":[]', '') } : init)
+      return fetch(url, typeof init?.body === 'string' ? { ...init, body: init.body.replace(/"(?:(?:include|allowed)_domains|search_domain_filter)":\[[^\]]*\]/g, '"allowed_domains_":[]').replace('"allowed_domains_":[],', '').replace(',"allowed_domains_":[]', '') } : init)
     }
     const outcome = await rigOf(settingsOf(name), { web: loose }).search(QUESTION)
     expect(JSON.stringify(outcome)).not.toContain(OUTSIDE)

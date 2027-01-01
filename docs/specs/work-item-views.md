@@ -230,7 +230,8 @@ date count; a phase with one date lasts that day:
 - "My work" uses each project's own phases.
 
 **Planning with the agent** (WI-2). In Ask the agent, the built-in skill [Phase planning](skills.md#phase-planning)
-gives each item without a phase the earliest phase after the items it waits for, [Review current
+gives each item without a phase the earliest phase after the items it waits for, and plans the phases too while there are
+none, [Review current
 phase](skills.md#review-current-phase) comments on the current phase's items that are too big, too vague or wait for
 a later phase, and [Duplicate check](skills.md#duplicate-check) merges duplicates (canceled, never deleted). The
 phases and cancels are a list under the agent's answer: **Apply changes** makes them as you with the same bulk edit as

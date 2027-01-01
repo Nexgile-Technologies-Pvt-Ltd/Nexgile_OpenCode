@@ -13,6 +13,7 @@ import { visible } from '../ui/outside.ts'
 import { Choices, Field } from '../ui/PageField.tsx'
 import { useFocusAfterDrawing } from '../ui/use-focus.ts'
 import { FIELD } from '../ui/field.ts'
+import { Failed } from '../ui/Page.tsx'
 import { giveColour, isColour } from '../work/look.ts'
 import { Sign } from '../work/Sign.tsx'
 import type { ConsolePageProps } from './index.ts'
@@ -97,7 +98,7 @@ function LookForm({ area, me, now, refresh }: Props & { now: Look | null; refres
   return (
     <>
       {now && <Facts area={area} look={now} />}
-      {isLocked ? <p className="mt-3 text-label text-secondary">{t('content.change.locked')}</p> : error && <ErrorNotice error={error} />}
+      {isLocked ? <p className="mt-3 text-label text-secondary">{t('content.change.locked')}</p> : <Failed error={error} />}
     </>
   )
 }

@@ -9,11 +9,12 @@ import { signsIn } from '../content-checks/signs.ts'
 import { startOfDay } from '../ledger/index.ts'
 import { spelled } from '../ledger/key.ts'
 import {
-  addMemoryProposal, type AreaTx, findMemoryEntryOfCall, holdMemory, isRunMarked, listMemoryEntries, type MemoryEntryRow, memoryProposalsOf, NO_ORIGIN, readMemoryProposals, restsOnPerson,
+  addMemoryProposal, type AreaTx, findMemoryEntryOfCall, holdMemory, isRunMarked, listMemoryEntries, type MemoryEntryRow, type MemoryEntryVersion, type MemoryOwner, memoryProposalsOf, NO_ORIGIN, readMemoryProposals, restsOnPerson,
 } from '../store/index.ts'
+import { callsOf, type MemoryDid, noteCalls } from './calls.ts'
 import { speakAgainst, whyNotTheSame } from './facts.ts'
 import { mayHave } from './kinds.ts'
-import { type AgentMemoryOptions, entryOf, hasObjected, kindOf, type MemoryEntry, type MemoryPlace, MOST_ENTRIES, newMemoryId, type OwnerFinder, writeEntry } from './memory.ts'
+import { type AgentMemoryOptions, entryOf, hasObjected, isClosed, kindOf, type MemoryEntry, type MemoryPlace, MOST_ENTRIES, newMemoryId, ofAgent, openEntries, type OwnerFinder, writeEntry } from './memory.ts'
 
 /** So long a proposal waits for an answer. */
 export const PROPOSAL_WAITS_MS = 30 * 86_400_000
@@ -27,7 +28,7 @@ interface WhatWasSeen {
 }
 
 /** Why nothing of a case may be proposed. */
-export type NoProposals = 'marked' | 'of_a_person'
+export type NoProposals = 'marked' | 'of_a_person' | 'classed'
 
 export interface KnownBefore {
   /** Null: something may be proposed. */
@@ -73,11 +74,21 @@ export type ProposedAs =
   /** A proposal says it already. */
   | { as: 'waited'; proposal: string }
   /** `over`: the day is past until which it holds. `said_no`: somebody has said no to this sentence. */
-  | { as: 'left_out'; why: 'hidden' | 'harmful' | 'marked' | 'of_a_person' | 'over' | 'said_no' | 'full' | 'too_many' | 'objected' }
+  | { as: 'left_out'; why: 'hidden' | 'harmful' | 'marked' | 'of_a_person' | 'classed' | 'over' | 'said_no' | 'full' | 'too_many' | 'objected' }
   /** A try proposes nothing to people. */
   | { as: 'try' }
 
 const numberOf = ({ number, version }: { number: number; version: number }): string => `${number}.${version}`
+
+/** For the list of what was done. */
+function whatBecame(one: ProposedAs, memory: string | null): Array<{ did: MemoryDid; why?: string; entry?: MemoryEntryVersion }> {
+  if (one.as === 'try') return []
+  if (one.as === 'left_out') return [{ did: 'refused', why: one.why }]
+  if (one.as === 'waits') return [{ did: 'waits' }]
+  if (one.as === 'waited') return [{ did: 'known' }]
+  const [number, version] = one.entry.split('.').map(Number) as [number, number]
+  return [{ did: one.as, ...(memory !== null && { entry: { memory, number, version } }) }]
+}
 
 export class Proposals {
   private readonly sealer: Sealer
@@ -92,13 +103,13 @@ export class Proposals {
     const { scope } = place
     const subject = await this.owners.subjectOf(place)
     return store.inArea(scope.areaId, async (tx): Promise<KnownBefore> => {
-      const without = await whyNothing(tx, place, seen)
+      const without = await whyNothing(this.options, tx, place, seen)
       const memory = without === null ? await holdMemory(tx, await this.owners.ownerOf(tx, place, subject), null) : null
       const kinds = this.owners.kindsFor(place) ?? []
       const known = { ...(kinds.length > 0 && { kinds }) }
       if (!memory) return { without, entries: [], waiting: [], ...known }
       const [now, rules] = [clock.now(), this.options.rulesOf?.(scope.areaId) ?? null]
-      return { without, ...known, entries: (await listMemoryEntries(tx, memory.id, now)).filter(({ kind }) => rules === null || mayHave(rules, kind, place)).map(entryOf), waiting: (await readMemoryProposals(tx, memory.id, now)).waiting }
+      return { without, ...known, entries: (await openEntries(this.options, tx, await listMemoryEntries(tx, memory.id, now))).filter(({ kind }) => rules === null || mayHave(rules, kind, place)).map(entryOf), waiting: (await readMemoryProposals(tx, memory.id, now)).waiting }
     }, 'memory.known_before')
   }
 
@@ -108,9 +119,8 @@ export class Proposals {
     const { areaId, runId, caseId } = place.scope
     const refusals = await Promise.all(facts.map((fact) => this.whyNot(place, fact)))
     const subject = await this.owners.subjectOf(place)
-    const kept = await store.inArea(areaId, async (tx): Promise<{ memory: string | null; done: ProposedAs[] }> => {
-      const owner = await this.owners.ownerOf(tx, place, subject)
-      const without = await whyNothing(tx, place, seen)
+    const propose = async (tx: AreaTx, owner: MemoryOwner): Promise<{ memory: string | null; done: ProposedAs[] }> => {
+      const without = await whyNothing(this.options, tx, place, seen)
       if (without !== null) return { memory: null, done: facts.map(() => ({ as: 'left_out', why: without })) }
       if (owner.tryCase !== null) return { memory: null, done: facts.map((_, at) => (refusals[at] ? { as: 'left_out', why: refusals[at] } : { as: 'try' })) }
       if (await hasObjected(tx, owner)) return { memory: null, done: facts.map(() => ({ as: 'left_out', why: 'objected' })) }
@@ -130,6 +140,13 @@ export class Proposals {
         else done.push(await this.keep(tx, memory, { fact, keepMs, timeZone, now, rows, waiting, refused, what: kindOf(this.options.rulesOf?.(areaId) ?? null, fact.text, fact.sort ?? null, place), by: { runId, caseId, requestKey: keyOf(at) } }))
       }
       return { memory, done }
+    }
+    const kept = await store.inArea(areaId, async (tx) => {
+      const owner = await this.owners.ownerOf(tx, place, subject)
+      const proposed = await propose(tx, owner)
+      const { memory } = proposed
+      if (owner.tryCase === null) await noteCalls(this.options, tx, callsOf(proposed.done.flatMap((one) => whatBecame(one, memory)), { ...ofAgent(place, requestKey), memory }))
+      return proposed
     }, 'memory.propose')
     if (kept.done.some(({ as }) => as === 'kept')) this.options.onWritten?.(areaId)
     return kept
@@ -175,8 +192,9 @@ export class Proposals {
   }
 }
 
-async function whyNothing(tx: AreaTx, { scope }: MemoryPlace, { personalReads, observationIds }: WhatWasSeen): Promise<NoProposals | null> {
+async function whyNothing(options: AgentMemoryOptions, tx: AreaTx, { scope }: MemoryPlace, { personalReads, observationIds }: WhatWasSeen): Promise<NoProposals | null> {
   if (await isRunMarked(tx, scope.runId)) return 'marked'
+  if (await isClosed(options, tx, scope.runId)) return 'classed'
   return (await restsOnPerson(tx, scope, personalReads, observationIds)) ? 'of_a_person' : null
 }
 

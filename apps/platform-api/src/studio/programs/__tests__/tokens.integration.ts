@@ -227,9 +227,10 @@ describe('the record names the token and its person', () => {
     expect(await looked()).toEqual(expected as never)
     const [version] = StudioVersionList.parse(await s.ok(who, 'GET', `/projects/${project.id}/versions`)).versions
     expect(version!.author).toMatchObject({ id: who.userId, token: 'nightly "build"' })
-    // of the token itself only its name is left
+    // of the token itself only its name is left, and when it was used again after a rest of months (SEE-6): never, here
     const [left] = await s.w.t.admin`select * from ended_api_tokens where id = ${mine.id}`
-    expect(Object.keys(left).sort()).toEqual(['ended_at', 'id', 'name', 'org_id', 'user_id'])
+    expect(Object.keys(left).sort()).toEqual(['ended_at', 'id', 'name', 'org_id', 'rested_from', 'rested_until', 'user_id'])
+    expect(left).toMatchObject({ rested_from: null, rested_until: null })
     // organisation B sees nothing of it
     expect(await s.w.t.db.withOrg(s.B, (tx) => tx.named('test.other')`select api_token_name(${s.A}, ${mine.id}) as name`)).toEqual([{ name: null }] as never)
   })

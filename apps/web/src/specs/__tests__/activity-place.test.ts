@@ -63,7 +63,14 @@ describe('what a line is about', () => {
   test('a line about a setting leads to its tab, for whoever may open that', () => {
     const settings = { verb: 'specs.drift.settings_changed', objectType: 'spec_project' }
     expect(thing(settings)).toEqual({ label: 'Settings: Drift checks', href: `${BASE}/settings/drift-checks` })
-    expect(thing({ verb: 'specs.requirement_cases.updated', objectType: 'spec_project' })).toMatchObject({ href: `${BASE}/settings/templates` })
+    // Templates has a tab for each kind of page: the one where that setting is
+    const templates = Object.fromEntries(['template.updated', 'requirement_cases.updated', 'writing_standard.updated'].map((verb) => [verb, thing({ verb: `specs.${verb}`, objectType: 'spec_project' })?.href]))
+    expect(templates).toEqual({
+      'template.updated': `${BASE}/settings/templates`,
+      'requirement_cases.updated': `${BASE}/settings/templates?tab=feature`,
+      'writing_standard.updated': `${BASE}/settings/templates?tab=change`,
+    })
+    expect(thing({ verb: 'specs.standards.exception_ended', objectType: 'spec_project' })?.href).toBe(`${BASE}/settings/standards`)
     expect(thing(settings, { ...at, settings: ['members'] })).toBeNull()
     expect(thing(settings, { ...at, settings: undefined })).toBeNull()
     expect(thing({ objectType: 'spec_term', about: { name: 'Basket' } })).toEqual({ label: 'Basket', href: `${BASE}/settings/terms` })

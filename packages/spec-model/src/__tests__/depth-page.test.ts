@@ -51,8 +51,20 @@ describe('a page as the check of depth goes through it', () => {
     expect(parts.rest).toContain('BR-2: A voucher is good for three years.');
   });
 
+  test('what a page leaves out is read in each language, and stays in the rest', () => {
+    const page = (title: string) => `## Requirements\n\n### REQ-V-001: Pay\n\n#### Acceptance Criteria\n\n1. THE shop SHALL take it.\n\n## ${title}\n\n_What a reader might expect._\n\n- Giving one out.\n* Sending it by post.\n\n## Open questions\n\n- Does it end?\n`;
+    for (const title of ['Not part of this', 'Gehört nicht dazu', "Ce qui n'en fait pas partie"]) {
+      const parts = depthPageParts(page(title), 'feature');
+      expect(parts.leavesOut).toEqual(['Giving one out.', 'Sending it by post.']);
+      expect(parts.questions).toEqual(['Does it end?']);
+      expect(parts.rest).toContain('Giving one out.');
+    }
+    const many = depthPageParts(page('Not part of this').replace('- Giving one out.', Array.from({ length: 40 }, (_, i) => `- Thing ${i}`).join('\n')), 'feature');
+    expect(many.leavesOut).toHaveLength(12);
+  });
+
   test('a page without requirements, and an empty one', () => {
-    expect(depthPageParts('', 'requirements')).toEqual({ requirements: [], rest: '', questions: [] });
+    expect(depthPageParts('', 'requirements')).toEqual({ requirements: [], rest: '', questions: [], leavesOut: [] });
     expect(depthPageParts('# Design\n\nText.', 'design').requirements).toEqual([]);
   });
 });

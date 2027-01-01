@@ -1,0 +1,6 @@
+id: a-plan-without-a-variant
+title: Nobody said how fast the plan platinum is
+workflow: refund-request
+input: { order: O-2002, amount: "450.00", reason: broken, region: US, plan: platinum }
+expect:
+  state: failed

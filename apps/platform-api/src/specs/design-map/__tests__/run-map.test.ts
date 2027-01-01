@@ -226,6 +226,94 @@ describe('several repositories', () => {
   })
 })
 
+describe('code that parts share without a build file of its own (DGN-2)', () => {
+  const service = (name: string, files: Record<string, string>) => ({
+    [`services/${name}/package.json`]: JSON.stringify({ name, scripts: { start: 'node src/main.ts' }, dependencies: { express: '5' } }),
+    ...Object.fromEntries(Object.entries(files).map(([path, text]) => [`services/${name}/${path}`, text])),
+  })
+  /** The pieces of two services whose files begin with these lines: name, folders, who uses it. */
+  const pieces = (orders: string | Record<string, string>, stock: string | Record<string, string>, more: Record<string, string>, ending = 'ts') => {
+    const files = (of: string | Record<string, string>) => (typeof of === 'string' ? { [`src/main.${ending}`]: of } : of)
+    const parts = read({ ...service('orders', files(orders)), ...service('stock', files(stock)), ...more })
+    return parts.filter((p) => p.kind === 'piece').map((p) => [p.name, p.code.map((c) => c.path).join(', '), parts.filter((o) => o.uses.includes(p.key)).map((o) => o.name).join(', ')])
+  }
+  const clock = "import { now } from '../../../packages/common/src/clock.ts'\n"
+  const COMMON = { 'packages/common/src/clock.ts': 'export const now = 1' }
+  const both = [['Common', 'packages/common', 'Orders, Stock']]
+
+  test('a folder that two parts import is a piece, with the files that show it', () => {
+    const parts = read({ ...service('orders', { 'src/main.ts': clock }), ...service('stock', { 'src/main.ts': 'x', 'src/deep/er.ts': "export * from '../../../../packages/common/src/clock.ts'" }), ...COMMON })
+    expect(parts.find((p) => p.kind === 'piece')).toEqual({
+      name: 'Common', key: 'common', kind: 'piece', line: null, code: [{ repository: REPOSITORY, path: 'packages/common' }], uses: [],
+      seenIn: [`${REPOSITORY}//services/orders/src/main.ts`, `${REPOSITORY}//services/stock/src/deep/er.ts`],
+    })
+    expect(arrowsOf(parts)).toEqual(['Orders > Common: -', 'Stock > Common: -'])
+  })
+  test('what one part alone uses, nobody uses, or only a test uses is none', () => {
+    expect(pieces(clock, 'x', COMMON)).toEqual([])
+    expect(pieces('x', 'x', COMMON)).toEqual([])
+    expect(pieces(clock, { 'test/clock.test.ts': clock }, COMMON)).toEqual([])
+  })
+  test('the ways in which code names a file by its path', () => {
+    for (const line of [
+      "import '../../../packages/common/src/clock.js'", "import('../../../packages/common/src/clock')", "const { now } = require(\"../../../packages/common/src/clock\")", "import type {\n  Clock,\n} from \"../../../packages/common/src/clock\"",
+    ]) expect([line, pieces(line, clock, COMMON)]).toEqual([line, both])
+    expect(pieces("import x from '../../../packages/common'", clock, { ...COMMON, 'packages/common/index.ts': 'x' })).toEqual(both)
+    expect(pieces("require_relative '../../../packages/common/clock'", "require_relative('../../../packages/common/clock')", { 'packages/common/clock.rb': 'x' }, 'rb')).toEqual(both)
+    expect(pieces("<?php require __DIR__ . '/../../../packages/common/clock.php';", "<?php require_once(__DIR__.'/../../../packages/common/clock.php');", { 'packages/common/clock.php': 'x' }, 'php')).toEqual(both)
+    expect(pieces('from common.clock import now', 'import os\nimport common.clock', { 'common/clock.py': 'x', 'common/__init__.py': '' }, 'py')).toEqual([['Common', 'common', 'Orders, Stock']])
+    expect(pieces('from common import now', 'from common.clock.now import x', { 'common/clock.py': 'x', 'common/__init__.py': '' }, 'py')).toEqual([['Common', 'common', 'Orders, Stock']])
+  })
+  test('a file that is not there, a path above the root, a remark and a library of others name nothing', () => {
+    for (const line of ["import '../../../packages/common/src/gone.ts'", "import '../../../../../packages/common/src/clock.ts'", "// import '../../../packages/common/src/clock.ts'", "/* from '../../../packages/common/src/clock.ts' */", "import 'packages/common/src/clock.ts'"]) expect([line, pieces(line, clock, COMMON)]).toEqual([line, []])
+    expect(pieces('from commons.clock import now', 'import common2', { 'common/clock.py': 'x' }, 'py')).toEqual([])
+  })
+  test('which folder it is: the outermost that is no part, holds more than others, and has a name of its own', () => {
+    const shared = (file: string) => pieces(`import '../../../${file}'`, `import '../../../${file}'`, { [file]: 'x' })
+    expect(shared('packages/common/src/a/b.ts')).toEqual(both)
+    expect(shared('src/common/a/b.ts')).toEqual([['Common', 'src/common', 'Orders, Stock']])
+    expect(shared('shared/src/a.ts')).toEqual([['Shared', 'shared', 'Orders, Stock']])
+    expect(shared('lib/src/a.ts')).toEqual([['Lib', 'lib', 'Orders, Stock']])
+    expect(shared('lib/a.ts')).toEqual([['Lib', 'lib', 'Orders, Stock']])
+    // beside the services in their own folder
+    expect(shared('services/kit/a.ts')).toEqual([['Kit', 'services/kit', 'Orders, Stock']])
+    // files beside the parts, tools, migrations, tests, what others wrote
+    for (const file of ['settings.ts', 'services/settings.ts', 'tools/seed/a.ts', 'packages/scripts/a.ts', 'db/migrations/a.ts', 'test/helpers/a.ts', 'vendor/kit/a.ts', 'packages/__generated__/a.ts']) expect([file, shared(file)]).toEqual([file, []])
+  })
+  test('two folders of one holder are two pieces, and a holder with code of its own is one', () => {
+    const lines = "import '../../../libs/money/a.ts'\nimport '../../../libs/mail/b.ts'"
+    const libs = { 'libs/money/a.ts': 'x', 'libs/mail/b.ts': 'x' }
+    expect(pieces(lines, lines, libs).toSorted()).toEqual([['Mail', 'libs/mail', 'Orders, Stock'], ['Money', 'libs/money', 'Orders, Stock']])
+    expect(pieces(lines, lines, { ...libs, 'libs/c.ts': 'x' })).toEqual([['Libs', 'libs', 'Orders, Stock']])
+  })
+  test('one with a build file is found by it and not twice, and code of a part is that part’s', () => {
+    const uses = (name: string) => JSON.stringify({ name, scripts: { start: 'node src/main.ts' }, dependencies: { express: '5', '@acme/common': '*' } })
+    expect(pieces({ 'src/main.ts': clock, 'package.json': uses('orders') }, { 'src/main.ts': clock, 'package.json': uses('stock') }, { ...COMMON, 'packages/common/package.json': '{"name":"@acme/common"}' })).toHaveLength(1)
+    expect(pieces("import '../../stock/src/kit/a.ts'", { 'src/main.ts': "import './kit/a.ts'", 'src/kit/a.ts': 'x' }, {})).toEqual([])
+  })
+  test('one that is called like a part keeps a name of its own, and the part its code', () => {
+    const line = "import '../../../packages/orders/src/a.ts'"
+    const files = { ...service('orders', { 'src/main.ts': line }), ...service('stock', { 'src/main.ts': line }), 'packages/orders/src/a.ts': 'x' }
+    expect(read(files).map((p) => [p.name, p.kind, p.code.map((c) => c.path)])).toEqual([['Orders', 'service', ['services/orders']], ['Stock', 'service', ['services/stock']], ['Shared orders', 'piece', ['packages/orders']]])
+  })
+  test('the same folder of two repositories is one piece with both places, as with a build file', () => {
+    const one = (a: string, b: string) => ({ ...service(a, { 'src/main.ts': clock }), ...service(b, { 'src/main.ts': clock }), ...COMMON })
+    const piece = readAll({ 'acme/shop': one('orders', 'stock'), 'acme/back': one('letters', 'bills') }).filter((p) => p.kind === 'piece')
+    expect(piece.map((p) => [p.name, p.code.map((c) => c.repository)])).toEqual([['Common', ['acme/shop', 'acme/back']]])
+  })
+  test('of many, those that most parts use; a file of nothing but the word is read at once', () => {
+    const names = Array.from({ length: 14 }, (_, i) => `kit${String.fromCharCode(97 + i)}`)
+    const lines = (of: readonly string[]) => of.map((n) => `import '../../../packages/${n}/a.ts'`).join('\n')
+    const files = { ...service('orders', { 'src/main.ts': lines(names) }), ...service('stock', { 'src/main.ts': lines(names) }), ...service('bills', { 'src/main.ts': lines(names.slice(-2)) }), ...Object.fromEntries(names.map((n) => [`packages/${n}/a.ts`, 'x'])) }
+    const found = read(files).filter((p) => p.kind === 'piece').map((p) => p.name)
+    expect(found).toHaveLength(10)
+    expect(found).toEqual(expect.arrayContaining(['Kitm', 'Kitn']))
+    const from = performance.now()
+    expect(pieces('from ( '.repeat(18_000), `${'import '.repeat(18_000)}\n${"'../".repeat(1_000)}`, COMMON)).toEqual([])
+    expect(performance.now() - from).toBeLessThan(2_000)
+  })
+})
+
 describe('files that do not read', () => {
   test('are named, and the others are read', () => {
     const files = { ...SMALL_SHOP, 'services/shipping/package.json': '{"name": ', 'tools/compose.yaml': 'services: [\n', 'api/pyproject.toml': '= =', 'old/pom.xml': '<project><artifactId>x' }

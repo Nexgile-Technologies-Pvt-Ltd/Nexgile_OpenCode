@@ -11,94 +11,21 @@
  * With the switch `cloud.auto_review` off, Settings has no column and the card no part of it.
  */
 import type { Page } from '@playwright/test'
-import { autoModeVerdict, isAutoModeReview, lastMessageRole, lastUserText, offeredToolName, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
+import { becomes } from './support/becomes.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { FIX_TITLE, PATH, REPAIRED, reviewModel, TITLE } from './support/review-model.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
-import { cardState, landingPush, personSaid, SHOW_BRANCH, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
+import { cardState, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
 import { allowFakeGithubFavicon, createReadyWorkspace, deleteWorkspaces, shareModel } from './support/workspace.ts'
 
 const FLAG = 'cloud.auto_review'
 /** **Fix this** is a thread from outside, behind the switch of those. */
 const OUTSIDE = 'cloud.start_outside'
-const PATH = 'src/greet.ts'
-const BEFORE = 'return `Hello, ${name}!`'
-const BROKEN = 'return `Hello, ${name.trim()}!`'
-const REPAIRED = "return `Hello, ${name?.trim() || 'world'}!`"
-const TITLE = 'Greet without spaces'
-const FIX_TITLE = 'Greet the world when a name is missing'
-
 const gitPage = (org: TestOrg) => `/o/${org.slug}/settings/git`
 const reviewSwitch = (page: Page, repo: string) => page.getByRole('switch', { name: en('web.settings.git.review.switchOf', { name: repo }) })
-const fenced = (value: unknown): FakeTurn => ({ content: `\`\`\`json\n${JSON.stringify(value)}\n\`\`\`` })
-
-/** The thread and its coordinator, and the two agents of the review: the first finds a crash and something worth a note, the second one confirms both. */
-function model() {
-  let started = false
-  const asked: string[] = []
-  const thread = (body: { messages?: Array<{ role?: string }> }, report: string): FakeTurn => {
-    const [edit, bash] = [offeredToolName(body, /(^|_)edit$/)!, offeredToolName(body, /(^|_)bash$/)!]
-    const results = (body.messages ?? []).filter((m) => m?.role === 'tool').length
-    if (results === 0) return { toolCalls: [{ name: edit, arguments: { path: PATH, edits: [{ oldText: BEFORE, newText: BROKEN }] } }] }
-    if (results === 1) return { toolCalls: [{ name: bash, arguments: { command: `git add -A && git commit -m "${TITLE}" && ${SHOW_BRANCH}` } }] }
-    if (results === 2) return { toolCalls: [{ name: bash, arguments: { command: landingPush(body) } }] }
-    if (results === 3) return { toolCalls: [{ name: report, arguments: { outcome: 'finished', summary: 'Names lose the spaces around them.', did: `Changed ${PATH}.` } }] }
-    return { content: 'Reported.' }
-  }
-  /** The agent that repairs a finding: it starts from the branch of the reviewed pull request, which its task names. */
-  const repair = (body: { messages?: Array<{ role?: string }> }, base: string, report: string): FakeTurn => {
-    const [edit, bash] = [offeredToolName(body, /(^|_)edit$/)!, offeredToolName(body, /(^|_)bash$/)!]
-    const results = (body.messages ?? []).filter((m) => m?.role === 'tool').length
-    if (results === 0) asked.push('repair')
-    if (results === 0) return { toolCalls: [{ name: edit, arguments: { path: PATH, edits: [{ oldText: BROKEN, newText: REPAIRED }] } }] }
-    if (results === 1) return { toolCalls: [{ name: bash, arguments: { command: `git add -A && git commit -m "${FIX_TITLE}" && ${SHOW_BRANCH}` } }] }
-    if (results === 2) return { toolCalls: [{ name: bash, arguments: { command: landingPush(body) } }] }
-    if (results === 3) return { toolCalls: [{ name: bash, arguments: { command: `gh pr create --base ${base} --head "$(${SHOW_BRANCH})" --title "${FIX_TITLE}" --body "Repairs what the review found."` } }] }
-    if (results === 4) return { toolCalls: [{ name: report, arguments: { outcome: 'finished', summary: 'A missing name greets the world.', did: `Changed ${PATH}.` } }] }
-    return { content: 'Reported.' }
-  }
-  const respond = (body: unknown): FakeTurn | undefined => {
-    if (isAutoModeReview(body)) return { content: autoModeVerdict('allow') }
-    const said = lastUserText(body)
-    if (said.includes('# Agent job: review of a pull request')) {
-      const earlier = [...said.matchAll(/<untrusted_earlier_finding id="([^"]+)"/g)].map((m) => ({ id: m[1]!, state: 'solved' }))
-      asked.push(earlier.length > 0 ? 'look again' : 'look')
-      if (earlier.length > 0) return fenced({ summary: 'An empty name greets the world.', findings: [], earlier })
-      return fenced({
-        summary: 'Takes the spaces around a name away before it greets.',
-        findings: [
-          {
-            file: PATH, line: 3, endLine: 3, code: `  ${BROKEN}`, severity: 'must', certainty: 'sure', category: 'correctness', title: 'A greeting without a name crashes', reason: '`name` may be missing, and line 3 reads `.trim()` of it.',
-            failure: 'greet(undefined) throws a TypeError.', suggestion: `  ${REPAIRED}`,
-          },
-          { file: PATH, line: 3, endLine: 3, code: `  ${BROKEN}`, severity: 'note', certainty: 'likely', category: 'clarity', title: 'The comment above does not say it', reason: 'It says nothing about the spaces.', failure: 'Somebody reads it and trims once more.', suggestion: null },
-        ],
-        earlier: [],
-      })
-    }
-    if (said.includes('# Agent job: second look at a review')) {
-      asked.push('check')
-      return fenced({
-        findings: [...said.matchAll(/<untrusted_finding id="([^"]+)"[^>]*severity="([^"]+)"/g)].map((m) => ({ id: m[1]!, why: 'I read it.', holds: true, severity: m[2]!, certainty: 'sure' })),
-        earlier: [...said.matchAll(/<untrusted_earlier_finding id="([^"]+)"/g)].map((m) => ({ id: m[1]!, state: 'solved' })),
-      })
-    }
-    const startThread = offeredToolName(body, /start_thread$/)
-    const report = offeredToolName(body, /report_to_project$/)
-    const base = /starting from the branch `([^`]+)`[\s\S]*Repair what the automatic review found/.exec(JSON.stringify(body))?.[1]
-    if (report && base) return repair(body as { messages?: Array<{ role?: string }> }, base, report)
-    if (report) return thread(body as { messages?: Array<{ role?: string }> }, report)
-    if (startThread) {
-      if (started || lastMessageRole(body) !== 'user' || !personSaid(body).includes(TITLE)) return { content: 'NO_REPLY' }
-      started = true
-      return { toolCalls: [{ name: startThread, arguments: { title: TITLE, task: 'Take the spaces around a name away.' } }] }
-    }
-    return undefined
-  }
-  return { respond, asked }
-}
 
 test.describe('the automatic review', () => {
   test('the switch of a repository is there with the switch of the product, and only for who may turn it', async ({ page, org, fakeGithub, addMember, signInAs, consoleGuard }) => {
@@ -143,7 +70,7 @@ test.describe('the automatic review', () => {
     test.setTimeout(900_000)
     allowFakeGithubFavicon(consoleGuard)
     requestGuard.allow('https://host.docker.internal:4112')
-    const agents = model()
+    const agents = reviewModel()
     const scripted = await scriptedModel(agents.respond, { reply: 'Ready.' })
     await setFlag(FLAG, '--enabled', 'true', '--allow-org', org.slug)
     try {
@@ -196,7 +123,7 @@ test.describe('the automatic review', () => {
       await part.locator('[data-review-show]').click()
       await worst.locator('[data-finding-give]').click()
       const fix = worst.locator('[data-finding-fix]')
-      await expect(fix).toHaveAttribute('data-finding-fix', 'finished', { timeout: 240_000 })
+      await becomes(fix, 'data-finding-fix', 'finished', 240_000)
       expect(agents.asked.filter((a) => a === 'repair')).toHaveLength(1)
       const offered = (await fakeGithub.pullRequests(repo)).filter((p) => p.title === FIX_TITLE)
       expect(offered.map((p) => [p.base.ref, p.state])).toEqual([[branch.ref, 'open']])
@@ -211,7 +138,7 @@ test.describe('the automatic review', () => {
       await expect(part.locator('[data-review-count="note"]')).toHaveCount(0)
 
       await fakeGithub.pushToPullRequest(repo, number, { [PATH]: `/** A greeting for \`name\`; an empty or blank name greets the world. */\nexport function greet(name?: string): string {\n  ${REPAIRED}\n}\n` }, 'No name greets the world')
-      await expect(worst).toHaveAttribute('data-finding-status', 'solved', { timeout: 180_000 })
+      await becomes(worst, 'data-finding-status', 'solved', 180_000)
       await expect(worst).toContainText(/Solved in [0-9a-f]{7}/)
       await expect(part).toContainText(en('cloud.review.nothing'))
       await expect(note).toHaveAttribute('data-finding-status', 'closed')

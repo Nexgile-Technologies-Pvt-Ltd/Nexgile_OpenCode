@@ -17,6 +17,9 @@ import { FormDialog, Problem, StateChip, useChange, useCopy } from './parts'
 import { useTaskPage, type TaskPageStore, type TaskPlace, type TasksClient } from './task-page'
 import { curlOf, fieldsToShow, taskProblem } from './task-words'
 
+/** Where the card stands on the page: a search of starts leads to it (AUT-2). */
+export const addressPartId = (taskId: string): string => `task-address-${taskId}`
+
 /** More of them would hide what stands below; the dialog has them all. */
 const FIELDS_SHOWN = 8
 
@@ -32,7 +35,7 @@ export function AddressPart({ client, place, store }: TaskPartProps) {
   const { overview } = page
   return (
     <Info_Section title={t('cloud.taskStarts.address.title')} description={t('cloud.taskStarts.address.hint')}>
-      <div className="flex min-w-0 flex-col gap-3 px-3.5 py-3" data-task-address={overview?.address ? 'there' : 'none'}>
+      <div id={addressPartId(place.taskId)} className="flex min-w-0 flex-col gap-3 px-3.5 py-3" data-task-address={overview?.address ? 'there' : 'none'}>
         {overview ? <Address client={client} place={place} store={store} overview={overview} /> : <NotYet page={page} onAgain={() => void store.refresh()} />}
       </div>
     </Info_Section>

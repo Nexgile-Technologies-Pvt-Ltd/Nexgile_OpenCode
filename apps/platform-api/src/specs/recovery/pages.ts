@@ -10,7 +10,7 @@
  */
 import { nextFreeSpecName } from '@nexgile/spec-model/spec-names'
 import type { RecoveryPath } from '@nexgile/platform-client'
-import type { DesignPageKind } from '@nexgile/spec-model/design-pages'
+import type { SystemPageKind } from '@nexgile/spec-model/design-pages'
 import { projectDocNameOf } from '@nexgile/spec-model/project-docs'
 import { RUN_MAP_LIMITS, type RunMap, type RunMapPart } from './run-map.ts'
 
@@ -18,7 +18,7 @@ import { RUN_MAP_LIMITS, type RunMap, type RunMapPart } from './run-map.ts'
 export const OVERVIEW_KEY = '*overview*'
 
 export interface RunPage {
-  kind: DesignPageKind
+  kind: SystemPageKind
   key: string
   /** The part's name on the map; null for the overview, whose title is the document's. */
   title: string | null
@@ -64,7 +64,7 @@ export function pagesOf(map: Pick<RunMap, 'parts'>, repositories: readonly strin
   return { pages: [...kept, { kind: 'overview', key: OVERVIEW_KEY, title: null, repository: mostOf(kept.map((p) => p.repository)), paths: [{ path: '/', files: 0 }] }], left: parts.length - kept.length }
 }
 
-const SUFFIX: Record<DesignPageKind, string> = { overview: 'overview', part: 'part', piece: 'piece' }
+const SUFFIX: Record<SystemPageKind, string> = { overview: 'overview', part: 'part', piece: 'piece' }
 /**
  * The file name of a new page: with a word of its own, so that a part and the feature that is called the same have two names. `isTaken`: a document
  * of the project has it, or another page.

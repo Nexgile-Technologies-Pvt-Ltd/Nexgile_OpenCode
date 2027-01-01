@@ -20,15 +20,17 @@ import {
 import type { RunnerSystems } from '@nexgile/platform-client/internal'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
+import { RULE_SETS_FLAG, ruleSetsOn } from '../../modules/rule-sets/switch.ts'
 import type { SignedIn } from '../service.ts'
 import { isSilent } from '../store.ts'
 import { compareVersions, isServed, standingOf } from '../versions.ts'
 import { authorityProblem } from './authority.ts'
-import { PRIVATE_NETWORK_FLAG } from './rules.ts'
+import { PRIVATE_NETWORK_FLAG, SYSTEMS_CHANNEL } from './rules.ts'
 import {
   countSystems,
   findSystem,
   knownRepositories,
+  knownRuleSets,
   knownWorkspaces,
   listSystems,
   lockSystem,
@@ -36,13 +38,14 @@ import {
   setOpenings,
   storeOffer,
   systemJson,
+  systemOffered,
   systemsFor,
   usesOf,
   whoOpens,
   type RelayOfPage,
   type SystemFor,
 } from './store.ts'
-import { SYSTEMS_CHANNEL, SystemTunnels, type TunnelDeps } from './tunnels.ts'
+import { SystemTunnels, type TunnelDeps } from './tunnels.ts'
 
 /** The first version that knows systems. */
 const SINCE = '1.4.0'
@@ -140,6 +143,13 @@ export class RelaySystems {
     return { version: versionOf(list), ...list }
   }
 
+  /** What somebody chooses as the place of a database that chats ask (WIS-4), which opens it for that database. Null: no relay offers it, or not under this name. */
+  async forDatabase(tx: OrgTx, systemId: string): Promise<SystemFor | null> {
+    this.requireOn(tx.orgId)
+    const system = await systemOffered(tx, systemId)
+    return system && !system.hosts.some(this.deps.isTaken) ? system : null
+  }
+
   // ── the page ───────────────────────────────────────────────────────────────
 
   private stateOf(r: RelayOfPage): NetworkRelay['state'] {
@@ -173,15 +183,17 @@ export class RelaySystems {
     if (!before) throw new ApiError('not_found')
     const seen = async () => systemJson((await findSystem(tx, systemId, now))!, this.deps.isTaken)
     if (Number(before.version) !== body.version) throw new ApiError('conflict', 'This system was changed meanwhile. Look at it again.', { details: { reason: 'changed_meanwhile', system: await seen() } })
-    const [workspaceIds, repositoryIds] = [[...new Set(body.workspaceIds)], [...new Set(body.repositoryIds)]]
+    const [workspaceIds, repositoryIds, ruleSetIds] = [body.workspaceIds, body.repositoryIds, body.ruleSetIds].map((ids) => [...new Set(ids)]) as [string[], string[], string[]]
     const unknown = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message, reason: 'unknown' }] })
     if ((await knownWorkspaces(tx, workspaceIds)).length < workspaceIds.length) throw unknown('workspaceIds', 'names a workspace that does not exist')
     if ((await knownRepositories(tx, repositoryIds)).length < repositoryIds.length) throw unknown('repositoryIds', 'names a repository that is not connected')
+    if (ruleSetIds.length > 0 && !ruleSetsOn(tx.orgId)) throw new ApiError('feature_disabled', 'Sets of rules are turned off for now.', { details: { flag: RULE_SETS_FLAG } })
+    if ((await knownRuleSets(tx, ruleSetIds)).length < ruleSetIds.length) throw unknown('ruleSetIds', 'names a set of rules that does not exist')
     const system = await seen()
     if (body.openFor !== 'nobody' && (system.problem === 'gone' || system.problem === 'name_taken')) {
       throw new ApiError('conflict', system.problem === 'gone' ? 'The relay does not offer this system any more.' : 'A name of this system is one that Nexgile needs itself.', { details: { reason: system.problem } })
     }
-    await setOpenings(tx, systemId, { openFor: body.openFor, workspaceIds, repositoryIds, by: by.userId, at: new Date(now) })
+    await setOpenings(tx, systemId, { openFor: body.openFor, workspaceIds, repositoryIds, ruleSetIds, by: by.userId, at: new Date(now) })
     const after = await seen()
     await this.deps.auditSink.record(
       {
@@ -212,7 +224,8 @@ export class RelaySystems {
         hour: u.hour.toISOString(),
         firstAt: u.firstAt.toISOString(),
         lastAt: u.lastAt.toISOString(),
-        workspace: { id: u.workspaceId, name: u.workspaceName },
+        workspace: u.workspaceId === null ? null : { id: u.workspaceId, name: u.programName },
+        database: u.dataConnectionId === null ? null : { id: u.dataConnectionId, name: u.programName },
         person: u.person ? { id: u.person, name: (u.personName ?? '').slice(0, 200) } : null,
         connections: u.connections,
         requests: u.requests,
@@ -227,7 +240,7 @@ export class RelaySystems {
 
 /** For the audit log: for whom it is open now and was not before, and the other way round. */
 function accessDetails(before: NetworkSystem, after: NetworkSystem) {
-  const ids = ({ access }: NetworkSystem) => [...access.workspaces, ...access.repositories].map((x) => x.id)
+  const ids = ({ access }: NetworkSystem) => [...access.workspaces, ...access.repositories, ...access.ruleSets].map((x) => x.id)
   const [was, now] = [new Set(ids(before)), new Set(ids(after))]
   return {
     host: after.hosts[0]!,

@@ -77,3 +77,10 @@ export function nextCronTime(cron: string, timezone: string | undefined, from: D
   }
   return soonest === null ? null : new Date(soonest);
 }
+
+/** The next `count` times, fewer when it stops before. For whoever asks how often a schedule runs: croner names one time twice, or an earlier one, where the clock changes. */
+export function nextCronTimes(cron: string, timezone: string | undefined, from: Date, count: number): Date[] {
+  const times: Date[] = [];
+  for (let next = nextCronTime(cron, timezone, from); next && times.length < count; next = nextCronTime(cron, timezone, next)) times.push(next);
+  return times;
+}

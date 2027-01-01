@@ -274,7 +274,7 @@ describe('a value without a schema', () => {
   })
 
   test('a field with the name of a method that reshapes is still a field, and called it is the method', () => {
-    const names = ['asCsv', 'asDate', 'asJson', 'asMoment', 'asNumberIn', 'asRows', 'base64Decoded', 'base64Encoded', 'first', 'flattened', 'groupedBy', 'hashed', 'inChunks', 'joined', 'mergedWith', 'monthEnd', 'monthStart', 'pick', 'sorted', 'sortedBy', 'sum', 'sumsBy', 'unique', 'urlDecoded', 'urlEncoded', 'where', 'written', 'writtenIn']
+    const names = ['asCsv', 'asDate', 'asJson', 'asMoment', 'asNumberIn', 'asRows', 'asShortRows', 'asShortTable', 'base64Decoded', 'base64Encoded', 'first', 'flattened', 'groupedBy', 'hashed', 'inChunks', 'joined', 'mergedWith', 'monthEnd', 'monthStart', 'pick', 'sorted', 'sortedBy', 'sum', 'sumsBy', 'unique', 'urlDecoded', 'urlEncoded', 'where', 'written', 'writtenIn']
     for (const name of names) {
       expect(templateText(free()[name], 'x')).toBe(`\${steps.look.output.${name}}`)
       expect(describing(() => free()[name]!.is!('open'), (value) => conditionText(value, 'x'))).toBeDefined()

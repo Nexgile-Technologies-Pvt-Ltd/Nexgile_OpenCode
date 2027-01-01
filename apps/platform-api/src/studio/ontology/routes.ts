@@ -1,20 +1,25 @@
 /**
  * The routes of a project's business map (ONT-6, `STUDIO_MAP_ROUTES`; docs/agents/map-review.md). Every member reads. Who may approve
  * (Owners, Admins and Studio approvers) decides, and whoever may edit the package may add drafts. A project of another organisation is 404.
+ *
+ * Besides, the approved basis of a table with variants can name somebody who approves one of them (STP-2). So the two routes that decide let every
+ * reader in and ask for the right to approve in the handler, for each entry that does not belong to the caller in this way.
  */
-import type { STUDIO_MAP_ROUTES } from '@nexgile/platform-client'
-import { orgScope } from '../../authz/authorize.ts'
+import type { STUDIO_MAP_ROUTES, StudioMapKey } from '@nexgile/platform-client'
+import { authorize, AuthzRefusal, orgScope } from '../../authz/authorize.ts'
+import { STUDIO_PROJECT } from '../../authz/studio-project.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { studioEnv } from '../env.ts'
 import { actorOf, standingIn } from '../projects/routes.ts'
+import { noProjectRight } from '../rights.ts'
 import { putChecks } from './checks.ts'
 import { compareWith, entriesOfService, putDrafts } from './drafts.ts'
 import { readServiceFile, type ServiceFileEnv } from './service-file.ts'
 import { approveTogether, decide, mapEntry, mapHistory, mapList, mapReviewers, setMap } from './service.ts'
-import { callerOf } from './view.ts'
+import { callerOf, decides, type Caller } from './view.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
 /** Somebody who only confirms what they know decides about one entry in a second. */
@@ -34,6 +39,17 @@ export function studioMapHandlers(deps: AppDeps): Handlers<typeof STUDIO_MAP_ROU
   const env = studioEnv(deps)
   const files: ServiceFileEnv = { ...env, db: deps.db, rules: deps.serviceFiles }
   const caller = (ctx: RequestContext) => callerOf(orgScope(ctx).tx, actorOf(ctx).userId, standingIn(ctx))
+  /** The caller, who may decide about all of these entries. Whoever may not is refused as by a route that asks for this right. */
+  const decider = async (ctx: RequestContext, projectId: string, keys: readonly StudioMapKey[]): Promise<Caller> => {
+    const { tx, orgId } = orgScope(ctx)
+    const who = await caller(ctx)
+    const others: StudioMapKey[] = []
+    for (const key of keys) if (key.kind !== 'variant' || (await decides(tx, projectId, key, who)) !== 'variant') others.push(key)
+    if (others.length === 0) return who
+    const decision = await authorize(ctx, 'studio.entry.approve', { orgId, resource: { type: STUDIO_PROJECT, id: projectId, orgId } })
+    if (!decision.allow) throw decision.reason === 'project_right' ? noProjectRight('studio.entry.approve', projectId) : new AuthzRefusal('studio.entry.approve', decision.reason, decision.status === 404 ? 'not_found' : 'forbidden')
+    return who
+  }
 
   return {
     'studio.map.list': {
@@ -67,16 +83,19 @@ export function studioMapHandlers(deps: AppDeps): Handlers<typeof STUDIO_MAP_ROU
       handle: (ctx, { params, query }) => mapHistory(orgScope(ctx).tx, params.projectId, { kind: params.kind, id: params.entryId }, query.before),
     },
     'studio.map.decide': {
-      authz: DECIDE,
+      authz: VIEW,
       rateLimit: DECISIONS,
       audit: OWN_ROWS,
-      handle: async (ctx, { params, body }) => decide(env, orgScope(ctx).tx, actorOf(ctx), await caller(ctx), params.projectId, { kind: params.kind, id: params.entryId }, body),
+      handle: async (ctx, { params, body }) => {
+        const key = { kind: params.kind, id: params.entryId }
+        return decide(env, orgScope(ctx).tx, actorOf(ctx), await decider(ctx, params.projectId, [key]), params.projectId, key, body)
+      },
     },
     'studio.map.approve': {
-      authz: DECIDE,
+      authz: VIEW,
       rateLimit: DECISIONS,
       audit: OWN_ROWS,
-      handle: async (ctx, { params, body }) => approveTogether(env, orgScope(ctx).tx, actorOf(ctx), await caller(ctx), params.projectId, body),
+      handle: async (ctx, { params, body }) => approveTogether(env, orgScope(ctx).tx, actorOf(ctx), await decider(ctx, params.projectId, body.entries), params.projectId, body),
     },
     'studio.map.drafts': {
       authz: EDIT,

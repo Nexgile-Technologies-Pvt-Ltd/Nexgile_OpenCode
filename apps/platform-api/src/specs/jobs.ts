@@ -31,6 +31,7 @@ import { deleteInParts, type InTx } from '../privacy/in-parts.ts'
 import { registerSpecsActivityJobs } from './activity.ts'
 import { forgetApis } from './api-callers/store.ts'
 import { forgetTrees } from './design-docs/tree-store.ts'
+import { forgetTakenPages } from './page-takes/store.ts'
 import { areasIn, deletePrivateArea, sweepPrivateAreas } from './private-areas/leaving.ts'
 import { forgetNoticesOf, forgetProjectNotices, NOTICES_AT_ONCE } from './purged-notices.ts'
 import { keepHeldVersions, stillKept } from './releases/hold.ts'
@@ -176,6 +177,13 @@ function purgeTogether(db: Db, orgId: string, due: readonly Due[], cutoff: Date)
       const documents = ids.documents.length
         ? await tx.named('specs.purge.documents')`delete from spec_documents d where d.org_id = ${orgId} and d.id = any(${uuidArray(ids.documents)}::uuid[]) and (d.spec_id is null or d.kind = 'contract') and d.deleted_at <= ${cutoff} and not ${signedContract(tx)} returning d.id`
         : []
+      // DPH-7: how to take a join back, once its spec is gone; that its address leads to the feature stays
+      if (specs.length > 0) {
+        await tx.named('specs.purge.join_rows')`
+          delete from feature_join_rows r using feature_joins j where r.org_id = ${orgId} and j.org_id = r.org_id and j.id = r.join_id and j.spec_id is null`
+      }
+      // BIG-3: how it was taken over from the agent
+      if (specs.length + documents.length > 0) await forgetTakenPages(tx)
       // IMP-4: who calls an API, once no contract describes it any more
       if (specs.length + documents.length > 0) await forgetApis(tx)
       return { specs: specs.length, documents: documents.length, kept }

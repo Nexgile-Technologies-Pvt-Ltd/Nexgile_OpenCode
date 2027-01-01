@@ -1,0 +1,11 @@
+id: changed
+title: A receipt with another signature goes no further
+workflow: take-receipt
+input:
+  month: 2027-01
+  receipt: '{"number":"R-17","booked":"2027-01-29","account":"DE89 3704 0044 0532 0130 00","amount":"1.00"}'
+  signature: 6e6f74207269676874
+protect:
+  - { at: receipt, do: encrypt, way: aes-256-gcm, key: bank-box, layout: { as: hex, order: [nonce, tag, text] }, bound_to: receipt 2027-01 }
+expect:
+  result: refused

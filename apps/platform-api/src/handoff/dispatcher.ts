@@ -49,7 +49,7 @@ import { REPOSITORY_MOUNT_ROOT } from '../modules/runners/control.ts'
 import { WorkspaceUnavailableError } from '../modules/runners/errors.ts'
 import { cloudSubject, placeOrRest, timeSinceLine, type Place } from '../modules/runners/line/work.ts'
 import type { RunModels } from '../modules/ai-settings/model-words.ts'
-import { workspaceRoleFor } from '../modules/runners/access.ts'
+import { placeFor } from '../modules/runners/access.ts'
 import { askedOf } from './asked.ts'
 import { runContracts } from './contracts.ts'
 import { runMeetings } from './meetings.ts'
@@ -89,6 +89,7 @@ import { isFinal, isUuid, itemIdsOf, itemKeyOf, readRun, readTaskPrompt, roundAs
 import { applyRunTry, applyStepsReport, triedJob, TRIED_JOB, type RunTryInput } from './tries.ts'
 import { roomJob, waitingJob } from './stories.ts'
 import { applyThreadChange, commentFinishedWithoutPr, type ThreadChangeInput } from './sync.ts'
+import { mayThere } from '@nexgile/platform-client'
 
 /** Calls of a runner time out after this (step 6). */
 export const RUNNER_CALL_TIMEOUT_MS = 30_000
@@ -142,8 +143,10 @@ async function buildRequest(env: HandoffEnv, tx: OrgTx, run: RunRow, repository:
     const who = await tx.named('handoff.requester_name')<{ name: string | null }>`select display_name as name from users where id = ${run.requestedBy}`
     return who[0]?.name?.trim() || 'A person'
   }
+  const automation = run.automationRunId ? await tx.named('handoff.automation_of_run')<{ id: string }>`select automation_id as id from automation_runs where org_id = ${tx.orgId} and id = ${run.automationRunId}` : []
   const common = {
     folder: `${REPOSITORY_MOUNT_ROOT}/${repository.fullName}`,
+    from: [`person:${run.requestedBy}`, ...automation.map(({ id }) => `automation:${id}`)],
     budgetUsd: run.budgetUsd,
     mode: run.mode,
     openPullRequest: run.openPullRequest,
@@ -226,8 +229,7 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
       if (!run.requestedBy) return ended(env, tx, run, { status: 'failed', errorCode: 'requester_gone' })
       if (await isArchived(tx, run.projectId)) return ended(env, tx, run, { status: 'failed', errorCode: 'repository_gone' })
       if (await workspaceGone(tx, run.workspaceId)) return ended(env, tx, run, { status: 'failed', errorCode: 'workspace_gone', commentOnItem: true })
-      const role = await workspaceRoleFor(tx, run.workspaceId, run.requestedBy)
-      if (role !== 'owner' && role !== 'editor') {
+      if (!mayThere(await placeFor(tx, run.workspaceId, run.requestedBy), 'cowork.threads.start')) {
         return ended(env, tx, run, { status: 'refused', errorCode: 'workspace_unavailable', errorMessage: 'The person who asked can no longer work in this workspace.', commentOnItem: true })
       }
       const repository = await runRepository(tx, { workspaceId: run.workspaceId, repositoryId: run.repositoryId, projectId: run.projectId })

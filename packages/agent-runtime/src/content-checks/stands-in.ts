@@ -2,7 +2,7 @@
 import type { ContentKind, Json } from '../contracts/index.ts'
 
 /** Spaces, dashes and dots say nothing in these. */
-const NUMBERS: ReadonlySet<ContentKind> = new Set<ContentKind>(['card', 'iban', 'us_ssn', 'phone', 'tax_id', 'national_id', 'health_id', 'passport', 'driving_licence', 'number_plate', 'bank_code', 'mac_address'])
+const NUMBERS: ReadonlySet<ContentKind> = new Set<ContentKind>(['card', 'iban', 'us_ssn', 'phone', 'tax_id', 'national_id', 'health_id', 'passport', 'driving_licence', 'number_plate', 'bank_code', 'mac_address', 'device_number'])
 /** A shorter one stands in half of all numbers. */
 const LEAST_SIGNS = 5
 /** `+49 30 5550 1234`, `0049…` and `030…` are one number: the end of it is the same. */

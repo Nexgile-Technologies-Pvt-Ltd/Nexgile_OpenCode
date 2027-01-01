@@ -73,7 +73,7 @@ describe("the job's view of the pull request", () => {
   })
 
   test('the fields it reads; a missing body is empty', () => {
-    expect(pullRequestDataOf(pr())).toEqual({ number: 5, state: 'open', draft: false, title: 'NEX-1 Lock', body: '', headRef: 'nex-1', headSha: SHA, baseRef: 'main', fork: false, private: true, labels: [] })
+    expect(pullRequestDataOf(pr())).toEqual({ number: 5, author: null, state: 'open', draft: false, title: 'NEX-1 Lock', body: '', headRef: 'nex-1', headSha: SHA, baseRef: 'main', fork: false, private: true, labels: [] })
     // IMP-5: its labels, by name
     expect(pullRequestDataOf(pr({ labels: [{ id: 1, name: 'urgent-fix' }, { id: 2 }, null] }))).toMatchObject({ labels: ['urgent-fix'] })
   })

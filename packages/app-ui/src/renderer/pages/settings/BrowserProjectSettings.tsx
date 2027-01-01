@@ -12,6 +12,7 @@
  *   they are kept in the workspace for every member, not in the person's keychain, and the section says so.
  */
 
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BROWSER_PROJECT_WORKSPACE_PLACE } from '@nexgile/shared/config/browser-project-file'
@@ -26,6 +27,7 @@ import type { BrowserProjectFileInfo, BrowserSavedSignIn, ElectronAPI } from '..
 import { SettingsCard, SettingsCardFooter, SettingsMenuSelectRow, SettingsRow, SettingsSection } from '@/components/settings'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
 import { environmentReviewLines } from './browser-file-review'
+import { useUnchangedSince } from '@/hooks/useTypedOn'
 
 function useProjectFile() {
   const { activeWorkspaceId } = useAppShellContext()
@@ -231,16 +233,21 @@ export function BrowserProjectFileCard({ project }: { project: ProjectFile }) {
 
 function SecretControls({ secretKey, saved, onChanged }: { secretKey: string; saved: boolean; onChanged: () => void }) {
   const { t } = useTranslation()
+  const mayChange = useRoleAllows(RPC_CHANNELS.browserSettings.SET_SECRET)
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState('')
   const [error, setError] = useState<string | null>(null)
 
+  const valueSince = useUnchangedSince(value)
   const save = async () => {
     setError(null)
+    const isValueOfThen = valueSince()
     try {
       await window.electronAPI.browserSettings.setSecret(secretKey, value)
-      setEditing(false)
-      setValue('')
+      if (isValueOfThen()) {
+        setEditing(false)
+        setValue('')
+      }
       onChanged()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -264,7 +271,7 @@ function SecretControls({ secretKey, saved, onChanged }: { secretKey: string; sa
       <span className="flex flex-col items-end gap-1">
         <span className="flex items-center gap-2">
           <input
-            type="password"
+            type="password" {...KEY_FIELD}
             autoFocus
             aria-label={t('settings.browser.testAccounts.valueFor', { key: secretKey })}
             className="h-7 w-40 rounded border border-border bg-background px-2 text-label-sm"
@@ -284,10 +291,10 @@ function SecretControls({ secretKey, saved, onChanged }: { secretKey: string; sa
     <span className="flex flex-col items-end gap-1">
       <span className="flex items-center gap-2">
         <span className="text-label-sm text-tertiary">{saved ? t('settings.browser.testAccounts.saved') : t('settings.browser.testAccounts.notSaved')}</span>
-        <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
+        {mayChange && <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
           {saved ? t('settings.browser.testAccounts.change') : t('settings.browser.testAccounts.set')}
-        </Button>
-        {saved && (
+        </Button>}
+        {saved && mayChange && (
           <Button variant="ghost" size="sm" onClick={() => { void remove() }}>
             {t('settings.browser.testAccounts.remove')}
           </Button>
@@ -382,6 +389,7 @@ export function BrowserSavedSignInsSection({ project }: { project: ProjectFile }
     return () => { live = false }
   }, [workspaceId, place])
 
+  const mayForget = useRoleAllows(RPC_CHANNELS.browserSettings.FORGET_SIGN_IN)
   const date = (ms: number) => new Date(ms).toLocaleDateString(i18n.resolvedLanguage)
 
   return (
@@ -408,13 +416,13 @@ export function BrowserSavedSignInsSection({ project }: { project: ProjectFile }
                 }),
               ].filter(Boolean).join(' · ')}
             >
-              <Button variant="ghost" size="sm" onClick={() => { if (workspaceId) void window.electronAPI.browserSettings.forgetSignIn(workspaceId, signIn.environment, signIn.session, place).then(setSignIns) }}>
+              {mayForget && <Button variant="ghost" size="sm" onClick={() => { if (workspaceId) void window.electronAPI.browserSettings.forgetSignIn(workspaceId, signIn.environment, signIn.session, place).then(setSignIns) }}>
                 {t('settings.browser.signIns.forget')}
-              </Button>
+              </Button>}
             </SettingsRow>
           ))
         )}
-        {signIns && signIns.length > 1 && (
+        {signIns && signIns.length > 1 && mayForget && (
           <SettingsCardFooter>
             <Button variant="ghost" size="md" onClick={() => { if (workspaceId) void window.electronAPI.browserSettings.forgetAllSignIns(workspaceId, place).then(setSignIns) }}>
               {t('settings.browser.signIns.forgetAll')}

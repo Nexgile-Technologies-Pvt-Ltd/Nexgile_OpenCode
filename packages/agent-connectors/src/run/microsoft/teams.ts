@@ -8,7 +8,7 @@
 import { BadInput, ChangedThere, NotDone, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { addressesIn, type Asks, instant, isAddress, isSameJson, sent } from '../asking.ts'
-import { isText } from '../common.ts'
+import { filled, isText } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import type { Show, ShownBefore, ShowParts } from '../shown.ts'
 import { afterAnOrder, listed, ORDERED, timeOf } from './common.ts'
@@ -66,7 +66,7 @@ const MAY: Readonly<Record<string, readonly [group: 'memberSettings' | 'guestSet
 }
 const mayOf = (team: Team): JsonObject => Object.fromEntries(Object.entries(MAY).flatMap(([word, [group, name]]) => (typeof team[group]?.[name] === 'boolean' ? [[word, team[group]![name] as boolean]] : [])))
 const kindOf = (one: ChannelThere): string => (one.membershipType === 'private' || one.membershipType === 'shared' ? one.membershipType : 'open')
-const shownChannel = (team: string, one: ChannelThere): JsonObject => ({ channel: `${team}/${one.id}`, name: one.displayName, kind: kindOf(one), about: one.description || null, link: one.webUrl || null })
+const shownChannel = (team: string, one: ChannelThere): JsonObject => ({ channel: filled`${team}/${one.id}`, name: one.displayName, kind: kindOf(one), about: one.description || null, link: one.webUrl || null })
 /** `…/tenants/{tenant}/teams/{team}/channels/{channel}`: whose channel it is that was shared with this team. */
 const hostOf = (one: ChannelThere): string | null => /\/teams\/([0-9a-f-]{36})\/channels\//i.exec(one['@odata.id'] ?? '')?.[1] ?? null
 

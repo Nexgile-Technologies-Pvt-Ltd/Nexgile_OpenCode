@@ -122,7 +122,7 @@ export function handoffHandlers(deps: AppDeps): Handlers<typeof HANDOFF_ROUTES> 
     const { userId } = actorOf(ctx)
     const { mayChange, seesCosts } = await viewOf(tx, userId, runs[0]!.projectId)
     const steps = env.flagEnabled('specs.run_steps', { orgId: tx.orgId, userId })
-    const open = await openableWorkspaces(tx, runs.map((r) => r.workspaceId), userId, ctx.org!.role)
+    const open = await openableWorkspaces(tx, runs.map((r) => r.workspaceId), userId, ctx.org!.standing)
     // said from the first minute, as in the window that started it: "$0 of $5" would promise a limit that stops nothing (QAL-1)
     const mayBeUnpriced = (r: RunRow) => !isFinal(r.status) && !r.spentUsd
     const unpriced = seesCosts && runs.some(mayBeUnpriced) ? ((await withoutPriceFor(env, tx, userId)).withoutPrice ?? []) : []

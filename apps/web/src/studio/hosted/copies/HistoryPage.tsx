@@ -10,6 +10,7 @@ import { formatBytes, formatDateTime, formatNumber } from '../../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../../pages/page-headings'
 import { Notice } from '../../../pages/page-parts'
 import { usePagedList } from '../../../settings/components/use-paged-list'
+import { usePeriodicRefresh } from '../../../settings/components/use-periodic-refresh'
 import { statusOf } from '../../../shell/errors'
 import { FeatureDisabledPage } from '../../../shell/FlagGate'
 import { useFlagOffByDefault } from '../../../shell/flags'
@@ -31,6 +32,7 @@ import { GOOD, STILL, WAITS } from '../trial-words'
 import { BAD, foundWords, RESTORE_PROBLEMS, RESTORE_STATES, secondsWords, triedOf, UPDATE_STATES, updateWords } from './words'
 
 const FLAG = 'studio.gaps.hst'
+const REFRESH_MS = 60_000
 const LISTS: Readonly<Record<StudioHostedHistoryOf, { name: string; none: string }>> = {
   copies: { name: 'studio.hosted.history.copies', none: 'studio.hosted.history.none.copies' }, restores: { name: 'studio.hosted.history.restores', none: 'studio.hosted.history.none.restores' },
   updates: { name: 'studio.hosted.history.updates', none: 'studio.hosted.history.none.updates' }, exports: { name: 'studio.hosted.history.exports', none: 'studio.hosted.history.none.exports' },
@@ -116,7 +118,9 @@ export function HistoryList({ client, orgId, orgSlug, of, find }: { client: Stud
   const [{ items, status, error, hasMore, loadingMore, page }, list] = usePagedList<One, { items: readonly One[]; nextCursor: string | null; total: number }>(`hosted-history:${orgId}:${of}:${find}`, async (after) => {
     const found = await client.call('studio.hosted.copiesHistory', { params: { orgId }, query: { of, find, ...(after && { after }) } })
     return { items: listOf(found, of), nextCursor: found.next, total: found.total }
-  }, { keyOf: (one) => one.id })
+  }, { keyOf: (one) => one.id, quiet: true })
+  // a backup that is being made stands there as made once it is
+  usePeriodicRefresh(() => void list.refresh(), REFRESH_MS)
   const total = page?.total ?? 0
   const isSearched = find !== ''
   if (error !== null && statusOf(error) === 404) return <Notice tone="info">{t('studio.hosted.watch.noRuntime')}</Notice>

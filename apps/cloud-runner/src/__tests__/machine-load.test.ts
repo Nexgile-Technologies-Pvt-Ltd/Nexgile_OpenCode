@@ -12,26 +12,28 @@ let root: string
 const at = (name: string) => join(root, name)
 beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), 'machine-load-'))
-  for (const dir of ['cgroup', 'proc', 'none', 'data']) mkdirSync(at(dir))
+  for (const dir of ['cgroup', 'proc', 'none', 'data', 'cgroup1/memory', 'cgroup1/cpuacct']) mkdirSync(at(dir), { recursive: true })
   writeFileSync(at('cgroup/memory.current'), `${3 * GIB}\n`)
   writeFileSync(at('cgroup/memory.stat'), `anon 5\nactive_file 7\ninactive_file ${GIB}\n`)
+  writeFileSync(at('cgroup1/memory/memory.usage_in_bytes'), `${3 * GIB}\n`)
+  writeFileSync(at('cgroup1/memory/memory.stat'), `cache 5\ninactive_file 1\ntotal_inactive_file ${2 * GIB}\n`)
   writeFileSync(at('proc/meminfo'), 'MemTotal:        4000000 kB\nMemFree:          100000 kB\nMemAvailable:    1000000 kB\n')
 })
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
 /** A reader with a clock of its own: each wait is 200 ms, and the machine works with `cpus` processors meanwhile. */
-function made(cpus: number, extra: Partial<MachineLoadOptions> = {}, kind: 'cgroup' | 'proc' = 'cgroup') {
+function made(cpus: number, extra: Partial<MachineLoadOptions> = {}, kind: 'cgroup' | 'cgroup1' | 'proc' = 'cgroup', used = 500) {
   let now = 1_000
-  let used = 500
   const write = () => {
     writeFileSync(at('cgroup/cpu.stat'), `usage_usec ${Math.round(used * 1_000)}\nuser_usec 1\n`)
+    writeFileSync(at('cgroup1/cpuacct/cpuacct.usage'), `${BigInt(Math.round(used)) * 1_000_000n}\n`)
     writeFileSync(at('proc/stat'), `cpu  ${Math.round(used / 10)} 0 0 99999 5 0 0 0 0 0\ncpu0 1 1 1 1 1 1 1 1 1 1\n`)
   }
   const pass = (ms: number) => { now += ms; used += cpus * ms; write() }
   write()
   const reader = new MachineLoadReader({
     dataDir: at('data'),
-    cgroupRoot: at(kind === 'cgroup' ? 'cgroup' : 'none'),
+    cgroupRoot: at(kind === 'proc' ? 'none' : kind),
     procRoot: at('proc'),
     statfs: () => ({ blocks: 5_000, bfree: 2_000, bavail: 2_000, bsize: 1_048_576 }),
     now: () => now,
@@ -64,6 +66,11 @@ describe('what is in use', () => {
     expect(waits).toBe(3)
     pass(1)
     expect((await reader.read(GIB)).cpus).toBe(1)
+  })
+
+  it('reads a host with version 1 of cgroups, also after a year of work', async () => {
+    const { reader } = made(1.5, {}, 'cgroup1', 366 * 86_400_000)
+    expect(await reader.read(5 * GIB)).toMatchObject({ cpus: 1.5, memoryBytes: GIB })
   })
 
   it('takes the numbers of the kernel where the container has no cgroup of its own', async () => {

@@ -39,6 +39,18 @@ Each thread has a card in its workstream, with its state:
 You do not need to keep the tab open. The bell tells you when a thread needs you, fails or finishes, and by email for
 the first two ([Notifications](./cloud-notifications.md)).
 
+## A goal that is a number
+
+Where your organisation has it, a workstream has the page **Goal** (the target in its header). There you say what should be reached, such as "the
+build takes under 10 minutes", how it is measured (a command that prints a number, a check of the Git host, or a connected source), what must not
+get worse, and what it may cost each week. Each day or week the app measures the number, and the coordinator chooses one or two threads that bring it
+nearer. They start as the workstream's threads always do: by themselves, or after you said yes on their card.
+
+- Only a person changes the goal, and only on that page. A message in the chat, an issue or a file does not.
+- A value that changed what measures it, or that made something else worse, does not count. The page says so.
+- The work ends when the goal is reached, when its last day is over, or after three rounds without a better number, with a report of what is needed.
+  When the week's money is used, it goes on by itself on Monday.
+
 ## Answering a thread
 
 Open the thread from its card and answer its question in its chat; it goes on from there. For a budget request, choose

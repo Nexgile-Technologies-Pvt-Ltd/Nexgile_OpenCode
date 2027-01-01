@@ -4,11 +4,11 @@ A company that has worked for years has its requirements, bugs and decisions in 
 them from there: a Jira project is copied into a Specs project, the copy follows what changes in Jira, and the agent makes
 features, requirements and work items from it, group by group. When you want it, work items then
 [follow their tickets](#work-items-that-follow-their-tickets), and tickets follow their work items in the fields that you
-choose. Nexgile **only reads** tickets until an Owner or Admin presses [**Start**](#start) and gives it a token that may write.
+choose. A ticket can also [give the agent work](../cloud/agents-in-tickets.md). Nexgile **only reads** tickets until an Owner or Admin presses [**Start**](#start) and gives it a token that may write.
 
 Work items of **Azure DevOps Boards** are copied, imported and followed in the same way:
 [Tickets from Azure DevOps Boards](azure-boards.md) says what is different there. The same goes for **GitHub Issues** and **GitLab
-Issues**: [Tickets from GitHub Issues and GitLab Issues](github-gitlab-issues.md). An export of **ServiceNow** or **Rally** is imported
+Issues** ([Tickets from GitHub Issues and GitLab Issues](github-gitlab-issues.md)) and for **Linear** ([Tickets from Linear](linear.md)). An export of **ServiceNow** or **Rally** is imported
 [as a file](skills.md#an-export-of-servicenow-or-rally).
 
 The service is the "Tickets from Jira" section of
@@ -265,7 +265,7 @@ has everybody who has a ticket of this project. For somebody who has none yet, a
 ### How fast
 
 Nexgile asks Jira **every 5 minutes** what changed while this is on. With a **webhook**, Jira tells it by itself and a change
-is here within seconds, a comment too. If a message is lost, the next question finds the change, so nothing depends on the webhook. A change
+is here within seconds, a comment too. If a message is lost, the next question finds the change, so the copy does not depend on the webhook. Only what [starts the agent](../cloud/agents-in-tickets.md) does. A change
 is applied once, whether it came by a message, by a question, or by both.
 
 **Hear of changes at once** has two ways to make the webhook:

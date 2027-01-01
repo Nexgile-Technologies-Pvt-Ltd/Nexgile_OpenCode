@@ -205,7 +205,7 @@ test('a view keeps them, and an area without the part `runs` knows none of them'
   const filter = { agent: 'refunds/clerk,letters/clerk', has: 'file,-wait', tag: 'a, b\nlate', not: 'tag', moreTokensThan: '4000' }
   const made = await call(program, auditor, 'POST', '/api/v1/areas/finance/run-views', { name: 'Two clerks', filter, isShared: true })
   expect([made.status, made.body.filter]).toEqual([201, filter])
-  const without = await createInstallation()
+  const without = await createInstallation(undefined, undefined, { off: ['runs'] })
   try {
     const plain = await without.start({ parts: () => [] })
     const person = await addPerson(plain, 'auditor', { finance: ['auditor'] })

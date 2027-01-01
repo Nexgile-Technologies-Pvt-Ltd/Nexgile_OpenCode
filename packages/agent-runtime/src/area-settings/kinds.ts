@@ -65,6 +65,8 @@ interface Common<Value> {
 export interface SettingUsers<Value> {
   hold(tx: AreaTx): Promise<void>
   problems(tx: AreaTx, change: Pick<SettingApplied<Value>, 'key' | 'before' | 'after' | 'by'>): Promise<SettingProblem[]>
+  /** Why whoever makes this change may not make it, though they may change settings: a sentence. Null: they may. Asked again when a second administrator agrees, of whoever proposed it. */
+  mayNot?(tx: AreaTx, change: Pick<SettingApplied<Value>, 'key' | 'before' | 'after' | 'by'>): Promise<string | null>
   /** What speaks against the change and does not forbid it: whoever makes it, and whoever agrees to it, says that they know. `now`: other settings of the area. */
   doubts?(tx: AreaTx, change: Pick<SettingApplied<Value>, 'key' | 'before' | 'after'>, now: (name: string) => unknown): Promise<SettingDoubt[]>
   /** Whether a second administrator has to agree to this change, because of what else becomes looser with it: beside `second`, and never in place of it. Asked after `problems`, which may have looked at the database for it. */

@@ -20,4 +20,10 @@ describe('a turn that is not drawn again', () => {
     expect(turnCardPropsEqual(turn({ changesAction: undo('one') }), turn())).toBe(false)
     expect(turnCardPropsEqual(turn({ changesAction: undo('one', true) }), turn({ changesAction: undo('two') }))).toBe(false)
   })
+
+  it('is drawn again when a link points at one of its steps, and when it does no more', () => {
+    expect(turnCardPropsEqual(turn(), turn({ shownStep: 'm3' }))).toBe(false)
+    expect(turnCardPropsEqual(turn({ shownStep: 'm3' }), turn({ shownStep: 'm4' }))).toBe(false)
+    expect(turnCardPropsEqual(turn({ shownStep: 'm3' }), turn())).toBe(false)
+  })
 })

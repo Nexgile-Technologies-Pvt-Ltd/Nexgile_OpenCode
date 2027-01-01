@@ -8,7 +8,9 @@
  * agent turn's its agent run and execution (TST-4, `testTurn`).
  */
 import type { Db, Tx } from '@nexgile/db'
-import type { AgentPromptToolPolicy, OrgRole } from '@nexgile/platform-client'
+import type { AgentPromptToolPolicy } from '@nexgile/platform-client'
+import { acrossTheirOrganisations, standingAcross } from '../authz/own-roles.ts'
+import { type Standing } from '../authz/policy.ts'
 import { coworkWorkspaceOfToken } from '../modules/oauth/cowork.ts'
 import type { ApiTokenPrincipal, OAuthPrincipal } from '../http/context.ts'
 import { findSession } from '../specs/lost-programs/store.ts'
@@ -34,13 +36,13 @@ export interface WhoamiRow {
   organisations: Array<{ id: string; slug: string; name: string }>
 }
 
-/** One organisation of the person, with their role there (the tools look keys up in each). */
+/** One organisation of the person, with who they are there (the tools look keys up in each). */
 export interface McpOrganisation {
   id: string
   slug: string
   name: string
-  /** `viewer`, the lowest, where the person is only a guest of projects (SGN-10): `inOrg` of tools/lookup.ts decides what that is. */
-  role: OrgRole
+  /** A Viewer, the lowest, where the person is only a guest of projects (SGN-10): `inOrg` of tools/lookup.ts decides what that is. */
+  standing: Standing
 }
 
 /** Where a person has something: the organisations they are a member of, and those with a project they have a role on as a guest. */
@@ -289,15 +291,18 @@ export function dbMcpStore(db: Db): McpStore {
     async organisations(userId, limit, onlyOrgId = null) {
       const rows = await db.withUser(
         userId,
-        (tx) => tx.sql<McpOrganisation>`
-          select o.id, o.slug, o.name, m.role
-          from ${ORGS_OF(tx, userId)} m join organizations o on o.id = m.org_id
-          where o.deleted_at is null and (${onlyOrgId}::uuid is null or o.id = ${onlyOrgId}::uuid)
-          order by o.name, o.id
-          limit ${limit}`,
+        async (tx) => {
+          await acrossTheirOrganisations(tx, userId)
+          return tx.sql<Omit<McpOrganisation, 'standing'> & { standing: Standing | null }>`
+            select o.id, o.slug, o.name, ${standingAcross(tx)} as standing
+            from ${ORGS_OF(tx, userId)} mine join organizations o on o.id = mine.org_id left join memberships m on m.org_id = o.id and m.user_id = ${userId}
+            where o.deleted_at is null and (${onlyOrgId}::uuid is null or o.id = ${onlyOrgId}::uuid)
+            order by o.name, o.id
+            limit ${limit}`
+        },
         { name: 'mcp.organisations' },
       )
-      return rows.map((o) => ({ id: o.id, slug: o.slug, name: o.name, role: o.role }))
+      return rows.map((o) => ({ id: o.id, slug: o.slug, name: o.name, standing: o.standing ?? { role: 'viewer' } }))
     },
   }
 }

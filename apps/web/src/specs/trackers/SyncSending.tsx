@@ -16,10 +16,11 @@
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { WORK_ITEM_TICKET_FIELDS, type TrackerChanges, type TrackerChangeToSend, type TrackerSendingBody, type TrackerSync, type WorkItemPriority } from '@nexgile/platform-client'
+import { ticketKindOf, WORK_ITEM_TICKET_FIELDS, type TrackerChanges, type TrackerChangeToSend, type TrackerSendingBody, type TrackerSync, type WorkItemPriority } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { formatDate, formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { CredentialFields } from '../../settings/pages/ConnectionParts'
 import { connectionProblem, emptyForm, hasProblems, writerBody, writerProblems, type ConnectionField, type FormProblems } from '../../settings/pages/connection-model'
@@ -141,7 +142,7 @@ export function SyncSending({ orgId, orgSlug, projectKey, view, owners, client, 
       )}
       {lists && lists.problems.length > 0 && (
         <List name="problems" title={t(sending.on && view.on ? 'specs.trackers.sync.sending.refused' : 'specs.trackers.sync.sending.wouldNot')} none="" more={lists.moreProblems} rows={lists.problems.map((p) => {
-          const words = ticketProblemWords(p.ticket, p, locale, t)
+          const words = ticketProblemWords({ ...p.ticket, kind: ticketKindOf(tracker.kind) }, p, locale, t)
           return { id: `${p.ticket.key} ${p.field} ${p.code}`, about: <>{itemLink(p.item)} <TicketLink ticket={p.ticket}>{p.ticket.key}</TicketLink></>, words: t(words.key, words.values) }
         })}>
           {usable && view.on && sending.on && sending.enabled && lists.problems.some((p) => sends.includes(p.field)) && button('retry', t('specs.trackers.sync.sending.tryAll'), onRetry)}
@@ -209,6 +210,7 @@ const TOKEN_KEYS: Readonly<Record<TrackerSync['tracker']['kind'], string>> = {
   azure_devops: 'specs.trackers.sync.sending.tokenAzure',
   github_issues: 'specs.trackers.sync.sending.tokenGithub',
   gitlab_issues: 'specs.trackers.sync.sending.tokenGitlab',
+  linear: 'specs.trackers.sync.sending.keyLinear',
 }
 /** The fields of a sign-in, in the order they stand in. */
 const CREDENTIAL_ORDER = ['tenant', 'clientId', 'token', 'secret', 'certificate', 'privateKey', 'ends'] as const satisfies readonly ConnectionField[]
@@ -227,7 +229,7 @@ export function StartSendingDialog({ view, owners, locale, onStart, onClose }: {
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [busy, setBusy] = useState(false)
   const running = useRef(false)
-  const mine = writerProblems(form, new Date())
+  const mine = writerProblems(form, new Date(serverNow()))
   const problems: FormProblems = { ...Object.fromEntries(Object.entries(mine).filter(([field]) => left.has(field as ConnectionField))), ...refused }
   const sends = sentWith(owners)
   const sets = WORK_ITEM_TICKET_FIELDS.filter((field) => owners[field] === 'jira')

@@ -18,7 +18,7 @@ import { BITBUCKET_API_HOST } from '../bitbucket/api.ts'
 import { CLOUD_SCOPES } from '../bitbucket/cloud.ts'
 import { BITBUCKET_CLOUD_HOST } from '../bitbucket/place.ts'
 import type { FetchRules } from '../gitlab.ts'
-import { commitEmail, commitName, HostAway, HostSaidNo, type AsPerson, type HostPerson, type PersonWork, type RegisteredHost } from './hosts.ts'
+import { type AtServer, commitEmail, commitName, HostAway, HostSaidNo, type AsPerson, type HostPerson, type PersonWork, type RegisteredHost } from './hosts.ts'
 import { askAs, askForAccess, kept, knowsUs, listOf, objectIn, openedOr, part, readPerson, textOf, type SignInParts } from './oauth.ts'
 
 const NAME = 'Bitbucket'
@@ -103,10 +103,16 @@ async function serverPerson(rules: FetchRules, baseUrl: string, token: string): 
   return { id: String(user.id), login, name: commitName(user.displayName, login), email }
 }
 
+/** The name of a person in the addresses of a server's API, which is not always their login (`slug`). */
+export async function bitbucketServerSlug(rules: FetchRules, baseUrl: string, token: string, login: string): Promise<string> {
+  const found = await readPerson(rules, `${baseUrl}/rest/api/latest/users?${new URLSearchParams({ filter: login, limit: '100' })}`, NAME, token)
+  return textOf(listOf(found.values).find((u) => u.name === login)?.slug) ?? login.toLowerCase()
+}
+
 // ── what is done as the person ───────────────────────────────────────────────
 
 /** A repository's own part of the API. */
-function repositoryApi({ repository }: AsPerson): string {
+export function bitbucketRepositoryApi({ repository }: { repository: AtServer }): string {
   const [owner = '', name = ''] = repository.fullName.split('/').map(encodeURIComponent)
   return isCloud(repository.baseUrl) ? `${CLOUD_API}/repositories/${owner}/${name}` : `${repository.baseUrl}/rest/api/latest/projects/${owner}/repos/${name}`
 }
@@ -121,7 +127,7 @@ export function bitbucketWork(rules: FetchRules): PersonWork {
   }
   /** The branches that a repository usually restricts, and how the names of its release branches begin. */
   async function restricted(as: AsPerson): Promise<{ names: Set<string>; release: string[] }> {
-    const api = repositoryApi(as)
+    const api = bitbucketRepositoryApi(as)
     const cloud = isCloud(as.repository.baseUrl)
     const [main, model] = await Promise.all(
       cloud ? [read(as, `${api}?fields=mainbranch.name`), read(as, `${api}/effective-branching-model`)] : [read(as, `${api}/default-branch`), read(as, `${api.replace('/rest/api/', '/rest/branch-utils/')}/branchmodel`)],
@@ -147,7 +153,7 @@ export function bitbucketWork(rules: FetchRules): PersonWork {
     async openPull(as, { title, body, head, base, draft }) {
       const cloud = isCloud(as.repository.baseUrl)
       const text = { title: title.slice(0, BITBUCKET_TITLE_MAX), description: shortened(body, BITBUCKET_DESCRIPTION_MAX), ...(draft ? { draft: true } : {}) }
-      const res = await askAs(rules, `${repositoryApi(as)}/${cloud ? 'pullrequests' : 'pull-requests'}`, {
+      const res = await askAs(rules, `${bitbucketRepositoryApi(as)}/${cloud ? 'pullrequests' : 'pull-requests'}`, {
         name: NAME, token: as.token, signal: as.signal, method: 'POST',
         json: cloud ? { ...text, source: { branch: { name: head } }, destination: { branch: { name: base } } } : { ...text, fromRef: { id: `refs/heads/${head}` }, toRef: { id: `refs/heads/${base}` } },
       })

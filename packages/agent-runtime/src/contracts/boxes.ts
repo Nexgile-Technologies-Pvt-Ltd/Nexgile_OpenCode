@@ -21,8 +21,8 @@ export const WORKBENCH = 'workbench'
 export const BOX_LIMITS = ['time', 'memory', 'processes', 'disk', 'output', 'files'] as const
 export type BoxLimit = (typeof BOX_LIMITS)[number]
 
-/** How boxes are made here. `gvisor`: a kernel of its own stands between the program and the machine. `container`: only the kernel of the machine does. */
-export const BOX_WAYS = ['gvisor', 'container'] as const
+/** How boxes are made here. `gvisor`: a kernel of its own stands between the program and the machine. `container`: only the kernel of the machine does. `e2b`: in a machine of its own, outside of this network (APP-4). */
+export const BOX_WAYS = ['gvisor', 'container', 'e2b'] as const
 export type BoxWay = (typeof BOX_WAYS)[number]
 
 export interface BoxLimits {
@@ -54,7 +54,7 @@ export interface BoxCall {
   /** Hosts out of `sites` that it may not reach all the same. */
   never?: readonly string[]
   limits: BoxLimits
-  /** Whose program it is. That of a model runs in a box of the way `gvisor` alone. */
+  /** Whose program it is. That of a model does not run in a box of the way `container`. */
   writtenBy: 'people' | 'agent'
   /** The box is made for this call: from this image, with so much of a processor. Without it, as the service makes its boxes. */
   made?: { image: string; processors: number }

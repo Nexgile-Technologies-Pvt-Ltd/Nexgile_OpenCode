@@ -26,7 +26,7 @@ import type { AuditSink } from '../../audit/sink.ts'
 import type { PlatformConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
 import { SafeFetchError } from '../../http/safe-fetch.ts'
-import { developmentRules } from '../../knowledge/connections/development.ts'
+import { developmentRules, FAKE_SCANNER_HOSTS } from '../../knowledge/connections/development.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter, MetricsRegistry } from '../../observability/metrics.ts'
 import type { DecryptForOrg, EncryptForOrg } from '../../notifications/email-data.ts'
@@ -129,8 +129,11 @@ export function createGitTokenDeps(base: {
   }
   const { validations, issued, webhooks } = counters
   const { azureDevOpsFakeUrl, bitbucketFakeUrl } = base.config.gitHosts
+  const { connectionsFakeUrl } = base.config.knowledge
   // a developer's machine: Microsoft's and Atlassian's hosts answer from the made-up ones
-  const fakes = [...(azureDevOpsFakeUrl ? [{ url: azureDevOpsFakeUrl, hosts: AZURE_HOSTS }] : []), ...(bitbucketFakeUrl ? [{ url: bitbucketFakeUrl, hosts: [...BITBUCKET_CLOUD_HOSTS, BITBUCKET_DEVELOPMENT_SERVER] }] : [])]
+  const fakes = [...(azureDevOpsFakeUrl ? [{ url: azureDevOpsFakeUrl, hosts: AZURE_HOSTS }] : []), ...(bitbucketFakeUrl ? [{ url: bitbucketFakeUrl, hosts: [...BITBUCKET_CLOUD_HOSTS, BITBUCKET_DEVELOPMENT_SERVER] }] : []),
+    // SCN-3: the scanners
+    ...(connectionsFakeUrl ? [{ url: connectionsFakeUrl, hosts: FAKE_SCANNER_HOSTS }] : [])]
   return {
     db: base.db,
     config: base.config,

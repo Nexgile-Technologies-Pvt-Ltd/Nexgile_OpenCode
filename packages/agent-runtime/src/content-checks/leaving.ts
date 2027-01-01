@@ -10,7 +10,7 @@ import { asksPerson } from './note.ts'
  */
 export async function mayLeave<T extends Json>(checks: Pick<ContentChecks, 'check'>, { value: whole, ...asked }: { areaId: string; caseId: string; place: ContentPlace; value: T; release?: string }): Promise<T | null> {
   const { verdict, value, ...note } = await checks.check({ ...asked, value: whole })
-  const away = note.checks?.filter(({ isAway }) => isAway).map(({ check }) => check) ?? []
+  const away = note.checks?.filter(({ isAway, isForGood }) => isAway && !isForGood).map(({ check }) => check) ?? []
   if (away.length > 0) throw new CheckAway(away)
   return verdict === 'refuse' || heldHarms(note).length > 0 || asksPerson(note) ? null : (value as Json as T)
 }

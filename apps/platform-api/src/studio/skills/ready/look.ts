@@ -6,8 +6,9 @@ import { SKILL_TEXT } from '@nexgile/agent-spec/skills'
 import { copyFrom, type ReadyCopy, type ReadySkill } from '@nexgile/agent-spec/skills/ready'
 import type { OrgTx } from '@nexgile/db'
 import {
-  STUDIO_READY_LIMITS, STUDIO_READY_WRITES, type OrgRole, type StudioReadyCopy, type StudioReadyInProject, type StudioReadyPlace, type StudioReadyReaders, type StudioReadySkill, type StudioReadySkillOne, type StudioReadySkills, studioRightAllows,
+  STUDIO_READY_LIMITS, STUDIO_READY_WRITES,  type StudioReadyCopy, type StudioReadyInProject, type StudioReadyPlace, type StudioReadyReaders, type StudioReadySkill, type StudioReadySkillOne, type StudioReadySkills, studioRightAllows,
 } from '@nexgile/platform-client'
+import { type Standing } from '../../../authz/policy.ts'
 import { packageFile } from '../../projects/files.ts'
 import { openProject } from '../../projects/service.ts'
 import { filesOf, readFiles } from '../../projects/store.ts'
@@ -21,9 +22,7 @@ import { placesChanged } from './own.ts'
 import { contentOf, filesOfReady, findReady, needReady, newerThan, readySkills } from './shelf.ts'
 import * as db from './store.ts'
 
-export interface Looker extends Caller {
-  role: OrgRole
-}
+export type Looker = Caller & Standing
 
 /** `isKept`: this copy gets its newer version from the library or from a repository, and nobody is offered another one here. */
 const newerOf = (copy: ReadyCopy, isKept: boolean): string | null => (isKept ? null : newerThan(copy))
@@ -82,7 +81,7 @@ async function ownOf(tx: OrgTx, { in: where, id, name }: Pick<db.PlaceRow, 'in' 
 const record = (value: unknown): Record<string, unknown> => (value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {})
 const words = (value: unknown): string[] => (Array.isArray(value) ? value.filter((one) => typeof one === 'string') : [])
 /** The calls with which an agent looks something up in texts, and those with which it asks tables. */
-const LOOKS_UP = ['search', 'facts', 'ask_facts', 'page', 'browse', 'resource']
+const LOOKS_UP = ['search', 'facts', 'ask_facts', 'ask_web', 'page', 'browse', 'resource']
 
 /** Who could read a skill here, and what each of them can do beside it. */
 export async function readersIn(tx: OrgTx, projectId: string, mayChange: boolean): Promise<StudioReadyReaders> {
@@ -100,7 +99,7 @@ export async function readersIn(tx: OrgTx, projectId: string, mayChange: boolean
     const always = words(value.always_read)
     return {
       id, title: typeof value.title === 'string' && value.title.trim() !== '' ? value.title.slice(0, 200) : id, always, whenNeeded: words(value.skills).filter((name) => !always.includes(name)),
-      writes: STUDIO_READY_WRITES.filter((kind) => kinds.includes(kind)), tables: own.includes('question'), sources: own.some((call) => LOOKS_UP.includes(call)),
+      writes: STUDIO_READY_WRITES.filter((kind) => kinds.includes(kind)), tables: own.includes('question'), sources: own.some((call) => LOOKS_UP.includes(call)), callsTools: value.max_tool_calls !== 0,
     }
   })
   const names = of(/^skills\/[^/]+\/SKILL\.md$/).map((path) => path.slice('skills/'.length, -SKILL_TEXT.length - 1))

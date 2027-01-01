@@ -21,7 +21,7 @@ const oneLine = (text: string) => text.replace(/[\s\p{Cc}]+/gu, ' ').trim()
  * The rules an item changes: those of its own criteria. For one that names no criterion they are its spec's, unless other
  * items of the spec say which of them does (as in `waits.ts`).
  */
-async function rulesOfItem(tx: OrgTx, item: { id: string }): Promise<ReadonlySet<string>> {
+export async function rulesOfItem(tx: OrgTx, item: { id: string }): Promise<ReadonlySet<string>> {
   const rows = await tx.named('specs.holds.item_rules')<{ ruleId: string }>`
     with changed as (
       select c.criterion_id, c.rule_id, c.spec_id from work_items w

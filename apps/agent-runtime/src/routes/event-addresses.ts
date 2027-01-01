@@ -10,6 +10,7 @@ import {
 import { SecretUnreadable } from '@nexgile/agent-runtime/secrets'
 import { type AreaTx, EVENT_OUTCOMES, type EventArrivalToSee, type EventOutcome, getSettingProposal, pageOf, ROLES } from '@nexgile/agent-runtime/store'
 import { LEAST_SECRET_BYTES } from '@nexgile/agent-runtime/triggers'
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
 import { actorOf, type Caller } from '../http/caller.ts'
@@ -21,6 +22,7 @@ import { maySeeValues, rolesOf } from '../runs/may-see.ts'
 import type { Runtime } from '../runtime.ts'
 import { readValue } from '../settings.ts'
 import { Setting, settingsToSee } from './area-settings.ts'
+import { FormChoices, withChoices } from './connection-choices.ts'
 import { ChangedBy, namesIn } from './people.ts'
 import { idempotencyKey } from './starts.ts'
 
@@ -67,6 +69,8 @@ const Address = z.object({
   state: z.enum(['on', 'no_secret', 'gone']),
   /** A value that every run needs and that nobody takes out of the message, for example since a new release. Every event is refused until somebody says where it stands. */
   lacks: z.string().nullable(),
+  /** A name behind which the area has several connections, and nobody says which one is meant. Every event is refused until somebody does. */
+  lacksChoice: z.string().nullable(),
   secret: z.object({
     /** `there`: the other system makes it, and somebody enters it here. `none`: this way needs none. */
     madeBy: z.enum(['here', 'there', 'none']),
@@ -142,10 +146,10 @@ function mayChange({ settings, settingsDesk }: Runtime, area: string, caller: Ca
 }
 const mayAct = (caller: Caller, area: string): boolean => ACTS.roles.some((role) => rolesOf(caller, area).has(role))
 
-const text = (word: string | null): string => (word ?? '').toLocaleLowerCase()
+const text = (word: string | null): string => lookedFor(word ?? '')
 function fits({ title, workflowTitle, packageTitle, workflow, package: name, id }: AddressToSee, search: string): boolean {
   const all = [title, workflowTitle, packageTitle, workflow, name, id].map(text).join('\n')
-  return search.toLocaleLowerCase().split(/\s+/).every((word) => all.includes(word))
+  return lookedFor(search).split(/\s+/).every((word) => all.includes(word))
 }
 const nameToSort = ({ title, workflowTitle, workflow }: AddressToSee): string => title ?? workflowTitle ?? workflow
 
@@ -172,6 +176,8 @@ const Look = z.object({
   isTaken: z.boolean(),
   /** What the run gets. Null: it gets nothing, because the event is not taken. */
   input: z.unknown(),
+  /** Which of several connections the run works with, where the address says it for this event: `{ supplier: "south" }`. */
+  connections: z.record(z.string(), z.string()).nullable(),
   problems: z.array(z.object({ field: z.string(), /** Where it stands in the message, or should. */ place: z.string().nullable(), code: z.string(), message: z.string() })),
   /** Of the case. Null: there is none, or the caller may not see values. */
   caseKey: z.string().nullable(),
@@ -252,6 +258,8 @@ export const eventAddressRoutes = [
         package: z.string(), packageTitle: z.string(), version: z.string(), workflow: z.string(), title: z.string(), description: z.string().nullable(),
         /** As its file has it: docs/agents/package-format.md. */
         input: z.record(z.string(), z.unknown()),
+        /** Where the area has several connections under one name: what the address can say, as `connections` of its value. */
+        connections: z.array(FormChoices),
         /** Why no event can start it: it acts in the name of a person. Null: one can. */
         whyNot: z.enum(['needs_person']).nullable(),
       })),
@@ -262,10 +270,10 @@ export const eventAddressRoutes = [
       /** A second administrator has to agree to a new one. */
       twoPeople: z.boolean(),
     }),
-    async handle({ runtime, area }) {
+    async handle({ runtime, area, caller }) {
       const { settings, settingsDesk, files, eventAddresses } = runtime
       return {
-        workflows: (await eventAddresses.workflows(area)).map((one) => ({ ...one, input: { ...one.input } })),
+        workflows: await withChoices(runtime, caller, area, await eventAddresses.workflows(area)),
         forms: SIGN_FORMS.map((form) => ({ form, secret: secretOfForm({ form } as EventAddress['sign']) })), certificates: settings.clientCertificateHeader !== null,
         limits: { kilobytes: Math.floor(mostOfAnEvent(files.isOn(area)) / 1024), mostKilobytes: MOST_KILOBYTES, perMinute: DEFAULT_PER_MINUTE, mostPerMinute: MOST_PER_MINUTE, keepDays: MOST_KEEP_DAYS },
         twoPeople: settingsDesk.one(area, OF_A_NEW_ONE).second !== 'never',

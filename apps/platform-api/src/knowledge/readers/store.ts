@@ -94,9 +94,18 @@ export async function storePrincipals(tx: OrgTx, sourceId: string, principals: r
     for (const row of stored) ids.set(row.externalId, row.id)
   }
   // Each member of a group, and each reader of a list, is checked against this table by a plan that the connection keeps.
-  // One from when the table was small reads all of it: 50,000 people took a minute, more than a statement may.
-  if (all.length >= MANY_PRINCIPALS) await tx.named('knowledge.readers.plan_anew')`discard plans`
+  // One from when the table was small reads all of it: 50,000 people took a minute, more than a statement may. And one that is made
+  // anew does so too when PostgreSQL counted the table before these rows were in it (migration 0743)
+  if (all.length >= MANY_PRINCIPALS) {
+    await tx.named('knowledge.readers.counted')`select count_knowledge_principals()`
+    await tx.named('knowledge.readers.plan_anew')`discard plans`
+  }
   return ids
+}
+
+/** After the members of groups are stored, `count` in all: PostgreSQL is told of many, else it goes on holding the table to be as small as it was (migration 0743). */
+export async function countMembers(tx: OrgTx, count: number): Promise<void> {
+  if (count >= MANY_PRINCIPALS) await tx.named('knowledge.readers.members_counted')`select count_knowledge_principal_members()`
 }
 
 /** The people of a group, all of them as of `at`: who is not named is not in it any more, and holds nothing by it from now on. `problem`: why they are not known. */

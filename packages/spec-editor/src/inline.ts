@@ -805,10 +805,14 @@ function writeInlineRaw(nodes: readonly InlineJSON[], options: InlineWriteOption
     if (lead) {
       out += lead
       body = body.slice(lead.length)
+      // nothing but blanks: there is nothing to put between two signs, and `****` would be read as words
+      if (body === '') continue
     }
     for (let k = common; k < marks.length; k++) {
       const mark = marks[k]!
       open.push(mark)
+      // `!` directly before a link would make a picture of it
+      if (options.escapeAll && mark.type === N.link && out.endsWith('!')) out = `${out.slice(0, -1)}\\!`
       out += mark.type === N.link ? '[' : (MARK_DELIMS[mark.type]?.(mark)[0] ?? '')
     }
     const next = kept[index + 1]
@@ -890,15 +894,63 @@ export function writeInline(nodes: readonly InlineJSON[], options: InlineWriteOp
   const expected = options.singleLine ? toSingleLine(nodes) : nodes
   if (inlineEqual(parseInline(plain), expected)) return plain
   const escaped = writeInlineRaw(nodes, { ...options, escapeAll: true })
-  if (!UNDERSCORES.test(plain) || inlineEqual(parseInline(escaped), expected)) return escaped
+  if (inlineEqual(parseInline(escaped), expected)) return escaped
   // `_` does not begin or end inside a word, nor in Chinese, which has no spaces: `*` does.
-  const starred = nodes.map(withStars)
-  const expectedStars = expected.map(withStars)
-  for (const escapeAll of [false, true]) {
-    const text = writeInlineRaw(starred, { ...options, escapeAll })
-    if (inlineEqual(parseInline(text), expectedStars)) return text
+  if (UNDERSCORES.test(plain)) {
+    const starred = nodes.map(withStars)
+    const expectedStars = expected.map(withStars)
+    for (const escapeAll of [false, true]) {
+      const text = writeInlineRaw(starred, { ...options, escapeAll })
+      if (inlineEqual(parseInline(text), expectedStars)) return text
+    }
+  }
+  return withoutSignsAsWords(nodes, expected, escaped, options)
+}
+
+const EMPHASIS: ReadonlySet<string> = new Set([N.bold, N.italic, N.strike, N.highlight])
+
+/** What a reader sees of inline content, without its blanks: its words, and where a picture stands. */
+function wordsOf(nodes: readonly InlineJSON[]): string {
+  return nodes.map((node) => (isPendingInsertion(node) ? '' : node.type === N.text ? (node.text ?? '').replace(/\s+/g, '') : node.type === N.image ? '\n' : '')).join('')
+}
+
+/**
+ * Markdown has no form for a bold passage that ends with a mark and goes on with a letter, such as **User Story:** when the space behind it was
+ * deleted: `**User Story:**As` reads back as stars among the words, in this editor, on a Git host and for an agent. There the marks at the edge of
+ * the passage are written outside it (`**User Story**:As`); where that is not enough, the words are written without the emphasis.
+ */
+function withoutSignsAsWords(nodes: readonly InlineJSON[], expected: readonly InlineJSON[], escaped: string, options: InlineWriteOptions): string {
+  const words = wordsOf(expected)
+  const reads = (text: string) => wordsOf(parseInline(text)) === words
+  if (reads(escaped)) return escaped
+  for (const form of [withoutEdges(nodes).map(withStars), nodes.map(withoutEmphasis)]) {
+    for (const escapeAll of [false, true]) {
+      const text = writeInlineRaw(form, { ...options, escapeAll })
+      if (reads(text)) return text
+    }
   }
   return escaped
+}
+
+function withoutEmphasis(node: InlineJSON): InlineJSON {
+  return node.marks?.some((m) => EMPHASIS.has(m.type)) ? { ...node, marks: node.marks.filter((m) => !EMPHASIS.has(m.type)) } : node
+}
+
+/** The nodes with the blanks and the punctuation marks at both edges of each emphasis outside it. */
+function withoutEdges(nodes: readonly InlineJSON[]): InlineJSON[] {
+  let out = [...nodes]
+  for (const type of EMPHASIS) {
+    const has = (node: InlineJSON | undefined) => node?.marks?.some((m) => m.type === type) === true
+    const bare = (node: InlineJSON, text: string): InlineJSON => ({ ...node, text, marks: node.marks!.filter((m) => m.type !== type) })
+    out = out.flatMap((node, i) => {
+      if (node.type !== N.text || !has(node) || isCodeText(node)) return [node]
+      const text = node.text ?? ''
+      const from = has(out[i - 1]) ? 0 : /^[\p{P}\p{S}\s]*/u.exec(text)![0].length
+      const to = has(out[i + 1]) ? text.length : Math.max(from, text.length - /^[\p{P}\p{S}\s]*/u.exec([...text].reverse().join(''))![0].length)
+      return [bare(node, text.slice(0, from)), { ...node, text: text.slice(from, to) }, bare(node, text.slice(to))].filter((part) => part.text !== '')
+    })
+  }
+  return out
 }
 
 const UNDERSCORES = /_/

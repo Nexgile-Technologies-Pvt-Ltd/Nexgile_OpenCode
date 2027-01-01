@@ -35,6 +35,7 @@ export const sample = (over: Partial<RuleSample> = {}): RuleSample => ({
   ],
   twice: { graded: 15, agree: 14 },
   people: [{ ...ANNA, graded: 100, mayGrade: true }, { ...BEN, graded: 63, mayGrade: false }],
+  experts: [],
   mine: { isAsked: true, graded: 100, left: 40 },
   ...over,
 })
@@ -56,7 +57,7 @@ export const rule = (over: Partial<RuleToGrade> = {}): RuleToGrade => ({
   ...over,
 })
 
-export const graded = (over: Partial<RuleGraded> = {}): RuleGraded => ({ by: ANNA, answer: 'right', right: null, at: AT, counts: true, replacedAt: null, ...over })
+export const graded = (over: Partial<RuleGraded> = {}): RuleGraded => ({ by: ANNA, expert: null, sure: null, remark: null, answer: 'right', right: null, at: AT, counts: true, replacedAt: null, ...over })
 
 export const said = (quote: string | null, over: { hidden?: boolean } = {}): OldSpecsOfRule =>
   ({

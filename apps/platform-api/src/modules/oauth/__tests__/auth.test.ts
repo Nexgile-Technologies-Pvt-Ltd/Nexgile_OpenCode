@@ -1,6 +1,6 @@
 /** HND-06 step 10: OAuth access tokens on `oauth` and `session_or_token` routes, in front of API tokens and sessions. */
 import { describe, expect, test } from 'bun:test'
-import { defineRoute, type AnyRouteDef } from '@nexgile/platform-client'
+import { defineRoute, type AnyRouteDef, type OAuthScope } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { OAuthPrincipal, Principal } from '../../../http/context.ts'
 import { ApiError } from '../../../http/errors.ts'
@@ -27,7 +27,7 @@ const principal = (resource: string): OAuthPrincipal => ({
   expiresAt: 2_000_000_000,
 })
 
-function setup(valid: string | null) {
+function setup(valid: string | null, scopesToAskFor?: () => readonly OAuthScope[] | null) {
   const seen: Array<{ raw: string; resource: string }> = []
   const verifier: OAuthVerifier = {
     async verifyAccessToken(raw, resource) {
@@ -40,7 +40,7 @@ function setup(valid: string | null) {
   }
   const inner: Authenticator = { authenticate: async () => SESSION_USER }
   const store = new MemoryRateLimitStore({ cleanupIntervalMs: 0 })
-  const auth = withOAuthTokens(inner, verifier, { rateLimitStore: store, now: () => 0, publicUrl: PUBLIC_URL, sessionCookie: 'nexgile_session' })
+  const auth = withOAuthTokens(inner, verifier, { rateLimitStore: store, now: () => 0, publicUrl: PUBLIC_URL, sessionCookie: 'nexgile_session', ...(scopesToAskFor ? { scopesToAskFor } : {}) })
   const lines: string[] = []
   const log = createLogger({ env: 'test', version: 't', format: 'json', level: 'debug', write: (l) => void lines.push(l) })
   const call = (r: AnyRouteDef, headers: Record<string, string> = {}) =>
@@ -79,6 +79,17 @@ describe('withOAuthTokens', () => {
     expect(other.headers['WWW-Authenticate']).toContain('error="invalid_token"')
     // a session cookie does not reach an oauth route
     expect((await refusal(call(route('oauth', '/mcp'), { cookie: 'nexgile_session=abc' }))).code).toBe('unauthenticated')
+  })
+
+  test('the first refusal at /mcp names the scopes to ask for when there are more than a client gets without asking (DOR-3), and no other address does', async () => {
+    const scopes = ['specs:read', 'cowork:read'] as const
+    expect(bearerChallenge(PUBLIC_URL, '/mcp', false, scopes)).toBe(`Bearer scope="specs:read cowork:read", resource_metadata="${PUBLIC_URL}/.well-known/oauth-protected-resource/mcp"`)
+    expect(bearerChallenge(PUBLIC_URL, '/mcp', true, scopes)).toBe(`Bearer error="invalid_token", scope="specs:read cowork:read", resource_metadata="${PUBLIC_URL}/.well-known/oauth-protected-resource/mcp"`)
+    const { call } = setup(null, () => scopes)
+    const asks = async (path: string) => (await refusal(call(route('oauth', path)))).headers['WWW-Authenticate']
+    expect([await asks('/mcp'), await asks('/api/v1/desktop/things')]).toEqual([bearerChallenge(PUBLIC_URL, '/mcp', false, scopes), bearerChallenge(PUBLIC_URL, '/api', false)])
+    const { call: quiet } = setup(null, () => null)
+    expect((await refusal(quiet(route('oauth', '/mcp')))).headers['WWW-Authenticate']).toBe(bearerChallenge(PUBLIC_URL, '/mcp', false))
   })
 
   test('a session_or_token route takes an access token for /api only', async () => {

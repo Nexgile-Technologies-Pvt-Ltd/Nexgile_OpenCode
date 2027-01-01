@@ -37,9 +37,9 @@ import { join } from 'node:path'
 import type { Browser } from '@playwright/test'
 import { loadUntilShown } from '../support/load.ts'
 import { controlsAbove, firstTextLine, openStill, overflow, pressesToEach, rowsShown } from './support/measure.ts'
-import { expect, specsPaths, test } from './support/specs-fixtures.ts'
+import { expect, isInDepth, specsPaths, test } from './support/specs-fixtures.ts'
 import type { BigProject } from './support/big-project.ts'
-import { pagesOfRun, problemsOf, SIZES, TARGET, type Measured, type Row, type Size } from './support/screen-rows.ts'
+import { pagesOfRun, problemsOf, rowInDepth, SIZES, TARGET, type Measured, type Row, type Size } from './support/screen-rows.ts'
 
 const DOCUMENT = '[data-spec-editor-content]'
 /** PGE-1: the column of the text, which begins with the document's name. */
@@ -71,7 +71,9 @@ const PAGES: Record<string, Row> = {
   'product': { path: '/product', content: '[data-product-list]', reached: ['first', 'controls'], target: { wide: [219, 15], laptop: [219, 15], phone: [324, 15] }, today: { wide: [347, 24], laptop: [347, 23], phone: [594, 14] }, presses: { today: 1, target: 2 } },
   // The project's four lists and the three orders of the tree with their search are one line: 8 controls, after 10 of the header and the bar. On a
   // phone the lists take two lines, the orders one and the search one
-  'features': { path: '/features', content: '[data-feature-tree]', reached: ['first', 'controls'], target: { wide: [195, 18], laptop: [195, 18], phone: [355, 15] }, today: { wide: [472, 32], laptop: [472, 31], phone: [759, 22] }, presses: { today: 1, target: 2 } },
+  // In full depth (EAS-1) the page says in a line above its list how many features there are, how many are complete and what is to decide, each a
+  // press away, and orders the list there: four ways, where three were
+  'features': { path: '/features', content: '[data-feature-tree]', reached: ['first', 'controls'], target: { wide: [195, 18], laptop: [195, 18], phone: [355, 15] }, depth: { target: { wide: [227, 24], laptop: [227, 24], phone: [423, 20] } }, today: { wide: [472, 32], laptop: [472, 31], phone: [759, 22] }, presses: { today: 1, target: 2 } },
   // MAP-2: the ground of the map, in whose middle its boxes stand; on a phone the list of the same. One control more than
   // elsewhere, where the agent stands beside it: the switch has the list too, for whoever does not read a picture
   'design': { path: '/design', content: '[data-map-room], [data-design-map-list]', reached: ['first', 'controls'], target: { wide: [160, 16], phone: [169, 15] }, today: { wide: [364, 24], laptop: [416, 23], phone: [709, 14] }, presses: { today: 2, target: 1 } },
@@ -104,7 +106,9 @@ const PAGES: Record<string, Row> = {
   // The name of the part and one sentence on what it is for stand above its first field; on a phone the choice of the part too
   'settings': { path: '/settings/general', content: '[data-project-settings] form', reached: ['first', 'controls'], target: { wide: [220, 15], laptop: [220, 15], phone: [329, 15] }, today: { wide: [342, 21], laptop: [342, 21], phone: [528, 11] }, presses: { today: 2, target: 1 } },
   // The kinds of documents
-  'spec': { path: spec('requirements'), content: PAPER, reached: ['first', 'controls'], target: { wide: [172, 15], laptop: [172, 15], phone: [162, 15] }, today: { wide: [728, 75], laptop: [743, 74], phone: [1135, 45] }, live: '[data-presence="2"]' },
+  'spec': { path: spec('requirements'), content: PAPER, reached: ['first', 'controls'], target: { wide: [172, 15], laptop: [172, 15], phone: [162, 15] }, today: { wide: [728, 75], laptop: [743, 74], phone: [1135, 45] }, live: '[data-presence="2"]',
+    // How complete the page is stands above its text in full depth (DPH-4), and where the tree had its search it begins with a document
+    depth: { target: { wide: [172, 17] } } },
   // The panel brings its own controls: its tabs, a new chat, the older ones, close. On a phone it covers the page
   'spec beside the agent': { path: spec('requirements'), content: PAPER, reached: ['first', 'controls'], today: { wide: [825, 69], laptop: [880, 57] }, target: { wide: [172, 20], laptop: [172, 20] }, agent: true, live: '[data-presence="2"]' },
   'design of a spec': { path: spec('design'), content: PAPER, reached: ['first', 'controls'], target: { wide: [172, 15], laptop: [172, 15], phone: [162, 15] }, today: { wide: [615, 63], laptop: [630, 62], phone: [956, 38] } },
@@ -240,7 +244,9 @@ test('every page of a project keeps to its numbers', async ({ browser, page, bro
     ...measured.map(each => line([each.page, `${SIZES[each.size].width}×${SIZES[each.size].height}`, each.first, each.controls.length, each.rows, each.shown, each.size === 'wide' && each.page in presses ? presses[each.page] ?? 'over 2' : undefined])),
   ].join('\n'))
 
-  const problems = measured.flatMap(each => problemsOf(PAGES[each.page]!, each))
+  const depth = await isInDepth(shop.team)
+  const rowOf = (name: string) => (depth ? rowInDepth(PAGES[name]!) : PAGES[name]!)
+  const problems = measured.flatMap(each => problemsOf(rowOf(each.page), each))
   for (const [name, count] of Object.entries(presses)) {
     const most = PAGES[name]!.presses!.target
     if (count === null || count > most) problems.push(`${name}: ${count ?? 'more than 2'} presses from the project's home, at most ${most}`)

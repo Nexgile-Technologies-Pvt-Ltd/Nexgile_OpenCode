@@ -344,6 +344,21 @@ run "production_keeps_its_load_balancer" {
   }
 }
 
+run "a_customer_s_load_balancer_is_kept_too" {
+  command = plan
+  variables {
+    env           = "custshop1"
+    cluster_id    = "nexgile-custshop1"
+    min_instances = 2
+    identity      = { id = "arn:aws:iam::222222222222:role/nexgile-custshop1-platform-api-storage" }
+  }
+
+  assert {
+    condition     = aws_lb.this[0].enable_deletion_protection && kubernetes_deployment_v1.this.spec[0].replicas == "2"
+    error_message = "A customer's load balancer cannot be deleted, and it starts with two instances."
+  }
+}
+
 run "an_identity_that_is_not_a_role_is_refused" {
   command = plan
   variables {

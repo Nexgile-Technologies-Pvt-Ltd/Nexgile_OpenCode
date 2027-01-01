@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { describeChanges } from '../../changes/index.ts'
 import { readPackage } from '../../files/index.ts'
-import { basesAsOne, ConnectionSchema, PACKAGE_LIMITS, TestBaseDocumentsSchema } from '../../schema/index.ts'
+import { basesAsOne, ConnectionSchema, PACKAGE_LIMITS, TestBaseDocumentsSchema, testDocumentsIn } from '../../schema/index.ts'
 import { swap } from '../examples/example.ts'
 import { changed, codes, found, good } from './helpers.ts'
 
@@ -24,6 +24,14 @@ describe('a connection of the kind "knowledge"', () => {
     expect(Object.values(connections).map(basesAsOne)).toEqual([{ bases: ['travel', 'it-help', 'purchasing'] }, { label: 'service' }])
     expect(basesAsOne({ kind: 'knowledge' })).toBeNull()
     expect(problems({ kind: 'knowledge', base: 'travel' })).toEqual([])
+  })
+  test('has documents for tests in the base that is called like them, and every other one in the first (#2211)', () => {
+    const test_documents = ['help', 'goodwill', 'handbook']
+    const inEach = (one: object, ids: string[]) => ids.map((id) => testDocumentsIn({ kind: 'knowledge', test_documents, ...one }, id))
+    expect(inEach({ bases: ['website', 'handbook', 'goodwill', 'empty'] }, ['website', 'handbook', 'goodwill', 'empty'])).toEqual([['help'], ['handbook'], ['goodwill'], []])
+    expect(inEach({ label: 'service' }, ['service', 'handbook'])).toEqual([test_documents, []])
+    expect(inEach({ base: 'website' }, ['website'])).toEqual([test_documents])
+    expect(testDocumentsIn({ kind: 'knowledge', bases: ['travel', 'it-help'] }, 'travel')).toEqual([])
   })
   test('says exactly one of the three', () => {
     expect(problems({ kind: 'knowledge' })).toEqual([expect.stringMatching(/^base: Say which knowledge base .*"bases: \[travel, it-help\]".*"label: service"/)])

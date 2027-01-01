@@ -9,7 +9,7 @@
  */
 import { BadInput, KeptClosed } from '../../calls/fill.ts'
 import { isObject, type JsonObject } from '../../json.ts'
-import { isText } from '../common.ts'
+import { inAnswer, isText } from '../common.ts'
 import type { AppFunction } from '../index.ts'
 import { type Asks, isSamePerson, list, loginOf, MOST_PAGES, nameOf, nodesIn, PAGE, pagesOf, personFor, type Repo, REPO_PATH, repoOf, since, wordOf } from './common.ts'
 import { wayTo } from './files.ts'
@@ -25,11 +25,11 @@ const listBranches: AppFunction = async ({ input, ask, limit, settings, note }) 
   const words = isText(input.words) ? input.words.toLowerCase().split(/\s+/).filter((one) => one !== '') : []
   const { place } = await placeOf({ ask, note }, repoOf(input.repo))
   const all = await pagesOf((page) => ask({ method: 'GET', path: `${REPO_PATH}/branches`, query: { per_page: PAGE, page } }, { ...place.repo }), {
-    most: limit + 1, isWanted: ({ name }) => words.every((word) => String(name).toLowerCase().includes(word)), onCut: () => note(`Only the first ${MOST_PAGES * PAGE} branches were read.`),
+    most: limit + 1, isWanted: ({ name }) => isText(name) && words.every((word) => name.toLowerCase().includes(word)), onCut: () => note(`Only the first ${MOST_PAGES * PAGE} branches were read.`),
   })
   return {
     branches: all.slice(0, limit + 1).map(({ name, commit, protected: isProtected }) => ({
-      branch: name!, commit: (commit as JsonObject).sha!, isMain: name === place.main, isProtected: isProtected === true, mayWrite: !place.isArchived && mayWriteTo(settings, String(name), place.main), link: branchLink(place, String(name)),
+      branch: name!, commit: (commit as JsonObject).sha!, isMain: name === place.main, isProtected: isProtected === true, mayWrite: !place.isArchived && mayWriteTo(settings, name as string, place.main), link: branchLink(place, name as string),
     })),
   }
 }
@@ -40,7 +40,7 @@ const makeBranch: AppFunction = async ({ input, ask, settings, note, writeDown }
   const { place, found } = await placeOf({ ask, note }, repoOf(input.repo), { fields: `ref(qualifiedName: $ref) { target { oid } } from: object(expression: $from) { ${COMMIT_BEHIND} }`, takes: '$ref: String!, $from: String!', values: { ref: `refs/heads/${branch}`, from } })
   notMain(settings, branch, place.main)
   canBeChanged(place)
-  if (isObject(found.ref)) throw new BadInput(`"${nameOf(place.repo)}" has a branch "${branch}" already. Its last commit is ${String((found.ref.target as JsonObject).oid)}. Take another name, or work on in this one.`)
+  if (isObject(found.ref)) throw new BadInput(`"${nameOf(place.repo)}" has a branch "${branch}" already. Its last commit is ${inAnswer((found.ref.target as JsonObject).oid, 'the last commit of the branch')}. Take another name, or work on in this one.`)
   const commit = commitBehind(found.from)
   if (commit === null) throw new BadInput(place.main === null ? `${nameOf(place.repo)} is empty: nobody has written anything there yet, so there is no commit from which a branch could begin.` : `${nameOf(place.repo)} has no branch, tag or commit "${from}" from which a branch could begin.`)
   await writeDown({ commit })
@@ -50,7 +50,7 @@ const makeBranch: AppFunction = async ({ input, ask, settings, note, writeDown }
 /** The number of the last commit. Null: there is no such branch. */
 async function lastOf({ ask }: Asks, repo: Repo, branch: string): Promise<string | null> {
   const { status, value } = await ask({ method: 'GET', path: `${REPO_PATH}/git/ref/heads/{branch}` }, { ...repo, branch }, { takes: [404] })
-  return status === 404 ? null : String(((value as JsonObject).object as JsonObject).sha)
+  return status === 404 ? null : inAnswer(((value as JsonObject).object as JsonObject).sha, 'the last commit of the branch') as string
 }
 const madeBranch: AppFunction = async ({ input, ask, settings, known }) => {
   if (!isText(known?.commit)) return { found: [] }
@@ -73,7 +73,7 @@ const deleteBranch: AppFunction = async ({ input, ask, settings, note, writeDown
   notMain(settings, branch, place.main)
   canBeChanged(place)
   if (!isObject(found.ref)) throw new BadInput(`"${nameOf(place.repo)}" has no branch "${branch}".`)
-  const commit = String((found.ref.target as JsonObject).oid)
+  const commit = inAnswer((found.ref.target as JsonObject).oid, 'the last commit of the branch') as string
   stillAt(branch, commit, input.lastCommit)
   const needs = [...nodesIn(found.ref.associatedPullRequests), ...nodesIn(found.pullRequests)].map(({ number }) => `#${String(number)}`)
   if (needs.length > 0) throw new BadInput(`Pull request ${needs.join(', ')} is open and needs the branch "${branch}". Close it first.`)
@@ -91,7 +91,7 @@ const goneBranch: AppFunction = async ({ input, ask, known }) => {
 const listTags: AppFunction = async ({ input, ask, limit }) => {
   const repo = repoOf(input.repo)
   const words = isText(input.words) ? input.words.toLowerCase() : ''
-  const all = await pagesOf((page) => ask({ method: 'GET', path: `${REPO_PATH}/tags`, query: { per_page: PAGE, page } }, { ...repo }), { most: limit + 1, isWanted: ({ name }) => String(name).toLowerCase().includes(words) })
+  const all = await pagesOf((page) => ask({ method: 'GET', path: `${REPO_PATH}/tags`, query: { per_page: PAGE, page } }, { ...repo }), { most: limit + 1, isWanted: ({ name }) => isText(name) && name.toLowerCase().includes(words) })
   return { tags: all.slice(0, limit + 1).map(({ name, commit }) => ({ tag: name!, commit: (commit as JsonObject).sha! })) }
 }
 

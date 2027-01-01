@@ -9,6 +9,7 @@ import {
   checkCloudCallback,
   CloudOAuthError,
   discoverCloud,
+  discoverCloudThreads,
   exchangeCloudCode,
   refreshCloudToken,
   revokeCloudToken,
@@ -66,6 +67,33 @@ describe('discoverCloud', () => {
     const error = await discoverCloud(ADDRESS, down.fn).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(CloudOAuthError)
     expect((error as CloudOAuthError).status).toBe(502)
+  })
+})
+
+describe('threads (CLI-2)', () => {
+  const ALL = ['cowork:read', 'cowork:write', 'cowork:approve']
+  it.each([
+    ['all of them', () => Response.json({ resource: `${ADDRESS}/api`, scopes_supported: ['specs:read', ...ALL] }), true],
+    ['not the one for a yes', () => Response.json({ scopes_supported: ALL.slice(0, 2) }), false],
+    ['none', () => Response.json({ resource: `${ADDRESS}/api` }), false],
+    ['something that is no list', () => Response.json({ scopes_supported: ALL.join(' ') }), false],
+    ['no such document', () => Response.json({ error: { code: 'not_found' } }, { status: 404 }), false],
+    ['the page of the web app', () => new Response('<!doctype html>'), false],
+  ] as const)('a cloud whose document of its API names %s', async (_, answer, is) => {
+    const { fn, calls } = recordingFetch(answer)
+    expect(await discoverCloudThreads(`${ADDRESS}/`, fn)).toBe(is)
+    expect(calls[0]!.url).toBe(`${ADDRESS}/.well-known/oauth-protected-resource/api`)
+  })
+
+  it('one that is away has not said no', async () => {
+    await expect(discoverCloudThreads(ADDRESS, recordingFetch(() => new Response('busy', { status: 503 })).fn)).rejects.toThrow('503')
+  })
+
+  it('the sign-in asks for their scopes only when it is told to', () => {
+    const scopeOf = (withThreads?: boolean) => new URL(buildCloudAuthorizationUrl({ metadata: METADATA, address: ADDRESS, redirectUri: 'http://localhost:6477/callback', state: 'st', codeChallenge: 'cc', withThreads })).searchParams.get('scope')
+    expect(scopeOf(true)).toBe(`${scopeOf()} ${ALL.join(' ')}`)
+    expect(scopeOf(false)).toBe(scopeOf()!)
+    expect(scopeOf()).not.toContain('cowork')
   })
 })
 

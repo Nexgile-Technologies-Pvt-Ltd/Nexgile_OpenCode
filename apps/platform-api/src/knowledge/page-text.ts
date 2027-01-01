@@ -33,7 +33,7 @@ export interface FileNow {
 
 /** The file while the version is its text: `ready`, the current one, and no note of the editor. `lock`: until the transaction ends. */
 export async function fileNow(tx: OrgTx, at: VersionRef, opts: { lock: boolean }): Promise<FileNow | null> {
-  if (opts.lock) await tx.named('knowledge.pages.lock')`select 1 from knowledge_files where id = ${at.fileId} and org_id = ${tx.orgId} for update`
+  if (opts.lock) await tx.named('knowledge.pages.lock')`select 1 from knowledge_files where id = ${at.fileId} and org_id = ${tx.orgId} for no key update`
   const [row] = await tx.named('knowledge.pages.file')<FileNow>`
     select f.project_id as "projectId", f.name, f.description, v.object_id as "objectId", v.content_type as "contentType", v.uploaded_at as "uploadedAt", v.pictures,
       v.reading_report as report, v.personal_data as "personalData", v.personal_data_decision as "personalDataDecision", v.personal_data_ask as "personalDataAsk"

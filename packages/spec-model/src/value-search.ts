@@ -5,7 +5,7 @@
  * Pure and browser-safe.
  */
 import { numberInWords } from './written-as.ts';
-import { DAY, isMoney, monthNameIn, type WrittenValue } from './written-values.ts';
+import { DAY, isMoney, monthNameIn, unitNames, type WrittenValue } from './written-values.ts';
 
 const WIDE = '０１２３４５６７８９';
 const digit = (d: string): string => (/\d/.test(d) ? `[${d}${WIDE[Number(d)]}]` : d === '.' ? '[.,．，]' : d);
@@ -108,6 +108,70 @@ export function valuePattern(value: WrittenValue): string {
   const own = counts(value);
   for (const n of own) near.delete(n);
   return [...new Set([...own.flatMap(number), ...[...near].flatMap((n) => (Math.abs(n) >= 100 || !Number.isInteger(n) ? [`${START}${digits(Number(n.toFixed(2)))}${END}`] : number(n)))])].join('|');
+}
+
+/** The numbers from `low` to `high`, both whole, by their digits: 5001 to 9999 is "500[1-9]", "50[1-9][0-9]" and so on. */
+function digitsBetween(low: number, high: number): string {
+  const ends = new Set([high]);
+  for (let nines = 1, end = 0; nines < 16; nines++) {
+    end = Math.floor(low / 10 ** nines) * 10 ** nines + 10 ** nines - 1;
+    if (end >= high) break;
+    ends.add(end);
+  }
+  for (let zeros = 1, end = 0; zeros < 16; zeros++) {
+    end = Math.floor((high + 1) / 10 ** zeros) * 10 ** zeros - 1;
+    if (end <= low) break;
+    ends.add(end);
+  }
+  let from = low;
+  const out: string[] = [];
+  for (const to of [...ends].sort((a, b) => a - b)) {
+    const [a, b] = [String(from), String(to)];
+    const signs = [...a].map((d, i) => (d === b[i] ? d : `[${d}-${b[i]}]`));
+    out.push(signs.join(signs.length > 3 ? BETWEEN : ''));
+    from = to + 1;
+  }
+  return `(${out.join('|')})`;
+}
+
+const GAP = '[ \\u00a0\\u202f\\u2009-]?';
+/**
+ * For `text ~* …`: true for every text that `placesBetween` finds a value in that lies between the two. Null where there is none: a day, a time of
+ * the clock, or two values with nothing between them.
+ */
+export function betweenPattern(was: WrittenValue, now: WrittenValue): string | null {
+  if (was.unit !== now.unit || ['date', 'day', 'clock'].includes(was.unit)) return null;
+  const [low, high] = [Math.min(was.amount, now.amount), Math.max(was.amount, now.amount)];
+  if (low < 0) return null;
+  /** The numbers with this many of the smallest unit each, with or without decimals. */
+  const between = (times: number): string | null => {
+    // 5.5 lies between 5 and 6
+    const [from, to] = [Math.floor(low / times), Math.ceil(high / times) - 1];
+    // nobody writes thirty days in seconds
+    return high / times - low / times <= 0.01 || to < from || to >= (times === 1 && was.times === 1 ? 1e15 : 1e5) ? null : `${START}${digitsBetween(from, to)}([.,．，][0-9]+)?`;
+  };
+  const out: string[] = [];
+  const names = was.unit === '' ? [] : unitNames(was.unit);
+  if (was.unit === '') {
+    const number = between(1);
+    if (number && was.counted.length > 0) out.push(`${number}[^0-9]{1,40}(${was.counted.map(special).join('|')})`);
+    return out.length > 0 ? out.join('|') : null;
+  }
+  for (const times of new Set(names.map((n) => n.times))) {
+    const number = between(times);
+    if (!number) continue;
+    const signs = names.filter((n) => n.times === times).map((n) => special(n.name)).join('|');
+    out.push(`${number}${GAP}(${signs})($|[^a-zà-ÿ])`);
+    if (!isMoney(was.unit)) continue;
+    const thousands = between(1000);
+    const many = thousands ? `${thousands}${GAP}(k|tsd|thousand|tausend|mille)` : null;
+    out.push(`(${signs}|${special(was.unit)})${GAP}${number.slice(START.length)}`, ...(many ? [many] : []));
+    // six thousand euros: the round ones are written in words
+    const size = 10 ** (String(Math.floor(low)).length - 1);
+    const step = Math.max(1, (high - low) / size < 4 ? size / 10 : size);
+    for (let n = Math.floor(low / step + 1) * step, count = 0; n < high && count < 20; n += step, count++) out.push(...words(n));
+  }
+  return out.length > 0 ? out.join('|') : null;
 }
 
 const special = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

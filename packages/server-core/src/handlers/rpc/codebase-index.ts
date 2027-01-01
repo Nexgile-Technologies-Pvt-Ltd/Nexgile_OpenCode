@@ -9,6 +9,8 @@
  * - `codebaseIndex:search` (workspaceId, `CodeIndexSearchRequest`) → `CodeIndexSearchResult`, hit texts masked;
  * - `codebaseIndex:apiCalls` (workspaceId, `ApiCallsRequest`) → `ApiCallsAnswer`: who calls the routes of an API in the
  *   repository's files (IMP-4), as places and names.
+ * - `codebaseIndex:pack` (workspaceId, `CodePackRequest`) → `CodePackAnswer` and `codebaseIndex:packRead` (workspaceId,
+ *   `CodePackReadRequest`) → `CodePackPiece`: the index or the code graph as one file that platform-api keeps (WIS-1).
  *
  * The arguments reach `git`, so they are checked before anything runs: `repository` must be one of the roots' names
  * exactly (`unknown_repository`, so no path is built from it), `commit` a full hex id (`invalid_commit`, never read as
@@ -26,21 +28,27 @@ import {
   checkApiCallsRequest,
   checkCodeIndexRefreshRequest,
   checkCodeIndexSearchRequest,
+  checkCodePackReadRequest,
+  checkCodePackRequest,
   CodedError,
   CodeIndexRequestError,
   RPC_CHANNELS,
   type ApiCallsAnswer,
   type CodeIndexRepoStatus,
   type CodeIndexSearchResult,
+  type CodePackAnswer,
+  type CodePackPiece,
 } from '@nexgile/shared/protocol'
 import type { RpcServer } from '@nexgile/server-core/transport'
-import type { RepoCodeIndexes } from '../../services/code-index'
+import type { CodePackSource, RepoCodeIndexes } from '../../services/code-index'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.codebaseIndex.STATUS,
   RPC_CHANNELS.codebaseIndex.REFRESH,
   RPC_CHANNELS.codebaseIndex.SEARCH,
   RPC_CHANNELS.codebaseIndex.API_CALLS,
+  RPC_CHANNELS.codebaseIndex.PACK,
+  RPC_CHANNELS.codebaseIndex.PACK_READ,
 ] as const
 
 /** What the handlers use of the runner's code indexes. */
@@ -51,13 +59,13 @@ function refusal(error: unknown): unknown {
   return error
 }
 
-function checkWorkspace(workspaceId: unknown): void {
-  if (typeof workspaceId !== 'string' || !getWorkspaceByNameOrId(workspaceId)) {
-    throw new CodedError('HANDLER_ERROR', 'unknown_workspace: Workspace not found.', { reason: 'unknown_workspace' })
-  }
+function checkWorkspace(workspaceId: unknown): { rootPath: string } {
+  const workspace = typeof workspaceId === 'string' ? getWorkspaceByNameOrId(workspaceId) : null
+  if (!workspace) throw new CodedError('HANDLER_ERROR', 'unknown_workspace: Workspace not found.', { reason: 'unknown_workspace' })
+  return workspace
 }
 
-export function registerCodebaseIndexHandlers(server: RpcServer, indexes: CodebaseIndexes | null): void {
+export function registerCodebaseIndexHandlers(server: RpcServer, indexes: CodebaseIndexes | null, packs: CodePackSource | null = null): void {
   const repositories = () => indexes?.repositories() ?? []
 
   server.handle(RPC_CHANNELS.codebaseIndex.STATUS, async (_ctx, workspaceId: unknown): Promise<CodeIndexRepoStatus[]> => {
@@ -97,5 +105,25 @@ export function registerCodebaseIndexHandlers(server: RpcServer, indexes: Codeba
       throw refusal(error)
     }
     return indexes!.apiCalls(request)
+  })
+
+  server.handle(RPC_CHANNELS.codebaseIndex.PACK, async (_ctx, workspaceId: unknown, raw: unknown): Promise<CodePackAnswer> => {
+    const { rootPath } = checkWorkspace(workspaceId)
+    try {
+      const request = checkCodePackRequest(raw)
+      return packs ? await packs.ask(request, rootPath) : { state: 'failed', code: 'unknown_repository' }
+    } catch (error) {
+      throw refusal(error)
+    }
+  })
+
+  server.handle(RPC_CHANNELS.codebaseIndex.PACK_READ, async (_ctx, workspaceId: unknown, raw: unknown): Promise<CodePackPiece> => {
+    checkWorkspace(workspaceId)
+    try {
+      const request = checkCodePackReadRequest(raw)
+      return packs?.read(request) ?? { data: null }
+    } catch (error) {
+      throw refusal(error)
+    }
   })
 }

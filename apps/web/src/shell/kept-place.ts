@@ -150,6 +150,9 @@ function arrive(isBack: boolean): void {
   ;[path, sheets] = [window.location.pathname, sheetsNow()]
 }
 
+/** A page knows better where the person stands now, such as at the last one that they read (`specs/components/walk/last-read.ts`): nothing more is brought again. */
+export const letPlaceGo = (): void => waiting?.end()
+
 const ACTS = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
 /** Alt and an arrow, or a button at the side of the mouse: the person goes back, and does nothing on the page. */
 function goesBack(event: Event): boolean {

@@ -93,6 +93,8 @@ export class DockerBoxes implements BoxMaker {
         Tmpfs: { '/work': `size=${limits.disk},${starts},${mine}`, '/tmp': `size=${temporary},${starts},${mine}`, '/run/box': `size=2m,noexec,${mine}` },
         Memory: memory, MemorySwap: memory,
         NanoCpus: Math.round(processors * 1e9),
+        // a quarter of what other containers have: when all processors of the machine have work, the Runtime and its database go first
+        CpuShares: 256,
         PidsLimit: limits.processes + (gvisor === null ? OWN_PROCESSES : GVISOR_THREADS),
         Ulimits: [{ Name: 'core', Soft: 0, Hard: 0 }, { Name: 'nofile', Soft: startsFiles ? 4096 : 1024, Hard: startsFiles ? 4096 : 1024 }],
         ...(startsFiles ? { IpcMode: 'private', ShmSize: SHARED } : { IpcMode: 'none' }),

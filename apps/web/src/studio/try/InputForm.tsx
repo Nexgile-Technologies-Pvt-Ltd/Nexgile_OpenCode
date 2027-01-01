@@ -28,7 +28,7 @@ interface InputFormProps {
   hasBoxes?: boolean
 }
 
-const TEXT_BUTTON = `w-fit rounded-sm font-medium text-accent underline-offset-2 hover:underline ${FOCUS}`
+const TEXT_BUTTON = `w-fit min-h-6 rounded-sm font-medium text-accent underline-offset-2 hover:underline ${FOCUS}`
 const LINES = 12
 /** A letter needs more room than a number of an invoice. */
 const linesOf = (text: string): number => Math.min(LINES, text.split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / 80)), 0))

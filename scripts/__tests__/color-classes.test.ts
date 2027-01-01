@@ -51,3 +51,17 @@ describe('colour classes of a role', () => {
     expect(unknown).toEqual([])
   })
 })
+
+describe('the line of the focus', () => {
+  it('has a colour of its own, with 3 to 1 on every ground: the accent itself has 2.6 to 2.9 in light', async () => {
+    for (const name of ['ring', 'outline']) expect(css).toContain(`--${name}-color-accent: var(--focus-ring);`)
+    const pale: string[] = []
+    for (const folder of [...SOURCES, 'apps/agent-console/src']) {
+      for await (const file of new Bun.Glob('**/*.css').scan({ cwd: join(root, folder) })) {
+        const text = await Bun.file(join(root, folder, file)).text()
+        for (const m of text.matchAll(/(?<![\w-])(?:outline(?:-color)?|box-shadow):[^;{}()]*\svar\(--accent\)/g)) pale.push(`${folder}/${file}: ${m[0]}`)
+      }
+    }
+    expect(pale).toEqual([])
+  })
+})

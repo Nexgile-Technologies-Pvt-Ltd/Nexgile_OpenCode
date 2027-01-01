@@ -24,21 +24,25 @@ export const programExample = (library: ProgramLibrary, area = 'finance'): strin
 
 /** How a program has something remembered that agents of the area read later (docs/agents/memory.md, "What programs know"). */
 export const memoryExample = (library: ProgramLibrary, area = 'finance'): string => MEMORY_EXAMPLES[library](area)
-/** The same in Python without what stands before it, for a page with little room. */
-export const memoryCall = (): string => PYTHON_CALL
-
-const PYTHON_CALL = `finance.memory.put(
+/**
+ * The same in Python without what stands before it, for a page with little room. `kinds`: those that the area has, since it refuses an entry of
+ * another one. Without them, or where it has the usual ones, the example is an agreement.
+ */
+export function memoryCall(kinds: readonly string[] = []): string {
+  const other = kinds.includes('agreement') ? undefined : kinds[0]
+  return `finance.memory.put(
     owner={"customer": "cus-1001"},
-    kind="agreement",
-    text="30 days to pay",
+    kind=${JSON.stringify(other ?? 'agreement')},
+    text="${other === undefined ? '30 days to pay' : 'What your program knows'}",
     key="crm-8817",
     source="CRM")`
+}
 
 const MEMORY_EXAMPLES: Readonly<Record<ProgramLibrary, (area: string) => string>> = {
   python: (area) => `from nexgile_runtime import Runtime
 
 finance = Runtime().area("${area}")
-sent = ${PYTHON_CALL}
+sent = ${memoryCall()}
 print(sent["is"])
 `,
   typescript: (area) => `import { Runtime } from '@nexgile/runtime'

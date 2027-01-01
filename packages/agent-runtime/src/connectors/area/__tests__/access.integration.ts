@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { DEV_TODOIST } from '../../../../../../infra/dev/fake-apps.ts'
 import { AreaAccess } from '../index.ts'
 import { PersonAccess } from '../../person/index.ts'
+import { deleteConnection, holdArea } from '../../../store/index.ts'
 import { type AreaWorld, areaWorld, startOf } from './world.ts'
 
 const MINUTE = 60_000
@@ -60,6 +61,98 @@ test('the account of the area is not used in the name of a person, and that of a
   const asks = { state: 's', challenge: 'c'.repeat(43) }
   expect([await w.access.begin('finance', 'notes', asks), await persons.begin('finance', 'to-dos', asks), await w.access.begin('finance', 'nothing', asks), await w.access.begin('sales', 'to-dos', asks)]).toEqual([null, null, null, null])
   expect((await w.access.complete('finance', 'notes', 'olivia', { code: 'c', verifier: 'v' })).kind).toBe('gone')
+})
+
+/** Starts `what` while somebody takes the connection away, and lets that end only when `what` waits for it. As a change of the settings does it: the area first, and then what it changes. */
+async function whileGoing<T>(what: () => Promise<T>): Promise<T> {
+  const [reached, goOn] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+  const going = w.inArea(async (tx) => {
+    await holdArea(tx)
+    reached.resolve()
+    await goOn.promise
+    return deleteConnection(tx, 'to-dos')
+  })
+  await reached.promise
+  const answer = what()
+  while ((await w.sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length === 0) await Bun.sleep(2)
+  goOn.resolve()
+  expect(await going).toBe(true)
+  return answer
+}
+
+test('the connection is taken away at the moment in which an account is connected to it, or taken back: nobody waits for the other one, and the answer says that it is gone', async () => {
+  expect(await whileGoing(() => w.agree('nora'))).toBe('gone')
+  expect([await rowOf(), await w.events()]).toEqual([undefined, []])
+
+  await w.put('to-dos')
+  expect(await w.agree('nora')).toBe('connected')
+  expect(await whileGoing(() => w.access.takeBack('finance', 'to-dos', 'olivia'))).toBe(false)
+  expect([await rowOf(), (await w.events()).map(([type]) => type)]).toEqual([undefined, ['connection.account_connected']])
+}, 20_000)
+
+describe('lent to the program that runs the tests of a draft', () => {
+  test('it signs in there without a question to the service, and the account goes on here as if nothing had been', async () => {
+    await expect(w.access.lend('finance', 'to-dos')).rejects.toMatchObject({ code: 'no_secret', message: expect.stringContaining('No account of the area is connected to "to-dos" yet') })
+    await w.agree('nora')
+    const row = await rowOf()
+    const lent = await w.access.lend('finance', 'to-dos')
+    expect(lent).toEqual({ access: await tokenOf(), refresh: null, seconds: null, scope: 'data:delete,data:read_write', others: {} })
+    expect(await rowOf()).toEqual(row)
+    // the other program has a database of its own: another area stands for it
+    await w.put('to-dos', w.consent(), 'sales')
+    w.asked.length = 0
+    expect(await w.access.give('sales', 'to-dos', 'tests', lent)).toBe(true)
+    expect(await w.tasks('to-dos', { area: 'sales' })).toEqual(startOf('nora'))
+    expect((await w.access.list('sales')).map(({ connection, state, scope }) => [connection, state, scope])).toEqual([['to-dos', 'ready', lent.scope!]])
+    // it ends there, and nobody there can renew it
+    w.clock.forward(LASTS + MINUTE)
+    expect(await w.tasks('to-dos', { area: 'sales' })).toBe('not_sent sign_in_needed')
+    expect(w.asked).toEqual([])
+    expect(await w.tasks()).toEqual(startOf('nora'))
+    expect(w.asked).toEqual(['refresh_token'])
+  })
+
+  test('what has ended is renewed before it is lent, and what cannot be renewed is not lent', async () => {
+    await w.agree('nora')
+    const old = await tokenOf()
+    w.clock.forward(LASTS + MINUTE)
+    expect((await w.access.lend('finance', 'to-dos')).access).not.toBe(old)
+    await w.access.takeBack('finance', 'to-dos', 'olivia')
+    await expect(w.access.lend('finance', 'to-dos')).rejects.toMatchObject({ code: 'no_secret' })
+  })
+
+  test('with its token for another interface of the vendor, when the settings need one and the account may go there', async () => {
+    const THERE = 'https://contoso.sharepoint.com/.default'
+    let refused = false
+    const asked: Array<string | null> = []
+    const access = new AreaAccess({
+      ...w.deps,
+      async fetch(_, init) {
+        const scope = new URLSearchParams(String(init?.body)).get('scope')
+        asked.push(scope)
+        return refused ? Response.json({ error: 'invalid_grant', error_description: 'AADSTS65001: The user or administrator has not consented' }, { status: 400 }) : Response.json({ access_token: `for-${scope!.split(' ').at(-1)}`, token_type: 'Bearer', expires_in: 3600, refresh_token: 'next' })
+      },
+    })
+    const settings = (actions: string[]) => ({ app: 'microsoft-365', fields: { tenant: 'contoso.onmicrosoft.com', sharepoint: 'contoso' }, sign_in: { area: { client_id: 'ours' } }, actions })
+    const own = { access: 'for Graph', refresh: 'first', seconds: 3600 }
+    w.secrets.office = 'the word of our program there'
+    await w.put('office', settings(['find-files']))
+    await access.give('finance', 'office', 'olivia', own)
+    expect([await access.lend('finance', 'office'), asked]).toMatchObject([{ access: 'for Graph', others: {} }, []])
+    await w.put('office', settings(['find-files', 'read-who-may-open']))
+    await access.give('finance', 'office', 'olivia', own)
+    refused = true
+    expect([await access.lend('finance', 'office'), asked]).toMatchObject([{ access: 'for Graph', others: {} }, [expect.stringContaining(THERE)]])
+    refused = false
+    const lent = await access.lend('finance', 'office')
+    expect(Object.entries(lent.others!)).toEqual([[THERE, `for-${THERE}`]])
+    expect([lent.access, lent.refresh]).toEqual(['for Graph', null])
+    // and there it is used, without a question to the service
+    await w.put('office', settings(['find-files', 'read-who-may-open']), 'sales')
+    await access.give('sales', 'office', 'tests', lent)
+    asked.length = 0
+    expect([(await access.accessOf('sales', 'office', null, THERE)).token, asked]).toEqual([lent.others![THERE]!, []])
+  })
 })
 
 describe('the way back from the page', () => {

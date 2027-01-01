@@ -4,7 +4,7 @@
  * The cloud runner sets a launcher at start (`apps/cloud-runner/src/sandbox-launcher.ts`): it wraps each command
  * in bubblewrap through `SessionSandbox` (the runner's own files hidden, the Git credential socket bound in) and in
  * RUN-09's `limit-run`, and builds the command's environment (no `NEXGILE_RUNNER_*` variable; the workspace's
- * secrets for every purpose but `lsp` and `script`). The desktop never sets one, so its spawns are unchanged.
+ * secrets for every purpose but `lsp`, `script` and `engine`, the workspace's Docker). The desktop never sets one, so its spawns are unchanged.
  *
  * Spawn sites that ask for it: command hooks (`hooks/engine.ts`), thread setup commands
  * (`server-core/src/threads/worktrees.ts`), terminal shells (RUN-07), skill `!` commands
@@ -14,7 +14,9 @@
  * sandboxed through their own `SessionSandbox` and the forced settings (`settings.ts`).
  */
 
-export type LaunchPurpose = 'hook' | 'setup' | 'mcp' | 'terminal' | 'lsp' | 'script' | 'other'
+import type { SandboxMount } from './backends.ts'
+
+export type LaunchPurpose = 'hook' | 'setup' | 'mcp' | 'terminal' | 'lsp' | 'script' | 'engine' | 'other'
 
 export interface LaunchRequest {
   /** The program, or with `shell` a command line for `/bin/sh -c`. */
@@ -33,6 +35,8 @@ export interface LaunchRequest {
   writable?: string[]
   /** A shell on its own PTY (RUN-07's terminal): job control stays on. */
   interactive?: boolean
+  /** CTL-8: the shell is one person's own: its sandbox, its Git access, its sign-ins and its secrets are not those of the session's other shells. */
+  terminalId?: string
   /** The caller puts RUN-09's process limits in front of the plan itself (the stdio MCP transports): left out. */
   limitsApplied?: boolean
   /** RUN-17: an inbound socket for the command (a dev server), as `SessionSandbox.wrapSpawn` makes it. */
@@ -51,6 +55,12 @@ export interface LaunchRequest {
   readable?: string[]
   /** RUN-21: `blocked` gives the command no network at all, whatever the settings say; it can only narrow them. */
   network?: 'blocked'
+  /** MCH-8: devices that this command alone gets beside the usual ones, such as `/dev/kvm`; those that are there. */
+  devices?: readonly string[]
+  /** MCH-8: a folder of open ports as Docker's (`SANDBOX_DOCKER_PORTS_ENV`), for a command that has no way to Docker's. */
+  ports?: string
+  /** SHW-6: folders that the command sees, and writes, in place of others (`target` exists): what a program keeps in the home folder, for one person. */
+  mounts?: readonly SandboxMount[]
 }
 
 export interface LaunchPlan {
@@ -70,7 +80,7 @@ export interface CommandLauncher {
    * Removes the sandbox of a chat's commands of one purpose, with its /tmp, once nothing runs in it. The next such
    * command gets a new one.
    */
-  release?(of: Pick<LaunchRequest, 'purpose' | 'sessionId' | 'interactive'>): void
+  release?(of: Pick<LaunchRequest, 'purpose' | 'sessionId' | 'interactive' | 'terminalId'>): void
 }
 
 let current: CommandLauncher | null = null
@@ -85,7 +95,8 @@ export function getCommandLauncher(): CommandLauncher | null {
 }
 
 /** `/bin/sh -c <line>` as a launcher's inner program: how a shell request runs inside the sandbox. */
-export function shellArgv(req: Pick<LaunchRequest, 'command' | 'args' | 'shell'>): { file: string; args: string[] } {
-  if (req.shell) return { file: '/bin/sh', args: ['-c', [req.command, ...(req.args ?? [])].join(' ')] }
+export function shellArgv(req: Pick<LaunchRequest, 'command' | 'args' | 'shell'>, platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): { file: string; args: string[] } {
+  // MCH-11: on Windows the shell of Git, which the agent's own commands run in, too
+  if (req.shell) return { file: platform === 'win32' ? env.CLAUDE_CODE_GIT_BASH_PATH || 'bash.exe' : '/bin/sh', args: ['-c', [req.command, ...(req.args ?? [])].join(' ')] }
   return { file: req.command, args: [...(req.args ?? [])] }
 }

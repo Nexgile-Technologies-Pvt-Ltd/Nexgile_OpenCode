@@ -36,7 +36,7 @@ const stale = (revision: number) => new ApiError('stale_revision', 'The API cont
 async function lockedState(tx: OrgTx, documentId: string, forUpdate: boolean): Promise<{ revision: number; lock: string; sha: string }> {
   const rows = await tx.named('specs.contracts.replace_state')<{ revision: number; lock: string; sha: string }>`
     select revision::float8 as revision, lock, markdown_sha256 as sha from spec_documents where id = ${documentId} and org_id = ${tx.orgId} and deleted_at is null
-    ${forUpdate ? tx.fragment`for update` : tx.fragment``}`
+    ${forUpdate ? tx.fragment`for no key update` : tx.fragment``}`
   if (!rows[0]) throw new ApiError('not_found')
   if (rows[0].lock === 'approved') throw new ApiError('document_locked')
   return rows[0]

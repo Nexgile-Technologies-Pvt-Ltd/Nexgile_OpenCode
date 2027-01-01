@@ -6,10 +6,11 @@
  * Where an area looks after its schedules by itself (FLW-1), each time leaves a line behind: what was started, and what was not and why.
  */
 import type { Clock } from '../contracts/index.ts'
-import { addScheduleStart, addTrouble, type AreaTx, getRun, getScheduleStart, listDueSchedules, moveSchedule, type NewTrouble, type ReadyTrigger, type ScheduleOutcome, type Store, workOfSchedule } from '../store/index.ts'
+import type { CallTrouble } from '../schedules/index.ts'
+import { addScheduleStart, addTrouble, type AreaTx, deleteTrouble, getRun, getScheduleStart, listDueSchedules, moveSchedule, type NewTrouble, type ReadyTrigger, type ScheduleOutcome, type Store, workOfSchedule } from '../store/index.ts'
 import { coveringStop, type StoredStops } from '../stops/index.ts'
 import { nameOfError } from './keeper.ts'
-import { areaPartOf, scheduleOf } from './rows.ts'
+import { areaPartOf, NO_CONNECTION, noConnectionWords, scheduleOf } from './rows.ts'
 import { lastTime, nextTime, timesUntil } from './schedule.ts'
 import type { Starts } from './starts.ts'
 import type { StartResult } from './types.ts'
@@ -26,6 +27,8 @@ export interface SchedulesOptions {
   stops: Pick<StoredStops, 'open'>
   /** Whether people of the area look after its schedules on a page: then it is written down what became of each time. Left out: nowhere. */
   keepsHistory?(areaId: string): boolean
+  /** Why a schedule cannot call over this connection now. Null: it can. Left out: nothing is asked. */
+  whyNoCall?(areaId: string, connection: string): CallTrouble | null
   log: { warn(event: string, details: Record<string, string | number | null>): void }
 }
 
@@ -38,6 +41,9 @@ interface Turn {
 }
 
 export class Schedules {
+  /** Of these it was said already that their connection is away. */
+  private readonly told = new Set<string>()
+
   constructor(private readonly options: SchedulesOptions) {}
 
   /** What goes wrong with one schedule does not hold up the others: it is due again in the next round. */
@@ -48,13 +54,34 @@ export class Schedules {
     if (due.length === 0) return
     const open = await stops.open(areaId)
     // Whoever lifts the stop after a weekend wants one run, and not one for each hour
-    const free = due.filter(({ workflow, releaseId }) => !coveringStop(open, { areaId, workflowId: workflow }, [{ runId: '', workflow, releaseId }]))
+    const free = (await this.withConnection(areaId, due, now)).filter(({ workflow, releaseId }) => !coveringStop(open, { areaId, workflowId: workflow }, [{ runId: '', workflow, releaseId }]))
     // Two schedules of a package can have the same case, and then the one whose time was first begins its run. Whoever makes schedules on a page has many of the same minute, each for something else
     const lines = [...Map.groupBy(free, ({ id, package: name, byArea }) => (byArea === null ? name : id)).values()]
     const work = async (): Promise<void> => {
       for (let line = lines.shift(); line; line = lines.shift()) for (const row of line) await this.startAll(areaId, row, now)
     }
     await Promise.all(Array.from({ length: Math.min(AT_ONCE, lines.length) }, work))
+  }
+
+  /** Without the calls whose connection is gone. They stand still as under a stop: their time stays due, and when the connection is there again, they go on as after one. */
+  private async withConnection(areaId: string, due: readonly ReadyTrigger[], now: Date): Promise<ReadyTrigger[]> {
+    const { store, whyNoCall } = this.options
+    const wrong = due.flatMap((row) => {
+      const connection = areaPartOf(row)?.call?.connection
+      const trouble = connection === undefined ? null : (whyNoCall?.(areaId, connection) ?? null)
+      return trouble === null ? [] : [{ row, message: noConnectionWords(row, connection!, trouble) }]
+    })
+    const nameOf = (id: string): string => `${areaId} ${id}`
+    const news = wrong.filter(({ row }) => !this.told.has(nameOf(row.id)))
+    if (news.length > 0) {
+      await store.inArea(areaId, async (tx) => {
+        for (const { row, message } of news) await addTrouble(tx, { code: NO_CONNECTION, about: { trigger: row.id }, message, at: now })
+      }, 'starts.no_connection')
+      for (const { row } of news) this.told.add(nameOf(row.id))
+    }
+    if (wrong.length === 0) return [...due]
+    const held = new Set(wrong.map(({ row }) => row.id))
+    return due.filter(({ id }) => !held.has(id))
   }
 
   /** One start, or one after the other for a schedule that makes up for all that it has missed. */
@@ -93,6 +120,10 @@ export class Schedules {
       const isFirst = await moveSchedule(tx, row.id, { from, lastAt: startedAs && plannedAt, nextAt })
       // Several programs come to the same time, and the operators read about it once
       if (!isFirst) return false
+      if (row.callRelease !== null) {
+        await deleteTrouble(tx, { code: NO_CONNECTION, about: { trigger: row.id } })
+        this.told.delete(`${areaId} ${row.id}`)
+      }
       if (trouble) await addTrouble(tx, trouble)
       if (startedAs && !startedAs.isNew) await this.lookAtOldRun(tx, row.id, startedAs.runId, plannedAt)
       if (isKept) {

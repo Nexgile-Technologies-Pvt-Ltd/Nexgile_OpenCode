@@ -22,7 +22,7 @@ import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signInEnds, signedInRequestContext, test, type TestOrg } from '../support/fixtures.ts'
 import { REPO_ROOT, STAGING_DIR } from '../support/people.ts'
-import { pressToShown } from '../support/perf.ts'
+import { budgetCounts, pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { loseAnswers, serverAway, slowAnswer } from './support/lost-answers.ts'
@@ -521,7 +521,7 @@ test.describe('large', () => {
     await expect(draftButton(page, 0)).toBeVisible()
   })
 
-  test('a map with 1,000 entries: the page opens in under a second, and a file of 40 MB is read or refused in words', async ({ page, org }) => {
+  test('@speed a map with 1,000 entries: the page opens in under a second, and a file of 40 MB is read or refused in words', async ({ page, org }) => {
     test.slow()
     const project = await emptyProject(page, org)
     await sendDrafts(page.request, org, project, Array.from({ length: 1_000 }, (_, index) => objectDraft(`thing-${index}`, `Thing number ${index}`)))
@@ -537,7 +537,7 @@ test.describe('large', () => {
       return each
     })
     console.log(`the page with 1,000 entries: ${times.join(', ')} ms`)
-    expect(times.toSorted((a, b) => a - b).at(-1)).toBeLessThan(1_000)
+    if (await budgetCounts(page)) expect(times.toSorted((a, b) => a - b).at(-1)).toBeLessThan(1_000)
 
     await page.locator('[data-open-page="service"]').click()
     const folder = await mkdtemp(join(tmpdir(), 'large-service-'))

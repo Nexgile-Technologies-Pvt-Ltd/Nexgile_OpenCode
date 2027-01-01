@@ -305,7 +305,9 @@ export function KanbanBoard({
           'flex h-full gap-3 overflow-x-auto px-4 pt-1 pb-4',
           // Compact shell (spec §7.16): full-width columns stacked vertically, and the board scrolls
           // instead of each column. Narrow desktop split panels keep the row and scroll sideways.
-          '@max-mobile/shell:flex-col @max-mobile/shell:overflow-x-hidden @max-mobile/shell:overflow-y-auto @max-mobile/shell:px-3'
+          '@max-mobile/shell:flex-col @max-mobile/shell:overflow-x-hidden @max-mobile/shell:overflow-y-auto @max-mobile/shell:px-3',
+          // The last card can be scrolled above the round New chat button (FabNewChat)
+          '@max-mobile/shell:pb-20'
         )}
       >
         {columns.map((column, index) => (

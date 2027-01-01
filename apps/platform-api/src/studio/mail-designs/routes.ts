@@ -10,6 +10,7 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { requireRecentAuth } from '../../modules/identity/recent-auth.ts'
+import { isClosed } from '../../modules/installation/gate.ts'
 import { contentDisposition } from '../../modules/storage/object-store.ts'
 import { errorText } from '../../notifications/email/provider.ts'
 import { actorOf } from '../projects/routes.ts'
@@ -25,7 +26,7 @@ const VIEW = { action: 'studio.project.view', orgFrom: 'params.orgId' } as const
 const MANAGE = { action: 'studio.runtime.manage', orgFrom: 'params.orgId' } as const
 const OWN_ROWS = { none: 'writes its own studio.mail_design.* or studio.mail_front.* audit row in the transaction of the change (none when nothing changed)' } as const
 
-const who = (ctx: RequestContext): DesignActor => ({ ...actorOf(ctx), mayWrite: memberAllows(ctx.org!, 'studio.runtime.manage') })
+const who = (ctx: RequestContext): DesignActor => ({ ...actorOf(ctx), mayWrite: memberAllows(ctx.org!.standing, 'studio.runtime.manage') })
 
 export function studioMailDesignHandlers(deps: AppDeps): Handlers<typeof STUDIO_MAIL_DESIGN_ROUTES> {
   const env = releaseEnvOf(deps)
@@ -60,6 +61,7 @@ export function studioMailDesignHandlers(deps: AppDeps): Handlers<typeof STUDIO_
       authz: { ...MANAGE, transaction: 'authz-only' }, rateLimit: TESTS, audit: OWN_ROWS,
       async handle(ctx, { params, body }) {
         const actor = who(ctx)
+        if (isClosed('mail')) throw new ApiError('conflict', 'This installation sends no email.', { details: { reason: 'no_mail' } })
         const { publicUrl, email } = deps.config
         const mail = await deps.db.withOrg(params.orgId, (tx) => testMail(env, tx, actor, params.designId, { ...body, from: email.from, replyTo: email.replyTo ?? null, publicUrl }), { userId: actor.userId, name: 'studio.mail_designs.test' })
         try {

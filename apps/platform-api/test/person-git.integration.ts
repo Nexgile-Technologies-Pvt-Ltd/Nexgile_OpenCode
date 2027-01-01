@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { registerPersonGitHooks, registerPersonGitJobs } from '../src/modules/git/person/jobs.ts'
 import { HostAway } from '../src/modules/git/person/hosts.ts'
 import { PersonGit, PERSON_COMMITS_FLAG } from '../src/modules/git/person/service.ts'
+import { HOME, OFFICE, onlyFromOffice } from './helpers/address-list.ts'
 import { githubWorld, type GitHubWorld } from './helpers/github-world.ts'
 import { addMember, BASE, type OrgRef, type Person } from './helpers/two-orgs.ts'
 
@@ -18,8 +19,8 @@ let g: GitHubWorld
 let people: PersonGit
 let removeHooks: () => void
 
-const flag = async (enabled: boolean) => {
-  await g.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${PERSON_COMMITS_FLAG}, ${{ enabled, percent: 100 }}::jsonb, now(), 'ops@nexgile.test')
+const flag = async (enabled: boolean, key: string = PERSON_COMMITS_FLAG) => {
+  await g.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${key}, ${{ enabled, percent: 100 }}::jsonb, now(), 'ops@nexgile.test')
     on conflict (key) do update set rules = excluded.rules, updated_at = now()`
   await g.w.deps.flags.refresh()
 }
@@ -107,11 +108,40 @@ describe('whose name stands on commits', () => {
     expect((await settings(g.members.admin)).commits.identity).toBe('bot')
   })
 
+  test('from an address that the organisation did not list, its Git accounts are neither shown nor changed (CTL-4)', async () => {
+    await choose('person')
+    const { editor } = g.members
+    expect((await link(editor)).location).toContain('linked')
+    const { id } = (await rowOf(editor))!
+    const other = await g.newOrg('elsewhere-too')
+    const from = (ip: string, who: Person, method: string, path: string, body?: unknown) => g.w.call(who, method, path, body, { 'x-test-ip': ip })
+    const listed = async (ip: string) => ((await from(ip, editor, 'GET', '/api/v1/me/git-identities')).body.organisations as Array<{ id: string }> | undefined)?.map((org) => org.id) ?? []
+    expect(await listed(HOME)).toEqual([g.org.id])
+    await onlyFromOffice(g.w, g.org.id, 'on', [g.w])
+    try {
+      expect([await listed(HOME), await listed(OFFICE)]).toEqual([[], [g.org.id]])
+      const begin = { orgId: g.org.id, baseUrl: g.fake.webUrl }
+      expect([(await from(HOME, editor, 'POST', ACCOUNTS, begin)).body.error.code, (await from(OFFICE, editor, 'POST', ACCOUNTS, begin)).status]).toEqual(['address_refused', 200])
+      expect((await from(HOME, editor, 'DELETE', `${ACCOUNTS}/${g.org.id}/${id}`)).body.error.code).toBe('address_refused')
+      for (const [method, path, body] of [['POST', ACCOUNTS, begin], ['DELETE', `${ACCOUNTS}/${g.org.id}/${id}`, undefined]] as const) {
+        const { status, text } = await from(HOME, other.owner, method, path, body)
+        expect([status, text.includes('address')]).toEqual([404, false])
+      }
+      expect(await rowOf(editor)).toMatchObject({ id })
+    } finally {
+      await onlyFromOffice(g.w, g.org.id, null, [g.w])
+    }
+  })
+
   test('with the switch off no answer has any of it, and nothing of it can be asked for', async () => {
     await choose('person')
     await link(g.members.editor)
     await flag(false)
-    expect(Object.keys(await settings(g.members.admin)).sort()).toEqual(['agentReadsPersonAccess', 'updatedAt'])
+    const names = async () => Object.keys(await settings(g.members.admin)).sort()
+    expect(await names()).toEqual(['agentReadsPersonAccess', 'repositories', 'updatedAt'])
+    await flag(false, 'cloud.repository_rights')
+    expect(await names()).toEqual(['agentReadsPersonAccess', 'updatedAt'])
+    await flag(true, 'cloud.repository_rights')
     expect(await organisations(g.members.editor)).toBeUndefined()
     const refused = await choose('bot')
     expect([refused.status, refused.body.error?.code ?? refused.body.code]).toEqual([403, 'feature_disabled'])
@@ -145,6 +175,9 @@ describe('asking people to link an account', () => {
     expect((await g.w.call(g.members.owner, 'POST', REMIND())).body).toEqual({ people: 2 })
     expect((await asked()).slice(-2).map((a) => a.userId).sort()).toEqual([g.members.owner.userId, g.members.admin.userId].sort())
     expect((await g.w.call(g.members.owner, 'POST', REMIND())).body).toEqual({ people: 0 })
+    // "twice" is for each organisation: a key is kept once for a person over all of theirs, so it names this one
+    const keys = (await g.w.t.admin`select dedupe_key as key from notifications where type = 'git.account_needed'`) as Array<{ key: string }>
+    expect(keys.every(({ key }) => key.startsWith(`git.account_needed:${g.org.id}:`))).toBe(true)
     for (const who of [g.members.editor, g.members.viewer]) expect((await g.w.call(who, 'POST', REMIND())).status).toBe(403)
     await choose('bot')
     expect((await g.w.call(g.members.admin, 'POST', REMIND())).status).toBe(409)

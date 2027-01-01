@@ -4,15 +4,12 @@
  * some, else the Owners and Admins. It runs in the transaction in which it happens.
  */
 import { forNobody, type OrgTx } from '@nexgile/db'
-import { ORG_ROLES, roleAllows } from '@nexgile/platform-client'
-import { registerOnMemberLeaving, registerOnMemberRoleChanged } from '../../modules/orgs/hooks.ts'
+import { roleAllows } from '@nexgile/platform-client'
+import { memberMay } from '../../authz/own-roles.ts'
+import { registerOnMemberLeaving, registerOnMemberRoleChanged, registerOnRightsLost } from '../../modules/orgs/hooks.ts'
 import type { Notifier } from '../../notifications/notify.ts'
 import { textList, uuidList } from '../lists.ts'
 import { ADMINISTRATORS, reachOf } from './people-store.ts'
-
-/** The roles with which a place as administrator counts. */
-const ABLE = ORG_ROLES.filter((role) => roleAllows(role, 'studio.unit.manage'))
-const RUN_ALL = ORG_ROLES.filter((role) => roleAllows(role, 'studio.people.manage'))
 
 interface Unit {
   id: string
@@ -39,9 +36,9 @@ export async function administratorsOf(tx: OrgTx, units: readonly string[]): Pro
       union select p.unit_id, d.user_id from places p join org_directory_members dm on dm.org_id = ${tx.orgId} and dm.group_id = p.directory_group_id
         join org_directory_people d on d.org_id = ${tx.orgId} and d.id = dm.person_id and d.active and d.user_id is not null)
     select p.unit_id as "unitId", m.user_id::text as "userId" from people p join memberships m on m.org_id = ${tx.orgId} and m.user_id = p.user_id
-      where m.role = any(${textList(tx, ABLE)}) and (m.ends_at is null or m.ends_at > now())
+      where ${memberMay(tx, 'studio.unit.manage')} and (m.ends_at is null or m.ends_at > now())
     union all
-    select null, m.user_id::text from memberships m where m.org_id = ${tx.orgId} and m.role = any(${textList(tx, RUN_ALL)}) and (m.ends_at is null or m.ends_at > now())
+    select null, m.user_id::text from memberships m where m.org_id = ${tx.orgId} and ${memberMay(tx, 'studio.people.manage')} and (m.ends_at is null or m.ends_at > now())
     order by 1, 2`)
   return new Map([...Map.groupBy(rows, ({ unitId }) => unitId)].map(([id, people]) => [id, people.map(({ userId }) => userId)]))
 }
@@ -79,8 +76,24 @@ export async function tellGivenUp(tx: OrgTx, env: Pick<AloneDeps, 'notifier'> & 
   await tellAlone(tx, env, [unit], { id: by.userId, name: await nameOf(tx, by.userId) }, new Date(env.now()))
 }
 
+/** Those of these people with a place as administrator somewhere who may not look after a unit any more. */
+async function unableNow(tx: OrgTx, userIds: readonly string[]): Promise<string[]> {
+  const rows = await forNobody(tx, () => tx.named('studio.units.unable_now')<{ id: string }>`
+    with places as (select e.user_id, e.group_id, e.directory_group_id from org_unit_people e where e.org_id = ${tx.orgId} and e.may = any(${textList(tx, ADMINISTRATORS)})),
+    people as (
+      select user_id from places where user_id is not null
+      union select g.user_id from places p join org_group_members g on g.org_id = ${tx.orgId} and g.group_id = p.group_id
+      union select d.user_id from places p join org_directory_members dm on dm.org_id = ${tx.orgId} and dm.group_id = p.directory_group_id join org_directory_people d on d.org_id = ${tx.orgId} and d.id = dm.person_id and d.user_id is not null)
+    select m.user_id::text as id from people p join memberships m on m.org_id = ${tx.orgId} and m.user_id = p.user_id
+    where m.user_id = any(${uuidList(tx, userIds)}) and not ${memberMay(tx, 'studio.unit.manage')} order by 1`)
+  return rows.map(({ id }) => id)
+}
+
 /** For everybody who leaves the organisation, whoever ends it, and for a role that lets nobody look after a unit. */
 export function registerStudioUnitLeavers(deps: AloneDeps): () => void {
+  const lessNow = async (tx: OrgTx, userIds: readonly string[], at: Date): Promise<void> => {
+    for (const id of await unableNow(tx, userIds)) await tellAlone(tx, deps, await lookedAfterBy(tx, id), { id, name: await nameOf(tx, id) }, at)
+  }
   const removals = [
     registerOnMemberLeaving('studio.units.alone', async (tx, { orgId, userId }) => {
       if (!deps.enabled(orgId)) return null
@@ -88,10 +101,10 @@ export function registerStudioUnitLeavers(deps: AloneDeps): () => void {
       return units.length === 0 ? null : (after, { name, at }) => tellAlone(after, deps, units, { id: userId, name }, at)
     }),
     registerOnMemberRoleChanged('studio.units.alone', async (tx, { orgId, userId, from, to, at }) => {
-      if (!deps.enabled(orgId) || !ABLE.includes(from) || ABLE.includes(to)) return
-      const units = await lookedAfterBy(tx, userId)
-      if (units.length === 0) return
-      await tellAlone(tx, deps, units, { id: userId, name: await nameOf(tx, userId) }, at)
+      if (deps.enabled(orgId) && roleAllows(from, 'studio.unit.manage') && !roleAllows(to, 'studio.unit.manage')) await lessNow(tx, [userId], at)
+    }),
+    registerOnRightsLost('studio.units.alone', async (tx, { userIds, at }) => {
+      if (deps.enabled(tx.orgId)) await lessNow(tx, userIds, at)
     }),
   ]
   return () => removals.forEach((remove) => remove())

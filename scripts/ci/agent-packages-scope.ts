@@ -35,6 +35,9 @@ export interface FolderRule {
 export const RULES: Record<string, FolderRule> = {
   'packages/agent-spec': { may: [], without: ['bun', 'node'] },
   'packages/agent-ontology': { may: ['@nexgile/agent-spec'], without: ['bun', 'node'] },
+  // One question over several sources (#2424): the plan, the closed process and the match of records. The Runtime loads it in a customer's house
+  // Of the Runtime it takes only the processes with limits (`own-process`): SELF_CONTAINED says so (#2457). Those end a reader of documents too, so they know its package
+  'packages/data-across': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-runtime', '@nexgile/file-readers'] },
   // Descriptions of outside systems (#2011): Studio's pages, the kits and the Runtime read them, so they load nothing and call nobody
   'packages/agent-connectors': { may: ['@nexgile/agent-spec'], without: ['bun', 'node'] },
   // A workflow as a picture (#2048), and the pane with the sheets of an agent beside a chat (#2176): the pages of Studio and of the Console draw them, so both show
@@ -44,10 +47,11 @@ export const RULES: Record<string, FolderRule> = {
   // nothing of ours: the model for the search by meaning and the text of scans, which Specs has too (#1994, #2023). @nexgile/file-readers brings @nexgile/sheet-cells
   // alone: a file has the same text in Specs and for an agent (#2024). @nexgile/document-systems brings @nexgile/file-readers alone: the readers of SharePoint,
   // Google Drive, Confluence and Notion of Specs, whose documents a knowledge base of the Runtime holds too (#2001). @nexgile/diagram-source imports nothing: what the
-  // source of a diagram has to be before it is drawn, in the documents of Specs and in a sheet of an agent (#2176)
-  'packages/agent-runtime': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-connectors', '@nexgile/db', '@nexgile/diagram-source', '@nexgile/document-systems', '@nexgile/file-readers', '@nexgile/redaction', '@nexgile/sheet-cells', '@nexgile/text-recognition', '@nexgile/text-vectors'] },
+  // source of a diagram has to be before it is drawn, in the documents of Specs and in a sheet of an agent (#2176). @nexgile/protect brings @nexgile/agent-spec alone:
+  // what a step locks and signs, which the Runtime does and Studio tries with made-up keys (#2169)
+  'packages/agent-runtime': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-connectors', '@nexgile/data-across', '@nexgile/db', '@nexgile/diagram-source', '@nexgile/document-systems', '@nexgile/file-readers', '@nexgile/protect', '@nexgile/redaction', '@nexgile/sheet-cells', '@nexgile/text-recognition', '@nexgile/text-vectors'] },
   'packages/adk': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-connectors'], without: ['bun'] },
-  'apps/agent-runtime': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-connectors', '@nexgile/agent-runtime', '@nexgile/adk', '@nexgile/db', '@nexgile/diagram-source', '@nexgile/document-systems', '@nexgile/file-readers', '@nexgile/redaction', '@nexgile/sheet-cells', '@nexgile/text-recognition', '@nexgile/text-vectors'] },
+  'apps/agent-runtime': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-connectors', '@nexgile/agent-runtime', '@nexgile/adk', '@nexgile/data-across', '@nexgile/db', '@nexgile/diagram-source', '@nexgile/document-systems', '@nexgile/file-readers', '@nexgile/protect', '@nexgile/redaction', '@nexgile/sheet-cells', '@nexgile/text-recognition', '@nexgile/text-vectors'] },
   // Only files of @nexgile/ui that reach neither @nexgile/shared nor @nexgile/core, such as its tokens.css. The catalogue of ready connections is
   // the same in the page and in the program that serves it (#2011)
   'apps/agent-console': { may: ['@nexgile/agent-spec', '@nexgile/agent-connectors', '@nexgile/agent-picture', '@nexgile/ui'], typesOnly: ['@nexgile/agent-runtime'], onlyBuiltIn: ['@nexgile/ui'] },
@@ -59,6 +63,8 @@ export interface InnerRule {
   what: string
   /** Who may: folders. */
   by: string[]
+  /** Single files that may too, for a reason of their own. */
+  also?: string[]
   why: string
 }
 
@@ -77,6 +83,9 @@ export const INNER_RULES: InnerRule[] = [
     what: 'packages/agent-runtime/src/connectors',
     // apps/agent-runtime makes the connectors and hands them to the gateway
     by: ['packages/agent-runtime/src/gateway', 'apps/agent-runtime/src'],
+    // a memory service is no business system: an administrator has connected it for the whole area, and no agent calls it. These two take the client of MCP, and the
+    // words for a line that breaks (#2166)
+    also: ['packages/agent-runtime/src/agent-memory/service/http.ts', 'packages/agent-runtime/src/agent-memory/service/mcp/server.ts'],
     why: 'only the gateway calls a business system',
   },
   {
@@ -93,8 +102,10 @@ export const INNER_RULES: InnerRule[] = [
 ]
 
 export const SELF_CONTAINED: SelfContained[] = [
+  { path: 'packages/data-across/src', may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', 'packages/agent-runtime/src/own-process', '@duckdb/node-api', 'zod', 'bun', 'bun:ffi', 'node:os', 'node:url'], why: 'the Runtime and the platform load it, and neither should get the other with it' },
   { path: 'packages/agent-runtime/src/contracts', may: [], why: 'the shared interfaces know no engine, no vendor and no database' },
   { path: 'packages/agent-runtime/src/interpreter/next.ts', may: ['@nexgile/agent-spec'], why: 'the next steps follow from the package and the finished steps alone, without an engine, a clock or a network' },
+  { path: 'packages/agent-runtime/src/chat', may: ['@nexgile/agent-spec', '@nexgile/agent-connectors', 'packages/file-readers/src/html-dom.ts', 'fflate', 'jose', 'marked', 'node:crypto', 'node:zlib'], why: 'Cowork answers in the same chat programs, in a server that has nothing else of the Runtime (#2309)' },
 ]
 
 /** The programs of a coding agent. None of them may be installed with the Runtime, however it comes in. */
@@ -422,8 +433,8 @@ export function scopeProblems(root: string, { rules = RULES, inner = INNER_RULES
         /** Whether the import is of this folder, or of this package. */
         const isOf = (what: string): boolean => (file !== null && within(file, what)) || (!name.startsWith('.') && from === what)
         const complain = (rest: string) => problems.add(`${path}:${line}: imports ${JSON.stringify(written)}${rest}`)
-        for (const { what, by, why } of inner) {
-          if (isOf(what) && ![what, ...by].some(one => within(path, one))) complain(`, but ${why}. Only ${by.length === 0 ? 'tests' : by.join(' and ')} may import ${what}`)
+        for (const { what, by, also = [], why } of inner) {
+          if (isOf(what) && ![what, ...by, ...also].some(one => within(path, one))) complain(`, but ${why}. Only ${by.length === 0 ? 'tests' : by.join(' and ')} may import ${what}`)
         }
         for (const { path: closed, may, why } of selfContained) {
           if (within(path, closed) && ![closed, ...may].some(isOf)) complain(`, but ${why}. Beside its own files, ${closed} may import ${may.length === 0 ? 'nothing' : `only ${may.join(' and ')}`}`)

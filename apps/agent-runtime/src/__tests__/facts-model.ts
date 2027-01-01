@@ -39,7 +39,7 @@ function factsIn(system: string, text: string): string {
     const link = links.find(({ title }) => words.includes(` ${title} `) && words.endsWith('.'))
     if (!link) return []
     const at = words.indexOf(` ${link.title} `)
-    return [JSON.stringify({ from: nameOf(words.slice(0, at), link.from), link: link.id, to: nameOf(words.slice(at + link.title.length + 2, -1), link.to), words })]
+    return [JSON.stringify({ from: nameOf(words.slice(0, at), link.from), link: link.id, to: nameOf(words.slice(at + link.title.length + 2, -1), link.to), words, sure: words.includes('(') ? 65 : 96 })]
   })
   return facts.length === 0 ? 'NONE' : facts.join('\n')
 }

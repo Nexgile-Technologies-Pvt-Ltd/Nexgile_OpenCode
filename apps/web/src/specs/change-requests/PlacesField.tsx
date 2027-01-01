@@ -11,6 +11,7 @@ import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SpecsProblemNotice } from '../components/parts'
 import { FIELD, Labelled, SELECT } from '../demands/parts'
+import { withShortReferences } from '../design-docs/code-reference-text'
 import { shownText } from '../editor/shown-text'
 import { useOneAction } from '../hooks/useOneAction'
 import type { Choices } from '../sources/choices'
@@ -92,7 +93,7 @@ export function PlacesField({ client, orgId, projectId, places, suggestions, doc
     void take.run(async () => {
       const { document } = open!
       const { items } = await client.call('specs.suggestions.list', { params: { orgId, documentId: document.id }, query: { status: 'pending', limit: 200 } })
-      const next = withSuggestions(suggestions, items.map((s) => ({ id: s.id, documentId: document.id, before: shortened(s.beforeText, 200), after: shortened(s.afterText, 200) })))
+      const next = withSuggestions(suggestions, items.map((s) => ({ id: s.id, documentId: document.id, before: shortened(withShortReferences(s.beforeText, s.afterText), 200), after: shortened(withShortReferences(s.afterText, s.beforeText), 200) })))
       onChange({ suggestions: next }, [document])
       setSaid(t('specs.changes.places.taken', { count: next.length - suggestions.length }))
       close()

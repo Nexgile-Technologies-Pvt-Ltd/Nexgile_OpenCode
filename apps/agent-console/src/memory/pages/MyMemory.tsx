@@ -70,7 +70,10 @@ export function MyMemory({ area: { id: area, roles }, me, path, children }: MyMe
         <div className="max-w-3xl space-y-4">
           <p className="max-w-prose text-secondary">{t('memories.mine.explained')}</p>
           <FoundBy mine={data} />
-          {data.count > 0 && data.alsoAt !== null && <p className="max-w-prose text-label wrap-anywhere">{t('memories.mine.alsoAt', { service: visible(data.alsoAt) })}</p>}
+          {data.count > 0 &&
+            data.alsoAtServices.map(({ kind, title }) => (
+              <p key={kind} className="max-w-prose text-label wrap-anywhere">{t(kind === 'own' ? 'memories.mine.alsoAt.own' : kind === 'mcp' ? 'memories.mine.alsoAt.mcp' : 'memories.mine.alsoAt', { service: visible(title) })}</p>
+            ))}
           {data.count > 0 && <p className="text-label font-medium break-words">{countText(texts, data, me.name)}</p>}
           <Objection area={area} mine={data} at={known.at} refresh={refresh} />
           {data.count + data.proposals.length === 0 && data.isSetUp && <Notice>{t('memories.mine.none')}</Notice>}

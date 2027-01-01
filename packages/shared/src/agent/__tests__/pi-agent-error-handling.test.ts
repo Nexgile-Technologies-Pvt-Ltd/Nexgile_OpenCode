@@ -171,11 +171,11 @@ describe('PiAgent: a connection the cloud cannot use (RUN-20, RUN-23)', () => {
   it('a failed turn while the key proxy refuses the credential names the grant\'s reason, whatever the client kept of it', () => {
     const reason = 'OpenAI refused the connection\'s ChatGPT sign-in: it may have been revoked or run out. Sign in to ChatGPT again.'
     const failedTurn = (errorMessage: string) => JSON.stringify({ type: 'event', event: { type: 'message_end', message: { role: 'assistant', stopReason: 'error', errorMessage, content: [] } } })
-    const run = (refusal: string | null, errorMessage: string) => {
+    const run = (refusal: string | null, errorMessage: string, heldBack: string | null = null) => {
       const agent = new PiAgent(createConfig())
       const enqueued: any[] = []
       ;(agent as any).eventQueue.enqueue = (event: any) => { enqueued.push(event) }
-      agent.keyGrant = { token: 'nxkp_x', proxyUrl: 'http://127.0.0.1:1/k/x', hosts: ['chatgpt.com'], proxied: () => null, refusal: () => refusal, revoke: () => {} }
+      agent.keyGrant = { token: 'nxkp_x', proxyUrl: 'http://127.0.0.1:1/k/x', hosts: ['chatgpt.com'], proxied: () => null, refusal: () => refusal, heldBack: () => heldBack, revoke: () => {} }
       ;(agent as any).handleLine(failedTurn(errorMessage))
       agent.destroy()
       return enqueued.filter(e => e.type === 'typed_error' || e.type === 'error')
@@ -185,5 +185,9 @@ describe('PiAgent: a connection the cloud cannot use (RUN-20, RUN-23)', () => {
     expect(run(reason, 'Request failed')).toEqual([expect.objectContaining({ type: 'typed_error', error: expect.objectContaining({ code: 'invalid_credentials', message: reason, canRetry: false }) })])
     // No refusal kept (a request went through since): read as before
     expect(run(null, reason)[0].error.code).toBe('network_error')
+    // CTL-13: what the organisation's rules for messages held back, which names memory, time and a connection too
+    const words = 'The rules of the organisation look at every text before a model gets it, and that did not work just now.'
+    expect(run(null, '403 status code (no body)', words)).toEqual([{ type: 'typed_error', error: expect.objectContaining({ code: 'message_rules', message: words, canRetry: true }) }])
+    expect(run(null, `403 ${JSON.stringify({ type: 'error', error: { type: 'key_proxy', code: 'message_rules', message: words } })}`)[0].error).toMatchObject({ code: 'message_rules', message: words })
   })
 })

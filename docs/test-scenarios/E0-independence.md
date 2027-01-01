@@ -232,7 +232,7 @@ Test scenarios for issues #1 to #8. See [README.md](README.md) for how to run th
 - The messaging gateway is removed or hidden behind a feature flag that is off by default: the `@craft-agent/messaging-gateway` dependency (`apps/electron/package.json:40`) and the `messaging-whatsapp-worker` extra resource (`apps/electron/electron-builder.yml` lines 119, 184, 211). The desktop app shows no Telegram, WhatsApp or Lark surface.
 - `apps/webui` is removed from the product and from release builds.
 - `apps/viewer` is removed (share is replaced by local export in E0-4).
-- `apps/cli` is not shipped. It may stay as an internal test tool (`--validate-server` in CI).
+- `apps/test-client` is not shipped. It may stay as an internal test tool (`--validate-server` in CI).
 - `packages/server` and `Dockerfile.server` are not shipped.
 - Verified in the desktop app on macOS, Windows and Linux.
 - Tests added for the new behaviour; `bun run typecheck:all` and the existing test suite pass.

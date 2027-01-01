@@ -7,7 +7,7 @@
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { type Asks, instant, sent, timeIn } from '../asking.ts'
-import { isText } from '../common.ts'
+import { inAnswer, isText, withId } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { textOfPage } from '../texts/page.ts'
 import { listed, quoted, timeOf } from './common.ts'
@@ -36,12 +36,12 @@ function listIn(lists: readonly List[], value: Json | undefined): List {
   if (!isText(value)) {
     const own = lists.find(({ wellknownListName: name }) => name === 'defaultList')
     if (own === undefined) throw new BadInput('Say in "list" which list: this account has no usual one.')
-    return own
+    return withId(own, 'the number of the list')
   }
   const wanted = value.trim()
-  const found = lists.filter(({ id, displayName: name }) => id === wanted || name.trim().toLowerCase() === wanted.toLowerCase())
-  if (found.length === 1) return found[0]!
-  throw new BadInput(found.length > 1 ? `There is more than one list "${wanted}".` : `There is no list "${wanted}". There is ${lists.slice(0, 20).map(({ displayName: name }) => `"${name}"`).join(', ') || 'none'}.`)
+  const found = lists.filter(({ id, displayName: name }) => id === wanted || name?.trim().toLowerCase() === wanted.toLowerCase())
+  if (found.length === 1) return withId(found[0]!, 'the number of the list')
+  throw new BadInput(found.length > 1 ? `There is more than one list "${wanted}".` : `There is no list "${wanted}". There is ${lists.flatMap(({ displayName: name }) => (isText(name) ? [`"${name}"`] : [])).slice(0, 20).join(', ') || 'none'}.`)
 }
 /** The number of a list and that of a to-do in it. */
 const TODO = /^([\w+=-]+)\/([\w+=-]+)$/
@@ -80,7 +80,7 @@ const findTodos: AppFunction = async (parts) => {
   for (const list of isText(input.list) ? [listIn(lists, input.list)] : lists) {
     if (found.length > limit) break
     const { all } = await listed<Todo>(parts, TASKS, limit + 1 - found.length, {
-      values: { list: list.id }, isSome: true, query: { $filter: typeof input.isDone === 'boolean' ? `status ${input.isDone ? 'eq' : 'ne'} 'completed'` : null },
+      values: { list: inAnswer(list.id, 'the number of a list') }, isSome: true, query: { $filter: typeof input.isDone === 'boolean' ? `status ${input.isDone ? 'eq' : 'ne'} 'completed'` : null },
     }, (page) => page.filter((one) => {
       const { title, text, isImportant, dueOn } = shown(one, list)
       return words.every((word) => `${String(title)}\n${String(text)}`.toLowerCase().includes(word)) && (typeof input.isImportant !== 'boolean' || isImportant === input.isImportant) && (!isText(input.dueUntil) || (isText(dueOn) && dueOn <= input.dueUntil))
@@ -106,7 +106,7 @@ const FROM = 'Agents'
 async function made(parts: FunctionParts, list: string, title: string): Promise<Todo | null> {
   const { all } = await listed<Todo>(parts, TASKS, Infinity, { values: { list }, query: { $filter: `title eq ${quoted(title)}` } })
   for (const one of all) {
-    const from = await listed<Linked>(parts, `${TASKS}/{task}/linkedResources`, Infinity, { values: { list, task: one.id }, page: null })
+    const from = await listed<Linked>(parts, `${TASKS}/{task}/linkedResources`, Infinity, { values: { list, task: inAnswer(one.id, 'the number of a to-do') }, page: null })
     if (from.all.some(({ externalId }) => externalId === parts.run.uuid)) return one
   }
   return null

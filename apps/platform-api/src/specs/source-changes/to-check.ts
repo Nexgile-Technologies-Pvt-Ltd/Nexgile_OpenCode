@@ -17,7 +17,7 @@ import { ApiError } from '../../http/errors.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { policyOf } from '../approval-policy.ts'
 import { mayReopen, projectPeople, type SpecPolicyRef } from '../approvals.ts'
-import { documentActionsOf, type SpecsActor } from '../authz.ts'
+import { documentActionsOf, runsProject, type SpecsActor } from '../authz.ts'
 import { deputiesNow, type DeputiesAt } from '../deputies/store.ts'
 import { actorOf, projectResource, READS, traceProject } from '../http.ts'
 import { mayConfirmSources, mayReadKnowledge, readerOf, readRows, sourcesFor, type SourceReader } from '../requirement-sources.ts'
@@ -89,7 +89,7 @@ async function openersOf(tx: OrgTx, fileIds: readonly string[]): Promise<Map<str
     if (!projectId) continue
     if (!names.has(projectId)) {
       const people = await projectPeople(tx, projectId)
-      names.set(projectId, people.flatMap((p) => ((p.role === 'owner' || p.role === 'admin') && p.displayName ? [p.displayName] : [])).slice(0, OPENERS))
+      names.set(projectId, people.flatMap((p) => (runsProject(p.role) && p.displayName ? [p.displayName] : [])).slice(0, OPENERS))
     }
     out.set(id, names.get(projectId)!)
   }

@@ -16,7 +16,7 @@ export const MOST_THINKING_TOKENS = 16_384
 const LEAST_OUTPUT_TOKENS = 16
 
 /**
- * The most that vendors count for one picture of the size in which the Runtime sends it (`MOST_SIDE` in `people/case-pictures.ts`), as their pages
+ * The most that vendors count for one picture of the size in which the Runtime sends it (`MOST_SIDE` in `recognition/for-models.ts`), as their pages
  * said in December 2026: Claude 3,136, GPT 5,900, Gemini 2,240, and open models that cut a picture into four tiles 6,400.
  */
 const MOST_PICTURE_TOKENS = 6_500

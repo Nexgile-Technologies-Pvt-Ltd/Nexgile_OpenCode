@@ -1,0 +1,54 @@
+id: take-receipt
+title: Take the receipt of the bank
+time_zone: Europe/Berlin
+case: { key: "${input.month}", keep: 90d }
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-the-bank, kind: api }
+deadline: 1d
+input:
+  type: object
+  properties:
+    month: { type: string, title: Month, minLength: 7, maxLength: 7 }
+    receipt: { type: string, title: The encrypted receipt, minLength: 1, maxLength: 20000 }
+    signature: { type: string, title: Its signature, minLength: 1, maxLength: 200 }
+  required: [month, receipt, signature]
+steps:
+  - id: is-right
+    title: Is the signature right?
+    kind: protect
+    do: check
+    way: hmac-sha256
+    key: bank-signature
+    value: ${input.receipt}
+    signature: ${input.signature}
+    layout: { as: hex }
+  - { id: refused, title: Somebody has changed it, kind: end, when: "not ${steps.is-right.output.valid}", result: refused, state: failed, message: The signature of the bank is not right. }
+  - id: open
+    title: Open the receipt
+    kind: protect
+    do: decrypt
+    way: aes-256-gcm
+    key: bank-box
+    value: ${input.receipt}
+    # The bank writes the tag before the text, and all of it in hex.
+    layout: { as: hex, order: [nonce, tag, text] }
+    bound_to: receipt ${input.month}
+    output:
+      type: object
+      properties:
+        number: { type: string, maxLength: 60 }
+        booked: { type: string, format: date }
+        account: { type: string }
+        amount: { type: string, format: decimal, currency: EUR }
+      required: [number, booked, account, amount]
+    agents_may_read: [number, booked]
+  - id: note
+    title: Write a sentence for the books
+    kind: agent
+    agent: note-writer
+    with: { number: "${steps.open.output.value.number}", booked: "${steps.open.output.value.booked}" }
+  - { id: booked, title: The payment is booked, kind: end, result: booked }
+output:
+  note: ${steps.note.output.note}
+  amount: ${steps.open.output.value.amount}

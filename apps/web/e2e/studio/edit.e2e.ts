@@ -13,7 +13,7 @@
  * - A tablet that is turned takes no words away that somebody was writing.
  * - A viewer sees the picture as before.
  */
-import type { Locator, Page } from '@playwright/test'
+import type { Locator, Page, Route } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { copyElsewhere } from '../support/clipboard.ts'
 import { expect, test } from '../support/fixtures.ts'
@@ -21,8 +21,9 @@ import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { colleagueSaves } from './support/code.ts'
+import { lineBreaks } from './support/lost-answers.ts'
 import { example, makeProject, projectPath, workflow } from './support/projects.ts'
-import { leaveStudio, expectNoSidewaysScroll, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
+import { expectNoSidewaysScroll, leaveStudio, noGaps, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -200,7 +201,10 @@ test('everything with the keyboard alone, also moving a step', async ({ page, or
   await expect.poll(async () => (await steps(page)).slice(0, 3)).toEqual(['read-letter', 'invoice', 'decide'])
   await page.keyboard.press('Control+Shift+z')
   await expect.poll(async () => (await steps(page)).slice(0, 3)).toEqual(['invoice', 'read-letter', 'decide'])
+  // also when nothing has the focus, as after a press of a button with a mouse in Safari
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await page.keyboard.press('Control+z')
+  await expect.poll(async () => (await steps(page)).slice(0, 3)).toEqual(['read-letter', 'invoice', 'decide'])
 
   // A step that would use a result before it is there stays, and the page says why
   await step(page, 'decide').focus()
@@ -224,9 +228,9 @@ test('everything with the keyboard alone, also moving a step', async ({ page, or
   const kinds = await page.locator('[data-new-step-kind]').count()
   for (let place = 1; place < kinds; place++) await page.keyboard.press('ArrowDown')
   await expect(page.locator('[data-new-step-kind="end"]')).toBeChecked()
-  await page.keyboard.press('ArrowUp')
-  await page.keyboard.press('ArrowUp')
-  await page.keyboard.press('ArrowUp')
+  // back to a wait, however many kinds stand between the two
+  const wait = await page.locator('[data-new-step-kind]').evaluateAll((all) => all.findIndex((one) => one.getAttribute('data-new-step-kind') === 'wait'))
+  for (let place = kinds - 1; place > wait; place--) await page.keyboard.press('ArrowUp')
   await expect(page.locator('[data-new-step-kind="wait"]')).toBeChecked()
   await page.keyboard.press('Tab')
   await page.keyboard.type('Wait a day')
@@ -531,6 +535,7 @@ test('a knowledge base of the area is offered as the kind of a connection with i
     await expect(connection).toBeVisible()
     return field(connection, 'kind').locator('option').evaluateAll(options => options.map(option => (option as HTMLOptionElement).value))
   }
+  await noGaps(page.request, org)
   const without = await kinds()
   expect(without).toContain('http')
   expect(without).not.toContain('knowledge')
@@ -713,14 +718,67 @@ test('two people in one workflow see what the other does within seconds, and not
   }
 })
 
+test('the answer to a save gets lost: what is written further, or taken back, is saved on top of it, and nobody is asked about their own words', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/ERR_FAILED/)
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  await page.goto(projectPath(org, project, { workflow: 'refund', step: 'invoice' }))
+  const title = field(form(page, 'invoice'), 'title').getByRole('textbox')
+  const write = async (words: string) => {
+    await title.fill(words)
+    await page.keyboard.press('Enter')
+  }
+  const isWaiting = () => expect(page.locator('[data-save-state]')).toHaveAttribute('data-save-state', 'waiting')
+  const first = await lineBreaks(page, /\/versions$/)
+  await write('Find the')
+  await isWaiting()
+  await write('Find the invoice')
+  await isWaiting()
+  await first.back()
+  await isSaved(page)
+  await expect(page.locator('[data-to-decide]')).toHaveCount(0)
+  const written = await filesOf(page, org, project)
+  expect([first.done(), written.version, written.files.get(FLOW)!.match(/title: Find the.*/g)]).toEqual([1, 3, ['title: Find the invoice']])
+
+  const second = await lineBreaks(page, /\/versions$/)
+  await write('Find the letter')
+  await isWaiting()
+  await page.locator('[data-undo]').click()
+  await expect(title).toHaveValue('Find the invoice')
+  await isWaiting()
+  await second.back()
+  await isSaved(page)
+  await expect(title).toHaveValue('Find the invoice')
+  const back = await filesOf(page, org, project)
+  expect([second.done(), back.version, back.files.get(FLOW)]).toEqual([1, 5, written.files.get(FLOW)])
+
+  // The page goes before the answer comes, and is opened again
+  const third = await lineBreaks(page, /\/versions$/)
+  await write('Find a')
+  await isWaiting()
+  await write('Find a bill')
+  await isWaiting()
+  const noSave = (route: Route) => (route.request().method() === 'POST' ? route.abort('failed') : route.fallback())
+  await page.route(/\/versions$/, noSave)
+  await third.back()
+  await page.reload()
+  const kept = page.locator('[data-kept-draft]')
+  await expect(kept).toBeVisible()
+  await page.unroute(/\/versions$/, noSave)
+  await kept.getByRole('button', { name: en('studio.code.kept.goOn') }).click()
+  await expect(title).toHaveValue('Find a bill')
+  await isSaved(page)
+  await expect(page.locator('[data-to-decide]')).toHaveCount(0)
+  await expect.poll(async () => (await filesOf(page, org, project)).files.get(FLOW)).toContain('title: Find a bill')
+})
+
 test('without a network for a minute the work goes on, and everything is saved when it is back', async ({ page, org, consoleGuard }) => {
   consoleGuard.allow(/ERR_INTERNET_DISCONNECTED|status of 409/)
   const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
   await page.clock.install()
   await page.goto(projectPath(org, project, { workflow: 'refund', step: 'invoice' }))
   await expect(form(page, 'invoice')).toBeVisible()
-  const cut = (route: { abort(why: string): Promise<void> }) => route.abort('internetdisconnected')
-  await page.route('**/api/**', cut)
+  // the computer itself has none, and knows it: nothing that it tries meanwhile has reached anybody
+  await page.context().setOffline(true)
   await field(form(page), 'title').getByRole('textbox').fill('Find the invoice')
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-save-state]')).toHaveAttribute('data-save-state', 'waiting')
@@ -737,7 +795,7 @@ test('without a network for a minute the work goes on, and everything is saved w
   // Meanwhile somebody else saves another step
   const flow = example('refund').find(({ path }) => path === FLOW)!.content
   await colleagueSaves(page, org, project, 1, [{ path: FLOW, content: flow.replace('title: No refund', 'title: Not this time') }])
-  await page.unroute('**/api/**', cut)
+  await page.context().setOffline(false)
   await page.clock.fastForward('00:15')
   await isSaved(page)
   await expect(page.locator('[data-waiting]')).toHaveCount(0)
@@ -751,7 +809,8 @@ test('without a network for a minute the work goes on, and everything is saved w
   await expect.poll(async () => (await steps(page)).slice(0, 4)).toEqual(['read-letter', 'invoice', 'decide', 'invoice-2'])
   await expect(page.locator('[data-kept-draft]')).toHaveCount(0)
 
-  // Again, and this time both change the same place: the person chooses, and nothing is saved before
+  // Again, and this time it is only the line to us, and both change the same place: the person chooses, and nothing is saved before
+  const cut = (route: { abort(why: string): Promise<void> }) => route.abort('internetdisconnected')
   await page.route('**/api/**', cut)
   await step(page, 'refused').click()
   await field(form(page, 'refused'), 'title').getByRole('textbox').fill('No money back')

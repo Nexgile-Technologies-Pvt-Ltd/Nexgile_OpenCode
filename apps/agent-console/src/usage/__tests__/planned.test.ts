@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { textsOf } from '../../i18n/index.ts'
+import { textsOf } from '../../i18n/all.ts'
 import { askedOf } from '../asked.ts'
 import { beginsThen, draftOf, fieldOf, firstOf, isReadable, isSame, lastIn, newDraft, newName, type Planned, type PlannedRule, rolesFor, type ReportDraft, ruleOfDraft, titleIn, toIn, whatIn, whenIn, whoIn, whyIn } from '../planned.ts'
 

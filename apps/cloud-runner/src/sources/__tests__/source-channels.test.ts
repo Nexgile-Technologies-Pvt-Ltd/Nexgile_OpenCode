@@ -117,10 +117,10 @@ describe('cloud-workspace:check-egress', () => {
     expect(checkEgress(gatewayAllowList({ NEXGILE_ENV: 'development', NEXGILE_EGRESS_ALLOWED_DOMAINS: 'host.docker.internal:4130' }), { hosts: ['host.docker.internal:4130'] }).allowed).toEqual(['host.docker.internal:4130'])
   })
 
-  it('knows that the local stack lets its fake OAuth MCP server through once an organisation allows the stack\'s host', () => {
-    const hosts = ['host.docker.internal:4130', 'host.docker.internal:4101']
+  it('knows that the local stack lets its fake OAuth MCP server and its made-up clouds through once an organisation allows the stack\'s host', () => {
+    const hosts = ['host.docker.internal:4130', 'host.docker.internal:4146', 'host.docker.internal:4101']
     const answer = (environment: string, list: string) => checkEgress(gatewayAllowList({ NEXGILE_ENV: environment, NEXGILE_EGRESS_ALLOWED_DOMAINS: list }), { hosts }).allowed
-    expect(answer('development', 'mcp.acme.example,host.docker.internal')).toEqual(['host.docker.internal:4130'])
+    expect(answer('development', 'mcp.acme.example,host.docker.internal')).toEqual(['host.docker.internal:4130', 'host.docker.internal:4146'])
     expect(answer('development', 'mcp.acme.example')).toEqual([])
     expect(answer('production', 'mcp.acme.example')).toEqual([])
   })
@@ -215,9 +215,13 @@ describe('a source that the agent adds by its files (#1184)', () => {
     made.push(root)
     mkdirSync(join(root, 'repo'))
     symlinkSync('/etc', join(root, 'link'))
+    // what a link leads to may come later
+    symlinkSync(join(root, '..', 'not-there-yet'), join(root, 'link-to-nothing'))
+    symlinkSync('repo/not-there-yet', join(root, 'link-inside'))
+    symlinkSync('link-in-circles', join(root, 'link-in-circles'))
     const place = cloudSourcePlace(() => root, () => [parseAllowEntry('api.github.com') as AllowEntry])
-    expect(await place.refusesFolder!(join(root, 'repo'))).toBeNull()
-    for (const path of ['/etc', homedir(), join(root, 'link'), join(root, '..'), 'repo', '']) expect([path, await place.refusesFolder!(path)]).toEqual([path, ONLY_WORKSPACE_FOLDERS])
+    for (const path of ['repo', 'repo/new', 'link-inside', 'link-inside/below']) expect([path, await place.refusesFolder!(join(root, path))]).toEqual([path, null])
+    for (const path of ['/etc', homedir(), join(root, 'link'), join(root, 'link-to-nothing'), join(root, 'link-to-nothing', 'below'), join(root, 'link-in-circles'), join(root, '..'), 'repo', '']) expect([path, await place.refusesFolder!(path)]).toEqual([path, ONLY_WORKSPACE_FOLDERS])
     expect(['api.github.com', 'API.github.com:443', 'api.harbour-bank.example', 'api.github.com:8443', '10.0.0.1', '[::1]:443'].map(host => place.refusesHost!(host))).toEqual([null, null, 'host', 'port', 'address', 'workspace'])
   })
 })

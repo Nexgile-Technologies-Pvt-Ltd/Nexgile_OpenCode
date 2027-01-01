@@ -9,7 +9,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SpecsSubNav } from '../components/SpecsSubNav'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { programmePath, programmeReleasesPath, programmeWeeksPath } from '../paths'
 import { PROGRAMMES_FLAG } from './model'
 

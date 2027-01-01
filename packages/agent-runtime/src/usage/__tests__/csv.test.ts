@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { USAGE_BY, type UsageLine } from '../../store/index.ts'
 import { type CsvLanguage, type CsvSeparator, usageColumns, usageCsv, type UsageTitles } from '../csv.ts'
 
-const TITLES: UsageTitles = { agent: (_, id) => (id === 'reader' ? 'Reads "letters"; and mails' : null), workflow: () => null, package: (name) => (name === 'credit-check' ? 'Credit check' : null), centre: (id) => (id === '4711' ? 'Service' : null) }
+const TITLES: UsageTitles = { agent: (_, id) => (id === 'reader' ? 'Reads "letters"; and mails' : null), workflow: () => null, package: (name) => (name === 'credit-check' ? 'Credit check' : null), centre: (id) => (id === '4711' ? 'Service' : null), choice: () => ({ nameTitle: null, title: null }) }
 const NUMBERS = { runs: 2, calls: 3, callsWithoutPrice: 1, tokensIn: 1_200_000, tokensCached: 7, tokensOut: 3, tools: 4, costUsd: '1234.000000000000000001' }
 const line = (more: object): UsageLine => ({ payer: null, package: null, workflow: null, release: null, agent: null, connection: null, model: null, day: null, centres: [], before: null, ...NUMBERS, ...more }) as unknown as UsageLine
 const file = (by: (typeof USAGE_BY)[number], lines: UsageLine[], language: CsvLanguage | null = null, separator?: CsvSeparator): string => [...usageCsv({ month: '2026-12', by, lines }, TITLES, language, separator)].join('')

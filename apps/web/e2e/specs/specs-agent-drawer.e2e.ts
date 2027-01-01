@@ -48,8 +48,11 @@ const altJ = (page: Page) => page.keyboard.press('Alt+KeyJ')
 /** Its button. A narrow page has it behind the three dots of its bar. */
 const wayToAgent = (page: Page) => page.locator('[data-agent-drawer-toggle], [data-page-bar-menu]').filter({ visible: true }).first()
 async function pressAgent(page: Page): Promise<void> {
-  if (!(await toggle(page).isVisible())) await page.locator('[data-page-bar-menu]').click()
-  await toggle(page).filter({ visible: true }).click()
+  // a button that comes late (Connection map) may push it behind the dots just now
+  await expect(async () => {
+    if (!(await toggle(page).isVisible())) await page.locator('[data-page-bar-menu]').click({ timeout: 2_000 })
+    await toggle(page).filter({ visible: true }).click({ timeout: 2_000 })
+  }).toPass({ timeout: 30_000 })
 }
 
 async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'baseUrl' | 'model'>): Promise<void> {
@@ -440,6 +443,9 @@ test.describe('the agent drawer', () => {
         if (box.left < -1 || box.right > window.innerWidth + 1) return true
         const style = getComputedStyle(e)
         if (style.textOverflow === 'ellipsis' || style.overflowX === 'hidden' || style.overflowX === 'clip') return false
+        // the box at the lower end reaches the edges of the drawer with a margin of its own, past the column that it stands in: the drawer's
+        // body, which would scroll, is looked at itself
+        if (e.matches('[data-agent-chat], [data-chat-column]') && e.querySelector('[data-chat-dock]') !== null) return false
         // text in a line has no inner width (`clientWidth` is 0) and Firefox still gives its `scrollWidth`: its edges count
         if (style.display === 'inline') return false
         return e.scrollWidth > e.clientWidth + 1

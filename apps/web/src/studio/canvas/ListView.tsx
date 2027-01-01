@@ -74,7 +74,8 @@ function Step({ step, lane, insert, ...props }: ListProps & { step: PictureStep;
 function Lane({ lane, isWhole = false, ...props }: ListProps & { lane: PictureLane; isWhole?: boolean }) {
   const { title, when } = laneWords(props.context, lane, isWhole)
   return (
-    <section aria-label={[title, when].filter(Boolean).join(', ') || props.context.t('studio.canvas.lane.inside')} className={`ms-2 flex min-w-0 flex-col gap-2 border-s-2 ps-3 sm:ms-4 sm:ps-4 ${lane.kind === 'failure' ? 'border-dashed border-destructive' : 'border-[color:var(--border-control)]'}`} data-lane={lane.kind}>
+    // No landmark: a workflow can have many of them, and several with the same name such as "Otherwise"
+    <div role="group" aria-label={[title, when].filter(Boolean).join(', ') || props.context.t('studio.canvas.lane.inside')} className={`ms-2 flex min-w-0 flex-col gap-2 border-s-2 ps-3 sm:ms-4 sm:ps-4 ${lane.kind === 'failure' ? 'border-dashed border-destructive' : 'border-[color:var(--border-control)]'}`} data-lane={lane.kind}>
       {title && (
         <div dir="auto" className="min-w-0 wrap-anywhere">
           <p className="text-label font-semibold">{title}</p>
@@ -82,7 +83,7 @@ function Lane({ lane, isWhole = false, ...props }: ListProps & { lane: PictureLa
         </div>
       )}
       <Steps {...props} lane={lane} />
-    </section>
+    </div>
   )
 }
 

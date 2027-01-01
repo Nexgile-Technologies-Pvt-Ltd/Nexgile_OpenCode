@@ -1,6 +1,6 @@
 /**
  * **Where do your tickets live?**: the first thing on **Tickets** while nothing is copied yet, for whoever may connect. One
- * of four trackers is chosen, with what an epic, a story and a task usually are there, and the next step under it: the
+ * of the trackers is chosen, with what an epic, a story and a task usually are there, and the next step under it: the
  * projects to copy when it is connected, else its connection and the guide for whoever makes the account.
  */
 import { useEffect, useId, useState, type ReactNode } from 'react'
@@ -9,13 +9,14 @@ import { ExternalLink, Plus } from 'lucide-react'
 import type { WorkItemTicketKind } from '@nexgile/platform-client'
 import { CONNECTION_GUIDES, guidePath } from '../../guides/guides'
 import { PRIMARY_BUTTON_CLASS, PrimaryButton } from '../../pages/page-parts'
+import { useSetFlag } from '../../shell/flags'
 import { CardChoice } from '../components/CardChoice'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { connectionsPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { trackerProblem } from './model'
-import { connectedHomes, TRACKER_HOMES } from './where-model'
+import { connectedHomes, homesToChoose, TRACKER_HOMES, type TrackerHome } from './where-model'
 import { useTrackerWords } from './words'
 
 export interface WhereTicketsProps {
@@ -28,6 +29,7 @@ export interface WhereTicketsProps {
 
 export function WhereTickets({ orgId, orgSlug, client, onAdd }: WhereTicketsProps) {
   const { t } = useTranslation()
+  const linear = useSetFlag('cloud.ticket_agents', orgId)
   const [there, setThere] = useState<ReadonlySet<WorkItemTicketKind> | SpecsProblem | null>(null)
   const [chosen, setChosen] = useState<WorkItemTicketKind | null>(null)
   const [turn, setTurn] = useState(0)
@@ -46,9 +48,10 @@ export function WhereTickets({ orgId, orgSlug, client, onAdd }: WhereTicketsProp
 
   const known = there instanceof Set ? (there as ReadonlySet<WorkItemTicketKind>) : null
   // the one that is connected already is what a person most likely means
-  const kind = chosen ?? TRACKER_HOMES.find((home) => known?.has(home.kind))?.kind ?? 'jira'
+  const homes = homesToChoose(linear, known)
+  const kind = chosen ?? homes.find((home) => known?.has(home.kind))?.kind ?? 'jira'
   return (
-    <WhereCard kind={kind} onChoose={setChosen}>
+    <WhereCard kind={kind} homes={homes} onChoose={setChosen}>
       {there === null && <SkeletonRows rows={1} label={t('specs.trackers.add.loading')} />}
       {there !== null && !known && <SpecsProblemNotice problem={there as SpecsProblem} onRetry={() => setTurn((n) => n + 1)} />}
       {known && <NextStep kind={kind} connected={known.has(kind)} orgSlug={orgSlug} onAdd={() => onAdd(kind)} />}
@@ -57,14 +60,14 @@ export function WhereTickets({ orgId, orgSlug, client, onAdd }: WhereTicketsProp
 }
 
 /** The choice and what the levels are there. */
-export function WhereCard({ kind, onChoose, children }: { kind: WorkItemTicketKind; onChoose(kind: WorkItemTicketKind): void; children?: ReactNode }) {
+export function WhereCard({ kind, homes = TRACKER_HOMES, onChoose, children }: { kind: WorkItemTicketKind; homes?: readonly TrackerHome[]; onChoose(kind: WorkItemTicketKind): void; children?: ReactNode }) {
   const { t } = useTranslation()
   const id = useId()
   const home = TRACKER_HOMES.find((one) => one.kind === kind)!
   return (
     <section className="where" aria-labelledby={id} data-trackers-where={kind}>
       <h3 id={id}>{t('specs.trackers.where.title')}</h3>
-      <CardChoice label={{ by: id }} value={kind} options={TRACKER_HOMES.map((one) => ({ value: one.kind, name: t(one.name), hint: t(one.hint) }))} onPick={onChoose} />
+      <CardChoice label={{ by: id }} value={kind} options={homes.map((one) => ({ value: one.kind, name: t(one.name), hint: t(one.hint) }))} onPick={onChoose} />
       <p className="where-note">{t('specs.trackers.where.bitbucket')}</p>
       <dl>
         {home.levels.map(([level, type]) => (

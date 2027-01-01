@@ -840,6 +840,25 @@ describe('one page with the seven steps', () => {
     expect(later.withCode).toBeGreaterThan(0)
   })
 
+  test('the page reads the rules with their code, and how far they were compared, once, whatever its steps and their prices ask of them', async () => {
+    const s = await scene('alpha')
+    await sorted(s, 'alpha', { 'a.cbl': { 'A-1': 'business', 'A-2': null } })
+    await feature(s, 'one', [rule('ONE', 1), rule('ONE', 2)], 'alpha')
+    const system = await create(s)
+    await change(s, system.id, { handbookId: await handbook(s) })
+    const names: string[] = []
+    const viewer = { userId: P.owner.userId, mayEdit: true, mayManage: true }
+    const view = await inOrg((tx) => {
+      const counting = new Proxy(tx, { get: (of, key) => (key === 'named' ? (name: string) => (names.push(name), tx.named(name)) : Reflect.get(of, key)) })
+      return viewOf(oldSystemEnv(deps, { orgId: A, userId: P.owner.userId }), counting, s.projectId, viewer)
+    })
+    expect(view.system).toEqual((await get(s)).system)
+    // the check, the comparison, and what all that is left will cost
+    expect(nextOf(view.system!)).toBe('sort start')
+    expect(numbers(view.system!, 'compare').rules).not.toBeNull()
+    for (const read of ['specs.rule_verdicts.rules', 'specs.old_specs.rules']) expect(names.filter((n) => n === read), read).toHaveLength(1)
+  })
+
   test('a switch that is off: its step says so, and the system can be made all the same', async () => {
     for (const key of ['specs.code_sorts', 'specs.recovery_runs', 'specs.second_look', 'specs.old_specs', 'specs.rule_checks', 'specs.old_system_files']) on[key] = false
     const s = await scene('alpha')
@@ -1350,7 +1369,8 @@ describe('"go on by yourself up to $…"', () => {
     await plannedRun(s, 'alpha', ['src/a', 'src/b'])
     await runIs(second, {})
     await looked()
-    expect(await runOf(second)).toMatchObject({ state: 'planned', budgetUsd: 1.5, areaMaxUsd: null, startedBy: null })
+    // with one tree of the product it was read as this person before, and still waits for whoever starts the writing
+    expect(await runOf(second)).toMatchObject({ state: 'planned', budgetUsd: 1.5, areaMaxUsd: null })
     expect(await now()).toMatchObject({ next: { step: 'write', action: 'start', id: second, startsItself: false }, auto: { error: null } })
     // nothing after it begins either: the comparison would read rules that are written again
     expect((await planOf(planId))!.state).toBe('draft')
@@ -1372,7 +1392,7 @@ describe('"go on by yourself up to $…"', () => {
     await plannedRun(s, 'alpha', ['src/a'])
     await runIs(third, {})
     await looked()
-    expect(await runOf(third)).toMatchObject({ state: 'planned', budgetUsd: null, startedBy: null })
+    expect(await runOf(third)).toMatchObject({ state: 'planned', budgetUsd: null })
   })
 
   test('QAL-1: a run whose files could not be put into areas is no earlier one: the next that is planned for it starts by itself', async () => {

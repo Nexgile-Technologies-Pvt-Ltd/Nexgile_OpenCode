@@ -18,6 +18,7 @@
  */
 import type { ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
+import { actingPerson } from '../../http/acting.ts'
 import { WithStatus, type HandlerDef, type RouteInput } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -54,8 +55,7 @@ export const WEBHOOK_SETUPS_PER_ORG_HOUR = 10
 const WRITES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 
 function callerOf(ctx: RequestContext, orgId: string): Caller {
-  if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
-  return { orgId, userId: ctx.principal.userId, ip: ctx.clientIp, requestId: ctx.requestId }
+  return { orgId, userId: actingPerson(ctx), ip: ctx.clientIp, requestId: ctx.requestId }
 }
 
 /** What a host gets for a delivery: 202, 200 for one that was here before, 401 or 400. */

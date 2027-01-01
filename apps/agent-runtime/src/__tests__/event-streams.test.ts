@@ -9,7 +9,7 @@ import { EventStreams, type EventStreamTimes, type StreamOut, wantsStream } from
 import { until } from './test-runs.ts'
 
 const personOf = (id: string, signInId = id): PersonCaller => ({ kind: 'person', id, name: id, email: null, groups: [], signInId, signedInAt: new Date(), areas: new Map() })
-const keyOf = (id: string): KeyCaller => ({ kind: 'access_key', id, name: id, area: 'finance', role: 'operator', worker: null, agent: null, memory: null, guard: null, madeBy: 'ada' })
+const keyOf = (id: string): KeyCaller => ({ kind: 'access_key', id, name: id, area: 'finance', role: 'operator', worker: null, agent: null, memory: null, guard: null, program: null, madeBy: 'ada' })
 const servers: Array<ReturnType<typeof Bun.serve>> = []
 afterEach(async () => {
   for (const server of servers.splice(0)) await server.stop(true)

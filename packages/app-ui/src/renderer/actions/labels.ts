@@ -22,6 +22,8 @@ export const ACTION_LABEL_KEYS: Record<ActionId, string> = {
   'app.output': 'shortcuts.action.output',
   'app.newWindow': 'shortcuts.action.newWindow',
   'app.quit': 'shortcuts.action.quit',
+  'work.open': 'allWork.title',
+  'work.next': 'allWork.next',
   'nav.focusSidebar': 'shortcuts.action.focusSidebar',
   'nav.focusNavigator': 'shortcuts.action.focusNavigator',
   'nav.focusChat': 'shortcuts.action.focusChat',

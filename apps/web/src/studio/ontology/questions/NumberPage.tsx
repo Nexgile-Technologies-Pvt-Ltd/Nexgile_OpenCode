@@ -2,11 +2,12 @@
  * A new number with one meaning, written by hand (DAT-4, docs/agents/questions.md). It waits in the map like a draft of a program, so the same
  * checks, limits and approvals stand between it and an agent.
  */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
 import type { StudioAsked, StudioMapDrafts, StudioMapKey } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
+import { serverNow } from '../../../server-clock'
 import type { StudioClient } from '../../home-store'
 import { CARD, SECTION_TITLE } from '../../layout'
 import { usePress } from '../../meanwhile'
@@ -14,6 +15,7 @@ import { useOnce } from '../../once'
 import { useNameInTitle } from '../../project/title'
 import { isGroup, keepUnsent, unsentOf } from '../../unsent'
 import { DraftsStanding, useStanding } from '../DraftsStanding'
+import { projectMap } from '../map-calls'
 import { Problem } from '../parts'
 import { amountOf } from './conditions'
 import { databaseProblem } from './database-words'
@@ -61,9 +63,10 @@ export function NumberPage({ client, params, asked, roles, onDone, onOpen }: Num
   const press = usePress(databaseProblem)
   const standing = useStanding(() => {})
   const form = useRef<HTMLFormElement>(null)
-  const fields = useTableFields(client, params, textOf(content.object) || null)
+  const calls = useMemo(() => projectMap(client, params), [client, params])
+  const fields = useTableFields(calls, textOf(content.object) || null)
   /** When it was written. The same words sent twice are the same number, and two numbers never share a source. */
-  const [writtenAt] = useState(() => new Date().toISOString().replace(/\.\d+Z$/, 'Z'))
+  const [writtenAt] = useState(() => new Date(serverNow()).toISOString().replace(/\.\d+Z$/, 'Z'))
   useNameInTitle(t('studio.map.questions.newNumber.title'))
   useEffect(() => { form.current?.querySelector<HTMLElement>('[data-number-title]')?.focus() }, [])
 

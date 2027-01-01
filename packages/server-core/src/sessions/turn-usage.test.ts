@@ -45,6 +45,31 @@ describe('addTurnUsage', () => {
     expect(usage.outputTokens).toBe(480)
   })
 
+  it('a stopped turn of such a backend is counted by its estimate, and the next totals put the difference right (#2352)', () => {
+    const estimate = (costUsd: number, outputTokens: number) => ({ inputTokens: 1000, outputTokens, costUsd, isEstimate: true })
+    // the estimate was too low: the totals of the next turn hold the rest of it
+    const low: CumulativeUsage = { outputTokens: 0, costUsd: 0 }
+    addTurnUsage(low, turn(1, 100))
+    addTurnUsage(low, estimate(2, 200))
+    expect(low).toMatchObject({ costUsd: 3, outputTokens: 300 })
+    addTurnUsage(low, turn(3.5, 340))
+    expect(low).toEqual({ costUsd: 3.5, outputTokens: 340, lastRunningTotals: { costUsd: 3.5, outputTokens: 340 } })
+    // it was too high: nothing is taken back, and what comes next counts from the higher one
+    const high: CumulativeUsage = { outputTokens: 0, costUsd: 0 }
+    addTurnUsage(high, estimate(2, 200))
+    addTurnUsage(high, estimate(1, 100))
+    addTurnUsage(high, turn(2.5, 260))
+    expect(high).toMatchObject({ costUsd: 3, outputTokens: 300 })
+    addTurnUsage(high, turn(4, 500))
+    expect(high).toEqual({ costUsd: 4, outputTokens: 500, lastRunningTotals: { costUsd: 4, outputTokens: 500 } })
+    // the backend began again: its totals count in full
+    const again: CumulativeUsage = { outputTokens: 0, costUsd: 0 }
+    addTurnUsage(again, turn(5, 500))
+    addTurnUsage(again, estimate(1, 100))
+    addTurnUsage(again, turn(0.5, 50))
+    expect(again).toMatchObject({ costUsd: 6.5, outputTokens: 650 })
+  })
+
   it('skips zeroed crash/startup results without losing the baseline', () => {
     const usage: CumulativeUsage = { outputTokens: 400, costUsd: 6, lastRunningTotals: { costUsd: 6, outputTokens: 400 } }
     addTurnUsage(usage, turn(0, 0))

@@ -10,6 +10,7 @@
  * - **Programs** are left out: Jira's apps, and the names of a list that Owners and Admins change.
  * - **Pure status texts** ("Done", "Merged", "+1") are left out: they are noise in a list that is read for decisions. The
  *   rule is narrow on purpose: a "yes", an "ok" or an "approved" may be the answer to a question, and stays.
+ * - **An agent's own** (DOR-7): what an agent wrote into the ticket that it works on is no news of the ticket. It is known by its id.
  * - Secrets and personal data: as a ticket's text (items.ts).
  */
 import type { OrgTx } from '@nexgile/db'
@@ -121,9 +122,27 @@ export function asideOf(ticket: Pick<ReadTicket, 'comments' | 'files'>, rule: Co
 /** Comments of one statement: some megabytes at most. */
 const PER_STATEMENT = 200
 
+/** Leaves out what our agents wrote there (`ticket_agent_comments`), as the comments of programs. */
+async function withoutAgents<T extends { aside: ReadAside }>(tx: OrgTx, trackerId: string, tickets: readonly T[]): Promise<T[]> {
+  const ids = tickets.flatMap(({ aside }) => aside.comments.map((c) => c.external_id))
+  if (ids.length === 0) return [...tickets]
+  const rows = await tx.named('trackers.agent_comments')<{ id: string }>`
+    select a.external_id as id from ticket_agent_comments a join tracker_projects p on p.org_id = a.org_id and p.address = a.address
+    where p.org_id = ${tx.orgId} and p.id = ${trackerId} and a.external_id = any(array(select jsonb_array_elements_text((${{ ids }}::jsonb) -> 'ids')))`
+  if (rows.length === 0) return [...tickets]
+  const own = new Set(rows.map((r) => r.id))
+  return tickets.map((t) => {
+    const numbers = t.aside.comments.filter((c) => own.has(c.external_id)).map((c) => c.number)
+    if (numbers.length === 0) return t
+    const bot = [...(t.aside.comments_out.bot ?? []), ...numbers].sort((a, b) => a - b)
+    return { ...t, aside: { ...t.aside, comments_out: { ...t.aside.comments_out, bot }, comments: t.aside.comments.filter((c) => !own.has(c.external_id)) } }
+  })
+}
+
 /** Writes what is kept beside these tickets over what was there; a comment keeps its row, so that a source still finds it. */
 export async function storeAside(tx: OrgTx, trackerId: string, tickets: ReadonlyArray<{ itemId: string; aside: ReadAside }>): Promise<void> {
   if (tickets.length === 0) return
+  tickets = await withoutAgents(tx, trackerId, tickets)
   const items = tickets.map(({ itemId, aside }) => ({ item_id: itemId, total: aside.comments_total, left_out: aside.comments_out, files: aside.files, ids: aside.comments.map((c) => c.external_id) }))
   await tx.named('trackers.aside')`
     with given as materialized (select * from jsonb_to_recordset((${{ items }}::jsonb) -> 'items') as g (item_id uuid, total integer, left_out jsonb, files jsonb, ids jsonb)),

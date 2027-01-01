@@ -100,6 +100,8 @@ let content: ContentPolicy
 let links: FileLinks
 let minutes: number | null = 5
 let stopped = ''
+/** A system to which nothing of the case may go any more, because of its class (GRD-3). */
+let closed = ''
 beforeAll(async () => {
   w = await gatewayWorld()
   await w.people.give('otto', 'operator')
@@ -110,7 +112,7 @@ beforeAll(async () => {
   w.parts.cameAlong = new StoredCameAlong({ store, files, clock: w.parts.clock, record: w.record })
   const filesToSend = new StoredFilesToSend({ store, keys: w.keys, texts: new StoredCaseFiles({ store, keys: w.keys }), rulesFor: async () => rulesForFiles(content) })
   w.parts.filesToSend = filesToSend
-  links = new FileLinks({ store, keys: w.keys, clock: w.people.clock, record: w.record, stops: { covering: async ({ connection }) => (connection === stopped ? ({ stopId: 's' } as Stop) : null) }, files: filesToSend, minutesOf: () => minutes, addressOf: (area, token, file) => `https://tools.example.com/links/${area}.${token}/${file}` })
+  links = new FileLinks({ store, keys: w.keys, clock: w.people.clock, record: w.record, stops: { covering: async ({ connection }) => (connection === stopped ? ({ stopId: 's' } as Stop) : null) }, files: filesToSend, whyNotTo: async (_area, _of, system) => (system === closed ? 'Not with this class.' : null), minutesOf: () => minutes, addressOf: (area, token, file) => `https://tools.example.com/links/${area}.${token}/${file}` })
   w.parts.fileLinks = links
 }, 30_000)
 afterAll(async () => {
@@ -432,6 +434,10 @@ describe('a link in place of the bytes', () => {
     const held = await give('held')
     for (stopped of ['archive', 'archive-2']) expect([stopped, await digestOf(held)]).toEqual([stopped, null])
     stopped = ''
+    expect(await digestOf(held)).not.toBeNull()
+    // the case has got a higher class since the call
+    for (closed of ['archive', 'archive-2']) expect([closed, await digestOf(held)]).toEqual([closed, null])
+    closed = ''
     expect(await digestOf(held)).not.toBeNull()
 
     minutes = null

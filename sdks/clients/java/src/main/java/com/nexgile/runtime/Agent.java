@@ -8,7 +8,9 @@ import java.util.*;
  * What stands under "They ask ours" in the Console, over the open protocol A2A: for questions, approvals and conversations. It wants the key of a platform
  * that asks our agents, or a token of the sign-in service. In the name of a person, the access key is their token.
  */
-public record Agent(Area area, String name) {
+public record Agent(Area area, String name, Map<String, String> connections) {
+    public Agent(Area area, String name) { this(area, name, Map.of()); }
+
     /** A file for a field of the input. */
     public record InputFile(String field, String name, byte[] bytes) {}
 
@@ -25,16 +27,29 @@ public record Agent(Area area, String name) {
 
     public Task send(Map<String, ?> data, Send how) { return send(data, how, null); }
 
+    /** The same without waiting: the task as it is at once. */
+    public Task begin(Map<String, ?> data, Send how) { return begin(data, how, null); }
+
+    /**
+     * The same, and at each change the Runtime calls the address {@code webhook}, which begins with https and lies at a host that an administrator has allowed.
+     * {@link Webhook#check} knows such a call. Null: it calls nobody.
+     */
+    public Task begin(Map<String, ?> data, Send how, String webhook) { return handIn(data, how, null, webhook, new Line.Time(how.limit())); }
+
+    public Task begin(String text, Send how, String webhook) { return handIn(text, how, null, webhook, new Line.Time(how.limit())); }
+
     Task send(Object said, Send how, Task task) {
         var time = new Line.Time(how.limit());
+        var now = handIn(said, how, task, null, time);
+        return now.isSettled() ? now : now.await(time);
+    }
+
+    Task handIn(Object said, Send how, Task task, String webhook, Line.Time time) {
         var parts = new ArrayList<Object>(List.of(said instanceof String ? Map.of("text", said) : Map.of("data", said)));
         for (var file : how.files()) parts.add(Map.of("raw", Base64.getEncoder().encodeToString(file.bytes()), "filename", file.name(), "metadata", Map.of("field", file.field())));
-        var message = new HashMap<String, Object>(Map.of("messageId", how.messageId() == null ? UUID.randomUUID().toString() : how.messageId(), "role", "ROLE_USER", "parts", parts));
-        if (task != null) message.put("taskId", task.id());
-        if (how.contextId() != null) message.put("contextId", how.contextId());
-        var sent = ask("POST", "/message:send", Map.of("message", message, "configuration", Map.of("returnImmediately", true)), time);
-        var now = new Task(this, Json.object(Json.object(sent).get("task")));
-        return now.isSettled() ? now : now.await(time);
+        var message = Json.of("messageId", how.messageId() == null ? UUID.randomUUID().toString() : how.messageId(), "role", "ROLE_USER", "parts", parts, "taskId", task == null ? null : task.id(), "contextId", how.contextId());
+        var configuration = Json.of("returnImmediately", true, "taskPushNotificationConfig", webhook == null ? null : Map.of("url", webhook));
+        return new Task(this, Json.object(Json.object(ask("POST", "/message:send", Map.of("message", message, "configuration", configuration), time, chosen())).get("task")));
     }
 
     /** A task that was begun before. */
@@ -58,7 +73,19 @@ public record Agent(Area area, String name) {
 
     String path(String below) { return "/a2a/" + Line.escaped(area.name) + "/" + Line.escaped(name) + below; }
 
-    Object ask(String method, String below, Object body, Line.Time time) { return area.line.open(method, path(below), new Line.Asked(Map.of(), body, headers("application/json")), time, Line.Answer::json); }
+    Object ask(String method, String below, Object body, Line.Time time) { return ask(method, below, body, time, Map.of()); }
+
+    private Object ask(String method, String below, Object body, Line.Time time, Map<String, String> more) {
+        var headers = new HashMap<>(headers("application/json"));
+        headers.putAll(more);
+        return area.line.open(method, path(below), new Line.Asked(Map.of(), body, headers), time, Line.Answer::json);
+    }
+
+    private Map<String, String> chosen() {
+        var all = new ArrayList<String>();
+        connections.forEach((one, key) -> all.add(one + "=" + key));
+        return all.isEmpty() ? Map.of() : Map.of("Nexgile-Connections", String.join(", ", all));
+    }
 
     @Override public String toString() { return "Agent[" + name + "]"; }
 
@@ -78,6 +105,20 @@ public record Agent(Area area, String name) {
             var answered = send(text, new Send(null, contextId, List.of(), limit), null);
             contextId = answered.contextId();
             return answered;
+        }
+
+        /** The answer while the agent writes it: {@code for (var piece : talk.stream("Where is my parcel?")) System.out.print(piece);} It is sent when the first piece is asked for. */
+        public Pieces stream(String text) { return stream(text, List.of(), null); }
+
+        /** The same with files, and for a time at most. */
+        public Pieces stream(String text, List<InputFile> files, Duration limit) { return new Pieces(this, text, new Send(UUID.randomUUID().toString(), null, files, limit)); }
+
+        Agent agent() { return Agent.this; }
+
+        Task begun(String text, Send how, Line.Time time) {
+            var now = handIn(text, new Send(how.messageId(), contextId, how.files(), how.limit()), null, null, time);
+            contextId = now.contextId();
+            return now;
         }
     }
 }

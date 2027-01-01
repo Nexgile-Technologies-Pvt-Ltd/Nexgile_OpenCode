@@ -160,7 +160,7 @@ export function useText(use: Use, { isFiles, hasDocuments }: { isFiles: boolean;
 export function secondFor(before: Draft, now: Draft): TextKey | null {
   const [was, is] = [aboutOf(before), aboutOf(now)]
   if (was.use === 'write' && is.use === 'write' && was.textsReason === null && is.textsReason !== null) return 'bases.index.second.texts'
-  return showsOthers(was, is) ? 'bases.index.second' : null
+  return showsOthers(was, is) ? 'bases.index.second' : now.test && !before.test ? 'bases.index.second.forTests' : null
 }
 function showsOthers(was: AboutIndex, is: AboutIndex): boolean {
   if (was.use !== is.use) return true

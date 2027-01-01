@@ -62,7 +62,7 @@ check: { read: look-at-ticket, with: { ticket: "${input.ticket}", name: "Compari
 | `version` | yes | yes | In SharePoint |
 | `is_new` | | yes | `false`: the same file was there already |
 
-`types` and `max_bytes` of the field hold for a file that comes. Without `max_bytes` it is 25 MB, and it is never more than 50 MB. Large files go part by part in both directions and do not fill the memory of the Runtime.
+`types` and `max_bytes` of the field hold for a file that comes. Without `max_bytes` it is 25 MB, and it is never more than [as much as the area takes](files.md#how-large-files-can-be): 50 MB until somebody changes it. Large files go part by part in both directions and do not fill the memory of the Runtime.
 
 ## A name that is there already
 

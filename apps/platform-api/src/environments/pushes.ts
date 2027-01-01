@@ -13,16 +13,22 @@ import { reasonToBuild } from '@nexgile/shared/environments'
 import { repositoryOf } from '../code-index/store.ts'
 import { RetryJobAt, type JobRegistry } from '../jobs/registry.ts'
 import type { GitEvent, GitEventBus } from '../modules/git/event-bus.ts'
+import { HOST_PULL_REQUEST_EVENTS } from '../modules/git/host-pull-requests.ts'
 import { defaultBranchCommit, PUSH_EVENTS, pushKey, pushOf } from '../modules/git/push.ts'
 import { failureOf } from '../specs/design-docs/link-check.ts'
+import { pullRequestNumbersOf } from '../specs/github/pr-sync.ts'
 import type { GitHostClient } from '../specs/repo-sync/git-host.ts'
 import type { RepositoryPlace } from '../specs/repo-sync/hosts.ts'
 import { pathsOfPush } from '../specs/repo-sync/push-files.ts'
 import { ownerAndName } from '../specs/repo-sync/store.ts'
 import { wantBuild } from './due.ts'
 import type { EnvironmentsEnv } from './env.ts'
+import { lookAtPullRequests } from './propose/store.ts'
 
 export const PUSH_SUBSCRIBER = 'environments.pushes'
+/** A pull request of "Write it for me" that is closed without a merge is no push. */
+export const PULL_REQUEST_SUBSCRIBER = 'environments.pull_requests'
+const PULL_REQUEST_EVENTS = ['pull_request', 'Merge Request Hook', ...HOST_PULL_REQUEST_EVENTS] as const
 export const CHANGED_JOB = 'environments.changed'
 const CHANGED_ATTEMPTS = 6
 
@@ -67,7 +73,19 @@ export async function noteChange(env: Pick<EnvironmentsEnv, 'now' | 'logger'>, t
 
 /** Follows the pushes of the connected repositories (worker role). Answers the way to end it. */
 export function followPushes(env: PushesEnv): () => void {
-  return env.bus.subscribe(PUSH_SUBSCRIBER, { events: PUSH_EVENTS }, (event) => pushed(env, event).then(() => {}))
+  const ends = [
+    env.bus.subscribe(PUSH_SUBSCRIBER, { events: PUSH_EVENTS }, (event) => pushed(env, event).then(() => {})),
+    env.bus.subscribe(PULL_REQUEST_SUBSCRIBER, { events: PULL_REQUEST_EVENTS }, (event) => pullRequestTold(env, event).then(() => {})),
+  ]
+  return () => ends.forEach((end) => end())
+}
+
+/** Answers how many of "Write it for me" wait for one of the pull requests that the event names: they are looked at now. */
+export async function pullRequestTold(env: Pick<PushesEnv, 'db' | 'now' | 'flagOn'>, event: GitEvent): Promise<number> {
+  const { orgId, repositoryId } = event
+  if (!repositoryId || !env.flagOn(orgId)) return 0
+  const numbers = pullRequestNumbersOf(event)
+  return numbers.length === 0 ? 0 : env.db.withOrg(orgId, (tx) => lookAtPullRequests(tx, repositoryId, new Date(env.now()), numbers), { name: 'environments.pull_requests' })
 }
 
 export async function pushed(env: PushesEnv, event: GitEvent): Promise<'nothing' | 'noted' | 'asked'> {
@@ -79,7 +97,10 @@ export async function pushed(env: PushesEnv, event: GitEvent): Promise<'nothing'
     async (tx) => {
       const repository = await repositoryOf(tx, repositoryId)
       const commit = repository ? defaultBranchCommit(push, repository.defaultBranch) : null
-      if (!commit || (await followers(tx, repositoryId)).length === 0) return 'nothing'
+      if (!commit) return 'nothing'
+      // One of "Write it for me" may have been merged with it
+      await lookAtPullRequests(tx, repositoryId, new Date(env.now()))
+      if ((await followers(tx, repositoryId)).length === 0) return 'nothing'
       if (push.complete) return (await noteChange(env, tx, { repositoryId, commit, paths: push.files })) > 0 ? 'noted' : 'nothing'
       const queue = env.queue ?? createJobQueue(env.db)
       await queue.enqueue({ kind: CHANGED_JOB, orgId, payload: { repository_id: repositoryId, before: push.before, commit }, dedupeKey: `${CHANGED_JOB}:${repositoryId}:${pushKey(commit, event.deliveryId)}`, maxAttempts: CHANGED_ATTEMPTS }, tx)

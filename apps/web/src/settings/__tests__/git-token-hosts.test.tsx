@@ -15,7 +15,7 @@ import {
   gitServerRefusal, REPOSITORIES_MAX, repositoriesProblem, repositoriesRefusal, tokenBody, withoutToken, type GitServerForm,
 } from '../pages/git-token-model'
 import { isSigningToken } from '../pages/GitLabSigningToken'
-import { HookValues, hooksHostOf } from '../pages/HostHooksDialog'
+import { HookValues, hooksHostOf, type HooksHost } from '../pages/HostHooksDialog'
 
 const REPO = resolve(import.meta.dir, '../../../../..')
 const TOKEN = 'made-up-token'
@@ -142,6 +142,19 @@ describe('the webhook of GitLab', () => {
     for (const text of ['webhooks/gitlab/1', 'made-up-secret', 'Secret token', 'Add new webhook', 'Merge request events', 'href="/guides/connect-gitlab"']) expect(html).toContain(text)
     expect(html.match(/<li>/g)).toHaveLength(4)
     expect(html.replace(/<[^>]+>/g, ' ')).not.toMatch(/\{\{|Bitbucket|Azure|pull request|service hook/i)
+  })
+
+  test('PRQ-3: one more event where the automatic review is on, at each host in its words', () => {
+    const steps = (host: HooksHost, hasReview?: boolean) => render(createElement(HookValues, { host, hasReview, made: { url: 'https://nexgile.example.test/hook', secretToken: 'made-up-secret' } })).split('<li>').slice(1).map(step => step.replace(/<[^>]+>/g, ''))
+    for (const [host, name] of [['gitlab', 'Comments'], ['azure_devops', 'Pull request commented on'], ['bitbucket', 'Comment created'], ['bitbucket_server', 'Comment added']] as const) {
+      const [without, withReview] = [steps(host), steps(host, true)]
+      expect([host, withReview.length]).toEqual([host, without.length])
+      const more = withReview.filter((step, i) => step !== without[i])
+      expect(more).toHaveLength(1)
+      expect(more[0]).toContain(name)
+      expect(more[0]).toContain('/nexgile fix')
+      expect(without.join(' ')).not.toContain('/nexgile fix')
+    }
   })
 
   test('a signing token is known by its form', () => {

@@ -3,6 +3,7 @@
  * is the request's API base (`http://127.0.0.1:4110` or `https://localhost:4112/api/v3`), `web`
  * its web base, so every URL in an answer points back at the listener that was asked.
  */
+import { mayMerge } from './git-data.ts'
 import type { FixtureAccount, FixtureInstallation, FixtureRepository, FixtureUser } from './fixtures.ts'
 import { git } from './repos.ts'
 import type { CheckRun, CommitStatus, FakeState, Pull } from './state.ts'
@@ -76,8 +77,8 @@ export function repoJson(s: FakeState, r: FixtureRepository, b: Bases, permissio
     owner: accountJson(account, b), html_url: `${b.web}/${r.fullName}`, description: r.description ?? null, fork: false,
     url: `${b.api}/repos/${r.fullName}`, clone_url: `${b.web}/${r.fullName}.git`, default_branch: r.defaultBranch,
     is_template: r.isTemplate === true, ...(r.templateOf ? { template_repository: { full_name: r.templateOf } } : {}),
-    archived: r.archived === true, disabled: false, allow_merge_commit: true, allow_squash_merge: true, allow_rebase_merge: true, allow_auto_merge: true,
-    delete_branch_on_merge: false, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', pushed_at: r.pushedAt ?? '2026-01-01T00:00:00Z',
+    archived: r.archived === true, disabled: false, allow_merge_commit: mayMerge(r, 'merge'), allow_squash_merge: mayMerge(r, 'squash'), allow_rebase_merge: mayMerge(r, 'rebase'), allow_auto_merge: true,
+    delete_branch_on_merge: r.deletesBranches === true, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', pushed_at: r.pushedAt ?? '2026-01-01T00:00:00Z',
     ...(permissions ? { permissions: { ...permissions, maintain: permissions.admin, triage: permissions.push } } : {}),
   }
 }
@@ -117,8 +118,8 @@ function patchesOf(cwd: string, from: string, head: string): Map<string, string>
   const text = git(['-c', 'core.quotePath=false', 'diff', '--no-color', '--no-ext-diff', '-M', from, head], { cwd }).stdout
   for (const section of text.split(/^(?=diff --git )/m)) {
     const lines = section.replace(/\n$/, '').split('\n')
-    const plus = lines.find(l => l.startsWith('+++ '))
-    const minus = lines.find(l => l.startsWith('--- '))
+    // Git ends a name that has a space with a tab
+    const [plus, minus] = ['+++ ', '--- '].map(sign => lines.find(l => l.startsWith(sign))?.replace(/\t$/, ''))
     const path = plus && plus !== '+++ /dev/null' ? plus.slice('+++ b/'.length) : minus && minus !== '--- /dev/null' ? minus.slice('--- a/'.length) : null
     const hunk = lines.findIndex(l => l.startsWith('@@'))
     // a binary file or a change of mode only has no hunk: GitHub gives no patch for it either
@@ -188,7 +189,18 @@ export function pushCommitFiles(s: FakeState, fullName: string, sha: string, par
 }
 
 /** How much a pull request changes, as GitHub counts it (`changed_files`, `additions`, `deletions`, `commits`). */
-export function pullCounts(s: FakeState, p: Pull, b: Bases): { changed_files: number; additions: number; deletions: number; commits: number } {
+export function pullCounts(s: FakeState, p: Pull, b: Bases): PullCounts {
+  const at = `${p.repo} ${s.baseSha(p)} ${s.headSha(p)}`
+  const kept = counted.get(s) ?? new Map<string, PullCounts>()
+  counted.set(s, kept)
+  if (!kept.has(at)) kept.set(at, countPull(s, p, b))
+  return kept.get(at)!
+}
+/** Two commits always differ by the same, and each count is several `git` processes: a list of 50 asks for each number of each one. */
+const counted = new WeakMap<FakeState, Map<string, PullCounts>>()
+interface PullCounts { changed_files: number; additions: number; deletions: number; commits: number }
+
+function countPull(s: FakeState, p: Pull, b: Bases): PullCounts {
   const files = pullFilesJson(s, p, b) as Array<{ additions: number; deletions: number }>
   const head = s.headSha(p)
   const base = s.baseSha(p)
@@ -205,6 +217,8 @@ export function pullJson(s: FakeState, p: Pull, b: Bases) {
     draft: p.draft, labels: p.labels.map((name) => ({ name })), head: refJson(s, p, p.head, s.headSha(p), b, p.fork), base: refJson(s, p, p.base, s.baseSha(p), b),
     merged: p.merged, mergeable: p.state === 'open' ? mergeable === 'MERGEABLE' : null,
     mergeable_state: p.state !== 'open' ? 'unknown' : mergeable === 'CONFLICTING' ? 'dirty' : p.draft ? 'draft' : 'clean',
+    requested_reviewers: (p.asked ?? []).filter((who) => !who.startsWith('team/')).map((who) => authorJson(s, who, b)),
+    requested_teams: (p.asked ?? []).filter((who) => who.startsWith('team/')).map((who) => ({ slug: who.slice(5), name: who.slice(5) })),
     comments: p.comments.length, review_comments: p.reviewComments.length, auto_merge: p.autoMerge ? { merge_method: p.autoMerge.toLowerCase() } : null,
   }
 }

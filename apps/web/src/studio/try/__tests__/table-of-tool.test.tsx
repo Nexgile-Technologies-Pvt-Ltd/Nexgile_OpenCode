@@ -68,6 +68,19 @@ describe('a question about tables', () => {
     // a Runtime from before says none of it
     expect(words(show(asked()))).not.toMatch(/Worked out|were read on|undefined/)
   })
+  test('of a question over several sources shows each of them, for how many keys it was asked, and that the rows were put together here', () => {
+    const source = { part: 'p0', connection: { id: 'support', title: 'Support\u202e' }, title: 'Complaints', system: 'mysql', sql: 'select t0.`no` from complaints t0 where t0.`state` = ?', values: ['open'], rows: 1204, bytes: 30_000, readBytes: 1_140_000, times: 1, keys: null, ms: 212 }
+    const sources = [source, { ...source, part: 'p1', connection: { id: 'erp', title: 'ERP' }, title: 'Invoices', sql: 'select 1', values: [], rows: 61, bytes: 900, readBytes: 4_000, times: 2, keys: { count: 200, from: 'p0' }, ms: 1500 }, { ...source, part: 'p2', connection: { id: 'crm', title: 'CRM' }, title: 'Customers', system: null, sql: null, values: null, rows: 0, bytes: 0, readBytes: 0, times: 0, keys: { count: 0, from: 'p1' }, ms: 0 }]
+    const page = show(asked({ query: { ...QUERY, sources, together: { ms: 3, memoryBytes: 90_000_000 } } }))
+    const text = words(page)
+    for (const part of ['Source Asked for Rows Read Time Statement', 'Support[U+202E] Complaints 1,204 rows 1.1 MB 212 ms Statement', 'ERP Invoices, only for 200 keys of Support[U+202E] 61 rows 4 kB 1.5 s Statement', 'CRM Customers: not asked, because ERP gave nothing that belongs to it', 'Here put together, then forgotten 3 rows 3 ms', 'wrote a query for each source']) expect(text).toContain(part)
+    // one button for each that was asked, and no statement before somebody opens it
+    expect(page.split('data-source-statement').length - 1).toBe(2)
+    expect(page).toContain('aria-label="Statement to ERP"')
+    expect(text).not.toMatch(/select|studio\.try|undefined|NaN|\{\{/)
+    // there was no answer, so nothing was put together
+    expect(words(show(asked({ query: { ...QUERY, sources: [{ ...source, rows: null, bytes: null, readBytes: null, times: null, ms: null }], together: null } })))).not.toMatch(/put together, then|null/)
+  })
   test('of a Runtime that does not say how it asked, or with a pinned answer, shows the lines alone', () => {
     const text = words(show(asked({ query: undefined, pinned: true })))
     expect(text).toContain('1,200.50 EUR')

@@ -1,11 +1,13 @@
 /** Small pieces of the pages about judges (QUA-1). */
-import { useId, type ReactNode, type RefObject } from 'react'
+import { createContext, useContext, useId, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice } from '../../pages/page-parts'
 import { CARD, SECTION_TITLE } from '../layout'
 import { FIELD, LABEL } from '../release/parts'
 import { judgesProblem } from './words'
+
+export { Chips, Segments } from '../../settings/components/Segments'
 
 export { FIELD, LABEL }
 export const BADGE = 'inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-label-sm font-medium'
@@ -19,13 +21,17 @@ export function Refused({ error, problemOf = judgesProblem }: { error: unknown; 
   return problem.silent ? null : <RequestError problem={problem} />
 }
 
+/** The level of the heading of a card: 3, or 2 on a page that has no heading of its own between the name of the project and its cards. */
+export const CardLevel = createContext<2 | 3>(3)
+
 /** `aside`: what stands at the end of the line of the title. */
 export function Card({ title, name, heading, aside, children }: { title: ReactNode; name: string; heading?: RefObject<HTMLHeadingElement>; aside?: ReactNode; children: ReactNode }) {
   const id = useId()
+  const Title = `h${useContext(CardLevel)}` as const
   return (
     <section aria-labelledby={id} className={CARD} data-judges-part={name}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <h3 id={id} ref={heading} tabIndex={heading && -1} dir="auto" className={`${SECTION_TITLE} min-w-0`}>{title}</h3>
+        <Title id={id} ref={heading} tabIndex={heading && -1} dir="auto" className={`${SECTION_TITLE} min-w-0`}>{title}</Title>
         {aside}
       </div>
       {children}
@@ -63,34 +69,3 @@ export function Switch({ isOn, label, describedBy, isBusy = false, isLocked = fa
   )
 }
 
-/** One of a few, side by side. */
-export function Segments<T extends string>({ label, value, options, onChange, name, disabled = false }: { label: string; value: T; options: ReadonlyArray<readonly [value: T, words: ReactNode]>; onChange(value: T): void; name: string; disabled?: boolean }) {
-  return (
-    <div role="group" aria-label={label} className="inline-flex min-w-0 max-w-full flex-wrap rounded-lg border border-border bg-background p-0.5" data-segments={name}>
-      {options.map(([one, words]) => (
-        <button
-          key={one} type="button" aria-pressed={one === value} disabled={disabled} onClick={() => { if (one !== value) onChange(one) }} data-segment={one}
-          className="min-h-8 rounded-md px-3 text-label-sm font-medium outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent aria-pressed:bg-accent-tint aria-pressed:text-accent disabled:opacity-60"
-        >
-          {words}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-/** What a list shows, one of a few. The one that is chosen says so to everybody. */
-export function Chips<T extends string>({ label, value, options, onChange, name }: { label: string; value: T; options: ReadonlyArray<readonly [value: T, words: string]>; onChange(value: T): void; name: string }) {
-  return (
-    <div role="group" aria-label={label} className="flex min-w-0 flex-wrap gap-2" data-chips={name}>
-      {options.map(([one, words]) => (
-        <button
-          key={one} type="button" aria-pressed={one === value} onClick={() => { if (one !== value) onChange(one) }} data-chip={one}
-          className={`inline-flex min-h-8 items-center rounded-full border px-3 py-1 text-label-sm font-medium outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent max-sm:min-h-10 ${one === value ? 'border-accent bg-accent-tint text-accent' : 'border-border bg-raised'}`}
-        >
-          {words}
-        </button>
-      ))}
-    </div>
-  )
-}

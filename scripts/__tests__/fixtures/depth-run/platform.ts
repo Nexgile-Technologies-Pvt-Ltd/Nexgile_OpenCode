@@ -79,6 +79,9 @@ export class MadeUpPlatform {
   areas: Area[] = []
   /** WHL-1: the features that a long run finds before it writes, for one approval; null: it is cut by folders */
   tree: string[] | null = null
+  /** WHL-7: of a product without code: names of `tree` that only the agent has thought of, its questions, and what nobody wrote */
+  ofNew: { ideas: string[]; questions: Array<{ id: string; text: string; options: Array<{ label: string }>; recommended: number }>; needs: string[] } | null = null
+  readonly leftOut: string[] = []
   /** How often it is looked at while it reads, and whether its budget ends there */
   reads = 1
   pausesWhileReading = false
@@ -225,7 +228,15 @@ export class MadeUpPlatform {
       this.run = { state: this.tree ? 'reading' : 'planned', started: false, budgetUsd: body.budgetUsd }
       return { id: 'run-1' }
     },
-    'specs.recovery.tree.get': () => ({ version: 3, features: [...this.tree!, 'Left out by somebody'].map((name, i) => ({ id: `f-${i}`, name, state: i < this.tree!.length ? 'in' : 'out' })) }),
+    'specs.recovery.tree.get': () => ({
+      version: 3,
+      features: [...this.tree!, 'Left out by somebody'].map((name, i) => ({ id: `f-${i}`, version: 1, parentId: null, approvedAt: null, name, state: i < this.tree!.length && !this.leftOut.includes(name) ? 'in' : 'out', ...(this.ofNew?.ideas.includes(name) ? { idea: 'People expect it.' } : {}) })),
+      ...(this.ofNew ? { isNew: true, questions: this.ofNew.questions, needs: this.ofNew.needs } : {}),
+    }),
+    'specs.recovery.tree.change': ({ body }) => {
+      this.leftOut.push(...body.changes.map((c: { id: string }) => this.tree![Number(c.id.slice(2))]!))
+      return { version: 4 }
+    },
     'specs.recovery.tree.approve': ({ body }) => {
       this.approved.push(body.version)
       this.run!.budgetUsd = body.budgetUsd
@@ -235,6 +246,8 @@ export class MadeUpPlatform {
     'specs.recovery.get': () => this.recoveryRun(),
     'specs.recovery.start': () => this.startRun(),
     'specs.recovery.continue': () => {
+      const { spentUsd, budgetUsd } = this.recoveryRun()
+      if (spentUsd >= budgetUsd) throw refused(409, 'recovery_budget_spent', 'The run has spent its budget.')
       if (!this.tree || this.run!.started) return this.startRun()
       this.run!.state = 'reading'
       return this.recoveryRun()
@@ -276,6 +289,7 @@ export class MadeUpPlatform {
       return this.meetingPoints()
     },
     'specs.agentJobs.get': () => ({ costUsd: 0.02 }),
+    'specs.agentJobs.list': () => ({ jobs: this.reading-- > 0 ? [{ kind: 'same_value' }] : [], next: null }),
     'specs.valueChanges.list': () => {
       if (!this.hasDepth()) throw refused(403, 'feature_disabled', 'This feature is off.')
       return { changes: this.pages.some((p) => p.waiting.length > 0) ? [] : this.valueChanges.filter((c) => this.suggested.size > 0 && c.notBefore-- <= 0).map((c) => ({ id: c.id, state: c.state === 'changing' ? this.wrote(c) : c.state })) }
@@ -353,7 +367,7 @@ export class MadeUpPlatform {
     }
     const left = r.started || !this.tree ? this.areas.length - this.areasDone : 0
     return {
-      id: 'run-1', state: r.state, pause: r.state === 'paused' ? this.pause : null, error: null, areasMark: String(this.areasDone), spentUsd: this.areas.slice(0, this.areasDone).reduce((sum, a) => sum + (a.usd ?? 0), 0), files: 12, estimate: {},
+      id: 'run-1', state: r.state, pause: r.state === 'paused' ? this.pause : null, error: null, areasMark: String(this.areasDone), budgetUsd: r.budgetUsd, spentUsd: this.areas.slice(0, this.areasDone).reduce((sum, a) => sum + (a.usd ?? 0), 0), files: 12, estimate: {},
       areas: { waiting: left, running: 0, done: this.areasDone, failed: 0, left_out: 0 }, allowed: r.state === 'running' ? ['pause', 'stop'] : ['start'],
       ...(this.hasDepth() ? { withSources: true as const } : {}),
       ...(this.tree && r.state !== 'reading' && !(r.state === 'paused' && !r.started) ? { treeVersion: 3 } : {}),
@@ -391,11 +405,21 @@ export class MadeUpPlatform {
     }
   }
 
-  /** SOU-3: what the meeting changed, with the other places of it. `meaning`: what each look at it says. */
-  valueChanges: Array<{ id: string; was: string; now: string | null; state: string; notBefore: number; meaning: string[]; asked: string[]; places: Array<{ id: string; name: string; state: string; means: string; way: string | null; reason: string | null; refuses?: string }> }> = []
+  /** SOU-3: what the meeting changed, with the other places of it. `meaning`: what each look at it says; `inTheWay`: how often another suggestion beside a place keeps it open. */
+  valueChanges: Array<{ id: string; was: string; now: string | null; state: string; notBefore: number; meaning: string[]; asked: string[]; places: Array<{ id: string; name: string; state: string; means: string; way: string | null; reason: string | null; refuses?: string; inTheWay?: number }> }> = []
+  /** How often an agent still reads which sentences tell an old rule. */
+  reading = 0
   private wrote(c: MadeUpPlatform['valueChanges'][number]): string {
-    for (const p of c.places) if (c.asked.includes(p.id)) Object.assign(p, p.refuses ? { reason: p.refuses } : { state: 'changed' })
-    c.state = 'changed'
+    for (const p of c.places) {
+      if (!c.asked.includes(p.id) || p.state !== 'open') continue
+      if (p.inTheWay) {
+        p.inTheWay--
+        continue
+      }
+      Object.assign(p, p.refuses ? { reason: p.refuses } : { state: p.way === 'suggest' ? 'suggested' : 'changed' })
+      if (p.state === 'suggested') this.pages[0]!.waiting.push({ id: this.id('suggestion'), text: `${c.now} (${p.name})` })
+    }
+    c.state = c.places.some((p) => p.inTheWay !== undefined && p.state === 'open') ? 'open' : 'changed'
     return 'changing'
   }
 

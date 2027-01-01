@@ -1,0 +1,122 @@
+/**
+ * The places of the product that use entries of the company map (CMP-7, docs/cloud/company-map-versions.md, "A new place that uses the map"). Each part says here what one of its places is
+ * called, who may see it, where it is, and who hears of a change. Nothing of it is kept beside the use, so a place that was renamed, closed or deleted is right the next time somebody looks.
+ *
+ * A part whose place is null cannot report a use yet: whoever builds it writes its row here.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { CompanyMapUsePart } from '@nexgile/platform-client'
+import { memberAllows } from '../../authz/policy.ts'
+import { isOpenFor } from '../../data-connections/store.ts'
+import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
+import { visibleProjectKeys } from '../../specs/project-requests/store.ts'
+import { uuidList } from '../../studio/lists.ts'
+import { askerOf, type Viewer } from '../access.ts'
+
+export interface Place {
+  title: string
+  /** What more there is to say of it. */
+  about: string | null
+  /** In this app, behind `/o/<slug>`. Null: there is no page. */
+  path: string | null
+}
+export interface PlacesOf {
+  /**
+   * Those of these places that this person may see. It runs in the transaction of the person who looks, so what the database keeps from them is left out by itself; everything else is looked at
+   * here. One that is left out is counted as "others", or is gone.
+   */
+  seen(tx: OrgTx, viewer: Viewer & { userId: string }, ids: readonly string[]): Promise<Map<string, Place>>
+  /** Those that are there at all, each with the people who hear of a change. It runs for no person, in a transaction of the product. */
+  there(tx: OrgTx, ids: readonly string[]): Promise<Map<string, readonly string[]>>
+}
+
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+const uuids = (ids: readonly string[]): string[] => ids.filter((id) => UUID.test(id))
+const enc = encodeURIComponent
+type Hears = { id: string; people: Array<string | null> | null }
+const hearing = (rows: readonly Hears[]): Map<string, readonly string[]> => new Map(rows.map(({ id, people }) => [id, [...new Set((people ?? []).filter((one) => one !== null))]]))
+
+/** A project of Studio that took entries over. Row-level security shows a person only projects that are not shut to them. */
+const studio: PlacesOf = {
+  async seen(tx, _viewer, ids) {
+    const rows = await tx.named('company_map.places.studio')<{ id: string; title: string }>`select p.id, p.title from studio_projects p where p.org_id = ${tx.orgId} and p.id = any(${uuidList(tx, uuids(ids))}) and p.deleted_at is null`
+    return new Map(rows.map(({ id, title }) => [id, { title, about: null, path: `/studio/projects/${id}/map` }]))
+  },
+  // whoever made it, and whoever looks after who sees it
+  there: async (tx, ids) => hearing(await tx.named('company_map.there.studio')<Hears>`
+    select p.id, array(select p.created_by union select e.user_id from studio_project_people e where e.org_id = p.org_id and e.project_id = p.id and e.may = 'manage')::text[] as people
+    from studio_projects p where p.org_id = ${tx.orgId} and p.id = any(${uuidList(tx, uuids(ids))}) and p.deleted_at is null`),
+}
+
+/** An answer that somebody kept. */
+const answer: PlacesOf = {
+  async seen(tx, viewer, ids) {
+    if (!memberAllows(viewer.standing, 'data.ask')) return new Map()
+    const rows = await tx.named('company_map.places.answers')<{ id: string; title: string }>`
+      select p.id, p.title from data_pages p join data_connections c on c.org_id = p.org_id and c.id = p.connection_id where p.org_id = ${tx.orgId} and p.id = any(${uuidList(tx, uuids(ids))}) and ${isOpenFor(tx, askerOf(viewer))}`
+    return new Map(rows.map(({ id, title }) => [id, { title, about: null, path: `/agents/data/${id}` }]))
+  },
+  there: async (tx, ids) => hearing(await tx.named('company_map.there.answers')<Hears>`select p.id, array[p.created_by]::text[] as people from data_pages p where p.org_id = ${tx.orgId} and p.id = any(${uuidList(tx, uuids(ids))})`),
+}
+
+/** An answer that somebody gets by the clock. It is theirs alone. */
+const schedule: PlacesOf = {
+  async seen(tx, viewer, ids) {
+    const rows = await tx.named('company_map.places.schedules')<{ id: string; title: string; pageId: string }>`
+      select s.id, p.title, p.id as "pageId" from data_schedules s join data_pages p on p.org_id = s.org_id and p.id = s.page_id
+      where s.org_id = ${tx.orgId} and s.id = any(${uuidList(tx, uuids(ids))}) and s.person_id = ${viewer.userId}`
+    return new Map(rows.map(({ id, title, pageId }) => [id, { title, about: null, path: `/agents/data/${pageId}` }]))
+  },
+  there: async (tx, ids) => hearing(await tx.named('company_map.there.schedules')<Hears>`select s.id, array[s.person_id]::text[] as people from data_schedules s where s.org_id = ${tx.orgId} and s.id = any(${uuidList(tx, uuids(ids))})`),
+}
+
+const automation: PlacesOf = {
+  async seen(tx, { userId }, ids) {
+    const rows = await tx.named('company_map.places.automations')<{ id: string; title: string; projectId: string }>`select a.id, a.name as title, a.project_id as "projectId" from automations a where a.org_id = ${tx.orgId} and a.id = any(${uuidList(tx, uuids(ids))})`
+    const keys = await visibleProjectKeys(tx, userId, rows.map(({ projectId }) => projectId))
+    return new Map(rows.flatMap(({ id, title, projectId }) => (keys.has(projectId) ? [[id, { title, about: keys.get(projectId)!, path: `/specs/${enc(keys.get(projectId)!)}/automations/${id}` }] as const] : [])))
+  },
+  there: async (tx, ids) => hearing(await tx.named('company_map.there.automations')<Hears>`select a.id, array[a.run_as_user_id, a.updated_by]::text[] as people from automations a where a.org_id = ${tx.orgId} and a.id = any(${uuidList(tx, uuids(ids))})`),
+}
+
+/** A word of Specs that means an entry. Those of the organisation are for everybody in it. */
+const term: PlacesOf = {
+  async seen(tx, { userId }, ids) {
+    const rows = await tx.named('company_map.places.terms')<{ id: string; title: string; projectId: string | null }>`select t.id, t.term as title, t.project_id as "projectId" from spec_terms t where t.org_id = ${tx.orgId} and t.id = any(${uuidList(tx, uuids(ids))})`
+    const keys = await visibleProjectKeys(tx, userId, rows.map(({ projectId }) => projectId))
+    return new Map(rows.flatMap(({ id, title, projectId }) => {
+      const key = projectId === null ? null : keys.get(projectId)
+      return key === undefined ? [] : [[id, { title, about: key, path: key === null ? null : `/specs/${enc(key)}/settings/terms` }] as const]
+    }))
+  },
+  there: async (tx, ids) => hearing(await tx.named('company_map.there.terms')<Hears>`select t.id, array[coalesce(t.owner_user_id, t.created_by)]::text[] as people from spec_terms t where t.org_id = ${tx.orgId} and t.id = any(${uuidList(tx, uuids(ids))})`),
+}
+
+/** A file of Knowledge that names a thing of the map. */
+const document: PlacesOf = {
+  async seen(tx, { userId }, ids) {
+    const files = await readableKnowledgeFiles(tx, userId, uuids(ids))
+    const keys = await visibleProjectKeys(tx, userId, [...files.values()].map(({ projectId }) => projectId))
+    return new Map([...files.values()].map(({ id, name, projectId }) => {
+      const key = projectId === null ? null : (keys.get(projectId) ?? null)
+      return [id, { title: name, about: key, path: key === null ? `/specs/knowledge/file/${id}` : `/specs/${enc(key)}/knowledge/${id}` }] as const
+    }))
+  },
+  // one that nobody who looks may open is counted, without a word of it; those of somebody's private area are not even that
+  there: (tx, ids) => tx.readFilesAs('platform', async () => hearing(await tx.named('company_map.there.documents')<Hears>`select f.id, '{}'::text[] as people from knowledge_files f where f.org_id = ${tx.orgId} and f.id = any(${uuidList(tx, uuids(ids))}) and f.status <> 'deleted'`)),
+}
+
+/** A token with which another program asks. Its own person sees it, and whoever looks after the tokens of the organisation. */
+const program: PlacesOf = {
+  async seen(tx, { userId, standing }, ids) {
+    const rows = await tx.named('company_map.places.programs')<{ id: string; title: string }>`
+      select t.id, t.name as title from api_tokens t where t.org_id = ${tx.orgId} and t.id = any(${uuidList(tx, uuids(ids))}) and t.revoked_at is null and (t.user_id = ${userId} or (t.kind = 'service' and ${memberAllows(standing, 'api_token.service.manage')}))`
+    return new Map(rows.map(({ id, title }) => [id, { title, about: null, path: '/settings/api-tokens' }]))
+  },
+  there: async (tx, ids) => hearing(await tx.named('company_map.there.programs')<Hears>`select t.id, array[coalesce(t.user_id, t.created_by)]::text[] as people from api_tokens t where t.org_id = ${tx.orgId} and t.id = any(${uuidList(tx, uuids(ids))}) and t.revoked_at is null`),
+}
+
+/** `map` is no row: which entry names another one stands in the map itself (uses.ts). `goal` and `watch` come with USE-6, `requirement` with USE-5. */
+export const PLACES: Readonly<Record<Exclude<CompanyMapUsePart, 'map'>, PlacesOf | null>> = { studio, answer, schedule, automation, term, document, program, goal: null, watch: null, requirement: null }
+/** The parts that can report a use. */
+export type UsingPart = Exclude<CompanyMapUsePart, 'map'>

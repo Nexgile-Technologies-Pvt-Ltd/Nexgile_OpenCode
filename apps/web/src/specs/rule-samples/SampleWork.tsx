@@ -30,6 +30,7 @@ import { effectKey, firstList, GRADED_KEYS, myAnswerNow, readSampleQuery, sample
 import { SurePanel } from './SurePanel'
 import type { LastGrade } from './grading'
 import { useGrading, useSample, type Grading } from './useSample'
+import { VerdictFiles } from './verdicts/VerdictFiles'
 
 const BOX = `${SPECS_PANEL} flex min-w-0 flex-col items-start gap-3 p-4 sm:p-5`
 
@@ -64,7 +65,7 @@ function KeptNotice({ grading }: { grading: Grading }) {
 /** The rule that was just graded, with the answer it has now. */
 const withAnswer = ({ body }: LastGrade, rule: RuleToGrade, userId: string): RuleToGrade => ({
   ...rule,
-  answers: [{ by: { id: userId, name: null }, answer: body.answer, right: 'right' in body ? body.right : null, at: new Date().toISOString(), counts: false, replacedAt: null }],
+  answers: [{ by: { id: userId, name: null }, expert: null, sure: null, remark: null, answer: body.answer, right: 'right' in body ? body.right : null, at: new Date().toISOString(), counts: false, replacedAt: null }],
 })
 
 const WAITS = {
@@ -189,15 +190,17 @@ function NoSample({ mayDraw, onDraw }: { mayDraw: boolean; onDraw(): void }) {
 }
 
 /** The sample is not graded any more, or not by this reader. */
-function NotGrading({ sample, mayDraw, onPeople }: { sample: RuleSample; mayDraw: boolean; onPeople(): void }) {
+export function NotGrading({ sample, mayDraw, onPeople }: { sample: RuleSample; mayDraw: boolean; onPeople(): void }) {
   const { t, i18n } = useTranslation()
   const isOver = sample.state !== 'open'
+  // nobody here was asked: experts without an account get the rules as a table. Only who can draw is told who was asked.
+  const isOutside = !isOver && mayDraw && !sample.people.some((p) => p.mayGrade)
   const n = { count: sample.graded, number: formatNumber(sample.graded, { locale: i18n.language || 'en' }) }
   return (
     <div className={BOX} data-sample-idle={sample.state}>
       {isOver && sample.state !== 'ended' && <CheckCheck aria-hidden="true" className="size-6 text-accent" />}
-      <h3 className="text-label-lg font-semibold">{t(!isOver ? 'specs.ruleSamples.idle.others' : sample.state === 'ended' ? 'specs.ruleSamples.idle.ended' : 'specs.ruleSamples.idle.enough')}</h3>
-      <p className="max-w-3xl text-label-sm text-foreground/70 wrap-anywhere">{t(!isOver ? 'specs.ruleSamples.idle.othersHow' : 'specs.ruleSamples.idle.overHow', n)}</p>
+      <h3 className="text-label-lg font-semibold">{t(isOutside ? 'specs.verdictFiles.idle.title' : !isOver ? 'specs.ruleSamples.idle.others' : sample.state === 'ended' ? 'specs.ruleSamples.idle.ended' : 'specs.ruleSamples.idle.enough')}</h3>
+      <p className="max-w-3xl text-label-sm text-foreground/70 wrap-anywhere">{t(isOutside ? 'specs.verdictFiles.idle.text' : !isOver ? 'specs.ruleSamples.idle.othersHow' : 'specs.ruleSamples.idle.overHow', n)}</p>
       {!isOver && mayDraw && <SecondaryButton onClick={onPeople} data-sample-join="">{t('specs.ruleSamples.people.button')}</SecondaryButton>}
     </div>
   )
@@ -275,6 +278,7 @@ export function SampleWork({ client, org, project, params, systemId, seq, beside
           ) : (
             <NotGrading sample={sample} mayDraw={mayDraw} onPeople={() => setDialog('people')} />
           )}
+          {sample && (mayDraw || allowed.includes('grade')) && <VerdictFiles key={`files:${sample.id}`} client={client} params={params} sample={sample} at={place} seq={seq} mayBring={mayDraw} />}
         </div>
         {(sample || beside) && (
           <div className={`flex min-w-0 flex-col gap-4 ${sample ? '@3xl:col-start-2 @3xl:row-span-2 @3xl:row-start-1' : ''}`}>

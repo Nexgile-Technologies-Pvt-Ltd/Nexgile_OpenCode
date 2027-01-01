@@ -18,8 +18,9 @@ import { sourceAnchorsOf, writtenAnchorId } from '@nexgile/spec-model/source-anc
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
 import type { AppDeps } from '../../http/deps.ts'
-import { orgGitSettings } from '../../modules/git/git-settings.ts'
+import { isReadByPerson } from '../../modules/git/git-settings.ts'
 import { createSpecsNotifier, type SpecsNotifier } from '../../notifications/producers.ts'
+import { lockOrgAgentJobs } from '../../specs/agent-jobs/limits.ts'
 import { approvalsEnv, type ApprovalsEnv } from '../../specs/approvals.ts'
 import { configuredAgentJobsEnv, createAgentJobWith, type AgentJobsEnv } from '../../specs/agent-jobs/service.ts'
 import { effectiveAccess, findLiveProject, projectPeople, type ProjectPerson } from '../../specs/authz.ts'
@@ -33,8 +34,8 @@ import { addComment, cancelWorkItem, createWorkItem, restoreWorkItem, updateWork
 import { whoMayStart } from '../../feedback/answers.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import { testsJobEnv } from '../../testing/routes.ts'
-import { linkBugWorkItem, unlinkBugWorkItem } from '../../testing/bugs.ts'
-import { createTestCase, deleteTestCase, type TestsEnv } from '../../testing/service.ts'
+import { linkBugWorkItem, lockBugs, unlinkBugWorkItem } from '../../testing/bugs.ts'
+import { createTestCase, deleteTestCase, lockNewCases, type TestsEnv } from '../../testing/service.ts'
 import { differenceUrl } from './address.ts'
 import { bugAcceptance, bugAgain, bugAlso, bugPurpose, bugTitle, draftTest, type BugInput, type BugText } from './bug.ts'
 import { differencesEnv, type DifferencesEnv } from './env.ts'
@@ -214,7 +215,7 @@ async function bugOf(tx: OrgTx, env: DifferenceWorkEnv, k: Known, right: PlaceRo
   const { row, places, documents } = k
   // a bug is read by everybody who sees its spec: also by those of a part and by guests, who see no code
   const less = await readersOfLess(tx, row.projectId)
-  const isHidden = (await orgGitSettings(tx)).agentReadsPersonAccess || less.parts || less.guests
+  const isHidden = (await isReadByPerson(tx)) || less.parts || less.guests
   const code = otherPlacesOf(right, places, 'code')
   const repositories = await repositoriesOf(tx, row.projectId, [...code.flatMap((p) => p.repositoryId ?? []), ...(row.prRepositoryId ? [row.prRepositoryId] : [])])
   const [about] = await tx.named('drift.differences.bug_about')<{ slug: string; key: string }>`
@@ -316,6 +317,12 @@ async function makeBug(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActo
 
   await oneAtATime(tx, row.projectId)
   const there = await onSameLines(tx, row, mistakeOf(row, known.places, right))
+  const hasTests = env.testsOn(tx.orgId, actor.userId) && (await mayOnTests(tx, actor.userId, row.projectId, 'tests.write'))
+  if (hasTests) {
+    // before the item's number, as by somebody who makes a work item of one of these bugs, and by whoever makes tests and then their items
+    await lockBugs(tx, there.bugs.map((b) => b.id))
+    if (criterion) await lockNewCases(tx, row.projectId)
+  }
   const earlier = await ownItem(tx, row)
   const again = earlier && (isWorkedOn(earlier) || !there.item) ? await wordsAgain(tx, row, earlier, words) : null
   let item: WorkItemRow | null = null
@@ -332,7 +339,7 @@ async function makeBug(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActo
   await tx.named('drift.differences.bug_made')`
     update drift_differences set work_item_id = ${item.id}, made_item_id = ${item.id}, changes_problem = null where org_id = ${tx.orgId} and id = ${row.id}`
 
-  if (!env.testsOn(tx.orgId, actor.userId) || !(await mayOnTests(tx, actor.userId, row.projectId, 'tests.write'))) return
+  if (!hasTests) return
   for (const { id } of there.bugs) await planIn(tx, env, by, id, item)
   if (!criterion) return
   if ((await hasActiveTest(tx, row.projectId, criterion)) || (await draftedTests(tx, item.id, criterion)).length > 0) return
@@ -472,22 +479,29 @@ export async function startWork(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsC
   const row = await readDifference(tx, differenceNumber.projectId, differenceNumber.number)
   if (!row || row.beforeMerge) return
   if (row.state === 'code_wrong') {
+    const others = await hasOtherTexts(tx, row)
+    // before the number of the bug's item, as by everybody who asks an agent for something in a project
+    if (others) await lockOrgAgentJobs(tx)
     if (!row.workItemId) await makeBug(tx, env, actor, row)
     await askToWithdraw(tx, { differenceId: row.id })
-    if (await hasOtherTexts(tx, row)) await suggestChanges(tx, env, actor, [row], { together: false })
+    if (others) await suggestChanges(tx, env, actor, [row], { together: false })
     else if (row.workItemId && row.changesProblem) await tx.named('drift.differences.no_problem')`update drift_differences set changes_problem = null where org_id = ${tx.orgId} and id = ${row.id}`
   } else if (row.state === 'text_wrong') await suggestChanges(tx, env, actor, [row], { together: false })
 }
 
 /** The same for several that the code is wrong about: a bug for each, and one agent job for the documents that say the old thing too. */
 export async function startBugs(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActor, rows: readonly DifferenceRow[]): Promise<string | null> {
-  const others: DifferenceRow[] = []
+  const [wrong, others]: [DifferenceRow[], DifferenceRow[]] = [[], []]
   for (const { projectId, number } of rows) {
     const row = await readDifference(tx, projectId, number)
     if (!row || row.beforeMerge || row.state !== 'code_wrong') continue
+    wrong.push(row)
+    if (await hasOtherTexts(tx, row)) others.push(row)
+  }
+  if (others.length > 0) await lockOrgAgentJobs(tx)
+  for (const row of wrong) {
     if (!row.workItemId) await makeBug(tx, env, actor, row)
     await askToWithdraw(tx, { differenceId: row.id })
-    if (await hasOtherTexts(tx, row)) others.push(row)
   }
   return others.length === 0 ? null : suggestChanges(tx, env, actor, others, { together: true })
 }
@@ -531,10 +545,10 @@ export async function takeWorkBack(tx: OrgTx, env: DifferenceWorkEnv, actor: Spe
   const isOwn = await isMadeFor(tx, item, others.length === 0 ? 'any' : row)
   const bugs = await bugsIn(tx, item.id)
   if (isOwn && others.length === 0 && !bugs.hasOthers && (await isUntouched(tx, item))) {
+    // the decision that filed a bug still counts: nobody plans it any more. The bugs before the tests, as everybody takes them
+    for (const id of bugs.ofDecisions) await unlinkBugWorkItem(tx, env.tests, by, id, item.id)
     const drafts = await draftedTests(tx, item.id, null, true)
     if (drafts.length > 0 && (await mayOnTests(tx, actor.userId, row.projectId, 'tests.write'))) for (const id of drafts) await deleteTestCase(tx, env.tests, by, id)
-    // the decision that filed a bug still counts: nobody plans it any more
-    for (const id of bugs.ofDecisions) await unlinkBugWorkItem(tx, env.tests, by, id, item.id)
     await cancelWorkItem(tx, env.workItems, by, item.id)
     return
   }

@@ -95,7 +95,7 @@ function Decide({ client, place, waiting, onDecided }: { client: StudioClient; p
         <>
           <p dir="auto" className="text-label wrap-anywhere">{written(description)}</p>
           <FoundLines
-            list={[]} count={files} sizeBytes={sizeBytes} notices={notices} pathOf={(file, line) => studioSkillPath(slug, id, { version: String(version), file: file === 'SKILL.md' ? null : file, line: line === undefined ? null : String(line) })}
+            of={written(name)} list={[]} count={files} sizeBytes={sizeBytes} notices={notices} pathOf={(file, line) => studioSkillPath(slug, id, { version: String(version), file: file === 'SKILL.md' ? null : file, line: line === undefined ? null : String(line) })}
             seen={may ? { codes, disabled: isBusy, onSee: (code, isSeen) => setSeen(new Map(seen).set(id, new Set(isSeen ? [...codes, code] : [...codes].filter((other) => other !== code)))) } : undefined}
           />
           <ShellLink href={studioSkillPath(slug, id, { version: String(version) })} className={`${LINK} inline-flex min-h-8 items-center self-start`} aria-label={t('studio.skills.from.together.filesOf', { name: written(name) })} data-together-files={name}>{t('studio.skills.from.together.files')}</ShellLink>

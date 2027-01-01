@@ -5,11 +5,12 @@
  * record of the area for each look, and changes nothing. For everybody else there is no such address.
  */
 import type { WholeSheetView } from '@nexgile/agent-runtime/conversations'
-import { PAGE_POLICY, SHEET_FILES } from '@nexgile/agent-runtime/sheets'
+import { SHEET_FILES } from '@nexgile/agent-runtime/sheets'
 import { getFile, getQuestionFile } from '@nexgile/agent-runtime/store'
 import { SheetChangeSchema, SheetViewSchema } from '@nexgile/agent-spec/sheet-schemas'
 import { SHEET_LIMITS, shownPage } from '@nexgile/agent-spec/sheets'
 import { z } from 'zod'
+import { closedPage } from '../http/closed-page.ts'
 import { HttpError } from '../http/errors.ts'
 import { route, type RouteContext } from '../http/routes.ts'
 import { fileLost, pictureOfPage } from '../inbox/file-pages.ts'
@@ -102,9 +103,7 @@ export const sheetRoutes = WAYS.flatMap(({ isOwn, ids, path, who, of, more }) =>
       const { content, title } = await sheetOf(context, isOwn, params.sheet, params.version)
       if (!content) throw unreadable()
       if (content.kind === 'page') {
-        // in a window of its own, the words of a model would stand under the address of the Console
-        const isFrame = ['iframe', 'empty', null].includes(request.headers.get('sec-fetch-dest'))
-        return new Response(shownPage(content.html), { headers: { ...(isFrame ? {} : savedAs(`${title ?? 'page'}.html`)), 'content-type': 'text/html; charset=utf-8', 'content-security-policy': PAGE_POLICY, 'cross-origin-resource-policy': 'same-origin' } })
+        return closedPage(request, shownPage(content.html), `${title ?? 'page'}.html`)
       }
       if (content.kind !== 'picture') throw new HttpError('not_found', 'Only a page and a picture have an address of their own.', { reason: 'no_such_sheet' })
       const { file } = content

@@ -45,7 +45,7 @@ const Shape = z.object({
   numbers: z.record(z.string(), NightNumber),
   since: z.object({ run: z.string(), commit: z.string(), count: z.number(), commits: z.array(z.object({ sha: z.string(), title: z.string(), agent: z.boolean() })) }).nullable(),
   note: z.string().optional(),
-  evidence: z.object({ words: z.array(z.string()), rows: z.record(z.string(), z.array(z.array(z.number()).length(9))) }).optional(),
+  evidence: z.object({ words: z.array(z.string()), rows: z.record(z.string(), z.array(z.array(z.number()).min(9).max(10))) }).optional(),
 })
 
 /** A night from what JSON says. A number that this program does not know (any more) is left out. */

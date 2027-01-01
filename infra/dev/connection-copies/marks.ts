@@ -4,7 +4,7 @@ import { COPIES } from './accounts.ts'
 
 /** It lies in the trash, or is gone, or was never finished: nobody sees a file at Slack before `files.completeUploadExternal`. */
 const isGone = (value: object): boolean => ('shared' in value && value.shared === false && 'size' in value) || Object.entries(value).some(([name, one]) => (/^(is_|in_)?(deleted|trashed|trash|archived)(_at)?$/i.test(name) && one !== false && one !== null && !Array.isArray(one)) || (name === 'status' && one === 'trashed'))
-/** Every text in the copy that carries the mark of a check and lies in nothing that is deleted there. What the copy writes down about past changes is no thing, and neither is a mail that went out. */
+/** Every text in the copy that carries the mark of a check and lies in nothing that is deleted there. What the copy writes down about past changes is no thing, and neither is a mail that went out, as the notices of Jira are. */
 export function marksIn(apps: Apps, copy: string): string[] {
   const { system = copy, service = system } = COPIES[copy]!
   const found: string[] = []
@@ -13,7 +13,7 @@ export function marksIn(apps: Apps, copy: string): string[] {
     if (typeof value === 'string') return void (/nexgile.check.\d/i.test(value.replaceAll(/<page url[^]*?<\/page>/g, '')) && found.push(value))
     if (typeof value !== 'object' || value === null) return
     if (!Array.isArray(value) && isGone(value)) return
-    for (const [name, one] of Object.entries(value)) if (!['changes', 'deleted', 'mails'].includes(name)) walk(one)
+    for (const [name, one] of Object.entries(value)) if (!['changes', 'deleted', 'mails', 'notices'].includes(name)) walk(one)
   }
   walk(apps.state(service as never))
   return found

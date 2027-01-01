@@ -57,6 +57,7 @@ const FIRST_PAGE_IS_ENOUGH: Readonly<Record<string, string>> = {
   'components/DeletedSpecs.tsx specs.projectDocs.listDeleted': PASSES_ON,
   'components/DeletedSpecs.tsx specs.specs.listDeleted': PASSES_ON,
   'components/RepositoryPicker.tsx repositories.list': SEARCH,
+  'connections/ConnectionDetail.tsx specs.themeAnswers.reports': 'a few of the messages, in the short view of a theme; its page, which the view opens, has all',
   'connections/ConnectionProof.tsx specs.sources.list': 'the sources of one requirement: 50 at most, and a page holds 500',
   'connections/ConnectionProof.tsx specs.testCases.executions': 'finds the last result among the newest 50',
   'controls/ControlSection.tsx specs.controls.list': ONE,
@@ -64,12 +65,14 @@ const FIRST_PAGE_IS_ENOUGH: Readonly<Record<string, string>> = {
   'differences/useOverview.ts specs.differences.overview': ASKS_MORE,
   'drift/DriftSettings.tsx specs.drift.checks': ASKS_MORE,
   'features/FeatureFacts.tsx specs.releases.list': 'names one release and says how many more there are',
+  'feedback/AlarmIncidents.tsx incidents.list': 'the newest of one alarm, beside it: all of them stand on the page Alerts and incidents',
   'feedback/FeedbackInboxPage.tsx specs.feedback.list': PASSES_ON,
   'feedback/ThemePage.tsx specs.feedback.list': ASKS_MORE,
   'feedback/connect/ConnectPage.tsx specs.repositories.list': ONE,
   'feedback/desk/FeedbackDeskPage.tsx specs.feedback.list': ONE,
   'feedback/lookups.ts specs.feedback.list': ONE,
   'home/WaitsPage.tsx specs.projects.waits': PASSES_ON,
+  'items/ItemKeyChoices.tsx specs.workItems.list': SEARCH,
   'items/ItemOnScreen.tsx specs.testCases.list': SEARCH,
   'items/done-waits.ts specs.workItems.list': PASSES_ON,
   'items/done-waits.ts specs.workItems.myWork': PASSES_ON,
@@ -78,20 +81,24 @@ const FIRST_PAGE_IS_ENOUGH: Readonly<Record<string, string>> = {
   'knowledge/KnowledgePanel.tsx specs.knowledge.project.list': PASSES_ON,
   'knowledge/KnowledgeSources.tsx specs.knowledge.sources.notCopied': ASKS_MORE,
   'knowledge/KnowledgeWindows.tsx specs.knowledge.project.list': SEARCH,
+  'knowledge/PlanFromFiles.tsx specs.repositories.list': ONE,
   'knowledge/useFileActions.tsx specs.knowledge.org.list': PASSES_ON,
   'knowledge/useFileActions.tsx specs.knowledge.project.list': PASSES_ON,
+  'merge/dialogs.tsx specs.productMerges.rows': 'finds the row that was just changed by the title of its feature; not found, the page says that somebody changed it',
   'new-change/NewChangePage.tsx specs.repositories.list': ONE,
   'old-system/Pieces.tsx specs.codeSorts.pieces': 'decided one after the other: what is decided leaves the list, and it is read again',
   'open-points/PointsOfDocument.tsx specs.openPoints.list': 'names a few of them; the number comes with the answer, and a link leads to all',
   'parity/dialogs.tsx specs.testCases.list': SEARCH,
   'parity/runs/dialogs.tsx specs.parity.items': SEARCH,
   'programmes/ProgrammeWeeksPage.tsx specs.programmeWeeks.list': ASKS_MORE,
+  'recovery/WholeProductLink.tsx specs.repositories.list': ONE,
   'releases/ReleaseForm.tsx repositories.branches.list': SEARCH,
   'requests/RequestSettings.tsx specs.projectRequests.list': ONE,
   'requests/SpecRequestsField.tsx specs.projectRequests.list': 'the newest 20, and says so when there are more',
   'rule-checks/RuleCode.tsx specs.sources.list': 'the sources of one requirement: 50 at most, and a page holds 500',
   'rule-checks/useRuleQueue.ts specs.ruleChecks.mine': 'answered one after the other: what is answered leaves the list, and it is read again',
   'rule-samples/GradeCard.tsx specs.sources.list': 'the sources of one requirement: 50 at most, and a page holds 500',
+  'rule-samples/verdicts/dialogs.tsx specs.ruleSamples.bringFile': 'only which file it is now: its page reads the rows',
   'search/useSpecsSearch.ts specs.search.query': SEARCH,
   'sources/choices.ts specs.knowledge.org.list': SEARCH,
   'sources/choices.ts specs.knowledge.project.list': SEARCH,
@@ -126,7 +133,7 @@ test('each request for a list that has pages names the page, or says why the fir
     for (const { route, asks } of requestsIn(readFileSync(file, 'utf8'))) {
       if (!paged.has(route)) continue
       requests++
-      if (!/cursor|pageAt\(/i.test(asks)) found.add(`${relative(root, file)} ${route}`)
+      if (!/cursor|pageAt\(/i.test(asks)) found.add(`${relative(root, file).replaceAll('\\', '/')} ${route}`)
     }
   }
   expect(requests).toBeGreaterThan(150)

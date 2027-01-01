@@ -14,6 +14,7 @@ import {
   type CanvasKind,
   type CompiledCanvas,
 } from './canvas-spec'
+import { useTranslation } from 'react-i18next'
 
 export type CanvasDocumentState =
   | { status: 'loading' }
@@ -24,6 +25,7 @@ export type CanvasDocumentState =
 const EMPTY_IMAGES: ReadonlyMap<string, string> = new Map()
 
 export function useCanvasDocument(code: string, kind: CanvasKind): CanvasDocumentState {
+  const { t } = useTranslation()
   const { onReadFile, onReadFileDataUrl } = usePlatform()
 
   // Inline specs compile synchronously so the first render already shows the canvas.
@@ -38,7 +40,7 @@ export function useCanvasDocument(code: string, kind: CanvasKind): CanvasDocumen
 
   const [state, setState] = React.useState<CanvasDocumentState>(() => {
     if (inline.result && !isCanvasSourceRef(inline.result)) return { status: 'ready', canvas: inline.result, images: EMPTY_IMAGES }
-    if (!inline.result) return { status: 'error', message: inline.error ?? 'Invalid spec', invalidJson: inline.invalidJson ?? false }
+    if (!inline.result) return { status: 'error', message: inline.error ?? t('canvas.deck.invalidSpec'), invalidJson: inline.invalidJson ?? false }
     return { status: 'loading' }
   })
 
@@ -47,7 +49,7 @@ export function useCanvasDocument(code: string, kind: CanvasKind): CanvasDocumen
     const finish = (next: CanvasDocumentState) => { if (!cancelled) setState(next) }
 
     if (!inline.result) {
-      finish({ status: 'error', message: inline.error ?? 'Invalid spec', invalidJson: inline.invalidJson ?? false })
+      finish({ status: 'error', message: inline.error ?? t('canvas.deck.invalidSpec'), invalidJson: inline.invalidJson ?? false })
       return () => { cancelled = true }
     }
 

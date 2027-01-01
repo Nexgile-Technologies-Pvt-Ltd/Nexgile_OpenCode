@@ -7,6 +7,7 @@ import type { Clock, ContentChecks } from '@nexgile/agent-runtime/contracts'
 import { Conversations, type ConversationsOptions, LiveTalks, type TalksElsewhere, talksOf } from '@nexgile/agent-runtime/conversations'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Store, WholeRoom } from '@nexgile/agent-runtime/store'
+import { choicesNow } from './area-settings/connection-choices.ts'
 import { type ConnectionsNow, headersPassedOn } from './connectors-part.ts'
 import { hasFeature } from './features.ts'
 import type { FileDesk } from './files-part.ts'
@@ -58,7 +59,7 @@ export function createConversations({ settings, areaSettings, connectionsNow, st
   const areas = new Map(settings.areas.map((area) => [area.id, area]))
   const conversations = new Conversations({
     store, releases, content, harm, keys: settings.encryptionKeys, clock, engine, files, budgets, room, outside, ...line,
-    passesOn: headersPassedOn(connectionsNow), looksAtWork: (id) => hasFeature(settings, id, 'quality'),
+    passesOn: headersPassedOn(connectionsNow), choices: choicesNow(settings, areaSettings), looksAtWork: (id) => hasFeature(settings, id, 'quality'),
     // an area that was closed keeps what it has until its time is over
     settingsOf: (id) => ({ ...(areas.get(id)?.conversations ?? { releaseDays: CONVERSATION_DAYS, messageDays: null, summaryDays: null }), recordDays: areas.get(id)?.recordDays ?? null, shownToPeople: areaSettings.of(id, 'content').shownToPeople }),
     cancel: (run) => workflows.cancel(run),

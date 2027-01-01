@@ -88,7 +88,7 @@ function fieldsOfPax(bytes: Uint8Array): Map<string, string> {
 
 const KINDS: Readonly<Record<string, EntryKind>> = { '0': 'file', '\0': 'file', '7': 'file', '1': 'link', '2': 'link', '5': 'folder' }
 
-export function entriesOfTar(file: Uint8Array): ArchiveEntry[] {
+export function entriesOfTar(file: Uint8Array, most = MOST_ENTRIES): ArchiveEntry[] {
   const tar = whole(file)
   const entries: ArchiveEntry[] = []
   /** What the headers before an entry say about it. */
@@ -120,7 +120,7 @@ export function entriesOfTar(file: Uint8Array): ArchiveEntry[] {
     const before = textOf(header.subarray(257, 263)) === 'ustar\0' ? wordOf(header, 345, 155) : ''
     const name = said.name ?? `${before === '' ? '' : `${before}/`}${wordOf(header, 0, 100)}`
     said = {}
-    if (entries.length >= MOST_ENTRIES) throw new NoArchive('too_many')
+    if (entries.length >= most) throw new NoArchive('too_many')
     entries.push({ name, kind: name.endsWith('/') ? 'folder' : (KINDS[type] ?? 'other'), size, read: () => bytes.slice() })
   }
 }

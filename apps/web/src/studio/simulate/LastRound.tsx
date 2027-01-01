@@ -45,7 +45,7 @@ export function LastRound({ look, rounds, more, isReadingMore, mayEdit, busy, on
   return (
     <section aria-labelledby="last-round" className={CARD} data-simulate-part="round" data-round={round.id} data-round-state={round.state}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <h3 id="last-round" className={SECTION_TITLE}>{isNewest ? t('studio.rounds.last.title') : t('studio.rounds.last.of', { time: formatDateTime(round.startedAt) })}</h3>
+        <h2 id="last-round" className={SECTION_TITLE}>{isNewest ? t('studio.rounds.last.title') : t('studio.rounds.last.of', { time: formatDateTime(round.startedAt) })}</h2>
         {isWorking && mayEdit && <SecondaryButton onClick={onStop} disabled={busy} className="h-8 px-2.5" data-stop-round="">{t('studio.rounds.last.stop')}</SecondaryButton>}
       </div>
       <div className="flex min-w-0 items-center gap-3">

@@ -33,6 +33,19 @@ test.each([['vertex-ai-search', 'discoveryengine.documents.delete'], ['rag-engin
   }
 })
 
+test('an index of the company whose vectors have another number of dimensions than the model of the area: both numbers stand there, and nothing is written', async () => {
+  const index = await openIndexToProve('qdrant', 'read')
+  try {
+    const { results, made } = await prove({ ...index, size: 768 }, 0)
+    const differs = results.filter(({ state }) => state === 'differs')
+    expect(differs.flatMap((one) => one.differs)).toEqual([{ what: 'count', at: 'vector', ours: '768 numbers', theirs: `${index.size} numbers` }])
+    expect(results.filter(({ state }) => state === 'refused')).toEqual([])
+    expect(made).toBe(0)
+  } finally {
+    await index.close()
+  }
+})
+
 describe('what a store does wrong', () => {
   const made = async (change: (door: IndexDoor) => IndexDoor, options: ProofOptions = {}, parts = 300): Promise<ProofReport> => {
     const index = await openIndexToProve('qdrant', 'write')

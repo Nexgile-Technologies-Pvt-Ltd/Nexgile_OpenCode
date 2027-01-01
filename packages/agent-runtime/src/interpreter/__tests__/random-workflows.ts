@@ -111,6 +111,8 @@ class Maker {
       case 'data': {
         const [list, fails] = [random.pick(['none', 'some', 'many']), random.below(8) === 0]
         if (this.count % 3 === 0) return { kind: 'write-file', name: id, as: 'md', content: '{{who}} {{#list}}{{.}} {{/list}}', with: { who: fails ? NOT_THERE : id, list: `\${input.${list}}` } }
+        // and every third one signs, or opens a text that nobody has locked
+        if (this.count % 3 === 1) return { kind: 'protect', key: 'bank-box', value: `"It is ${id}."`, ...(fails ? { do: 'decrypt', way: 'aes-256-gcm' } : { do: 'sign', way: 'hmac-sha256' }) }
         return { kind, results: { twice: `\${steps.${id}.output.count} * 2`, count: `len(\${input.${list}})`, ...(fails && { [NO_NUMBER]: 'parse_number(join(${input.some}, ""), "en")' }) } }
       }
       // every third one lets an agent plan its work, and the seeds give what they gave before
@@ -330,6 +332,7 @@ export function expected({ seed, workflow }: MadeUp, of: FateOf = name => fateOf
       case 'rank': return step.items.includes('none') ? 'finished' : outside(RUN + step.id)
       case 'data': return NO_NUMBER in step.results ? 'failed' : 'finished'
       case 'write-file': return step.with?.who === NOT_THERE ? 'failed' : 'finished'
+      case 'protect': return step.do === 'decrypt' ? 'failed' : 'finished'
       case 'remember': return step.name === FEW ? 'failed' : 'finished'
       case 'wait': return step.event ? outside() : 'finished'
       case 'workflow': return outside(`${RUN}>${key}look`)

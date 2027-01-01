@@ -278,7 +278,11 @@ class World {
         const pages: unknown[] = []
         for (let page = await listInbox(tx, q); page.length > 0 && pages.length < 200; page = await listInbox(tx, { ...q, after: page.at(-1)! })) pages.push(...page)
         expect({ q, pages }).toEqual({ q, pages: expected })
-        if (most !== undefined) expect(await countInbox(tx, { personId, who: q.who }, most)).toBe(Math.min(most, plain.inbox({ personId, who: q.who }).length))
+        if (most !== undefined) {
+          const waiting = plain.inbox({ personId, who: q.who })
+          expect(await countInbox(tx, { personId, who: q.who }, most)).toBe(Math.min(most, waiting.length))
+          expect(await countInbox(tx, { personId, who: q.who, forThem: true }, most)).toBe(Math.min(most, waiting.filter(({ isOwn, hasSaidYes }) => !isOwn && !hasSaidYes).length))
+        }
       }
     })
   }

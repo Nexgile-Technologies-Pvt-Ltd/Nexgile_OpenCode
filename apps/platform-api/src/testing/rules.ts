@@ -172,7 +172,7 @@ export async function decideRuleLinks(tx: OrgTx, env: TestsEnv, actor: TestsActo
     select l.id, l.case_id as "caseId", f.ref, f.text
     from test_case_rules l ${RULE_OF(tx)} join test_cases c on c.org_id = l.org_id and c.id = l.case_id and c.deleted_at is null
     where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.id = any(${uuidArray(wanted)}::uuid[]) and l.status = 'proposed' and ${IS_THERE(tx)}
-    order by l.id for update of l`
+    order by l.id for no key update of l`
   if (links.length > 0) {
     await setStatus(tx, actor, links.map((l) => l.id), decision === 'accept' ? 'accepted' : 'declined', at)
     if (decision === 'accept') await writeHistory(tx, actor, projectId, links.map((l) => ({ caseId: l.caseId, old: null, new: nameOf(l) })), at)

@@ -47,6 +47,7 @@
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeSync } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
 import { dirname, join } from 'node:path'
+import { RunnerProjectSlug } from '@nexgile/platform-client/internal'
 import type { RunnerEventEntry } from '../events-outbox.ts'
 import { redact } from '../log.ts'
 import type { Replaces } from '../spending/book.ts'
@@ -126,8 +127,11 @@ export interface SpendFields {
 
 /** The budgets of the organisation, while it has some (CTL-1). */
 export interface MeteredSpending {
-  /** Null while the platform keeps no budgets. `costUsd`: what the engine says. */
-  fieldsOf(use: { agent: string; sessionId?: string; connectionSlug?: string; model?: string; tokens: UsedTokens; costUsd: number }): SpendFields | null
+  /**
+   * Null while the platform keeps no budgets. `costUsd`: what the engine says. `isBeside`: a request that the chat's own agent made beside its turn, so that
+   * what was measured of the agent is not this request alone.
+   */
+  fieldsOf(use: { agent: string; isBeside?: boolean; sessionId?: string; connectionSlug?: string; model?: string; tokens: UsedTokens; costUsd: number }): SpendFields | null
   /** The turn `note` of this chat is over, and its report comes once the chat is saved: what was measured until now belongs to it, and to no later turn. */
   turnIsOver(agent: string, note: string): void
   /** What the report of this turn holds that was reported before it, of a turn that was broken off. */
@@ -223,6 +227,8 @@ export interface UsageMeterOptions {
   backendOf?: (sessionId: string) => string
   /** The chat's title, for the list of a person's last chats on their first page; none for a chat that nobody sees. */
   titleOf?: (sessionId: string) => string | undefined
+  /** CTL-12: the thread that the chat is, and its project, so that a person finds what a thread cost by its name. */
+  placeOf?: (sessionId: string) => { threadId?: string; projectSlug?: string } | undefined
   /** ACC-5: whose key the session's connection holds (`platform` for Nexgile's own model); default `byok`. */
   connectionKindOf?: (sessionId: string) => 'byok' | 'platform'
   /** CTL-1: the budgets of the organisation. */
@@ -476,6 +482,7 @@ export class UsageMeter {
       type: 'usage.ai_tokens',
       at,
       sessionId: turn.sessionId,
+      ...this.placeOf(turn.sessionId),
       ...(userId ? { userId } : {}),
       data: {
         model: (turn.model?.trim() || 'unknown').slice(0, 200),
@@ -512,7 +519,7 @@ export class UsageMeter {
     const spend = side.left
       ? side.left.fields
       : side.agent
-        ? this.options.spending?.fieldsOf({ agent: side.agent, ...(side.sessionId ? { sessionId: side.sessionId } : {}), ...(side.connectionSlug ? { connectionSlug: side.connectionSlug } : {}), ...(side.model ? { model: side.model } : {}), tokens: side.tokens, costUsd: delta.costUsd })
+        ? this.options.spending?.fieldsOf({ agent: side.agent, isBeside: side.agent === side.sessionId, ...(side.sessionId ? { sessionId: side.sessionId } : {}), ...(side.connectionSlug ? { connectionSlug: side.connectionSlug } : {}), ...(side.model ? { model: side.model } : {}), tokens: side.tokens, costUsd: delta.costUsd })
         : null
     if (side.isByTime && !spend) return
     const event: RunnerEventEntry = {
@@ -520,7 +527,7 @@ export class UsageMeter {
       id: side.isByTime ? uuidV5(`${this.marks.epoch}:${SIDE_MARK}${mark.turns}`, USAGE_EVENT_NAMESPACE) : usageEventId(this.marks.epoch, SIDE_MARK, mark),
       type: 'usage.ai_tokens',
       at: new Date(this.now()).toISOString(),
-      ...(side.sessionId ? { sessionId: side.sessionId } : {}),
+      ...(side.sessionId ? { sessionId: side.sessionId, ...this.placeOf(side.sessionId) } : {}),
       ...(userId ? { userId } : {}),
       data: { model: (side.model?.trim() || 'unknown').slice(0, 200), connectionKind: side.connectionKind, ...delta, ...spend },
     }
@@ -585,6 +592,7 @@ export class UsageMeter {
       type: 'session.turn_finished',
       at: new Date(this.now()).toISOString(),
       sessionId,
+      ...this.placeOf(sessionId),
       ...(userId ? { userId } : {}),
       ...(title ? { title } : {}),
       data: {
@@ -594,6 +602,16 @@ export class UsageMeter {
       },
     }
     this.commit(sessionId, mark, [event])
+  }
+
+  /** Never in the way of a report: a chat whose place cannot be read is a chat. */
+  private placeOf(sessionId: string): { threadId?: string; projectSlug?: string } {
+    try {
+      const { threadId, projectSlug } = this.options.placeOf?.(sessionId) ?? {}
+      return { ...(threadId ? { threadId: threadId.slice(0, 200) } : {}), ...(RunnerProjectSlug.safeParse(projectSlug).success ? { projectSlug } : {}) }
+    } catch {
+      return {}
+    }
   }
 
   /** Called from the outbox's sent listener for the `sent` test kill point. */

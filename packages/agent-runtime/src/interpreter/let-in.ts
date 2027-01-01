@@ -5,7 +5,7 @@
 import { askedAbout, wordsOfField } from '@nexgile/agent-spec/own-questions'
 import { counted, kindsWith, reasonsOf } from '../agent-step/content-step.ts'
 import { heldHarms } from '../content-checks/harm/held.ts'
-import { asksPerson } from '../content-checks/note.ts'
+import { askedRole, asksPerson } from '../content-checks/note.ts'
 import { type ContentAllowed, type DurableContext, type Json, type Question, questionSignal } from '../contracts/index.ts'
 import { chatTurnOf } from './chat-turn.ts'
 import { StepProblem } from './problems.ts'
@@ -26,6 +26,8 @@ export async function letIn(ctx: DurableContext, start: RunStart, workflow: stri
   const note = { ...start.content, found: [], harms }
   if (harms.length === 0 && !asksPerson(note)) return { allowed: [] }
   const what = counted(note, 'ask')
+  // whoever helps people that may be in danger decides before the role that the rules in words name
+  const role = (harms.length === 0 ? askedRole(note) : null) ?? harm?.tells(start.scope.areaId)[0] ?? 'operator'
   const now = ctx.now().getTime()
   const asked = await ctx.step(
     '@letin',
@@ -36,7 +38,7 @@ export async function letIn(ctx: DurableContext, start: RunStart, workflow: stri
         beforeFirstStep: true,
         ...askedAbout('let_in', { what, workflow, help: harms.length > 0, reasons: reasonsOf(note) }),
         form: { type: 'object', properties: { goOn: { type: 'boolean', title: wordsOfField('let_in', 'goOn').title } }, required: ['goOn'], additionalProperties: false },
-        people: { role: harm?.tells(start.scope.areaId)[0] ?? 'operator', standInRole: STAND_IN, deadline: new Date(now + HOURS * 3_600_000).toISOString(), end: new Date(now + 2 * HOURS * 3_600_000).toISOString() },
+        people: { role, standInRole: role === STAND_IN ? null : STAND_IN, deadline: new Date(now + HOURS * 3_600_000).toISOString(), end: new Date(now + 2 * HOURS * 3_600_000).toISOString() },
       })
       return questionId
     },

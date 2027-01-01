@@ -86,8 +86,10 @@ export function runMadeUp(name: string, start: () => Promise<{ server: SourceSer
       await server.stop()
       process.exit(0)
     }
-    process.on('SIGINT', stop)
-    process.on('SIGTERM', stop)
+    // (the cast: the type settings of a package whose tests take one of these know no signal names)
+    const signals = process as unknown as { on(event: 'SIGINT' | 'SIGTERM', listener: () => void): void }
+    signals.on('SIGINT', () => void stop())
+    signals.on('SIGTERM', () => void stop())
   }
   main().catch((error) => {
     console.error(`[${name}] ${error instanceof Error ? error.message : String(error)}`)

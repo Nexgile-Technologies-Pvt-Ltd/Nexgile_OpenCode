@@ -1,0 +1,10 @@
+[
+  { "name": "checkout: 5xx over 2 %", "query": "100 * sum(rate(http_requests_total{service=\"checkout\",status=\"500\"}[5m])) / sum(rate(http_requests_total{service=\"checkout\"}[5m])) > 2", "for": "3m" },
+  { "name": "checkout: answers take longer than 2 s", "query": "http_request_p95_seconds{service=\"checkout\"} > 2", "for": "3m" },
+  { "name": "payment: timeouts", "query": "sum(increase(payment_timeouts_total[10m])) > 20", "for": "0m" },
+  { "name": "mail: mails wait", "query": "mail_waiting > 200", "for": "3m" },
+  { "name": "search: nobody searches", "query": "sum(rate(search_requests_total[10m])) == 0 or absent(search_requests_total)", "for": "5m" },
+  { "name": "catalogue: started again", "query": "sum(increase(process_restarts_total{service=\"catalogue\"}[30m])) >= 2", "for": "0m" },
+  { "name": "invoices: the nightly run failed", "query": "invoices_run_failed == 1", "for": "0m" },
+  { "name": "login: sign-ins fail", "query": "100 * sum(rate(sign_ins_total{result=\"failed\"}[10m])) / sum(rate(sign_ins_total[10m])) > 2", "for": "5m" }
+]

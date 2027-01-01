@@ -14,11 +14,12 @@
  *
  * GRN-1.3: the web app reads a run with `specs.workflows.get` (anyone who may view the project; 404 while
  * `specs.agent_workflows` is off) for the drawer's progress strip: the step it is at (no names), with `offer`: whether the **Get started** button
- * shows for the person (no spec, no product or steering text of its own, the right to suggest, Ask the agent with its
- * skills and writes on (`OFFER_FLAGS`), and a run that is not done).
+ * shows for the person (no spec, no product or steering text of its own or, with `specs.full_depth`, a run under way, the right to suggest, Ask the agent with its
+ * skills and writes on (`OFFER_FLAGS`), and a run that is not done), and with the chat in which its agent waits for their answer (`asks`, WLK-1)
+ * and, before a run, the language of what was added when it is not that of the documents (`language`, WLK-1; `sources-language.ts`).
  */
 import type { OrgTx } from '@nexgile/db'
-import type { SPECS_WORKFLOW_ROUTES } from '@nexgile/platform-client'
+import type { SPECS_WORKFLOW_ROUTES, SpecWorkflowView } from '@nexgile/platform-client'
 import { WORKFLOW_STATE_SCHEMAS, type SpecAgentWorkflow, type SpecAgentWorkflowRun, type WorkflowState } from '@nexgile/platform-client/schemas/specs-workflows'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
@@ -26,7 +27,9 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { allowedSpecsActions, findLiveProject } from './authz.ts'
 import { actorOf, projectResource, READS } from './http.ts'
-import { hasLiveSpec, needsProductOverview } from './project-home.ts'
+import { fullDepthOn } from './full-depth.ts'
+import { hasFirstPage, needsProductOverview } from './project-home.ts'
+import { otherLanguage } from './sources-language.ts'
 
 interface RunRow {
   state: unknown
@@ -98,6 +101,21 @@ export async function saveWorkflowRun(
  */
 export const OFFER_FLAGS = ['specs.agent_chat', 'specs.agent_chat_skills', 'specs.agent_writes'] as const
 
+/** WLK-1: the newest chat of the person's own with Get started whose last answer asks them something, as `needsInput` of the chat says it (agent-chat/store.ts). */
+async function chatThatAsks(tx: OrgTx, projectId: string, userId: string): Promise<string | null> {
+  const [chat] = await tx.named('specs.workflow_runs.asks')<{ id: string }>`
+    select c.id from spec_agent_chats c
+      cross join lateral (
+        select l.role, l.status, l.questions from spec_agent_chat_messages l
+        where l.org_id = c.org_id and l.chat_id = c.id and l.status not in ('queued', 'steering') order by l.created_at desc, l.id desc limit 1) m
+    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.user_id = ${userId} and c.deleted_at is null and c.archived_at is null
+      and m.role = 'agent' and m.status = 'done' and jsonb_array_length(m.questions) > 0
+      and exists (select 1 from spec_agent_chat_messages s join spec_documents d on d.org_id = s.org_id and d.id = any(s.skill_ids)
+        where s.org_id = c.org_id and s.chat_id = c.id and d.project_id = ${projectId} and d.skill_source = 'builtin/get-started')
+    order by c.updated_at desc, c.id desc limit 1`
+  return chat?.id ?? null
+}
+
 /** GRN-1.3: `specs.workflows.get`, the run and whether Get started is offered. */
 export function workflowRunHandlers(deps: AppDeps): Handlers<typeof SPECS_WORKFLOW_ROUTES> {
   return {
@@ -115,15 +133,19 @@ export function workflowRunHandlers(deps: AppDeps): Handlers<typeof SPECS_WORKFL
         const { role, allowed } = await allowedSpecsActions(tx, actor, project)
         if (!role) throw new ApiError('not_found')
         const run = await readWorkflowRun(tx, project.id, params.workflow)
+        const fullDepth = fullDepthOn(deps.flags, tx.orgId, actor.userId)
         const offer =
           params.workflow === 'get_started' &&
           OFFER_FLAGS.every(on) &&
           allowed.includes('document.suggest') &&
           run?.state.step !== 'done' &&
-          !(await hasLiveSpec(tx, project.id)) &&
-          (await needsProductOverview(tx, project.id))
+          !(await hasFirstPage(tx, project.id, fullDepth)) &&
+          // WLK-1: with the product's own pages written, the features come next: a run that is under way is gone on with
+          ((fullDepth && run !== null) || (await needsProductOverview(tx, project.id)))
         // the step only: the state's names (features, specs) stay with the chat's tools
-        return { run: run ? { step: run.state.step, updatedAt: run.updatedAt } : null, offer }
+        const asks = offer && run ? await chatThatAsks(tx, project.id, actor.userId) : null
+        const language = offer && !run && fullDepth ? await otherLanguage(tx, project.id) : null
+        return { run: run ? { step: run.state.step, updatedAt: run.updatedAt } : null, offer, ...(asks ? { asks } : {}), ...(language ? { language } : {}) }
       },
     },
   }

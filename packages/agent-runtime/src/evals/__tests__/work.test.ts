@@ -1,11 +1,10 @@
 /** How the work of a run went, out of its record (EVA-1): the calls with what became of them, the time without waiting, and what it cost. */
 import { describe, expect, test } from 'bun:test'
-import type { SeenCall } from '@nexgile/agent-spec/judges'
+import { factsOf, type PartsOfPackage, type SeenCall, toolsOf } from '@nexgile/agent-spec/judges'
 import type { RunEvent } from '../../contracts/index.ts'
 import { evidenceOf, eventsOf, type SeenRun } from '../index.ts'
 import { personalIn } from '../personal.ts'
-import type { PartsOfPackage } from '../work.ts'
-import { costOf, factsOf, seenTalk, tookOf, toolsOf } from '../work.ts'
+import { costOf, seenTalk, tookOf } from '../work.ts'
 
 const PKG = {
   agents: {

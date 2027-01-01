@@ -50,8 +50,8 @@ const COMMENT_READING_KEYS: CommentReadingWords = {
   all: { name: 'specs.trackers.comments.all', help: 'specs.trackers.comments.allHelp' },
 }
 const EVERYBODY_OPEN = { name: 'specs.trackers.comments.everybodyOpen', help: 'specs.trackers.comments.everybodyOpenHelp' }
-/** Whether whoever opens a ticket reads all its comments: Azure DevOps and GitHub have none that only some people can read. */
-const allCommentsOpen = (kind: Tracker['kind']): boolean => kind === 'azure_devops' || kind === 'github_issues'
+/** Whether whoever opens a ticket reads all its comments: Azure DevOps, GitHub and Linear have none that only some people can read. */
+const allCommentsOpen = (kind: Tracker['kind']): boolean => kind === 'azure_devops' || kind === 'github_issues' || kind === 'linear'
 /** JSY-3: which comments are read with the tickets. */
 export const commentReadingKeys = (kind: Tracker['kind']): CommentReadingWords => (allCommentsOpen(kind) ? { ...COMMENT_READING_KEYS, open: EVERYBODY_OPEN } : COMMENT_READING_KEYS)
 /** Those to choose from. `now`: what is chosen, which always stands there. */
@@ -147,6 +147,7 @@ const PROJECT_PAGE: Readonly<Record<Tracker['kind'], (key: string) => string>> =
   github_issues: (key) => `${key}/issues`,
   // the key is a path: the groups and the project
   gitlab_issues: (key) => `${key.replaceAll('%2F', '/')}/-/issues`,
+  linear: (key) => `team/${key}/all`,
 }
 
 const CONFLICTS: Readonly<Record<string, string>> = {

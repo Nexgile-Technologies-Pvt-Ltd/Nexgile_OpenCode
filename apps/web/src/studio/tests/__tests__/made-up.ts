@@ -18,7 +18,7 @@ export const CASE = '0123456789abcdef'
 
 export const set = (more: Partial<StudioTestSet> = {}): StudioTestSet => StudioTestSet.parse({
   id: SET, title: 'Refunds of 2027', tests: { kind: 'rule', id: 'refund-allowed' }, isThere: true, owner: OLIVIA, createdAt: AT, updatedAt: AT, cases: { ready: 12, open: 1, leftOut: 0 }, locked: 0,
-  results: { open: { passed: 11, failed: 1, couldNotRun: 0 }, locked: { passed: 0, failed: 0, couldNotRun: 0 } }, reading: null, ...more,
+  results: { open: { passed: 11, failed: 1, couldNotRun: 0 }, locked: { passed: 0, failed: 0, couldNotRun: 0 } }, reading: null, runs: null, ...more,
 })
 export const tests = (more: Partial<StudioTests> = {}): StudioTests => StudioTests.parse({
   version: 3, mayDecide: true, package: { byHand: 4, made: 18, old: [], without: [], unreadable: 0 }, sets: [set()],
@@ -27,7 +27,7 @@ export const tests = (more: Partial<StudioTests> = {}): StudioTests => StudioTes
 })
 export const settled = (more: Partial<StudioTestCase> = {}): StudioTestCase => StudioTestCase.parse({
   id: CASE, state: 'ready', because: null, locked: false, revision: 1, input: { amount: '1200.00', status: 'paid' }, start: null, day: '2027-02-15', said: [{ decision: { allowed: true }, day: '2027-02-15', times: 1 }],
-  right: { allowed: true }, whoWasRight: null, decidedBy: null, decidedAt: null, note: '', addedAt: AT, now: { decision: { allowed: true, reason: 'The invoice is paid.' }, row: 'paid', result: 'passed', message: null }, ...more,
+  right: { allowed: true }, whoWasRight: null, decidedBy: null, decidedAt: null, note: '', addedAt: AT, now: { decision: { allowed: true, reason: 'The invoice is paid.' }, row: 'paid', result: 'passed', message: null }, run: null, ...more,
 })
 /** A file with a column for each kind of trouble: words to explain, a name of a person, a text. */
 export const looked = (more: Partial<StudioPastLooked> = {}): StudioPastLooked => StudioPastLooked.parse({

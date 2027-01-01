@@ -2651,6 +2651,714 @@
      ]
     }
    }
+  },
+  {
+   "format": 1,
+   "id": "20261231-122402-0bcc",
+   "at": "2026-12-31T12:24:02.315Z",
+   "by": "hand",
+   "commit": "e889456d539630e03ec87f7d5b1a19dbbb30aa97",
+   "model": "deepseek-flash",
+   "judge": "deepseek-flash",
+   "switches": [
+    "specs.full_depth"
+   ],
+   "usd": 11.294,
+   "judgeUsd": 2.308,
+   "parts": [
+    {
+     "part": "new",
+     "title": "A new product from a brief",
+     "state": "finished",
+     "at": null,
+     "why": null,
+     "code": null,
+     "made": "67 pages",
+     "usd": 4.3069,
+     "minutes": 56.3703
+    },
+    {
+     "part": "existing",
+     "title": "An existing shop from its code",
+     "state": "finished",
+     "at": null,
+     "why": null,
+     "code": null,
+     "made": "52 pages",
+     "usd": 5.8736,
+     "minutes": 66.9266
+    },
+    {
+     "part": "change",
+     "title": "A meeting changes its limits",
+     "state": "finished",
+     "at": null,
+     "why": null,
+     "code": null,
+     "made": "270 places",
+     "usd": 0.6048,
+     "minutes": 8.5419
+    },
+    {
+     "part": "page",
+     "title": "One deep page in plain words",
+     "state": "finished",
+     "at": null,
+     "why": null,
+     "code": null,
+     "made": "66 criteria",
+     "usd": 0.5087,
+     "minutes": 15.5412
+    }
+   ],
+   "products": [
+    {
+     "key": "invoice",
+     "pages": 67,
+     "requirements": 133,
+     "criteria": 1381,
+     "usd": 0.6048,
+     "minutes": 8.55,
+     "part": "change",
+     "product": "invoice"
+    },
+    {
+     "key": "shop",
+     "pages": 52,
+     "requirements": 78,
+     "criteria": 889,
+     "usd": 5.8736,
+     "minutes": 66.9333,
+     "part": "existing",
+     "product": "shop"
+    },
+    {
+     "key": "page",
+     "pages": 1,
+     "requirements": 9,
+     "criteria": 66,
+     "usd": 0.5087,
+     "minutes": 15.5333,
+     "part": "page",
+     "product": "invoice"
+    }
+   ],
+   "since": null,
+   "numbers": {
+    "pages": {
+     "n": 120,
+     "of": null,
+     "value": 120,
+     "unit": "count",
+     "target": null,
+     "parts": [
+      {
+       "n": 67,
+       "of": null,
+       "value": 67,
+       "run": "invoice"
+      },
+      {
+       "n": 52,
+       "of": null,
+       "value": 52,
+       "run": "shop"
+      },
+      {
+       "n": 1,
+       "of": null,
+       "value": 1,
+       "run": "page"
+      }
+     ]
+    },
+    "requirements": {
+     "n": 220,
+     "of": null,
+     "value": 220,
+     "unit": "count",
+     "target": null,
+     "parts": [
+      {
+       "n": 133,
+       "of": null,
+       "value": 133,
+       "run": "invoice"
+      },
+      {
+       "n": 78,
+       "of": null,
+       "value": 78,
+       "run": "shop"
+      },
+      {
+       "n": 9,
+       "of": null,
+       "value": 9,
+       "run": "page"
+      }
+     ]
+    },
+    "criteria": {
+     "n": 2336,
+     "of": null,
+     "value": 2336,
+     "unit": "count",
+     "target": null,
+     "parts": [
+      {
+       "n": 1381,
+       "of": null,
+       "value": 1381,
+       "run": "invoice"
+      },
+      {
+       "n": 889,
+       "of": null,
+       "value": 889,
+       "run": "shop"
+      },
+      {
+       "n": 66,
+       "of": null,
+       "value": 66,
+       "run": "page"
+      }
+     ]
+    },
+    "criteriaPerRequirement": {
+     "n": 2336,
+     "of": 220,
+     "value": 10.6182,
+     "unit": "average",
+     "target": {
+      "words": "8 or more",
+      "met": true
+     },
+     "parts": [
+      {
+       "n": 1381,
+       "of": 133,
+       "value": 10.3835,
+       "run": "invoice",
+       "spread": 1970.43
+      },
+      {
+       "n": 889,
+       "of": 78,
+       "value": 11.3974,
+       "run": "shop",
+       "spread": 1295.08
+      },
+      {
+       "n": 66,
+       "of": 9,
+       "value": 7.3333,
+       "run": "page"
+      }
+     ]
+    },
+    "criteriaForErrors": {
+     "n": 645,
+     "of": 2336,
+     "value": 0.2761,
+     "unit": "share",
+     "target": null,
+     "parts": [
+      {
+       "n": 407,
+       "of": 1381,
+       "value": 0.2947,
+       "run": "invoice",
+       "spread": 394.02
+      },
+      {
+       "n": 228,
+       "of": 889,
+       "value": 0.2565,
+       "run": "shop",
+       "spread": 292.97
+      },
+      {
+       "n": 10,
+       "of": 66,
+       "value": 0.1515,
+       "run": "page"
+      }
+     ]
+    },
+    "criteriaForLimits": {
+     "n": 110,
+     "of": 2336,
+     "value": 0.0471,
+     "unit": "share",
+     "target": null,
+     "parts": [
+      {
+       "n": 45,
+       "of": 1381,
+       "value": 0.0326,
+       "run": "invoice",
+       "spread": 159.37
+      },
+      {
+       "n": 65,
+       "of": 889,
+       "value": 0.0731,
+       "run": "shop",
+       "spread": 93.08
+      },
+      {
+       "n": 0,
+       "of": 66,
+       "value": 0,
+       "run": "page"
+      }
+     ]
+    },
+    "openQuestions": {
+     "n": 475,
+     "of": null,
+     "value": 475,
+     "unit": "count",
+     "target": null,
+     "parts": [
+      {
+       "n": 307,
+       "of": null,
+       "value": 307,
+       "run": "invoice"
+      },
+      {
+       "n": 127,
+       "of": null,
+       "value": 127,
+       "run": "shop"
+      },
+      {
+       "n": 41,
+       "of": null,
+       "value": 41,
+       "run": "page"
+      }
+     ],
+     "kinds": {
+      "asked": 475
+     }
+    },
+    "comments": {
+     "n": 229,
+     "of": null,
+     "value": 229,
+     "unit": "count",
+     "target": null,
+     "parts": [
+      {
+       "n": 95,
+       "of": null,
+       "value": 95,
+       "run": "invoice"
+      },
+      {
+       "n": 116,
+       "of": null,
+       "value": 116,
+       "run": "shop"
+      },
+      {
+       "n": 18,
+       "of": null,
+       "value": 18,
+       "run": "page"
+      }
+     ],
+     "kinds": {
+      "contradicts": 100,
+      "differs": 31,
+      "missing": 13,
+      "other": 2,
+      "twice": 47,
+      "unclear": 36
+     }
+    },
+    "criteriaWithSource": {
+     "n": 1348,
+     "of": 2336,
+     "value": 0.5771,
+     "unit": "share",
+     "target": null,
+     "parts": [
+      {
+       "n": 463,
+       "of": 1381,
+       "value": 0.3353,
+       "run": "invoice",
+       "spread": 1123.67
+      },
+      {
+       "n": 829,
+       "of": 889,
+       "value": 0.9325,
+       "run": "shop",
+       "spread": 73.88
+      },
+      {
+       "n": 56,
+       "of": 66,
+       "value": 0.8485,
+       "run": "page"
+      }
+     ]
+    },
+    "sameNames": {
+     "n": 0,
+     "of": 120,
+     "value": 0,
+     "unit": "count",
+     "target": null,
+     "parts": [
+      {
+       "n": 0,
+       "of": 67,
+       "value": 0,
+       "run": "invoice"
+      },
+      {
+       "n": 0,
+       "of": 52,
+       "value": 0,
+       "run": "shop"
+      },
+      {
+       "n": 0,
+       "of": 1,
+       "value": 0,
+       "run": "page"
+      }
+     ]
+    },
+    "customerNames": {
+     "n": 139,
+     "of": 139,
+     "value": 1,
+     "unit": "share",
+     "target": {
+      "words": "100 %",
+      "met": true
+     },
+     "parts": [
+      {
+       "n": 76,
+       "of": 76,
+       "value": 1,
+       "run": "invoice",
+       "spread": 0
+      },
+      {
+       "n": 62,
+       "of": 62,
+       "value": 1,
+       "run": "shop",
+       "spread": 0
+      },
+      {
+       "n": 1,
+       "of": 1,
+       "value": 1,
+       "run": "page"
+      }
+     ]
+    },
+    "requestsWithoutResult": {
+     "n": 6,
+     "of": 83,
+     "value": 6,
+     "unit": "count",
+     "target": {
+      "words": "0",
+      "met": false
+     },
+     "parts": [
+      {
+       "n": 4,
+       "of": 37,
+       "value": 4,
+       "run": "A new product from a brief"
+      },
+      {
+       "n": 2,
+       "of": 13,
+       "value": 2,
+       "run": "An existing shop from its code"
+      },
+      {
+       "n": 0,
+       "of": 11,
+       "value": 0,
+       "run": "A meeting changes its limits"
+      },
+      {
+       "n": 0,
+       "of": 22,
+       "value": 0,
+       "run": "One deep page in plain words"
+      }
+     ]
+    },
+    "cost": {
+     "n": 5.8736,
+     "of": null,
+     "value": 5.8736,
+     "unit": "usd",
+     "target": {
+      "words": "under $15",
+      "met": true
+     },
+     "parts": [
+      {
+       "n": 4.3069,
+       "of": null,
+       "value": 4.3069,
+       "run": "A new product from a brief"
+      },
+      {
+       "n": 5.8736,
+       "of": null,
+       "value": 5.8736,
+       "run": "An existing shop from its code"
+      },
+      {
+       "n": 0.6048,
+       "of": null,
+       "value": 0.6048,
+       "run": "A meeting changes its limits"
+      },
+      {
+       "n": 0.5087,
+       "of": null,
+       "value": 0.5087,
+       "run": "One deep page in plain words"
+      }
+     ]
+    },
+    "time": {
+     "n": 66.9333,
+     "of": null,
+     "value": 66.9333,
+     "unit": "minutes",
+     "target": {
+      "words": "under 90 minutes",
+      "met": true
+     },
+     "parts": [
+      {
+       "n": 56.3667,
+       "of": null,
+       "value": 56.3667,
+       "run": "A new product from a brief"
+      },
+      {
+       "n": 66.9333,
+       "of": null,
+       "value": 66.9333,
+       "run": "An existing shop from its code"
+      },
+      {
+       "n": 8.55,
+       "of": null,
+       "value": 8.55,
+       "run": "A meeting changes its limits"
+      },
+      {
+       "n": 15.5333,
+       "of": null,
+       "value": 15.5333,
+       "run": "One deep page in plain words"
+      }
+     ]
+    },
+    "casesAnswered": {
+     "n": 1708,
+     "of": 2374,
+     "value": 0.7195,
+     "unit": "share",
+     "target": {
+      "words": "95 % or more",
+      "met": false
+     },
+     "parts": [
+      {
+       "n": 1015,
+       "of": 1405,
+       "value": 0.7224,
+       "run": "invoice",
+       "spread": 761.31
+      },
+      {
+       "n": 633,
+       "of": 899,
+       "value": 0.7041,
+       "run": "shop",
+       "spread": 298.23
+      },
+      {
+       "n": 60,
+       "of": 70,
+       "value": 0.8571,
+       "run": "page"
+      }
+     ]
+    },
+    "casesSettled": {
+     "n": 1993,
+     "of": 2374,
+     "value": 0.8395,
+     "unit": "share",
+     "target": null,
+     "parts": [
+      {
+       "n": 1154,
+       "of": 1405,
+       "value": 0.8214,
+       "run": "invoice",
+       "spread": 368.26
+      },
+      {
+       "n": 772,
+       "of": 899,
+       "value": 0.8587,
+       "run": "shop",
+       "spread": 118.58
+      },
+      {
+       "n": 67,
+       "of": 70,
+       "value": 0.9571,
+       "run": "page"
+      }
+     ]
+    },
+    "mistakesFound": {
+     "n": 35,
+     "of": 39,
+     "value": 0.8974,
+     "unit": "share",
+     "target": {
+      "words": "9 of 10 or more",
+      "met": false
+     },
+     "parts": [
+      {
+       "n": 15,
+       "of": 19,
+       "value": 0.7895,
+       "run": "invoice",
+       "spread": 3.33
+      },
+      {
+       "n": 20,
+       "of": 20,
+       "value": 1,
+       "run": "shop",
+       "spread": 0
+      },
+      {
+       "n": 0,
+       "of": 0,
+       "value": null,
+       "run": "page"
+      }
+     ]
+    },
+    "unsupported": {
+     "n": 91,
+     "of": 200,
+     "value": 0.455,
+     "unit": "share",
+     "target": {
+      "words": "under 2 %",
+      "met": false
+     },
+     "parts": [
+      {
+       "n": 79,
+       "of": 106,
+       "value": 0.7453,
+       "run": "invoice",
+       "spread": 35.78
+      },
+      {
+       "n": 11,
+       "of": 92,
+       "value": 0.1196,
+       "run": "shop",
+       "spread": 13.49
+      },
+      {
+       "n": 1,
+       "of": 2,
+       "value": 0.5,
+       "run": "page"
+      }
+     ]
+    },
+    "guessedAsFact": {
+     "n": 37,
+     "of": 200,
+     "value": 0.185,
+     "unit": "share",
+     "target": null,
+     "parts": [
+      {
+       "n": 26,
+       "of": 106,
+       "value": 0.2453,
+       "run": "invoice",
+       "spread": 20.42
+      },
+      {
+       "n": 10,
+       "of": 92,
+       "value": 0.1087,
+       "run": "shop",
+       "spread": 13.37
+      },
+      {
+       "n": 1,
+       "of": 2,
+       "value": 0.5,
+       "run": "page"
+      }
+     ]
+    },
+    "wrongStatements": {
+     "n": 3,
+     "of": null,
+     "value": 3,
+     "unit": "count",
+     "target": null,
+     "parts": [
+      {
+       "n": 2,
+       "of": null,
+       "value": 2,
+       "run": "invoice"
+      },
+      {
+       "n": 1,
+       "of": null,
+       "value": 1,
+       "run": "shop"
+      },
+      {
+       "n": 0,
+       "of": null,
+       "value": 0,
+       "run": "page"
+      }
+     ]
+    }
+   }
   }
  ]
 }

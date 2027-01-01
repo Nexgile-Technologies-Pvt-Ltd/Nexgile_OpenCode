@@ -46,8 +46,10 @@ import {
   type RelayWorkResult,
 } from '@nexgile/platform-client'
 import type { AuditSink } from '../audit/sink.ts'
+import type { RequestContext } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
 import { MemoryRateLimitStore } from '../http/middleware/rate-limit.ts'
+import { onPurpose } from '../http/waited.ts'
 import type { StoredPlace } from '../knowledge/connections/kinds.ts'
 import { storeCheck } from '../knowledge/connections/store.ts'
 import { ConnectorError, ITEM_ERRORS, SOURCE_ERRORS, type ConnectorErrorCode } from '../knowledge/connectors/connector.ts'
@@ -56,7 +58,7 @@ import { textArray } from '../modules/oauth/clients.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../notifications/email-data.ts'
 import type { Logger } from '../observability/logger.ts'
-import { hashOfCode, newPairingCode } from '../signed-link/pairing.ts'
+import { hashOfCode, isMakerHere, newPairingCode } from '../signed-link/pairing.ts'
 import type { TrackerRelayPort } from './asked.ts'
 import { GIT_RELAY_FLAG, GitRelay } from './git.ts'
 import { GitStreams, type Part } from './git-stream.ts'
@@ -218,7 +220,7 @@ export class RelayService implements RelayPort {
     const code = newPairingCode()
     const expiresAt = new Date(this.deps.now() + RELAY_LIMITS.codeMinutes * 60_000)
     const [relay] = await tx.named('relay.set_code')<{ paired: boolean }>`
-      update relays set code_hash = ${hashOfCode(code)}, code_expires_at = ${expiresAt} where org_id = ${tx.orgId} and connection_id = ${connectionId} returning public_key is not null as paired`
+      update relays set code_hash = ${hashOfCode(code)}, code_expires_at = ${expiresAt}, code_made_by = ${maker.userId} where org_id = ${tx.orgId} and connection_id = ${connectionId} returning public_key is not null as paired`
     if (!relay) throw new ApiError('not_found')
     await this.deps.auditSink.record(
       {
@@ -248,11 +250,11 @@ export class RelayService implements RelayPort {
       async (tx) => {
         const [found] = await tx.named('relay.by_code')<{ orgId: string; id: string }>`
           select r.org_id as "orgId", r.id from relays r join organizations o on o.id = r.org_id
-          where r.code_hash = ${hashOfCode(body.code)} and r.code_expires_at > ${at} and o.deleted_at is null and o.suspended_at is null for update of r`
+          where r.code_hash = ${hashOfCode(body.code)} and r.code_expires_at > ${at} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and ${isMakerHere(tx)} for update of r`
         if (!found) return null
         this.requireOn(found.orgId)
         const [row] = await tx.named('relay.pair')<{ connectionId: string; again: boolean }>`
-          update relays r set code_hash = null, code_expires_at = null, public_key = ${body.publicKey}, paired_at = ${at}, version = ${body.version}, last_seen_at = null, told_at = null, refused = null
+          update relays r set code_hash = null, code_expires_at = null, code_made_by = null, public_key = ${body.publicKey}, paired_at = ${at}, version = ${body.version}, last_seen_at = null, told_at = null, refused = null
           from relays before where r.org_id = ${found.orgId} and r.id = ${found.id} and before.org_id = r.org_id and before.id = r.id
           returning r.connection_id as "connectionId", before.public_key is not null as again`
         // what the program before had taken is the new one's now
@@ -300,7 +302,7 @@ export class RelayService implements RelayPort {
       (tx) => tx.named('relay.by_id')<{ orgId: string; connectionId: string; publicKey: string | null; state: string }>`
         select r.org_id as "orgId", r.connection_id as "connectionId", r.public_key as "publicKey", c.state from relays r
           join knowledge_connections c on c.org_id = r.org_id and c.id = r.connection_id join organizations o on o.id = r.org_id
-        where r.id = ${signed.relayId} and o.deleted_at is null and o.suspended_at is null`,
+        where r.id = ${signed.relayId} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null`,
       { name: 'relay.by_id' },
     )
     // of a relay that was removed there is nothing left, so it hears the same as one that never was
@@ -327,7 +329,8 @@ export class RelayService implements RelayPort {
   // ── work ───────────────────────────────────────────────────────────────────
 
   /** What the relay says of itself is kept, and it gets orders, as soon as there are any. */
-  async work(me: SignedIn, body: RelayWorkBody, signal: AbortSignal): Promise<RelayWorkResult> {
+  async work(me: SignedIn, body: RelayWorkBody, ctx: Pick<RequestContext, 'signal' | 'waited'>): Promise<RelayWorkResult> {
+    const { signal } = ctx
     const { db, now } = this.deps
     const standing = standingOf(body.version)
     await db.withOrg(
@@ -368,7 +371,7 @@ export class RelayService implements RelayPort {
         woken.cancel()
         return answer(orders)
       }
-      await woken
+      await onPurpose(ctx, () => woken)
     }
   }
 

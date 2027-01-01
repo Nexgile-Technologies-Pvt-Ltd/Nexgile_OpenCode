@@ -30,7 +30,7 @@
  * - What is written over a starting document's hint, or below it, does not take over its italics (`hints.ts`).
  * - The caret stays in the person's own block when someone else's change arrives (`caretInOwnBlock`).
  * - Typing is read back with a block's line breaks as text (`LineBreaksAsText`).
- * - Backspace and Delete never choose a block of text unseen (`block-edges.ts`).
+ * - Backspace and Delete never choose a block of text unseen, and never join a drawing to the text beside it (`block-edges.ts`).
  * - Enter and Backspace on a phone with Android do what they do on a computer (`phoneKeysPlugin`).
  * - Tables (EDT-4): the table keys and editing (`specTableEditing`: Tab, Shift+Tab, Enter, the header row, a paste
  *   into a cell) and prosemirror-tables' column resizing, drawn by `SpecTableView`. A dragged width is a cell attribute
@@ -79,6 +79,7 @@ import { isSuggesting } from '../suggestions/suggest-remote'
 import type { AttachmentUploadDeps } from './attachments/upload'
 import { linkPickerKeysPlugin } from '../design-docs/CodeLinkPicker'
 import { linkOpeningPlugin } from '../design-docs/link-opening'
+import { codeReferenceNamesPlugin } from '../design-docs/CodeReferenceNames'
 import { linkStatusPlugin } from '../design-docs/LinkStatusDecorations'
 import { mentionChipsPlugin } from '../design-docs/MentionChips'
 import { componentTriggerPlugin, mentionTriggerPlugin } from '../design-docs/MentionPicker'
@@ -512,6 +513,8 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         ...(hasScopeMarks(setup.kind) ? [scopeMarksPlugin()] : []),
         // SCP-14: the goals a requirement serves (empty until they are read)
         ...(hasGoalMarks(setup.kind) ? [goalMarksPlugin()] : []),
+        // DGN-3: a reference to code reads as its file and its lines
+        codeReferenceNamesPlugin(),
         // SPC-09: the statuses of code links (empty until the links are read) and Ctrl+Alt+K's link picker
         linkStatusPlugin(setup.kind, setup.t),
         // #1728: a press on a link opens what it leads to, or says why there is nothing

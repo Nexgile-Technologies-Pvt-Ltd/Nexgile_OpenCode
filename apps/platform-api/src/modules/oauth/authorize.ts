@@ -21,6 +21,7 @@ import { isCodeChallenge } from './pkce.ts'
 import { checkRedirectUri, redirectMatches } from './redirects.ts'
 import { resolveResources, resolveScopes } from './resources.ts'
 import { createRequest, withQuery } from './store.ts'
+import { isTurnedOn, type ToolScopes, turnedOffWords } from './tool-scopes.ts'
 
 /** Longest `state` stored with a request (the column's limit). */
 export const STATE_MAX_LENGTH = 1024
@@ -31,6 +32,8 @@ export interface AuthorizeDeps {
   extraSchemes: readonly string[]
   /** False while new client ID metadata documents are not accepted (OPS-16's `specs.oauth_registration`). */
   registrationOpen: boolean
+  /** The scopes of other AI tools that are there for anybody (DOR-3, `cloud.start_outside`; USE-8, `cloud.company_map`). */
+  turnedOn: ToolScopes
   metrics: OAuthMetrics
   log: Logger
   now: Date
@@ -76,12 +79,15 @@ export async function authorizeRequest(deps: AuthorizeDeps, q: OAuthAuthorizeQue
   if (!resources.ok) return toClient(resources.error, resources.description)
   const scopes = resolveScopes(q.scope, client.kind)
   if (!scopes.ok) return toClient(scopes.error, scopes.description)
+  // a client that learned of them while they were on signs in without them now, rather than not at all (RFC 6749 §3.3: the token says what it has)
+  const asked = scopes.scopes.filter((scope) => isTurnedOn(scope, deps.turnedOn))
+  if (asked.length === 0) return toClient('invalid_scope', turnedOffWords(scopes.scopes))
   if (resources.defaulted) deps.metrics.resourceDefaulted.inc({})
 
   const id = await createRequest(deps.db, {
     clientId: client.id,
     redirectUri,
-    scopes: scopes.scopes,
+    scopes: asked,
     resources: resources.resources,
     state: q.state ?? null,
     codeChallenge: q.code_challenge,

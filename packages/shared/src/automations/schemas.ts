@@ -10,6 +10,7 @@ import type { ValidationIssue } from '../config/validators.ts';
 import { APP_EVENTS, AGENT_EVENTS } from './types.ts';
 import { THINKING_LEVEL_IDS, normalizeThinkingLevel } from '../agent/thinking-levels.ts';
 import { githubTriggerSchema } from '../threads/github-events.ts';
+import { chosenTaskLimitsSchema } from './task-limits.ts';
 
 // ============================================================================
 // Zod Schemas
@@ -177,6 +178,8 @@ export const AutomationMatcherSchema = z.object({
   githubTrigger: githubTriggerSchema.optional(),
   githubTriggerSince: z.string().refine(v => !Number.isNaN(Date.parse(v)), 'githubTriggerSince must be a date and time').optional(),
   enabled: z.boolean().optional(),
+  // AUT-5: what it may use at most; what is missing comes from the standards.
+  limits: chosenTaskLimitsSchema.optional(),
   conditions: z.array(AutomationConditionSchema).optional(),
   // Decision-model yes/no condition; inert when the decision model is off.
   semanticCondition: z.object({

@@ -78,6 +78,8 @@ export async function liftStopIn(tx: AreaTx, clock: Pick<Clock, 'now'>, stopId: 
   const row = await getStop(tx, stopId)
   if (!row) return 'not_found'
   if (row.covers === 'runtime') return row.endedAt === null ? 'of_the_runtime' : 'over'
+  // as whoever sets one: a change of the keys ends several stops, and writes into the record of the area in between
+  await lockStops(tx)
   if (!(await endStop(tx, stopId, { by: nameOf(who), reason, at: clock.now() }))) {
     // the same request once more, because its answer got lost
     const now = await getStop(tx, stopId)

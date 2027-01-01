@@ -10,6 +10,7 @@ export interface GivenText {
   title: string
   text: string
   changedOn?: string
+  madeOn?: string
   address?: string
   readers?: string[]
   fields?: Record<string, string[]>

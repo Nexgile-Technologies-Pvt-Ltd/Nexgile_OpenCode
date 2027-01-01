@@ -40,6 +40,7 @@ import { relayedServerUrl } from '../../relay/workspace-git.ts'
 import { IMPORT_TOKEN_USER, importsBaseUrl, signImportToken } from '../../specs/code-imports/token.ts'
 import { inWorkspace } from '../../specs/code-imports/workspaces.ts'
 import { WorkspaceKeyMissingError } from '../keys/workspace-keys.ts'
+import { secretsOf } from '../rule-sets/hold.ts'
 import type { RunnerRequestMeta } from './control.ts'
 import type { RunnerProvider } from './provider.ts'
 import type { WorkspaceRow } from './store.ts'
@@ -208,12 +209,6 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
     if (byInstallation.size === 0) return answer()
     const git = o.git()
     if (!git?.tokens) throw new ApiError('unavailable', 'The GitHub App is not configured on this service.', { details: { reason: 'github_app_not_configured' } })
-    let bot
-    try {
-      bot = await git.botIdentity()
-    } catch (err) {
-      githubUnavailable(err, git.now())
-    }
     const host = gitHostOf(reachable(o.config.github.webUrl))
     const apiUrl = reachable(o.config.github.apiUrl).replace(/\/+$/, '')
     // RPO-5.1: one GitHub account that suspended or removed the App does not stop the repositories of the others
@@ -236,6 +231,12 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
         refused = err
         meta.log.warn('A runner got no token for a GitHub installation', { event: 'runner_git_credentials_refused_by_github', org_id: p.orgId, workspace_id: p.workspaceId, runner_instance_id: p.runnerInstanceId, installation_id: installationId, reason: err.reason })
         continue
+      }
+      let bot
+      try {
+        bot = await git.botIdentity(token.token)
+      } catch (err) {
+        githubUnavailable(err, git.now())
       }
       minted++
       credentials.push({
@@ -298,7 +299,7 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
         const ws = await tx.named('runners.delivery_workspace')<{ id: string }>`
           select id from workspaces where org_id = ${tx.orgId} and id = ${p.homeWorkspaceId} and state <> 'deleted'`
         if (ws.length === 0) throw new ApiError('not_found')
-        const { env, platformEnv, version } = await o.keys.secrets.resolveWithVersion(tx, p.homeWorkspaceId)
+        const { env, platformEnv, version } = await o.keys.secrets.resolveWithVersion(tx, p.homeWorkspaceId, await secretsOf(tx, p.homeWorkspaceId))
         const first = await tx.named('runners.delivery_record')<{ version: string }>`
           insert into runner_deliveries (org_id, runner_instance_id, kind, version, delivered_at)
           values (${tx.orgId}, ${p.runnerInstanceId}, 'secrets', ${version}, ${at})

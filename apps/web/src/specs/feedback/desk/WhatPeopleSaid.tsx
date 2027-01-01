@@ -16,10 +16,12 @@ import type { PagedListSnapshot } from '../../../settings/components/paged-list'
 import type { RowAction } from '../../components/ListRow'
 import { ShellLink, SkeletonRows } from '../../components/parts'
 import { SPECS_LINK_ACTION } from '../../components/specs-styles'
-import { feedbackItemPath } from '../../paths'
+import { useStandAtLastRead } from '../../components/walk/last-read'
+import { feedbackItemPath, themePath } from '../../paths'
 import { comesWords } from '../alarm-model'
 import { feedbackProblem } from '../model'
 import { FeedbackProblemNotice } from '../parts'
+import { searchOfList } from '../walk'
 import { fromWords, isLong } from './model'
 import { movableReport, type Movable } from './moves'
 import { DeskCard, DotsMenu } from './parts'
@@ -40,6 +42,8 @@ export interface SaidProps {
   orgSlug: string
   projectKey: string
   themeId: string
+  /** The theme in the address of a message (`THM-3`): the steps to the next one go through this list (EAS-3). */
+  themeKey: string
   now: number
   canTriage: boolean
   chosen: ReadonlyMap<string, Movable>
@@ -58,7 +62,7 @@ function Report({ report, ...props }: SaidProps & { report: ThemeReport }) {
   // one that stands in another theme and is only quoted here belongs there
   const isMovable = canTriage && report.inTheme
   const drag = useDraggable({ id: report.id, data: { item }, disabled: !isMovable || isSaving })
-  const href = feedbackItemPath(orgSlug, projectKey, report.key)
+  const href = feedbackItemPath(orgSlug, projectKey, report.key, searchOfList({ of: 'theme', themeKey: props.themeKey }))
   const actions: RowAction[] = [
     { id: 'open', label: t('specs.feedback.desk.said.open', { key: report.key }), icon: ExternalLink, href },
     ...(isMovable ? [{ id: 'move', label: t('specs.feedback.desk.move.other'), icon: ArrowRightLeft, run: () => props.onMove([item]) }, { id: 'select', label: t('specs.feedback.desk.move.select'), icon: ListChecks, run: () => props.onChoose(item, true) }, { id: 'take-out', label: t('specs.feedback.desk.move.takeOut'), icon: Undo2, run: () => props.onTakeOut(item) }] : []),
@@ -109,6 +113,13 @@ function Report({ report, ...props }: SaidProps & { report: ThemeReport }) {
 export function WhatPeopleSaid({ list, total, onMore, onRetry, ...props }: SaidProps & { list: PagedListSnapshot<ThemeReport>; total: number; onMore(): void; onRetry(): void }) {
   const { t } = useTranslation()
   const problem = list.error ? feedbackProblem(list.error) : null
+  useStandAtLastRead({
+    list: themePath(props.orgSlug, props.projectKey, props.themeKey),
+    rows: list.status === 'ready' && !list.loadingMore ? list.items.map((report) => report.key) : null,
+    hasMore: list.hasMore,
+    onMore,
+    linkOf: (key) => document.querySelector<HTMLElement>(`[data-desk-report="${CSS.escape(key)}"] a[href]`),
+  })
   return (
     <DeskCard id="desk-said" title={t('specs.feedback.desk.said.title')} data-desk-said={String(total)}>
       {list.status === 'loading' ? (

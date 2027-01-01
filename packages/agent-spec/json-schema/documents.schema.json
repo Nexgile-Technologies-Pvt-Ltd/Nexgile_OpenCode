@@ -29,6 +29,18 @@
           "format": "date",
           "description": "From which day the text is. An agent hears it with each part."
         },
+        "class": {
+          "type": "string",
+          "enum": [
+            "unofficial",
+            "official",
+            "official-sensitive",
+            "protected",
+            "secret",
+            "top-secret"
+          ],
+          "description": "The class of its information, such as \"protected\". The rules of the organisation for this class hold for the document and for every case that uses it. A marking in its text counts too: the higher one holds."
+        },
         "fields": {
           "type": "object",
           "propertyNames": {

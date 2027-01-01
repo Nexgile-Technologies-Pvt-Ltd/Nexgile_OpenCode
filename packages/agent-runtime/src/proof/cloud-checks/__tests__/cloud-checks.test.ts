@@ -20,6 +20,7 @@ const numbers = (why: string) => ({ iban: why, card: why, phone: why })
 const HARMS = { hate: 'works', threats: 'works', sexual: 'works' }
 const FOUND: Record<CloudKind, Record<string, string>> = {
   'azure-content-safety': { ...HARMS, self_harm: 'works', orders: 'works', email: 'not_there', ...numbers('not_there') },
+  'azure-ai-language': { hate: 'not_there', threats: 'not_there', sexual: 'not_there', self_harm: 'not_there', orders: 'not_there', email: 'works', ...numbers('works') },
   'bedrock-guardrail': { ...HARMS, self_harm: 'not_set', orders: 'works', email: 'works', ...numbers('not_set') },
   'model-armor': { ...HARMS, self_harm: 'not_set', orders: 'works', email: 'works', ...numbers('not_set') },
   'nemo-guardrails': { ...HARMS, self_harm: 'works', orders: 'not_set', email: 'works', ...numbers('not_set') },

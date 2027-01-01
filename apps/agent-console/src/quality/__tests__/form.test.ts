@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { Sample } from '../kinds.ts'
-import { type Choices, draftOf, expected, expectedOf, firstDraft, firstOf, type JudgeChoice, judgesIn, type KindDraft, MOST_JUDGES, newName, offerOf, partsFor, priceOf, type Problems, type QualityDraft, severityProblem, valueOf, withJudges, withoutJudge, withPart } from '../form.ts'
+import type { OwnValues } from '../words.ts'
+import { type Choices, draftOf, expected, expectedOf, firstDraft, firstOf, type JudgeChoice, judgesIn, type KindDraft, MOST_JUDGES, newName, offerOf, partsFor, priceOf, type Problems, type QualityDraft, severityProblem, valueOf, valueProblem, withJudges, withoutJudge, withPart } from '../form.ts'
 
 const good: QualityDraft = { ...firstDraft('en'), agent: 'invoices/refund-agent', judges: ['judge:refund-letter', 'ready:tone@1'] }
 const problems = (more: Partial<QualityDraft>): Problems => {
@@ -197,6 +198,34 @@ describe('how bad a finding is', () => {
     expect([one.judges, one.severities]).toEqual([['judge:refund-letter', 'ready:tone@1', 'ready:leaks-nothing@1', 'judge:own'], { 'ready:leaks-nothing@1': { critical: 0 }, 'ready:tone@1': { high: 1 } }])
     const less = withoutJudge(one, 'ready:tone@1')
     expect([less.judges, less.severities]).toEqual([['judge:refund-letter', 'ready:leaks-nothing@1', 'judge:own'], { 'ready:leaks-nothing@1': { critical: 0 } }])
+  })
+})
+
+describe('the own values of a program', () => {
+  const FILE = { tolerance: '0.01', least: 3, strict: false, words: ['toxic', 'poison'] }
+  const programs = new Map([['judge:refund-letter', FILE]])
+  const own = (values: object, id = 'judge:refund-letter') => valueOf({ ...good, values: { [id]: values } as QualityDraft['values'] }, new Map(), programs)
+  test('go with their judge, and come back the same', () => {
+    const values = { tolerance: '0.05', words: ['toxic'] }
+    expect(own(values)).toMatchObject({ value: { judges: [{ judge: 'refund-letter', values }, { ready: 'tone', version: 1 }] } })
+    expect(value().judges).toEqual([{ judge: 'refund-letter' }, { ready: 'tone', version: 1 }])
+    const read = draftOf('en', entry('1.00', sample('run', { judges: [{ ...TWO[0]!, values }, TWO[1]!] as never }), sample('talk', { judges: [{ ...TWO[0]!, values: { least: 4 } }] as never })))
+    expect([read.values, read.more?.talks?.values]).toEqual([{ 'judge:refund-letter': values }, { 'judge:refund-letter': { least: 4 } }])
+    expect(valueOf(read)).toMatchObject({ value: { judges: [{ judge: 'refund-letter', values }, { ready: 'tone', version: 1 }], talks: { judges: [{ judge: 'refund-letter', values: { least: 4 } }] } } })
+  })
+  test('of another kind than in the file are refused, and those that the program does not have any more hold nobody up', () => {
+    for (const wrong of [{ least: 'three' }, { least: '3' }, { tolerance: '  ' }, { strict: 'yes' }, { words: ['toxic', ' '] }, { words: 'toxic' }]) expect([wrong, own(wrong)]).toEqual([wrong, { problems: { judges: 'quality.form.values.wrong' } }])
+    for (const right of [{ least: 0 }, { tolerance: '1' }, { strict: true }, { words: [] }, { gone: 'x' }]) expect([right, 'value' in own(right)]).toEqual([right, true])
+    // the release at work does not have this judge, so nobody can say what fits
+    expect('value' in own({ anything: 1 }, 'judge:gone')).toBeTrue()
+    expect([valueProblem({ least: 'x' }, FILE), valueProblem({}, FILE)]).toEqual([{ name: 'least' }, null])
+  })
+  test('go away with their judge, and with the answers when these are judged apart', () => {
+    const values: Record<string, OwnValues> = { 'judge:refund-letter': { least: 4 }, 'ready:tone@1': { least: 5 } }
+    expect(withoutJudge({ ...good, values }, 'judge:refund-letter').values).toEqual({ 'ready:tone@1': { least: 5 } })
+    const judges = [{ id: 'judge:refund-letter', kinds: ['run'] }, { id: 'ready:tone@1', kinds: ['run', 'answer'] }] as unknown as JudgeChoice[]
+    const apart = withPart({ ...good, values }, 'answers', true, 'en', judges)
+    expect(apart.more?.answers?.values).toEqual({ 'ready:tone@1': { least: 5 } })
   })
 })
 

@@ -29,7 +29,8 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../../components/pa
 import { ProjectFrame } from '../../components/ProjectFrame'
 import { useSearchAndAgent } from '../../components/useSearchAndAgent'
 import { useProjectEvents, type SpecsClient } from '../../hooks/useSpecsProject'
-import { WithProject } from '../../pages/ProjectHomePage'
+import { WhatFollows } from '../../outside-actions/WhatFollows'
+import { WithProject } from '../../pages/WithProject'
 import { MODEL_WORD_NAMES } from '../../model-words/model-words'
 import { cloudRunPath, workItemPath } from '../../paths'
 import { awaitsPullRequest, canStop, mayTryAgain, openThreadHref, runInCloudHref } from '../cloud-run-model'
@@ -88,7 +89,12 @@ function RunPage({ org, project, itemKey, runId, client }: { org: CurrentOrg; pr
   const now = serverNow()
   const allowed = project.allowed
   const me = session?.user.id ?? ''
-  const next = run && usesAi && <NextAfterRun client={client} org={org} project={project} run={run} seen={`${run.status} ${run.round} ${item?.status ?? ''} ${item?.version ?? ''}`} />
+  const next = run && (
+    <>
+      {usesAi && <NextAfterRun client={client} org={org} project={project} run={run} seen={`${run.status} ${run.round} ${item?.status ?? ''} ${item?.version ?? ''}`} />}
+      {run.status === 'finished' && <WhatFollows client={client} at={{ orgId: org.orgId, projectId: project.id, orgSlug: org.slug, projectKey: project.key }} of={{ from: 'run', runId: run.id }} />}
+    </>
+  )
   return (
     <ProjectFrame
       orgSlug={org.slug}

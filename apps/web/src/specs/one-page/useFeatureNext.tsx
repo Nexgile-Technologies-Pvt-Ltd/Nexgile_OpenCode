@@ -2,26 +2,32 @@
  * DPH-7: from the page of a feature to its work items and to Cowork, without a spec beside it: the card that says what comes next, and the
  * fact that says how far the work is. Behind `specs.full_depth`: `on` false reads nothing and draws nothing.
  */
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { FeatureDesign, FeatureNext, SpecProjectDetail } from '@nexgile/platform-client'
+import type { FeatureNext, SpecProjectDetail } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useSession } from '../../shell/session'
 import { askAtOnce } from '../agent/ask-at-once'
+import { canCancel, type AgentProblem } from '../agent/model'
+import { agentJobStoreFor, type AgentJobState, type AgentJobStore } from '../agent/store'
 import { ShellLink } from '../components/parts'
 import { useDocumentAlerts, type DocumentAlert } from '../editor/DocumentAlerts'
 import type { Fact } from '../editor/FactsLine'
 import { useClosedAlert } from '../editor/closed-alerts'
+import type { WorksInside } from '../feature-designs/HowItWorksInside'
 import { useQuietRead } from '../feature-rules/useQuietRead'
 import { useAgentDrafts } from '../help/useAskAgent'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { NewWorkItemDialog } from '../items/NewWorkItem'
 import { statusLabel } from '../items/statuses'
-import { specPath, workItemPath } from '../paths'
-import { projectAllows } from '../permissions'
+import { designDocPath, specPath, workItemPath } from '../paths'
+import { projectAllows, seesLess } from '../permissions'
 import { FactList, FACTS_LISTED, type T } from '../product-docs/facts'
 import { useProjectPeople } from '../project-people'
+import type { SpecsProblem } from '../specs-errors'
 import { nextCard, nextCardKey, type NextCard } from './next-card'
+import { useOnePair } from './useFeaturePairs'
 
 /** The built-in skill that makes work items of a page. */
 export const WORK_ITEMS_SOURCE = 'builtin/extract-work-items'
@@ -36,12 +42,11 @@ export interface FeatureNextInput {
   org: CurrentOrg
   project: SpecProjectDetail
   feature: { id: string; title: string }
-  /** How it works inside, and what has the agent write that (`useWorksInside`). */
-  design: FeatureDesign | null
-  writeDesign(): Promise<unknown>
+  /** How it works inside, and what has the agent write that. */
+  inside: Pick<WorksInside, 'design' | 'write' | 'problem' | 'isAsked' | 'refresh'>
 }
 
-export function useFeatureNext({ on, client, org, project, feature, design, writeDesign }: FeatureNextInput): { fact: Fact | null; dialog: React.ReactNode } {
+export function useFeatureNext({ on, client, org, project, feature, inside }: FeatureNextInput): { fact: Fact | null; dialog: React.ReactNode } {
   const { t } = useTranslation()
   const { orgId, slug: orgSlug } = org
   const [isWriting, setWriting] = useState(false)
@@ -49,40 +54,69 @@ export function useFeatureNext({ on, client, org, project, feature, design, writ
   const read = useCallback(async (): Promise<FeatureNext | null> => (on ? client.call('specs.features.next', { params: { orgId, documentId: feature.id } }) : null), [client, feature.id, on, orgId])
   const { state } = useQuietRead(read, orgId, on ? project.id : null)
   const next = state.status === 'ready' ? state.value : null
-  const card = next && nextCard(next, design, { edits: projectAllows(project, 'document.edit'), makesItems: projectAllows(project, 'workItem.write'), agentDrafts: drafts })
+  const card = next && nextCard(next, inside.design, { edits: projectAllows(project, 'document.edit'), seesAll: !seesLess(project), makesItems: projectAllows(project, 'workItem.write'), agentDrafts: drafts, askedDesign: inside.isAsked })
   const [isClosed, close] = useClosedAlert(nextCardKey(feature.id, card))
+  const pair = useOnePair({ org, project, client, featureId: feature.id })
+  const writing = useDesignJob(client, orgId, project, card?.kind === 'design' && card.state === 'running' ? card.design.documentId : null, inside.refresh)
   const ask = () =>
     askAtOnce({
       orgId, projectId: project.id, request: t('specs.onePage.next.askWorkItems', { title: feature.title }), source: WORK_ITEMS_SOURCE,
       context: { kind: 'document', documentId: feature.id }, from: document.activeElement,
     })
-  useDocumentAlerts('feature-next', [card !== null && !isClosed && alertOf(card, { orgSlug, projectKey: project.key }, { ask, write: () => setWriting(true), writeDesign, close }, t)])
+  useDocumentAlerts('feature-next', [card !== null && !isClosed && alertOf(card, { orgSlug, projectKey: project.key }, { ask, write: () => setWriting(true), writeDesign: inside.write, stopDesign: writing.stop, close, join: pair.open }, t, card.kind === 'pair' ? pair.problem : card.kind === 'items' ? inside.problem : writing.problem)])
   return {
     fact: next && next.counts.items > 0 ? workFact(next, { orgSlug, projectKey: project.key }, t) : null,
-    dialog: isWriting && <FirstItem client={client} org={org} project={project} documentId={feature.id} onClose={() => setWriting(false)} />,
+    dialog: (
+      <>
+        {pair.dialog}
+        {isWriting && <FirstItem client={client} org={org} project={project} documentId={feature.id} onClose={() => setWriting(false)} />}
+      </>
+    ),
   }
 }
+
+/** What the agent does with the design at the moment, and the way to stop it, for whoever asked for it and the project's Admins. `documentId` null: nothing is read. */
+function useDesignJob(client: SpecsClient, orgId: string, project: SpecProjectDetail, documentId: string | null, onStopped: () => void): { stop: (() => Promise<void>) | null; problem: AgentProblem | null } {
+  const me = useSession().session?.user.id ?? null
+  const projectId = project.id
+  const store = useMemo(() => (documentId === null ? NO_JOB : agentJobStoreFor(client, { orgId, projectId, documentId })), [client, documentId, orgId, projectId])
+  // the store may be from an earlier job of the same design
+  useEffect(() => void store.load(true), [store])
+  const { job, problem } = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
+  return {
+    stop: job && canCancel(job, me, project.allowed) ? () => store.cancel().then(onStopped) : null,
+    problem,
+  }
+}
+const NOTHING = { job: null, problem: null } satisfies Pick<AgentJobState, 'job' | 'problem'>
+const NO_JOB: Pick<AgentJobStore, 'load' | 'subscribe' | 'cancel'> & { snapshot(): Pick<AgentJobState, 'job' | 'problem'> } = { load: async () => {}, subscribe: () => () => {}, cancel: async () => {}, snapshot: () => NOTHING }
 
 interface Presses {
   ask(): Promise<unknown>
   write(): void
   writeDesign(): Promise<unknown>
+  /** Null: somebody else asked for it. */
+  stopDesign: (() => Promise<unknown>) | null
   close(): void
+  /** Shows what would go where. */
+  join(): Promise<void>
 }
 
 /** The words of a card and its buttons. */
-export function alertOf(card: NextCard, { orgSlug, projectKey }: { orgSlug: string; projectKey: string }, { ask, write, writeDesign, close }: Presses, t: T): DocumentAlert {
+export function alertOf(card: NextCard, { orgSlug, projectKey }: { orgSlug: string; projectKey: string }, { ask, write, writeDesign, stopDesign, close, join }: Presses, t: T, problem: SpecsProblem | null = null): DocumentAlert {
   const notNow = { label: t('specs.frame.alert.notNow'), onPress: close }
-  const about = { id: 'feature-next', weight: WEIGHT, kind: 'info' as const }
+  const about = { id: 'feature-next', weight: WEIGHT, kind: 'info' as const, ...(problem && !problem.silent ? { problem: t(problem.key, problem.values) } : {}) }
   switch (card.kind) {
-    case 'pair':
+    case 'pair': {
+      const open = { label: t('specs.onePage.next.pair.open'), href: specPath(orgSlug, projectKey, card.pair.slug, 'requirements'), data: { 'data-next-pair': card.pair.slug } }
       return {
         ...about,
         title: t('specs.onePage.next.pair.title'),
         text: t('specs.onePage.next.pair.text', { title: card.pair.title }),
-        main: { label: t('specs.onePage.next.pair.open'), href: specPath(orgSlug, projectKey, card.pair.slug, 'requirements'), data: { 'data-next-pair': card.pair.slug } },
-        quiet: notNow,
+        main: card.joins ? { label: t('specs.onePage.next.pair.join'), onPress: join, data: { 'data-next-pair-join': '' } } : open,
+        quiet: card.joins ? open : notNow,
       }
+    }
     case 'items':
       return {
         ...about,
@@ -101,6 +135,25 @@ export function alertOf(card: NextCard, { orgSlug, projectKey }: { orgSlug: stri
         main: { label: t('specs.onePage.next.build.open', { key: card.item.key }), href: workItemPath(orgSlug, projectKey, card.item.key), data: { 'data-next-build': card.item.key } },
         quiet: notNow,
       }
+    case 'design': {
+      const href = designDocPath(orgSlug, projectKey, card.design.name)
+      if (card.state === 'suggested') {
+        return {
+          ...about,
+          title: t('specs.onePage.next.design.waits'),
+          text: t('specs.onePage.next.design.suggested', { count: card.suggestions, formatted: formatNumber(card.suggestions) }),
+          main: { label: t('specs.onePage.next.design.read'), href, data: { 'data-next-design-read': '' } },
+          quiet: notNow,
+        }
+      }
+      return {
+        ...about,
+        title: t('specs.onePage.next.design.running'),
+        text: t(card.beforeItems ? 'specs.onePage.next.design.beforeItems' : 'specs.onePage.next.design.meanwhile'),
+        main: { label: t('specs.onePage.next.design.open'), href, data: { 'data-next-design-open': '' } },
+        ...(stopDesign ? { quiet: { label: t('specs.onePage.next.design.stop'), says: t('specs.onePage.next.design.stopSays'), onPress: stopDesign, data: { 'data-next-design-stop': '' } } } : {}),
+      }
+    }
   }
 }
 

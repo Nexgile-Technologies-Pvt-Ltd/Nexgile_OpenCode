@@ -101,6 +101,12 @@ type ValidationOutcome =
   | { ok: true; grant: PageActionGrant }
   | { ok: false; code: PageActionValidationErrorCode; reason: string };
 
+export interface PageActionOptions {
+  signal: AbortSignal;
+  /** Who pressed the button, where a host knows its people: a source that they sign in to themselves is asked with their account. */
+  by?: string;
+}
+
 /**
  * Execution backends, injected by the host process. Implementations resolve
  * credentials lazily (inside the call) and must honor `signal`.
@@ -109,12 +115,12 @@ export interface PageActionExecutors {
   /** Execute an api-kind invocation against an API source */
   executeApi?: (
     invocation: { sourceSlug: string; method: PageActionHttpMethod; path: string; params?: Record<string, unknown> },
-    options: { signal: AbortSignal },
+    options: PageActionOptions,
   ) => Promise<{ status: number; ok: boolean; body: unknown }>;
   /** Execute an mcp-kind invocation against an MCP source */
   executeMcp?: (
     invocation: { sourceSlug: string; toolName: string; args: Record<string, unknown> },
-    options: { signal: AbortSignal },
+    options: PageActionOptions,
   ) => Promise<unknown>;
   /**
    * Execute a script-kind invocation: run the grant's pinned script on the
@@ -396,7 +402,7 @@ export class PageActionBroker {
    * Validate and execute one page action request against the current
    * page.json state. Never throws — failures come back as { ok: false }.
    */
-  async executeAction(page: PageConfig, request: PageActionRequest): Promise<PageActionResult> {
+  async executeAction(page: PageConfig, request: PageActionRequest, by?: string): Promise<PageActionResult> {
     const startTime = this.now();
     const invocationSummary = this.summarizeInvocation(request.invocation);
 
@@ -485,7 +491,7 @@ export class PageActionBroker {
               path: request.invocation.path,
               params: request.invocation.params,
             },
-            { signal },
+            { signal, by },
           );
           result = {
             requestId: request.requestId,
@@ -506,7 +512,7 @@ export class PageActionBroker {
               toolName: request.invocation.toolName,
               args: request.invocation.args ?? {},
             },
-            { signal },
+            { signal, by },
           );
           result = {
             requestId: request.requestId,

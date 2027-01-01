@@ -28,7 +28,7 @@ describe('what the judges say', () => {
   test('of a locked case nothing stands there, because the name of a judge says what the case is about', async () => {
     const made = await report([{ id: 'open', runs: '+++' }, { id: 'hidden', runs: '+-+', locked: true }], [[judged(3)], [judged(0)], [judged(3)]])
     expect(made.parts[0]!.cases.map(({ locked, runs }) => [locked, runs.some((run) => 'judges' in run)])).toEqual([[false, true], [true, false]])
-    expect(explainReport(made)).toContain('What it said about the locked case is not here.')
+    expect(explainReport(made)).toContain('What it said about the case outside the package is not here.')
     const [open, locked] = made.parts[0]!.cases as [ReportCase, ReportCase]
     const told = { ...made, parts: [{ ...made.parts[0]!, cases: [open, { ...locked, runs: open.runs }] }] }
     expect(() => writeReport(told)).toThrow('Of a locked case a report holds only its number and its results.')
@@ -37,7 +37,14 @@ describe('what the judges say', () => {
     const cases = Object.values(PACKAGE.tests).map((one) => ({ test: one, locked: false }))
     const asks = (question: string): AgentPackage['judges'] => ({ one: { id: 'one', title: 'One', question, scale: 'yes_no' } })
     expect(await testSetDigest(cases, {})).toBe(await testSetDigest(cases))
-    expect(await testSetDigest(cases, asks('Is it so?'))).not.toBe(await testSetDigest(cases))
-    expect(await testSetDigest(cases, asks('Is it so?'))).not.toBe(await testSetDigest(cases, asks('Is it not so?')))
+    expect(await testSetDigest(cases, { judges: asks('Is it so?') })).not.toBe(await testSetDigest(cases))
+    expect(await testSetDigest(cases, { judges: asks('Is it so?') })).not.toBe(await testSetDigest(cases, { judges: asks('Is it not so?') }))
+  })
+  test('of a judge that is a program, another program is another test set, and one that no judge uses is not (EVA-5)', async () => {
+    const cases = Object.values(PACKAGE.tests).map((one) => ({ test: one, locked: false }))
+    const judges: AgentPackage['judges'] = { sums: { id: 'sums', title: 'Sums', code: { language: 'python', script: 'sums' } } }
+    const of = (python: Record<string, string>) => testSetDigest(cases, { judges, python })
+    expect(await of({ sums: 'one' })).not.toBe(await of({ sums: 'two' }))
+    expect(await of({ sums: 'one', other: 'three' })).toBe(await of({ sums: 'one' }))
   })
 })

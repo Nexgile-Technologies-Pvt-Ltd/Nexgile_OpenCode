@@ -7,8 +7,11 @@
  *
  * Number and spelling are one number in the database: 1000 for `person 1`, 1001 for `person 1.2`.
  */
+import type { ContentKind } from '../contracts/index.ts'
 
 const SPELLINGS = 1_000
+/** The kinds of which one value can be written in several ways, each with a sign of its own. For a date: `days/kept.ts`. */
+export const HAS_SPELLINGS: ReadonlySet<ContentKind> = new Set<ContentKind>(['name', 'date'])
 
 export const numberOfPerson = (person: number, spelling: number): number => person * SPELLINGS + spelling - 1
 export const personOf = (number: number): { person: number; spelling: number } => ({ person: Math.floor(number / SPELLINGS), spelling: (number % SPELLINGS) + 1 })
@@ -70,12 +73,12 @@ export class People {
   private readonly byWord = new Map<string, Set<number>>()
 
   constructor(
-    /** `name`: null when the key that opens it is not here. Then nobody is taken for this person. */
-    known: ReadonlyArray<{ number: number; name: string | null }>,
+    /** `value`: null when the key that opens it is not here. Then nobody is taken for this person. */
+    known: ReadonlyArray<{ number: number; value: string | null }>,
     /** The last person that got a number, also when the names of the case were deleted since. */
     private last: number,
   ) {
-    for (const { number, name } of known) {
+    for (const { number, value: name } of known) {
       const { person, spelling } = personOf(number)
       this.add(person, spelling, name === null ? null : partsOf(name))
       this.last = Math.max(this.last, person)

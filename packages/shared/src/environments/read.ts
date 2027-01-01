@@ -11,6 +11,7 @@
  *
  * Browser-safe: no Node imports.
  */
+import { choiceProblem, SIDE_SERVICE_KINDS, SIDE_SERVICE_LIMITS, SIDE_SERVICE_VERSIONS, usualChoice, type SideServiceChoice, type SideServiceKind, type SideServiceProblem } from '@nexgile/protocol/side-services'
 import { LineCounter, parseDocument } from 'yaml'
 import { stripJsonComments } from '../keybindings/format.ts'
 import { projectEnvNameProblem } from '../projects/environment.ts'
@@ -20,9 +21,11 @@ import {
   ENVIRONMENT_FILE,
   ENVIRONMENT_LIMITS as L,
   type EnvironmentDescription,
+  type EnvironmentFeature,
   type EnvironmentNote,
   type EnvironmentPort,
   type EnvironmentProblem,
+  type EnvironmentServices,
   type EnvironmentStep,
   type ReadEnvironment,
   type RebuildWhen,
@@ -43,10 +46,13 @@ export interface ReadOptions {
 /** Places of the open format, in the order in which its tools look. */
 export const DEVCONTAINER_PLACES = ['.devcontainer/devcontainer.json', '.devcontainer.json'] as const
 const DEVCONTAINER_IN_FOLDER = /^\.devcontainer\/([^/]+)\/devcontainer\.json$/
+/** The exact versions of the features, beside a file of the open format. */
+const lockFileOf = (file: string) => file.replace(/\.json$/, '-lock.json')
+const isLockFile = (path: string) => /^(?:\.devcontainer\/(?:[^/]+\/)?|\.)devcontainer-lock\.json$/.test(path)
 
 /** The paths of the files that `readEnvironment` may ask for, out of a list of the folder's files. */
 export function isEnvironmentFile(path: string): boolean {
-  return path === ENVIRONMENT_FILE || path === '.nexgile/environment.yml' || (DEVCONTAINER_PLACES as readonly string[]).includes(path) || DEVCONTAINER_IN_FOLDER.test(path)
+  return path === ENVIRONMENT_FILE || path === '.nexgile/environment.yml' || (DEVCONTAINER_PLACES as readonly string[]).includes(path) || DEVCONTAINER_IN_FOLDER.test(path) || isLockFile(path)
 }
 
 type Json = Record<string, unknown>
@@ -95,9 +101,11 @@ const NOT_USED: Readonly<Record<string, NonNullable<EnvironmentNote['code']>>> =
   securityOpt: 'our_image', init: 'our_image', overrideCommand: 'our_image', shutdownAction: 'our_image',
   containerUser: 'our_image', remoteUser: 'our_image', updateRemoteUserUID: 'our_image', userEnvProbe: 'our_image',
   initializeCommand: 'not_a_person',
-  postStartCommand: 'each_start', postAttachCommand: 'each_start', waitFor: 'each_start',
+  entrypoint: 'each_start', postStartCommand: 'each_start', postAttachCommand: 'each_start', waitFor: 'each_start',
   customizations: 'editor', extensions: 'editor', settings: 'editor', otherPortsAttributes: 'editor',
 })
+/** Those of them that a feature has too. What it says of rights changes nothing here, and most debuggers work without. */
+const FEATURE_NOT_USED = new Set(['mounts', 'privileged', 'entrypoint', 'postStartCommand', 'postAttachCommand'])
 const IGNORED = new Set(['$schema', 'name', 'devPort'])
 
 const COMMANDS = ['onCreateCommand', 'updateContentCommand', 'postCreateCommand'] as const
@@ -164,9 +172,9 @@ function readDevcontainer(r: Reading, file: string, text: string): void {
   const d = r.description
   const path = r.o.path ?? '/workspace'
   const containerEnv = isObject(data.containerEnv) ? data.containerEnv : {}
-  const own = (name: string): string | undefined => {
+  const own = (name: string, ...through: string[]): string | undefined => {
     const v = containerEnv[name]
-    return typeof v === 'string' ? fillVariables(v, path) : undefined
+    return typeof v === 'string' && !through.includes(name) ? fillVariables(v, path, (other) => own(other, name, ...through)) : undefined
   }
   const fill = (t: string) => fillVariables(t, path, own)
   if (typeof data.name === 'string' && data.name.trim()) d.name = oneLine(data.name, 80)
@@ -192,19 +200,19 @@ function readDevcontainer(r: Reading, file: string, text: string): void {
     if (!isObject(data.features)) r.problem(file, 'This has to be an object of features and their settings', 'features')
     else {
       for (const [id, v] of Object.entries(data.features)) {
-        if (!/^[A-Za-z0-9._\-/:@]{1,300}$/.test(id)) {
-          r.problem(file, 'This is not the address of a feature', `features.${oneLine(id, 60)}`)
+        const own = /^\.\.?\//.test(id)
+        const folder = own ? folderInside([...file.split('/').slice(0, -1), id.replace(/^\.\//, '')].join('/')) : null
+        if (own ? !folder : !isFeatureAddress(id)) {
+          r.problem(file, own ? 'The folder of a feature has to be beside this file' : 'This is not the address of a feature', `features.${oneLine(id, 60)}`)
           continue
         }
         if (d.features.length >= L.features) {
           r.problem(file, `At most ${L.features} features are allowed`, 'features')
           break
         }
-        const options: Record<string, string | boolean> = {}
-        // "node": "20" is short for { "version": "20" }
-        if (typeof v === 'string') options.version = v
-        else if (isObject(v)) for (const [k, o] of Object.entries(v)) if (typeof o === 'string' || typeof o === 'boolean') options[k] = o
-        d.features.push({ id, options })
+        d.features.push({ id, options: featureOptions(v), ...(folder ? { folder } : {}) })
+        // A change of its files is a change of the machine
+        if (folder && d.watch.length < L.watch) d.watch.push(`${folder}/**`)
       }
       if (d.features.length > 0) r.note(file, 'features', 'used')
     }
@@ -234,12 +242,7 @@ function readDevcontainer(r: Reading, file: string, text: string): void {
   for (const [field, value] of Object.entries(data)) {
     if (IGNORED.has(field) || ['containerEnv', 'remoteEnv', 'features', 'forwardPorts', 'portsAttributes', ...COMMANDS].includes(field)) continue
     if (field === 'overrideFeatureInstallOrder' && Array.isArray(value)) {
-      const order = value.filter((v): v is string => typeof v === 'string')
-      const at = (id: string) => {
-        const i = order.findIndex((o) => id === o || id.startsWith(`${o}:`))
-        return i === -1 ? order.length : i
-      }
-      d.features.sort((a, b) => at(a.id) - at(b.id))
+      d.featureOrder = value.filter((v): v is string => typeof v === 'string')
       r.note(file, field, 'used')
       continue
     }
@@ -250,6 +253,55 @@ function readDevcontainer(r: Reading, file: string, text: string): void {
     const code = NOT_USED[field]
     if (code) r.note(file, field, 'not_used', code, field === 'image' && typeof value === 'string' ? value : undefined)
     else r.note(file, field, 'not_understood', 'unknown')
+  }
+}
+
+/** What a feature, a repository or a feature that needs another one says for its options. */
+export function featureOptions(value: unknown): EnvironmentFeature['options'] {
+  // "node": "20" is short for { "version": "20" }
+  if (typeof value === 'string') return { version: value }
+  if (!isObject(value)) return {}
+  return Object.fromEntries(Object.entries(value).filter((e): e is [string, string | boolean] => typeof e[1] === 'string' || typeof e[1] === 'boolean'))
+}
+
+/** `<registry>/<name>[:<version>][@sha256:<digest>]`, or the address of an archive. */
+export function isFeatureAddress(id: string): boolean {
+  return id.length <= 300 && (/^https:\/\/[A-Za-z0-9.-]+(?::\d+)?\/[A-Za-z0-9._~%/+-]+$/.test(id) || /^[A-Za-z0-9][A-Za-z0-9.-]*(?::\d+)?(?:\/[A-Za-z0-9._-]+)+(?::[A-Za-z0-9._-]+)?(?:@sha256:[0-9a-f]{64})?$/.test(id))
+}
+
+/** Which exact version `devcontainer-lock.json` has for each feature (https://containers.dev/implementors/spec/#lockfile). */
+function readLockFile(r: Reading, file: string, text: string): void {
+  let features: unknown
+  try {
+    features = (JSON.parse(stripJsonComments(text)) as Json | null)?.features
+  } catch {
+    features = null
+  }
+  if (!isObject(features)) return r.problem(file, 'This is not a lock file of features. Delete it, or let the tool that made it write it again')
+  for (const feature of r.description.features) {
+    const entry = features[feature.id]
+    const digest = isObject(entry) && typeof entry.resolved === 'string' ? /@(sha256:[0-9a-f]{64})$/.exec(entry.resolved)?.[1] : undefined
+    if (digest) feature.digest = digest
+  }
+  r.files.push(file)
+}
+
+/**
+ * What a feature's own `devcontainer-feature.json` says for the environment: its variables, the folders for `PATH`, and the
+ * commands that run before those of the repository. A field that needs another container is noted.
+ */
+export function readFeature(id: string, data: Json, path: string): ReadEnvironment {
+  const r = new Reading({ path })
+  const used: Json = Object.fromEntries(Object.entries(data).filter(([field, value]) => (field === 'containerEnv' || FEATURE_NOT_USED.has(field) || (COMMANDS as readonly string[]).includes(field)) && value !== false && !isEmptyCommand(value)))
+  // Its variables are lines of a Dockerfile, where one names another without "containerEnv:"
+  if (isObject(used.containerEnv)) used.containerEnv = Object.fromEntries(Object.entries(used.containerEnv).map(([name, v]) => [name, typeof v === 'string' ? v.replace(/\$(?:\{(\w+)\}|(\w+))/g, (_, a?: string, b?: string) => `\${containerEnv:${a ?? b}}`) : v]))
+  readDevcontainer(r, id, JSON.stringify(used))
+  return {
+    description: r.description,
+    files: [],
+    notes: r.notes.filter((n) => n.state !== 'used').map((n) => ({ ...n, file: '', field: `features.${id}.${n.field}` })),
+    problems: r.problems.map((p) => ({ ...p, file: `The feature ${id}` })),
+    alone: false,
   }
 }
 
@@ -314,7 +366,7 @@ function addStep(r: Reading, file: string, field: string, step: EnvironmentStep)
 
 // ── Our own file ────────────────────────────────────────────────────────────────────────────────────────────────
 
-const OWN_FIELDS = ['name', 'from', 'packages', 'steps', 'check', 'rebuild', 'watch', 'secrets', 'variables', 'path', 'ports', 'repositories'] as const
+const OWN_FIELDS = ['name', 'from', 'packages', 'services', 'steps', 'check', 'rebuild', 'watch', 'secrets', 'variables', 'path', 'ports', 'repositories'] as const
 
 /** The content of our own file, and its fields with their lines. */
 interface OwnFile {
@@ -432,6 +484,12 @@ function readOwn(r: Reading, file: string, { data, lineOf }: OwnFile): void {
 
   d.packages = texts('packages', L.packages, (t) => (/^[a-z0-9][a-z0-9+.-]{1,99}(?::[a-z0-9]{2,20})?(?:=[A-Za-z0-9.+:~-]{1,100})?$/.test(t) ? null : 'This is not the name of a Debian package'), 'A package is a text')
 
+  if (data.services !== undefined && data.services !== null) {
+    const services = readServices(data.services, problem)
+    if (services) d.services = services
+    r.note(file, 'services', 'used')
+  }
+
   if (data.steps !== undefined && data.steps !== null) {
     for (const [i, v] of (Array.isArray(data.steps) ? data.steps : [data.steps]).entries()) {
       const s = step(v, `steps[${i}]`)
@@ -474,7 +532,8 @@ function readOwn(r: Reading, file: string, { data, lineOf }: OwnFile): void {
   if (data.path !== undefined && data.path !== null) {
     const folders = Array.isArray(data.path) ? data.path : [data.path]
     if (folders.some((f) => typeof f !== 'string')) problem('path', 'A folder is a text, such as ~/.local/tools/bin')
-    else addFolders(r, file, 'path', folders as string[], d.pathAfter)
+    // before the others: who names a folder with another Node.js in it means that one, not ours
+    else addFolders(r, file, 'path', folders as string[], d.pathBefore)
     r.note(file, 'path', 'used')
   }
   readPorts(r, file, 'ports', data.ports, false)
@@ -484,6 +543,70 @@ function readOwn(r: Reading, file: string, { data, lineOf }: OwnFile): void {
 }
 
 const line = (n: number | undefined) => (n ? { line: n } : {})
+
+const SERVICE_WORDS: Readonly<Record<string, SideServiceKind>> = { postgres: 'postgres', postgresql: 'postgres', mysql: 'mysql', redis: 'redis', valkey: 'redis' }
+const SERVICE_PROBLEMS: Readonly<Record<SideServiceProblem, { field: string; message: (kind: SideServiceKind) => string }>> = {
+  version: { field: '.version', message: (kind) => `There is ${SIDE_SERVICE_VERSIONS[kind].all.join(', ')}` },
+  port: { field: '.port', message: () => 'A port here is a whole number from 1024 to 65535' },
+  portTaken: { field: '.port', message: () => 'Two of them cannot have the same port' },
+  fill: { field: '.fill', message: () => 'This has to be a file inside the repository, such as db/seed.sql' },
+  variable: { field: '.variables', message: () => 'The name of a variable has letters, digits and _, begins with no digit, and is none that the workspace itself uses' },
+  variables: { field: '.variables', message: () => `At most ${SIDE_SERVICE_LIMITS.variables} are allowed here` },
+  variableTwice: { field: '.variables', message: () => 'Each name can stand here once' },
+}
+
+/** `services: [postgres, redis]`, or `services: { postgres: 16, mysql: { version: "8.4", fill: db/seed.sql } }`. */
+function readServices(value: unknown, problem: (field: string, message: string) => void): EnvironmentServices | null {
+  const entries: Array<[string, unknown]> = Array.isArray(value) ? value.map((one) => [typeof one === 'string' ? one : '', null]) : isObject(value) ? Object.entries(value) : [[typeof value === 'string' ? value : '', null]]
+  const out: EnvironmentServices = {}
+  const chosen: Partial<Record<SideServiceKind, SideServiceChoice>> = {}
+  let isRight = true
+  const wrong = (field: string, message: string) => { isRight = false; problem(field, message) }
+  for (const [name, said] of entries) {
+    const kind = Object.hasOwn(SERVICE_WORDS, name) ? SERVICE_WORDS[name]! : null
+    if (!kind) {
+      wrong('services', `"${oneLine(name, 40)}" is not one of ${SIDE_SERVICE_KINDS.join(', ')}`)
+      continue
+    }
+    const field = `services.${name}`
+    // "redis:" alone, and "redis: true", are Redis as it usually is; false leaves it out
+    if (said === false) continue
+    const from = said === null || said === true ? {} : isObject(said) ? said : { version: said }
+    const unknown = Object.keys(from).find((key) => !['version', 'port', 'fill', 'variables'].includes(key))
+    if (unknown) {
+      wrong(field, `"${oneLine(unknown, 40)}" is not known here: a database has version, port, fill and variables`)
+      continue
+    }
+    const { version, port, fill, variables } = from
+    if ((version ?? null) !== null && typeof version !== 'string' && typeof version !== 'number') wrong(`${field}.version`, 'The version is a number, such as 16')
+    else if ((port ?? null) !== null && typeof port !== 'number') wrong(`${field}.port`, SERVICE_PROBLEMS.port.message(kind))
+    else if ((fill ?? null) !== null && (typeof fill !== 'string' || !folderInside(fill.trim()))) wrong(`${field}.fill`, SERVICE_PROBLEMS.fill.message(kind))
+    else if ((variables ?? null) !== null && !(Array.isArray(variables) ? variables : [variables]).every((one) => typeof one === 'string')) wrong(`${field}.variables`, 'The name of a variable is a text')
+    else {
+      const some = {
+        ...((version ?? null) !== null ? { version: versionOf(kind, String(version)) } : {}),
+        ...((port ?? null) !== null ? { port: port as number } : {}),
+        ...((fill ?? null) !== null ? { fill: folderInside((fill as string).trim())! } : {}),
+        ...((variables ?? null) !== null ? { variables: (Array.isArray(variables) ? variables : [variables]) as string[] } : {}),
+      }
+      const choice: SideServiceChoice = { ...usualChoice(kind), ...some, isOn: true }
+      const code = choiceProblem(kind, choice, chosen)
+      if (code) {
+        wrong(`${field}${SERVICE_PROBLEMS[code].field}`, SERVICE_PROBLEMS[code].message(kind))
+        continue
+      }
+      chosen[kind] = choice
+      out[kind] = some
+    }
+  }
+  return isRight && Object.keys(out).length > 0 ? out : null
+}
+
+/** Numbers of YAML: `8` is MySQL 8.4, `16.4` is PostgreSQL 16. */
+function versionOf(kind: SideServiceKind, said: string): string {
+  const { all } = SIDE_SERVICE_VERSIONS[kind]
+  return all.includes(said) ? said : all.find((one) => said.startsWith(`${one}.`) || one.startsWith(`${said}.`)) ?? said
+}
 
 /** `shop-demo` names `acme/shop-demo`; both sides without regard to capital letters. */
 export function sameRepository(fullName: string, written: string): boolean {
@@ -535,7 +658,11 @@ export function readEnvironment(files: EnvironmentFiles, o: ReadOptions = {}): R
     const file = devcontainerFile(r, files, place)
     if (file) {
       if (files[file]!.length > L.fileBytes) r.problem(file, `The file is larger than ${L.fileBytes / 1024} KB`)
-      else readDevcontainer(r, file, files[file]!)
+      else {
+        readDevcontainer(r, file, files[file]!)
+        const lock = files[lockFileOf(file)]
+        if (lock !== undefined && r.description.features.length > 0) readLockFile(r, lockFileOf(file), lock)
+      }
     }
   }
   if (own && ownName) {
@@ -552,5 +679,5 @@ export function readOrganisationEnvironment(text: string): ReadEnvironment {
 
 /** Whether nothing of the description would run or change anything. */
 export function isEmptyDescription(d: EnvironmentDescription): boolean {
-  return d.steps.length === 0 && !d.check && d.packages.length === 0 && d.features.length === 0
+  return d.steps.length === 0 && !d.check && d.packages.length === 0 && d.features.length === 0 && !d.services
 }

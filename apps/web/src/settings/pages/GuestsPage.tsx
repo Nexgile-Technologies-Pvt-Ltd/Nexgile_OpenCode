@@ -29,13 +29,11 @@ import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageH
 import { SettingsSwitch } from '../components/SettingsSwitch'
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
 import { useLoaded } from '../components/use-loaded'
-import { usePagedList } from '../components/use-paged-list'
+import { usePagedList, useSaidBeside } from '../components/use-paged-list'
 import { formatDate } from '../format'
 import { mergeSettings, settingsNow } from '../merge-settings'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 import { answersOf, parseDomains, REVIEW_CHOICES, settingsChanged } from './guests-model'
-
-type Counts = Pick<GuestsList, 'used' | 'limit' | 'domains'>
 
 export default function GuestsPage() {
   const { t } = useTranslation()
@@ -66,14 +64,12 @@ function GuestsCard({ orgId, allowedDomains, onSaid }: { orgId: string; allowedD
   const locale = i18n.language || 'en'
   const [state, setState] = useState<'current' | 'ended'>('current')
   const [domain, setDomain] = useState('')
-  const [counts, setCounts] = useState<Counts | null>(null)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [asked, setAsked] = useState<{ ids: string[] } | { domain: string } | null>(null)
-  const [guests, list] = usePagedList<GuestEntry>(`guests:${orgId}:${state}:${domain}`, async cursor => {
-    const page = await platform.call('guests.list', { params: { orgId }, query: { limit: 50, state, ...(domain ? { domain } : {}), ...(cursor ? { cursor } : {}) } })
-    setCounts({ used: page.used, limit: page.limit, domains: page.domains })
-    return { items: page.items, nextCursor: page.nextCursor }
-  })
+  const [guests, list] = usePagedList<GuestEntry, GuestsList>(`guests:${orgId}:${state}:${domain}`, cursor =>
+    platform.call('guests.list', { params: { orgId }, query: { limit: 50, state, ...(domain ? { domain } : {}), ...(cursor ? { cursor } : {}) } }),
+  )
+  const counts = useSaidBeside(guests)
   const current = state === 'current'
   // an invitation is withdrawn in its project; here a whole domain takes them too
   const endable = useMemo(() => guests.items.filter(entry => entry.state === 'active'), [guests.items])

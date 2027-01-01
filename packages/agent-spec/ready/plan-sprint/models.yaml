@@ -1,0 +1,3 @@
+models:
+  main:
+    description: Reads a list of issues, chooses among them and writes short sentences. A model of medium size is enough.

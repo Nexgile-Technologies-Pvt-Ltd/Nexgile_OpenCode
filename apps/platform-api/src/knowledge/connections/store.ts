@@ -245,16 +245,17 @@ export async function drivesInUse(tx: OrgTx, connectionId: string): Promise<Arra
   return rows.map(({ id, name }) => ({ id, ref: driveAddress(id), name }))
 }
 
-/** The found places over the ones that are chosen now: a place that was added or taken out during a check is left as it is. */
+/** The found places over the ones that are chosen now: a place that was added or taken out during a check is left as it is. One that has another name there now is known by its id. */
 export function mergePlaces(chosen: readonly StoredPlace[], found: readonly StoredPlace[]): StoredPlace[] {
   const byRef = new Map(found.map((p) => [p.ref.toLowerCase(), p]))
-  return chosen.map((p) => byRef.get(p.ref.toLowerCase()) ?? p)
+  const byId = new Map(found.flatMap((p) => (p.id === null ? [] : [[p.id, p] as const])))
+  return chosen.map((p) => byRef.get(p.ref.toLowerCase()) ?? (p.id === null ? undefined : byId.get(p.id)) ?? p)
 }
 
 /** The sources of a connection, locked. One that was counted and not started (`preview`) is not one yet. */
 export async function lockSourcesOf(tx: OrgTx, connectionId: string): Promise<Array<{ id: string; projectId: string | null; kind: string; name: string; state: string; files: number }>> {
   const rows = await tx.named('knowledge.connections.sources_lock')<{ id: string; projectId: string | null; kind: string; name: string; state: string }>`
-    select id, project_id as "projectId", kind, name, state from knowledge_sources where org_id = ${tx.orgId} and connection_id = ${connectionId} and state <> 'preview' order by id for update`
+    select id, project_id as "projectId", kind, name, state from knowledge_sources where org_id = ${tx.orgId} and connection_id = ${connectionId} and state <> 'preview' order by id for no key update`
   if (rows.length === 0) return []
   const counts = await tx.readFilesAs('platform', () => tx.named('knowledge.connections.source_files')<{ id: string; files: number }>`
     select s.id, (select count(*) from knowledge_files f where f.org_id = s.org_id and f.source_id = s.id and f.status <> 'deleted')::int as files

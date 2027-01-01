@@ -30,6 +30,7 @@
  * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId    specs.agentChats.attachment  the owner
  * DELETE /api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId    specs.agentChats.deleteAttachment  the owner, before a question took it (204)
  * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId/file  specs.agentChats.readAttachment  the owner (302 to the file)
+ * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId/pages/:page  specs.agentChats.attachmentPage  the owner (a page of a PDF as a picture)
  *
  * Chats are personal: nobody else, not even an Admin, can list, open, stream or apply another person's chat (404).
  *
@@ -47,6 +48,9 @@
  * `validation_failed` at `body.model` with `specs.agent.chat.model.notAllowed` otherwise); each turn checks it again,
  * and an answer whose model is no longer offered or allowed is made with the default and says so (`modelFallback`).
  * Kill switch `specs.agent_chat_models` (403 `feature_disabled` on the list and on a `model`; turns use the default).
+ *
+ * NXT-2: a question may be put to several models at once (`several`), which answer without knowing of each other and then judge each other
+ * (specs-several-answers.ts). It is one answer of the chat; what is left of it is its text.
  *
  * AGT-1: what the agent reads first. A chat keeps the target it was started on (`AgentChatContext`: a document, a work
  * item, a feedback item, a theme, a knowledge file or a list page of the project), and each question may carry its own
@@ -126,31 +130,37 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, ExternalUrl, Id, noBidiControls, Page, Timestamp } from './common.ts'
 import { AiConnectionSlug, AiModelId } from './ai-settings.ts'
+import { KNOWLEDGE_NAME_MAX_CHARS, THEME_STATUSES } from './limits-and-names.ts'
+import { AnswerModel, ModelWordChoice } from './model-words.ts'
 import { Sha256Hex } from './file-transfers.ts'
 import { AgentJobSelection, isStorableText, repairedText } from './specs-agent-jobs.ts'
 import { AttachmentMediaType, NewAttachmentName } from './specs-attachments.ts'
 import { AcceptRestricted } from './specs-restricted.ts'
 import { AGENT_CHAT_HELPER_LIMITS, AgentChatHelper, AgentChatHelperId, SharedAgentChatHelper, StoppedAgentChatHelper } from './specs-agent-chat-helpers.ts'
 import { AGENT_CHAT_STEP_LIMITS, AgentChatStep, AgentChatStepsQuery, AgentChatTodo } from './specs-agent-chat-steps.ts'
+import { AGENT_CHAT_QUESTION_LIMITS, AgentChatAnswers, type AgentChatQuestion, AgentChatQuestions } from './specs-agent-questions.ts'
 import { AgentChatWork } from './specs-agent-work.ts'
 import { DepthCheck } from './specs-depth.ts'
+import { SEVERAL_ANSWERS_MODELS, SeveralAnswersLine } from './specs-several-line.ts'
 import { SPEC_CONTENTS_LIMITS } from './specs-contents.ts'
-import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS, KNOWLEDGE_READING_NOTES_MAX, KnowledgeReadingNote } from './specs-knowledge.ts'
+import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_READING_NOTES_MAX, KnowledgeReadingNote } from './specs-knowledge.ts'
 import { CONTRACT_LIMITS, ContractFormatSchema } from './specs-contracts.ts'
 import { DesignScopeSchema } from './specs-project-docs.ts'
 import { ONE_PAGE_OF } from './specs-summaries.ts'
 import { RepositoryNotRead } from './git-identities.ts'
 import { AgentChatCodeRead } from './specs-code-repositories.ts'
 import { KNOWLEDGE_READ_FILES_MAX, KnowledgeRead } from './knowledge-outline.ts'
-import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_STATUSES, THEME_STATUSES, THEME_TYPES } from './specs-feedback.ts'
+import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_STATUSES, THEME_TYPES } from './specs-feedback.ts'
 import { ThemeCaseDraft } from './specs-theme-cases.ts'
 import { FindingCounts } from './specs-comments.ts'
 import { RaisedFlags } from './specs-flags.ts'
+import { AgentChatTaken } from './specs-taken.ts'
 import { BULK_SKIP_REASONS, SUGGESTION_LIMITS } from './specs-suggestions.ts'
 import { RULE_TEST_LIMITS, TEST_LIMIT_SIDES } from './specs-rule-tests.ts'
 import { TEST_RULE_LIMITS } from './specs-test-rules.ts'
 import { TEST_LIMITS } from './specs-tests.ts'
 import { RequirementId, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES, WorkItemRef, type WorkItemStatus } from './specs-work-items.ts'
+import { answersByCard, isAnswered } from '../question-course.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SPEC_MARKDOWN_MEDIA_TYPE, SPEC_STARTER_TEMPLATES, SpecDocumentKindSchema, SpecFlowSchema, SpecTypeSchema } from './specs.ts'
 
 /** Step 7's limits that are not settings (the cost, time and daily turns are `SPECS_AGENT_CHAT_*`, PLT-11 may override). */
@@ -189,6 +199,8 @@ export const AGENT_CHAT_LIMITS = {
    * 200), and the characters of the reason given for each change.
    */
   itemChangesPerProposal: 100,
+  /** #2231: the phases that a plan makes for its items. */
+  newPhasesPerProposal: 10,
   itemChangeReasonChars: 300,
   /**
    * TST-2: characters of one Propose test cases' text in all (its cases' titles, descriptions, preconditions, steps and
@@ -228,8 +240,8 @@ export const AGENT_CHAT_LIMITS = {
   requirementsPerRoute: 20,
   /** AGT-2: top-level sections of that Markdown (each becomes one suggestion when the document is created). */
   sectionsPerDocument: 50,
-  /** TRC-1: the sources a proposed document names (its criteria's and sections' files, with their quotes). */
-  sourcesPerDocument: 50,
+  /** TRC-1: the sources a proposed document names (its criteria's and sections' files, with their quotes): a page in full depth has seventy criteria, and each names its own. */
+  sourcesPerDocument: 200,
   /** RUL-1: the pieces of code it names as evidence for its rules, and the characters of their lines in all. */
   evidencePerDocument: 200,
   evidenceChars: 200_000,
@@ -256,19 +268,8 @@ export const AGENT_CHAT_LIMITS = {
   commentsPerTurn: 20,
   /** AGT-2.3: people the agent may mention in one comment (project members only; the others stay plain names). */
   mentionsPerComment: 5,
-  /** GRN-2: questions of one Questions card. */
-  questionsPerCard: 8,
-  /** GRN-2: characters of a question. */
-  questionChars: 500,
-  /** GRN-2: options of a multiple-choice question, at least and at most. */
-  optionsMin: 2,
-  optionsMax: 6,
-  /** GRN-2: characters of an option. */
-  optionChars: 200,
-  /** GRN-2: characters of an answer written in a box (a free-text question's, or another answer to a choice). */
-  answerChars: 2000,
-  /** GRN-2: characters of the note sent with the answers. */
-  noteChars: 2000,
+  /** GRN-2, EAS-2: of the questions that an agent asks on a card. */
+  ...AGENT_CHAT_QUESTION_LIMITS,
   /** AGT-4.2: files one question carries, and files a chat holds that no question took yet. */
   attachmentsPerMessage: 20,
   /** AGT-4.2: bytes of one attached file (25 MB). */
@@ -332,9 +333,10 @@ export type AgentChatDelivered = (typeof AGENT_CHAT_DELIVERED)[number]
  * stopped it while it streamed. `running_limit`, `runner_time_limit` and `plan_limit`: the agent's workspace could not
  * start, because as many run as the plan allows, because the month's runner time is used, or because of another limit of
  * the plan. `budget_ended`: a budget in money of the person or the organisation is used up. `code_unavailable`: the workspace could not get the one repository that the answer had to read (an area of a
- * long recovery run). `context_full`: what the agent read left the model no room for an answer.
+ * long recovery run). `context_full`: what the agent read left the model no room for an answer. `mistakes`: its calls failed again
+ * and again, one after another, so it was stopped.
  */
-export const AGENT_CHAT_ERROR_CODES = ['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost', 'limit_reached', 'running_limit', 'runner_time_limit', 'plan_limit', 'budget_ended', 'code_unavailable', 'context_full', 'model_away'] as const
+export const AGENT_CHAT_ERROR_CODES = ['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost', 'limit_reached', 'running_limit', 'runner_time_limit', 'plan_limit', 'budget_ended', 'code_unavailable', 'context_full', 'model_away', 'mistakes'] as const
 export type AgentChatErrorCode = (typeof AGENT_CHAT_ERROR_CODES)[number]
 
 /** The markers an answer cites with, as the prompt asks for them (`item`: a work item of the project, AGT-1; `file`: an attachment of the chat, AGT-4.2). */
@@ -514,7 +516,8 @@ export type AgentChatTargetType = (typeof AGENT_CHAT_TARGET_TYPES)[number]
  * agent proposed, and the version it had then: applying it once the item changed answers 409 `version_conflict`). It
  * either moves the item to another phase (`phase`; null: no phase) or cancels it (`cancel`), never both; a cancel with
  * `duplicateOf` merges the item into that one (it is canceled as its duplicate, and each item's discussion names the
- * other). `reason` is the agent's one sentence on why.
+ * other). Or it adds lines to the item's Done when (`addDoneWhen`, WLK-6): what stands there stays. `reason` is the agent's
+ * one sentence on why.
  */
 export const AgentChatItemChange = z.strictObject({
   item: z.strictObject({ id: Id, key: z.string().regex(WORK_ITEM_KEY_PATTERN), title: z.string().max(WORK_ITEM_LIMITS.titleChars * 2) }),
@@ -522,6 +525,7 @@ export const AgentChatItemChange = z.strictObject({
   phase: z.strictObject({ id: Id, name: z.string().max(100) }).nullable().optional(),
   cancel: z.literal(true).optional(),
   duplicateOf: z.strictObject({ id: Id, key: z.string().regex(WORK_ITEM_KEY_PATTERN), title: z.string().max(WORK_ITEM_LIMITS.titleChars * 2) }).optional(),
+  addDoneWhen: z.array(z.string().min(1).max(AGENT_CHAT_LIMITS.workItemAcceptanceLineChars)).min(1).max(AGENT_CHAT_LIMITS.workItemAcceptanceLines).optional(),
   reason: z.string().max(AGENT_CHAT_LIMITS.itemChangeReasonChars * 2),
 })
 export type AgentChatItemChange = z.infer<typeof AgentChatItemChange>
@@ -868,6 +872,8 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     kind: z.literal('work_item_changes'),
     summary: z.string().max(300),
     changes: z.array(AgentChatItemChange).min(1).max(AGENT_CHAT_LIMITS.itemChangesPerProposal),
+    /** #2231: the phases that Apply makes for these changes, in their order, behind those that are there. A change names one by this id, which is the card's own. */
+    newPhases: z.array(z.strictObject({ id: Id, name: z.string().min(1).max(100) })).min(1).max(AGENT_CHAT_LIMITS.newPhasesPerProposal).optional(),
     applied: AgentChatApplied.nullable(),
     takenBack: AgentChatTakenBack.optional(),
   }),
@@ -1053,68 +1059,6 @@ export const AgentChatMessageAttachment = z.strictObject({
 })
 export type AgentChatMessageAttachment = z.infer<typeof AgentChatMessageAttachment>
 
-/** GRN-2: a question's id in its card (`q1` … `q8`), and an option's in its question (`a` … `f`). */
-const QuestionId = z.string().regex(/^q[1-8]$/)
-const OptionId = z.string().regex(/^[a-f]$/)
-const questionText = z.string().min(1).max(AGENT_CHAT_LIMITS.questionChars)
-
-/** GRN-2: one question of a Questions card, as the platform stored it from the agent's `ask_questions`. */
-export const AgentChatQuestion = z.discriminatedUnion('kind', [
-  z.strictObject({
-    id: QuestionId,
-    kind: z.literal('choice'),
-    text: questionText,
-    options: z
-      .array(z.strictObject({ id: OptionId, label: z.string().min(1).max(AGENT_CHAT_LIMITS.optionChars) }))
-      .min(AGENT_CHAT_LIMITS.optionsMin)
-      .max(AGENT_CHAT_LIMITS.optionsMax),
-    /** The option the agent recommends (at most one), or null. */
-    recommended: OptionId.nullable(),
-    /** The card offers a box for another answer. */
-    other: z.boolean(),
-    /**
-     * GRN-3.1: the recommended option is shown already chosen (a simple question's default answer), so the person
-     * changes it only when they disagree. Present only when true; a card stored before it has none.
-     */
-    preselected: z.literal(true).optional(),
-  }),
-  z.strictObject({ id: QuestionId, kind: z.literal('text'), text: questionText }),
-])
-export type AgentChatQuestion = z.infer<typeof AgentChatQuestion>
-
-/** GRN-2: the questions of one card, in order. */
-export const AgentChatQuestions = z.array(AgentChatQuestion).min(1).max(AGENT_CHAT_LIMITS.questionsPerCard)
-export type AgentChatQuestions = z.infer<typeof AgentChatQuestions>
-
-const answerText = z
-  .string()
-  .max(AGENT_CHAT_LIMITS.answerChars * 2)
-  .refine((t) => [...t].length <= AGENT_CHAT_LIMITS.answerChars, { message: `must be at most ${AGENT_CHAT_LIMITS.answerChars} characters` })
-
-/**
- * GRN-2: the person's answer to one question: an option, another answer in the box (`text`, when the question offers
- * one), or the text of a free-text question. A question left out was not answered.
- */
-export const AgentChatAnswer = z.strictObject({
-  questionId: QuestionId,
-  optionId: OptionId.optional(),
-  text: answerText.optional(),
-})
-export type AgentChatAnswer = z.infer<typeof AgentChatAnswer>
-
-/** GRN-2: the answers to one card (`messageId`: the agent's answer that asked), or `skipped`. */
-export const AgentChatAnswers = z.strictObject({
-  messageId: Id,
-  skipped: z.boolean().default(false),
-  answers: z.array(AgentChatAnswer).max(AGENT_CHAT_LIMITS.questionsPerCard).default([]),
-  note: z
-    .string()
-    .max(AGENT_CHAT_LIMITS.noteChars * 2)
-    .refine((t) => [...t].length <= AGENT_CHAT_LIMITS.noteChars, { message: `must be at most ${AGENT_CHAT_LIMITS.noteChars} characters` })
-    .optional(),
-})
-export type AgentChatAnswers = z.infer<typeof AgentChatAnswers>
-
 /**
  * AGT-2.4: what one answer changed in one document: the suggestions and comment threads its turn made there through the
  * Specs tools (and the suggestions a document it proposed got when the person pressed **Create**), for the list under
@@ -1171,6 +1115,8 @@ export const AgentChatMessage = z.strictObject({
   references: z.array(AgentChatMessageReference).max(AGENT_CHAT_LIMITS.referencesPerMessage).optional(),
   /** GRN-2: an answer's Questions card (absent when it asked nothing). */
   questions: AgentChatQuestions.optional(),
+  /** DPH-8: what the answer took from pictures and notes, before it writes (absent when it showed no such list). */
+  taken: AgentChatTaken.optional(),
   /** GRN-2: a person's message that answered or skipped a card: the answers as given (absent on any other). */
   answers: AgentChatAnswers.optional(),
   /**
@@ -1193,6 +1139,8 @@ export const AgentChatMessage = z.strictObject({
    * made it. Absent otherwise (and on questions).
    */
   modelFallback: z.literal(true).optional(),
+  /** TIM-2: how the answer came to its model, when a word stood for it (absent: a named model, the default, or an answer from before the words). */
+  answerModel: AnswerModel.optional(),
   /**
    * BRN-4: the project's repositories this answer did not read, because the organisation lets the agent read only the
    * repositories the person can open on GitHub (with why). Absent when it read every one (and on questions).
@@ -1227,6 +1175,8 @@ export const AgentChatMessage = z.strictObject({
   work: AgentChatWork.optional(),
   /** DPH-5: how the second agent's look at the requirements of the answer stands. Absent for an answer that wrote none. */
   depth: DepthCheck.optional(),
+  /** NXT-2: the answer comes from several models that judge each other: how that stands. The whole is in `specs.severalAnswers.get`. */
+  several: SeveralAnswersLine.optional(),
   /** TRC-8: the knowledge files of which the answer read some chapters and not others. Absent when there is none (and on questions). */
   knowledgeRead: z.array(KnowledgeRead).max(KNOWLEDGE_READ_FILES_MAX).optional(),
   /** SRC-15: how many knowledge files the answer did not get because of their labels. */
@@ -1292,6 +1242,8 @@ export const AgentChat = z.strictObject({
   archivedAt: Timestamp.nullable(),
   /** AGT-7: the model the chat's answers use, or null for the default. */
   model: AgentChatModelChoice.nullable(),
+  /** TIM-2: Recommended, Strong or Quick, as its person chose it: the word is kept, never the model behind it. Null or absent: nobody chose, which works as Recommended. */
+  modelWord: ModelWordChoice.nullable().optional(),
   createdAt: Timestamp,
   /** The last question or answer (renaming, pinning and archiving leave it). */
   updatedAt: Timestamp,
@@ -1355,6 +1307,10 @@ const ChatTitle = z
   .refine((t) => t.trim().length > 0, { message: 'must not be empty' })
   .refine((t) => [...t.trim()].length <= AGENT_CHAT_LIMITS.titleChars, { message: `must be at most ${AGENT_CHAT_LIMITS.titleChars} characters` })
 
+/** TIM-2: a chat has a word or a named model, never both. */
+const oneWayToChoose = (b: { model?: unknown; modelWord?: unknown }): boolean => !b.model || !b.modelWord
+const ONE_WAY_TO_CHOOSE = { message: 'a chat has a word or a named model, not both', path: ['modelWord'] }
+
 /**
  * AGT-5: Rename, Pin and Archive of the chat's menu, one or more at once. Archiving unpins; pinning an archived chat
  * brings it back from the archive. `pinned: true` with `archived: true` is refused (400).
@@ -1366,18 +1322,25 @@ export const UpdateAgentChatBody = z
     archived: z.boolean().optional(),
     /** AGT-7: the model of the chat's next answers (null: the default). */
     model: AgentChatModelChoice.nullable().optional(),
+    /** TIM-2: the word for the next answers, in place of a named model. */
+    modelWord: ModelWordChoice.nullable().optional(),
     /** LIV-6: the person does not want to go on in a new chat: the offer is not made again in this one. */
     goOnDeclined: z.literal(true).optional(),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'names nothing to change' })
   .refine((b) => !(b.pinned === true && b.archived === true), { message: 'a chat cannot be pinned and archived at once', path: ['pinned'] })
+  .refine(oneWayToChoose, ONE_WAY_TO_CHOOSE)
 export type UpdateAgentChatBody = z.infer<typeof UpdateAgentChatBody>
 
-export const CreateAgentChatBody = z.strictObject({
-  context: z.union([AgentChatContext, LegacyAgentChatContext]).optional(),
-  /** AGT-7: the model of the chat's answers (absent or null: the default). */
-  model: AgentChatModelChoice.nullable().optional(),
-})
+export const CreateAgentChatBody = z
+  .strictObject({
+    context: z.union([AgentChatContext, LegacyAgentChatContext]).optional(),
+    /** AGT-7: the model of the chat's answers (absent or null: the default). */
+    model: AgentChatModelChoice.nullable().optional(),
+    /** TIM-2: the word for the chat's answers, in place of a named model. */
+    modelWord: ModelWordChoice.nullable().optional(),
+  })
+  .refine(oneWayToChoose, ONE_WAY_TO_CHOOSE)
 export type CreateAgentChatBody = z.infer<typeof CreateAgentChatBody>
 
 export const SendAgentChatMessageBody = z
@@ -1422,8 +1385,15 @@ export const SendAgentChatMessageBody = z
      * `turn_in_progress` while one streams. Nothing streaming: the question starts as usual.
      */
     delivery: z.enum(AGENT_CHAT_DELIVERIES).optional(),
+    /** NXT-2: these models answer, each alone, and then judge each other (`specs.severalAnswers.offer` lists them). With a question only; 409 `turn_in_progress` while an answer streams. */
+    several: z.strictObject({ models: z.array(AgentChatModelChoice).min(SEVERAL_ANSWERS_MODELS.least).max(SEVERAL_ANSWERS_MODELS.most) }).optional(),
   })
   .superRefine((body, ctx) => {
+    if (body.several !== undefined) {
+      for (const key of ['answers', 'skillId', 'planOnly', 'task', 'delivery'] as const) {
+        if (body[key] !== undefined && body[key] !== false) ctx.addIssue({ code: 'custom', path: [key], message: 'several models answer a question only' })
+      }
+    }
     if ((body.text === undefined) === (body.answers === undefined)) ctx.addIssue({ code: 'custom', path: ['text'], message: 'send either text or answers' })
     if (body.answers !== undefined && body.references !== undefined) ctx.addIssue({ code: 'custom', path: ['references'], message: 'send references with a question, not with answers' })
     if (body.answers !== undefined && body.attachmentIds !== undefined) ctx.addIssue({ code: 'custom', path: ['attachmentIds'], message: 'send files with a question, not with answers' })
@@ -1708,6 +1678,8 @@ export const AgentModelOption = z.strictObject({
   connection: AiConnectionSlug,
   connectionName: z.string().max(100),
   model: AiModelId,
+  /** DPH-8: whether it can look at a picture; absent when nobody knows. */
+  seesPictures: z.boolean().optional(),
 })
 export type AgentModelOption = z.infer<typeof AgentModelOption>
 
@@ -1718,7 +1690,7 @@ export const AgentModels = z.strictObject({
    * allowed, else its first allowed one; null when none of its models is listed or allowed, and the runner picks).
    * Null when there is no default connection that reaches the project's agent.
    */
-  default: z.strictObject({ connection: AiConnectionSlug, connectionName: z.string().max(100), model: AiModelId.nullable() }).nullable(),
+  default: z.strictObject({ connection: AiConnectionSlug, connectionName: z.string().max(100), model: AiModelId.nullable(), seesPictures: z.boolean().optional() }).nullable(),
   /** Every model a chat may name, by connection name then in the connection's order (at most 50 connections × 100). */
   models: z.array(AgentModelOption).max(5000),
 })
@@ -1730,6 +1702,7 @@ const ChatParams = z.strictObject({ orgId: Id, chatId: Id })
 const ItemShareListParams = z.strictObject({ orgId: Id, key: WorkItemRef })
 const ItemShareParams = z.strictObject({ orgId: Id, key: WorkItemRef, shareId: Id })
 const AttachmentParams = z.strictObject({ orgId: Id, chatId: Id, attachmentId: Id })
+const AttachmentPageParams = AttachmentParams.extend({ page: z.coerce.number().int().min(1).max(99_999) })
 const AttachmentAnswer = z.strictObject({ attachment: AgentChatAttachment })
 
 export const SPECS_AGENT_CHAT_ROUTES = {
@@ -2044,6 +2017,16 @@ export const SPECS_AGENT_CHAT_ROUTES = {
     auth: 'session',
     scope: 'org',
   }),
+  /** DPH-8: a page of an attached PDF as a picture: what a criterion of a page rests on is marked on it. */
+  'specs.agentChats.attachmentPage': defineRoute({
+    id: 'specs.agentChats.attachmentPage',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId/pages/:page',
+    params: AttachmentPageParams,
+    response: { kind: 'stream', contentTypes: ['image/png'] },
+    auth: 'session',
+    scope: 'org',
+  }),
   /** AGT-6: the work items the caller's own chat is shared on. */
   'specs.agentChats.shares': defineRoute({
     id: 'specs.agentChats.shares',
@@ -2104,13 +2087,13 @@ export const SPECS_AGENT_CHAT_ROUTES = {
 /**
  * REG-4: the questions of a chat's cards that a person skipped or left out, in the order they were asked. A card that
  * still waits for its answers, and one that a later message closed without them, holds none: nobody passed over them.
+ * EAS-2: so is one to which they said that they do not know, or that the agent decides.
  */
 export function unansweredQuestions(messages: ReadonlyArray<{ id: string; questions?: readonly AgentChatQuestion[] | null | undefined; answers?: AgentChatAnswers | null | undefined }>): AgentChatQuestion[] {
-  const given = new Map(messages.flatMap((m) => (m.answers ? [[m.answers.messageId, m.answers] as const] : [])))
+  const given = answersByCard(messages)
   return messages.flatMap((m) => {
-    const answers = given.get(m.id)
-    if (!m.questions || !answers) return []
-    const answered = new Set(answers.answers.map((a) => a.questionId))
-    return m.questions.filter((q) => !answered.has(q.id))
+    const now = given.get(m.id)
+    if (!m.questions || !now) return []
+    return m.questions.filter((q) => !isAnswered(now.answers.get(q.id)))
   })
 }

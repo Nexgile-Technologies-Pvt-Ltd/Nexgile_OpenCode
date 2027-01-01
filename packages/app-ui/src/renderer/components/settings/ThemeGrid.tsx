@@ -53,7 +53,7 @@ export function ThemeGrid({ options, value, onValueChange, mode, overrides, load
       role="group"
       aria-label={t('settings.appearance.colorTheme')}
       aria-busy={loading}
-      className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-1.5 rounded-xl border border-border bg-raised p-1.5"
+      className="grid min-w-0 gap-1.5 rounded-xl border border-border bg-raised p-1.5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))' }}
     >
       {choices.map(({ value: id, label, darkOnly, colors }) => {
         const selected = id === value

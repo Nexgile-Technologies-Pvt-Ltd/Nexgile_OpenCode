@@ -40,6 +40,8 @@ export interface BrowserInstance {
   pageWebContentsId: number
   nativeOverlayView: BrowserView
   cdp: BrowserCDP
+  /** The changes by hand on its page (SHW-5), once somebody asked for them. */
+  pageEditor?: import('@nexgile/server-core/browser/page-editor').PageEditor
   currentUrl: string
   title: string
   favicon: string | null

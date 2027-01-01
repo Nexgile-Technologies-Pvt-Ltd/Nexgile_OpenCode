@@ -27,7 +27,7 @@ describe('a text', () => {
 
   test('stands on the letter head of the company, where its place is', () => {
     expect(lookProblems('docx', LETTER_HEAD)).toEqual([])
-    const bytes = bytesOf(writeText('docx', '# Report\n\n{{x}}', WRITING, LETTER_HEAD))
+    const bytes = bytesOf(writeText('docx', '# Report\n\n{{x}}', WRITING, { look: LETTER_HEAD }))
     expectWhole(bytes)
     expect(linesOf(bytes)).toEqual(['Acme Pumps, Pump Street 1', 'Report', '{{x}}', 'Acme Pumps, all rights reserved'])
   })
@@ -45,7 +45,7 @@ describe('a text', () => {
   test('stands on the slides of the company, whose own ones only show what they look like', () => {
     const look = bytesOf(writeText('pptx', '# How our slides look\n\nAn example', WRITING))
     expect(lookProblems('pptx', look)).toEqual([])
-    const bytes = bytesOf(writeText('pptx', '# Report', WRITING, look))
+    const bytes = bytesOf(writeText('pptx', '# Report', WRITING, { look }))
     expectWhole(bytes)
     expect(Object.keys(partsOf(bytes)).filter((name) => /slides\/slide\d/.test(name))).toEqual(['ppt/slides/slide1.xml'])
     expect(partsOf(bytes)['ppt/slides/slide1.xml']).toContain('Report')

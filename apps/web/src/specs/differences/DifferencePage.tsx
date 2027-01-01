@@ -19,8 +19,10 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useSheet } from '../components/sheet-address'
 import { useSearchAndAgent } from '../components/useSearchAndAgent'
+import { useWalkKeys } from '../components/walk/WalkSteps'
+import { useLetterKeysOn } from '../menu/menu-choices'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { DifferencePlaceSheet } from './PlaceSheet'
 import { DifferenceView } from './DifferenceView'
 import { useQueue, type Going } from './queue'
@@ -86,11 +88,18 @@ function Heading({ d, going }: { d: Difference; going: Going | null }) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const standing = standingWords(d, t)
+  // EAS-3: J and K, as in every list that one goes through
+  const [lettersOn] = useLetterKeysOn(useSession().session?.user.id ?? null)
+  useWalkKeys(lettersOn && going !== null, (way) => {
+    const to = way === 'after' ? going?.after : going?.before
+    if (to != null) going!.go(to)
+  }, false)
   const neighbour = (to: number | null, which: 'before' | 'after') => (
     <SecondaryButton
       className="min-h-9 aria-disabled:cursor-default aria-disabled:opacity-50 max-sm:min-h-11 max-sm:flex-1 pointer-coarse:min-h-11"
       // not `disabled`: at the end of the list the focus stays on it
       aria-disabled={to === null}
+      aria-keyshortcuts={lettersOn ? (which === 'after' ? 'J' : 'K') : undefined}
       onClick={() => to !== null && going!.go(to)}
       data-difference-go={which}
     >

@@ -1,15 +1,16 @@
 /** PRQ-1: what the automatic review writes on a code host. An agent's words may come from a stranger's pull request: they are shown as text, never as more. */
 import { describe, expect, test } from 'bun:test'
 import { findingMark, SUMMARY_MARK } from '../host.ts'
+import { GITHUB_WORDS as H } from '../hosts/words.ts'
 import { checkState, countWords, fenced, fileComment, findingComment, plainText, reasonWords, solvedComment, summaryComment, type FindingWords, type SummaryInput } from '../texts.ts'
 
 const SHA = '9f3ab21c'.padEnd(40, '0')
 const F: FindingWords = {
-  id: '0190a000-0000-7000-8000-000000000001', path: 'src/orders/total.ts', line: 41, severity: 'must', category: 'correctness', certainty: 'sure', title: 'An empty order crashes', reason: '`lines[0]` is missing for an order without lines.',
-  failure: 'total({ lines: [] }) throws.', suggestion: 'const first = lines[0]?.price ?? 0', code: 'const first = lines[0].price',
+  id: '0190a000-0000-7000-8000-000000000001', path: 'src/orders/total.ts', line: 41, startLine: null, severity: 'must', category: 'correctness', certainty: 'sure', title: 'An empty order crashes', reason: '`lines[0]` is missing for an order without lines.',
+  failure: 'total({ lines: [] }) throws.', suggestion: 'const first = lines[0]?.price ?? 0', code: 'const first = lines[0].price', rule: null, rulePath: null,
 }
 const summary = (more: Partial<SummaryInput> = {}): string =>
-  summaryComment({ headSha: SHA, says: 'Adds up the orders.', counts: { must: 0, should: 0, note: 0, solved: 0, files: 3, filesRead: 3 } as SummaryInput['counts'], open: [], solved: [], notRead: [], moreFiles: false, missing: null, url: null, ...more })
+  summaryComment({ headSha: SHA, says: 'Adds up the orders.', counts: { must: 0, should: 0, note: 0, solved: 0, files: 3, filesRead: 3 } as SummaryInput['counts'], open: [], solved: [], notRead: [], moreFiles: false, missing: null, url: null, ...more }, H)
 
 describe('words of an agent', () => {
   test('nothing of it is a picture, a link, HTML, a call to a person or to another issue', () => {
@@ -36,21 +37,21 @@ describe('words of an agent', () => {
 
 describe('the comment of a finding', () => {
   test('beside a line: how bad, how sure, why, how it goes wrong, and the change that one press takes over', () => {
-    const text = findingComment(F)
+    const text = findingComment(F, H)
     expect(text.split('\n\n')).toEqual([
       '**Must be fixed** · sure', '**An empty order crashes.** `lines[0]` is missing for an order without lines.', expect.stringContaining('How it goes wrong: total({ lines: '), '```suggestion\nconst first = lines[0]?.price ?? 0\n```', expect.stringContaining('Close this conversation if it is no problem'),
-      findingMark(F.id),
+      `<!-- ${findingMark(F.id)} -->`,
     ])
-    expect(findingComment({ ...F, suggestion: null })).not.toContain('```')
+    expect(findingComment({ ...F, suggestion: null }, H)).not.toContain('```')
   })
   test('at the file: the line is said, and no press takes over what stands elsewhere', () => {
-    const text = fileComment(F)
+    const text = fileComment(F, H)
     expect(text).toContain('**Must be fixed** · sure · line 41')
     expect(text).toContain('```\nconst first = lines[0].price\n```\n\nProposed instead:\n\n```\nconst first = lines[0]?.price ?? 0\n```')
     expect(text).not.toContain('```suggestion')
   })
   test('solved: it says by which commit, and is found again by the same mark', () => {
-    const text = solvedComment(F, SHA)
+    const text = solvedComment(F, SHA, H)
     expect(text).toStartWith('**Solved in 9f3ab21**')
     expect(text).toContain(findingMark(F.id))
     expect(text).not.toContain('suggestion')
@@ -59,7 +60,7 @@ describe('the comment of a finding', () => {
 
 describe('the summary', () => {
   test('without a finding, with some, and with what was solved', () => {
-    expect(summary()).toBe(`${SUMMARY_MARK}\n\n### Nexgile review\n\nAdds up the orders.\n\n**No mistakes found.**\n\n<sub>Read 3 of 3 files at 9f3ab21. This text is changed at each new commit.</sub>`)
+    expect(summary()).toBe(`<!-- ${SUMMARY_MARK} -->\n\n### Nexgile review\n\nAdds up the orders.\n\n**No mistakes found.**\n\n<sub>Read 3 of 3 files at 9f3ab21. This text is changed at each new commit.</sub>`)
     const text = summary({ counts: { must: 1, should: 0, note: 2, solved: 1, files: 1, filesRead: 1 } as SummaryInput['counts'], open: [{ ...F, url: 'https://git.example/pull/7#discussion_r1' }, { ...F, id: 'b', severity: 'note', line: 5, url: null }], solved: ['The key is in the log.'], url: 'https://app.example/x' })
     expect(text).toContain('**1 must be fixed · 2 notes**')
     expect(text).toContain('- **Must be fixed** [`src/orders/total.ts:41`](https://git.example/pull/7#discussion_r1) An empty order crashes.')
@@ -78,7 +79,7 @@ describe('the summary', () => {
     expect(many).toContain('- and 150 more')
   })
   test('a review that did not come to its end never says that there are no mistakes', () => {
-    const text = summary({ missing: reasonWords('timeout') })
+    const text = summary({ missing: reasonWords('timeout', H) })
     expect(text).toContain('**This review did not come to its end.** It took too long. What is open from before still counts.')
     expect(text).not.toContain('No mistakes')
     expect(summary({ counts: { must: 0, should: 0, note: 0, solved: 0, files: 2, filesRead: 0 } as SummaryInput['counts'] })).toContain('There was nothing to review in this commit.')
@@ -88,24 +89,24 @@ describe('the summary', () => {
     const text = summary({ open })
     expect(text.length).toBeLessThan(65_536)
     expect(text.split('<details>').length).toBe(text.split('</details>').length)
-    expect(text).toStartWith(SUMMARY_MARK)
+    expect(text).toStartWith(`<!-- ${SUMMARY_MARK} -->`)
   })
 })
 
 describe('the check', () => {
   const counts = (must: number, should = 0, note = 0) => ({ must, should, note }) as never
   test('red only for what must be fixed; a review that failed blocks nobody', () => {
-    const of = (status: string, reason: string | null = null, c: never | null = null) => checkState({ status, reason, counts: c }, 'S')
-    expect(of('queued')).toEqual({ status: 'queued' })
-    expect(of('running')).toEqual({ status: 'in_progress' })
-    expect(of('completed', null, counts(1, 1))).toEqual({ status: 'completed', conclusion: 'failure', title: '1 must be fixed · 1 should be fixed', summary: 'S' })
+    const of = (status: string, reason: string | null = null, c: never | null = null) => checkState({ status, reason, counts: c }, 'S', H)
+    expect(of('queued')).toEqual({ status: 'queued', line: 'Waits to begin' })
+    expect(of('running')).toEqual({ status: 'in_progress', line: 'Reads the pull request' })
+    expect(of('completed', null, counts(1, 1))).toEqual({ status: 'completed', conclusion: 'failure', title: '1 must be fixed · 1 should be fixed', summary: 'S', line: '1 must be fixed · 1 should be fixed' })
     expect(of('completed', null, counts(0, 2, 1))).toMatchObject({ conclusion: 'success', title: '2 should be fixed · 1 note' })
     expect(of('completed', null, counts(0))).toMatchObject({ conclusion: 'success', title: 'No mistakes found' })
-    expect(of('failed', 'cost_limit')).toMatchObject({ conclusion: 'neutral', summary: 'It reached the cost that one review may have.' })
+    expect(of('failed', 'cost_limit')).toMatchObject({ conclusion: 'neutral', summary: 'It reached the cost that one review may have.', line: 'The review did not come to its end. It reached the cost that one review may have.' })
     expect(of('failed', 'what_nobody_knows')).toMatchObject({ conclusion: 'neutral', summary: 'Something went wrong.' })
     expect(of('canceled', 'newer_commit')).toMatchObject({ conclusion: 'cancelled' })
     expect(of('skipped', 'plan_limit')).toMatchObject({ conclusion: 'skipped' })
-    expect(reasonWords('constructor')).toBe('Something went wrong.')
+    expect(reasonWords('constructor', H)).toBe('Something went wrong.')
     expect(countWords({ must: 0, should: 0, note: 0 })).toBeNull()
   })
 })

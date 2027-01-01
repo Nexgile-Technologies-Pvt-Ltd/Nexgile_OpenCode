@@ -4,7 +4,7 @@
  * one file and nothing else, and stands in no log and no record.
  */
 import { keyedDigests } from '../ledger/keyed-digest.ts'
-import type { Clock, RunRecord, RunScope, SentFile, Stops } from '../contracts/index.ts'
+import type { Clock, RunRecord, RunScope, SentFile, Stops, WhyNotTo } from '../contracts/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import { openFileLink, putFileLink, sha256, type Store } from '../store/index.ts'
 
@@ -18,6 +18,8 @@ export interface FileLinksOptions {
   keys: RuntimeKeys
   record: Pick<RunRecord, 'append'>
   stops: Stops
+  /** The class of a case can have gone up since the link was given (GRD-3). Left out: nothing has a class here. */
+  whyNotTo?: WhyNotTo
   files: { of(scope: RunScope, ids: readonly string[]): Promise<ReadonlyMap<string, SentFile>> }
   /** For how many minutes a link holds. Null: the area gives none. */
   minutesOf(areaId: string): number | null
@@ -54,13 +56,13 @@ export class FileLinks {
 
   /** The file behind a link. Null: its time is over, somebody has stopped the run or the connection, or there never was one. Nobody tells which of them. */
   async open(areaId: string, token: string, { isLook = false }: { /** Nothing of the file leaves: some systems ask first how large it is. */ isLook?: boolean } = {}): Promise<SentFile | null> {
-    const { store, clock, minutesOf, stops, files, record } = this.options
+    const { store, clock, minutesOf, stops, files, record, whyNotTo } = this.options
     if (!TOKEN.test(token) || minutesOf(areaId) === null) return null
     const at = clock.now()
     const link = await store.inArea(areaId, (tx) => openFileLink(tx, sha256(token), { at, most: MOST_OPENINGS, isLook }), 'files.open_link')
     if (!link) return null
     const { fileId, requestKey, run } = link
-    for (const connection of new Set([link.connection, link.account])) if (await stops.covering({ areaId, runId: run.id, workflowId: run.workflow, connection })) return null
+    for (const connection of new Set([link.connection, link.account])) if (await stops.covering({ areaId, runId: run.id, workflowId: run.workflow, connection }) || ((await whyNotTo?.(areaId, { runId: run.id }, connection)) ?? null) !== null) return null
     const scope: RunScope = { areaId, caseId: run.caseId, runId: run.id, releaseDigest: run.releaseDigest }
     const file = (await files.of(scope, [fileId])).get(fileId)
     if (!file || isLook) return file ?? null

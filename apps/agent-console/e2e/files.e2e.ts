@@ -1,9 +1,10 @@
 /** All files of an area (#2028): an operator finds old ones, deletes them with a reason and keeps others for a legal case, and an administrator says for how long they stay. */
 import { readFileSync } from 'node:fs'
 import type { BrowserContext, Download, Locator, Page } from '@playwright/test'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
-import { fits } from './support/fits.ts'
+import { fits, THUMB } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { settled } from './support/settled.ts'
 import { signInEnds } from './support/sign-in-ends.ts'
@@ -229,7 +230,7 @@ test('a file of an open case, one that two cases have, one that is still being d
   await expectAccessible(page)
 })
 
-test('a thousand files are there in a second, are searched and leafed through, and two of them and the list come as files', async ({ context, bench }) => {
+test('a thousand files are there in a second, are searched and leafed through, and two of them and the list come as files', { tag: '@speed' }, async ({ context, bench }) => {
   test.slow()
   const { page } = await open(bench, context, 'cubby', { cases: [{ key: 'evil', daysAgo: 1, files: [{ name: '=HYPERLINK(1).txt' }] }, { key: 'receipt', daysAgo: 2, files: [{ name: 'receipt.txt' }] }], many: 998 })
   await expect(list(page).getByRole('rowheader')).toHaveCount(50)
@@ -291,11 +292,11 @@ test('on a phone in German, and at twice the size: nothing moves sideways, a lon
     await expect(list(page)).toContainText(LONG)
     await expect(list(page).locator('b')).toHaveCount(0)
     await expect(list(page)).toContainText('12 Tage')
-    await page.getByRole('checkbox', { name: `Auswählen: ${LONG}` }).tap()
+    await page.getByRole('checkbox', { name: `Auswählen: ${inItsPlace(LONG)}` }).tap()
     await expect(page.getByRole('heading', { name: '1 Datei ausgewählt' })).toBeVisible()
     await fits(page)
     await expectAccessible(page)
-    for (const one of await page.getByRole('main').getByRole('button').all()) expect((await one.boundingBox())!.height, await one.innerText()).toBeGreaterThanOrEqual(44)
+    for (const one of await page.getByRole('main').getByRole('button').all()) expect((await one.boundingBox())!.height, await one.innerText()).toBeGreaterThan(THUMB)
     await page.getByRole('button', { name: 'Jetzt löschen' }).tap()
     await expect(page.getByRole('dialog')).toContainText(LONG)
     await fits(page)
@@ -464,6 +465,51 @@ test('the room gets tight and then full: the page says it, nobody can hand in a 
   await expect(page.getByRole('search')).toContainText('2 files · 150 kB of 1 MB')
   await expect(page.getByRole('main')).not.toContainText('of the room that they have')
   expect((await handIn()).status()).toBeLessThan(400)
+})
+
+test('how large files can be: an administrator says it, a start then has a limit too, and who may not change it reads it', async ({ context, browser, bench }) => {
+  const { page } = await open(bench, context, 'sideboard', { roles: ['administrator', 'operator'], name: 'Adam' })
+  const card = page.getByRole('region', { name: 'How much this area takes' })
+  await expect(card).toContainText('50 MB for a file, as before, when nobody changes it. A field of a form can ask for less, never for more.')
+  const [file, start] = [card.getByRole('combobox', { name: 'One file' }), card.getByRole('combobox', { name: 'One start' })]
+  await expect(file).toHaveValue('50')
+  await expect(start.getByRole('option', { name: 'As much as its fields take' })).toHaveCount(1)
+  await file.selectOption('100 MB')
+  // files that are larger than usual do not come without a limit for all of them
+  await expect(start).toHaveValue('500')
+  await expect(start.getByRole('option')).toHaveText(['100 MB', '150 MB', '200 MB', '300 MB', '400 MB', '500 MB'])
+  await start.selectOption('300 MB')
+  await card.getByRole('button', { name: 'Save' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Change how large files can be' })
+  await expect(dialog).toContainText('Until now: 50 MB for a file, and for one start as much as its fields take. From now on: 100 MB for a file, 300 MB for all files of one start.')
+  await expect(dialog).toContainText('It holds within five seconds, for every file that comes from then on. Files that are here stay.')
+  await expectAccessible(page)
+  await dialog.getByLabel('Why? It stands in the record.').fill('Our plans are large.')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(card).toContainText('Saved. It holds for every file that comes from now on.')
+  // what it takes to read one, beside what the area takes now
+  const kinds = page.getByRole('region', { name: 'Kinds and sizes' }).getByRole('table', { name: 'Kinds and sizes' })
+  await expect(kinds.getByRole('row')).toHaveCount(9)
+  await expect(kinds.getByRole('row', { name: 'PDF' })).toContainText('100 MB')
+  await expect(kinds.getByRole('row', { name: 'PDF' })).toContainText('under 300 MB')
+  await expect(kinds.getByRole('row', { name: 'Scan' })).toContainText('100 MB, 500 pages')
+  await expect(kinds.getByRole('row', { name: 'ZIP' })).toContainText('100 MB, 1 GB inside')
+  await expectAccessible(page)
+  if (process.env.PICTURES) await page.getByRole('region', { name: 'Kinds and sizes' }).screenshot({ path: `${process.env.PICTURES}/files-kinds.png`, scale: 'css' })
+  const kept = await ask(bench, context, 'sideboard', 'GET', 'files-space')
+  expect((await kept.json()).sizes).toEqual({ file: 100 * 1024 * 1024, start: 300 * 1024 * 1024 })
+  await page.goto(`${bench.address}/areas/sideboard/changes`)
+  await expect(page.getByRole('main')).toContainText('How large files can be')
+
+  const other = await browser.newContext({ locale: 'de-DE' })
+  const { page: theirs } = await open(bench, other, 'sideboard', { roles: ['operator'], name: 'Olivia' })
+  const shown = theirs.getByRole('region', { name: 'Wie viel dieser Bereich annimmt' })
+  await expect(shown).toContainText('Eine Datei100 MBEin Start300 MB')
+  await expect(shown.getByRole('combobox')).toHaveCount(0)
+  await expect(theirs.getByRole('table', { name: 'Arten und Größen' })).toContainText('100 MB, 1 GB darin')
+  await expectAccessible(theirs)
+  await other.close()
 })
 
 test('for how long files stay: less holds after a week, more needs a second administrator, and what the settings file has locked cannot be changed', async ({ context, browser, bench }) => {

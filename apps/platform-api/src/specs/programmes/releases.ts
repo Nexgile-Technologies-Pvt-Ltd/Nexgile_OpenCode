@@ -13,7 +13,6 @@ import {
   PROGRAMME_RELEASE_LIMITS,
   type CreateProgrammeReleaseBody,
   type NameProjectReleaseBody,
-  type OrgRole,
   type ProgrammeNumbers,
   type ProgrammeReadiness,
   type ProgrammeRelease,
@@ -24,6 +23,7 @@ import {
   type UpdateProgrammeReleaseBody,
 } from '@nexgile/platform-client'
 import { addNumbers } from '@nexgile/spec-model/programme-week'
+import { memberStanding, type Who } from '../../authz/own-roles.ts'
 import { ApiError } from '../../http/errors.ts'
 import { combineRoles, specsActionsOf, type SpecsRole } from '../authz.ts'
 import { freezeInTx, inFreezeTransaction, type FreezeEnv } from '../releases/freeze.ts'
@@ -32,7 +32,7 @@ import { lockReleases, readRelease, requirePlanned, requireRoom } from '../relea
 import { limitReached, type SpecsChangeActor } from '../store.ts'
 import { record, recordOwn, type ProgrammesContext } from './events.ts'
 import { frozenNumbers, numbersOf } from './numbers.ts'
-import { orgRoleOf, requireProgramme } from './store.ts'
+import { requireProgramme } from './store.ts'
 
 const L = PROGRAMME_RELEASE_LIMITS
 const iso = (d: Date | null): string | null => (d ? new Date(d).toISOString() : null)
@@ -148,9 +148,9 @@ const frozenProjects = (tx: OrgTx, releaseId: string, userId: string) => tx.name
   where rp.org_id = ${tx.orgId} and rp.release_id = ${releaseId} and (rp.numbers is not null or (rp.left_out and p.id is not null))
   order by lower(coalesce(rp.project_name, p.name)), rp.id`
 
-/** A project's line for a reader with this organisation role; `live` are the numbers of now of a planned release. */
-function projectLine(r: ProjectRow, orgRole: OrgRole, live: ReadonlyMap<string, ProgrammeNumbers> | null): ProgrammeReleaseProject {
-  const role = r.id === null ? null : combineRoles(orgRole, r.projectRole, r.visibility!)
+/** A project's line for a reader who is this in the organisation; `live` are the numbers of now of a planned release. */
+function projectLine(r: ProjectRow, who: Who, live: ReadonlyMap<string, ProgrammeNumbers> | null): ProgrammeReleaseProject {
+  const role = r.id === null ? null : combineRoles(who, r.projectRole, r.visibility!)
   const told = role !== null || r.publishes
   const numbers = !told || r.leftOut ? null : live ? (r.archived ? null : (live.get(r.id!) ?? null)) : r.numbers
   // an archived project has no pages, whoever asks
@@ -166,18 +166,18 @@ function projectLine(r: ProjectRow, orgRole: OrgRole, live: ReadonlyMap<string, 
     release: told && r.releaseName !== null ? { id: open ? r.releaseId : null, name: r.releaseName, date: r.releaseDate, frozenAt: iso(r.releaseFrozenAt) } : null,
     numbers,
     ...(open && r.listed ? { listed: r.listed } : {}),
-    mayName: live !== null && open && specsActionsOf(role, orgRole).includes('project.manage'),
+    mayName: live !== null && open && specsActionsOf(role, who).includes('project.manage'),
   }
 }
 
 /** The release with every project as `userId` may know it. */
 export async function programmeReleaseView(tx: OrgTx, programmeId: string, releaseId: string, userId: string, now: number, mayManage: boolean): Promise<ProgrammeReleaseView> {
-  const orgRole = await orgRoleOf(tx, userId)
+  const who = await memberStanding(tx, userId)
   const release = await readRow(tx, programmeId, releaseId)
   const planned = release.state === 'planned'
   const rows = await (planned ? plannedProjects : frozenProjects)(tx, releaseId, userId)
   const live = planned ? await numbersOf(tx, rows.filter((r) => !r.archived && !r.leftOut).map((r) => r.id!), now) : null
-  const projects = rows.map((r) => projectLine(r, orgRole, live))
+  const projects = rows.map((r) => projectLine(r, who, live))
   const counted = projects.flatMap((p) => (p.numbers ? [p.numbers] : []))
   return { release: releaseJson(release), at: planned ? new Date(now).toISOString() : iso(release.frozenAt)!, projects, totals: addNumbers(counted), counted: counted.length, mayManage }
 }

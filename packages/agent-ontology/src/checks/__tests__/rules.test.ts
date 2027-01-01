@@ -65,6 +65,26 @@ describe('nobody knows whether a rule is right', () => {
   test('when a person decides', async () => {
     expect(await first(AMOUNTS, rule('goodwill', { decided_by: 'role:finance-head' }))).toEqual(['rule: passed', 'cases: not_run. A person decides here (role:finance-head), so no past case can show whether the rule is right.'])
   })
+  test('of a table with variants, each case is decided by its own variant, and a row counts as used when one of them used it', async () => {
+    const low = { id: 'low', when: { amount: { at_most: '200.00' } }, then: { allowed: true } }
+    const high = { id: 'high', when: { amount: { more: '200.00' } }, then: { allowed: false } }
+    const variants = { by: 'country', of: [
+      { id: 'austria', title: 'Austria', values: ['AT'], state: 'draft', cells: { low: { when: { amount: { at_most: '500.00' } } }, high: { when: { amount: { more: '500.00' } } } }, rows: [{ id: 'gift', when: { amount: { more: '9000.00' } }, then: { allowed: true }, before: 'low' }] },
+      { id: 'france', title: 'France', values: ['FR'], state: 'draft', otherwise: { then: { allowed: false } }, without: ['low', 'high'] },
+    ] }
+    const properties = { amount: { type: 'string', format: 'decimal' }, country: { type: 'string' } }
+    const cases = table('letter,amount,country', ['#,300.00,AT', '#,300.00,DE', '#,100.00,FR'], 21)
+    const withVariants = byTable([low, high], { fits: 'first', variants })
+    const input = { type: 'object', properties, required: ['amount'] }
+    expect(await first(cases, { ...withVariants, content: { ...withVariants.content, input } as EntryContent })).toEqual([
+      'rule: passed',
+      'cases: passed. One row of its table decided none of these cases: "gift (Austria)". 21 past cases. "allowed" is yes in 7 (33%), no in 14 (67%).',
+      'other rules: passed',
+    ])
+    const refuses = { ...withVariants, content: { ...withVariants.content, input, table: { rows: [low, high], fits: 'first', variants: { ...variants, when_none: 'refuse' } } } as unknown as EntryContent }
+    expect((await first(cases, refuses))[1]).toStartWith('cases: failed. 7 of 21 past cases get no answer: its table has no variant for it (rows ')
+  })
+
   test('when no row can be read. A row that cannot is named with its column and never with its value', async () => {
     const private_ = 'Kim Example'
     expect((await first(table('amount,name', [`${private_},x`, `,${private_}`]), limit('small', '500')))[1]).toBe('cases: not_run. No past case can be used. 2 rows of the file were left out, because "amount" cannot be read or is empty: rows 2 and 3.')

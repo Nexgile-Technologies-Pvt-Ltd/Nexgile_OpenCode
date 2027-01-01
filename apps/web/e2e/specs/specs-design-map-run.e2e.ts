@@ -123,7 +123,7 @@ test('DGN-1: what an agent concluded says so until somebody confirms it; what th
   })
 
   await test.step('with the switch off the names of the code are gone again, and what nobody confirmed still says so', async () => {
-    await setFlag('specs.full_depth', '--remove-allow-org', team.orgSlug)
+    await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
     await expect(async () => {
       await reloadShown(page, team, map(page))
       await expect(map(page).locator('.map-called')).toHaveCount(0, { timeout: 1_000 })
@@ -150,6 +150,7 @@ const runMap = (page: Page, state?: string) => page.locator(`[data-recovery-map$
 test('DGN-1: the plan of a run says how many parts it found and which file does not read; without the switch nothing of it', async ({ page, browser, specsTeam, fakeGithub, scriptedModel }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, TEAM)
+  await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
   const { at, home, project } = await shopToRead(team, fakeGithub, 'SUM')
   const client = clientOf(team)
   // a run in full depth reads the product before it has a tree, which nobody answers here
@@ -220,7 +221,10 @@ test.describe('A run, with runner containers', () => {
     const drawnByRun = async () => {
       const { id } = await client.call('specs.recovery.create', { params: shop.at, body: { filesPerArea: 200, budgetUsd: 50 } })
       await approveTree(clientOf(team, eddie), { ...shop.at, runId: id })
-      await openShown(eddie, team, `${shop.home}?run=${id}`, runMap(eddie))
+      // while it works the page shows who writes what (WHL-4); the map of the run stands under the rest
+      const rest = eddie.locator('[data-work-rest] > summary')
+      await openShown(eddie, team, `${shop.home}?run=${id}`, rest)
+      await rest.click()
       await expect(runMap(eddie, 'drawn')).toBeVisible({ timeout: 300_000 })
       return id
     }

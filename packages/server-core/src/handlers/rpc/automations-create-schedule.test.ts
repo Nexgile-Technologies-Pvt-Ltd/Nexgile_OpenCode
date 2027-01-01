@@ -65,6 +65,14 @@ describe('automations:createSchedule from /schedule (COW-02)', () => {
     return config.automations.SchedulerTick ?? []
   }
 
+  it('AUT-2: adds one without times of its own, and only when that is said', async () => {
+    const project = createProject(root, { name: 'Shop' })
+    await harness()({ workspaceId: WORKSPACE_ID, projectId: project.id, name: 'Look at the alarm', prompt: 'look', cron: '', noTimes: true })
+    expect(scheduled()).toEqual([expect.objectContaining({ name: 'Look at the alarm', projectId: project.id })])
+    expect(scheduled()[0]).not.toHaveProperty('cron')
+    await expect(harness()({ workspaceId: WORKSPACE_ID, prompt: 'look', cron: '' })).rejects.toThrow('5-field cron')
+  })
+
   it('adds a workspace scheduled task when no project is given', async () => {
     const created = await harness()({ workspaceId: WORKSPACE_ID, prompt: 'summarise new issues', cron: '0 9 * * 1-5', timezone: 'UTC' }) as { id: string }
     expect(scheduled()).toEqual([

@@ -27,7 +27,7 @@ import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { useFilling } from '../components/filling-list'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { FileCode2, FileSearch, FileText, Palette, Plus, Table2 } from 'lucide-react'
@@ -36,14 +36,15 @@ import { DatabasePanel } from '../database/DatabaseComparison'
 import { PlaceAfterRequirement } from '../help/PlaceAfterRequirement'
 import { useAskAgent } from '../help/useAskAgent'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { codeUsesPath, configTablesPath, designComponentPath, designDocPath, unusedCodePath } from '../paths'
-import { projectAllows, seesLess } from '../permissions'
+import { onPartsOnly, projectAllows, seesLess } from '../permissions'
 import { DocumentFileButton } from '../doc-files'
 import { useDriftOffer } from '../automations/drift-offer'
 import { CombinedDownloadButton } from '../repo/CombinedDownload'
 import { MapPage } from '../design-map/MapPage'
-import { specsProblem } from '../specs-errors'
+import { PartMap } from '../design-map/PartMap'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { UploadedCodePanel } from '../uploads/UploadedCode'
 import { useVariantChoice } from '../variants/VariantChoice'
 import { CodeCoveragePanel } from './CodeCoveragePanel'
@@ -55,7 +56,7 @@ import { linkCodeOf, linkCounts } from './links-model'
 import { MissingHereNote } from './MissingHereNote'
 import { NewCodeSection } from './NewCodeSection'
 import { NewDesignDocDialog } from './NewDesignDocDialog'
-import { listsIntegrations, useDesignRegistry } from './registry-store'
+import { listsIntegrations, loadRegistry, useDesignRegistry, useRegistryProblem } from './registry-store'
 import { UsedBy } from './UsedBy'
 
 type ListState = { status: 'loading' } | { status: 'ready'; items: DesignDocumentSummary[]; missingHere: MissingHere | null } | { status: 'error'; error: unknown }
@@ -169,14 +170,16 @@ function byName(entries: readonly DesignComponentEntry[] | null): DesignComponen
 }
 
 /** DOC-3: the registry by name (the service's order), each name once with where it is defined. */
-export function ComponentList({ orgSlug, projectKey, entries }: { orgSlug: string; projectKey: string; entries: readonly DesignComponentEntry[] | null }) {
+export function ComponentList({ orgSlug, projectKey, entries, problem = null, onRetry }: { orgSlug: string; projectKey: string; entries: readonly DesignComponentEntry[] | null; problem?: SpecsProblem | null; onRetry?(): void }) {
   const { t } = useTranslation()
   const names = byName(entries)
   const drawn = useFilling(names.length, ROWS_AT_ONCE)
   return (
     <section aria-labelledby="design-components" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4 sm:p-5`} data-design-components="">
       <h2 id="design-components" className="text-label-lg font-semibold">{t('specs.designDocs.page.components')}</h2>
-      {entries === null ? (
+      {entries === null && problem !== null ? (
+        <SpecsProblemNotice problem={problem} onRetry={onRetry} />
+      ) : entries === null ? (
         <SkeletonRows rows={2} label={t('specs.designDocs.component.loading')} />
       ) : names.length === 0 ? (
         <p className="text-label-sm text-foreground/70">{t('specs.designDocs.page.noComponents')}</p>
@@ -302,11 +305,14 @@ const DesignRow = memo(function DesignRow({ orgSlug, projectKey, orgId, doc, cli
 
 /** MAP-2: the page begins with the map of the system, and the documents are its view Text. */
 function DesignView(props: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  // DGN-4: who has a role on a part of the project sees where their features live, and nothing else of the design
+  if (onPartsOnly(props.project)) return <PartMap {...props} />
   return <MapPage {...props} documents={<div className="flex min-w-0 flex-col gap-4"><DesignContents {...props} /></div>} />
 }
 
 function DesignContents({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
+  const leadOn = useWayFromHere()
   const [state, setState] = useState<ListState>({ status: 'loading' })
   const [creating, setCreating] = useState(false)
   // SGN-10: a guest has the documents, and each as a file; what is read from the code and the database, and one file of all, is for members
@@ -322,6 +328,7 @@ function DesignContents({ org, project, client }: { org: CurrentOrg; project: Sp
   const releasesOn = useFlag('specs.code_releases', org.orgId)
   const syncOn = useFlag('specs.repo_sync', org.orgId)
   const registry = useDesignRegistry(org.orgId, documentsOnly ? null : project.id, client)
+  const registryProblem = useRegistryProblem(project.id)
   const integrations = registry?.filter(e => e.kind === 'integration') ?? null
 
   const load = useCallback(
@@ -420,9 +427,9 @@ function DesignContents({ org, project, client }: { org: CurrentOrg; project: Sp
             documents={state.status === 'ready' ? state.items : []}
             client={client}
           />
-          {hasDocuments && <ComponentList orgSlug={org.slug} projectKey={project.key} entries={registry?.filter(e => e.kind !== 'integration') ?? null} />}
+          {hasDocuments && <ComponentList orgSlug={org.slug} projectKey={project.key} entries={registry?.filter(e => e.kind !== 'integration') ?? null} problem={registryProblem === null ? null : specsProblem(registryProblem)} onRetry={() => void loadRegistry(client, org.orgId, project.id)} />}
           {listsIntegrations(project.id) && (hasDocuments || !!integrations?.length) && <IntegrationList orgSlug={org.slug} projectKey={project.key} entries={integrations} />}
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(19rem,100%),1fr))] gap-4 empty:hidden">
+          <div className="grid gap-4 empty:hidden" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(19rem, 100%), 1fr))' }}>
             {usesOn && (
               <DesignTool
                 id="design-uses" icon={FileCode2} href={codeUsesPath(org.slug, project.key)}
@@ -456,7 +463,7 @@ function DesignContents({ org, project, client }: { org: CurrentOrg; project: Sp
           onClose={() => setCreating(false)}
           onCreated={doc => {
             setCreating(false)
-            navigateShell(designDocPath(org.slug, project.key, doc.name))
+            leadOn(designDocPath(org.slug, project.key, doc.name))
           }}
         />
       )}

@@ -3,13 +3,14 @@ import type { OrgTx } from '@nexgile/db'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import type { NotificationPayload } from '../../notifications/catalogue.ts'
 import { projectPeople } from '../approvals.ts'
+import { runsProject, runsProjectRow } from '../authz.ts'
 import { keyOfRequest, projectActionsOf, readRequestSettings, type RequestRow } from './store.ts'
 
 /** The project's own Owners and Admins; the organisation's, when the project names none of its own. */
 export async function managersOf(tx: OrgTx, projectId: string): Promise<string[]> {
-  const managers = (await projectPeople(tx, projectId)).filter((p) => p.role === 'owner' || p.role === 'admin').map((p) => p.userId)
+  const managers = (await projectPeople(tx, projectId)).filter((p) => runsProject(p.role)).map((p) => p.userId)
   const own = await tx.named('specs.project_requests.own_managers')<{ userId: string }>`
-    select user_id as "userId" from spec_project_members where org_id = ${tx.orgId} and project_id = ${projectId} and role in ('owner', 'admin')`
+    select pm.user_id as "userId" from spec_project_members pm where pm.org_id = ${tx.orgId} and pm.project_id = ${projectId} and ${runsProjectRow(tx)}`
   const named = own.map((r) => r.userId).filter((id) => managers.includes(id))
   return named.length > 0 ? named : managers
 }

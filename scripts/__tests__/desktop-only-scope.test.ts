@@ -37,7 +37,7 @@ describe('desktop-only product scope (issue #7)', () => {
   })
 
   it('keeps the CLI and headless server private (internal test tools only)', () => {
-    for (const p of ['apps/cli/package.json', 'packages/server/package.json']) {
+    for (const p of ['apps/test-client/package.json', 'packages/server/package.json']) {
       const pkg = json(p)
       expect({ p, private: pkg.private }).toEqual({ p, private: true })
       expect({ p, bin: pkg.bin }).toEqual({ p, bin: undefined })
@@ -47,7 +47,7 @@ describe('desktop-only product scope (issue #7)', () => {
   it('the desktop app does not depend on the messaging gateway, CLI or headless server', () => {
     const pkg = json('apps/electron/package.json')
     const deps = { ...pkg.dependencies, ...pkg.devDependencies, ...pkg.optionalDependencies }
-    for (const name of ['@nexgile/messaging-gateway', '@nexgile/messaging-whatsapp-worker', '@nexgile/server', '@nexgile/cli']) {
+    for (const name of ['@nexgile/messaging-gateway', '@nexgile/messaging-whatsapp-worker', '@nexgile/server', '@nexgile/test-client']) {
       expect(deps[name]).toBeUndefined()
     }
   })
@@ -88,7 +88,7 @@ describe('desktop-only product scope (issue #7)', () => {
     const builder = read('apps/electron/electron-builder.yml')
     expect(builder).not.toContain('messaging-whatsapp-worker')
     expect(builder).not.toContain('packages/server/')
-    expect(builder).not.toContain('apps/cli')
+    expect(builder).not.toContain('apps/test-client')
     expect(builder).not.toContain('webui')
   })
 

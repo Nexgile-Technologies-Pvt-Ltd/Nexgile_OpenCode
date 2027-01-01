@@ -8,16 +8,18 @@
  * itself has ended in the middle of a command, the agent hears that, and decides.
  */
 import { packageNameProblem, type PackagesFrom, USUAL_WORKBENCH, type Workbench } from '@nexgile/agent-spec/schema'
+import { markAsData } from '../agent-step/data-text.ts'
 import type { WroteFile } from '../agent-step/write-step.ts'
 import { type Made, MadeFiles, ON_WORKBENCH } from '../calculations/index.ts'
 import { idFrom } from '../calculations/ids.ts'
 import { checkOut, hidden } from '../code/content.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
+import { markOf } from '../content-checks/opened.ts'
 import { signsIn } from '../content-checks/signs.ts'
-import type {
-  Actor, Approvals, AskedPeople, Benches, BenchAnswer, BenchCall, BenchLook, BenchNet, ContentChecks, ContentShape, DurableEngine, Json, JsonObject, Observations, PackageSource, Problem, RunEvent, RunScope, Stop, StopPlace, Stops, WorkbenchDoes, WorkbenchEnd,
+import {
+  type Actor, type Approvals, type AskedPeople, type BenchAnswer, type BenchCall, type Benches, type BenchLook, type BenchNet, type ContentChecks, type ContentShape, type DurableEngine, isHiddenFromAgents, type Json, type JsonObject, KINDS_FOR_AGENTS, type Observations, type PackageSource, type Problem, type RunEvent, type RunScope, type Stop, type StopPlace, type Stops, type WorkbenchDoes, type WorkbenchEnd, type WhyNotTo,
 } from '../contracts/index.ts'
-import { fileName, type Files, MOST_OF_A_FILE } from '../files/index.ts'
+import { fileName, type Files, MOST_OF_A_MADE_FILE } from '../files/index.ts'
 import { startersOf } from '../gateway/facts.ts'
 import { checkedFile } from '../gateway/in-files.ts'
 import type { FilesToSend } from '../gateway/parts.ts'
@@ -26,7 +28,7 @@ import { lengthOf } from '../interpreter/checked.ts'
 import { type Known, knownValues } from '../interpreter/hidden.ts'
 import { canonicalJson } from '../ledger/key.ts'
 import { askedOf } from '../people/change.ts'
-import { approvalDigest, mayDecide, mayDecideNow, type RecordInTx, sightOfApproval, whoOf } from '../people/index.ts'
+import { approvalDigest, mayDecide, mayDecideNow, type RecordInTx, sightOfApproval, whoOf, whyNotGiven } from '../people/index.ts'
 import { personIn } from '../people/testers.ts'
 import { digestOf } from '../record/digest.ts'
 import { CannotDecrypt, decrypt, encrypt, openCaseKey, readCaseKey, type RuntimeKeys } from '../record/index.ts'
@@ -39,13 +41,15 @@ import {
 import { notForTests } from '../tries/not-for-tests.ts'
 import { type Difference, hiddenIn } from './changes.ts'
 import { BenchFolder, FolderGone, isFolderLost, type KeptEntry } from './folder.ts'
-import { benchRules, commandWords, endWords, HOW_TO_LOAD, outputForModel, shownOutput, sizeWords, titleOfAsked, type WantedOfGit, type WantedOnBench, benchSignal, isOfGit } from './words.ts'
+import { benchRules, commandWords, endWords, folderForModel, HOW_TO_LOAD, outputForModel, shownOutput, sizeWords, titleOfAsked, type WantedOfGit, type WantedOnBench, benchSignal, isOfGit } from './words.ts'
 import { type DeskOfGit, type Fetched, GitOnBench, type GitOnBenchOptions, type WaysToGit } from './git-desk.ts'
-import { beginRepositories, type BenchRepository, checksOf, hears, keepRepository, outputOf, repositoriesOf, stateAfter } from './repositories.ts'
+import { beginRepositories, type BenchRepository, checksOf, hears, keepRepository, outputOf, repositoriesOf, stateAfter, unsentOf } from './repositories.ts'
 import type { BenchPlace, WorkOnBench } from './work.ts'
 
 export interface WorkbenchesOptions {
   store: Store
+  /** Why nothing of this run may go to a system of that name: the class of its case (GRD-3). Without it, it may. */
+  whyNotTo?: WhyNotTo
   objects: ObjectStore
   clock: { now(): Date }
   keys: RuntimeKeys
@@ -111,7 +115,9 @@ const NO_WORKBENCH = no('no_workbench', 'This step of the run has no workbench.'
 const OVER = no('over', 'Nobody works on this workbench any more.')
 
 /** Who looks. An access key is no person. */
-export interface BenchWatcher { person: string | null; /** Whether they see the values of the cases of this area. */ seesValues: boolean }
+export interface BenchWatcher { person: string | null; /** Whether they see the values of this run: not when something of it was read with the access of somebody else. */ seesValues: boolean }
+/** Whoever wants to work on one. */
+export interface BenchTaker extends BenchWatcher { person: string }
 
 /** A repository on the workbench, for people. */
 export interface RepositoryNow {
@@ -131,6 +137,8 @@ export interface RepositoryNow {
   /** Since then it waits for the checks, without a box. */
   waitsSince: Date | null
   why: string | null
+  /** The commit on which its folder stands, when it is not on the server (`unsentOf`). */
+  unsent: string | null
 }
 
 /** A command that is at work, as people see it. */
@@ -177,6 +185,8 @@ export interface WorkbenchNow {
   /** For what it waits: a package beside the named ones, or an action of the agent, such as a pull request. */
   asksFor: 'package' | 'action' | null
   running: RunningNow[]
+  /** The folder in which the next command begins. */
+  place: string
   /** What the agent has handed out, by the numbers of the files. */
   files: Array<{ id: string; name: string; size: number }>
   /** Empty: the package names none. */
@@ -201,7 +211,7 @@ const PROCESSES = 512
 const MOST_NAMED = 50
 const PACKAGES_IN_ONE = 100
 /** The biggest file that somebody opens out of the folder. */
-const MOST_OPENED = MOST_OF_A_FILE
+const MOST_OPENED = MOST_OF_A_MADE_FILE
 /** So many bytes of a file come out of the box with one ask. */
 const ONE_READ = 1024 * 1024
 const GIVEN = 'given'
@@ -499,7 +509,7 @@ export class StoredWorkbenches {
     if (word.kind === 'do_it') return null
     // whoever says that it is not to be done says so of every command that could send something
     if (word.kind === 'leave_it') return this.refuses(doing, act, command, LEFT)
-    return this.finish(doing, { act, on: command, end: 'refused', says: `This was not run. The database came back from a backup, so commands of yours may have run already that you do not know of. An operator has looked, and wrote: ${word.where}\nGo on from there, and do not send again what is there.`, isKept: false, restored: restore.id })
+    return this.finish(doing, { act, on: command, end: 'refused', says: 'This was not run. The database came back from a backup, so commands of yours may have run already that you do not know of. An operator has looked. Go on from what they wrote, and do not send again what is there.', quote: { before: 'They wrote:', source: 'the operator', text: word.where }, isKept: false, restored: restore.id })
   }
 
   private async runs(doing: Doing, { command, folder, seconds }: Extract<WantedOnBench, { do: 'run' }>, isStopped: boolean): Promise<DidOnBench> {
@@ -638,6 +648,10 @@ export class StoredWorkbenches {
         left.push(`There is no file with the number ${id.slice(0, 100)} in this case.`)
         continue
       }
+      if (isHiddenFromAgents(file)) {
+        left.push(`"${file.name}" was opened with a key of the area, and the package lets no agent read it. So it is not here.`)
+        continue
+      }
       if (sends(rules)) {
         const checked = await checkedFile({ content, filesToSend }, scope, { field: 'file', file, isOpened: true, rules: await filesToSend.rulesFor(scope) }, { run: scope.runId, workflow: work.workflowId, agent: work.agentId }, signal)
         notes.push(checked)
@@ -689,7 +703,7 @@ export class StoredWorkbenches {
         if (is === 'no') why = whyNot ?? 'It cannot be read.'
         else {
           size = Number(head.size)
-          if (size > MOST_OF_A_FILE) why = `It is larger than ${MOST_OF_A_FILE / 1024 / 1024} MB. Hand out a smaller part of it, or pack it.`
+          if (size > MOST_OF_A_MADE_FILE) why = `It is larger than ${MOST_OF_A_MADE_FILE / 1024 / 1024} MB. Hand out a smaller part of it, or pack it.`
           else if (body.length === 0 && read < size) why = 'It became shorter while it was read. A command still writes it.'
           read += body.length
           pieces.push(body)
@@ -707,7 +721,8 @@ export class StoredWorkbenches {
         left.push(`"${path}" was not handed out: it holds something that the rules of the area do not let in.`)
         continue
       }
-      const made: Made = await this.made.add({ scope, agentId: work.agentId, step: at.step, requestKey: key }, shown.files[0]!, { isAsked: true, most: 50 })
+      const opened = markOf(doing.told.signs.filter((sign) => sign.startsWith('[readable ')))
+      const made: Made = await this.made.add({ scope, agentId: work.agentId, step: at.step, requestKey: key, ...(opened && { opened }) }, shown.files[0]!, { isAsked: true, most: 50 })
       if (made.kind !== 'made') {
         left.push(`"${path}" was not handed out: it ${made.kind === 'not_made' ? made.why : 'has a name that no file can have'}.`)
         continue
@@ -736,7 +751,10 @@ export class StoredWorkbenches {
     if (approvalId !== undefined) {
       const used = await approvals.use({ areaId, approvalId, runId, requestKey: key, digest })
       if (used.kind === 'open') return { is: 'asks', approvalId, ms: doing.ms() }
-      if (used.kind === 'refused') return this.finish(doing, { act, on, with: why, end: 'refused', says: `${used.problem.message.replace(/(?<![.\s])[.\s]*$/, '')}. So it cannot be loaded. Go on without it, or say in your answer that it is missing.`, isKept: false, approvalId })
+      if (used.kind === 'refused') {
+        const { says, wrote } = whyNotGiven(used.problem)
+        return this.finish(doing, { act, on, with: why, end: 'refused', says: `${says} So it cannot be loaded. Go on without it, or say in your answer that it is missing.`, ...(wrote && { quote: { before: 'They wrote:', source: 'the person who said no', text: wrote } }), isKept: false, approvalId })
+      }
       return this.finish(doing, { act, on, with: why, end: 'done', says: `A person has allowed it for this run. Load it now with "${HOW_TO_LOAD[from]}".`, isKept: false, approvalId, allows: { from, name } })
     }
     const refuse = (says: string) => this.refuses(doing, act, on, says)
@@ -786,14 +804,14 @@ export class StoredWorkbenches {
   /** With the true values in place of the signs. What comes out of the workbench gets the signs again, also those of earlier acts. */
   private async known(doing: Doing, texts: string[]): Promise<Known<Json[]>> {
     for (const { sign } of signsIn(JSON.stringify(texts))) if (!doing.told.signs.includes(sign)) doing.told.signs.push(sign)
-    const known = await knownValues(this.options.content, doing.call.scope, [...texts, doing.told.signs] as Json[])
+    const known = await knownValues(this.options.content, doing.call.scope, [...texts, doing.told.signs] as Json[], KINDS_FOR_AGENTS)
     return known as Known<Json[]>
   }
 
   /** A text of the workbench, as the rules of the area let it in. Null: they do not. */
   private async in({ call: { scope }, work, told, signal }: Pick<Doing, 'work' | 'told' | 'signal'> & { call: Pick<BenchCallOf, 'scope'> }, texts: Readonly<Record<string, string>>): Promise<{ texts: Record<string, string> | null; note: ContentNote }> {
     const { content } = this.options
-    const known = await knownValues(content, scope, told.signs as Json)
+    const known = await knownValues(content, scope, told.signs as Json, KINDS_FOR_AGENTS)
     const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value: known.hide({ ...texts } as JsonObject), about: { run: scope.runId, workflow: work.workflowId, agent: work.agentId } }, signal)
     return { texts: note.verdict === 'pass' ? (value as Record<string, string>) : null, note }
   }
@@ -825,12 +843,13 @@ export class StoredWorkbenches {
     const place = look && !look.running && act.act === 'run' ? wholeName(look.folder) : row.place
     // the names of folders are data of the workbench, too
     const places = { begun: isCommand && act.folder === row.place ? row.place : '', place }
-    const came = printed === '' && act.on === null ? null : await this.in(doing, { printed, on: act.on ?? '', with: act.with ?? '', says: act.says ?? '', ...places })
-    const shown = came === null ? { printed: '', on: '', with: '', says: act.says ?? '' } : came.texts
+    const came = printed === '' && act.on === null ? null : await this.in(doing, { printed, on: act.on ?? '', with: act.with ?? '', says: act.says ?? '', quote: act.quote?.text ?? '', ...places })
+    const shown = came === null ? { printed: '', on: '', with: '', says: act.says ?? '', quote: act.quote?.text ?? '' } : came.texts
     const says = [act.says === null || act.says === undefined ? null : shown === null ? null : shown.says, look && number !== null ? commandWords(number, look, act.says ? null : why) : null, came !== null && shown === null ? NOT_LET_IN : null].filter((one) => one).join(' ') || null
+    const quote = act.quote && shown?.quote ? { ...act.quote, text: shown.quote } : null
     const text = [
-      doing.told.news, doing.told.news?.includes(BY_HAND) && shown?.begun && shown.begun !== '/work' ? `This command began in ${shown.begun}, where the last one of the person ended.` : null, says, look || act.output !== undefined ? (shown === null ? null : outputForModel(act.act === 'run' || act.act === 'start' || act.act === 'look_at' || act.act === 'stop' ? 'output' : act.act, shown.printed ?? '')) : null,
-      ...outside.sentences, look && !look.running && act.act === 'run' && place !== '/work' && shown !== null ? `The next command begins in ${shown.place}.` : null,
+      doing.told.news, doing.told.news?.includes(BY_HAND) && shown?.begun && shown.begun !== '/work' ? folderForModel(shown.begun, (path) => `This command began in ${path}, where the last one of the person ended.`, 'This command began where the last one of the person ended, in this folder:') : null, says, quote && `${quote.before}\n${markAsData(quote.source, quote.text)}`, look || act.output !== undefined ? (shown === null ? null : outputForModel(act.act === 'run' || act.act === 'start' || act.act === 'look_at' || act.act === 'stop' ? 'output' : act.act, shown.printed ?? '')) : null,
+      ...outside.sentences, look && !look.running && act.act === 'run' && place !== '/work' && shown !== null ? folderForModel(shown.place!, (path) => `The next command begins in ${path}.`, 'The next command begins in this folder:') : null,
     ].filter((one) => one).join('\n')
     const hasPrinted = (look !== null || act.act === 'read' || act.act === 'find') && (shown?.printed ?? '') !== '' && doing.call.actor.kind === 'agent'
     const receipt = hasPrinted ? idFrom('obs', [scope.areaId, scope.runId, key]) : null
@@ -856,7 +875,7 @@ export class StoredWorkbenches {
       const size = { entries: kept?.entries ?? now.entries, bytes: kept?.bytes ?? now.bytes }
       await this.write(tx, scope, `workbench.did:${eventKey}`, doing.call.actor, {
         type: 'workbench.did', v: 1, step: at.step, number: now.acts + 1, act: act.act, on: shown === null ? null : (act.on === null ? null : shown.on!), with: act.with === undefined || shown === null ? null : shown.with!, folder: act.folder ?? null, end,
-        code: look && !look.running ? look.code : null, says, output: look || act.output !== undefined ? shown?.printed ?? null : null, outputBytes: look?.total ?? act.output?.length ?? 0, receipt,
+        code: look && !look.running ? look.code : null, says: [says, quote && `${quote.before} ${quote.text}`].filter((one) => one).join(' ') || null, output: look || act.output !== undefined ? shown?.printed ?? null : null, outputBytes: look?.total ?? act.output?.length ?? 0, receipt,
         reached: outside.reached, refused: outside.refused, loaded: outside.loaded.length, files: act.files ?? [], approvalId: act.approvalId ?? null, ...size, ms: look?.ms ?? doing.ms(),
       })
       for (let from = 0; from < outside.loaded.length; from += PACKAGES_IN_ONE) {
@@ -891,7 +910,9 @@ export class StoredWorkbenches {
   private async settingsOf({ areaId, runId }: Pick<RunScope, 'areaId' | 'runId'>, connection: string): Promise<{ row: JsonObject } | { problem: string }> {
     const { row, run } = await this.options.store.inArea(areaId, async (tx) => ({ row: await getConnection(tx, connection), run: await getRun(tx, runId) }), 'workbenches.connection')
     if (row?.kind !== 'web') return { problem: `This area has no connection "${connection}" of the kind "web".` }
-    return run?.isTry && !row.forTests ? { problem: notForTests(connection) } : { row: row.settings }
+    if (run?.isTry && !row.forTests) return { problem: notForTests(connection) }
+    const ofClass = await this.options.whyNotTo?.(areaId, { runId }, connection)
+    return ofClass ? { problem: ofClass } : { row: row.settings }
   }
 
   /** What the connection of the area allows of what the package wants. It is read for each act, so a change holds from the next one on. */
@@ -1051,7 +1072,8 @@ export class StoredWorkbenches {
         // another program was faster
         if (!still.has(one.number)) continue
         const says = texts?.[String(one.number)] ?? (why === null ? `${one.repository} lies in /work/${one.folder}.` : `${one.repository} could not be fetched.`)
-        told.push(says)
+        // it holds the last words of Git, and those of the server in them
+        told.push(why === null ? says : `${one.repository} could not be fetched. What was said about it:\n${markAsData('Git', says)}`)
         await keepRepository(tx, at, why === null ? one : { ...one, why: texts === null ? 'It could not be fetched.' : says.slice(0, 1_000) }, caseKey)
         now.acts++
         await this.write(tx, scope, `workbench.did:${at.step}:fetch:${times}:${one.number}`, SYSTEM, {
@@ -1114,14 +1136,14 @@ export class StoredWorkbenches {
       const live = row.endedAt === null && row.box !== null ? await this.live(at, row, { ...found, caseKey }, signal) : { running: [], memory: null }
       const repositories = work.repositories === undefined ? [] : (await store.inArea(areaId, (tx) => repositoriesOf(tx, at, caseKey), 'workbenches.repositories')).map((one): RepositoryNow => {
         const { connection, repository, folder, state, checks, own, branch, into, pullRequest, address, tries, waitsSince, why } = one
-        return { connection, repository, folder, state, checks, branch: branch ?? own, into, pullRequest, address, tries, mostTries: checksOf(work.bench).tries, waitsSince: waitsSince === null ? null : new Date(waitsSince), why }
+        return { connection, repository, folder, state, checks, branch: branch ?? own, into, pullRequest, address, tries, mostTries: checksOf(work.bench).tries, waitsSince: waitsSince === null ? null : new Date(waitsSince), why, unsent: unsentOf(one) }
       })
       const files = await store.inArea(areaId, async (tx) => Promise.all((await filesOfComputer(tx, { runId, field: benchSignal(row.step), keys: [row.step] })).map((id) => getFile(tx, id))), 'workbenches.files')
-      const { step, title, image, times, acts, commands, mostCommands, mostMs, mostUsd, costUsd, allowed, refused, entries, bytes, startedAt, endedAt, keepUntil, keepMs, takenBy, approvalId } = row
+      const { step, title, image, times, acts, commands, mostCommands, mostMs, mostUsd, costUsd, allowed, refused, entries, bytes, startedAt, endedAt, keepUntil, keepMs, takenBy, approvalId, place } = row
       return {
         step, title, image, state: action !== null && stateOfWorkbench(row) !== 'taken' ? 'asks' : stateOfWorkbench(row), ...(await this.reachOf({ areaId, runId }, work.bench, row.endedAt !== null)), allowed, refused,
         times, acts, commands, mostCommands, activeMs: activeMsOf(row, now), mostMs, costUsd, mostUsd, processors: work.bench.processors ?? USUAL_WORKBENCH.processors, memoryMb: mbOf(work.bench).memory, diskMb: mbOf(work.bench).disk,
-        ...live, bytes, entries, startedAt, endedAt, keepUntil, keepMs, isFolderGone: row.folderGoneAt !== null, takenBy, mayTake, mayDecide, approvalId: approvalId ?? action, asksFor: approvalId !== null ? 'package' : action !== null ? 'action' : null, files: files.flatMap((file) => (file ? [{ id: file.id, name: file.name, size: file.size }] : [])), repositories,
+        ...live, place, bytes, entries, startedAt, endedAt, keepUntil, keepMs, isFolderGone: row.folderGoneAt !== null, takenBy, mayTake, mayDecide, approvalId: approvalId ?? action, asksFor: approvalId !== null ? 'package' : action !== null ? 'action' : null, files: files.flatMap((file) => (file ? [{ id: file.id, name: file.name, size: file.size }] : [])), repositories,
       }
     }))
   }
@@ -1176,7 +1198,7 @@ export class StoredWorkbenches {
       const seesWork = (row: WorkbenchRow): boolean => reader !== null && workOf(row).repositories !== undefined && asked.some((one) => one.requestKey.startsWith(`${row.step}/`) && sightOfApproval(mayDecideNow(one, reader), reader, false) === 'shown')
       const rows = await Promise.all(benches.map(async (row) => {
         const action = row.endedAt === null && row.approvalId === null ? (open.find(({ requestKey }) => requestKey.startsWith(`${row.step}/`))?.id ?? null) : null
-        return { ...row, action, mayTake: person !== null && (await this.mayTake(tx, row, person)) === null, mayDecide: person !== null && (await this.mayAnswer(tx, { approvalId: row.approvalId ?? action }, person)) }
+        return { ...row, action, mayTake: person !== null && (await this.mayTake(tx, row, { person, seesValues })) === null, mayDecide: person !== null && (await this.mayAnswer(tx, { approvalId: row.approvalId ?? action }, person)) }
       }))
       return { caseId: run.caseId, releaseDigest: (await releaseOfRun(tx, runId))!, rows: rows.filter((row) => row.mayTake || seesValues || seesWork(row)) }
     }, 'workbenches.look')
@@ -1210,10 +1232,10 @@ export class StoredWorkbenches {
   private readonly shownLive = new Map<string, string>()
 
   /** The person works on it with their own hands, and the agent waits after the command that is at work now. */
-  async take({ areaId, runId, step, person }: BenchPlace & { person: string }): Promise<{ kind: 'done' } | No> {
+  async take({ areaId, runId, step, person, seesValues }: BenchPlace & BenchTaker): Promise<{ kind: 'done' } | No> {
     const { store, clock } = this.options
     return store.inArea(areaId, async (tx) => {
-      const held = await this.held(tx, { areaId, runId, step }, person)
+      const held = await this.held(tx, { areaId, runId, step }, { person, seesValues })
       if ('kind' in held) return held
       const { row, scope } = held
       if (row.takenBy === person) return { kind: 'done' }
@@ -1228,13 +1250,13 @@ export class StoredWorkbenches {
   }
 
   /** The agent goes on with the folder as the person has left it. */
-  async giveBack({ areaId, runId, step, person }: BenchPlace & { person: string }): Promise<{ kind: 'done' } | No> {
+  async giveBack({ areaId, runId, step, person, seesValues }: BenchPlace & BenchTaker): Promise<{ kind: 'done' } | No> {
     const { store, clock } = this.options
     const at = { areaId, runId, step }
     const before = await store.inArea(areaId, (tx) => getWorkbench(tx, runId, step), 'workbenches.row')
     if (before?.takenBy === person) await this.settles(at, before, { isForced: true })
     const given = await store.inArea(areaId, async (tx) => {
-      const held = await this.held(tx, at, person, true)
+      const held = await this.held(tx, at, { person, seesValues }, true)
       if ('kind' in held) return held
       const { row, scope } = held
       // a second press is no error
@@ -1251,12 +1273,12 @@ export class StoredWorkbenches {
   }
 
   /** A command with their own hands, or the end of the one that is at work. `key`: the same request twice is done once. */
-  async hand({ areaId, runId, step, person, act, key }: BenchPlace & { person: string; act: { do: 'run'; command: string } | { do: 'stop' }; key: string }, signal: AbortSignal): Promise<{ kind: 'done' } | No> {
+  async hand({ areaId, runId, step, person, seesValues, act, key }: BenchPlace & BenchTaker & { act: { do: 'run'; command: string } | { do: 'stop' }; key: string }, signal: AbortSignal): Promise<{ kind: 'done' } | No> {
     const { store, clock } = this.options
     const from = performance.now()
     const at = { areaId, runId, step }
     const found = await store.inArea(areaId, async (tx) => {
-      const held = await this.held(tx, at, person)
+      const held = await this.held(tx, at, { person, seesValues })
       if ('kind' in held) return held
       const { row, scope } = held
       if (row.takenBy !== person) return row.takenBy === null ? no('not_taken', 'The agent works on it. Take the workbench over first.') : no('taken', 'Somebody else works on this workbench.')
@@ -1399,7 +1421,7 @@ export class StoredWorkbenches {
       if (entry.size > MOST_OPENED) return no('no_file', `This file has ${sizeWords(entry.size)}, and only smaller ones can be opened here. The agent can hand out a part of it.`)
       const pieces: Uint8Array[] = []
       for await (const piece of open.folder.bytesOf(open.parts, entry)) pieces.push(piece)
-      const known = await knownValues(this.options.content, open.scope, open.signs as Json)
+      const known = await knownValues(this.options.content, open.scope, open.signs as Json, KINDS_FOR_AGENTS)
       const files = hidden(known, { output: '', errors: '', files: [{ name: at.path, bytes: Buffer.concat(pieces) }] }).files
       const { shown } = await checkOut(this.options.content, open.scope, { output: '', errors: '', files }, signal)
       if (shown === null) return no('refused', 'This file holds something that the rules of the area do not let anybody open.')
@@ -1424,27 +1446,33 @@ export class StoredWorkbenches {
   // --- Who may ------------------------------------------------------------------------------------------------------------------------------
 
   /** What the person may is asked before anything else is said about it. `isGivenBack`: whoever has it may give it back, also when they lost their role since, and once more is no error. */
-  private async held(tx: AreaTx, { areaId, runId, step }: BenchPlace, personId: string, isGivenBack = false): Promise<{ row: WorkbenchRow; scope: RunScope } | No> {
+  private async held(tx: AreaTx, { areaId, runId, step }: BenchPlace, taker: BenchTaker, isGivenBack = false): Promise<{ row: WorkbenchRow; scope: RunScope } | No> {
     const run = await holdRun(tx, runId)
     if (!run) return no('no_run', 'There is no such run in this area.')
     const row = await getWorkbench(tx, runId, step, { hold: true })
     if (!row) return NO_WORKBENCH
-    const refused = isGivenBack && (row.takenBy ?? personId) === personId ? null : await this.mayTake(tx, row, personId)
+    const refused = isGivenBack && (row.takenBy ?? taker.person) === taker.person ? null : await this.mayTake(tx, row, taker)
     if (refused) return refused
     if (row.endedAt !== null || (FINAL_RUN_STATES as readonly string[]).includes(run.state)) return OVER
     return { row, scope: { areaId, runId, caseId: run.caseId, releaseDigest: run.releaseDigest } }
   }
 
-  /** Null: they may. The people whom the package asks, and the operators of the area. An administrator sees no values of the cases, and so no folder. */
-  private async mayTake(tx: AreaTx, { work, approvalId }: Pick<WorkbenchRow, 'work' | 'approvalId'>, personId: string): Promise<No | null> {
+  /**
+   * Null: they may. The people whom the package asks, and the operators of the area. An administrator sees no values of the cases, and so no folder. An
+   * operator does not see what was read with the access of somebody else (docs/agents/person-access.md), and it can lie in the folder: such a workbench
+   * is only for the people of `ask`.
+   */
+  private async mayTake(tx: AreaTx, { work, approvalId }: Pick<WorkbenchRow, 'work' | 'approvalId'>, { person: personId, seesValues }: BenchTaker): Promise<No | null> {
     const { ask } = work as unknown as WorkOnBench
     const person = await personIn(tx, personId)
-    if (person?.roles.includes('operator')) return null
+    const isOperator = person?.roles.includes('operator') === true
+    if (isOperator && seesValues) return null
     if (ask !== null) {
       const asked = approvalId !== null ? await getApproval(tx, approvalId) : null
       const may = person && mayDecide({ role: whoOf(ask.to), standInRole: ask.stand_in === undefined ? null : whoOf(ask.stand_in), standInAsked: asked != null && asked.standInAskedAt !== null, excluded: [], ownAllowed: null, wantedBy: [] }, person)
       if (may?.may) return null
     }
+    if (isOperator) return no('not_asked', 'This run has read something with the access of a person, so only the people whom this step asks can take over its workbench.')
     return no('not_asked', 'Only the people whom this step asks, and the operators of the area, can take over its workbench.')
   }
   private async mayAnswer(tx: AreaTx, { approvalId }: Pick<WorkbenchRow, 'approvalId'>, personId: string): Promise<boolean> {
@@ -1523,6 +1551,8 @@ export interface Finished {
   folder?: string | null
   end: WorkbenchEnd
   says: string | null
+  /** Words of somebody else that belong to it. They stand behind it, and the agent reads them as data. */
+  quote?: { before: string; source: string; text: string }
   /** Of a command. */
   look?: Looked
   number?: number | null

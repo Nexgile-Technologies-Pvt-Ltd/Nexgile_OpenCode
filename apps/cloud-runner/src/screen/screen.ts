@@ -5,40 +5,28 @@
  *
  * - It is offered while the switch `cloud.desktop_screen` is on, the image has the programs and the workspace the memory.
  *   Offered means a socket: the display starts when the first program opens a window, or when a person presses Start.
- * - Its live picture and a person's input follow the Browser panel's rules (`BrowserLiveView`, `checkInput`).
- * - A person who drives it holds the agents' actions up (`forAgent`).
+ * - Who watches it, who drives it and which agent uses it: `surface.ts`.
  * - It ends 10 minutes after its last use: a look at it, an input, an agent's action, a film, or a window that opened,
  *   closed or moved. The programs on it end with it.
  */
-import { setTimeout as pause } from 'node:timers/promises'
-import { BrowserLiveView, checkInput, InputQueue, InputRate, jpegSize, SILENT_LOG, type BrowserHostLog, type FrameShape, type LiveViewSource } from '@nexgile/browser-host'
+import type { BrowserHostLog } from '@nexgile/browser-host'
 import type { BrowserPanelCaller, IScreenHost } from '@nexgile/server-core/handlers'
 import {
-  BROWSER_LIVE_VIEW_LIMITS, BROWSER_TAKEOVER_MAX_MINUTES, isScreenSize, SCREEN_LIMITS, SCREEN_MESSAGES,
-  type BrowserPanelFrame, type BrowserPanelInput, type BrowserPanelInputResult, type BrowserPanelWatchOptions, type BrowserPanelWatchResult,
-  type ScreenSize, type ScreenState, type ScreenTakeoverAction,
+  isScreenSize, SCREEN_LIMITS, SCREEN_MESSAGES,
+  type BrowserPanelFrame, type BrowserPanelInputResult, type BrowserPanelWatchOptions, type BrowserPanelWatchResult, type ScreenSize, type ScreenState, type ScreenTakeoverAction,
 } from '@nexgile/shared/protocol'
 import { logEvent } from '../log.ts'
-import { ScreenFilms, type ScreenFilmsOptions } from './film.ts'
-import { jpegOf } from './picture.ts'
-import { ScreenServer, type RunningScreen, type ScreenEnd, type ScreenServerOptions } from './server.ts'
-import { assertMayDrive, ScreenTakeover } from './takeover.ts'
+import type { ScreenFilms, ScreenFilmsOptions } from './film.ts'
+import { OwnScreen, type OwnScreenOptions } from './own/server.ts'
+import { ScreenServer, type RunningScreen, type ScreenEnd, type ScreenServerOptions, type ServesScreen } from './server.ts'
+import { LiveSurface, type SurfaceDriver } from './surface.ts'
+import { assertMayDrive } from './takeover.ts'
 
 /** The live view knows its sources by name: there is one screen. */
 const SCREEN = 'screen'
-const FILM_TAP = 'film'
-/** How often the picture is looked at while somebody watches, and right after an input. */
-const LOOK_EVERY_MS = 100
-const LOOK_AFTER_INPUT_MS = 16
-const EAGER_FOR_MS = 500
 /** Window events come in bursts: the state is told once they settle. */
 const SETTLE_MS = 150
 const SWEEP_MS = 5_000
-/** An agent that did nothing for this long does not drive any more. */
-const AGENT_STALE_MS = 2 * 60_000
-/** How often a waiting agent looks whether it may go on. */
-const WAIT_STEP_MS = 250
-
 export interface WorkspaceScreenOptions {
   /** The runner's command launcher. */
   launch: ScreenServerOptions['launch']
@@ -52,6 +40,8 @@ export interface WorkspaceScreenOptions {
   /** What films need: a folder of the runner's own, and the page of a browser that puts them together. */
   film?: Pick<ScreenFilmsOptions, 'dir' | 'openPage'>
   server?: Partial<Pick<ScreenServerOptions, 'socketDir' | 'pictureDir' | 'program' | 'windowManager' | 'display'>>
+  /** MCH-11: the screen of a company's Windows or Mac, in the place of a display of the workspace's own. */
+  own?: Pick<OwnScreenOptions, 'system' | 'folder' | 'start'>
 }
 
 /** What an agent gets that may act on the screen now. */
@@ -61,33 +51,53 @@ export interface ScreenForAgent extends RunningScreen {
   handedBack: boolean
 }
 
+/** The display as people see it and use it. */
+class ScreenOfPeople implements RunningScreen, SurfaceDriver {
+  readonly driver: RunningScreen['driver']
+  readonly picture: RunningScreen['picture']
+
+  constructor({ driver, picture }: RunningScreen, private readonly size: () => ScreenSize) {
+    this.driver = driver
+    this.picture = picture
+  }
+
+  take(onlyChanged: boolean): ReturnType<RunningScreen['picture']['take']> {
+    return this.picture.take(this.size(), onlyChanged)
+  }
+
+  forget(): void {
+    this.picture.forget()
+  }
+
+  person(event: Parameters<RunningScreen['driver']['person']>[0]): Promise<void> {
+    return this.driver.person(event)
+  }
+
+  sync(): Promise<unknown> {
+    return this.driver.sync()
+  }
+
+  releaseAll(): void {
+    this.driver.releaseAll()
+  }
+}
+
 export class WorkspaceScreen implements IScreenHost {
-  private readonly server: ScreenServer
-  private readonly live: BrowserLiveView
-  private readonly takeovers: ScreenTakeover
-  private readonly inputs = new InputQueue()
-  readonly films: ScreenFilms | null
-  private readonly rate: InputRate
+  private readonly server: ServesScreen
+  private readonly surface: LiveSurface<ScreenOfPeople>
   private readonly now: () => number
   private readonly scale: number
   private readonly stateListeners = new Set<(state: ScreenState) => void>()
-  private readonly frameListeners = new Set<(clientId: string, frame: BrowserPanelFrame) => void>()
   private readonly sweeper: ReturnType<typeof setInterval>
   private on = false
-  private running: RunningScreen | null = null
+  private running: ScreenOfPeople | null = null
   private isStarting = false
   private size: ScreenSize = { ...SCREEN_LIMITS.defaultSize }
   private programs: string[] = []
   private memory = 0
   private ended: ScreenState['ended']
   private endReason: 'unused' | null = null
-  private agent: { sessionId: string; at: number } | null = null
-  /** How often a person took the screen or gave it back, and how often they had when each chat's agent used it last. */
-  private hands = 0
-  private readonly handsSeen = new Map<string, number>()
   private usedAt: number
-  private eagerUntil = 0
-  private look: { stop(): void; soon(): void } | null = null
   private settle: ReturnType<typeof setTimeout> | null = null
   private told = ''
   private switching: Promise<void> = Promise.resolve()
@@ -96,52 +106,28 @@ export class WorkspaceScreen implements IScreenHost {
     this.now = options.now ?? Date.now
     this.scale = options.timeScale ?? 1
     this.usedAt = this.now()
-    this.rate = new InputRate(BROWSER_LIVE_VIEW_LIMITS.eventsPerSecond, this.now)
-    this.server = new ScreenServer({
-      ...options.server,
-      launch: options.launch,
-      size: () => this.size,
+    const told = {
       onStarting: () => {
         this.isStarting = true
         this.ended = undefined
         this.used()
         this.changed()
       },
-      onRunning: running => this.began(running),
-      onEnded: end => this.over(end),
-    })
-    this.takeovers = new ScreenTakeover({
-      now: this.now,
-      idleMs: BROWSER_LIVE_VIEW_LIMITS.holderIdleMs * this.scale,
-      changed: (how) => {
-        this.running?.driver.releaseAll()
-        this.used()
-        this.hands++
-        if (how) this.films?.handedBack()
-        logEvent('screen.takeover', { result: how ?? 'taken', holderSub: this.takeovers.holder?.sub ?? null })
-        this.changed()
-      },
-    })
-    this.live = new BrowserLiveView({
-      source: this.source(),
-      push: (clientId, _id, frame) => { for (const listener of this.frameListeners) listener(clientId, frame) },
+      onRunning: (running: RunningScreen) => this.began(running),
+      onEnded: (end: ScreenEnd) => this.over(end),
+    }
+    this.server = options.own
+      ? new OwnScreen({ ...options.own, ...told, timeScale: this.scale, onReason: () => this.changed(), onSize: size => this.hasSize(size) })
+      : new ScreenServer({ ...options.server, ...told, launch: options.launch, size: () => this.size })
+    this.surface = new LiveSurface<ScreenOfPeople>({
+      id: SCREEN, what: 'screen', now: this.now, scale: this.scale,
       ...(options.log ? { log: options.log } : {}),
+      ...(options.film ? { film: options.film } : {}),
+      running: () => this.running,
+      size: () => this.size,
+      used: () => this.used(),
+      changed: () => this.changed(),
     })
-    this.films = options.film ? new ScreenFilms({
-      ...options.film,
-      now: this.now,
-      screen: SCREEN,
-      tap: (_screen, onFrame, box) => this.live.tap(SCREEN, FILM_TAP, onFrame, box),
-      untap: () => this.live.untap(SCREEN, FILM_TAP),
-      picture: async (box) => {
-        const pixels = this.running?.picture.take(this.size)
-        if (!pixels) return null
-        const data = (await jpegOf(pixels, { ...box, quality: BROWSER_LIVE_VIEW_LIMITS.quality })).toString('base64')
-        return { data, ...jpegSize(data)!, pageWidth: pixels.width }
-      },
-      isHidden: () => this.running === null || this.takeovers.holder !== null,
-      log: options.log ?? SILENT_LOG,
-    }) : null
     this.sweeper = setInterval(() => this.sweep(), Math.max(200, SWEEP_MS * this.scale))
     this.sweeper.unref()
   }
@@ -152,7 +138,15 @@ export class WorkspaceScreen implements IScreenHost {
     if (!this.on || this.options.installed === false) return 'off'
     if (this.options.memoryMb !== null && this.options.memoryMb < SCREEN_LIMITS.memoryMb) return 'too-small'
     if (this.running) return 'running'
+    if (this.server.reason) return 'not-here'
     return this.isStarting ? 'starting' : 'ready'
+  }
+
+  /** The screen of a computer has its own size, and another one when somebody changes it there. */
+  private hasSize(size: ScreenSize): void {
+    if (size.width === this.size.width && size.height === this.size.height) return
+    this.size = size
+    this.changed()
   }
 
   /** The switch: on offers the screen, off ends it. */
@@ -170,6 +164,10 @@ export class WorkspaceScreen implements IScreenHost {
     return this.switching
   }
 
+  get films(): ScreenFilms | null {
+    return this.surface.films
+  }
+
   /** The screen while it runs. */
   get current(): RunningScreen | null {
     return this.running
@@ -177,11 +175,11 @@ export class WorkspaceScreen implements IScreenHost {
 
   /** Why no screen can be used now, in words; null when one can. */
   unavailable(): string | null {
-    return this.status === 'off' ? SCREEN_MESSAGES.off : this.status === 'too-small' ? SCREEN_MESSAGES.tooSmall : null
+    return this.status === 'off' ? SCREEN_MESSAGES.off : this.status === 'too-small' ? SCREEN_MESSAGES.tooSmall : this.status === 'not-here' ? this.server.reason! : null
   }
 
   private began(running: RunningScreen): void {
-    this.running = running
+    this.running = new ScreenOfPeople(running, () => this.size)
     this.isStarting = false
     this.used()
     const look = () => {
@@ -200,15 +198,13 @@ export class WorkspaceScreen implements IScreenHost {
 
   private over(end: ScreenEnd): void {
     const wasUp = this.running !== null || this.isStarting
-    this.films?.screenGone()
     this.running = null
     this.isStarting = false
     this.programs = []
-    this.agent = null
-    this.live.instanceGone(SCREEN)
+    this.surface.gone()
     if (wasUp) this.ended = this.endReason ?? end
     this.endReason = null
-    this.takeovers.end('ended')
+    this.surface.takeovers.end('ended')
     if (wasUp) logEvent('screen.ended', { result: this.ended })
     this.changed()
   }
@@ -228,14 +224,9 @@ export class WorkspaceScreen implements IScreenHost {
   }
 
   private sweep(): void {
-    this.takeovers.sweep()
-    // Its message in the chat gives the screen back while a person has it (`messageFrom`)
-    if (this.agent && !this.takeovers.holder && this.now() - this.agent.at >= AGENT_STALE_MS) {
-      this.agent = null
-      this.changed()
-    }
+    const isLookedAt = this.surface.sweep()
     if (!this.running) return
-    if (this.live.isWatched(SCREEN) || this.live.isTapped(SCREEN) || this.takeovers.holder) this.used()
+    if (isLookedAt) this.used()
     if (this.now() - this.usedAt < SCREEN_LIMITS.unusedMs * this.scale) return
     this.endReason = 'unused'
     void this.server.stop()
@@ -249,14 +240,16 @@ export class WorkspaceScreen implements IScreenHost {
 
   state(): ScreenState {
     const status = this.status
-    const holder = this.takeovers.holder
+    const { holder, agentSessionId } = this.surface
     return {
       status,
       size: { ...this.size },
       programs: [...this.programs],
+      ...(this.options.own ? { of: this.options.own.system } : {}),
+      ...(status === 'not-here' ? { reason: this.server.reason! } : {}),
       ...(status === 'running' && this.memory > 0 ? { memoryBytes: this.memory } : {}),
       ...(holder ? { holder: { ...holder } } : {}),
-      ...(this.agent ? { agentSessionId: this.agent.sessionId } : {}),
+      ...(agentSessionId ? { agentSessionId } : {}),
       ...(this.ended && status === 'ready' ? { ended: this.ended } : {}),
     }
   }
@@ -280,7 +273,7 @@ export class WorkspaceScreen implements IScreenHost {
     if (reason) throw new Error(reason)
   }
 
-  private needRunning(): RunningScreen {
+  private needRunning(): ScreenOfPeople {
     this.refuseUnlessUsable()
     if (!this.running) throw new Error(SCREEN_MESSAGES.notRunning)
     return this.running
@@ -295,28 +288,29 @@ export class WorkspaceScreen implements IScreenHost {
   }
 
   async stop(caller: BrowserPanelCaller): Promise<ScreenState> {
-    this.takeovers.assertMayChange(caller, 'end it')
+    this.surface.takeovers.assertMayChange(caller, 'end it')
     await this.server.stop()
     return this.state()
   }
 
   takeover(action: ScreenTakeoverAction, caller: BrowserPanelCaller): void {
     if (action === 'take-over') this.needRunning()
-    this.takeovers.act(action, caller)
+    this.surface.takeovers.act(action, caller)
   }
 
   async setSize(size: ScreenSize, caller: BrowserPanelCaller): Promise<ScreenState> {
-    this.takeovers.assertMayChange(caller, 'change its size')
+    this.surface.takeovers.assertMayChange(caller, 'change its size')
     this.refuseUnlessUsable()
+    if (this.options.own) throw new Error(SCREEN_MESSAGES.ownSize)
     if (!isScreenSize(size)) throw new Error('This is not one of the screen\'s sizes.')
     const next = { width: size.width, height: size.height }
     const running = this.running
     if (running) {
-      this.live.hold(SCREEN)
+      this.surface.live.hold(SCREEN)
       const taken = await running.driver.setSize(next.width, next.height)
       if (taken) this.size = next
-      running.picture.forget()
-      await this.live.restart(SCREEN)
+      running.forget()
+      await this.surface.live.restart(SCREEN)
       if (!taken) throw new Error('The screen did not take this size.')
       await running.driver.bringBack()
     } else {
@@ -328,181 +322,62 @@ export class WorkspaceScreen implements IScreenHost {
   }
 
   async copy(caller: BrowserPanelCaller): Promise<string | null> {
-    this.takeovers.assertMayChange(caller, 'copy from it')
+    this.surface.takeovers.assertMayChange(caller, 'copy from it')
     this.used()
     return this.needRunning().driver.copied()
   }
 
   /** The member wrote to a chat: the screen is its agent's again, when they had taken it from that agent. */
   messageFrom(sessionId: string, from: string | undefined): void {
-    if (this.agent?.sessionId === sessionId || this.waiting.has(sessionId)) this.takeovers.message(from)
+    this.surface.messageFrom(sessionId, from)
   }
 
   // -- The live picture ----------------------------------------------------------------
 
-  private source(): LiveViewSource {
-    return {
-      exists: () => this.running !== null,
-      pageSize: () => ({ ...this.size }),
-      start: async (_id, onFrame, box) => {
-        this.look?.stop()
-        this.running?.picture.forget()
-        let timer: ReturnType<typeof setTimeout> | null = null
-        let over = false
-        let busy = false
-        const step = async () => {
-          timer = null
-          const running = this.running
-          if (over || busy || !running) return
-          busy = true
-          try {
-            const pixels = running.picture.take(this.size, true)
-            if (pixels) {
-              const at = this.now()
-              const jpeg = await jpegOf(pixels, box)
-              if (!over) onFrame({ data: jpeg.toString('base64'), width: pixels.width, height: pixels.height, at })
-            }
-          } catch (error) {
-            // The server is going away: its end says so
-            logEvent('screen.picture', { result: 'failed', reason: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'warn')
-          } finally {
-            busy = false
-          }
-          if (!over && this.running) next()
-        }
-        const next = () => {
-          if (timer) clearTimeout(timer)
-          timer = setTimeout(() => void step(), this.now() < this.eagerUntil ? LOOK_AFTER_INPUT_MS : LOOK_EVERY_MS)
-        }
-        this.look = { stop: () => { over = true; if (timer) clearTimeout(timer) }, soon: () => { if (timer) next() } }
-        void step()
-      },
-      stop: async () => {
-        this.look?.stop()
-        this.look = null
-      },
-    }
-  }
-
-  /** What was just done shows at once. */
-  private eager(): void {
-    this.eagerUntil = this.now() + EAGER_FOR_MS
-    this.look?.soon()
-  }
-
   watch(options: BrowserPanelWatchOptions | undefined, caller: BrowserPanelCaller): Promise<BrowserPanelWatchResult> {
     this.needRunning()
-    this.used()
-    return this.live.watch(caller.clientId, SCREEN, options)
+    return this.surface.watch(options, caller)
   }
 
   unwatch(caller: BrowserPanelCaller): void {
-    this.live.unwatch(caller.clientId, SCREEN)
+    this.surface.unwatch(caller)
   }
 
   frameAck(seq: unknown, caller: BrowserPanelCaller): void {
-    this.live.ack(caller.clientId, SCREEN, seq)
+    this.surface.frameAck(seq, caller)
   }
 
   onFrame(listener: (clientId: string, frame: BrowserPanelFrame) => void): void {
-    this.frameListeners.add(listener)
+    this.surface.onFrame(listener)
   }
 
   releaseClient(clientId: string): void {
-    this.live.releaseClient(clientId)
+    this.surface.live.releaseClient(clientId)
   }
 
-  // -- A person's input ------------------------------------------------------------------
-
-  async input(input: unknown, caller: BrowserPanelCaller): Promise<BrowserPanelInputResult> {
-    const running = this.running
-    if (!running) return { accepted: false, applied: 0, reason: 'unknown-instance' }
-    const checked = checkInput(input)
-    if (!this.takeovers.takesInput(caller)) return { accepted: false, applied: 0, reason: 'not-holder' }
-    if ('refusal' in checked) return { accepted: false, applied: 0, reason: checked.refusal }
-    const allowed = this.rate.take(caller.clientId, checked.events.length)
-    this.used()
-    // On the picture this person has now; the queue may take a while
-    const seen = this.live.frameGeometry(SCREEN, caller.clientId)
-    let applied = 0
-    const stopped = await this.inputs.run(async (): Promise<BrowserPanelInputResult['reason'] | null> => {
-      for (const event of checked.events.slice(0, allowed)) {
-        if (this.running !== running) return 'unknown-instance'
-        // Given back while the events before this one were typed
-        if (this.takeovers.holder?.sub !== caller.sub) return 'not-holder'
-        await running.driver.person(this.onScreen(event, seen))
-        applied++
-      }
-      await running.driver.sync()
-      return null
-    }).catch(() => (this.running === running ? 'invalid' : 'unknown-instance') as BrowserPanelInputResult['reason'])
-    this.eager()
-    if (stopped) return { accepted: false, applied, reason: stopped }
-    return allowed < checked.events.length ? { accepted: false, applied, reason: 'rate' } : { accepted: true, applied }
-  }
-
-  /** From the pixels of the frame somebody saw to the screen's. */
-  private onScreen(event: BrowserPanelInput, frame: FrameShape | null): BrowserPanelInput {
-    if (event.kind !== 'mouse' && event.kind !== 'wheel') return event
-    const [across, down] = frame ? [frame.pageWidth / frame.width, frame.pageHeight / frame.height] : [1, 1]
-    const inside = (at: number, end: number) => Math.min(end - 1, Math.max(0, Math.round(at)))
-    return { ...event, x: inside(event.x * across, this.size.width), y: inside(event.y * down, this.size.height) }
+  input(input: unknown, caller: BrowserPanelCaller): Promise<BrowserPanelInputResult> {
+    return this.surface.input(input, caller)
   }
 
   // -- The agents ----------------------------------------------------------------------------
 
-  private readonly waiting = new Set<string>()
-
-  /**
-   * The screen for an action of `sessionId`'s agent: starts it when it does not run, and waits while a person or the agent
-   * of another chat has it; who waits longest is next. `goOn` false (the turn was stopped) ends the wait.
-   */
+  /** The screen for an action of `sessionId`'s agent: starts it when it does not run, and waits while a person or the agent of another chat has it. */
   async forAgent(sessionId: string, goOn: () => boolean): Promise<ScreenForAgent> {
     this.refuseUnlessUsable()
     await this.switching
-    const until = this.now() + BROWSER_TAKEOVER_MAX_MINUTES * 60_000 * this.scale
-    this.waiting.add(sessionId)
-    try {
-      while (this.takeovers.holder || this.isOthers(sessionId)) {
-        const who = this.takeovers.holder ? 'A person' : 'Another chat'
-        if (!goOn()) throw new Error(`The turn was stopped while ${who.toLowerCase()} had the screen, so nothing was done.`)
-        if (this.now() >= until) {
-          throw new Error(`${who} has had the screen for ${BROWSER_TAKEOVER_MAX_MINUTES} minutes, so nothing was done. ${this.takeovers.holder ? 'Ask them in the chat to press Give back in the Screen panel, or go' : 'Go'} on without the screen.`)
-        }
-        await pause(WAIT_STEP_MS)
-      }
-      this.agent = { sessionId, at: this.now() }
-    } finally {
-      this.waiting.delete(sessionId)
-    }
-    await this.server.start().catch(() => { throw new Error(SCREEN_MESSAGES.failed) })
-    const running = this.needRunning()
-    this.used()
-    this.agent = { sessionId, at: this.now() }
-    this.changed()
-    const seen = this.handsSeen.get(sessionId)
-    this.handsSeen.set(sessionId, this.hands)
-    return { ...running, size: { ...this.size }, handedBack: seen !== undefined && seen !== this.hands }
-  }
-
-  /** Whether the agent of another chat has the screen, or waits for it longer. */
-  private isOthers(sessionId: string): boolean {
-    if (this.agent) return this.agent.sessionId !== sessionId
-    const [first] = this.waiting
-    return first !== undefined && first !== sessionId
+    const { handedBack } = await this.surface.forAgent(sessionId, goOn, () => this.server.start().catch(() => { throw new Error(SCREEN_MESSAGES.failed) }))
+    const { driver, picture } = this.needRunning()
+    return { driver, picture, size: { ...this.size }, handedBack }
   }
 
   /** The agent's action is done: what it changed shows soon. */
   agentActed(): void {
-    this.eager()
+    this.surface.eager()
   }
 
   /** The chat's turn is over: its agent does not drive any more. */
   agentLeft(sessionId: string): void {
-    this.films?.discard(sessionId)
-    if (this.agent?.sessionId !== sessionId) return
-    this.agent = null
-    this.changed()
+    this.surface.agentLeft(sessionId)
   }
 
   get idle(): boolean {

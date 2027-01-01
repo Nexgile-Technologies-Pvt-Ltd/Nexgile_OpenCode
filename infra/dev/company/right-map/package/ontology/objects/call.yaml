@@ -1,0 +1,19 @@
+id: call
+title: Calls
+description: Who of us called which company.
+table: crm.calls
+key: [id]
+fields:
+  id: { type: integer, title: Number, agents_may: [show] }
+  account_no: { type: string, title: Account, agents_may: [show, join] }
+  called_at: { type: string, format: date-time, title: Called at, agents_may: [show, group] }
+  called_by: { type: string, title: Called by, personal: true, agents_may: [show] }
+  topic: { type: string, title: Topic, agents_may: [show, group] }
+questions:
+  connection: crm
+  rows: [{ who: role:staff, all: true }]
+  time_zone: Europe/Berlin
+state: approved
+source: { kind: database, ref: crm, place: crm.calls }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

@@ -37,13 +37,12 @@ import { pointProblem, type PointProblem } from '../open-points/model'
 import { PointProblemNotice } from '../open-points/parts'
 import { differencePath, openPointPath, projectPath, testBugPath, testCasePath, workItemPath } from '../paths'
 import { useProjectPeople } from '../project-people'
-import { specsProblem } from '../specs-errors'
 import { askAboutDifference } from './ask-agent'
 import { askedTooWords, firstWords, givenWords, isGiven, nextWords } from './asked'
 import { Changes } from './Changes'
 import { againWords, coworkOf, followsOf, problemKey, sidesToAsk, type Sentence } from './follows'
 import { answersOf, opinionSide, rightOf, sideName, type AnswerView, type Words } from './model'
-import { PersonForm, PRESS, Spinner, WORDS_MAX } from './PersonForm'
+import { PersonForm, personProblem, PRESS, Spinner, WORDS_MAX } from './PersonForm'
 import { bodyOfStays, faultsOfStays, NOT_SAID, StaysFields, type MustStay } from './MustStay'
 import { SIDE_ICONS, SideCards } from './SideCards'
 import { sayName, sideValue } from './side-words'
@@ -103,7 +102,7 @@ export function DifferenceView(props: DifferenceViewProps) {
         const reason = reasonOf(error)
         const lost = reason === 'decided' || reason === 'changed' || reason === 'gone' ? reason : null
         // MAP-5: what the same code is known for already may say the opposite
-        const problem = codeOf(error) === 'open_point_exists' ? pointProblem(error) : specsProblem(error)
+        const problem = codeOf(error) === 'open_point_exists' ? pointProblem(error) : personProblem(error)
         // read first, so that the words stand beside what they are about
         if (lost || problem.gone || problem.notAllowed) await reload()
         if (!('silent' in problem) || !problem.silent) setNotice(lost ? { key: `specs.differences.lost.${lost}` } : problem)
@@ -129,13 +128,15 @@ export function DifferenceView(props: DifferenceViewProps) {
     if (isDone) setCowork(start === 'ask' ? { kind: 'asked' } : item ? { kind: 'dialog', item } : null)
   }
   const isWaiting = d.state === 'open' || d.state === 'asked'
+  const isBehind = cowork?.kind === 'dialog'
   useEffect(() => {
-    const to = done.current === 'ask' ? asked.current : done.current === 'answer' && !isWaiting ? result.current : null
+    // Nothing behind the start dialog can have the focus: when it came in the same step as the answer, the focus goes there once it is closed
+    const to = isBehind ? null : done.current === 'ask' ? asked.current : done.current === 'answer' && !isWaiting ? result.current : null
     if (!to) return
     done.current = null
     to.focus({ preventScroll: true })
     to.scrollIntoView({ block: 'nearest' })
-  }, [d, isWaiting])
+  }, [d, isWaiting, isBehind])
 
   const takeBack = () => void run('reopen', () => client.call('specs.differences.reopen', { params }))
   const again = () => run('again', () => client.call('specs.differences.work', { params }))

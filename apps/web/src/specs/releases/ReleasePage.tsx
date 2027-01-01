@@ -14,7 +14,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ReleaseContents, ReleaseDocument, SpecProjectDetail } from '@nexgile/platform-client'
+import type { ReleaseContents, SpecProjectDetail } from '@nexgile/platform-client'
 import { ArrowLeft, Lock } from 'lucide-react'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { codeOf } from '../../shell/errors'
@@ -30,7 +30,7 @@ import { printedMoment } from '../signatures/model'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { RELEASE_VIEWS, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, type ReleaseView } from '../paths'
 import { FrozenScope } from '../scope/frozen'
 import { useVersionTimes } from '../versions/parts'
@@ -38,6 +38,7 @@ import { AskAboutRelease } from './AskAgentButtons'
 import { FrozenDocument } from './FrozenDocument'
 import type { FrozenLink, FrozenPlace } from './links'
 import { DOCUMENT_KIND_KEYS, documentGroups, filterGroups, releaseProblem, retryUnlessGone } from './model'
+import { useDocumentName, useNameInSpec, usePhaseWords } from './release-words'
 import { ApprovedMark, DownloadRelease, Fact, ReleaseKindBadge, useCodeWords, useFrozenWords, useHolds, useReleaseDownload, type ReleasesClient } from './parts'
 import { ReleaseInShort, useReleaseInBar } from './ReleaseBar'
 import { ReleaseControls } from './ReleaseControls'
@@ -305,14 +306,6 @@ function OpenDocument({ org, project, releaseId, documentId, client, contents, s
   )
 }
 
-const PHASE_KEYS: Readonly<Record<string, string>> = { requirements: DOCUMENT_KIND_KEYS.requirements, bugfix: DOCUMENT_KIND_KEYS.bugfix, design: DOCUMENT_KIND_KEYS.design, tasks: DOCUMENT_KIND_KEYS.tasks }
-
-/** A phase's words (`requirements`, …); a phase this version does not know keeps its own name. */
-export function usePhaseWords(): (phase: string) => string {
-  const { t } = useTranslation()
-  return (phase) => (Object.hasOwn(PHASE_KEYS, phase) ? t(PHASE_KEYS[phase]!) : phase)
-}
-
 function Approvals({ contents }: { contents: ReleaseContents }) {
   const { t } = useTranslation()
   const { dateTime } = useVersionTimes()
@@ -347,18 +340,4 @@ function Approvals({ contents }: { contents: ReleaseContents }) {
       </ul>
     </section>
   )
-}
-
-type Named = { kind: ReleaseDocument['kind']; title: string; spec: { title: string } | null }
-
-/** What a document of a spec is called beside its spec: its kind, or an API contract's file name (a spec can have several); null for another document. */
-export function useNameInSpec(): (d: Named) => string | null {
-  const { t } = useTranslation()
-  return (d) => (d.spec === null ? null : d.kind === 'contract' ? d.title : t(DOCUMENT_KIND_KEYS[d.kind]))
-}
-
-/** A document's name as the comparison and the lists say it: its spec with its kind, or its own title. */
-export function useDocumentName(): (d: Named) => string {
-  const nameInSpec = useNameInSpec()
-  return (d) => (d.spec ? `${d.spec.title}: ${nameInSpec(d)}` : d.title)
 }

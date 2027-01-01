@@ -250,6 +250,7 @@ test('two operators at the same moment: both stops are listed, and it goes on on
   }
   // both take away the same one
   for (const page of [one, two]) {
+    await expect(holds(page).filter({ hasText: 'Reason of Otto' }).getByRole('button')).toHaveAccessibleDescription(/Otto stopped it on/)
     await holds(page).filter({ hasText: 'Reason of Otto' }).getByRole('button').click()
     await dialog(page).getByLabel('Why may it go on?').fill('Over')
   }
@@ -384,9 +385,36 @@ test('an auditor asks which agents read personal data: which data, for which wor
   await small.close()
 })
 
+test('how many agents a filter finds is said as soon as it is known, and stays while the next answer is on the way', async ({ context, bench }) => {
+  const page = await open(bench, context, 'finance')
+  const which = main(page).getByRole('combobox', { name: 'Which ones' })
+  const choices = () => which.getByRole('option').allTextContents()
+  await expect(which).toContainText(/All agents \(\d+\)/)
+  const known = await choices()
+  let goOn = (): void => undefined
+  const hold = async (): Promise<void> => {
+    const held = new Promise<void>((resolve) => (goOn = resolve))
+    await page.route('**/api/v1/areas/finance/agents**', async (route) => (await held, route.continue()))
+  }
+  await hold()
+  await which.selectOption({ index: 1 })
+  await main(page).getByRole('button', { name: 'Find' }).click()
+  await expect(page).toHaveURL(/only=problems/)
+  expect(await choices()).toEqual(known)
+  goOn()
+  await expect(main(page).getByText('No agent fits.').or(main(page).getByText(/^1 to /))).toBeVisible()
+  await page.unrouteAll({ behavior: 'wait' })
+  await hold()
+  await page.reload()
+  // no 0 that says nothing is wrong
+  await expect(which).toContainText('With a problem (…)')
+  goOn()
+  await expect.poll(choices).toEqual(known)
+})
+
 test('an area without an agent, and an agent that is not there', async ({ context, bench }) => {
   const page = await open(bench, context, 'island')
-  await expect(main(page).getByText('No release in this area is active, so there is no agent yet.')).toBeVisible()
+  await expect(main(page).getByText('No active release in this area has an agent yet. An administrator installs and activates one under “Releases”.')).toBeVisible()
   await page.goto(`${listAt(bench, 'island')}/bookings/refund-booker`)
   await expect(h1(page)).toHaveText('Agent')
   await expect(main(page).getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0)

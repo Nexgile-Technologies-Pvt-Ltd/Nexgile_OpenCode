@@ -37,15 +37,16 @@ import { suggestionsIn } from '@nexgile/spec-editor'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatNumber } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
-import { focusSoon } from '@nexgile/ui/focus-soon'
+import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { openThread } from '../comments/attach'
 import { commentStoreFor } from '../comments/store'
 import { ShellLink } from '../components/parts'
 import { SPECS_AREA } from '../components/specs-styles'
+import { tellRefused } from '../components/unsaved-elsewhere'
 import { choosingWords } from '../editor/chosen-words'
 import { uncoverText } from '../editor/document-frame'
 import { showPlace } from '../editor/reveal'
-import type { SpecDocumentContext } from '../editor/registries'
+import { nameOfDocument, type SpecDocumentContext } from '../editor/registries'
 import { shownText } from '../editor/shown-text'
 import { asksForRequest, WriteRequestLink } from '../change-requests/WriteRequestLink'
 import { useAnswerOrder } from '../hooks/answer-order'
@@ -86,9 +87,10 @@ import { filtersKeyOf } from './review-model'
 import { useReviewStore, type ReviewStore } from './review-state'
 import { basisOf, SuggestionBasis } from './SuggestionBasis'
 import { sourcesStoreFor, useSourcesSnapshot } from '../sources/store'
-import { useShellPath } from '../../shell/router'
-import { useFlag } from '../../shell/flags'
+import { currentPath, useShellPath } from '../../shell/router'
+import { useFlag, useSetFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
+import { isHandledBySession } from '../../shell/errors'
 import { useAgentDrawer } from '../agent/chat/drawer-state'
 import { askPath } from '../paths'
 import { serverNow } from '../../server-clock'
@@ -107,7 +109,10 @@ export type Decision = 'accept' | 'reject'
 
 export interface SuggestionsPanelViewProps {
   compactEmpty?: boolean
-  status: 'loading' | 'ready'
+  /** `failed`: they could not be read, so nobody knows whether some wait. */
+  status: 'loading' | 'ready' | 'failed'
+  onReadAgain?: () => void
+  isReadingAgain?: boolean
   now: number
   /** Pending suggestions, in document order. */
   pending: readonly Suggestion[]
@@ -163,6 +168,8 @@ export interface SuggestionsPanelViewProps {
   onOpenThread?(threadId: string): void
   /** SYNC-4: false while `specs.suggestion_answers` is off: accepting then leaves the comment open, and the card says so. */
   answersOn?: boolean
+  /** TIM-2: true where a model has a word in place of its name: the badge of the agent then names no model. */
+  hidesModels?: boolean
   /** `why`: the reason that the person wrote, for whoever suggested it. */
   onDecide(id: string, decision: Decision, why?: string): void
   /** The person signed in: who may only suggest takes their own suggestion back (whoever decides rejects it instead). */
@@ -174,9 +181,10 @@ export interface SuggestionsPanelViewProps {
   onRetry(): void
 }
 
-function Badge({ record, chatHref }: { record: Pick<Suggestion, 'source' | 'sourceRef'>; chatHref?: string | null }) {
+function Badge({ record, chatHref, hidesModels }: { record: Pick<Suggestion, 'source' | 'sourceRef'>; chatHref?: string | null; hidesModels?: boolean }) {
   const { t } = useTranslation()
-  const badge = sourceBadge(record, t)
+  const named = sourceBadge(record, t)
+  const badge = hidesModels && record.source === 'agent' ? { ...named, name: null } : named
   return (
     <span className="inline-flex min-w-0 max-w-full items-baseline gap-1" data-source-badge={badge.source}>
       <span className="shrink-0 rounded border border-border bg-foreground/[0.04] px-1 text-label-sm font-medium">{badge.label}</span>
@@ -192,7 +200,7 @@ function Badge({ record, chatHref }: { record: Pick<Suggestion, 'source' | 'sour
 
 function Texts({ record }: { record: Suggestion }) {
   const { t } = useTranslation()
-  const words = shortChange(shownText(record.beforeText, t), shownText(record.afterText, t))
+  const words = shortChange(shownText(record.beforeText, t, record.afterText), shownText(record.afterText, t, record.beforeText))
   return (
     <span className="flex min-w-0 flex-col gap-0.5 text-left text-label-sm">
       {record.beforeText !== '' && (
@@ -281,7 +289,7 @@ function RejectWithReason({ record, author, busy, onReject, onClose }: { record:
 /** What the buttons of an entry do. */
 type ItemActions = Pick<SuggestionsPanelViewProps, 'onShow' | 'onOpenThread' | 'onDecide' | 'onReopen' | 'onWithdraw'>
 
-interface PendingItemProps extends Pick<SuggestionsPanelViewProps, 'proposed' | 'pathname' | 'answersOn' | 'canDecide' | 'busy'> {
+interface PendingItemProps extends Pick<SuggestionsPanelViewProps, 'proposed' | 'pathname' | 'answersOn' | 'hidesModels' | 'canDecide' | 'busy'> {
   record: Suggestion
   /** When it was made, in words. */
   ago: string
@@ -312,7 +320,7 @@ const PendingItem = memo(function PendingItem({ record, ago, shown, changed, cha
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-label-sm">
         <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: suggestionColour(record.source === 'person' ? (record.authorUserId ?? '') : `${record.source}:${record.authorUserId ?? ''}`) }} />
         <span className="min-w-0 break-words font-medium" data-suggestion-author="">{author}</span>
-        <Badge record={record} chatHref={chatHref} />
+        <Badge record={record} chatHref={chatHref} hidesModels={props.hidesModels} />
         <When at={record.createdAt} ago={ago} />
       </div>
       <button
@@ -404,7 +412,7 @@ const PendingItem = memo(function PendingItem({ record, ago, shown, changed, cha
 
 const decidedTime = (record: Suggestion) => record.decidedAt ?? record.updatedAt
 
-const DecidedItem = memo(function DecidedItem({ record, ago, chatHref, isAsked = false }: { record: Suggestion; ago: string; chatHref: string | null; isAsked?: boolean }) {
+const DecidedItem = memo(function DecidedItem({ record, ago, chatHref, isAsked = false, hidesModels }: { record: Suggestion; ago: string; chatHref: string | null; isAsked?: boolean; hidesModels?: boolean }) {
   const { t } = useTranslation()
   return (
     <li
@@ -416,7 +424,7 @@ const DecidedItem = memo(function DecidedItem({ record, ago, chatHref, isAsked =
     >
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-label-sm">
         <span className="min-w-0 break-words font-medium">{authorOf(record, t)}</span>
-        <Badge record={record} chatHref={chatHref} />
+        <Badge record={record} chatHref={chatHref} hidesModels={hidesModels} />
       </div>
       {/* what was accepted, not what was proposed, where somebody changed it before */}
       <Texts record={record.acceptedText === undefined ? record : { ...record, afterText: record.acceptedText }} />
@@ -478,9 +486,9 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
     linkName !== null ? t(decision === 'accept' ? 'specs.suggestions.panel.acceptAllFrom' : 'specs.suggestions.panel.rejectAllFrom', { name: linkName, count: shown.length }) : bulkLabel(props.filter, decision, shown.length, props.options, t)
   return (
     <section className="flex flex-col gap-2" aria-labelledby="spec-suggestions-heading" aria-busy={props.busy || props.status === 'loading'} data-suggestions-panel="">
-      <h2 id="spec-suggestions-heading" className={compact ? 'flex flex-col items-center gap-3 py-5 text-center text-label font-medium' : 'text-label-lg font-semibold'}>
+      <h2 id="spec-suggestions-heading" tabIndex={-1} className={compact ? 'flex flex-col items-center gap-3 py-5 text-center text-label font-medium' : 'text-label-lg font-semibold'}>
         {compact && <MessageSquarePlus aria-hidden className="size-10 rounded-xl bg-accent-tint p-2.5 text-accent" />}
-        {compact ? t('specs.suggestions.panel.empty') : t('specs.suggestions.panel.pendingHeading', { count: props.pending.length })}
+        {compact ? t('specs.suggestions.panel.empty') : props.status !== 'ready' && props.pending.length === 0 ? t('specs.suggestions.panel.title') : t('specs.suggestions.panel.pendingHeading', { count: props.pending.length })}
       </h2>
       <div className="sr-only" role="status" data-suggestions-outcome="">
         {props.outcome.map((o) => t(o.key, o.values)).join(' ')}
@@ -500,6 +508,18 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
                   {t('specs.suggestions.panel.retry')}
                 </SecondaryButton>
               ))}
+            </span>
+          </Notice>
+        </div>
+      )}
+      {props.status === 'failed' && (
+        <div data-suggestions-not-read="">
+          <Notice>
+            <span className="flex flex-col items-start gap-1.5">
+              <span>{t('specs.suggestions.panel.notRead')}</span>
+              <SecondaryButton className="h-7 px-2 text-label-sm" onClick={() => !props.isReadingAgain && props.onReadAgain?.()} aria-disabled={props.isReadingAgain || undefined} aria-busy={props.isReadingAgain || undefined} data-suggestions-read-again="">
+                {t('specs.suggestions.panel.retry')}
+              </SecondaryButton>
             </span>
           </Notice>
         </div>
@@ -618,6 +638,7 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
               proposed={props.proposed}
               pathname={props.pathname}
               answersOn={props.answersOn}
+              hidesModels={props.hidesModels}
               canDecide={props.canDecide}
               asksToReopen={Boolean(props.lockedFile && props.onReopen)}
               mayOpenThread={props.onOpenThread !== undefined}
@@ -637,7 +658,7 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
           </h3>
           <ol className="flex flex-col divide-y divide-border rounded-md border border-border" aria-labelledby="spec-suggestions-decided" data-suggestions-decided="">
             {props.decided.map((r) => (
-              <DecidedItem key={r.id} record={r} ago={ago(decidedTime(r))} chatHref={props.chatHref?.(r) ?? null} isAsked={r.id === props.asked} />
+              <DecidedItem key={r.id} record={r} ago={ago(decidedTime(r))} chatHref={props.chatHref?.(r) ?? null} isAsked={r.id === props.asked} hidesModels={props.hidesModels} />
             ))}
           </ol>
           {props.hasMoreDecided && (props.onMoreDecided
@@ -691,6 +712,8 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   useSyncExternalStore(records.subscribe, records.version, records.version)
   const marks = useMarksInDocument(ctx.editor)
   const positions = useMemo(() => new Map([...marks].map(([id, m]) => [id, m.from])), [marks])
+  const isRead = useSyncExternalStore(records.subscribe, records.isRead, records.isRead)
+  const isUnreadable = useSyncExternalStore(records.subscribe, records.isUnreadable, records.isUnreadable)
   const [loaded, setLoaded] = useState(false)
   const [decided, setDecided] = useState<Suggestion[]>([])
   const [decidedMost, setDecidedMost] = useState(DECIDED_SHOWN)
@@ -710,8 +733,10 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   const { project } = useAgentDrawer()
   const askPage = project && project.projectId === ctx.projectId && !ctx.shared ? askPath(project.orgSlug, project.projectKey) : null
   const answersOn = useFlag('specs.suggestion_answers', ctx.guest ? null : ctx.orgId)
+  const hidesModels = useSetFlag('specs.full_depth', ctx.guest ? null : ctx.orgId)
   const { proposed } = useSourcesSnapshot(sourcesStoreFor(client, ctx.orgId, ctx.documentId))
   const pathname = useShellPath()
+  const documentWords = nameOfDocument(ctx)
   const right = useDecideRight(client, ctx)
   const [busy, setBusy] = useState(false)
   const [changed, setChanged] = useState<ReadonlySet<string>>(new Set())
@@ -771,6 +796,17 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
     void reload()
   }, [reload])
 
+  // the button goes away with the sentence when the list has come: who pressed it goes on at the heading
+  const [isReadingAgain, setReadingAgain] = useState(false)
+  const readAgain = () => {
+    setReadingAgain(true)
+    void reload().then(() => {
+      if (!alive.current) return
+      setReadingAgain(false)
+      if (records.isRead() && (isFocusLost() || document.activeElement?.matches('[data-suggestions-read-again]'))) focusSoon(() => document.getElementById('spec-suggestions-heading'))
+    })
+  }
+
   // RVW-4: a link names one that is decided, which can be older than those of the list
   const linked = useAskedSuggestion()
   const [found, setFound] = useState<Suggestion | null>(null)
@@ -827,16 +863,19 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
       setBusy(true)
       setError(null)
       setOutcome([])
+      const path = currentPath()
       try {
         await action()
       } catch (err) {
         if (alive.current) setError({ key: keyOf(err), ids, retry: () => void run(action, ids, keyOf) })
+        // they went on before the answer was there
+        else tellRefused({ orgId: ctx.orgId, name: documentWords, path }, err, (e) => ({ key: keyOf(e), retryable: RETRYABLE_ERRORS.has(keyOf(e)), silent: isHandledBySession(e) }), action)
       } finally {
         if (alive.current) setBusy(false)
         void reload()
       }
     },
-    [reload],
+    [ctx.orgId, documentWords, reload],
   )
 
   const decideOne = useCallback(
@@ -886,7 +925,9 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   return (
     <SuggestionsPanelView
       compactEmpty={ctx.kind === 'knowledge'}
-      status={loaded ? 'ready' : 'loading'}
+      status={!isRead && isUnreadable ? 'failed' : loaded && isRead ? 'ready' : 'loading'}
+      onReadAgain={readAgain}
+      isReadingAgain={isReadingAgain}
       now={now}
       pending={pending}
       decided={found && !decided.some((r) => r.id === found.id) ? [found, ...decided] : decided}
@@ -939,6 +980,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
       onShow={(id) => void showSuggestion(ctx.editor, id)}
       onOpenThread={(threadId) => openThread(commentStoreFor(client, ctx.orgId, ctx.documentId), threadId)}
       answersOn={answersOn}
+      hidesModels={hidesModels}
       proposed={proposed}
       pathname={pathname}
       onDecide={decideOne}

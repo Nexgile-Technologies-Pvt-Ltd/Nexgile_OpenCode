@@ -10,7 +10,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { detectSandboxBackend, overlapsAny } from '@nexgile/shared/sandbox'
 import { addOwnOrgSkillsRepository, syncOrgSkills, type OrgSkillsEnvironment } from '@nexgile/shared/skills'
 import { evaluateSkillsPolicy, NO_SKILLS_POLICY } from '@nexgile/shared/skills/skills-policy'
@@ -143,6 +143,13 @@ describe.skipIf(NOT_ON_WINDOWS)('planGitCall', () => {
     }
     expect(readable(join(folder, 'credentials.sock'))).toEqual([folder])
     for (const other of ['', join(root, 'plan', 'run', 'git-credentials.sock'), join(sessionGitDir, 'x.sock'), join(sessionGitDir, 'gone', 'credentials.sock'), join(folder, 'deeper', 'x.sock')]) expect(readable(other)).toEqual([])
+    // what the runner commits by itself is signed from a folder that a setting names (PRQ-7)
+    const setting = (value: string) => {
+      const plan = planGitCall({ argv: ['commit'], cwd: repo, env: { NEXGILE_GIT_CREDENTIAL_SOCKET: join(root, 'plan', 'run', 'git-credentials.sock.own'), GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'include.path', GIT_CONFIG_VALUE_0: value } }, { ...ctx, sessionGitDir })
+      return plan.mode === 'sandbox' && plan.readable.filter(path => !path.startsWith(ctx.worktreeRoots[0]!))
+    }
+    expect(setting(join(folder, 'command'))).toEqual([folder])
+    for (const other of [join(sessionGitDir, 'x'), join(folder, 'deeper', 'x'), '/etc/passwd']) expect(setting(other)).toEqual([])
     expect(readable(join(folder, 'credentials.sock'), ctx)).toEqual([])
   })
 
@@ -236,8 +243,9 @@ describe.skipIf(NOT_ON_WINDOWS)('planGitCall', () => {
 
 describe('environment and settings', () => {
   it('takes the shim\'s folder out of PATH', () => {
-    expect(pathWithout('/run/nexgile/git-sandbox/bin:/opt/nexgile/bin::/usr/bin', ['/run/nexgile/git-sandbox/bin'])).toBe('/opt/nexgile/bin:/usr/bin')
-    const env = commandEnv({ PATH: '/x/bin:/usr/bin', HOME: '/h' }, 'other', { dropped: new Set(), workspaceSecrets: () => ({}), pathDropped: () => ['/x/bin'] })
+    const path = (...folders: string[]) => folders.join(delimiter)
+    expect(pathWithout(path('/run/nexgile/git-sandbox/bin', '/opt/nexgile/bin', '', '/usr/bin'), ['/run/nexgile/git-sandbox/bin'])).toBe(path('/opt/nexgile/bin', '/usr/bin'))
+    const env = commandEnv({ PATH: path('/x/bin', '/usr/bin'), HOME: '/h' }, 'other', { dropped: new Set(), workspaceSecrets: () => ({}), pathDropped: () => ['/x/bin'] })
     expect(env).toEqual({ PATH: '/usr/bin', HOME: '/h' })
   })
 

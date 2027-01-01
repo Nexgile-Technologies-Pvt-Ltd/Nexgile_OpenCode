@@ -22,7 +22,7 @@ const isZone = (text: string): boolean => text.includes('/') || text === 'UTC'
 const VALUES: Readonly<Record<string, string>> = {
   keys: 'studio.words.shape.keys', values: 'studio.words.shape.values', month_start: 'studio.words.shape.monthStart', month_end: 'studio.words.shape.monthEnd',
   base64_encode: 'studio.words.shape.toBase64', base64_decode: 'studio.words.shape.fromBase64', url_encode: 'studio.words.shape.toUrl', url_decode: 'studio.words.shape.fromUrl',
-  parse_json: 'studio.words.shape.fromJson',
+  parse_json: 'studio.words.shape.fromJson', to_short_table: 'studio.words.shape.toShortTable', parse_short_table: 'studio.words.shape.fromShortTable',
 }
 const LATER: Readonly<Record<string, string>> = {
   years: 'studio.words.shape.later.years', months: 'studio.words.shape.later.months', weeks: 'studio.words.shape.later.weeks', days: 'studio.words.shape.later.days',
@@ -108,7 +108,7 @@ const PARTS: Readonly<Record<string, string>> = {
   where: 'studio.words.reshape.where', sort: 'studio.words.reshape.sort', first: 'studio.words.reshape.first', unique: 'studio.words.reshape.unique', sum: 'studio.words.reshape.sum', join: 'studio.words.reshape.join',
   chunk: 'studio.words.reshape.chunk', flatten: 'studio.words.reshape.flatten', date_add: 'studio.words.reshape.moveDate', working_days_between: 'studio.words.reshape.workingDays', month_start: 'studio.words.reshape.month', month_end: 'studio.words.reshape.month',
   base64_encode: 'studio.words.reshape.base64', base64_decode: 'studio.words.reshape.base64', url_encode: 'studio.words.reshape.url', url_decode: 'studio.words.reshape.url',
-  parse_json: 'studio.words.reshape.readJson', parse_csv: 'studio.words.reshape.readTable', to_csv: 'studio.words.reshape.writeTable',
+  parse_json: 'studio.words.reshape.readJson', parse_csv: 'studio.words.reshape.readTable', to_csv: 'studio.words.reshape.writeTable', to_short_table: 'studio.words.reshape.writeShortTable', parse_short_table: 'studio.words.reshape.readShortTable',
 }
 /** What makes other lists of the lists comes first. That a step also filters or sorts is read only when there is room. */
 const [FIRST, LAST] = [new Set(['merge', 'group', 'group_sum', 'chunk', 'flatten']), new Set(['where', 'sort', 'first', 'unique', 'sum', 'join'])]
@@ -154,8 +154,9 @@ function expressionsOf(results: unknown): string[] {
   if (typeof results !== 'object' || results === null || Array.isArray(results)) return []
   return Object.values(results).flatMap((result) => {
     if (typeof result !== 'object' || result === null) return [result]
-    const { each, fields, value } = result as Record<string, unknown>
-    return [value, each, ...(typeof fields === 'object' && fields !== null ? Object.values(fields) : [])]
+    const { each, fields, value, where } = result as Record<string, unknown>
+    const all = (inside: unknown): unknown[] => (typeof inside === 'object' && inside !== null ? Object.values(inside) : [])
+    return [value, each, ...all(fields), ...all(where)]
   }).filter((one) => typeof one === 'string')
 }
 

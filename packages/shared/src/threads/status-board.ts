@@ -24,7 +24,7 @@
 
 import type { ThreadRecord } from './types.ts'
 import { threadState, type ThreadState } from './state.ts'
-import { threadStateLabelKey } from './waits.ts'
+import { threadStateLabelKey, threadStateLabelValues } from './waits.ts'
 import { threadAskLine } from './approvals.ts'
 
 /** The collection the board's rows live in, each row's id the thread's id. */
@@ -113,6 +113,11 @@ export const STATUS_BOARD_ENGLISH: Readonly<Record<string, string>> = {
   'threads.state.working': 'Working',
   'threads.state.checking': 'Checking its work',
   'threads.state.queued': 'Queued',
+  'threads.state.waitsForMachine': 'Waits for a machine, place {{place}}',
+  'threads.state.machineStarts': 'Its machine starts',
+  'threads.state.waitsForRules': 'Waits: a set of rules allows {{count}} at once',
+  'threads.state.noneAllowed': 'Waits: a set of rules allows no threads now',
+  'threads.state.stoppedByRules': 'Stopped by a set of rules',
   'threads.state.needsYou': 'Needs you',
   'threads.state.finished': 'Finished',
   'threads.state.blocked': 'Blocked',
@@ -164,7 +169,7 @@ function line(text: string): string {
 
 type BoardThread = Pick<ThreadRecord,
   | 'id' | 'title' | 'createdAt' | 'resolvedAt' | 'resolvedBy' | 'needsYou' | 'running' | 'stopped' | 'lastReport'
-  | 'sessionId' | 'setup' | 'budget' | 'waitFailed' | 'folderRequest' | 'asks' | 'pr'>
+  | 'sessionId' | 'setup' | 'budget' | 'waitFailed' | 'folderRequest' | 'asks' | 'pr' | 'machine' | 'heldBack'>
 
 /**
  * What a thread needs from the person now, in a line, or "" when it waits on nothing: its
@@ -189,7 +194,7 @@ export function statusBoardNeeds(thread: BoardThread, words: StatusBoardWords = 
   if (thread.running) return ''
   if (thread.stopped) {
     const reason = thread.stopped.reason
-    return reason === 'coordinator' || reason === 'rewound' ? '' : words('threads.statusBoard.needs.stopped')
+    return reason === 'coordinator' || reason === 'rewound' || thread.heldBack ? '' : words('threads.statusBoard.needs.stopped')
   }
   if (report?.outcome === 'blocked') return line(words('threads.statusBoard.needs.blocked', { text: report.waitsOn?.trim() || report.summary }))
   if (report?.outcome === 'failed') return line(words('threads.statusBoard.needs.failed', { text: report.summary }))
@@ -201,7 +206,7 @@ export function statusBoardFacts(thread: BoardThread, words: StatusBoardWords = 
   const state = threadState(thread)
   return {
     title: thread.title,
-    state: words(threadStateLabelKey(thread)),
+    state: words(threadStateLabelKey(thread), threadStateLabelValues(thread)),
     stateKey: state,
     tone: statusBoardTone(state),
     pr: thread.pr

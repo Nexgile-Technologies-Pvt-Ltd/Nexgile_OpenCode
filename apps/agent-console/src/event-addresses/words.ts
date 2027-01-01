@@ -8,6 +8,12 @@ import type { Address, SignForm } from './form.ts'
 
 export type Arrival = Answer<'event_addresses.arrivals'>['arrivals'][number]
 
+/** Why every event is refused now: `customer is missing`. Null: nothing is wrong. */
+export function lacksWords({ t }: Pick<Texts, 't'>, { lacks, lacksChoice }: Pick<Address, 'lacks' | 'lacksChoice'>): string | null {
+  if (lacks !== null) return t('starts.wrong.missing', { value: visible(lacks) })
+  return lacksChoice === null ? null : t('chosen.later.wrong', { value: visible(lacksChoice) })
+}
+
 export const nameOf = ({ title, workflowTitle, workflow }: Pick<Address, 'title' | 'workflowTitle' | 'workflow'>): string => visible(title ?? workflowTitle ?? workflow)
 /** `Returns 1.8.0`, and before it the workflow, where the address has a title of its own. */
 export function ofWorkflow({ title, workflowTitle, workflow, packageTitle, package: name, version }: Address): string {
@@ -52,10 +58,12 @@ const WHY: Readonly<Record<string, TextKey>> = {
   // no run came of it
   no_such_workflow: 'addresses.why.gone', not_started_this_way: 'addresses.why.gone', not_open: 'addresses.why.not_open', case_taken: 'addresses.why.case_taken', say_which: 'addresses.why.case_taken', release_revoked: 'addresses.why.release',
   release_unusable: 'addresses.why.release', input_wrong: 'addresses.why.input_wrong', no_case_key: 'addresses.why.no_case_key', case_key_hidden: 'addresses.why.case_key_hidden', content_refused: 'addresses.why.content_refused',
-  header_wrong: 'addresses.why.header_wrong', other_input: 'addresses.why.other_input', busy: 'addresses.why.busy', files_wait: 'addresses.why.files_wait', budget_over: 'addresses.why.budget_over', runtime_full: 'addresses.why.runtime_full',
+  header_wrong: 'addresses.why.header_wrong', other_input: 'addresses.why.other_input', busy: 'addresses.why.busy', files_wait: 'addresses.why.files_wait', choice_wrong: 'addresses.why.choice_wrong', other_choice: 'addresses.why.other_choice', budget_over: 'addresses.why.budget_over', runtime_full: 'addresses.why.runtime_full',
 }
 /** Of a value of the run that does not fit: these need its place. */
-const OF_VALUE: Readonly<Record<string, TextKey>> = { missing: 'addresses.why.value.missing', wrong_type: 'addresses.why.value.wrong_type', unknown_field: 'addresses.why.value.unknown_field' }
+const OF_VALUE: Readonly<Record<string, TextKey>> = {
+  choice_wrong: 'chosen.later.wrong', no_choice: 'chosen.later.wrong', other_choice: 'addresses.why.other_choice',
+  missing: 'addresses.why.value.missing', wrong_type: 'addresses.why.value.wrong_type', unknown_field: 'addresses.why.value.unknown_field' }
 
 type Said = Pick<Arrival, 'outcome' | 'why' | 'place' | 'field'>
 /** Why no run came of it: `customer.id is missing`. Null: one came, or there is no more to say. */
@@ -63,6 +71,8 @@ export function whyWords({ t }: Pick<Texts, 't'>, { outcome, why, place, field }
   if (!isBad({ outcome })) return null
   if (outcome === 'too_many') return t('addresses.why.too_many')
   const at = place ?? field
+  // the word that stands there belongs to no connection
+  if ((why === 'choice_wrong' || why === 'no_choice') && place !== null) return t('addresses.why.choice', { place: visible(shortPlace(place)) })
   if (why !== null && at !== null) return t(Object.hasOwn(OF_VALUE, why) ? OF_VALUE[why]! : 'addresses.why.value.wrong', { place: visible(shortPlace(at)) })
   return t(why !== null && Object.hasOwn(WHY, why) ? WHY[why]! : 'addresses.why.other')
 }

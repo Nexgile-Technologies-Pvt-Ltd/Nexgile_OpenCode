@@ -16,5 +16,7 @@ export const REFUSED_NOTED: RateLimitRule = { key: 'ip', limit: 20, windowSecond
 
 export const TASK_READS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 60 }
 export const TASK_WRITES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
+/** "Try with the last ten" (AUT-4): each one asks a model or a script ten times. */
+export const TASK_CHECK_TRIES: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 60 }
 /** The runner tells its tasks at most this often: after each change a second later, and every five minutes. */
 export const RUNNER_TASKS: RateLimitRule = { key: 'runner', limit: 1_200, windowSeconds: 3_600 }

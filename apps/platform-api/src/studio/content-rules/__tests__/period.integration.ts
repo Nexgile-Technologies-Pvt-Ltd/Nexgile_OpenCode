@@ -6,13 +6,16 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { answerOfPoint, dayAfter, daysBetween, findLawSet, howItStands, type LawSetId, pointsOfSet, readRulesFile, seenOutside, type SetInUse, stateOfRule, switchedOff, switchedOn, withSets, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import { STUDIO_LINK_LIMITS, STUDIO_LINK_PROOF_DAYS } from '@nexgile/agent-spec/studio-link'
 import { type STUDIO_RULE_SETS_ROUTES, type STUDIO_RULES_PERIOD_ROUTES, StudioRuleSetsSeen, StudioRulesPeriod, type StudioPeriodRule } from '@nexgile/platform-client'
+import type { JSONContent } from '@tiptap/core'
 import { strFromU8, unzipSync } from 'fflate'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
+import { translator } from '../../../specs/doc-files/words.ts'
 import { closePackageReading } from '../../reading/index.ts'
 import type { MadeUpRuntime } from '../../runtimes/__tests__/made-up-runtime.ts'
 import { STUDIO_RUNTIMES_JOB, watchRuntimes } from '../../runtimes/jobs.ts'
+import { periodPdf } from '../period-pdf.ts'
 import { NOTHING_YET, rulesWorld, type RulesWorld } from './rules-world.ts'
 
 setDefaultTimeout(120_000)
@@ -48,6 +51,7 @@ interface Told {
   area?: string
   counts?: object | null
   facts?: object | null
+  requests?: object | null
   whole?: boolean
 }
 const dayOf = (one: Told) => ({ area: 'finance', counts: COUNTS, facts: GOOD, whole: true, ...one })
@@ -85,6 +89,16 @@ async function report(query = `from=${day(30)}&to=${day(1)}`, who: Person = A.ow
   const answer = await ask(query, who)
   expect([answer.status, answer.text.slice(0, 600)]).toEqual([200, expect.any(String)])
   return StudioRulesPeriod.parse(answer.body)
+}
+const long = (one: string) => new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${one}T12:00:00.000Z`))
+/** The words of the PDF from this heading to the next one that begins like the second. */
+function printed(made: StudioRulesPeriod, first: string, until: string): string {
+  const words = (node: JSONContent): string => node.text ?? (node.content ?? []).map(words).join(node.type === 'paragraph' || node.type === 'heading' ? '' : '\n')
+  const blocks = (periodPdf(made, translator(), 'UTC').document.text as { json: JSONContent }).json.content!
+  const at = blocks.findIndex((block) => block.type === 'heading' && words(block) === first)
+  const end = blocks.findIndex((block, i) => i > at && block.type === 'heading' && words(block).startsWith(until))
+  expect([first, at >= 0, until, end > at]).toEqual([first, true, until, true])
+  return blocks.slice(at, end).map(words).join('\n')
 }
 const ruleOf = (made: StudioRulesPeriod, id: string, set = 0): StudioPeriodRule => made.sets[set]!.rules.find((rule) => rule.id === id)!
 const ruleWith = (id: LawSetId, by: string, fact?: string): string => findLawSet(id).rules.find(({ held }) => held.by === by && (fact === undefined || ('fact' in held && held.fact === fact)))!.id
@@ -232,6 +246,12 @@ describe('the report for a time', () => {
     expect(ruleOf(made, ruleWith('soc2', 'fact', 'idle_minutes'))).toMatchObject({ verdict: 'broken' })
     const mild = await report(`from=${day(30)}&to=${day(10)}`)
     expect(ruleOf(mild, ruleWith('pci-dss', 'fact', 'idle_minutes'), 1)).toMatchObject({ verdict: 'held' })
+    // beside "Did not hold" stands what an exception would be, and that others may have changed it before
+    const said = printed(made, 'What did not hold, and what nobody has proven', 'Who approved what')
+    expect(said).toContain('Exceptions (by another settings file, without the name of a person): 0')
+    expect(said).toContain('by Dana Osei, in the settings file. The page “Evidence” of its Console has those before it.')
+    expect(said).not.toContain('0 exceptions')
+    expect(said).not.toContain('more rules held on every day')
     // the points that stand on it did not hold either
     for (const point of strict.points) expect(made.sets[1]!.points.find(({ id }) => id === point)!.verdict).toBe('broken')
   })
@@ -242,7 +262,15 @@ describe('the report for a time', () => {
     const made = await report()
     expect(made.areas[0]).toMatchObject({ days: 28, missing: [{ from: day(13), to: day(12) }] })
     expect(made.sets[0]!.counts).toMatchObject({ held: 0, broken: 0 })
-    for (const rule of made.sets[0]!.rules) if (rule.held_by !== 'person') expect([rule.id, rule.verdict, rule.why]).toEqual([rule.id, 'not_proven', 'Nobody told of every day in: Plant, finance. What nobody told is not proven.'])
+    for (const rule of made.sets[0]!.rules) if (rule.held_by !== 'person') expect([rule.id, rule.verdict, rule.why]).toEqual([rule.id, 'not_proven', 'It held on every day of which somebody told. Nobody told of every day in: Plant, finance.'])
+    // the document names the days once, and then every rule that misses nothing else
+    const open = printed(made, 'What did not hold, and what nobody has proven', 'SOC 2')
+    const held = made.sets[0]!.rules.filter(({ verdict }) => verdict === 'not_proven')
+    expect(open).toContain(`${held.length} more rules held on every day of which somebody told.`)
+    expect(open.split(`Plant, finance: ${long(day(13))} to ${long(day(12))}`)).toHaveLength(2)
+    for (const { title } of held) expect(open).toContain(title)
+    expect(printed(made, 'Summary', 'What did not hold')).toContain(`${held.length} of them held on every day of which somebody told`)
+    expect(printed(made, 'The rules', 'The points of the standard')).toContain(`2 days of which nobody told: ${long(day(13))} to ${long(day(12))}`)
   })
 
   test('whoever pairs the Runtime anew does not make the days go away of which nobody told', async () => {
@@ -477,6 +505,79 @@ describe('the files', () => {
     const rows = await sql()`select action, details from audit_events where action = 'studio.rules.report_saved' order by occurred_at desc, id desc limit 1`
     expect(await count()).toBe(before + 1)
     expect(rows[0]).toMatchObject({ action: 'studio.rules.report_saved', details: { sets: ['pci-dss'], from: day(30), to: day(1), format: 'pdf', number: 1 } })
+  })
+})
+
+/** What a Runtime tells of a request of a person: a number, a kind, laws and days. */
+const requestOf = (number: number, more: object = {}) => ({ number, what: 'delete', laws: ['ccpa'], came: day(20), due: day(-25), answered: null, answer: null, done: null, ...more })
+describe('requests of people about their own data', () => {
+  const requests = (...list: object[]) => ({ requests: { list, left: 0 } })
+  const seen = async (query?: string) => (await report(query)).requests
+
+  test('each stands as it was told last until the end of the time, the late ones first, with the day it came and the day it was done', async () => {
+    await signed(on({}, 'ccpa'))
+    const runtime = await plant()
+    await told(runtime, from(40, (one) => (one === day(20) ? requests(requestOf(1), requestOf(2, { due: day(5) })) : one === day(35) ? requests(requestOf(3, { came: day(35), due: day(10), what: 'know' })) : one === day(12)
+      ? requests(requestOf(1, { answered: day(12), answer: 'done', done: day(12) }), requestOf(4, { came: day(38), due: day(15), answered: day(12), answer: 'partly' })) : {})))
+    const made = (await seen())!
+    const list = [
+      { runtime: 'Plant', area: 'finance', number: 3, what: 'know', title: 'See what is there', laws: ['ccpa'], came: day(35), due: day(10), answered: null, answer: null, done: null, late: true },
+      { runtime: 'Plant', area: 'finance', number: 2, what: 'delete', title: 'Delete their data', laws: ['ccpa'], came: day(20), due: day(5), answered: null, answer: null, done: null, late: true },
+      { runtime: 'Plant', area: 'finance', number: 4, what: 'delete', title: 'Delete their data', laws: ['ccpa'], came: day(38), due: day(15), answered: day(12), answer: 'partly', done: null, late: true },
+      { runtime: 'Plant', area: 'finance', number: 1, what: 'delete', title: 'Delete their data', laws: ['ccpa'], came: day(20), due: day(-25), answered: day(12), answer: 'done', done: day(12), late: false },
+    ]
+    expect(made).toEqual({ count: 4, late: 3, open: 2, list, more: 0, untold: 0 } as never)
+    // an answer after the end of the time is not there yet. One that was noted late stands in the time in which it came, and one that was over before the time is no part of it
+    expect((await seen(`from=${day(30)}&to=${day(15)}`))!.list.map(({ number, late, answered: at, done }) => [number, late, at, done])).toEqual([[4, true, null, null], [3, false, null, null], [1, false, null, null], [2, false, null, null]])
+    expect((await seen(`from=${day(11)}&to=${day(1)}`))!.list.map(({ number }) => number)).toEqual([3, 2, 4])
+    expect(await seen(`from=${day(39)}&to=${day(39)}`)).toEqual({ count: 0, late: 0, open: 0, list: [], more: 0, untold: 0 })
+  })
+
+  test('only those of the laws in the report, of the Runtime that was asked for, and none of a report about a standard', async () => {
+    await signed(on({}, 'ccpa', 'gdpr', 'soc2'))
+    const [one, other] = [await plant('One'), await plant('Other', { areas: ['care'] })]
+    await told(one, from(3, () => requests(requestOf(1), requestOf(2, { laws: ['gdpr'] }), requestOf(3, { laws: ['hipaa'] }), requestOf(4, { laws: [] }), requestOf(5, { laws: ['ccpa', 'gdpr', 'of-a-newer-program'] }))))
+    await told(other, from(3, () => requests(requestOf(1))).map((of) => ({ ...of, area: 'care' })))
+    const time = `from=${day(10)}&to=${day(1)}`
+    const numbers = async (query: string) => (await seen(`${time}&${query}`))?.list.map(({ runtime, number, laws }) => `${runtime} ${number} ${laws.join(' ')}`).sort()
+    expect(await numbers('sets=ccpa')).toEqual(['One 1 ccpa', 'One 5 gdpr ccpa', 'Other 1 ccpa'])
+    expect(await numbers('sets=gdpr')).toEqual(['One 2 gdpr', 'One 5 gdpr ccpa'])
+    expect(await numbers(`runtime=${other.id}`)).toEqual(['Other 1 ccpa'])
+    expect(await seen(`${time}&sets=soc2`)).toBeNull()
+  })
+
+  test('a kind of a newer Runtime is counted and not named, a day that comes again takes the place of the first, and what is kept back is gone', async () => {
+    await signed(on({}, 'ccpa'))
+    const runtime = await plant()
+    await told(runtime, [{ day: day(2), requests: { list: [requestOf(1), requestOf(2, { what: 'of_tomorrow' })], left: 7 } }])
+    expect(await seen()).toMatchObject({ count: 1, untold: 8 })
+    await told(runtime, [{ day: day(2), requests: null }])
+    expect(await seen()).toMatchObject({ count: 0, untold: 0 })
+    await told(runtime, [{ day: day(2), ...requests(requestOf(1)) }])
+    const wrong = [{ number: 0 }, { came: '2026-02-30' }, { answer: 'maybe' }, { laws: ['Dana Osei'] }]
+    for (const more of wrong) expect((await runtime.send('POST', '/proofs', JSON.stringify({ days: [dayOf({ day: day(2), ...requests(requestOf(1, more)) })] }))).status).toBe(400)
+    // what nobody asked for is not kept: a Runtime cannot send a name by mistake
+    await told(runtime, [{ day: day(2), ...requests(requestOf(1, { who: 'Dana Osei' })) }])
+    expect(JSON.stringify(await sql()`select * from studio_proof_days`)).not.toContain('Dana Osei')
+    expect(await seen()).toMatchObject({ count: 1 })
+    await says(runtime, [{ id: 'finance' }], { keepsBack: ['proofs'] })
+    expect(await seen()).toMatchObject({ count: 0 })
+  })
+
+  test('more than the page names: they are counted, and the archive has every one, in the table and in the list of digests', async () => {
+    await signed(on({}, 'ccpa'))
+    const runtime = await plant('=Plant')
+    const many = (start: number) => requests(...Array.from({ length: 400 }, (_, at) => requestOf(start + at, at === 7 ? { due: day(3), answered: day(2), answer: 'refused' } : {})))
+    await told(runtime, [{ day: day(2), ...many(1) }, { day: day(3), ...many(401) }])
+    const made = (await seen())!
+    expect([made.count, made.late, made.open, made.list.length, made.more, made.list[0]!.late]).toEqual([800, 2, 798, 500, 300, true])
+    const files = unzipSync((await saved(`from=${day(30)}&to=${day(1)}&format=zip`)).bytes)
+    expect(strFromU8(files.SHA256SUMS!)).toContain('  requests.csv\n')
+    expect(strFromU8(files['README.txt']!)).toContain('requests.csv: ')
+    const lines = strFromU8(files['requests.csv']!).split('\r\n')
+    expect([lines[0], lines.length - 2]).toEqual(['Runtime,Area,Request,What was asked,Laws,Came on,Answer due by,Answered on,Answer,Done on,In time', 800])
+    expect(lines).toContain(`'=Plant,finance,8,Delete their data,CCPA,${day(20)},${day(3)},${day(2)},Refused,,Late`)
+    expect((await saved(`from=${day(30)}&to=${day(1)}&format=pdf`)).status).toBe(200)
   })
 })
 

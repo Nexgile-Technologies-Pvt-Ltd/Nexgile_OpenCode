@@ -25,7 +25,8 @@ import { connectRepository, DEFAULT_SPECS_LIMITS } from '../../store.ts'
 import { createFlags, flagsWith, importedFlags } from './flags-world.ts'
 import { csv } from './made-up-tables.ts'
 import * as world from './tables-world.ts'
-import { A, closeWorld, create, errorOf, openWorld, orgPath, P, project, refusal, textOf, turnOf } from './tables-world.ts'
+import { A, closeWorld, create, errorOf, openWorld, orgPath, P, project, refusal, textOf, turnOf, type Turn } from './tables-world.ts'
+import { readRulesOf } from '../../../../test/helpers/skills-read.ts'
 
 setDefaultTimeout(60_000)
 const COMMIT = 'c0de'.repeat(10)
@@ -291,7 +292,11 @@ describe('what the agent is told', () => {
   test('a rule that rests on the state of a flag is proposed with its source', async () => {
     const markdown = '# Prices\n\n## Overview\n\nPrices.\n\n## Requirements\n\n- REQ-PRC-001: Only while `new-pricing` is on (on in production since 3 March 2026), an order of 100 or more gets 5 % off.\n\n## Behaviour and rules\n\n- REQ-PRC-002: An order is priced once.\n\n## Not live\n\n- Only while `loyalty-points` is on (off in production since 11 May 2026), an order collects points (`src/loyalty.ts:5`).\n'
     const cell = (value: string) => ({ table: 'Flags of the shop', row: [{ column: 'flag', value: 'new-pricing' }, { column: 'environment', value: 'production' }], column: 'state', value })
-    const propose = async (value: string) => (await turnOf(P.editor, { via: app })).call('propose_document', { type: 'feature', title: 'Prices', name: 'prices', summary: 'What an order costs', markdown, sources: [{ anchor: 'REQ-PRC-001', cell: cell(value) }] })
+    const withRules = async (turn: Turn) => {
+      await readRulesOf(world.w.t, turn.messageId)
+      return turn
+    }
+    const propose = async (value: string) => (await withRules(await turnOf(P.editor, { via: app }))).call('propose_document', { type: 'feature', title: 'Prices', name: 'prices', summary: 'What an order costs', markdown, sources: [{ anchor: 'REQ-PRC-001', cell: cell(value) }] })
     const made = await propose('on')
     expect([made.isError ?? false, textOf(made)]).toEqual([false, expect.any(String)])
     expect(refusal(await propose('off'))).toBe('source_refused')

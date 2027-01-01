@@ -25,7 +25,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { createJobQueue, sqlState } from '@nexgile/db'
-import { CLOUD_RUN_ACTIVE_LIMIT_KEY, CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY, CLOUD_RUN_ERRORS, CLOUD_RUN_LIMITS, CLOUD_RUN_WAITING_LIMIT_KEY, type CloudRunMode, type CloudRunStatus, type ModelWord } from '@nexgile/platform-client'
+import { CLOUD_RUN_ACTIVE_LIMIT_KEY, CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY, CLOUD_RUN_ERRORS, CLOUD_RUN_LIMITS, CLOUD_RUN_WAITING_LIMIT_KEY, type CloudRunMode, type CloudRunStatus, mayThere, type ModelWord, ownsIt } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import { CLOUD_TASK_PROMPT_MAX, cloudTaskThreadTitle, workItemSyncText } from '@nexgile/shared/threads/work-items'
 import { handoffConfigOf } from '../agent-limits/limits.ts'
@@ -35,15 +35,16 @@ import { enqueueLookNow } from '../automations/actions/queue.ts'
 import type { HandoffConfig } from '../config.ts'
 import { heldThreads, ROOM_JOB as THREADS_ROOM_JOB } from '../cowork/threads/store.ts'
 import { ApiError } from '../http/errors.ts'
+import type { RepositoryRights } from '../modules/repository-rights/service.ts'
 import type { RunnerCallDeps } from '../modules/runners/call-runner.ts'
-import { workspaceRoleFor } from '../modules/runners/access.ts'
+import { mayNotThere, placeFor } from '../modules/runners/access.ts'
 import type { Line } from '../modules/runners/line/line.ts'
 import { leaveLine } from '../modules/runners/line/store.ts'
 import { cloudSubject } from '../modules/runners/line/work.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
 import type { Logger } from '../observability/logger.ts'
 import type { SpecsRequestMeta } from '../specs/activity.ts'
-import { effectiveRole, findLiveProject } from '../specs/authz.ts'
+import { effectiveRole, findLiveProject, runsProject } from '../specs/authz.ts'
 import { runnerWorkspaceId } from '../specs/agent-jobs/runner-workspace.ts'
 import { isArchivedSql } from '../specs/repo-sync/unread.ts'
 import { claimCheckNames, registerClaimCheck } from '../specs/work-items/claims.ts'
@@ -117,6 +118,8 @@ export interface HandoffEnv {
   flagEnabled: (key: 'specs.run_in_cloud' | 'specs.contracts' | 'specs.run_steps' | 'specs.run_check' | 'specs.knowledge' | 'specs.tests' | 'specs.model_words', ctx: { orgId: string; userId?: string }) => boolean
   /** PLT-15's runner calls. */
   runnerCalls: Pick<RunnerCallDeps, 'callRunner'>
+  /** CTL-5: what a person may read is asked at the Git hosts before a run begins in their name. */
+  rights: Pick<RepositoryRights, 'beforeWork'>
   /** TIM-4: a run whose workspace cannot run now waits in line. Absent: it is refused. */
   line?: Line
   /** The pull requests of the runs, at their Git hosts (CWK-4). */
@@ -341,10 +344,8 @@ export async function checkWorkspace(tx: OrgTx, workspaceId: string, userId: str
     select id, kind, state, desired_state as "desiredState" from workspaces where id = ${workspaceId} and org_id = ${tx.orgId}`
   const ws = rows[0]
   if (!ws || ws.kind !== 'interactive' || ws.state === 'deleted' || ws.state === 'deleting' || ws.desiredState === 'deleted') throw new ApiError('not_found')
-  const role = await workspaceRoleFor(tx, workspaceId, userId)
-  if (role !== 'owner' && role !== 'editor') {
-    throw new ApiError('forbidden', "Only the workspace's owner and its editors can run work in it.", { details: { workspaceRole: role } })
-  }
+  const place = await placeFor(tx, workspaceId, userId)
+  if (!mayThere(place, 'cowork.threads.start')) throw mayNotThere(place, 'cowork.threads.start', "Only the workspace's owner and its editors can run work in it.")
 }
 
 /** The repository when it is one of the workspace's and connected to the project (not removed), else null. `archived`: nothing can be pushed there. */
@@ -703,11 +704,11 @@ export interface StopBy {
 export async function stopCloudRun(env: HandoffEnv, tx: OrgTx, runId: string, by: StopBy): Promise<{ run: RunRow; stopped: boolean }> {
   const run = await readRun(tx, runId, { lock: true })
   if (!run) throw new ApiError('not_found')
-  if (run.requestedBy !== by.userId && (await workspaceRoleFor(tx, run.workspaceId, by.userId)) !== 'owner') {
+  if (run.requestedBy !== by.userId && !ownsIt(await placeFor(tx, run.workspaceId, by.userId))) {
     const project = await findLiveProject(tx, run.projectId)
     const role = project ? await effectiveRole(tx, { userId: by.userId }, project) : null
     if (!role) throw new ApiError('not_found')
-    if (role !== 'owner' && role !== 'admin') throw new ApiError('forbidden', "Only the person who started the run, the workspace's owner or an Admin of the project can stop it.")
+    if (!runsProject(role)) throw new ApiError('forbidden', "Only the person who started the run, the workspace's owner or an Admin of the project can stop it.")
   }
   if (isFinal(run.status)) return { run, stopped: false }
   const row = await finishRun(env, tx, run, { status: 'stopped', errorCode: 'stopped_by_person' })

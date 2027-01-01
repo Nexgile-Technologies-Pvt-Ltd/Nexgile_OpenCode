@@ -76,7 +76,7 @@ export function MarkdownReviewOverlay({
     return () => window.removeEventListener('keydown', close)
   }, [dock, onClose])
 
-  if (dock) return <section aria-label="Markdown preview" data-markdown-preview-dock className="flex h-full w-1/2 min-w-[360px] shrink-0 flex-col border-l border-subtle bg-background @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b">
+  if (dock) return <section aria-label={t('markdownReview.markdownPreview')} data-markdown-preview-dock className="flex h-full w-1/2 min-w-[360px] shrink-0 flex-col border-l border-subtle bg-background @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 in-data-compact:h-full! @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b">
     <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-subtle px-3">
       <span className="truncate text-label font-medium" title={filePath}>{filePath.split(/[\\/]/).pop()} · {t('overlay.preview')}</span>
       <button type="button" aria-label={t('common.close')} onClick={onClose} className="rounded p-1.5 text-secondary hover:bg-fill-hover"><X aria-hidden className="size-4" /></button>

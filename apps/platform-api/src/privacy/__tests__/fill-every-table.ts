@@ -141,7 +141,10 @@ export class Filler {
         continue
       }
       const to = this.options.target?.(table, reference, at) ?? (reference.table === 'users' ? { id: this.options.userId } : reference.table === 'organizations' ? { id: this.options.orgId } : this.row(reference.table, at + 2 * nth))
-      for (const c of open) row[c] = to[reference.targets[reference.columns.indexOf(c)]!] ?? Bun.randomUUIDv7()
+      // two tables that lead to each other: the other row may be half made, and a number that it does not have yet is one of this row's own, below
+      for (const { name: c, type } of columns) row[c] = to[reference.targets[reference.columns.indexOf(c)]!] ?? (/int/.test(type) ? undefined : Bun.randomUUIDv7())
+      // a row that repeats the project of the one that it hangs on, without a connection of its own, repeats it here too
+      if (to.project_id && table.columns.some((c) => c.name === 'project_id') && !table.references.some((r) => r.columns.includes('project_id'))) row.project_id = to.project_id
     }
     for (const column of table.columns) if (row[column.name] === undefined) row[column.name] = this.value(table, column, at, isPlain, row)
     this.rows.push({ table, row })
@@ -184,6 +187,7 @@ export class Filler {
       case 'uuid': return Bun.randomUUIDv7()
       case 'bytea': return new Uint8Array(32).fill(65 + variant)
       case 'inet': return '192.0.2.1'
+      case 'cidr': return `192.0.2.${variant * 4}/30`
       case 'integer': case 'bigint': case 'smallint': case 'numeric': case 'real': case 'double precision': return variant + 1
       default: return null
     }
@@ -238,4 +242,29 @@ export async function withoutChecks(admin: SQL, kept: readonly string[]): Promis
       execute format('alter table %s alter column %I drop not null', c.t, c.conname);
     end loop;
   end $$`)
+}
+
+/**
+ * Makes the rows of `Filler` ones that the product can work with: a row whose other row the database refused goes, and what is written next gets a
+ * number that no row has. The deletions of the database run only on rows that hang together.
+ */
+export async function madeWhole(admin: SQL): Promise<void> {
+  const references = (await admin`
+    select c.conrelid::regclass::text as "from", c.confrelid::regclass::text as "to",
+      array(select quote_ident(a.attname) from unnest(c.conkey) with ordinality k(n, i) join pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.n order by k.i) as columns,
+      array(select quote_ident(a.attname) from unnest(c.confkey) with ordinality k(n, i) join pg_attribute a on a.attrelid = c.confrelid and a.attnum = k.n order by k.i) as targets
+    from pg_constraint c join pg_class r on r.oid = c.conrelid where c.contype = 'f' and c.connamespace = 'public'::regnamespace and c.conparentid = 0`) as Array<{ from: string; to: string; columns: string[]; targets: string[] }>
+  const sequences = (await admin`select c.oid::regclass::text as name from pg_class c where c.relkind = 'S' and c.relnamespace = 'public'::regnamespace`) as Array<{ name: string }>
+  await admin.begin(async (tx) => {
+    await tx`set local session_replication_role = 'replica'`
+    for (let gone = 1; gone > 0; ) {
+      gone = 0
+      for (const { from, to, columns, targets } of references) {
+        const isSet = columns.map((c) => `r.${c} is not null`).join(' and ')
+        const isThere = columns.map((c, i) => `o.${targets[i]} = r.${c}`).join(' and ')
+        gone += ((await tx.unsafe(`delete from ${from} r where ${isSet} and not exists (select from ${to} o where ${isThere}) returning 1`)) as unknown[]).length
+      }
+    }
+    for (const { name } of sequences) await tx.unsafe(`select setval('${name}', 1000000)`)
+  })
 }

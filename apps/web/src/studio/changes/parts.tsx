@@ -8,6 +8,7 @@ import { formatDateTime } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { focusLater, useShown, type TakeFocus } from '../meanwhile'
 import { studioProblem } from '../studio-errors'
+import { useKeptAnswer, type Answer } from './use-read'
 
 export const LINK = 'text-label-sm font-medium text-accent rounded-sm hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent'
 export const FOCUS = 'outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -38,6 +39,17 @@ export function Problem({ error, onRetry, reading = false }: { error: unknown; o
       <SecondaryButton onClick={onRetry} disabled={reading}>{t('common.retry')}</SecondaryButton>
     </div>
   )
+}
+
+/**
+ * In the place of a field whose choices could not be read. Without it nobody knows that there is something to choose, and the form sends what the person
+ * never saw. Nothing while it is read and when it was read.
+ */
+export function FieldMissing({ label, answer }: { label: string; answer: Pick<Answer<unknown>, 'error' | 'reading' | 'again'> }) {
+  // While it is read again, why it is missing stays
+  const { error } = useKeptAnswer({ value: null, error: answer.error, reading: answer.reading })
+  if (error === null || studioProblem(error).silent) return null
+  return <div className="flex min-w-0 flex-col gap-1" data-field-missing=""><p className="text-label-sm font-medium">{label}</p><Problem error={error} reading={answer.reading} onRetry={answer.again} /></div>
 }
 
 /**

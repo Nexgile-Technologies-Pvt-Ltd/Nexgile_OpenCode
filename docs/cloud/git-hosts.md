@@ -540,7 +540,7 @@ every tier; group webhooks need Premium or Ultimate. GitLab must be able to reac
      organisation; an `Idempotency-Key` is refused (the answer holds a secret).
 2. In GitLab (**Settings → Webhooks** of the project), the URL is the answered `url`
    (`<PLATFORM_PUBLIC_URL>/api/v1/webhooks/gitlab/<installationId>`); tick **Push events** (all branches), **Tag push
-   events** and **Merge request events**; keep SSL verification on.
+   events**, **Merge request events** and, for the [automatic review](automatic-review.md) and [commands in comments](pull-request-commands.md), **Comments**; keep SSL verification on.
 
 Each delivery is checked before anything is stored: with a signing token, `webhook-signature` (`v1,<base64>` entries
 of HMAC-SHA256 over `{webhook-id}.{webhook-timestamp}.{body}`; one matching entry is enough) and a
@@ -553,8 +553,9 @@ are not stored. Past 20 deliveries a second per connection (counted once the pro
 and dropped, logged `gitlab_webhook_dropped`, because GitLab disables a webhook that keeps failing (OPS-13).
 
 The job publishes `Push Hook`, `Tag Push Hook` and `Merge Request Hook` events of the connection's projects on the Git event
-bus with `provider: 'gitlab'` (the code index, the link rechecks, automations, SPC-13's export follow-up, the drift checks
-and RUN-19's workspace wakes subscribe); other events, and projects that are not the connection's, end `ignored`. The body
+bus with `provider: 'gitlab'` (the code index, the link rechecks, automations, SPC-13's export follow-up, the drift checks, the
+automatic review and RUN-19's workspace wakes subscribe), and a `Note Hook` about a merge request only as the numbers of the comment and of the
+merge request (`modules/git/gitlab-note.ts`), when its text asks for something (its first line begins with `/nexgile`); other events, and projects that are not the connection's, end `ignored`. The body
 is dropped when the job ends.
 
 ### Service hooks of Azure DevOps
@@ -562,7 +563,7 @@ is dropped when the job ends.
 RPO-3.3. **Settings → Git → Service hooks** at the connection makes a password (the same route, with `{}`), which is shown once with the
 address `<PLATFORM_PUBLIC_URL>/api/v1/webhooks/azure-devops/<installationId>` and the user name `nexgile`. An administrator of each
 Azure DevOps project makes three subscriptions of **Web Hooks** with them, for `git.push`, `git.pullrequest.created` and
-`git.pullrequest.updated` ([the steps](azure-devops.md#5-let-azure-devops-tell-nexgile-what-happens)). Azure DevOps calls only
+`git.pullrequest.updated`, and a fourth for `ms.vss-code.git-pullrequest-comment-event` where the automatic review is on ([the steps](azure-devops.md#5-let-azure-devops-tell-nexgile-what-happens)). Azure DevOps calls only
 public HTTPS addresses.
 
 - **The proof** is the password of Basic authentication, compared in constant time with the stored SHA-256; any user name is taken. It

@@ -128,8 +128,8 @@ test('AC1, AC2: the Owner shares one document as Commenter; the member opens it 
   const tabs = await panelsOffered(member.page)
   expect(tabs).toContain('comments')
   expect(tabs).toContain('suggestions')
-  // TRC-1.3: the sources of its requirements too, each named only to people who may open it
-  for (const tab of tabs) expect(['comments', 'suggestions', 'sources', 'history']).toContain(tab)
+  // TRC-1.3: the sources of its requirements too, each named only to people who may open it. DPH-6: and their cases, for everybody who reads them
+  for (const tab of tabs) expect(['comments', 'suggestions', 'sources', 'history', 'depth']).toContain(tab)
   await expectNoDocumentAction(member.page, 'shares.share')
 
   // Comment with Ctrl+Alt+M

@@ -116,7 +116,7 @@ export function CodeIndexDialog({ ws, onClose, onGone }: { ws: Workspace; onClos
         ws={{ state }}
         answer={answer}
         failed={problem !== null}
-        manager={isOn && mayRebuild(ws, org.role)}
+        manager={isOn && mayRebuild(ws, org)}
         rebuilding={rebuilding}
         onRebuild={(repositoryId, fullName) => void rebuild(repositoryId, fullName)}
       />

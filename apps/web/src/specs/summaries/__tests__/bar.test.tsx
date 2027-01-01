@@ -68,6 +68,6 @@ describe('the page that is open', () => {
     expect([isOnePage('d1'), isOnePage('d2')]).toEqual([false, true])
   })
   test('a new chat offers to write a specification, on the server and beside every other page', () => {
-    expect(render(<SpecStarters draft="" onDraft={() => {}} />)).toContain('data-spec-starter="existing"')
+    expect(render(<SpecStarters draft="" place={null} onDraft={() => {}} />)).toContain('data-spec-starter="existing"')
   })
 })

@@ -7,6 +7,11 @@
  *
  * And `machine:load` (`MachineLoadRequest`) → `MachineLoad`: how much of the machine is in use.
  *
+ * Between a workspace and the machines of its threads (MCH-2), which reach each other through platform-api alone:
+ *
+ * - `machine:thread` (`MachineThreadCall`) on the thread's machine: what its workspace asks of it.
+ * - `machine:home` (`MachineHomeCall`) on the workspace: what the machine of one of its threads tells it.
+ *
  * Refused with a reason: `held` (another hold runs), `too_slow` (the disk needed longer than `maxMs`), `busy`, `sync_failed`.
  */
 export interface MachineHoldRequest {
@@ -42,4 +47,18 @@ export interface MachineLoad {
   /** Without what the system only keeps in memory to read it faster the next time. */
   memoryBytes: number | null
   diskBytes: number | null
+}
+
+/** What a workspace asks of the machine of one of its threads. */
+export interface MachineThreadCall {
+  /** The person for whom it is done, with the role that they have in the workspace now, as platform-api read it. Null: nobody, the thread itself. */
+  as: { userId: string; name: string | null; role: 'owner' | 'editor' | 'viewer'; /** Only of somebody who does not have all that the role allows (`cloud-rights.ts`). */ rights?: readonly string[] } | null
+  message: unknown
+}
+
+/** What the machine of a thread tells its workspace. platform-api says which one it is. */
+export interface MachineHomeCall {
+  machineId: string
+  threadId: string
+  message: unknown
 }

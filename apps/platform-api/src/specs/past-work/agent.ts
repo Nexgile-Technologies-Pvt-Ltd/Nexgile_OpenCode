@@ -53,7 +53,7 @@ interface EarlierItem {
 }
 
 /** The features that an item is about: those in its Context, and those whose rules its spec changes. */
-const FEATURES_OF = (tx: OrgTx, item: Pick<WorkItem, 'id' | 'specId'>) => tx.fragment`
+export const FEATURES_OF = (tx: OrgTx, item: Pick<WorkItem, 'id' | 'specId'>) => tx.fragment`
   select c.document_id from work_item_context_links c join spec_documents d on d.org_id = c.org_id and d.id = c.document_id and d.kind = 'feature' and d.deleted_at is null
   where c.org_id = ${tx.orgId} and c.item_id = ${item.id} and c.kind = 'document'
   union

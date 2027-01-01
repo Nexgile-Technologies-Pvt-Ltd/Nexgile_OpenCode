@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { z } from 'zod'
-import { answersWithExample } from '../http/openapi.ts'
+import { answersWithExample, isDescribed } from '../http/openapi.ts'
 import { OPENAPI_FILE, openApiText } from '../../scripts/openapi.ts'
 import { route, routeProblems, RouteTable, type Route } from '../http/routes.ts'
 import { ROUTES } from '../routes/index.ts'
@@ -65,7 +65,7 @@ describe('the description of the API', () => {
     expect(Object.keys(give.responses)).toEqual(['204', '400', '401', '403', '404', '500', '503'])
     const create = api.paths['/api/v1/areas/{area}/access-keys']!.post
     expect(create.requestBody.content['application/json'].schema).toMatchObject({ required: ['name', 'role', 'endsAt'], additionalProperties: false })
-    expect(create.requestBody.content['application/json'].schema.properties.role.enum).toEqual(['builder', 'operator', 'auditor', 'administrator', 'worker', 'agent', 'caller', 'costs', 'memory', 'guard'])
+    expect(create.requestBody.content['application/json'].schema.properties.role.enum).toEqual(['builder', 'operator', 'auditor', 'administrator', 'worker', 'agent', 'caller', 'costs', 'memory', 'guard', 'program'])
     // the open door is for the key of an agent of another kit alone: no role and no session opens it
     const door = api.paths['/api/v1/door/mcp']!.post
     expect(door).toMatchObject({ description: 'Only for the access key of an agent of another kit, of the role agent.', security: [{ accessKey: [] }] })
@@ -76,7 +76,16 @@ describe('the description of the API', () => {
     expect(door.responses['429'].content['application/json'].schema).toEqual({ $ref: '#/components/schemas/RpcError' })
     expect(create.responses['401'].content['application/json'].schema).toEqual({ $ref: '#/components/schemas/Error' })
     expect(api.components.schemas.RpcError).toMatchObject({ required: ['jsonrpc', 'id', 'error'], properties: { error: { required: ['code', 'message', 'data'], properties: { data: { required: ['code', 'requestId'] } } } } })
-    expect(ROUTES.filter(({ errorsAs }) => errorsAs !== undefined).map(({ id }) => id)).toEqual(['a2a.call', 'door.mcp'])
+    expect(ROUTES.filter(({ errorsAs }) => errorsAs !== undefined).map(({ id }) => id)).toEqual(['a2a.call', 'a2a_visitors.call', 'door.mcp', 'ready_tool.workflow', 'ready_tool.agent'])
+  })
+
+  test('the program knows of each route what its description says, so that an answer that is not in it stands in the log', () => {
+    const api = JSON.parse(openApiText()) as { paths: Record<string, Record<string, { operationId: string; responses: Record<string, unknown> }>> }
+    const responses = new Map(Object.values(api.paths).flatMap((methods) => Object.values(methods)).map((o) => [o.operationId, Object.keys(o.responses)]))
+    for (const route of ROUTES) {
+      const known = Array.from({ length: 500 }, (_, i) => 100 + i).filter((status) => isDescribed(route, status))
+      expect([route.id, known.map(String)]).toEqual([route.id, responses.get(route.id)!.toSorted()])
+    }
   })
 
   test('an example is one that the route would take and give, and every route of a conversation has one', () => {

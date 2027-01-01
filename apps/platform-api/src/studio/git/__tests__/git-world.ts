@@ -20,6 +20,7 @@ import type { GitHostClient } from '../../../specs/repo-sync/git-host.ts'
 import type { StudioGitEnv } from '../env.ts'
 import { registerStudioGitJobs, SWEEP_JOB } from '../jobs.ts'
 import { SYNC_JOB } from '../links.ts'
+import { registerPromotionJobs, REQUEST_JOB, REQUESTS_JOB } from '../../promotions/request.ts'
 import { BRANCHES_JOB } from '../outside.ts'
 import { registerStudioGitPushes } from '../pushes.ts'
 import { studioGitEnv } from '../routes.ts'
@@ -126,6 +127,7 @@ export async function gitWorld(tag: string): Promise<GitWorld> {
   const registry = new JobRegistry()
   registry.register(WEBHOOK_JOB, { samplePayload: { provider: 'github', deliveryId: 'd' }, maxAttempts: 3, handler: (payload, ctx) => runWebhookJob(w.deps.git, payload, ctx) })
   registerStudioGitJobs(registry, () => env)
+  registerPromotionJobs(registry, () => env)
   const removePushes = registerStudioGitPushes({ bus: w.deps.git.bus, db: w.t.db, queue, enabled: (orgId) => env.enabled(orgId), hasBranches: (orgId) => env.hasBranches(orgId) })
 
   const base = `/api/v1/orgs/${A}/studio/projects`
@@ -188,7 +190,7 @@ export async function gitWorld(tag: string): Promise<GitWorld> {
     },
     async work() {
       for (let round = 0; round < 50; round++) {
-        const done = await claimAndRun([WEBHOOK_JOB, SYNC_JOB, SWEEP_JOB, BRANCHES_JOB])
+        const done = await claimAndRun([WEBHOOK_JOB, SYNC_JOB, SWEEP_JOB, BRANCHES_JOB, REQUEST_JOB, REQUESTS_JOB])
         expect(done.filter(Boolean)).toEqual([])
         if (done.length === 0) return
       }

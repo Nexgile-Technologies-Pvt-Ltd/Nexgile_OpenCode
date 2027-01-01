@@ -18,7 +18,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowRight, Database, FileX2, KeyRound, Mic, Scale, ShieldAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { roleAllows, type KnowledgeSource } from '@nexgile/platform-client'
+import { memberAllows, type KnowledgeSource } from '@nexgile/platform-client'
 import { PersonalDataPanel } from '../../settings/PersonalDataPanel'
 import { SettingsCard } from '../../settings/components/SettingsCard'
 import { SettingsColumn, SettingsPageHeading } from '../../settings/components/SettingsPageHeading'
@@ -57,8 +57,8 @@ export default function OrgKnowledgePage() {
   const org = useCurrentOrg()
   const canConnect = useCanConnectPlaces(org)
   // SRC-16: whoever says what a connection copies says how much it counts
-  const canApprove = canConnectPlaces(org.role)
-  const canErase = canEraseKnowledge(org.role)
+  const canApprove = canConnectPlaces(org)
+  const canErase = canEraseKnowledge(org)
   const recordingsOn = useFlag(KNOWLEDGE_RECORDINGS_FLAG, org.orgId)
   const testDataOn = useFlag(TEST_DATA_FLAG, org.orgId)
   const [removedRound, setRemovedRound] = useState(0)
@@ -81,8 +81,8 @@ export default function OrgKnowledgePage() {
       </ShellLink>
       <UndecidedLabels count={undecidedLabels} />
       {canConnect && <SourceAsks key={`${org.orgId}:asks`} orgId={org.orgId} sources={sources} round={reread} client={platform} onShared={() => setSharedRound((round) => round + 1)} />}
-      <KnowledgeSources key={`${org.orgId}:sources`} scope={{ orgId: org.orgId, projectId: null }} canManage={canManageKnowledge({ orgRole: org.role })} canDecide={canDecideKnowledge({ orgRole: org.role })} canConnect={canConnect} canApprove={canApprove} orgSlug={org.slug} client={platform} onFilesChanged={() => setReread((n) => n + 1)} onRead={(answer) => setSources(answer.sources)} round={sharedRound} />
-      <KnowledgePanel key={org.orgId} scope={{ orgId: org.orgId, projectId: null }} canManage={canManageKnowledge({ orgRole: org.role })} client={platform} orgSlug={org.slug} canErase={canErase} canApprove={canApprove} onErased={() => setRemovedRound((round) => round + 1)} onShowRemoved={showRemoved} reread={reread} />
+      <KnowledgeSources key={`${org.orgId}:sources`} scope={{ orgId: org.orgId, projectId: null }} canManage={canManageKnowledge({ org })} canDecide={canDecideKnowledge({ org })} canConnect={canConnect} canApprove={canApprove} orgSlug={org.slug} client={platform} onFilesChanged={() => setReread((n) => n + 1)} onRead={(answer) => setSources(answer.sources)} round={sharedRound} />
+      <KnowledgePanel key={org.orgId} scope={{ orgId: org.orgId, projectId: null }} canManage={canManageKnowledge({ org })} client={platform} orgSlug={org.slug} canErase={canErase} canApprove={canApprove} onErased={() => setRemovedRound((round) => round + 1)} onShowRemoved={showRemoved} reread={reread} />
       <KnowledgeLabels key={`${org.orgId}:labels`} orgId={org.orgId} client={platform} onChanged={() => setReread((n) => n + 1)} onUndecided={setUndecidedLabels} />
       {canErase && (
         <SettingsCard icon={FileX2} id={REMOVED_ANCHOR} title={t('specs.knowledge.removal.report.title')} subtitle={t('specs.knowledge.removal.report.intro')}>
@@ -90,19 +90,19 @@ export default function OrgKnowledgePage() {
         </SettingsCard>
       )}
       <SettingsCard icon={KeyRound} id="settings-knowledge-secret-files" title={t('specs.knowledge.secretFiles.title')}>
-        <RefuseSecretFilesPanel canEdit={roleAllows(org.role, 'org.update')} />
+        <RefuseSecretFilesPanel canEdit={memberAllows(org, 'org.update')} />
       </SettingsCard>
       {recordingsOn && (
         <SettingsCard icon={Mic} id="settings-knowledge-recordings" title={t('specs.knowledge.recordings.keep.title')}>
-          <KeepRecordingsPanel canEdit={roleAllows(org.role, 'org.update')} />
+          <KeepRecordingsPanel canEdit={memberAllows(org, 'org.update')} />
         </SettingsCard>
       )}
       <SettingsCard icon={ShieldAlert} id="settings-knowledge-personal-data" title={t('specs.personalData.policy.title')}>
-        <PersonalDataPanel key={org.orgId} canEdit={roleAllows(org.role, 'org.update')} />
+        <PersonalDataPanel key={org.orgId} canEdit={memberAllows(org, 'org.update')} />
       </SettingsCard>
       {testDataOn && (
         <SettingsCard icon={Database} id="settings-knowledge-real-test-data" title={t('specs.tests.data.realSetting.title')}>
-          <RealTestDataPanel canEdit={roleAllows(org.role, 'test_data.real')} />
+          <RealTestDataPanel canEdit={memberAllows(org, 'test_data.real')} />
         </SettingsCard>
       )}
     </SettingsColumn>

@@ -70,6 +70,17 @@ describe('a file of the case', () => {
   })
 })
 
+describe('a file that a step has opened with a key of the area (#2169)', () => {
+  test.each([['{}', false], ['{"agents": true}', true]] as const)('marked with %s lies in the folder: %p', async (opened, isThere) => {
+    const id = await c.w.handIn('wages.csv', 'Vera;5254.35\n')
+    await c.w.sql`update files set opened = ${opened}::text::jsonb where id = ${id}`
+    c.says([code('import os; print(sorted(os.listdir(".")))'), over('ok')])
+    await c.run(READS_FILE, { invoiceId: 'R-1', file: id }, { files: { file: id } })
+    expect(c.boxes.seen[0]!.files.some(({ name }) => name === 'wages.csv')).toBe(isThere)
+    expect(JSON.stringify(c.model.requests).includes('5254.35')).toBe(isThere)
+  })
+})
+
 describe('a file of a system', () => {
   test('that comes with a read lies in the folder, and a chart of the agent goes back by its number', async () => {
     c.paper = { name: 'bills.csv', mediaType: 'text/csv', bytes: new TextEncoder().encode('Kowalski;12.50\nRossi;7.25\n') }

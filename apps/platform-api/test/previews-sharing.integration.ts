@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { PREVIEW_RULES, type OrgPreview, type Preview, type PreviewRules } from '@nexgile/platform-client'
 import { sweepPreviews } from '../src/modules/previews/index.ts'
 import { tellDueLinks } from '../src/modules/previews/links.ts'
+import { withOnly } from './helpers/own-role.ts'
 import { CHAT, PAGE, PORT, PREVIEWS_HOST, previewsWorld, type PreviewsWorld, type Shared } from './helpers/previews-world.ts'
 import { addMember, type Person } from './helpers/two-orgs.ts'
 
@@ -51,6 +52,8 @@ const newApp = async (body: Record<string, unknown> = {}, who = people().owner, 
   all.chats.add(chat)
   return { ...(await all.share(workspace, { port, sessionId: chat, ...body }, who)), port, chat }
 }
+/** The last thing that administrators read of somebody who was refused: who, and why. */
+const lastDenied = async () => (await all.w.t.admin`select actor_id as "who", details->>'action' as action, details->>'reason' as reason from audit_events where org_id = ${all.ctx.orgA.id} and action = 'authz.denied' order by occurred_at desc, id desc limit 1`)[0]
 const audits = async (id: string, action: string) => (await all.w.t.admin`select actor_type, actor_id, details from audit_events where target_id = ${id} and action = ${action} order by occurred_at, id`) as Array<{ actor_type: string; actor_id: string; details: Record<string, unknown> }>
 
 beforeAll(async () => {
@@ -123,6 +126,13 @@ describe('with whom an app is shared', () => {
     expect((await change(owner, { ...one, workspaceId: other }, { days: 3 })).status).toBe(404)
     expect((await listOf(owner)).previews.find(({ id }) => id === one.id)).toMatchObject({ audience: 'org', revision: 3 })
     expect((await audits(one.id, 'preview.changed')).map(({ actor_id }) => actor_id)).toEqual([owner.userId, editor.userId])
+    // who may only look hears that, and who works there and lost the right in the organisation hears which one, the owner of the workspace too
+    expect((await change(viewer, one, { days: 3 })).body.error.message).toBe("Only the workspace's owner and its editors can share an app.")
+    for (const who of [owner, editor]) {
+      const without = await withOnly(all.w, all.ctx.orgA.id, who.userId, ['cowork.threads.start', 'cowork.terminal'], () => change(who, one, { days: 3 }))
+      expect([without.status, without.body.error.message]).toEqual([403, 'Your roles in the organisation do not have the right "Use the browser", which sharing an app needs.'])
+      expect((await withOnly(all.w, all.ctx.orgA.id, who.userId, ['cowork.browser.use'], () => change(who, one, { days: 3 }))).status).toBe(200)
+    }
   })
 
   test('is changed by one of two who press at the same moment, and the other one hears of it', async () => {
@@ -185,6 +195,64 @@ describe('the rules of the organisation', () => {
     expect(row!.details).toMatchObject({ ...PREVIEW_RULES, ended: 0 })
   })
 
+  test('a set of rules lets whoever it holds for share less far, from the moment on when it is given', async () => {
+    const { owner, admin, editor, viewer } = people()
+    await rules({})
+    const flag = async (on: boolean) => {
+      await all.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.rule_sets', ${{ enabled: on, percent: 100 }}::jsonb, now(), 'test')
+        on conflict (key) do update set rules = excluded.rules, updated_at = now()`
+      for (let i = 0; i < 2; i++) await all.app.deps.flags.refresh()
+    }
+    await flag(true)
+    const set = async (name: string, sharing: string, to: unknown[]) => {
+      const made = await all.app.call(admin, 'POST', `${org()}/rule-sets`, { name, rules: { sharing } })
+      expect(made.status).toBe(201)
+      expect((await all.app.call(admin, 'POST', `${org()}/rule-sets/${made.body.id}/places`, { to })).status).toBeLessThan(300)
+      later()
+      return made.body.id as string
+    }
+    const group = Bun.randomUUIDv7()
+    await all.w.t.admin`insert into org_groups (id, org_id, name, created_by) values (${group}, ${all.ctx.orgA.id}, 'Outside help', ${owner.userId})`
+    await all.w.t.admin`insert into org_group_members (org_id, group_id, user_id) values (${all.ctx.orgA.id}, ${group}, ${editor.userId})`
+    const [mine, theirs, here] = [await newApp(), await newApp({}, editor), await newApp({ audience: 'workspace' }, editor)]
+    const { cookie } = await all.enter(theirs, admin)
+    expect((await all.go(theirs, '/', { cookie, headers: PAGE })).status).toBe(200)
+
+    const strict = await set('Strict', 'workspace', [{ kind: 'group', id: group }])
+    // Whoever had it open is out, the workspace's people come in to what was for them, and the app of the owner is as before
+    expect((await all.go(theirs, '/', { cookie, headers: PAGE })).status).toBe(303)
+    expect([await statusFor(admin, theirs.name), await statusFor(viewer, here.name), await statusFor(admin, mine.name)]).toEqual(['404', 'first', 'first'])
+    expect([(await listOf(editor)).may.audiences, (await listOf(owner)).may.audiences]).toEqual([['workspace'], ['workspace', 'people', 'org']])
+    const more = await change(editor, here, { audience: 'org' })
+    expect([more.status, more.body.error.message, more.body.error.details]).toEqual([
+      403, 'Your organisation does not let you share an app with so many people (set of rules: Strict).', expect.objectContaining({ reason: 'preview_rules', audiences: ['workspace'] }),
+    ])
+    expect(await lastDenied()).toEqual({ who: editor.userId, action: 'rule_set.sharing', reason: 'rule_set' })
+    // The address stands for whoever made it: the owner does not open it wider either
+    expect((await change(owner, here, { audience: 'org' })).status).toBe(403)
+    // Without a word it goes as far as it may
+    const less = await newApp({}, editor)
+    expect((await listOf(editor)).previews.find(({ id }) => id === less.id)!.audience).toBe('workspace')
+    // What the door refuses is off the lists a little later, and says why it ended
+    await sweepPreviews(all.app.deps)
+    expect((await listOf(owner)).previews.map(({ id }) => id)).not.toContain(theirs.id)
+    expect((await listOf(owner)).previews.map(({ id }) => id)).toEqual(expect.arrayContaining([mine.id, here.id, less.id]))
+    expect(await audits(theirs.id, 'preview.ended')).toEqual([expect.objectContaining({ actor_type: 'system', details: expect.objectContaining({ reason: 'rules' }) })])
+
+    // For the whole workspace: nobody shares anything there, the owner neither
+    const nobody = await set('Nothing leaves', 'nobody', [{ kind: 'workspace', id: workspaceId }])
+    expect((await listOf(owner)).may.audiences).toEqual([])
+    const refused = await all.app.call(owner, 'POST', `${org()}/workspaces/${workspaceId}/previews`, { port: PORT, sessionId: CHAT })
+    expect([refused.status, refused.body.error.message]).toEqual([403, 'Your organisation does not let you share the apps of this workspace (set of rules: Nothing leaves).'])
+    expect(await statusFor(admin, mine.name)).toBe('404')
+    for (const id of [strict, nobody]) expect((await all.app.call(admin, 'DELETE', `${org()}/rule-sets/${id}?expectedVersion=1&evenInUse=true`)).status).toBe(204)
+    later()
+    // An address that ended does not come back; without the sets a new one goes as far as before
+    expect([await statusFor(admin, mine.name), await statusFor(admin, (await newApp({}, editor)).name)]).toEqual(['404', 'first'])
+    await flag(false)
+    await all.app.call(admin, 'POST', `${org()}/previews/end`, { all: true })
+  })
+
   test('hold for the owner and the editors of a workspace, also when somebody else changes the address, and end what goes further', async () => {
     const { owner, editor } = people()
     const [ofOwner, ofEditor] = [await newApp(), await newApp({}, editor)]
@@ -205,6 +273,7 @@ describe('the rules of the organisation', () => {
     expect((await listOf(editor)).previews.find(({ id }) => id === less.id)!.audience).toBe('workspace')
     const more = await change(editor, less, { audience: 'org' })
     expect([more.status, more.body.error.details]).toEqual([403, expect.objectContaining({ reason: 'preview_rules', audiences: ['workspace', 'people'] })])
+    expect(await lastDenied()).toEqual({ who: editor.userId, action: 'preview.share', reason: 'preview_rules' })
     // The address stands for the editor who made it, so the owner cannot open it wider either
     expect((await change(owner, less, { audience: 'org' })).status).toBe(403)
     // Three days are asked, and two are given
@@ -334,7 +403,7 @@ describe('an app that does not run', () => {
     const read = async (cookie: string) => {
       later(1_100)
       const answer = await all.go(one, '/todos?x=1', { cookie, headers: PAGE })
-      return { status: answer.status, refresh: answer.headers.get('refresh'), text: await answer.text() }
+      return { status: answer.status, refresh: answer.headers.get('refresh'), referrer: answer.headers.get('referrer-policy'), text: await answer.text() }
     }
     return { one, owner: await read(owner.cookie), admin: await read(admin.cookie), viewer: await read(viewer.cookie), cookies: { owner: owner.cookie, admin: admin.cookie, viewer: viewer.cookie } }
   }
@@ -370,8 +439,10 @@ describe('an app that does not run', () => {
     expect(owner.text).toContain('method="post"')
     for (const { text } of [admin, viewer]) expect(text).not.toContain('method="post"')
     expect(admin.text).not.toContain('no such module')
+    // As a browser does it: the form of a page that sends no referrer comes from the origin `null`
+    const origin = owner.referrer === 'no-referrer' ? 'null' : `http://${one.name}.${PREVIEWS_HOST}`
     all.engine.asked.length = 0
-    const again = (cookie: string, headers: Record<string, string> = {}) => all.go(one, '/.nexgile/again?to=%2Ftodos%3Fx%3D1', { method: 'POST', cookie, headers: { ...PAGE, 'sec-fetch-site': 'same-origin', origin: `http://${one.name}.${PREVIEWS_HOST}`, ...headers } })
+    const again = (cookie: string, headers: Record<string, string> = {}) => all.go(one, '/.nexgile/again?to=%2Ftodos%3Fx%3D1', { method: 'POST', cookie, headers: { ...PAGE, 'sec-fetch-site': 'same-origin', origin, ...headers } })
     expect([(await again(cookies.admin)).status, (await again(cookies.viewer)).status, (await again(cookies.owner, { 'sec-fetch-site': 'cross-site', origin: 'https://evil.test' })).status]).toEqual([403, 403, 403])
     expect(all.engine.asked).toEqual([])
     const started = await again(cookies.owner)
@@ -416,8 +487,21 @@ describe('a comment', () => {
     expect(all.engine.comments[0]).toMatchObject({ owner: one.chat, chat: one.chat, port: one.port, id: words.id, by: { id: admin.userId }, text: words.text, place: words.place, picture: PNG })
     // One line in the audit log, without a word of it
     const rows = await audits(one.id, 'preview.commented')
-    expect(rows).toEqual([{ actor_type: 'user', actor_id: admin.userId, details: { workspace_id: workspaceId, with_picture: true } }])
+    expect(rows).toEqual([{ actor_type: 'user', actor_id: admin.userId, details: { workspace_id: workspaceId, comment_id: words.id, with_picture: true } }])
     expect(JSON.stringify(all.log.entries())).not.toContain('too small')
+  })
+
+  test('that reached the chat before the platform could write it down is written down when it comes again, and once when it comes many times at one moment', async () => {
+    const one = await newApp()
+    const { admin } = people()
+    const { send } = await frameOf(one, (await all.enter(one, admin)).cookie)
+    const words = comment()
+    // The copy of the platform that brought it to the chat ended there
+    all.engine.comments.push({ port: one.port, owner: one.chat, chat: one.chat, by: { id: admin.userId, name: 'Adam Admin' }, text: words.text, place: words.place as never, picture: null, id: words.id })
+    const all8 = await Promise.all(Array.from({ length: 8 }, () => send!(words)))
+    expect(all8.map(({ code }) => code)).toEqual(all8.map(() => 'sent'))
+    expect(all.engine.comments).toHaveLength(1)
+    expect((await audits(one.id, 'preview.commented')).map(({ details }) => details)).toEqual([{ workspace_id: workspaceId, comment_id: words.id, with_picture: false }])
   })
 
   test('is refused without the right, for another preview, from elsewhere, and with a body that is none', async () => {
@@ -541,7 +625,7 @@ describe('the address in the pull request', () => {
   test('is asked for by the runner where the workstream says so, and the organisation\'s rules decide', async () => {
     const own = await all.workspace()
     const ask = await all.asRunner(own)
-    const app = { sessionId: 'chat-of-thread', owner: 'thread-app-thr_1', port: 3001, title: 'Voucher total', command: 'npm run dev', branch: 'voucher-total' }
+    const app = { sessionId: 'chat-of-thread', owner: 'thread-app-thr_1', port: 3001, title: 'Voucher\u202E total', command: 'npm run dev', branch: 'voucher-total' }
     const made = await ask('previews', app)
     expect(made).toEqual({ status: 200, body: { preview: { url: expect.stringMatching(new RegExp(`^http://[a-z]+-[a-z]+-\\d+\\.${PREVIEWS_HOST}/$`)), until: expect.any(String) } } })
     const [there] = (await listOf(people().owner, own)).previews
@@ -648,4 +732,97 @@ test('everything is off with the switch', async () => {
   }
   await all.flags('--enabled', 'true', '--percent', '100')
   expect(revision).toBeGreaterThan(0)
+})
+
+describe('the app of a thread that works on a machine of its own (MCH-2)', () => {
+  const PLACE = { thread: 'thr_far', chat: 'chat-far', owner: 'thread-app-thr_far' }
+  const desired = async (id: string) => (await all.w.t.admin`select desired_state from workspaces where id = ${id}`)[0]!.desired_state as string
+  const stop = async (id: string) => {
+    await all.w.t.admin`update workspaces set desired_state = 'stopped' where id = ${id}`
+    await all.settle(id)
+    later()
+  }
+  /** A workspace, and the machine of a thread of it: a row of `workspaces` with a runner, as MCH-1 makes it. Its runner speaks. */
+  const pair = async (port: number) => {
+    const home = await all.workspace({ access: [[people().editor, 'editor']] })
+    const machine = await all.workspace()
+    const ask = await all.asRunner(machine)
+    await all.w.t.admin`update workspaces set kind = 'thread', thread_of = ${home} where id = ${machine}`
+    await all.w.t.admin`insert into thread_machines (workspace_id, org_id, parent_id, thread_id, created_at) values (${machine}, ${all.ctx.orgA.id}, ${home}, ${PLACE.thread}, ${new Date(all.w.clock.now)})`
+    all.listening.push({ owner: PLACE.owner, port, at: all.appPort })
+    all.chats.add(PLACE.chat)
+    all.engine.threads.set(PLACE.chat, PLACE.thread)
+    return { home, machine, ask }
+  }
+
+  test('is reached there: it is woken there, starts there, and the workspace is not needed for it', async () => {
+    const { owner, admin } = people()
+    const { home, machine } = await pair(3101)
+    const one = await all.share(home, { port: 3101, sessionId: PLACE.chat })
+    // Its workspace hears how long the machine is needed, also when no pull request says the address
+    const [{ previews: [there] }] = [await listOf(owner, home)]
+    expect(there).toMatchObject({ id: one.id, inPullRequest: false })
+    expect(all.engine.links).toEqual([{ thread: PLACE.thread, preview: null, sharedUntil: there!.expiresAt }])
+    const { cookie } = await all.enter(one, admin)
+    const page = () => all.go(one, '/cart', { headers: { ...PAGE, 'sec-fetch-site': 'none' }, cookie })
+    expect(await (await page()).text()).toEndWith('an app at /cart')
+
+    await stop(home)
+    expect(await (await page()).text()).toEndWith('an app at /cart')
+    expect(await desired(home)).toBe('stopped')
+
+    await stop(machine)
+    expect((await page()).status).toBe(503)
+    expect([await desired(machine), await desired(home)]).toEqual(['running', 'stopped'])
+    await all.settle(machine)
+    later()
+    await until(async () => (await (await page()).text()).endsWith('an app at /cart'))
+
+    // The app stopped: its machine is asked to start it
+    all.listening.splice(all.listening.findIndex(({ port }) => port === 3101), 1)
+    all.engine.start = { state: 'starting', command: 'npm run dev', startedAt: all.w.clock.now, output: '' }
+    await page()
+    expect(all.engine.asked).toEqual([{ owner: PLACE.owner, port: 3101, again: false }])
+
+    // The thread is over: nothing of that machine is reached any more, and its workspace, which would answer, sleeps
+    await all.w.t.admin`update thread_machines set over_at = now(), delete_at = now() where workspace_id = ${machine}`
+    await all.app.call(owner, 'POST', `${org()}/workspaces/${machine}/stop`)
+    later()
+    expect((await page()).status).toBe(503)
+    expect(await desired(home)).toBe('running')
+  })
+
+  test('has the rights of its workspace', async () => {
+    const { editor, viewer } = people()
+    const { home, machine } = await pair(3102)
+    const one = await all.share(home, { port: 3102, sessionId: PLACE.chat, audience: 'workspace' }, editor)
+    expect([await statusFor(editor, one.name), await statusFor(people().owner, one.name)]).toEqual(['open', 'first'])
+    expect(await statusFor(viewer, one.name)).toBe('ask')
+    expect(await statusFor(all.ctx.members.B.owner, one.name)).toBe('404')
+    // The machine is no workspace that a page could name
+    expect((await all.app.call(people().owner, 'POST', `${org()}/workspaces/${machine}/previews`, { port: 3102, sessionId: PLACE.chat })).status).toBe(404)
+    expect((await all.app.call(people().owner, 'GET', `${org()}/workspaces/${machine}/previews`)).status).toBe(404)
+  })
+
+  test('is shared by its machine for the workspace, which hears of it, of a change and of its end', async () => {
+    const { owner } = people()
+    const { home, machine, ask } = await pair(3103)
+    const made = await ask('previews', { sessionId: PLACE.chat, owner: PLACE.owner, port: 3103, title: 'Voucher', command: 'npm run dev', branch: 'voucher' })
+    const [one] = (await listOf(owner, home)).previews
+    expect(made).toEqual({ status: 200, body: { preview: { url: `${one!.url}`, until: one!.expiresAt } } })
+    expect(await all.w.t.admin`select 1 from previews where workspace_id = ${machine}`).toHaveLength(0)
+    const [job] = await all.w.t.admin`select org_id, status from jobs where kind = 'previews.links' order by created_at desc, id desc limit 1`
+    expect(job).toMatchObject({ org_id: all.ctx.orgA.id, status: 'queued' })
+    await tellDueLinks(all.app.deps, all.ctx.orgA.id)
+    expect(all.engine.links).toEqual([{ thread: PLACE.thread, preview: { url: one!.url, until: one!.expiresAt }, sharedUntil: one!.expiresAt }])
+    expect(await tellDueLinks(all.app.deps, all.ctx.orgA.id)).toBe(0)
+
+    const shared = { ...one!, workspaceId: home } as unknown as Shared
+    const shorter = (await change(owner, shared, { days: 1, inPullRequest: false })).body.preview as Preview
+    expect(all.engine.links.at(-1)).toEqual({ thread: PLACE.thread, preview: null, sharedUntil: shorter.expiresAt })
+    expect((await change(owner, shared, { days: 3 })).status).toBe(200)
+    expect(all.engine.links).toHaveLength(3)
+    await all.app.call(owner, 'DELETE', `${org()}/workspaces/${home}/previews/${one!.id}`)
+    expect(all.engine.links.at(-1)).toEqual({ thread: PLACE.thread, preview: null, sharedUntil: null })
+  })
 })

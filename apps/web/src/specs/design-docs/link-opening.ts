@@ -6,7 +6,7 @@
  * so the link's row of the links route says where it leads: the code on its host, the document's own page here. What
  * leads nowhere says why, in the place of an empty page.
  *
- * - Read only (a Viewer, Viewing, an earlier version, a variant): a press opens it; another document in this tab, or in a new one
+ * - Read only (a Viewer, Viewing, an earlier version, a variant): a press opens it, a reference to code too; another document in this tab, or in a new one
  *   with Ctrl, Cmd or Shift and with the middle button; code and other sites in a new tab.
  * - While it is edited a press puts the caret into the words, as everywhere in the text; with Ctrl (Cmd on a Mac) it
  *   opens the link in a new tab, an address of another site too.
@@ -41,7 +41,8 @@ const fragmentOf = (href: string): string => (href.includes('#') ? href.slice(hr
 
 export function leadOf(href: string, places: LinkPlaces): LinkLead {
   const written = href.trim()
-  if (written === '' || written.startsWith('#') || SCHEME.test(written)) return { to: 'address' }
+  // `#rules` is a heading of this page, `#[[file:…]]` is a reference to code
+  if (written === '' || (written.startsWith('#') && !written.startsWith('#[[')) || SCHEME.test(written)) return { to: 'address' }
   // a guest's own page: `editor/guest-links.ts` writes it in the place of a link to a document of theirs
   if (guestSlugOfPath(written.split(/[?#]/)[0]!) !== null) return { to: 'page', path: written }
   const link = places.linkOf(href)
@@ -77,8 +78,11 @@ const openInNewTab = (address: string) => void window.open(address, '_blank', 'n
 /** The link that was pressed, by its address as written; null for a press elsewhere and on what stands beside a link (chips and marks open themselves). */
 function pressedLink(target: EventTarget | null): string | null {
   const el = target as Partial<Element> | null
-  const a = typeof el?.closest === 'function' ? el.closest('a[href]') : null
+  const a = typeof el?.closest === 'function' ? el.closest('a[href], [data-code-ref]') : null
   if (!a || a.closest('[contenteditable="false"]:not(.ProseMirror)')) return null
+  // a reference to code is its own address in the list of links (`CodeReferenceNames.ts`)
+  const reference = a.getAttribute('data-code-ref')
+  if (reference !== null) return reference
   const href = a.getAttribute('href') ?? ''
   return isSafeHref(href) ? href : null
 }

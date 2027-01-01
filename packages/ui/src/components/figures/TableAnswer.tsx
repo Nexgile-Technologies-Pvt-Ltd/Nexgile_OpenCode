@@ -111,6 +111,8 @@ export interface HowItWasAskedProps {
   sql: string
   values: readonly string[]
   valuesLabel: string
+  /** Of a question over several sources: each of them with its own query (`SourcesAsked`), in the place of the one query. */
+  sources?: ReactNode
   /** What each number with one meaning is that the query uses: in words, and as it is worked out. */
   numbers?: ReadonlyArray<{ title: string; about: string | null; formula: string | null }>
   /** What a program has told the agent about the lines, in English as everything that an agent hears. */
@@ -121,19 +123,19 @@ export interface HowItWasAskedProps {
   isOpen?: boolean
 }
 
-export function HowItWasAsked({ title, about, way, brief, sql, values, valuesLabel, numbers = [], facts, factsLabel, children, isOpen = false }: HowItWasAskedProps) {
+export function HowItWasAsked({ title, about, way, brief, sql, values, valuesLabel, sources, numbers = [], facts, factsLabel, children, isOpen = false }: HowItWasAskedProps) {
   return (
     <details open={isOpen} className="min-w-0 rounded-md bg-sunken px-3 py-2" data-how-asked="">
       <summary className="min-h-6 cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] pointer-coarse:min-h-11">
-        <span className="font-medium">{title}</span> <span className="text-label-sm text-secondary max-sm:block sm:float-end sm:mt-0.5" data-how-about="">{about}</span>
+        {/* beside the sign that opens it. In a narrow card the words about it have a line of their own */}
+        <span className="inline-flex w-[calc(100%-1.25rem)] flex-wrap items-baseline justify-between gap-x-3 align-top">
+          <span className="font-medium">{title}</span> <span className="text-label-sm text-secondary" data-how-about="">{about}</span>
+        </span>
       </summary>
       <div className="mt-2 flex min-w-0 flex-col gap-2">
         {way !== undefined && <p dir="auto" className="wrap-anywhere" data-how-way="">{way}</p>}
         {brief !== undefined && <p dir="ltr" className="text-start font-mono text-mono-ui whitespace-pre-wrap [font-variant-ligatures:none] wrap-anywhere" data-how-brief="">{brief}</p>}
-        <pre tabIndex={0} dir="ltr" className="max-h-72 overflow-auto rounded-md border border-border bg-paper p-2 text-start font-mono text-mono-ui whitespace-pre-wrap [font-variant-ligatures:none] wrap-anywhere focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]" data-how-sql="">{sql}</pre>
-        {values.length > 0 && (
-          <p dir="auto" className="text-label-sm text-secondary wrap-anywhere" data-how-values="">{valuesLabel} {values.map((value, at) => <span key={at}>{at > 0 && ', '}<code className="font-mono text-mono-ui">{value}</code></span>)}</p>
-        )}
+        {sources ?? <QueryThatRan sql={sql} values={values} valuesLabel={valuesLabel} />}
         {children}
         {numbers.length > 0 && (
           <ul role="list" className="list-disc ps-4 text-label-sm text-secondary" data-how-numbers="">
@@ -148,5 +150,17 @@ export function HowItWasAsked({ title, about, way, brief, sql, values, valuesLab
         )}
       </div>
     </details>
+  )
+}
+
+/** A query as the database got it, with the values beside it. */
+export function QueryThatRan({ sql, values, valuesLabel }: Pick<HowItWasAskedProps, 'sql' | 'values' | 'valuesLabel'>) {
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <pre tabIndex={0} dir="ltr" className="max-h-72 overflow-auto rounded-md border border-border bg-paper p-2 text-start font-mono text-mono-ui whitespace-pre-wrap [font-variant-ligatures:none] wrap-anywhere focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]" data-how-sql="">{sql}</pre>
+      {values.length > 0 && (
+        <p dir="auto" className="text-label-sm text-secondary wrap-anywhere" data-how-values="">{valuesLabel} {values.map((value, at) => <span key={at}>{at > 0 && ', '}<code className="font-mono text-mono-ui">{value}</code></span>)}</p>
+      )}
+    </div>
   )
 }

@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useAtomValue } from 'jotai'
 
 import { projectsAtom } from '@/atoms/projects'
@@ -231,7 +232,7 @@ export function deriveSortedRecent(
     .sort((a, b) => {
       const nameA = getPathBasename(a).toLowerCase()
       const nameB = getPathBasename(b).toLowerCase()
-      return nameA.localeCompare(nameB)
+      return nameA.localeCompare(nameB, shownLocale())
     })
 }
 

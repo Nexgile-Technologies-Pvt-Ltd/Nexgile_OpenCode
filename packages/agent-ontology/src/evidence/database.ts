@@ -62,6 +62,9 @@ export function tableFor<T extends TableName>(written: string, tables: readonly 
  */
 const foldOf = (engine: DatabaseEngine, isRead = false) => (engine === 'postgresql' || isOfDocuments(engine) || (engine === 'oracle' && isRead) ? (name: string): string => name : (name: string): string => name.toLowerCase())
 
+/** Whether two written names lead to the same column there. */
+export const namesTheSame = (one: string, other: string, engine: DatabaseEngine): boolean => foldOf(engine)(one) === foldOf(engine)(other)
+
 const isOfDocuments = (engine: DatabaseEngine): boolean => (DOCUMENT_ENGINES as readonly DatabaseEngine[]).includes(engine)
 
 /** Asks the database where the names lead that these entries write. */

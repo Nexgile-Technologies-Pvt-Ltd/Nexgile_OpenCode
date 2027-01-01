@@ -4,7 +4,8 @@
  * no; a runner asks again before each call to a model, and `runner-spending.ts` before each call to a runner.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { BudgetEnd } from '@nexgile/platform-client'
+import { budgetEndOf, type BudgetEnd } from '@nexgile/platform-client'
+import { isApiError } from '../../http/errors.ts'
 import type { BudgetService, SpendFor } from './budgets.ts'
 
 let budgets: Pick<BudgetService, 'endFor' | 'requireRoom'> | null = null
@@ -18,3 +19,11 @@ export const requireBudget = async (tx: OrgTx, what: SpendFor): Promise<void> =>
 
 /** The same as a question. */
 export const budgetEnded = async (tx: OrgTx, what: SpendFor): Promise<BudgetEnd | null> => (await budgets?.endFor(tx, what)) ?? null
+
+/** Whether something was refused because the person's own budget is at its end, or what they share with their group: a door says it to them, and not that the organisation has a limit. */
+export const isOwnBudget = (error: unknown): boolean => {
+  const end = isApiError(error) ? budgetEndOf(error.details) : null
+  return end !== null && end.scope !== 'organization'
+}
+/** After "I cannot start now: ", for the doors that answer in sentences. */
+export const BUDGET_IS_USED = 'your budget in Nexgile is used up for now. The page Usage and plan says when there is a new one, and there you can ask for more.'

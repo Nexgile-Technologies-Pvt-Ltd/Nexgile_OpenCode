@@ -7,6 +7,7 @@
  * - The run has a case of its own. Two tries never count as the same piece of work, and what a person typed goes with the case after 30 days.
  * - Approvals and questions go to made-up people (`people/testers.ts`), and the person who tries it answers for them.
  */
+import { type ConnectionChoices, usualFor } from '../connection-choices/index.ts'
 import { personNeedOf } from '@nexgile/agent-spec/changes'
 import { WAITS_FOR_A_PERSON } from '@nexgile/agent-spec/check'
 import { chatWorkflowId, withChats } from '@nexgile/agent-spec/chats'
@@ -18,7 +19,8 @@ import { type BudgetDesk, OverBudget } from '../budgets/index.ts'
 import { saysSomething } from '../content-checks/note.ts'
 import type { StoredPolicies } from '../content-checks/stored-policies.ts'
 import { pause } from '../clock/index.ts'
-import type { Approvals, Clock, ContentChecks, Decimal, DurableEngine, Json, JsonObject, Problem, Questions } from '../contracts/index.ts'
+import type { ClassDesk } from '../classes/index.ts'
+import type { Approvals, Clock, ContentChecks, Decimal, DurableEngine, Json, JsonObject, Problem, Questions, WhyNotTo } from '../contracts/index.ts'
 import { type CancelRequest, checkedWorkflow, eventSignal, goOnSignal, lookAtEvent, type Pins, PROGRAM, type Releases, type RunStart } from '../interpreter/index.ts'
 import { type AnswerProblem, type PlayedPerson, PLAYED_WITH_NAME, playedPerson, type PostgresQuestions, TESTERS, whoOf } from '../people/index.ts'
 import { CaseIsOpen, type DeletionOptions, deletePersonalData } from '../record/index.ts'
@@ -26,6 +28,7 @@ import { problemsInArchive, sayProblem } from '../releases/index.ts'
 import { openByDigest } from '../releases/releases.ts'
 import { addRun, addTryCase, forgetHiddenValues, forgetPlayedPeople, getRun, getRunFacts, giveFilesToRun, isTryCase, type Kept, keepTries, listLeftTries, listOldTries, listTryWorlds, type RunRow, shareTryWorlds, startOfRun, type Store } from '../store/index.ts'
 import { OrderFailed, OrderLeft, type OrderInput, type OrderRunner } from '../studio-link/orders.ts'
+import { classByWorkflow } from '../triggers/checked-start.ts'
 import { runStart } from '../triggers/starts.ts'
 import { aloneCallId, aloneId, aloneStepId, asTried, draftDigest } from './draft.ts'
 import { type Draft, writeWithDraft } from './drafts.ts'
@@ -71,7 +74,13 @@ export interface TriesOptions extends StepsOptions {
   areas: ReadonlyArray<{ id: string; forTests: boolean; models: readonly string[]; chat?: boolean }>
   /** The budgets of the areas (ORG-2): a try costs what a run costs. Left out: no area has one. */
   budgets?: BudgetDesk
+  /** `StartsOptions.choices`: a try works with the usual ones. */
+  choices?(areaId: string): ConnectionChoices
   cancel(request: CancelRequest): Promise<boolean>
+  /** Why nothing of this try may go to Studio: something with a class such as PROTECTED has come into it (GRD-3). Left out: no text has a class. */
+  whyNotTo?: WhyNotTo
+  /** Where its case gets the class that the workflow says. */
+  classes?: Pick<ClassDesk, 'stateIn'>
 }
 
 type StudioOrder = Extract<StudioLinkOrder, { do: 'try' }>
@@ -94,6 +103,7 @@ export interface CallLook {
   state: RunRow['state']
   /** What the system gave, as the area lets a person see it. Null: nothing yet, or nothing at all. */
   output: TryValue | null
+  /** Why it was not done, or what the system said for which it waits. */
   problem: { code: string; message: string } | null
   /** What a person has to say yes to before it goes out. Null: nothing now. */
   asks: TryAsk | null
@@ -162,7 +172,7 @@ export class Tries {
       await pause(clock, END_LOOK_MS)
     }
     const { costUsd, steps: news } = await steps.news()
-    for (const part of partsOf(news)) await tellLast({ steps: part, said: [], costUsd })
+    for (const part of partsOf((await this.whyNotTold({ areaId, runId })) === null ? news : [])) await tellLast({ steps: part, said: [], costUsd })
   }
 
   private async watch(begun: Begun, input: OrderInput<'try'>, steps: TrySteps): Promise<TryResult> {
@@ -178,6 +188,11 @@ export class Tries {
       const heard = []
       for (const { number, what } of said.take()) heard.push({ number, problem: await this.hear(begun, steps, testers, number, what, file) })
       const { run, costUsd, steps: news } = await steps.news()
+      const why = await this.whyNotTold(begun)
+      if (why !== null) {
+        await this.cancel(begun, 'Something with a class that may not go to Studio has come into this try.')
+        throw new OrderFailed('could_not_run', `${why} The try was ended, and Studio hears nothing of it.`)
+      }
       const isNew = news.length > 0 || heard.length > 0
       if (isNew) for (const part of partsOf(news)) await tell({ steps: part, said: heard.splice(0), costUsd })
       if (OVER.has(run.state)) return this.resultOf(areaId, input.order.chat ? { ...run, output: undefined } : run, costUsd)
@@ -190,6 +205,11 @@ export class Tries {
       wait = isNew ? lookMs : Math.min(wait * 1.5, isWaiting ? waitingMs : slowMs)
       await Promise.race([pause(clock, wait, ended).catch(() => {}), said.come()])
     }
+  }
+
+  /** Asked after something was read, because a case has its class before anybody can read what has said it. */
+  private async whyNotTold({ areaId, runId }: Pick<Begun, 'areaId' | 'runId'>): Promise<string | null> {
+    return (await this.options.whyNotTo?.(areaId, { runId }, 'studio')) ?? null
   }
 
   private async resultOf(areaId: string, run: RunRow, costUsd: Decimal): Promise<TryResult> {
@@ -222,29 +242,36 @@ export class Tries {
     const { state, output, error, createdAt, endedAt } = run
     // the output of the workflow is that of its one step
     const [step] = steps
+    const asks = step?.asks.find((one) => one.state === 'open') ?? null
+    // one that waits for its system, such as for the next day of a plan, says what the system said
+    const problem = error ?? (asks === null && (state === 'waiting' || state === 'paused') ? step?.tools.findLast((one) => one.state === 'failed')?.problem : null)
     return {
-      state, output: output === undefined ? null : (step?.output ?? null), problem: error && { code: error.code.slice(0, 100), message: error.message.slice(0, TRY_LIMITS.text) },
-      asks: step?.asks.find((one) => one.state === 'open') ?? null, startedAt: createdAt.toISOString(), endedAt: endedAt?.toISOString() ?? null,
+      state, output: output === undefined ? null : (step?.output ?? null), problem: problem ? { code: problem.code.slice(0, 100), message: problem.message.slice(0, TRY_LIMITS.text) } : null,
+      asks, startedAt: createdAt.toISOString(), endedAt: endedAt?.toISOString() ?? null,
     }
   }
 
-  /** What the person who tries it says to what it asks. Null: it is done, or this is no try of this connection (`isThere: false`). */
-  async say(areaId: string, connection: string, runId: string, what: TrySaid): Promise<{ isThere: boolean; problem: string | null }> {
+  /**
+   * What the person who tries it says to what it asks. Null: it is done, or this is no try of this connection (`isThere: false`). Nobody else says it for
+   * them: a made-up person of the try says yes in the record, and only who began the run stands there by name.
+   */
+  async say(areaId: string, connection: string, runId: string, what: TrySaid, by: string): Promise<{ isThere: boolean; problem: string | null }> {
     const there = await this.callOf(areaId, connection, runId)
     if (!there) return { isThere: false, problem: null }
+    if (there.startedBy.kind !== 'person' || there.startedBy.id !== by) return { isThere: true, problem: 'Somebody else began this try, and only they answer what it asks. Try the action yourself.' }
     await there.steps.news()
     return { isThere: true, problem: await this.hear(there.begun, there.steps, new Map(), 1, what, () => Promise.resolve(null)) }
   }
 
-  private async callOf(areaId: string, connection: string, runId: string): Promise<{ begun: Begun; steps: TrySteps } | null> {
+  private async callOf(areaId: string, connection: string, runId: string): Promise<{ begun: Begun; steps: TrySteps; startedBy: RunRow['startedBy'] } | null> {
     const found = await this.options.store.inArea(areaId, async (tx) => {
       const run = await getRun(tx, runId)
       return run && run.package === CALL_PACKAGE && (await isTryCase(tx, run.caseId)) ? { run, digest: (await getRunFacts(tx, runId))!.release.digest } : null
     }, 'tries.call')
     if (!found) return null
-    const { run: { caseId, workflow }, digest } = found
+    const { run: { caseId, workflow, startedBy }, digest } = found
     const pkg = await this.options.releases.open(areaId, digest)
-    return isCallOf(pkg, connection) ? { begun: { areaId, runId, caseId, workflow, pkg, pins: undefined }, steps: new TrySteps(this.options, pkg, { areaId, runId, workflow }) } : null
+    return isCallOf(pkg, connection) ? { begun: { areaId, runId, caseId, workflow, pkg, pins: undefined }, steps: new TrySteps(this.options, pkg, { areaId, runId, workflow }), startedBy } : null
   }
 
   // --- Begin ------------------------------------------------------------------------------------------------------------------------------
@@ -324,7 +351,7 @@ export class Tries {
       const from = order.from && { runId: order.from.order, step: order.from.step, ...(ofStep && { input: ofStep.value }) }
       if (!there) {
         const kept = await store.keep(areaId, `runs/${runId}`, whole)
-        await this.write(begun, { draft, person, startedBy, earlierCase: goesOn?.caseId, input: kept, files, at })
+        await this.write(begun, { draft, person, startedBy, earlierCase: goesOn?.caseId, input: kept, whole, files, at })
       } else await store.inArea(areaId, (tx) => giveFilesToRun(tx, files, { runId, caseId }), 'tries.files')
       const input: RunStart = {
         ...runStart({ areaId, runId, caseId, workflow, releaseDigest: draft.digest, startedBy, forPerson: by ?? person?.id ?? null, ...first, input: whole, createdAt: at }), trial: { ...trial, ...(from && { from }), ...(pins && { pins }) },
@@ -356,17 +383,19 @@ export class Tries {
   }
 
   /** The files of the draft, the case, the run and the people who answer for it, all at once. */
-  private async write({ areaId, runId, caseId, workflow, pkg }: Begun, { draft, person, startedBy, earlierCase, input, files, at }: { draft: Draft; person: PlayedPerson | null; startedBy: Starter; earlierCase: string | undefined; input: Kept; files: Array<{ id: string; field: string }>; at: Date }): Promise<void> {
+  private async write({ areaId, runId, caseId, workflow, pkg }: Begun, { draft, person, startedBy, earlierCase, input, whole, files, at }: { draft: Draft; person: PlayedPerson | null; startedBy: Starter; earlierCase: string | undefined; input: Kept; whole: Json; files: Array<{ id: string; field: string }>; at: Date }): Promise<void> {
     const { budgets } = this.options
     const deadlineAt = new Date(at.getTime() + checkedWorkflow(pkg, workflow).deadlineMs)
     const name = pkg.manifest.name
     const other = await budgets?.othersOf(areaId, pkg, workflow)
+    const connections = usualFor(this.options.choices?.(areaId), pkg, { part: 'workflows', id: workflow })
     await writeWithDraft(this.options, { areaId, runId, draft, people: person ? [person] : [], at }, async (tx, releaseId) => {
       // two programs that got the same order: the run is there already, and it is the same
       if (!(await addTryCase(tx, { package: name, workflow, key: `try ${runId}`, caseId, runId, until: new Date(at.getTime() + this.times.leftMs), at, fromTry: earlierCase }))) return
       if (earlierCase !== undefined) await shareTryWorlds(tx, { from: earlierCase, to: caseId })
-      await addRun(tx, { id: runId, caseId, releaseId, package: name, workflow, state: 'queued', startedBy, isTest: true, input, at, deadlineAt })
+      await addRun(tx, { id: runId, caseId, releaseId, package: name, workflow, state: 'queued', startedBy, isTest: true, input, connections, at, deadlineAt })
       await giveFilesToRun(tx, files, { runId, caseId })
+      await classByWorkflow(tx, this.options.classes, pkg, { runId, caseId, workflow, input: whole, at })
       // the person who tries it sits there: it does not wait in a line
       const may = await budgets?.enter(tx, { runId, pkg, other, workflow, personId: null, accessKey: null, at, until: deadlineAt }, { mayWait: false })
       if (may?.kind === 'refused') throw new OverBudget(may.stop)

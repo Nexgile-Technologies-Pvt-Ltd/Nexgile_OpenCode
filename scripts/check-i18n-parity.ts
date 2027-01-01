@@ -2,7 +2,9 @@
 /**
  * check-i18n-parity.ts — CI-safe locale parity check.
  *
- * Verifies every non-English locale has the same keys as en.json. Plural
+ * Verifies that no other locale has a key that en.json never had. A key that a locale
+ * lacks is no mistake (EVR-5): the page shows English there, `bun run i18n:translate`
+ * translates it, and `lint:i18n:translations` says how many there are. Plural
  * variants (`_zero` / `_one` / `_two` / `_few` / `_many` / `_other`) are
  * allowed to diverge from English because languages have different plural
  * rules (e.g. Polish needs `_few`, Japanese has no plural distinction).
@@ -10,7 +12,10 @@
  * A locale file may therefore have an `X_few` key even if en.json only has
  * `X_one` / `X_other`, as long as the non-pluralized base exists in English.
  *
- * Exits 0 when all locales match en.json; 1 with a diagnostic otherwise.
+ * Whoever takes an English text out does not touch the other locales: what is left of it
+ * there is only counted, the builds leave it out, and the next translation removes it.
+ *
+ * Exits 0 when no locale is broken; 1 with a diagnostic otherwise.
  *
  * Scope: this script intentionally only checks locale files under
  * `packages/shared/src/i18n/locales`. It does NOT scan source files: the
@@ -45,6 +50,8 @@ const loadLocale = (path: string): Locale =>
 const enPath = resolve(LOCALES_DIR, 'en.json')
 const en = loadLocale(enPath)
 const enKeys = new Set(Object.keys(en))
+/** The texts that were translated, also those that are gone from English since. */
+const madeFrom = loadLocale(resolve(LOCALES_DIR, '..', 'made-from.json'))
 
 const localeFiles = readdirSync(LOCALES_DIR).filter(
   (f) => f.endsWith('.json') && f !== 'en.json',
@@ -55,11 +62,6 @@ for (const file of localeFiles.sort()) {
   const lang = file.replace('.json', '')
   const locale = loadLocale(resolve(LOCALES_DIR, file))
   const otherKeys = new Set(Object.keys(locale))
-
-  const missing: string[] = []
-  for (const key of enKeys) {
-    if (!otherKeys.has(key)) missing.push(key)
-  }
 
   const extra: string[] = []
   for (const key of otherKeys) {
@@ -72,15 +74,10 @@ for (const file of localeFiles.sort()) {
     extra.push(key)
   }
 
-  if (missing.length) {
-    errors.push(
-      `${lang}.json: ${missing.length} keys missing (e.g. ${missing.slice(0, 3).join(', ')})`,
-    )
-  }
   if (extra.length) {
-    errors.push(
-      `${lang}.json: ${extra.length} extra keys (e.g. ${extra.slice(0, 3).join(', ')})`,
-    )
+    const invented = extra.filter((key) => !(pluralBase(key) in madeFrom) && !(key in madeFrom))
+    if (invented.length) errors.push(`${lang}.json: ${invented.length} keys that English never had (e.g. ${invented.slice(0, 3).join(', ')})`)
+    if (extra.length > invented.length) console.log(`${lang}.json: ${extra.length - invented.length} texts that English no longer has; the next \`bun run i18n:translate ${lang}\` removes them`)
   }
 }
 
@@ -90,4 +87,4 @@ if (errors.length) {
   process.exit(1)
 }
 
-console.log(`i18n parity OK (${localeFiles.length} locales, ${enKeys.size} keys each)`)
+console.log(`i18n parity OK (${localeFiles.length} locales, ${enKeys.size} English keys)`)

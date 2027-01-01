@@ -33,20 +33,28 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { isBusyElsewhere } from '../../shell/page-heading'
 import { useSession } from '../../shell/session'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { sendWithKeys } from '../components/send-with-keys'
+import { PeopleNotRead } from '../components/lists-not-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useProjectEventsOf } from '../design-docs/links-store'
+import { sendUnlessSo } from '../hooks/already-so'
 import { HeldVersion } from '../hooks/held-version'
 import { useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WhatFollows } from '../outside-actions/WhatFollows'
+import { WithProject } from '../pages/WithProject'
 import { DecideDialog as OldDifferenceDialog } from '../old-specs/DecideDialog'
 import { oldSpecsSearch } from '../old-specs/model'
-import { designDocPath, odditiesPath, oldSpecsPlanPath, openPointPath, openPointsPath, questionSetPath } from '../paths'
+import { designDocPath, oldSpecsPlanPath, openPointPath, questionSetPath } from '../paths'
 import { seesLess } from '../permissions'
 import { QUESTION_SETS_FLAG } from '../question-sets/model'
 import { startSearch } from '../question-sets/start'
 import { Submitter } from '../submission'
+import { isText, unsentOf, useUnsentText } from '../../studio/unsent'
+import { useShellSearch } from '../../shell/router'
+import { WalkNote, WalkSteps } from '../components/walk/WalkSteps'
 import { useVersionTimes } from '../versions/parts'
 import { askAboutPoints, usePointsAgent } from './agent'
 import { AlikeSection, sameAnswer, waits, type AlikeOfPoint, type SameAnswer } from './AlikePoints'
@@ -61,6 +69,9 @@ import { FixState, ruleHeading, RuleOfPoint } from './RuleOfPoint'
 import { TestsOfPoint } from './TestsOfPoint'
 import { AssumptionTexts, DueText, FIELD, OwnerOptions, PersonName, PointKindBadge, PointStateBadge, SideCards, useLinkWords, useMembers, type Members, type Place } from './parts'
 import { RestsOnIt } from './RestsOnIt'
+import { pointRef, usePointsWalk } from './walk'
+
+const unsentComment = (pointId: string) => `openPoint.${pointId}.comment`
 
 const OLD_DIFFERENCE_SAID = { code: 'specs.openPoints.oldDifference.code', handbook: 'specs.openPoints.oldDifference.handbook', expert: 'specs.openPoints.oldDifference.asked' } as const
 
@@ -102,6 +113,8 @@ export interface PointViewProps {
   isGuest?: boolean
   rights: PointRights
   members: Members
+  /** In the place of the owner: the people could not be read. */
+  peopleNotRead?: ReactNode
   now: number
   busy: boolean
   problem: PointProblem | null
@@ -118,6 +131,8 @@ export interface PointViewProps {
   fixing?: ReactNode
   /** IMP-7: the test that holds what is kept (`TestOfPoint`). */
   holding?: ReactNode
+  /** NXT-1: what follows from the decision in other systems (`WhatFollows`). */
+  following?: ReactNode
   /** RUL-4: whether rules can be decided now (`specs.rule_decisions`). */
   rulesOn?: boolean
   /** IMP-7: whether oddities can be added and decided now (`specs.oddities`). */
@@ -140,7 +155,7 @@ export interface PointViewProps {
   onComment(body: string): Promise<boolean>
 }
 
-export function PointView({ at, detail, me, isGuest = false, rights, members, now, busy, problem, commentProblem, said, agentOn, askHref = null, resting = null, fixing = null, holding = null, rulesOn = true, comparisonHref = null, odditiesOn = true, bugsOn = true, onSame = null, onAccept, onLog, onAskAgent, onOpen, onChange, onUnlink, onComment }: PointViewProps) {
+export function PointView({ at, detail, me, isGuest = false, rights, members, peopleNotRead, now, busy, problem, commentProblem, said, agentOn, askHref = null, resting = null, fixing = null, holding = null, following = null, rulesOn = true, comparisonHref = null, odditiesOn = true, bugsOn = true, onSame = null, onAccept, onLog, onAskAgent, onOpen, onChange, onUnlink, onComment }: PointViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const words = useLinkWords()
@@ -172,7 +187,8 @@ export function PointView({ at, detail, me, isGuest = false, rights, members, no
   const mine = point.createdBy === me && point.source === 'person'
   const decided = point.decision
   const [due, setDue] = useState(point.dueOn ?? '')
-  const [comment, setComment] = useState('')
+  // EAS-3: what was begun is there again when the person comes back to the point
+  const [comment, setComment] = useUnsentText(unsentComment(point.id))
   const [all, setAll] = useState(false)
   // the date as someone else set it meanwhile
   useEffect(() => setDue(point.dueOn ?? ''), [point.dueOn])
@@ -203,7 +219,9 @@ export function PointView({ at, detail, me, isGuest = false, rights, members, no
           )}
           {point.state === 'open' && point.verdict === 'unknown' && <p className="text-label-sm" data-point-unknown="">{t(oddity ? 'specs.oddities.unknown' : 'specs.openPoints.rule.unknown')}</p>}
           {/* anyone in the project can be made the owner, and the mail asks them to settle it: say what their role lets them do */}
-          {point.state === 'open' && point.ownerId === me && !rights.edit && rights.comment && <p className="text-label-sm" data-point-owner-comments="">{t('specs.openPoints.page.ownerComments')}</p>}
+          {point.state === 'open' && point.ownerId === me && !rights.edit && (rights.comment
+            ? <p className="text-label-sm" data-point-owner-comments="">{t('specs.openPoints.page.ownerComments')}</p>
+            : <p className="text-label-sm" data-point-owner-reads="">{t('specs.openPoints.page.ownerReads')}</p>)}
           {choices.length > 0 && <PointChoices choices={choices} busy={busy} onChoose={onOpen} />}
           <div className="flex flex-wrap gap-2 empty:hidden" data-point-actions="">
             {/* what an agent proposed can be answered at once: "accepted" alone would answer nothing (QAL-1) */}
@@ -232,6 +250,7 @@ export function PointView({ at, detail, me, isGuest = false, rights, members, no
             {untilKey(point, now) && <p className="text-label-sm"><UntilText point={point} now={now} /></p>}
             {fixing}
             {holding}
+            {following}
             {rights.edit && isSettledPoint(point.state) && (!log || (agentOn && asksAgent)) && (
               <div className="flex flex-wrap gap-2">
                 {!log && <SecondaryButton onClick={onLog} disabled={busy} data-point-action="log">{t('specs.openPoints.log.write')}</SecondaryButton>}
@@ -275,12 +294,13 @@ export function PointView({ at, detail, me, isGuest = false, rights, members, no
             <form
               className="flex min-w-0 flex-col gap-2"
               noValidate
+              onKeyDown={sendWithKeys}
               onSubmit={(e) => {
                 e.preventDefault()
                 const body = comment.trim()
                 if (!body || commentLong || busy) return
                 // what was typed while it was on its way stays
-                void onComment(body).then((ok) => ok && setComment((now) => (now.trim() === body ? '' : now)))
+                void onComment(body).then((ok) => ok && unsentOf(unsentComment(point.id), isText)?.trim() === body && setComment(''))
               }}
             >
               <TextArea name="comment" label={t('specs.openPoints.page.comment')} value={comment} busy={false} fault={commentLong ? t('specs.sources.add.tooLong', { max: OPEN_POINT_LIMITS.commentChars }) : null} onChange={setComment} />
@@ -299,6 +319,7 @@ export function PointView({ at, detail, me, isGuest = false, rights, members, no
                 <select id={`${id}-owner`} value={point.ownerId ?? ''} disabled={busy} onChange={(e) => onChange({ ownerId: e.target.value || null })} className={FIELD} data-point-owner-select="">
                   <OwnerOptions members={members} me={me} value={point.ownerId ?? ''} valueName={point.ownerName} others={rights.edit} />
                 </select>
+                {peopleNotRead}
               </>
             ) : (
               <>
@@ -362,10 +383,25 @@ export function PointView({ at, detail, me, isGuest = false, rights, members, no
 
 type Loaded = { status: 'loading' } | { status: 'ready'; detail: OpenPointDetail } | { status: 'gone' } | { status: 'error'; error: unknown }
 
-function Point({ org, project, number, client }: { org: CurrentOrg; project: SpecProjectDetail; number: number; client: SpecsClient }) {
+interface PointProps {
+  org: CurrentOrg
+  project: SpecProjectDetail
+  number: number
+  client: SpecsClient
+  /** What was read of it beforehand, while the one before was open (EAS-3). */
+  first: OpenPointDetail | null
+  /** The person came here from another one: its title is read next. */
+  takesFocus: boolean
+  onDetail(detail: OpenPointDetail): void
+  /** It is not there, or not for this person. */
+  onGone(): void
+}
+
+/** One point and everything that can be done with it. */
+function Point({ org, project, number, client, first, takesFocus, onDetail, onGone }: PointProps) {
   const { t } = useTranslation()
   const me = useSession().session?.user.id ?? ''
-  const [state, setState] = useState<Loaded>({ status: 'loading' })
+  const [state, setState] = useState<Loaded>(first ? { status: 'ready', detail: first } : { status: 'loading' })
   const [dialog, setDialog] = useState<PointDialog | null>(null)
   const [unlinking, setUnlinking] = useState<OpenPointLink | null>(null)
   const [busy, setBusy] = useState(false)
@@ -390,6 +426,7 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
   const peopleOn = useFlag(QUESTION_SETS_FLAG, org.orgId)
   const oldSpecsOn = useFlag('specs.old_specs', org.orgId) && !seesLess(project) && project.guest !== true
   const members = useMembers(org, project.id, client)
+  const peopleNotRead = <PeopleNotRead client={client} orgId={org.orgId} projectId={project.id} />
   const specs = useSpecsByName(org.orgId, project.id, client)
   const mayMakeItems = on && project.allowed.includes('workItem.write')
   const rights: PointRights = on ? pointRights(project.allowed) : { comment: false, edit: false }
@@ -413,12 +450,21 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
     },
     [client, number, org.orgId, project.id],
   )
+  const wasRead = useRef(first !== null)
   useEffect(() => {
-    void load(false)
+    void load(wasRead.current)
     return () => {
       reads.current += 1
     }
   }, [load])
+  const shown = state.status === 'ready' ? state.detail : null
+  useEffect(() => {
+    if (shown) onDetail(shown)
+  }, [shown, onDetail])
+  const isGone = state.status === 'gone'
+  useEffect(() => {
+    if (isGone) onGone()
+  }, [isGone, onGone])
   useProjectEventsOf(org.orgId, project.id, (event) => event.type === 'open_point.changed', () => void load(true))
   // After every commit, not after a time: only once the dialog has left the page is it known where the focus went. A
   // button that is gone with the point's state cannot take it back, so the point's title does
@@ -475,13 +521,16 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
   comments.current ??= new Submitter((body: string, idempotencyKey) => client.call('specs.openPoints.comment', { params, body: { body } }, { idempotencyKey }), createIdempotencyKey)
 
   useShownAs(state.status === 'ready' ? state.detail.point.title : null)
-  if (state.status === 'gone') return <NotFoundPage />
-  if (state.status !== 'ready')
-    return (
-      <ProjectFrame orgSlug={org.slug} project={project} current="openPoints">
-        {state.status === 'loading' ? <SkeletonRows rows={3} label={t('specs.openPoints.loading')} /> : <SpecsProblemNotice problem={pointProblem(state.error)} onRetry={() => { setState({ status: 'loading' }); void load(false) }} />}
-      </ProjectFrame>
-    )
+  const isThere = state.status === 'ready'
+  useEffect(() => {
+    const heading = document.querySelector<HTMLElement>('[data-point-heading]')
+    if (isThere && takesFocus && !isBusyElsewhere(heading)) heading?.focus({ preventScroll: true })
+    // once, when it comes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isThere])
+  if (state.status === 'gone') return null
+  if (state.status === 'loading') return <SkeletonRows rows={3} label={t('specs.openPoints.loading')} />
+  if (state.status === 'error') return <SpecsProblemNotice problem={pointProblem(state.error)} onRetry={() => { setState({ status: 'loading' }); void load(false) }} />
   const { detail } = state
   const { point } = detail
   const comparison = oldSpecsOn ? detail.oldDifference : null
@@ -500,7 +549,8 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
   }
   const updatedAt = version.current.of(point.updatedAt, dialog !== null)
   const decide = (body: Outcome, idempotencyKey: string) => change(() => client.call('specs.openPoints.decide', { params, body: { ...body, updatedAt } }, { idempotencyKey }))
-  const update = (body: TextChange | Pick<UpdateOpenPointBody, 'ownerId' | 'dueOn'>) => client.call('specs.openPoints.update', { params, body: { ...body, updatedAt } })
+  const update = (body: TextChange | Pick<UpdateOpenPointBody, 'ownerId' | 'dueOn'>) =>
+    sendUnlessSo(body, () => client.call('specs.openPoints.update', { params, body: { ...body, updatedAt } }), () => client.call('specs.openPoints.get', { params }))
   const done = (what: string) => {
     setDialog(null)
     setProblem(null)
@@ -518,70 +568,68 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
     }, words)
   }
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="openPoints">
-      <div className="flex min-w-0 flex-col gap-4">
-        <PointsNav at={at} current={point.kind === 'oddity' ? 'oddities' : 'points'} />
-        {point.kind === 'oddity' && odditiesOn ? <ShellLink href={odditiesPath(org.slug, project.key)} className="w-fit text-label-sm underline underline-offset-2" data-points-back="">{t('specs.oddities.page.back')}</ShellLink> : <ShellLink href={openPointsPath(org.slug, project.key)} className="w-fit text-label-sm underline underline-offset-2" data-points-back="">{t('specs.openPoints.page.back')}</ShellLink>}
-        <PointView
-          at={at}
-          detail={detail}
-          me={me}
-          isGuest={project.guest === true}
-          rights={rights}
-          members={members}
-          now={serverNow()}
-          busy={busy}
-          problem={problem}
-          commentProblem={commentProblem}
-          said={said}
-          agentOn={agentOn}
-          askHref={peopleOn && !org.personal && !seesLess(project) ? questionSetPath(org.slug, project.key, null, startSearch({ from: 'point', number })) : null}
-          rulesOn={rulesOn}
-          odditiesOn={odditiesOn}
-          bugsOn={bugsOn}
-          comparisonHref={comparison && `${oldSpecsPlanPath(org.slug, project.key, comparison.planId)}${oldSpecsSearch({ show: 'differs' })}`}
-          resting={point.kind === 'assumption' && <RestsOnIt client={client} at={at} projectId={project.id} point={point} mayEdit={rights.edit} mayMakeItems={mayMakeItems} />}
-          fixing={
-            <FixState
-              point={point}
-              at={at}
-              busy={busy}
-              onFileBug={rights.edit && (point.kind === 'oddity' ? odditiesOn : rulesOn) && bugsOn ? () => press((idempotencyKey) => client.call('specs.openPoints.fileBug', { params, body: { updatedAt: point.updatedAt } }, { idempotencyKey }), t('specs.openPoints.said.bugFiled')) : null}
-              onPromote={bugsOn && mayMakeItems ? () => press(async () => {
-                await client.call('specs.testBugs.linkWorkItem', { params: { orgId: org.orgId, bugId: point.fix!.bug!.id }, body: { create: true } })
-                return client.call('specs.openPoints.get', { params })
-              }, t('specs.openPoints.said.promoted')) : null}
-              onWording={on && rulesOn && project.allowed.includes('document.suggest') ? () => press(async (idempotencyKey) => (await client.call('specs.openPoints.suggestWording', { params }, { idempotencyKey })).point, t('specs.openPoints.said.wording')) : null}
-            />
-          }
-          holding={
-            <TestOfPoint
-              point={point}
-              at={at}
-              busy={busy}
-              onMake={odditiesOn && mayMakeItems ? () => press((idempotencyKey) => client.call('specs.openPoints.holdTest', { params, body: { updatedAt: point.updatedAt } }, { idempotencyKey }), t('specs.oddities.said.test')) : null}
-            />
-          }
-          onLog={() => press((idempotencyKey) => client.call('specs.openPoints.log', { params, body: { updatedAt: point.updatedAt } }, { idempotencyKey }), t('specs.openPoints.said.logged'))}
-          onAskAgent={(from) => void askAboutPoints({ orgId: org.orgId, projectId: project.id }, t('specs.openPoints.agent.changesRequest', { key: point.key }), null, from)}
-          onAccept={() => press((idempotencyKey) => client.call('specs.openPoints.decide', { params, body: { outcome: 'accepted', updatedAt: point.updatedAt } }, { idempotencyKey }), t('specs.openPoints.said.accepted'))}
-          onOpen={openDialog}
-          onSame={sameAs}
-          onChange={(body) => void run(() => update(body), t('specs.openPoints.said.saved'))}
-          onUnlink={setUnlinking}
-          onComment={(body) =>
-            run(
-              async () => {
-                const outcome = await comments.current!.submit(body)
-                if (outcome.kind === 'done') return outcome.value
-                throw outcome.kind === 'failed' ? outcome.error : new Error('busy')
-              },
-              t('specs.openPoints.said.commented'),
-              setCommentProblem,
-            )
-          }
-        />
-      </div>
+    <>
+      <PointView
+        at={at}
+        detail={detail}
+        me={me}
+        isGuest={project.guest === true}
+        rights={rights}
+        members={members}
+        peopleNotRead={peopleNotRead}
+        now={serverNow()}
+        busy={busy}
+        problem={problem}
+        commentProblem={commentProblem}
+        said={said}
+        agentOn={agentOn}
+        askHref={peopleOn && !org.personal && !seesLess(project) ? questionSetPath(org.slug, project.key, null, startSearch({ from: 'point', number })) : null}
+        rulesOn={rulesOn}
+        odditiesOn={odditiesOn}
+        bugsOn={bugsOn}
+        comparisonHref={comparison && `${oldSpecsPlanPath(org.slug, project.key, comparison.planId)}${oldSpecsSearch({ show: 'differs' })}`}
+        resting={point.kind === 'assumption' && <RestsOnIt client={client} at={at} projectId={project.id} point={point} mayEdit={rights.edit} mayMakeItems={mayMakeItems} />}
+        fixing={
+          <FixState
+            point={point}
+            at={at}
+            busy={busy}
+            onFileBug={rights.edit && (point.kind === 'oddity' ? odditiesOn : rulesOn) && bugsOn ? () => press((idempotencyKey) => client.call('specs.openPoints.fileBug', { params, body: { updatedAt: point.updatedAt } }, { idempotencyKey }), t('specs.openPoints.said.bugFiled')) : null}
+            onPromote={bugsOn && mayMakeItems ? () => press(async () => {
+              await client.call('specs.testBugs.linkWorkItem', { params: { orgId: org.orgId, bugId: point.fix!.bug!.id }, body: { create: true, seen: point.fix!.bug!.workItems.map((item) => item.id) } })
+              return client.call('specs.openPoints.get', { params })
+            }, t('specs.openPoints.said.promoted')) : null}
+            onWording={on && rulesOn && project.allowed.includes('document.suggest') ? () => press(async (idempotencyKey) => (await client.call('specs.openPoints.suggestWording', { params }, { idempotencyKey })).point, t('specs.openPoints.said.wording')) : null}
+          />
+        }
+        following={point.decision !== null && <WhatFollows client={client} at={{ orgId: org.orgId, projectId: project.id, orgSlug: org.slug, projectKey: project.key }} of={{ from: 'decision', pointId: point.id }} />}
+        holding={
+          <TestOfPoint
+            point={point}
+            at={at}
+            busy={busy}
+            onMake={odditiesOn && mayMakeItems ? () => press((idempotencyKey) => client.call('specs.openPoints.holdTest', { params, body: { updatedAt: point.updatedAt } }, { idempotencyKey }), t('specs.oddities.said.test')) : null}
+          />
+        }
+        onLog={() => press((idempotencyKey) => client.call('specs.openPoints.log', { params, body: { updatedAt: point.updatedAt } }, { idempotencyKey }), t('specs.openPoints.said.logged'))}
+        onAskAgent={(from) => void askAboutPoints({ orgId: org.orgId, projectId: project.id }, t('specs.openPoints.agent.changesRequest', { key: point.key }), null, from)}
+        onAccept={() => press((idempotencyKey) => client.call('specs.openPoints.decide', { params, body: { outcome: 'accepted', updatedAt: point.updatedAt } }, { idempotencyKey }), t('specs.openPoints.said.accepted'))}
+        onOpen={openDialog}
+        onSame={sameAs}
+        onChange={(body) => void run(() => update(body), t('specs.openPoints.said.saved'))}
+        onUnlink={setUnlinking}
+        onComment={(body) =>
+          run(
+            async () => {
+              const outcome = await comments.current!.submit(body)
+              if (outcome.kind === 'done') return outcome.value
+              throw outcome.kind === 'failed' ? outcome.error : new Error('busy')
+            },
+            t('specs.openPoints.said.commented'),
+            setCommentProblem,
+          )
+        }
+      />
       {dialog === 'decide' && <DecideDialog point={point} alike={alike} start={taken.current} onClose={close} onSend={decide} onDone={() => done(t('specs.openPoints.said.decided'))} />}
       {(dialog === 'confirmed' || dialog === 'wrong') && <CheckedDialog outcome={dialog} point={point} onClose={close} onSend={decide} onDone={() => done(t(dialog === 'confirmed' ? (isQuestion(point) ? 'specs.openPoints.said.answered' : 'specs.openPoints.said.confirmed') : 'specs.openPoints.said.wrong'))} />}
       {(dialog === 'dismissed' || dialog === 'reopened') && <ReasonDialog outcome={dialog} point={point} alike={alike} onClose={close} onSend={decide} onDone={() => done(t(dialog === 'dismissed' ? 'specs.openPoints.said.dismissed' : 'specs.openPoints.said.reopened'))} />}
@@ -604,7 +652,7 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
           }}
         />
       )}
-      {dialog === 'unknown' && <UnknownRuleDialog point={point} members={members} me={me} onClose={close} onSend={decide} onDone={() => done(t('specs.openPoints.said.unknown'))} />}
+      {dialog === 'unknown' && <UnknownRuleDialog point={point} members={members} peopleNotRead={peopleNotRead} me={me} onClose={close} onSend={decide} onDone={() => done(t('specs.openPoints.said.unknown'))} />}
       {dialog === 'edit' && isOddityKind(point.kind) && odditiesOn && <EditOddityDialog client={client} at={at} projectId={project.id} point={point} isGuest={project.guest === true} onClose={close} onSend={(body) => change(() => update(body))} onDone={() => done(t('specs.openPoints.said.saved'))} />}
       {dialog === 'edit' && !(isOddityKind(point.kind) && odditiesOn) && <EditDialog point={point} onClose={close} onSend={(body) => change(() => update(body))} onDone={() => done(t('specs.openPoints.said.saved'))} />}
       {dialog === 'link' && (
@@ -640,10 +688,50 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
           }}
         />
       )}
+    </>
+  )
+}
+
+/** EAS-3: the point, and the way through the list that it is in. */
+function WalkedPoint({ org, project, number, client }: { org: CurrentOrg; project: SpecProjectDetail; number: number; client: SpecsClient }) {
+  const { t } = useTranslation()
+  const key = `OP-${number}`
+  const search = useShellSearch()
+  const [open, setOpen] = useState<OpenPoint | null>(null)
+  // a link has no list in its address: an oddity is gone through with the others of its kind
+  const isOddity = open?.kind === 'oddity' && open.number === number
+  const { walk, state, list, back } = usePointsWalk(client, org, project, key, search === '' && isOddity ? '?view=oddities' : search)
+  const { look } = walk
+  useProjectEventsOf(org.orgId, project.id, (event) => event.type === 'open_point.changed', () => void look())
+  const onDetail = useCallback((detail: OpenPointDetail) => {
+    setOpen(detail.point)
+    walk.knows(pointRef(detail.point), detail)
+  }, [walk])
+  const at: Place = { orgId: org.orgId, orgSlug: org.slug, projectKey: project.key }
+  const odditiesOn = useFlag('specs.oddities', org.orgId)
+  const [first] = useState(key)
+  const [gone, setGone] = useState<string | null>(null)
+  const onGone = useCallback(() => setGone(key), [key])
+  if (gone === key) return <NotFoundPage />
+  const isOfOddities = odditiesOn && (list.view === 'oddities' || (search === '' && isOddity))
+  const isEmpty = state.place !== null && state.place.total === 0
+  return (
+    <ProjectFrame orgSlug={org.slug} project={project} current="openPoints">
+      <div className="flex min-w-0 flex-col gap-4">
+        <PointsNav at={at} current={open?.kind === 'oddity' ? 'oddities' : 'points'} />
+        <div className="@container min-w-0">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 pointer-coarse:gap-y-2.5">
+            <ShellLink href={back} className="w-fit text-label-sm underline underline-offset-2" data-points-back="">{t(isOfOddities ? 'specs.oddities.page.back' : 'specs.openPoints.page.back')}</ShellLink>
+            {!isEmpty && <WalkSteps state={state} label={t(isOfOddities ? 'specs.oddities.title' : 'specs.openPoints.title')} title={open?.number === number ? open.title : null} onPress={(way) => walk.press(way)} />}
+          </div>
+        </div>
+        <WalkNote state={state} onPress={(way) => walk.press(way)} onLook={() => void look()} />
+        <Point key={number} org={org} project={project} number={number} client={client} first={walk.take(key)} takesFocus={key !== first} onDetail={onDetail} onGone={onGone} />
+      </div>
     </ProjectFrame>
   )
 }
 
 export default function OpenPointPage({ projectKey, number, client = platform }: { projectKey: string; number: number; client?: SpecsClient }) {
-  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <Point key={`${org.orgId}:${project.id}:${number}`} org={org} project={project} number={number} client={client} />} />
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <WalkedPoint key={`${org.orgId}:${project.id}`} org={org} project={project} number={number} client={client} />} />
 }

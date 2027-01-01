@@ -16,7 +16,7 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { getThreadReportCallbacks, isThreadSession, forgetThreadSessions } from '@nexgile/shared/agent'
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
-import { appendProjectChatEntry, newThreadsId, orderProjectChat, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord, type ThreadReport } from '@nexgile/shared/threads'
+import { appendProjectChatEntry, newThreadsId, orderProjectChat, readProjectChat, readThreadsIndex, updateThreads, writeProjectChat, type ThreadRecord, type ThreadReport } from '@nexgile/shared/threads'
 import { threadState } from '@nexgile/shared/threads/state'
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
 import { normalFolder } from '@nexgile/shared/threads/folders'
@@ -33,7 +33,7 @@ class FakeSessions {
   readonly sent = new Map<string, string>()
   readonly cancelled: string[] = []
   waiting = new Set<string>()
-  private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
+  readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
   private readonly activity = new Map<string, () => void>()
   private readonly turns = new Map<string, () => void>()
 
@@ -43,10 +43,17 @@ class FakeSessions {
       this.created.push({ ...options!, id })
       return { id } as never
     },
-    // As the session manager's: the send resolves once the turn it starts has ended.
-    sendMessage: (sessionId: string, message: string) => {
+    // As the session manager's: the send resolves once the turn it starts has ended, and `onAck` says that the turn is there.
+    sendMessage: async (sessionId: string, message: string, ...rest: unknown[]) => {
       this.sent.set(sessionId, message)
-      return new Promise<void>(resolve => { this.turns.set(sessionId, resolve) })
+      const ended = new Promise<void>(resolve => { this.turns.set(sessionId, resolve) })
+      const onAck = rest[5] as (() => void) | undefined
+      if (this.takingIn) {
+        await this.takingIn
+        this.inTurn.add(sessionId)
+        onAck?.()
+      }
+      return ended
     },
     onSessionComplete: (listener: (evt: SessionCompletionEvent) => void) => {
       this.complete.add(listener)
@@ -57,6 +64,8 @@ class FakeSessions {
       return () => { this.activity.delete(sessionId) }
     },
     cancelProcessing: async (sessionId: string) => {
+      // As the session manager's: with no turn there is nothing to end
+      if (this.takingIn && !this.inTurn.has(sessionId)) return
       this.cancelled.push(sessionId)
       this.end(sessionId, 'interrupted')
     },
@@ -65,6 +74,9 @@ class FakeSessions {
     setSessionGoal: (sessionId: string, condition: string) => { this.goals.set(sessionId, condition) },
   } as unknown as ThreadRunnerSessions
   readonly goals = new Map<string, string>()
+  /** Set: a message is taken in only when this resolves, and until then its session has no turn. */
+  takingIn?: Promise<void>
+  readonly inTurn = new Set<string>()
 
   end(sessionId: string, reason: SessionCompletionEvent['reason'] = 'complete', finalText?: string) {
     for (const l of [...this.complete]) l({ sessionId, workspaceId: 'ws', reason, finalText })
@@ -92,18 +104,20 @@ beforeEach(() => {
   settings = { ...DEFAULT_THREADS_SETTINGS, maxAtOnce: 3 }
   trusted = true
   reports.length = 0
-  runner = new ThreadRunner(
-    {
-      sessions: sessions.api,
-      settings: () => settings,
-      changed: () => {},
-      isFolderTrusted: () => trusted,
-      retries: false,
-      onReport: (_ws, _p, thread, report) => { reports.push({ title: thread.title, outcome: report.outcome }) },
-    },
-    (_ws, idOrSlug) => loadProject(root, idOrSlug) ?? loadProjectById(root, idOrSlug)!,
-  )
+  runner = newRunner()
 })
+
+const newRunner = () => new ThreadRunner(
+  {
+    sessions: sessions.api,
+    settings: () => settings,
+    changed: () => {},
+    isFolderTrusted: () => trusted,
+    retries: false,
+    onReport: (_ws, _p, thread, report) => { reports.push({ title: thread.title, outcome: report.outcome }) },
+  },
+  (_ws, idOrSlug) => loadProject(root, idOrSlug) ?? loadProjectById(root, idOrSlug)!,
+)
 
 afterEach(() => {
   // The runners leave their chats marked as threads: a later test file's chat 's1' would be one (DSK-13)
@@ -363,6 +377,40 @@ describe('ThreadRunner', () => {
     expect(states(project.slug)).toEqual({ Asks: 'needs_you', Next: 'working' })
   })
 
+  it('stops a thread whose Stop was pressed before its first message was taken in (EVR-2)', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Just started', 'Other'])
+    let takenIn!: () => void
+    sessions.takingIn = new Promise(resolve => { takenIn = resolve })
+    await runner.schedule('ws', project.id)
+    expect(states(project.slug)).toEqual({ 'Just started': 'working', Other: 'working' })
+    await runner.stop('ws', project.id, thread(project.slug, 'Just started').id)
+    expect(sessions.cancelled).toEqual([])
+
+    takenIn()
+    await new Promise(r => setTimeout(r, 20))
+    expect(sessions.cancelled).toEqual(['s1'])
+    expect(states(project.slug)).toEqual({ 'Just started': 'stopped', Other: 'working' })
+    expect(thread(project.slug, 'Just started').stopped?.reason).toBe('person')
+  })
+
+  it('sends nothing to a thread whose Stop was pressed while its folder was made ready (EVR-2)', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Just started'])
+    let takenIn!: () => void
+    sessions.takingIn = new Promise(resolve => { takenIn = resolve })
+    const starting = runner.schedule('ws', project.id)
+    while (states(project.slug)['Just started'] !== 'working') await new Promise(r => setTimeout(r, 1))
+    const isSentAlready = sessions.sent.has('s1')
+    await runner.stop('ws', project.id, thread(project.slug, 'Just started').id)
+    await starting
+    takenIn()
+    await new Promise(r => setTimeout(r, 20))
+    expect(isSentAlready).toBe(false)
+    expect(sessions.sent.has('s1')).toBe(false)
+    expect(states(project.slug)).toEqual({ 'Just started': 'stopped' })
+  })
+
   it('takes a Queued thread out of the queue when stopped, and marks threads a closed app cut off', async () => {
     settings = { ...settings, maxAtOnce: 1 }
     const project = createProject(root, { name: 'Shop', workingDirectory: folder })
@@ -374,6 +422,43 @@ describe('ThreadRunner', () => {
     await runner.stop('ws', project.id, thread(project.slug, 'Last').id)
     expect(states(project.slug).Last).toBe('stopped')
     expect(readProjectChat(root, project.slug).filter(e => e.kind === 'thread_report')).toHaveLength(2)
+  })
+
+  it('a stop between the record of a report and the chat loses neither the report nor what follows from it, and does nothing twice', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Told', 'Cut off'])
+    await runner.schedule('ws', project.id)
+    await finishTurn('s1', 'Done, and told.')
+    await finishTurn('s2', 'Done, and cut off.')
+    const summaries = () => readProjectChat(root, project.slug).flatMap(e => e.kind === 'thread_report' ? [e.report.summary] : [])
+    while (summaries().length < 2) await new Promise(r => setTimeout(r, 1))
+    // The process was killed after the record of the second one was written, and before the chat was
+    const { id, lastReport } = thread(project.slug, 'Cut off')
+    writeProjectChat(root, project.slug, readProjectChat(root, project.slug).filter(e => !('threadId' in e && e.threadId === id && e.at >= lastReport!.at)))
+    expect(summaries()).toEqual(['Done, and told.'])
+    for (let start = 0; start < 2; start++) {
+      reports.length = 0
+      sessions.complete.clear()
+      runner = newRunner()
+      await runner.schedule('ws', project.id)
+      await runner.markCutOff('ws', project.id)
+      expect(summaries()).toEqual(['Done, and told.', 'Done, and cut off.'])
+      expect(readProjectChat(root, project.slug).find(e => e.kind === 'thread_report' && e.threadId === id)?.at).toBe(lastReport!.at)
+      // The coordinator hears of it once
+      expect(reports).toEqual(start === 0 ? [{ title: 'Cut off', outcome: 'finished' }] : [])
+    }
+
+    // Somebody took it out of a chat that went on, or the whole chat is new: it stays out
+    const without = readProjectChat(root, project.slug).filter(e => !(e.kind === 'thread_report' && e.threadId === id))
+    for (const chat of [[...without, { id: newThreadsId('msg'), at: new Date(Date.parse(lastReport!.at) + 1).toISOString(), kind: 'event' as const, event: 'cost_limit' as const }], []]) {
+      writeProjectChat(root, project.slug, chat)
+      await new Promise(r => setTimeout(r, 5))
+      sessions.complete.clear()
+      runner = newRunner()
+      await runner.schedule('ws', project.id)
+      expect(summaries()).toEqual(chat.length ? ['Done, and told.'] : [])
+      expect(reports).toEqual([])
+    }
   })
 
   it('marks a thread that reported unread (THR-18)', async () => {

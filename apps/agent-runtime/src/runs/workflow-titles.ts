@@ -1,4 +1,5 @@
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { CALL_PACKAGE, CALL_TITLES } from '@nexgile/agent-runtime/schedules'
 import { errorWords } from '../log.ts'
 import type { Runtime } from '../runtime.ts'
 
@@ -24,13 +25,15 @@ export type TitleOf = (packageName: string, id: string) => string | null
  */
 export function titlesIn(packages: readonly AgentPackage[]): { workflow: TitleOf; tool: TitleOf; agent: TitleOf; package: (packageName: string) => string | null } {
   const titleIn = (...parts: Array<(pkg: AgentPackage) => Record<string, { title: string }>>): TitleOf => (packageName, id) => {
+    // no package has it: a schedule calls a web address by itself (STP-6)
+    if (packageName === CALL_PACKAGE) return CALL_TITLES.workflow
     // the active ones come first
     for (const pkg of packages) if (pkg.manifest.name === packageName) for (const part of parts) if (Object.hasOwn(part(pkg), id)) return part(pkg)[id]!.title
     return null
   }
   return {
     workflow: titleIn((pkg) => pkg.workflows), tool: titleIn((pkg) => pkg.reads, (pkg) => pkg.actions), agent: titleIn((pkg) => pkg.agents),
-    package: (packageName) => packages.find(({ manifest }) => manifest.name === packageName)?.manifest.title ?? null,
+    package: (packageName) => packageName === CALL_PACKAGE ? CALL_TITLES.package : packages.find(({ manifest }) => manifest.name === packageName)?.manifest.title ?? null,
   }
 }
 

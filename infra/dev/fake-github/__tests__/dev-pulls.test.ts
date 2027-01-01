@@ -121,7 +121,7 @@ describe('_dev/pulls', () => {
     const { body } = await dev('acme-dev/specs-demo', { title: 'Review', head: 'nex-6-review' })
     await dev(`acme-dev/specs-demo/${body.number}/reviews`, { state: 'APPROVED' })
     expect(last()).toMatchObject({ event: 'pull_request_review', body: { action: 'submitted', review: { state: 'approved' }, pull_request: { number: body.number }, installation: { id: 1001 } } })
-    expect((await dev(`acme-dev/specs-demo/${body.number}/reviews`, { state: 'COMMENTED' })).status).toBe(400)
+    expect((await dev(`acme-dev/specs-demo/${body.number}/reviews`, { state: 'DISMISSED' })).status).toBe(400)
   })
 
   it('answers 502 with the change made when the webhook target refuses it', async () => {

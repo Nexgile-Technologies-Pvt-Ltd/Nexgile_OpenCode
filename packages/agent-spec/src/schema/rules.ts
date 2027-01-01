@@ -7,41 +7,13 @@ import { ObjectDataSchema } from './data.ts'
 import { entryFields, entryHead } from './entry.ts'
 import { FITS, givesOf, hasOrder, rowOf } from './fits.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
-import { FieldNameSchema, IdSchema, RoleSchema, text } from './text.ts'
-import { DecimalSchema, ExpressionSchema, JsonSchema, jsonProblems } from './values.ts'
+import { RowSchema, scalar } from './rows.ts'
+import { FieldNameSchema, RoleSchema } from './text.ts'
+import { ExpressionSchema, JsonSchema } from './values.ts'
+import { VariantsSchema } from './variants.ts'
 
-/** A number with a point gets the sentence about amounts, everything else this one. */
-const orAmount = (sentence: string) => ({ error: (issue: { input?: unknown }) => (typeof issue.input === 'number' ? jsonProblems(issue.input)[0]?.message : undefined) ?? sentence })
-
-const scalar = z.union([text({ max: PACKAGE_LIMITS.value }), z.boolean(), z.int()], orAmount('Write one value: a text, a whole number, true or false.'))
-const bound = z.union([DecimalSchema, z.int(), text({ max: 40, lines: 'one' })], orAmount('Write an amount in quotes, a whole number or a day.'))
-
-/** From one value to another: `{ more: "500.00", at_most: "5000.00" }`. */
-export const RangeSchema = z
-  .strictObject({ more: bound.optional(), at_least: bound.optional(), less: bound.optional(), at_most: bound.optional() })
-  .superRefine((value, ctx) => {
-    if (Object.keys(value).length === 0) ctx.addIssue({ code: 'custom', message: 'Name at least one end: "more", "at_least", "less" or "at_most".' })
-    if (value.more !== undefined && value.at_least !== undefined) ctx.addIssue({ code: 'custom', message: 'Write either "more" or "at_least".', path: ['at_least'] })
-    if (value.less !== undefined && value.at_most !== undefined) ctx.addIssue({ code: 'custom', message: 'Write either "less" or "at_most".', path: ['at_most'] })
-  })
-export type Range = z.infer<typeof RangeSchema>
-
-/** One condition of a row. An input that a row does not name can be anything. */
-export const CellSchema = z
-  .union(
-    [scalar, z.array(scalar).min(1).max(PACKAGE_LIMITS.choices), RangeSchema, z.strictObject({ expr: ExpressionSchema })],
-    orAmount('Write a value, a list of values, a range such as { more: "500.00", at_most: "5000.00" }, or { expr: "..." }. Leave the input out when it can be anything.'),
-  )
-  .meta({ id: 'Cell' })
-export type Cell = z.infer<typeof CellSchema>
-
-export const RowSchema = z.strictObject({
-  id: IdSchema.describe('The name of the row, so that a run can say which one decided.'),
-  when: z.record(FieldNameSchema, CellSchema).describe('For each input that matters its condition. All of them have to be true.'),
-  then: z.record(FieldNameSchema, JsonSchema).describe('The output of the rule when this row fits. Of a list the fields of one item, and nothing when the rows are counted.'),
-  note: text({ max: PACKAGE_LIMITS.reason }).describe('A sentence about this row for people.').optional(),
-})
-export type Row = z.infer<typeof RowSchema>
+export * from './rows.ts'
+export * from './variants.ts'
 
 export const TableSchema = z
   .strictObject({
@@ -57,6 +29,7 @@ export const TableSchema = z
       .optional(),
     rows: z.array(RowSchema).min(1).max(PACKAGE_LIMITS.rows).describe('The rows, from top to bottom.'),
     otherwise: z.record(FieldNameSchema, JsonSchema).describe('What a row would give when no row fits. Without it, that is an error, an empty list, or 0.').optional(),
+    variants: VariantsSchema.describe('What is different for a region, a customer or a plan. The rows above are the basis of all of them.').optional(),
   })
   .meta({ id: 'Table' })
 export type Table = z.infer<typeof TableSchema>
@@ -108,6 +81,19 @@ export const RuleSchema = z
         given(Object.keys(row.then), ['table', 'rows', index, 'then'])
       })
       if (fits !== 'count') given(Object.keys(value.table.otherwise ?? {}), ['table', 'otherwise'])
+      value.table.variants?.of.forEach(({ cells, rows, otherwise }, index) => {
+        const path = ['table', 'variants', 'of', index]
+        for (const [row, { when, then }] of Object.entries(cells ?? {})) {
+          known(Object.keys(when ?? {}), 'input', [...path, 'cells', row, 'when'])
+          given(Object.keys(then ?? {}), [...path, 'cells', row, 'then'])
+        }
+        rows?.forEach((row, place) => {
+          known(Object.keys(row.when), 'input', [...path, 'rows', place, 'when'])
+          given(Object.keys(row.then), [...path, 'rows', place, 'then'])
+        })
+        if (fits === 'count' && otherwise !== undefined) ctx.addIssue({ code: 'custom', message: 'With "fits: count" the rule gives 0 when no row fits. Take "otherwise" out.', path: [...path, 'otherwise'] })
+        else given(Object.keys(otherwise?.then ?? {}), [...path, 'otherwise', 'then'])
+      })
     }
   })
   .meta({ id: 'Rule', title: 'Rule' })

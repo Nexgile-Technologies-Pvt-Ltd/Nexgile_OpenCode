@@ -5,7 +5,8 @@ import { checkData } from '../schema/data-check.ts'
 import { holdsOn } from '../schema/entry.ts'
 import { givesList, takesAll } from '../schema/fits.ts'
 import type { Row, Rule } from '../schema/rules.ts'
-import { type CheckedRule, checkRule, evaluateRule, type RuleResult } from '../tables/index.ts'
+import type { Variant } from '../schema/variants.ts'
+import { type CheckedRule, checkRule, evaluateRule, inputFor, type RuleResult, sameChoice, tableOf, valueOfChoice } from '../tables/index.ts'
 import { type Case, chooseCases, inputOf } from './choose.ts'
 import { dayOf, daysOf, noon } from './days.ts'
 import { expectedOutput } from './expect.ts'
@@ -24,25 +25,90 @@ export function casesOfRule(rule: Rule, { most }: MakeOptions): Drafts {
   const fields = fieldsOf(rule.input)
   if (fields.length === 0) return { cases: [], notes: ['The rule has no input.'] }
 
-  const conditions = conditionsOf(checked)
-  const points = pointsOf(fields, conditions.flat(), at)
-  const decide = (input: JsonFields) => markOf(checked, evaluateRule(checked, input, runAt(at)))
-  const rows = checked.way.by === 'table' ? checked.way.table.rows : []
-  const { cases, notes, bases, seen, isComplete } = chooseCases({
-    fields, points, decide, most, others: 2, partsOf,
-    wanted: rows.map(({ id }, index) => ({ mark: `row ${id}`, may: mayLeadTo(rule.table!.rows[index]!, fields, conditions[index]!, at) })),
-    // a table with many rows is asked less often, because each question goes through all of them
-    budget: Math.min(20_000, Math.ceil(2_000_000 / Math.max(1, rows.length))),
-  })
+  const parts = partsOfRule(rule, checked, most)
+  const drafts: Draft[] = []
+  const notes: string[] = []
+  for (const part of parts) {
+    const { conditions, rows } = part
+    const points = pointsIn(rule, part, fields, pointsOf(fields, conditions.flat(), at))
+    if (points === null) {
+      notes.push(`Every value of "${rule.table!.variants!.by}" has a variant, so the basis alone decides nothing, and there is no case for it.`)
+      continue
+    }
+    const decide = (input: JsonFields) => markOf(checked, evaluateRule(checked, input, runAt(at)))
+    const wanted = rows.flatMap((row, index) => (part.isOwn(row.id) ? [{ mark: `row ${row.id}`, may: mayLeadTo(row, fields, conditions[index]!, at, { points, chosenBy: rule.table?.variants?.by }) }] : []))
+    const { cases, notes: said, bases, seen, isComplete } = chooseCases({
+      fields, points, decide, most: part.most, others: part.variant === undefined ? 2 : 0, partsOf, wanted,
+      // a table with many rows is asked less often, because each question goes through all of them
+      budget: Math.ceil(Math.min(20_000, Math.ceil(2_000_000 / Math.max(1, rows.length))) / parts.length),
+    })
+    drafts.push(...cases.map((one) => draftOf(checked, fields, one, at, 'usual')))
+    const [base] = [...bases.values()].filter(({ mark }) => !isFailure(mark))
+    if (base && part === parts[0]) for (const which of ['before', 'first', 'last', 'after'] as const) if (days[which] !== null && days[which] !== days.usual) drafts.push(draftOf(checked, fields, base, noon(days[which]), which))
 
-  const drafts = cases.map((one) => draftOf(checked, fields, one, at, 'usual'))
-  const [base] = [...bases.values()].filter(({ mark }) => !isFailure(mark))
-  if (base) for (const which of ['before', 'first', 'last', 'after'] as const) if (days[which] !== null && days[which] !== days.usual) drafts.push(draftOf(checked, fields, base, noon(days[which]), which))
+    const where = part.variant ? `In the variant "${part.variant.title}": ` : ''
+    // what a small share of the cases leaves out is said once, for all variants
+    if (part.variant === undefined || part.variant === null) notes.push(...said)
+    const unreached = isComplete || part.variant ? wanted.filter(({ mark }) => !seen.has(mark)).map(({ mark }) => `"${mark.slice('row '.length)}"`) : []
+    if (unreached.length > 0) notes.push(`${where}No case was found in which ${unreached.length === 1 ? 'the row' : 'one of the rows'} ${unreached.slice(0, 10).join(', ')}${unreached.length > 10 ? ` and ${unreached.length - 10} more` : ''} decides. Look at whether it can.`)
+    if (!part.refuses) notes.push(...findings(checked, fields, bases, at).filter((finding) => !notes.includes(finding)))
+  }
+  const cases = [...new Map(drafts.map((draft) => [JSON.stringify(draft.same), draft])).values()]
+  if (cases.length > most && parts.length > 1) notes.push(`Not every variant has cases: there is room for ${most}. Write a test over all variants for what has to hold in each of them.`)
+  return { cases: cases.slice(0, most), notes }
+}
 
-  const unreached = isComplete ? rows.filter(({ id }) => !seen.has(`row ${id}`)).map(({ id }) => `"${id}"`) : []
-  if (unreached.length > 0) notes.push(`No case was found in which ${unreached.length === 1 ? 'the row' : 'one of the rows'} ${unreached.slice(0, 10).join(', ')}${unreached.length > 10 ? ` and ${unreached.length - 10} more` : ''} decides. Look at whether it can.`)
-  notes.push(...findings(checked, fields, bases, at))
-  return { cases: drafts.slice(0, most), notes }
+// --- Variants -----------------------------------------------------------------------------------------------------------------------------
+
+/** What gets cases of its own: the rule, or the basis of its table and each variant. */
+interface Part {
+  /** Undefined: the rule has no variants. Null: the basis. */
+  variant: Variant | null | undefined
+  rows: readonly Row[]
+  conditions: (readonly CheckedExpression[])[]
+  /** Whether a row is looked for. In a variant only those that are not as in the basis. */
+  isOwn: (row: string) => boolean
+  most: number
+  /** The table decides nothing without a variant, so an error is what it is meant to give. */
+  refuses?: boolean
+}
+
+function partsOfRule(rule: Rule, checked: CheckedRule, most: number): Part[] {
+  const { way } = checked
+  const whole = { isOwn: () => true, most, rows: rule.table?.rows ?? [] }
+  if (way.by !== 'table' || !way.variants) return [{ ...whole, variant: undefined, conditions: conditionsOf(checked) }]
+  const { variants } = way
+  const all = rule.table!.variants!.of
+  const own = Math.max(2, Math.floor(most / 2 / all.length))
+  const refuses = variants.refuses
+  return [
+    { ...whole, variant: null, conditions: conditionsOf(checked), most: refuses ? 1 : Math.max(1, Math.ceil(most / 2)), ...(refuses && { refuses, isOwn: () => false }) },
+    ...all.map((variant): Part => {
+      const { table } = variants.byValue.get(sameChoice(variant.values[0]!))!
+      const mine = new Set([...Object.keys(variant.cells ?? {}), ...(variant.rows ?? []).map(({ id }) => id)])
+      return { variant, rows: tableOf({ ...rule, table: rule.table! }, variant).rows, conditions: table.rows.map(({ when }) => when), isOwn: (row) => mine.has(row), most: own }
+    }),
+  ]
+}
+
+/** The values to try in this part: the field that chooses the variant has only those that lead there. Null: there are none. */
+function pointsIn(rule: Rule, { variant, conditions }: Part, fields: readonly Field[], points: Point[][]): Point[][] | null {
+  if (variant === undefined) return points
+  const { by, of } = rule.table!.variants!
+  const place = fields.findIndex(({ name }) => name === by)
+  if (variant) {
+    const isColumn = conditions.flat().some(({ types }) => types.has(`\${input.${by}}`))
+    const mine = (isColumn ? variant.values : variant.values.slice(0, 1)).map((value): Point => ({ value, kind: 'choice', note: '' }))
+    return points.map((some, index) => (index === place ? mine : some))
+  }
+  const held = new Set(of.flatMap(({ values }) => values.map(sameChoice)))
+  const isFree = ({ value }: Point) => value === MISSING || typeof value === 'object' || !held.has(sameChoice(value))
+  const free = points[place]!.filter(isFree)
+  if (free.some(({ kind }) => kind !== 'wrong' && kind !== 'shape')) return points.map((some, index) => (index === place ? free : some))
+  const input = inputFor(rule, rule.table!.variants!, null, {})
+  if (input === null) return null
+  const value = valueOfChoice(input, by)!
+  return points.map((some, index) => (index === place ? [{ value, kind: 'usual', note: '' }, ...free] : some))
 }
 
 /** The conditions of each row, or of each expression. */
@@ -55,13 +121,13 @@ function conditionsOf({ way }: CheckedRule): (readonly CheckedExpression[])[] {
  * Values that let a row fit, for each field that has a plain cell in it: from the edges of this cell alone, so that a table with a thousand
  * rows does not look at the edges of all of them for each. An expression over several fields is left to trying.
  */
-function mayLeadTo(row: Row, fields: readonly Field[], conditions: readonly CheckedExpression[], at: string): (readonly Point[] | null)[] {
-  return fields.map((field) => {
+function mayLeadTo(row: Row, fields: readonly Field[], conditions: readonly CheckedExpression[], at: string, { points, chosenBy }: { points: readonly (readonly Point[])[]; chosenBy: string | undefined }): (readonly Point[] | null)[] {
+  return fields.map((field, index) => {
     const { path: [name, ...inside] } = field
     const cell = Object.hasOwn(row.when, name!) ? row.when[name!] : undefined
     const mine = conditions.find(({ types }) => types.size === 1 && types.has(`\${input.${name}}`))
     if (inside.length > 0 || cell === undefined || !mine) return null
-    return pointsOf([field], [mine], at)[0]!.filter(({ kind, value }) => {
+    return (field.name === chosenBy ? points[index]! : pointsOf([field], [mine], at)[0]!).filter(({ kind, value }) => {
       const result = evaluateCondition(mine, { input: value === MISSING ? {} : { [name!]: value }, run: runAt(at) })
       return kind !== 'wrong' && result.ok && result.value
     })

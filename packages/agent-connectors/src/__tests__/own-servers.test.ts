@@ -14,8 +14,11 @@ const seen = ({ actions, starts = {} }: AppDescription) => ({
   starts: Object.fromEntries(Object.entries(starts).map(([name, { version, input, output, only }]) => [name, bare({ version, input, output, only })])),
 })
 
-test.each([['jira', 'jira-data-center'], ['confluence', 'confluence-data-center']])('%s and %s have the same actions and starts, with the same input and output', (cloud, own) => {
+test.each([['jira', 'jira-data-center'], ['confluence', 'confluence-data-center']])('%s and %s have the same actions and starts, with the same input and output, or say why not', (cloud, own) => {
   const [one, other] = [seen(readApp(cloud)), seen(readApp(own))]
   expect(Object.keys(one.actions).length).toBeGreaterThan(0)
-  expect(other).toEqual(one)
+  // what this version offers to no program is none of its actions, and the description says why
+  const lacks = Object.keys(readApp(own).not_here ?? {})
+  expect(lacks.filter((name) => !Object.hasOwn(one.actions, name))).toEqual([])
+  expect(other).toEqual({ ...one, actions: Object.fromEntries(Object.entries(one.actions).filter(([name]) => !lacks.includes(name))) })
 })

@@ -19,7 +19,7 @@ import { WithoutPrice } from '../agent/without-price'
 import { ShellLink } from '../components/parts'
 import { SPECS_LINK, SPECS_PANEL } from '../components/specs-styles'
 import { NewChecksOffer } from '../differences/ChecksOffer'
-import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { isOnlySums, type SpecsClient, useProjectEvents } from '../hooks/useSpecsProject'
 import { automationPath, automationRunPath, automationRunsPath, automationsPath } from '../paths'
 import { projectAllows, seesLess } from '../permissions'
 import { basisWords, causeWords, firstWords, isGoing, monthWords, OFFER_KEYS, offerProblem, outcomeWords, titleKey } from './offers-model'
@@ -65,7 +65,7 @@ export function OfferCards({ client, org, project }: OfferCardsProps) {
     )
   }, [client, org.orgId, project.id, of, mayAnswer])
   useEffect(reload, [reload])
-  useProjectEvents(org.orgId, mayAnswer ? project.id : null, reload)
+  useProjectEvents(org.orgId, mayAnswer ? project.id : null, reload, undefined, undefined, isOnlySums)
   const isBusy = useRef(false)
   usePeriodicRefresh(() => !isBusy.current && reload(), REFRESH_MS)
   const goesOn = isGoing(now.outcomes)

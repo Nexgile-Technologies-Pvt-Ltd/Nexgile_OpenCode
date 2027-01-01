@@ -13,6 +13,10 @@ export interface MadeUpJob {
   state?: MadeUpJobState
   /** Its failure does not fail the run. */
   allowedToFail?: boolean
+  /** How long it took (AUT-7); left out: the host gives no end of it, or none that counts. */
+  minutes?: number
+  /** GitLab: the share of the code that its tests reached, as the job's own rule read it. */
+  coverage?: number
   /** As the host's API gives it: `script_failure`, or a sentence. */
   reason?: string
   /** Null: the host does not keep it any more. */
@@ -38,6 +42,10 @@ export function madeUpJobs(value: unknown): MadeUpJob[] {
 
 /** A log of `megabytes` whose last lines are `last`. */
 export const bigLog = (megabytes: number, last: string, line = '\u001b[32m✓\u001b[0m a test that has nothing to do with it (3 ms)\n'): MadeUpLog => ({ megabytes, line, last })
+
+/** When something that took so long began and ended, as a host's fields have it. */
+export const timesOf = (minutes: number | undefined, ended = Date.parse('2026-12-31T08:00:00Z')): { from: string | null; to: string | null } =>
+  minutes === undefined ? { from: null, to: null } : { from: new Date(ended - minutes * 60_000).toISOString(), to: new Date(ended).toISOString() }
 
 /** The state of the whole run. */
 export function stateOfRun(jobs: readonly MadeUpJob[]): MadeUpJobState {

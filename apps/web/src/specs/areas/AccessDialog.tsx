@@ -80,7 +80,7 @@ export function AccessDialog({ client, orgId, projectId, member: given, people, 
 
   const name = member ? member.displayName || unnamed : person ? personLabel(person, unnamed) : ''
   const userId = member?.userId ?? person?.userId ?? null
-  const orgRole = person?.role ?? (people.status === 'ready' ? people.value.people.find(p => p.userId === userId)?.role : undefined)
+  const inOrg = person ?? (people.status === 'ready' ? people.value.people.find(p => p.userId === userId) : undefined)
   const titles = features.status === 'ready' ? selected.flatMap(x => features.nodes.find(n => n.id === x)?.title ?? []) : []
 
   /** What somebody else saved meanwhile comes into the form, beside what this person changed. */
@@ -170,7 +170,7 @@ export function AccessDialog({ client, orgId, projectId, member: given, people, 
             <span className="min-w-0"><span className="font-medium">{t(ROLE_KEYS[item])}</span> <span className="text-foreground/70">{t(AREA_ROLE_HELP_KEYS[item])}</span></span>
           </label>
         ))}
-        {onlyViews(orgRole, role) && <p className="text-label-sm text-foreground/80" aria-live="polite" data-area-only-views="">{t('specs.members.onlyViews')}</p>}
+        {onlyViews(inOrg, role) && <p className="text-label-sm text-foreground/80" aria-live="polite" data-area-only-views="">{t('specs.members.onlyViews')}</p>}
       </fieldset>
       {features.status === 'loading' && <SkeletonRows rows={3} label={t('specs.features.page.loading')} />}
       {features.status === 'error' && (

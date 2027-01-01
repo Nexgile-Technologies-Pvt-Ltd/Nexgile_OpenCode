@@ -17,11 +17,12 @@
 import * as React from 'react'
 import { PatchDiff, type PatchDiffProps } from '@pierre/diffs/react'
 import { FileDiff } from 'lucide-react'
+import { codeSurfaces, useCodeLook } from '../../lib/code-surface'
 import { cn } from '../../lib/utils'
 import { CodeBlock } from './CodeBlock'
 import { ensureUnifiedDiffFormat } from './diff-normalize'
 import { countDiffRows, summarizePatch } from './diff-summary'
-import { registerCraftShikiThemes } from '../code-viewer/registerShikiThemes'
+import { readableDiffTheme, registerCraftShikiThemes, useLoadedDiffTheme } from '../code-viewer/registerShikiThemes'
 
 // Register custom themes once per runtime.
 registerCraftShikiThemes()
@@ -94,9 +95,28 @@ const DIFF_THEME_VARS = {
   '--diffs-fg-number-deletion-override': 'var(--text-tertiary)',
 } as React.CSSProperties
 
+/** What stands on the well in a row: the tint of an added or removed line, and of the changed words in it. */
+const DIFF_ROW_TINTS = [['--diff-add'], ['--diff-del'], ['--diff-add', '--diff-add-word'], ['--diff-del', '--diff-del-word']]
+
 /** PatchDiff line height (--diffs-line-height) and the vertical padding around its rows. */
 const DIFF_ROW_PX = 20
 const DIFF_PADDING_PX = 18
+
+function DiffRows({ patch, theme, dark }: { patch: string; theme: string; dark: boolean }) {
+  const loadedTheme = useLoadedDiffTheme(theme)
+  // Same renderer options as ShikiDiffViewer, with classic +/− indicators (sign column)
+  const options: PatchDiffProps<undefined>['options'] = React.useMemo(() => ({
+    theme: loadedTheme,
+    diffStyle: 'unified' as const,
+    diffIndicators: 'classic' as const,
+    disableBackground: false,
+    lineDiffType: 'word' as const,
+    overflow: 'scroll' as const,
+    disableFileHeader: true,
+    themeType: dark ? ('dark' as const) : ('light' as const),
+  }), [loadedTheme, dark])
+  return <PatchDiff patch={patch} options={options} />
+}
 
 // ── Main component ────────────────────────────────────────────────────────
 
@@ -108,19 +128,15 @@ export interface MarkdownDiffBlockProps {
 
 export function MarkdownDiffBlock({ code, className }: MarkdownDiffBlockProps) {
   const dark = isDarkMode()
-  const themeName = dark ? 'craft-dark' : 'craft-light'
-
-  // Same renderer options as ShikiDiffViewer, with classic +/− indicators (sign column)
-  const options: PatchDiffProps<undefined>['options'] = React.useMemo(() => ({
-    theme: themeName,
-    diffStyle: 'unified' as const,
-    diffIndicators: 'classic' as const,
-    disableBackground: false,
-    lineDiffType: 'word' as const,
-    overflow: 'scroll' as const,
-    disableFileHeader: true,
-    themeType: dark ? ('dark' as const) : ('light' as const),
-  }), [themeName, dark])
+  const baseTheme = dark ? 'craft-dark' : 'craft-light'
+  // The theme's colours are made readable on the well and on the tinted rows, as they are painted here
+  const rootRef = React.useRef<HTMLDivElement>(null)
+  const look = useCodeLook()
+  const [surfaces, setSurfaces] = React.useState<string[] | null>(null)
+  React.useLayoutEffect(() => {
+    const now = codeSurfaces([rootRef.current], DIFF_ROW_TINTS)
+    setSurfaces(before => (before?.join() === now.join() ? before : now))
+  }, [look, baseTheme])
 
   const patch = React.useMemo(() => ensureUnifiedDiffFormat(code), [code])
   const summary = React.useMemo(() => summarizePatch(code), [code])
@@ -133,6 +149,7 @@ export function MarkdownDiffBlock({ code, className }: MarkdownDiffBlockProps) {
   return (
     <DiffErrorBoundary fallback={fallback}>
       <div
+        ref={rootRef}
         className={cn('relative overflow-hidden rounded-md border border-subtle bg-sunken', className)}
         style={DIFF_THEME_VARS}
       >
@@ -151,7 +168,8 @@ export function MarkdownDiffBlock({ code, className }: MarkdownDiffBlockProps) {
           )}
         </div>
         <div className="py-1" style={{ minHeight: reservedHeight }}>
-          <PatchDiff patch={patch} options={options} />
+          {/* Drawn once it is known what is behind the rows, which is before the first paint */}
+          {surfaces && <DiffRows patch={patch} theme={readableDiffTheme(baseTheme, surfaces)} dark={dark} />}
         </div>
       </div>
     </DiffErrorBoundary>

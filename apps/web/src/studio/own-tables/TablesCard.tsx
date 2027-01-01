@@ -1,8 +1,9 @@
 /** The tables of a project that came as files (DAT-6), beside a conversation: which file, how much is in it, and the way to add one. */
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { Suspense, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileSpreadsheet, FileUp } from 'lucide-react'
 import type { ReadResult } from '@nexgile/agent-spec/files'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
@@ -13,7 +14,7 @@ import { filesOfTables } from './take-in'
 import { rowsWords } from './words'
 
 /** Read when somebody opens it: it brings the program that reads a file. */
-const AddTables = lazy(() => import('./AddTables').then((module) => ({ default: module.AddTables })))
+const AddTables = lazyPart(() => import('./AddTables').then((module) => ({ default: module.AddTables })))
 
 export interface AddTablesButtonProps {
   client: StudioClient
@@ -72,13 +73,13 @@ export function TablesCard({ mayAdd, hrefOf, allHref, ...adding }: TablesCardPro
       {files.length === 0 && <p className="text-label-sm text-secondary" data-no-tables="">{t('studio.ownTables.card.none')}</p>}
       {files.length > 0 && (
         <ul role="list" className="flex min-w-0 flex-col gap-2">
-          {files.slice(0, SHOWN).map(({ name, sheets, rows, objects }) => (
+          {files.slice(0, SHOWN).map(({ name, sheets, lists, rows, objects }) => (
             <li key={name} className="flex min-w-0 items-start gap-2" data-file-of-tables={name}>
               <FileSpreadsheet aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-secondary" />
               <span className="flex min-w-0 flex-col">
                 <ShellLink href={hrefOf({ kind: 'object', id: objects[0]! })} dir="auto" className="line-clamp-2 w-fit max-w-full rounded-sm font-semibold outline-none wrap-anywhere hover:underline focus-visible:ring-2 focus-visible:ring-accent"><bdi>{name}</bdi></ShellLink>
                 <span className="text-label-sm text-secondary" data-file-size="">
-                  {sheets === 0 ? t('studio.ownTables.card.size', { rows: rowsWords(t, rows) }) : t('studio.ownTables.card.sizeOf', { rows: rowsWords(t, rows), sheets: t('studio.ownTables.card.sheets', { count: sheets, number: formatNumber(sheets) }) })}
+                  {sheets === 0 && lists < 2 ? t('studio.ownTables.card.size', { rows: rowsWords(t, rows) }) : t('studio.ownTables.card.sizeOf', { rows: rowsWords(t, rows), sheets: t(sheets > 0 ? 'studio.ownTables.card.sheets' : 'studio.ownTables.card.lists', { count: sheets || lists, number: formatNumber(sheets || lists) }) })}
                 </span>
               </span>
             </li>

@@ -1,5 +1,6 @@
 /** Writes an Office file again with some of its parts replaced (DRD-2). Reading one is in `office-package.ts`, which a browser can load too. */
 import { deflateRawSync } from 'node:zlib'
+import { wholeOf } from './bytes.ts'
 import { entriesOf } from './office-package.ts'
 
 /** A zip's extra field without its 64-bit sizes: they are written in their own place. */
@@ -28,7 +29,8 @@ export function replaceParts(bytes: Uint8Array, replaced: ReadonlyMap<string, st
     const text = wanted.get(entry.path)
     const head = entry.head.slice()
     const view = new DataView(head.buffer)
-    let { packed, size } = entry
+    let packed = wholeOf(entry.packed)
+    let { size } = entry
     if (text !== undefined) {
       const content = new TextEncoder().encode(text)
       packed = deflateRawSync(content)

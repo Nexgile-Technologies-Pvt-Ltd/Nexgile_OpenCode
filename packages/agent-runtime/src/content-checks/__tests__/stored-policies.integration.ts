@@ -131,3 +131,20 @@ test('fast enough for a Runtime with 50 areas and a package with every rule: far
   expect(took[9_500]!).toBeLessThan(1)
   if (process.env.SAYS_TIMES) console.log(`median ${took[5_000]!.toFixed(4)} ms, p95 ${took[9_500]!.toFixed(4)} ms, most ${took.at(-1)!.toFixed(2)} ms`)
 })
+
+test('kinds that an area asks for by name hold only with the part that finds them, whoever asks: the area or a package (GRD-7)', async () => {
+  await area.activate(workflow({ key: '${input.order}' }), { head: 'content_rules: { data: [{ kinds: [date, email], places: [to_model], then: hide }], hidden_as: { date: moved } }\n' })
+  const { caseId, release } = await begin('A-1')
+  ofArea = parseContentPolicy({ places: { to_model: { link: 'hide', phone: 'hide' } } })
+  let hasPart = false
+  const now = new StoredPolicies({ store: world.t.store, ofArea: () => ofArea, load: (...args) => area.releases.load(...args), holdsChosen: () => hasPart })
+  const holds = async () => {
+    const { places: { to_model: { date, email, link, phone } }, hiddenAs } = await now.of(area.id, { caseId, release })
+    return [date, email, link, phone, hiddenAs.date]
+  }
+  expect(await holds()).toEqual(['let_through', 'hide', 'let_through', 'hide', 'whole'])
+  hasPart = true
+  expect(await holds()).toEqual(['hide', 'hide', 'hide', 'hide', 'moved'])
+  hasPart = false
+  expect(await holds()).toEqual(['let_through', 'hide', 'let_through', 'hide', 'whole'])
+})

@@ -6,6 +6,7 @@
 import { countByRules, depthNumber, type Counted, type DepthNumber, type Evidence } from '../count.ts'
 import { countRuns, type CountOptions } from '../count-runs.ts'
 import type { ProductId } from '../material/places.ts'
+import { isJudged } from '../say.ts'
 import { PRODUCT_OF, spentOf, TITLES, type PartState, type RunState } from '../run/state.ts'
 import { RUN_PARTS, type AnswerSheet, type RunExport, type RunPart } from '../shape.ts'
 import { NUMBER_IDS, type NumberId } from '../targets.ts'
@@ -50,7 +51,7 @@ const without = ({ id: _id, title: _title, meaning: _meaning, by: _by, evidence:
 export function withSpread(id: NumberId, number: NightNumber, evidence: (id: NumberId) => readonly Evidence[]): NightNumber {
   if (number.unit !== 'share' && number.unit !== 'average') return number
   const runs = number.parts.map((p) => p.run)
-  const judged = (of: NumberId) => evidence(of).filter((e) => !e.why?.startsWith('not judged'))
+  const judged = (of: NumberId) => evidence(of).filter(isJudged)
   const spreads = id === 'criteriaPerRequirement' ? spreadsOf(runs, judged('criteria'), judged(id)) : spreadsOf(runs, judged(id))
   const rounded = (x: number) => Math.round(x * 100) / 100
   return { ...number, parts: number.parts.map((p, i) => (spreads[i] === null ? p : { ...p, spread: rounded(spreads[i]!) })) }

@@ -3,7 +3,7 @@ name: requirements-writing-rules
 description: "How this project writes requirements: the sections of requirements.md, user stories, and acceptance criteria in EARS form. Read it before writing or changing a requirements document or the Expected Behaviour of a bug report."
 category: requirements
 rules: [requirements.write]
-version: 7
+version: 13
 ---
 
 # Requirements writing rules
@@ -92,15 +92,15 @@ A bug report (`bugfix.md`) keeps its own sections: Summary, Current Behaviour (w
 
 ## In full depth
 
-This part holds where a project writes its requirements in full depth. Where another rule here says something else, this part wins.
+This part holds where a project writes its requirements in full depth. It wins over the other rules here.
 
-- **List the requirements first, then go case by case.** Read the sources, and list every requirement of the page. Then take one after another through the project's list of cases, and only then write it. Eight to fifteen criteria are usual; three mean that cases were forgotten. One that is left out for good is named as not needed, with the reason, not filled with a sentence that says nothing.
-- **What no source answers is an open question** at its requirement, with two or three possible answers and what each one means: a flag where you can give one, else a comment. It never becomes a sentence that sounds like a fact. When you need a value to go on, write the criterion with it, and say in the question that it is assumed.
-- **Each criterion names its source** where the tool or the answer asks for it: a sentence of a file, lines of code, the minute of a meeting, or "said by" and the person.
-- **A number has its unit, a time its limit.** Never "properly", "fast", "easily" or "user-friendly".
-- **The page of a feature has the same form** under `## Requirements`: a title with its number, the user story, the criteria. A page whose rules are one line each keeps them so when you change one; only a person asks for the new form.
-- **Asked to keep it short,** write short sentences, and say which cases you left out.
-- **A long page is written in parts** of a few whole requirements, so that nothing is cut in the middle.
+- **List the requirements first, then go case by case.** Each requirement is one thing that somebody does; its limits, rights and errors are its criteria, not requirements of their own. Take each through the project's list of cases before you write it. Eight to fifteen criteria are usual; three mean forgotten cases. A case that can happen applies, also when no source speaks of it: then it is a question. Name one that cannot happen as not needed, with the reason. Where the tool has `cases`, say there what answers each case.
+- **What no source answers is an open question** at its requirement, with two or three possible answers and what each one means: a flag where you can give one, else a comment, never a list on the page. It never sounds like a fact. When you need a value, write the criterion with it, and say in the question that it is assumed.
+- **Each criterion names its source** where the tool or the answer asks for it: a sentence of a file, lines of code, the minute of a meeting, or "said by" and the person. What you conclude yourself is named as concluded, with why.
+- **A number has its unit, a time its limit.** Never "properly", "fast", "user-friendly" or "as the person is used to".
+- **The page of a feature has the same form** under `## Requirements`: a title with its number, the user story, the criteria. A page whose rules are one line each keeps them so when you change one; only a person asks for the new form. A rule stands once; `## Rules` has only what no requirement can hold, or stays as it is.
+- **Asked to keep it short,** write short sentences and name the cases left out.
+- **Write a long page in parts** of a few requirements.
 
 ## Before you finish
 

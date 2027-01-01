@@ -9,7 +9,8 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import { CARD, LINK } from '../looks'
 import { FOR_GOOD, OF_THE_MODEL, PROBLEM_KEYS } from './problems'
-import { amount, holds } from './words'
+import { amount } from '../amount'
+import { holds } from './words'
 
 const SHOWN = 3
 export const isWriting = (wiki: Pick<Wiki, 'run'>): boolean => wiki.run?.state === 'waiting' || wiki.run?.state === 'running'

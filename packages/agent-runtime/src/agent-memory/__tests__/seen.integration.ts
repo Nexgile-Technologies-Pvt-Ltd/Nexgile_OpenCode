@@ -20,7 +20,7 @@ afterAll(() => w?.drop())
 beforeEach(() => void (w.clock.at = START))
 
 const contentWith = (policy?: Json) => createContentChecks({ values: storedHiddenValues({ store: w.t.store, keys: w.keys }), policyOf: () => parseContentPolicy(policy), meanings: new MadeUpHarms() })
-const optionsWith = (policy?: Json) => ({ store: w.t.store, clock: w.clock, content: contentWith(policy), keys: w.keys })
+const optionsWith = (policy?: Json) => ({ store: w.t.store, clock: w.clock, content: contentWith(policy), keys: w.keys, rulesOf: () => null })
 const deskWith = (policy?: Json) => new MemoryDesk(optionsWith(policy))
 const memoryWith = (policy?: Json) => new StoredAgentMemory(optionsWith(policy))
 const PEOPLE: MemoryPeople = { employee_email: ['email'], employee_id: [{ group: 'staff-*' }], manager: ['email', { group: 'staff-*' }] }

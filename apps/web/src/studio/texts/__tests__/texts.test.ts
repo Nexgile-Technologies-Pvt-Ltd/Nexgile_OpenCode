@@ -3,7 +3,8 @@ import { PlatformApiError, type PlatformErrorCode, type StudioUnit } from '@nexg
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { matchStudioRoute, studioNewTextPath, studioTextPath, studioTextsPath } from '../../paths'
 import { EMPTY, isSame, missingIn } from '../fields'
-import { fitsHere, newReaders, readersOf, startOf, whatNext, type Reader } from '../taking'
+import { readersOf } from '../readers'
+import { firstCalls, fitsHere, isTaken, newReaders, startOf, whatNext, type Reader } from '../taking'
 import { textProblem } from '../text-words'
 
 const text = { version: 3 }
@@ -14,6 +15,16 @@ describe('what a person can do with a shared text in a project', () => {
   test('takes it, or its newer version, without choosing an agent', () => {
     expect(whatNext({ text, has: null, isNameTaken: false }, 0, undefined)).toEqual({ question: null, button: 'studio.texts.choose.button', can: true })
     expect(whatNext({ text, has: { version: 1, changed: true }, isNameTaken: false }, 0, undefined)).toEqual({ question: null, button: 'studio.texts.choose.newer', can: true })
+  })
+
+  test('a press without an answer is done when the project has the newest version, every chosen agent reads it, and it has no words of its own after "replace"', () => {
+    const newest = { version: 3 }
+    expect(isTaken({ text: newest, has: null }, 0, 'ask')).toBe(false)
+    expect(isTaken({ text: newest, has: { version: 2, changed: true } }, 0, 'keep')).toBe(false)
+    expect(isTaken({ text: newest, has: { version: 3, changed: true } }, 0, 'keep')).toBe(true)
+    expect(isTaken({ text: newest, has: { version: 3, changed: true } }, 0, 'replace')).toBe(false)
+    expect(isTaken({ text: newest, has: { version: 3, changed: false } }, 0, 'replace')).toBe(true)
+    expect(isTaken({ text: newest, has: { version: 3, changed: false } }, 1, 'ask')).toBe(false)
   })
   test('with the newest version, the button only lets more agents read it', () => {
     expect(whatNext({ text, has: { version: 3, changed: false }, isNameTaken: false }, 0, undefined)).toEqual({ question: null, button: 'studio.texts.choose.save', can: false })
@@ -29,11 +40,11 @@ describe('what a person can do with a shared text in a project', () => {
 describe('the agents that can read it', () => {
   test('by title, with who reads it already, and without a file that nobody can read', () => {
     const files = filesOf({ 'agent-package.yaml': 'format: nexgile.agents/v1\nname: shop\nversion: "0.1.0"\ntitle: Shop\ndescription: A shop.\nowner: role:lead\n', 'agents/b.yaml': agent('b', 'Zoe'), 'agents/a.yaml': agent('a', 'Adam', 'tone'), 'agents/c.yaml': 'id: [' })
-    expect(readersOf(files, 'tone')).toEqual([{ id: 'a', title: 'Adam', reads: 'when_needed' }, { id: 'b', title: 'Zoe', reads: null }])
+    expect(readersOf(files, 'tone')).toEqual([{ id: 'a', title: 'Adam', reads: 'when_needed', callsTools: true }, { id: 'b', title: 'Zoe', reads: null, callsTools: true }])
     expect(readersOf(filesOf({}), 'tone')).toEqual([])
   })
   test('the only agent is chosen at first, and nobody else is', () => {
-    const [one, other]: Reader[] = [{ id: 'a', title: 'A', reads: null }, { id: 'b', title: 'B', reads: null }]
+    const [one, other]: Reader[] = [{ id: 'a', title: 'A', reads: null, callsTools: true }, { id: 'b', title: 'B', reads: null, callsTools: true }]
     expect([...startOf([one!], false)]).toEqual([['a', 'when_needed']])
     expect([...startOf([one!], false, 'always')]).toEqual([['a', 'always']])
     expect([...startOf([one!, other!], false)]).toEqual([])
@@ -47,6 +58,14 @@ describe('the agents that can read it', () => {
     expect(newReaders(readers, new Map())).toEqual({ agents: [], always: [] })
     expect(newReaders(readers, new Map([['a', 'when_needed'], ['b', 'when_needed'], ['c', 'when_needed'], ['gone', 'always']]))).toEqual({ agents: ['c'], always: [] })
     expect(newReaders(readers, new Map([['a', 'always'], ['b', 'always'], ['c', 'always']]))).toEqual({ agents: [], always: ['b', 'c'] })
+  })
+  test('one that may call no tool is named when it has to open the text or a file of it', () => {
+    const files = filesOf({ 'agent-package.yaml': 'format: nexgile.agents/v1\nname: shop\nversion: "0.1.0"\ntitle: Shop\ndescription: A shop.\nowner: role:lead\n', 'agents/a.yaml': `${agent('a', 'Adam')}max_tool_calls: 0\n`, 'agents/b.yaml': `${agent('b', 'Bea')}max_tool_calls: 1\n` })
+    const readers = readersOf(files, 'tone')
+    expect(readers.map(({ callsTools }) => callsTools)).toEqual([false, true])
+    const named = (way: 'always' | 'when_needed', hasFiles: boolean) => firstCalls(readers, new Map([['a', way], ['b', way]]), hasFiles).map(({ id }) => id)
+    expect([named('when_needed', false), named('when_needed', true), named('always', false), named('always', true)]).toEqual([['a'], ['a'], [], ['a']])
+    expect(firstCalls(readers, new Map(), true)).toEqual([])
   })
   test('a text of a unit fits the projects there and below', () => {
     const unit = (id: string, parentId: string | null) => ({ id, parentId, name: id }) as unknown as StudioUnit

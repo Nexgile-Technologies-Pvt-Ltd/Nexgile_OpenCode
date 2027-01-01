@@ -14,6 +14,8 @@ import { modelOfJobs } from '../../knowledge/labels/model.ts'
 import { ofProject } from '../../knowledge/shared/rule.ts'
 import { ticketAddress } from '../../trackers/client.ts'
 import { trackersOf, type TrackerRow } from '../../trackers/store.ts'
+import { filesLeftOut } from './left-out.ts'
+import { filesOfTheTree } from './reading-store.ts'
 import { stateOfFile, type FileState } from './source-state.ts'
 import { readPromises, readsOfRun, type FileRead } from './source-store.ts'
 import { factsOf, filesOf, readableOf, type RunFile } from './sources.ts'
@@ -44,15 +46,20 @@ async function theirsOf(tx: OrgTx, run: Pick<RunRow, 'projectId' | 'startedBy' |
   return { open: await tx.readForModel(null, ids), given: await tx.readForModel(await modelOfJobs(tx), ids) }
 }
 
-function whyNot(file: RunFile, theirs: Theirs | null, ended: boolean): RecoveryNotRead {
+function whyNot(file: RunFile, theirs: Theirs | null, out: ReadonlySet<string>, ended: boolean): RecoveryNotRead {
+  if (out.has(file.id)) return 'left_out'
   if (theirs && !theirs.open.has(file.id)) return 'not_theirs'
   if (theirs && !theirs.given.has(file.id)) return 'kept'
+  // nobody has to do anything about one that does not count any more
+  const aside = asideOf(file.told)
+  if (aside) return aside
   if (file.status === 'failed' || file.status === 'refused') return 'unreadable'
-  if (file.status !== 'ready') return 'in_work'
-  return asideOf(file.told) ?? (ended ? 'not_opened' : 'waiting')
+  if (file.status !== 'ready') return file.status === 'held' ? 'held' : 'in_work'
+  return ended ? 'not_opened' : 'waiting'
 }
 
 const NOT_READ: FileState = { state: 'not_read', chapters: null, unread: [] }
+const READ: FileState = { state: 'read', chapters: null, unread: [] }
 
 /** All files of the project, whoever may open them. A page of a private area is in no project, and is not counted. */
 async function allFiles(tx: OrgTx, projectId: string): Promise<Set<string>> {
@@ -61,7 +68,8 @@ async function allFiles(tx: OrgTx, projectId: string): Promise<Set<string>> {
   )
 }
 
-async function ticketsRead(tx: OrgTx, trackers: readonly TrackerRow[], read: ReadonlyArray<{ trackerId: string }>): Promise<RecoverySourceTickets[]> {
+/** The tickets of each tracker, and how many of them were read in full. */
+export async function ticketsRead(tx: OrgTx, trackers: readonly TrackerRow[], read: ReadonlyArray<{ trackerId: string }>): Promise<RecoverySourceTickets[]> {
   if (trackers.length === 0) return []
   const counts = await tx.named('specs.recovery.sources.ticket_counts')<{ id: string; n: number }>`
     select tracker_id as id, count(*)::int as n from tracker_items where org_id = ${tx.orgId} and tracker_id = any(${`{${trackers.map((t) => t.id).join()}}`}::uuid[]) and state = 'here' group by tracker_id`
@@ -74,7 +82,9 @@ const ORDER = { read: 0, partly: 1, not_read: 2 } as const
 export async function sourcesOfRun(tx: OrgTx, run: RunRow, viewerId: string): Promise<RecoverySources> {
   const { projectId } = run
   const reads = await readsOfRun(tx, run.id)
-  const readIds = new Set(reads.files.map((r) => r.fileId))
+  // the tree was made of all that people wrote: a file is read by then, also when no page needed it once more
+  const forTree = await filesOfTheTree(tx, run.id)
+  const readIds = new Set([...forTree, ...reads.files.map((r) => r.fileId)])
   const scopes = await knowledgeReadScopes(tx, viewerId, projectId)
   const mine = scopes.org || scopes.projectId ? await filesOf(tx, { userId: viewerId, projectId }, { withUnread: true }) : []
   const all = await allFiles(tx, projectId)
@@ -85,19 +95,21 @@ export async function sourcesOfRun(tx: OrgTx, run: RunRow, viewerId: string): Pr
   const shown = [...read, ...mine.filter((f) => !readIds.has(f.id))].slice(0, L.sourceFiles)
   const open = await readableKnowledgeFiles(tx, viewerId, shown.map((f) => f.id), { inProject: projectId, whenUnchecked: 'leave_out' })
   const named = shown.filter((f) => open.has(f.id))
-  const { facts, states } = await tx.readFilesAs({ userId: viewerId }, async () => ({ facts: await factsOf(tx, named), states: await statesOf(tx, named, reads.files) }))
+  const { facts, states } = await tx.readFilesAs({ userId: viewerId }, async () => ({ facts: await factsOf(tx, named), states: await statesOf(tx, named, reads.files, forTree) }))
   const left = named.filter((f) => states.get(f.id)!.state === 'not_read')
   const theirs = left.length > 0 ? await theirsOf(tx, run, left.map((f) => f.id)) : null
+  const out = new Set(left.length > 0 ? await filesLeftOut(tx, run) : [])
   const ended = RECOVERY_ENDED.includes(run.state)
   const files = named.map((f): RecoverySourceFile => {
     const { state, chapters } = states.get(f.id)!
     const { pages, seconds } = facts.get(f.id)!
-    return { id: f.id, name: f.name, kind: f.kind, day: f.day, dated: f.written, pages, seconds, counts: countsOf(f.told), state, why: state === 'not_read' ? whyNot(f, theirs, ended) : null, chapters: state === 'partly' ? chapters : null }
+    return { id: f.id, name: f.name, kind: f.kind, day: f.day, dated: f.written, pages, seconds, counts: countsOf(f.told), state, why: state === 'not_read' ? whyNot(f, theirs, out, ended) : null, chapters: state === 'partly' ? chapters : null }
   })
   files.sort((a, b) => ORDER[a.state] - ORDER[b.state])
 
   const trackers = await trackersOf(tx, projectId)
   return {
+    written: run.isNew ? await writtenOf(tx, run.id) : [],
     files,
     moreFiles: mine.length - shown.length,
     closed: { files: closed.length + shown.length - named.length, read: closed.filter((id) => readIds.has(id)).length },
@@ -106,9 +118,16 @@ export async function sourcesOfRun(tx: OrgTx, run: RunRow, viewerId: string): Pr
   }
 }
 
-async function statesOf(tx: OrgTx, files: readonly RunFile[], reads: readonly FileRead[]): Promise<Map<string, FileState>> {
+/** What of the project itself the tree was made of, as it was written down when the run was planned. */
+async function writtenOf(tx: OrgTx, runId: string): Promise<RecoverySources['written']> {
+  return tx.named('specs.recovery.sources.written')<RecoverySources['written'][number]>`
+    select r ->> 'kind' as kind, r ->> 'name' as name from recovery_runs cross join lateral jsonb_array_elements(tree -> 'read') with ordinality as x(r, n)
+    where org_id = ${tx.orgId} and id = ${runId} and r ->> 'kind' in ('page', 'description', 'answers') order by n`
+}
+
+async function statesOf(tx: OrgTx, files: readonly RunFile[], reads: readonly FileRead[], forTree: ReadonlySet<string>): Promise<Map<string, FileState>> {
   const out = new Map<string, FileState>()
-  for (const f of files) out.set(f.id, reads.some((r) => r.fileId === f.id) ? await stateOfFile(tx, f.id, reads) : NOT_READ)
+  for (const f of files) out.set(f.id, forTree.has(f.id) ? READ : reads.some((r) => r.fileId === f.id) ? await stateOfFile(tx, f.id, reads) : NOT_READ)
   return out
 }
 

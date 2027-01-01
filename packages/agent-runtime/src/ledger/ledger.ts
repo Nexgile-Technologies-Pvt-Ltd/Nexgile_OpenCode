@@ -82,6 +82,8 @@ export interface SendOptions {
   lateMs?: number
   /** `sent` of the attempt that the caller saw: it rejects when another worker was faster. */
   seen?: number
+  /** A look has said that nothing is on its way and that this call does the rest (`Evidence`). So it may leave again, also when the system does not know its key. */
+  goesOn?: boolean
 }
 
 export const ANSWER_WITHIN_MS = 60_000
@@ -197,7 +199,7 @@ export class PostgresLedger implements Ledger {
   async send(areaId: string, attemptId: string, options: SendOptions = {}): Promise<LedgerAttempt> {
     return this.change(areaId, attemptId, 'ledger.send', async (tx, a, now) => {
       if (a.state !== 'claimed' && a.state !== 'sent') throw new LedgerRefused(attemptId, a.state, 'sent', 'it is over')
-      if (a.state === 'sent' && !a.keyIsSent) throw new LedgerRefused(attemptId, a.state, 'sent', 'the call may be on its way, and the system does not know its key')
+      if (a.state === 'sent' && !a.keyIsSent && !options.goesOn) throw new LedgerRefused(attemptId, a.state, 'sent', 'the call may be on its way, and the system does not know its key')
       if (options.seen !== undefined && options.seen !== a.sent) throw new LedgerRefused(attemptId, a.state, 'sent', 'another worker sent it')
       const attempt = (await markAttemptSent(tx, attemptId, { at: now, answerBy: later(now, options.answerWithinMs ?? ANSWER_WITHIN_MS), lateMs: options.lateMs ?? LATE_ANSWER_MS }))!
       await this.onChange(tx, { what: 'sent', attempt })

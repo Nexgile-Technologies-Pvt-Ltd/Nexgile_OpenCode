@@ -20,6 +20,7 @@ import { getSpecBySlug, listDeletedSpecs, listSpecs, specView } from './reads.ts
 import { setSpecFeatures } from './features.ts'
 import { FOLDERS_FLAG, placeNew } from './folders/service.ts'
 import { requireTemplateOn } from './starter-templates.ts'
+import { specGone } from './one-page/moved-to.ts'
 import { createSpec, deleteSpec, getSpecRow, purgeDateOf, restoreSpec, SPECS_RETENTION_DAYS, updateSpec } from './store.ts'
 
 type R = typeof SPECS_ROUTES
@@ -65,7 +66,7 @@ export function specHandlers(deps: AppDeps): Pick<Handlers<R>, SpecRoutes> {
       async handle(ctx, { params }) {
         const { tx } = orgScope(ctx)
         const spec = await getSpecBySlug(tx, params.projectId, params.slug)
-        if (!spec) throw new ApiError('not_found')
+        if (!spec) throw await specGone(tx, params.projectId, params.slug)
         return specJson(await specView(tx, spec))
       },
     },

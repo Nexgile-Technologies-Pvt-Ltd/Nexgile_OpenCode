@@ -11,7 +11,8 @@
  * conflict, never a wrong file.
  */
 import { isAlias, isMap, isScalar, isSeq, Parser, parseDocument, type CST, type Document, type Node, type Pair, type YAMLMap } from 'yaml'
-import { joinSequences, type Side } from './sequence.ts'
+import { joinSequences, type Words } from './sequence.ts'
+import { sideAt, type Prefer } from './sides.ts'
 import { lines, paragraphs } from './text-files.ts'
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
@@ -22,6 +23,8 @@ export interface Place {
   path: string[]
   /** `order`: both put the items of a list into another order. */
   what: 'value' | 'deleted_by_them' | 'deleted_by_me' | 'order' | 'comment' | 'file'
+  /** Left out for most. 1: the second place of the file with the same name, for example two paragraphs that begin with the same line. */
+  nth?: number
   base?: Json
   theirs?: Json
   mine?: Json
@@ -54,27 +57,34 @@ export type Together = Readonly<Record<string, 'grows' | 'once'>>
 
 export type JoinedText = { text: string } | { places: Place[] }
 
-/** What two changes do not agree about, and what to do there. */
+/** What two changes do not agree about and nobody has decided, and what to do there. */
 interface Clashes {
   places: Place[]
-  prefer?: Side
+  prefer?: Prefer
   together: Together
 }
 
-export function joinYaml(base: string, theirs: string, mine: string, prefer?: Side, together: Together = {}): JoinedText {
+export function joinYaml(base: string, theirs: string, mine: string, prefer?: Prefer, together: Together = {}): JoinedText {
   const eol = lineEnd(base, theirs, mine)
   const b = readBlocks(base, eol)
   const t = readBlocks(theirs, eol)
   const m = readBlocks(mine, eol)
-  if (!b || !t || !m) return { places: [{ path: [], what: 'file' }] }
+  if (!b || !t || !m) return wholeFile(base, theirs, mine, prefer)
   const places: Place[] = []
   const joined = join([], b, t, m, { places, prefer, together })
-  if (places.length > 0 && !prefer) return { places }
-  if (!joined) return { places: [{ path: [], what: 'file' }] }
+  if (places.length > 0) return { places }
+  if (!joined) return wholeFile(base, theirs, mine, prefer)
   const text = write(joined)
   const again = parse(text)
-  if (!again || !equal(again.toJS() as Json, joined.value)) return { places: [{ path: [], what: 'file' }] }
+  if (!again || !equal(again.toJS() as Json, joined.value)) return wholeFile(base, theirs, mine, prefer)
   return { text }
+}
+
+/** A file that nobody can take apart: one of the two is there whole, when somebody has decided about each place alone. */
+function wholeFile(base: string, theirs: string, mine: string, prefer: Prefer | undefined): JoinedText {
+  const place: Place = { path: [], what: 'file' }
+  const side = typeof prefer === 'function' ? prefer(place) : undefined
+  return side === undefined ? { places: [place] } : { text: { base, theirs, mine }[side] }
 }
 
 // ── Reading ─────────────────────────────────────────────────────────────────
@@ -207,7 +217,7 @@ function join(path: string[], b: Block | undefined, t: Block | undefined, m: Blo
     // One side deleted it. When the other changed only the form, it is gone; else a person has to decide.
     const kept = (t ?? m)!
     if (b && equal(kept.value, b.value)) return undefined
-    return ask(clashes, { path, what: t ? 'deleted_by_me' : 'deleted_by_them', ...(b && shown('base', b)), ...(t && shown('theirs', t)), ...(m && shown('mine', m)) }, t, m)
+    return ask(clashes, { path, what: t ? 'deleted_by_me' : 'deleted_by_them', ...(b && shown('base', b)), ...(t && shown('theirs', t)), ...(m && shown('mine', m)) }, b, t, m)
   }
   const inside = t.kind !== 'value' && t.kind === m.kind && t.inline === m.inline
   if (inside && (b?.kind === t.kind || (t.kind === 'list' && (!b || empty(b.value))))) return joinChildren(path, b, t, m, clashes)
@@ -226,13 +236,20 @@ function joinTogether(how: Together[string] | undefined, b: Block | undefined, t
 }
 
 /** Two changes that do not go together. */
-function ask({ places, prefer }: Clashes, place: Place, t: Block | undefined, m: Block | undefined): Block | undefined {
-  places.push(place)
-  return prefer && (prefer === 'mine' ? m : t)
+function ask(clashes: Clashes, place: Place, b: Block | undefined, t: Block | undefined, m: Block | undefined): Block | undefined {
+  const side = decided(clashes, place)
+  return side && { base: b, theirs: t, mine: m }[side]
+}
+
+/** Whose words stand there. Undefined: that is for a person, who hears of the place. */
+function decided({ places, prefer }: Clashes, place: Place): Words | undefined {
+  const side = sideAt(prefer, place)
+  if (side === undefined) places.push(place)
+  return side
 }
 
 function joinChildren(path: string[], b: Block | undefined, t: Block, m: Block, clashes: Clashes): Block | undefined {
-  const { places, prefer } = clashes
+  const { places } = clashes
   const old = b && b.kind === t.kind ? b.children : []
   const of = (blocks: Block[]) => new Map(blocks.map(block => [block.key, block]))
   const [bs, ts, ms] = [of(old), of(t.children), of(m.children)]
@@ -243,22 +260,19 @@ function joinChildren(path: string[], b: Block | undefined, t: Block, m: Block, 
     if (block) joined.set(key, block)
   }
   const order = joinOrder(old.map(k => k.key), t.children.map(k => k.key), m.children.map(k => k.key))
-  if (!order && t.kind === 'list') {
-    places.push({ path, what: 'order', base: old.map(k => k.key), theirs: t.children.map(k => k.key), mine: m.children.map(k => k.key) })
-  }
+  const inOrder = order || t.kind !== 'list' ? 'theirs' : decided(clashes, { path, what: 'order', base: old.map(k => k.key), theirs: t.children.map(k => k.key), mine: m.children.map(k => k.key) })
   const head = sameWords(m.head, b?.head) ? t.head : sameWords(t.head, b?.head) || sameWords(t.head, m.head) ? m.head : null
-  if (head === null) places.push({ path, what: 'comment' })
-  if (places.length > before && !prefer) return undefined
-  const chosen = prefer === 'mine' ? m : t
-  const keys = (order ?? chosen.children.map(k => k.key)).filter(key => joined.has(key))
+  const itsHead = head ?? { base: b?.head ?? t.head, theirs: t.head, mine: m.head }[decided(clashes, { path, what: 'comment' }) ?? 'theirs']
+  if (places.length > before) return undefined
+  const keys = (order ?? (inOrder === 'mine' ? m : t).children.map(k => k.key)).filter(key => joined.has(key))
   for (const key of joined.keys()) if (!keys.includes(key)) keys.push(key)
   const last = keys.indexOf(END)
   if (last !== -1) keys.push(...keys.splice(last, 1))
   const children = keys.map(key => joined.get(key)!)
   // Between them they deleted every item: an empty list, not a field without a value.
-  if (t.kind === 'list' && children.length === 0) return { ...t, ...VALUE, value: [], text: (head ?? chosen.head).replace(/:([ \t]*(?:#[^\n]*)?\r?\n)$/, ': []$1') }
+  if (t.kind === 'list' && children.length === 0) return { ...t, ...VALUE, value: [], text: itsHead.replace(/:([ \t]*(?:#[^\n]*)?\r?\n)$/, ': []$1') }
   const value: Json = t.kind === 'list' ? children.map(child => child.value) : Object.fromEntries(children.filter(child => child.key !== END).map(child => [child.key, child.value]))
-  return { ...t, head: head ?? chosen.head, children, value, text: '' }
+  return { ...t, head: itsHead, children, value, text: '' }
 }
 
 /** A value that both sides wrote again. */
@@ -271,7 +285,7 @@ function joinValue(path: string[], b: Block | undefined, t: Block, m: Block, cla
     if (commentsOf(other.text).every(comment => known.has(comment))) return kept
     const byLine = b && joinSequences(lines(b.text), lines(t.text), lines(m.text))
     if (byLine && 'pieces' in byLine) return { ...kept, ...VALUE, text: byLine.pieces.join('') }
-    return ask(clashes, { path, what: 'comment' }, t, m)
+    return ask(clashes, { path, what: 'comment' }, b, t, m)
   }
   // A long text: two people who wrote in different paragraphs.
   if (b && typeof b.value === 'string' && typeof t.value === 'string' && typeof m.value === 'string') {
@@ -279,7 +293,7 @@ function joinValue(path: string[], b: Block | undefined, t: Block, m: Block, cla
     const value = joinSequences(paragraphs(b.value), paragraphs(t.value), paragraphs(m.value))
     if ('pieces' in text && 'pieces' in value) return { ...t, text: text.pieces.join(''), value: value.pieces.join('') }
   }
-  return ask(clashes, { path, what: 'value', ...(b && shown('base', b)), ...shown('theirs', t), ...shown('mine', m) }, t, m)
+  return ask(clashes, { path, what: 'value', ...(b && shown('base', b)), ...shown('theirs', t), ...shown('mine', m) }, b, t, m)
 }
 
 const shown = (side: 'base' | 'theirs' | 'mine', block: Block): Partial<Place> => ({ [side]: block.value })

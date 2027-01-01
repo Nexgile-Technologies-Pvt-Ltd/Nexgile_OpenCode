@@ -4,7 +4,7 @@
  * model that is made up: it has the CLI run commands, and answers "done". A new version of the CLI that does it another way fails here.
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,6 +13,7 @@ import type { RunnerSystems } from '@nexgile/platform-client/internal'
 import { getDefaultOptions } from '@nexgile/shared/agent'
 import { detectSandboxBackend, normalizeSandboxSettings, SandboxSystems, SessionSandbox } from '@nexgile/shared/sandbox'
 import { TunnelFailed } from '@nexgile/tunnel'
+import { dockerFiles, prepareFolder } from '../../containers/folder.ts'
 import { InnerSystems } from '../index.ts'
 
 const canRun = process.platform === 'linux' && (await detectSandboxBackend()).kind === 'bwrap' && ['socat', 'node'].every((p) => Bun.which(p) !== null)
@@ -20,6 +21,7 @@ if (!canRun) console.log('[inner-systems] no bubblewrap, socat or Node.js here: 
 
 const work = mkdtempSync(join(tmpdir(), 'nx-cli-'))
 const folder = join(work, 'systems')
+const docker = dockerFiles(join(work, 'docker'))
 const before = process.env.NEXGILE_SANDBOX_SYSTEMS
 const CLOSED = 'wiki.acme.internal is not open for this workspace. Ask Adam Admin.'
 let list: RunnerSystems = { version: 'none', open: [], closed: [], authorities: [], openers: [] }
@@ -32,8 +34,10 @@ beforeAll(async () => {
   process.env.NEXGILE_SANDBOX_SYSTEMS = folder
   echo = net.createServer((socket) => (socket.on('error', () => undefined), socket.pipe(socket)))
   await new Promise<void>((resolve) => echo.listen(0, '127.0.0.1', resolve))
+  prepareFolder(docker)
   systems = new InnerSystems({
     folder,
+    dockerPorts: docker.ports,
     runtime: Bun.which('node') ?? process.execPath,
     token: () => 'nrs_test',
     api: { baseUrl: 'http://platform.test', call: (async () => list) as never },
@@ -99,7 +103,7 @@ async function chat(commands: string[], between: (i: number) => Promise<void>): 
         settingSources: [],
         maxTurns: commands.length + 1,
         env: { ...variables, HOME: join(work, 'home'), CLAUDE_CONFIG_DIR: join(work, 'home', '.claude'), ANTHROPIC_BASE_URL: `http://127.0.0.1:${model.port}`, ANTHROPIC_API_KEY: 'made-up', IS_SANDBOX: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' },
-        sandbox: { enabled: true, failIfUnavailable: true, autoAllowBashIfSandboxed: false, allowUnsandboxedCommands: false, network: { httpProxyPort: await sandbox.getEgressProxyPort(), allowLocalBinding: true, allowAllUnixSockets: true }, filesystem: { allowWrite: [work], denyRead: [] } },
+        sandbox: { enabled: true, failIfUnavailable: true, autoAllowBashIfSandboxed: false, allowUnsandboxedCommands: false, network: { httpProxyPort: await sandbox.getEgressProxyPort(), allowLocalBinding: true, allowAllUnixSockets: true }, filesystem: { allowWrite: [work], denyRead: [docker.root], allowRead: [docker.shared] } },
       },
     })) {
       // what the model was told is what counts
@@ -120,4 +124,33 @@ test.if(canRun)('a system that is opened during a chat is there for its next com
   const none = '0\nnone\nBlocked by the Nexgile sandbox network policy: this host is not on the allow-list.\nport 3128'
   // the sentence is the answer's body, and once more on the error output for programs that show no body
   expect(got.map((text) => text.trim())).toEqual([none, `1\ngot hello\n${CLOSED}\n${CLOSED}\nport 3127`, none])
+}, 90_000)
+
+// MCH-5: the socket of the workspace's Docker, and an open port of a container that began during the chat
+test.if(canRun)('a container\'s port is reached as localhost while it is open, and Docker itself through its socket alone', async () => {
+  const engine = Bun.serve({ unix: docker.socket, fetch: () => new Response('OK') })
+  const own = net.createServer().listen(docker.api)
+  const ports = net.createServer({ allowHalfOpen: true }, (socket) => {
+    socket.on('error', () => undefined)
+    socket.once('data', (line) => socket.end(line.toString() === 'PORT 18123\n' ? 'OK\nfrom the container\n' : 'ERR\n'))
+  })
+  try {
+    const command = `(exec 3<>/dev/tcp/127.0.0.1/18123 && cat <&3) 2>/dev/null || echo closed; curl -s --unix-socket ${docker.socket} http://docker/_ping; echo; ls ${docker.root}; echo "port \${HTTPS_PROXY##*:} \${NEXGILE_SANDBOX_DOCKER_PORTS:-none}"`
+    const got = await chat([command, command, command], async (i) => {
+      if (i === 1) {
+        await new Promise<void>((resolve) => ports.listen(docker.portsSocket, resolve))
+        writeFileSync(join(docker.ports, '18123'), '')
+      }
+      if (i === 2) {
+        rmSync(join(docker.ports, '18123'))
+        rmSync(docker.portsSocket)
+      }
+    })
+    const none = 'closed\nOK\nshared\nport 3128 none'
+    expect(got.map((text) => text.trim())).toEqual([none, 'from the container\nOK\nshared\nport 3127 none', none])
+  } finally {
+    ports.close()
+    own.close()
+    await engine.stop(true)
+  }
 }, 90_000)

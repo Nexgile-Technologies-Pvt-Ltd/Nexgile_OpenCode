@@ -364,6 +364,17 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
     else focusPart(frame.current, next)
   })
   /**
+   * The button for the panel that has the focus. The side menu folds and unfolds with the agent, and the page is another width afterwards:
+   * the buttons at the edge go, and the one of a phone stands for them, or the open tab.
+   */
+  const heldButton = useRef<HTMLElement | null>(null)
+  useBeforePaint(() => {
+    const held = heldButton.current
+    if (!held || held.isConnected || !frame.current) return
+    heldButton.current = null
+    if (isFocusLost()) focusFirst(frame.current, [`[data-frame-open="${held.dataset.frameOpen}"]`, '[data-frame-open]', OPEN_TAB])
+  })
+  /**
    * On a phone the open part is the page: what lies behind it cannot be reached. Who pressed a mark in the text goes on in the part, and who
    * asked for a new comment in its field.
    */
@@ -516,7 +527,8 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
     <OfferedTabsContext.Provider value={offers}>
     <DocumentMenuContext.Provider value={menu}>
     <DocumentAlertsContext.Provider value={alerts}>
-      <div ref={frame} className="document-frame" data-document-frame="" data-on-paper={tabsWithWords && (isTreeFirst ? 'list' : 'page')} data-phone={isPhone ? '' : undefined} style={{ '--tree-w': `${fit.tree.width / 16}rem`, '--panel-w': `${fit.panel.width / 16}rem` } as CSSProperties}>
+      {/* React says no blur of what it takes out of the page itself: then the button is still known */}
+      <div ref={frame} onFocus={({ target }) => { heldButton.current = target.closest<HTMLElement>('[data-frame-open]') }} onBlur={() => { heldButton.current = null }} className="document-frame" data-document-frame="" data-on-paper={tabsWithWords && (isTreeFirst ? 'list' : 'page')} data-phone={isPhone ? '' : undefined} style={{ '--tree-w': `${fit.tree.width / 16}rem`, '--panel-w': `${fit.panel.width / 16}rem` } as CSSProperties}>
         <nav
           aria-label={t(treeWords.name)}
           aria-labelledby={TREE_TITLE_ID}
@@ -551,7 +563,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
           {!isPhone && <div ref={slotRefs.phases} className="frame-phases" />}
           <div className="frame-beside">
             <div className="frame-scroll" role="region" aria-label={label} tabIndex={0} data-frame-scroll="" data-keeps-place="page">
-              <div className="frame-column" data-wide={isWide ? '' : undefined}>{children}</div>
+              <div className="frame-column" data-wide={isWide ? '' : undefined} data-at-edge={treeOf === 'files' ? undefined : ''}>{children}</div>
               <div ref={slotRefs.margin} className="frame-margin" />
             </div>
             {/* Beside the text, not above it: the first button stands on the line of the title */}

@@ -10,6 +10,7 @@ import {
   type ChatContextArgumentSuggestion,
   type ChatContextCheckFilesRequest,
   type ChatContextIgnoredFile,
+  type ChatContextNamesRequest,
   type ChatContextResolveRequest,
   type ChatContextResolveResult,
   type ChatContextStatus,
@@ -19,7 +20,7 @@ import {
 import { configureCodebaseIndexes } from '@nexgile/shared/codebase-index'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import type { RpcServer } from '@nexgile/server-core/transport'
-import { chatContextStatus, checkContextFiles, createContextIgnore, resolveChatContext, suggestChatContextArguments, type ContextIgnore } from '../../services/chat-context'
+import { chatContextStatus, checkContextFiles, createContextIgnore, projectNames, resolveChatContext, suggestChatContextArguments, type ContextIgnore } from '../../services/chat-context'
 import type { HandlerDeps } from '../handler-deps'
 
 export const HANDLED_CHANNELS = [
@@ -27,6 +28,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.chatContext.STATUS,
   RPC_CHANNELS.chatContext.SUGGEST,
   RPC_CHANNELS.chatContext.CHECK_FILES,
+  RPC_CHANNELS.chatContext.NAMES,
 ] as const
 
 function isKnownProvider(provider: unknown): boolean {
@@ -97,5 +99,15 @@ export function registerChatContextHandlers(server: RpcServer, deps: HandlerDeps
     const workingDirectory = sessionDirectory(request.sessionId)
     const additionalDirectories = request.sessionId ? deps.sessionManager.getSessionSnapshot(request.sessionId)?.additionalDirectories : undefined
     return checkContextFiles(paths, contextIgnore(request.sessionId, workingDirectory, additionalDirectories))
+  })
+  // Dictation: how the project's files, functions and packages are written
+  server.handle(RPC_CHANNELS.chatContext.NAMES, async (_ctx, request: ChatContextNamesRequest | undefined): Promise<string[]> => {
+    const workingDirectory = request?.workingDirectory || sessionDirectory(request?.sessionId)
+    if (!workingDirectory) return []
+    try {
+      return await projectNames(workingDirectory, contextIgnore(request?.sessionId, workingDirectory))
+    } catch {
+      return []
+    }
   })
 }

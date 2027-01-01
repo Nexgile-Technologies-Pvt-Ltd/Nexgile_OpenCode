@@ -11,7 +11,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { DECIDED_DIFFERENCE_STATES, DIFFERENCE_LIMITS, type Difference, type DifferenceAskedTooWhy, type DifferenceAskedWhy, type DifferenceFinder, type DifferencePlaceKind, type DifferenceReopener, type DifferenceState, type ListDifferencesQuery } from '@nexgile/platform-client'
-import type { DifferencePlaceKey } from '@nexgile/spec-model/differences'
+import { codeIdentity, type DifferencePlaceKey } from '@nexgile/spec-model/differences'
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
@@ -129,10 +129,14 @@ export const waitsForSql = (tx: OrgTx, people: readonly string[] | Fragment): Fr
   return tx.fragment`coalesce(${firstSql(tx)} = any(${ids}) or exists (select 1 from drift_difference_asks a where a.org_id = d.org_id and a.difference_id = d.id and a.user_id = any(${ids})), false)`
 }
 
-/** One difference of a project by its number. `lock`: its row locked until the transaction ends. */
+/**
+ * One difference of a project by its number. `lock`: its row locked until the transaction ends. Who needs more than that takes, before it, the
+ * agent's job, the documents and the work items that it will change: a document that is saved, and an item that goes away, come to their
+ * differences next, and two that take these in another order wait for each other.
+ */
 export async function readDifference(tx: OrgTx, projectId: string, number: number, opts: { lock?: boolean } = {}): Promise<DifferenceRow | null> {
   const [row] = await tx.named('drift.differences.one')<DifferenceRow>`
-    select ${COLUMNS(tx)} from drift_differences d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.number = ${number} ${opts.lock ? tx.fragment`for update` : tx.fragment``}`
+    select ${COLUMNS(tx)} from drift_differences d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.number = ${number} ${opts.lock ? tx.fragment`for no key update` : tx.fragment``}`
   return row ?? null
 }
 
@@ -140,7 +144,7 @@ export async function readDifference(tx: OrgTx, projectId: string, number: numbe
 export async function readRows(tx: OrgTx, ids: readonly string[], opts: { lock?: boolean } = {}): Promise<Map<string, DifferenceRow>> {
   if (ids.length === 0) return new Map()
   const rows = await tx.named('drift.differences.by_id')<DifferenceRow>`
-    select ${COLUMNS(tx)} from drift_differences d where d.org_id = ${tx.orgId} and d.id = any(${uuidArray(ids)}::uuid[]) order by d.id ${opts.lock ? tx.fragment`for update` : tx.fragment``}`
+    select ${COLUMNS(tx)} from drift_differences d where d.org_id = ${tx.orgId} and d.id = any(${uuidArray(ids)}::uuid[]) order by d.id ${opts.lock ? tx.fragment`for no key update` : tx.fragment``}`
   return new Map(rows.map((r) => [r.id, r]))
 }
 export const lockRows = (tx: OrgTx, ids: readonly string[]): Promise<Map<string, DifferenceRow>> => readRows(tx, ids, { lock: true })
@@ -204,7 +208,8 @@ export const keyOf = (p: Omit<PlaceRow, 'differenceId' | 'position'>): Differenc
   anchor: p.anchor,
   repositoryId: p.repositoryId,
   path: p.path,
-  code: { names: p.names, shapes: p.shapes },
+  // what was kept before a way to give a name was known has none yet
+  code: { names: p.kind === 'code' && p.names.length === 0 && p.says ? codeIdentity(p.says, { value: p.value }).names : p.names, shapes: p.shapes },
   value: p.value,
 })
 

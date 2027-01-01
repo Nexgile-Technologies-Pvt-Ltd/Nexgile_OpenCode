@@ -2,6 +2,7 @@
  * Any file as Markdown: which reader takes it, by its type. Specs and the Runtime both read through this one, so that a file has the
  * same text in both. Everything here belongs into a process of its own: the bytes come from outside, and a parser can break on them.
  */
+import { type FileBytes, wholeOf } from './bytes.ts'
 import { contentCharacters } from './characters.ts'
 import { isMessageType, isOldOfficeType, isTranscriptType, READABLE_CONTENT_TYPES, type ReadableContentType } from './file-types.ts'
 import type { AttachmentRules } from './message-parts.ts'
@@ -35,16 +36,16 @@ export interface ReadingOptions {
 }
 
 /** The file as a type that has a reader of its own: an Office file with a password without it, an old one as one of today's. Throws `FileLocked`. */
-export async function readableFile(file: Uint8Array, contentType: string, password: string | null = null): Promise<{ bytes: Uint8Array; contentType: string }> {
+export async function readableFile<Bytes extends FileBytes>(file: Bytes, contentType: string, password: string | null = null): Promise<{ bytes: Bytes | Uint8Array; contentType: string }> {
   if (isText(contentType) || isMessageType(contentType)) return { bytes: file, contentType }
   const bytes = (await import('./office-lock.ts')).openOffice(file, password)
-  return isOldOfficeType(contentType) ? (await import('./old-office.ts')).modernFile(bytes, contentType) : { bytes, contentType }
+  return isOldOfficeType(contentType) ? (await import('./old-office.ts')).modernFile(wholeOf(bytes), contentType) : { bytes, contentType }
 }
 
 /** The file open to be read part by part. One that is not cut has one part. */
-export async function openFile(bytes: Uint8Array, contentType: string, { attachments, maxChars = Infinity, password = null, isMine = false }: ReadingOptions): Promise<OpenFile> {
+export async function openFile(bytes: FileBytes, contentType: string, { attachments, maxChars = Infinity, password = null, isMine = false }: ReadingOptions): Promise<OpenFile> {
   const size = Math.min(PART_CHARS, maxChars)
-  if (contentType === 'application/pdf') return (await import('./pdf.ts')).openPdf(bytes, password, { isMine })
+  if (contentType === 'application/pdf') return (await import('./pdf.ts')).openPdf(wholeOf(bytes), password, { isMine })
   if (contentType === DOCX) return (await import('./docx.ts')).openDocx(bytes, size)
   const converted = await convert(bytes, contentType, maxChars, attachments)
   if (contentType !== 'text/plain' && contentType !== 'text/markdown') return filed(contentType, [converted])
@@ -63,24 +64,26 @@ export function filed(contentType: string, reads: ReadonlyArray<Partial<Omit<Rea
 }
 
 /** The text of a file that is not cut, and the notes and pictures its own reader found. */
-async function convert(bytes: Uint8Array, contentType: string, maxChars: number, attachments: AttachmentRules): Promise<Partial<Omit<Converted, 'notes'>> & { markdown: string; notes: ReadingNote[] }> {
+async function convert(bytes: FileBytes, contentType: string, maxChars: number, attachments: AttachmentRules): Promise<Partial<Omit<Converted, 'notes'>> & { markdown: string; notes: ReadingNote[] }> {
   if (contentType === PPTX) return (await import('./pptx.ts')).convertPptx(bytes)
   if (contentType === XLSX) return (await import('./xlsx.ts')).convertXlsx(bytes, { maxChars })
   if (contentType === VSDX) return (await import('./vsdx.ts')).convertVsdx(bytes)
-  if (contentType === DRAWIO) return (await import('./drawio.ts')).convertDrawio((await import('./encoding.ts')).decodeText(bytes, { isPage: false }).text)
+  if (contentType === DRAWIO) return (await import('./drawio.ts')).convertDrawio((await import('./encoding.ts')).decodeText(wholeOf(bytes), { isPage: false }).text)
   if (isMessageType(contentType)) return (await import('./message.ts')).convertMessage(bytes, contentType, attachments)
   if (isText(contentType) && isReadable(contentType)) return readText(bytes, contentType, maxChars)
   throw new Error('unsupported content type')
 }
 
 /** A web page, a CSV file, a transcript, or text as it is. The note says when the encoding is a guess. */
-async function readText(bytes: Uint8Array, contentType: string, maxChars: number): Promise<{ markdown: string; notes: ReadingNote[] }> {
-  const { text, guessed } = (await import('./encoding.ts')).decodeText(bytes, { isPage: contentType === 'text/html' })
+async function readText(bytes: FileBytes, contentType: string, maxChars: number): Promise<{ markdown: string; notes: ReadingNote[] }> {
+  const { openText, beginningOf } = await import('./text-pieces.ts')
+  const { guessed, pieces } = openText(bytes, { isPage: contentType === 'text/html' })
   const encoding: ReadingNote[] = guessed ? [{ code: 'encoding_guessed', count: 1, places: [guessed] }] : []
-  if (contentType === 'text/html') return withNotes(encoding, (await import('./html.ts')).convertHtml(text))
-  if (contentType === 'text/csv') return withNotes(encoding, (await import('./csv.ts')).convertCsv(text, { maxChars }))
-  if (isTranscriptType(contentType)) return { markdown: (await import('./transcript.ts')).convertTranscript(text, contentType), notes: encoding }
-  return { markdown: text, notes: encoding }
+  if (contentType === 'text/html') return withNotes(encoding, (await import('./html.ts')).convertHtml(beginningOf(pieces(), Infinity)))
+  if (contentType === 'text/csv') return withNotes(encoding, (await import('./csv.ts')).convertCsv({ [Symbol.iterator]: () => pieces()[Symbol.iterator]() }, { maxChars }))
+  if (isTranscriptType(contentType)) return { markdown: (await import('./transcript.ts')).convertTranscript(beginningOf(pieces(), Infinity), contentType), notes: encoding }
+  // whoever reads it cuts it there, and says so: that needs a little more than there is room for
+  return { markdown: beginningOf(pieces(), maxChars + 1), notes: encoding }
 }
 
 const withNotes = (first: ReadingNote[], { markdown, notes }: { markdown: string; notes: ReadingNote[] }) => ({ markdown, notes: [...first, ...notes] })

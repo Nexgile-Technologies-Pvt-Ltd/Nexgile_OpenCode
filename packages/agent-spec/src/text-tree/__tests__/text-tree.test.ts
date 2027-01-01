@@ -97,6 +97,37 @@ describe('a mention and a part', () => {
   })
 })
 
+describe('boxes, parts that open and pictures, for a system that has them', () => {
+  const has = { boxes: true, pictures: true }
+  const forms = [
+    '> [!NOTE]\n> Only until March.', '> [!WARNING] Mind the gap\n> - a\n> - b', '> [!CAUTION]', '> [!TIP]\n> ```js\n> a\n> ```', '- one\n\n  > [!TIP]\n  > in a list',
+    '<details><summary>More &amp; more</summary>\n\nHidden **text**\n\n<details><summary>In it</summary>\n\nx\n\n</details>\n\n</details>\n\nafter',
+    '![A plan](plan.png) and ![x](https://acme.test/b.png)', '![](a%20b.png) ![x](50%25%20off.png)', '| a |\n| --- |\n| ![p](x.png) |',
+  ]
+  for (const text of forms) test(JSON.stringify(text), () => {
+    const tree = treeOf(text, has)
+    expect(JSON.stringify(tree)).toMatch(/"(?:box|picture)":/)
+    expect(treeOf(markdownOf(tree), has)).toEqual(tree)
+    // for every other system the same signs are what somebody typed
+    expect(JSON.stringify(treeOf(text))).not.toMatch(/"(?:box|picture)":/)
+  })
+  test('what each of them is', () => {
+    expect(treeOf('> [!note] Mind *this*\n> Words.', has)).toEqual([{ kind: 'quote', box: { kind: 'notice', tone: 'note', title: 'Mind this' }, blocks: [p('Words.')] }])
+    expect(treeOf('<details><summary>More</summary>\n\nWords.\n\n</details>', has)).toEqual([{ kind: 'quote', box: { kind: 'fold', title: 'More' }, blocks: [p('Words.')] }])
+    expect(treeOf('![A plan](a%20plan.png)', has)).toEqual([{ kind: 'paragraph', inside: [{ kind: 'text', text: 'A plan', picture: 'a plan.png' }] }])
+  })
+  test('the same signs as words stay words', () => {
+    for (const typed of ['> \\[!NOTE] typed', '> [!NOBODY] knows it', '<details><summary>open</summary>\n\nnever closed', '</details>']) expect(JSON.stringify(treeOf(typed, has))).not.toContain('"box":')
+    const said: Block[] = [{ kind: 'quote', blocks: [p('[!NOTE] was typed by somebody')] }]
+    expect(treeOf(markdownOf(said), has)).toEqual(said)
+  })
+  test('however deep they are, it does not take long', () => {
+    const started = performance.now()
+    for (const text of ['<details><summary>a</summary>\n\n'.repeat(500), `${'<details><summary>a</summary>\n\n'.repeat(500)}${'</details>\n\n'.repeat(500)}`, '> [!NOTE]\n'.repeat(2_000), '![a](b.png)'.repeat(2_000)]) treeOf(text, has)
+    expect(performance.now() - started).toBeLessThan(5_000)
+  })
+})
+
 test('what has room for one line only gets the words of all, one below the other', () => {
   expect(plainOf(inlineOf(treeOf('# Title\n\n1. one\n   - [x] in\n2. two\n\n> said\n\n| a | b |\n|-|-|\n| 1 | 2 |')))).toBe('Title\n1. one\n\u00a0\u00a0☑ in\n2. two\nsaid\na | b\n1 | 2')
 })

@@ -199,6 +199,26 @@ describe.skipIf(!posix)('trust channels', () => {
     expect(coreCalls).toEqual([])
   })
 
+  it('a worktree of a connected repository, such as the one a chat from a computer brought, names that repository', async () => {
+    const workspaceRoot = join(base, 'workspace')
+    const configDir = join(base, 'config-worktrees')
+    const app = clonedCheckout(base, 'moved', join(workspaceRoot, 'acme', 'moved'), { 'src/a.ts': 'export {}\n' })
+    const strange = clonedCheckout(base, 'strange', join(workspaceRoot, 'e2e', 'strange'), { 'src/a.ts': 'export {}\n' })
+    const worktrees = join(configDir, 'worktrees')
+    mkdirSync(join(worktrees, 'plain'), { recursive: true })
+    git(app.checkout, 'worktree', 'add', '-q', '-b', 'voucher', join(worktrees, 'moved-voucher'))
+    git(strange.checkout, 'worktree', 'add', '-q', '-b', 'voucher', join(worktrees, 'strange-voucher'))
+    symlinkSync(join(base, 'workspace', 'e2e'), join(worktrees, 'moved-voucher', 'leads-out'))
+    setTrustService(new TrustService({ configDir, workspaceRoot, checkouts: () => [{ nameWithOwner: 'acme/moved', path: app.checkout, defaultBranch: 'main' }], emit: () => {}, statusChanged: () => {} }))
+    const around = (path: string) => guardedServer().call(RPC_CHANNELS.trust.REFUSAL, ctx(person('owner')), path, { repository: true })
+    const repository = { nameWithOwner: 'acme/moved', path: app.checkout }
+    expect(await around(join(worktrees, 'moved-voucher'))).toEqual(repository)
+    expect(await around(join(worktrees, 'moved-voucher', 'src'))).toEqual(repository)
+    // Not of a connected repository, not a worktree, the folder above them, or a link out of one: nobody can trust it
+    for (const path of ['strange-voucher', 'plain', 'missing', 'moved-voucher/leads-out', '']) expect(await around(join(worktrees, path))).toBe(REFUSED_PATH)
+    setTrustService(null)
+  })
+
   it('a workspace without a repository does not ask to trust its repositories one by one', async () => {
     let checkouts: { nameWithOwner: string; path: string }[] = []
     const workspaceRoot = join(base, 'workspace')

@@ -4,7 +4,8 @@
  * Every function runs in the caller's organisation transaction, and sees the projects and skills that the person sees.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { OrgRole, StudioProjectAccessKind } from '@nexgile/platform-client'
+import type {  StudioProjectAccessKind } from '@nexgile/platform-client'
+import { type Standing } from '../../../authz/policy.ts'
 import { grantOf, type StudioProjectGrant } from '../../../authz/studio-project.ts'
 import { unitColumns, unitJoin, type InUnit } from '../../units/store.ts'
 
@@ -64,23 +65,24 @@ export const copiesInLibrary = (tx: OrgTx, readyId: string): Promise<LibraryPlac
   select 'library' as in, l.id, l.title, l.name, l.said, l.follows as "isKept", ${unitColumns(tx)}
   from ${inLibrary(tx)} ${unitJoin(tx, tx.fragment`l.unit_id`)} where l.said like ${`${readyId} %`} order by lower(l.title), l.id`
 
-export async function copiesInProjects(tx: OrgTx, readyId: string, by: { userId: string; role: OrgRole }): Promise<ProjectPlace[]> {
+export async function copiesInProjects(tx: OrgTx, readyId: string, by: Standing & { userId: string }): Promise<ProjectPlace[]> {
   const rows = await tx.named('studio.ready.in_projects')<PlaceRow & { access: StudioProjectAccessKind; inUnit: boolean; may: number | null }>`
     select 'project' as in, c.project_id as id, c.title, c.name, c.said, c.is_shared as "isKept", g.access, g.in_unit as "inUnit", g.may::int as may
     from ${inProjects(tx)} join studio_projects m on m.org_id = ${tx.orgId} and m.id = c.project_id and m.branch_of is null cross join lateral studio_project_grant(c.project_id, ${by.userId}::uuid) g
     where c.said like ${`${readyId} %`} order by lower(c.title), c.project_id, c.name`
-  return rows.map(({ access, inUnit, may, ...row }) => ({ ...row, in: 'project', grant: grantOf({ access, inUnit }, may, by.role) }))
+  return rows.map(({ access, inUnit, may, ...row }) => ({ ...row, in: 'project', grant: grantOf({ access, inUnit }, may, by) }))
 }
 
 /** The copies in one project or one branch. */
 export const copiesOfProject = (tx: OrgTx, projectId: string): Promise<Array<Pick<PlaceRow, 'name' | 'said' | 'isKept'>>> =>
   tx.named('studio.ready.of_project')`select c.name, c.said, c.is_shared as "isKept" from ${inProjects(tx)} where c.project_id = ${projectId} and c.said is not null order by c.name`
 
-/** The files of a skill in the newest version of a project, by their paths in its folder. */
-export async function folderOf(tx: OrgTx, projectId: string, name: string): Promise<Map<string, string>> {
+/** The files of a skill in this version of a project, and without one in its newest, by their paths in its folder. */
+export async function folderOf(tx: OrgTx, projectId: string, name: string, version: number | null = null): Promise<Map<string, string>> {
   const folder = `skills/${name}/`
   const rows = await tx.named('studio.ready.folder')<{ path: string; content: string }>`
-    select path, content from studio_files where org_id = ${tx.orgId} and project_id = ${projectId} and to_version is null and starts_with(path, ${folder}) order by path`
+    select path, content from studio_files where org_id = ${tx.orgId} and project_id = ${projectId} and starts_with(path, ${folder})
+      and case when ${version}::int is null then to_version is null else from_version <= ${version}::int and (to_version is null or to_version > ${version}::int) end order by path`
   return new Map(rows.map(({ path, content }) => [path.slice(folder.length), content]))
 }
 

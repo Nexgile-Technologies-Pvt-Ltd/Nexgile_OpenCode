@@ -2,12 +2,14 @@
 import type { OrgTx } from '@nexgile/db'
 import type { ApprovalPolicy, HandoverRefusal, SpecPhase } from '@nexgile/platform-client'
 import { shortSteps } from '@nexgile/spec-model/approval-steps'
+import { memberMay } from '../../authz/own-roles.ts'
 import { ApiError } from '../../http/errors.ts'
 import { hasAccount } from '../../modules/identity/has-account.ts'
 import { eventActor, recordSpecsEvent } from '../../specs/activity.ts'
 import { policyOf } from '../../specs/approval-policy.ts'
 import { mayApprove, projectPeople, updatePolicyOf } from '../../specs/approvals.ts'
 import { roleMayApprove } from '../../specs/approver-rules.ts'
+import { ownsProjectRow } from '../../specs/authz.ts'
 import { givenBy, verdictsOf, type DecisionRule } from '../../specs/change-requests/store.ts'
 import { notifyRightsChanged } from '../../specs/collab/rights.ts'
 import { uuidArray } from '../../specs/work-items/rules.ts'
@@ -20,20 +22,20 @@ const inScope = (tx: OrgTx, column: Fragment, projectId: string | null): Fragmen
 
 const project: OwnedKind = (() => {
   const columns = (tx: OrgTx) => tx.fragment`p.id::text as id, p.id::text as "projectId", p.name as title, p.key as ref`
-  // the organisation's view-only role may only look at the project, also as its Owner: such an Owner does not look after it
+  // whoever has no right to work in Specs may only look at the project, also as its Owner: such an Owner does not look after it
   const otherOwner = (tx: OrgTx, userId: string | null) => tx.fragment`exists (
     select 1 from spec_project_members o join memberships m on m.org_id = o.org_id and m.user_id = o.user_id
-    where o.org_id = p.org_id and o.project_id = p.id and o.role = 'owner' and m.role <> 'viewer' and ${hasAccount(tx, tx.fragment`o.user_id`)} and (${userId}::uuid is null or o.user_id <> ${userId}::uuid))`
+    where o.org_id = p.org_id and o.project_id = p.id and ${ownsProjectRow(tx, tx.fragment`o`)} and ${memberMay(tx, 'specs.work')} and ${hasAccount(tx, tx.fragment`o.user_id`)} and (${userId}::uuid is null or o.user_id <> ${userId}::uuid))`
   return {
     kind: 'project',
     covers: ['spec_project_members.user_id'],
-    needs: 'org_editor',
+    needs: { may: 'specs.work' },
     nobody: false,
     async owned(tx, { userId, scope, limit }) {
       return totalOf(
         await tx.named('handover.owned')<Thing & { total: number }>`
           select ${columns(tx)}, count(*) over ()::int as total from spec_projects p
-          join spec_project_members pm on pm.org_id = p.org_id and pm.project_id = p.id and pm.user_id = ${userId}::uuid and pm.role = 'owner'
+          join spec_project_members pm on pm.org_id = p.org_id and pm.project_id = p.id and pm.user_id = ${userId}::uuid and ${ownsProjectRow(tx)}
           where p.org_id = ${tx.orgId} and p.archived_at is null ${inScope(tx, tx.fragment`p.id`, scope.projectId)} and not ${otherOwner(tx, userId)}
           order by p.id limit ${limit}`,
       )

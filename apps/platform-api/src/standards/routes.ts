@@ -12,7 +12,6 @@ import {
   STANDARDS_API_LIMITS,
   type DesignStandards,
   type DesignStandardRow,
-  type OrgRole,
   type ProjectStandards,
   type SPECS_STANDARDS_ROUTES,
   type Standards,
@@ -24,6 +23,8 @@ import {
 } from '@nexgile/platform-client'
 import type { StandardVerdict } from '@nexgile/spec-model/standards'
 import { orgScope } from '../authz/authorize.ts'
+import type { Who } from '../authz/own-roles.ts'
+import { memberAllows } from '../authz/policy.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
@@ -43,7 +44,7 @@ import { DESIGN_TITLE, FOR_PROJECT, FROM_RULES, invalid, lockStandards, person, 
 
 type R = typeof SPECS_STANDARDS_ROUTES
 const L = STANDARDS_API_LIMITS
-const manages = (role: OrgRole): boolean => role === 'owner' || role === 'admin'
+const manages = (who: Who): boolean => memberAllows(who, 'org.update')
 
 /** A text array as one parameter. */
 const textArray = (tx: OrgTx, values: readonly string[]) => tx.fragment`array(select jsonb_array_elements_text(${JSON.stringify(values)}::text::jsonb))`
@@ -74,7 +75,7 @@ async function countsOfRules(tx: OrgTx, today: string): Promise<{ broken: Map<st
   return { broken: new Map(broken.map((b) => [b.ruleId, b.n])), exceptions: new Map(exceptions.map((e) => [e.ruleId, e.n])) }
 }
 
-async function standardsJson(tx: OrgTx, role: OrgRole, now: number): Promise<Standards> {
+async function standardsJson(tx: OrgTx, who: Who, now: number): Promise<Standards> {
   const settings = await standardsSettings(tx)
   const files = await tx.named('standards.files')<{ id: string; fileId: string; name: string; status: 'reading' | 'ready' | 'unreadable'; ownerId: string | null; ownerName: string | null; problems: StandardsFileProblem[]; readAt: Date | null }>`
     select s.id, s.file_id as "fileId", f.name, s.status, u.id as "ownerId", u.display_name as "ownerName", s.problems, s.read_at as "readAt"
@@ -92,7 +93,7 @@ async function standardsJson(tx: OrgTx, role: OrgRole, now: number): Promise<Sta
     dailyCostUsd: settings.dailyCostUsd,
     kinds: settings.kinds,
     version: settings.version,
-    mayManage: manages(role),
+    mayManage: manages(who),
     files: files.map((f) => ({
       id: f.id,
       fileId: f.fileId,
@@ -194,9 +195,9 @@ async function changeRule(tx: OrgTx, env: StandardsEnv, actor: SpecsChangeActor,
 
 // ── the overview ────────────────────────────────────────────────────────────
 
-async function overviewJson(tx: OrgTx, reader: Reader & { orgRole: OrgRole }, jobs: AgentJobsEnv): Promise<StandardsOverview> {
+async function overviewJson(tx: OrgTx, reader: Reader & { who: Who }, jobs: AgentJobsEnv): Promise<StandardsOverview> {
   const settings = await standardsSettings(tx)
-  const all = manages(reader.orgRole)
+  const all = manages(reader.who)
   const mine = all ? tx.fragment`true` : tx.fragment`ow.id = ${reader.userId}`
   const rules = await tx.named('standards.overview_rules')<RuleColumns>`select ${RULE_COLUMNS(tx)} from ${FROM_RULES(tx)} where r.org_id = ${tx.orgId} and r.retired_at is null and ${mine} order by ${RULE_ORDER(tx)}`
   const spent = all ? await standardsSpendToday(tx, reader.now) : 0
@@ -217,7 +218,7 @@ async function overviewJson(tx: OrgTx, reader: Reader & { orgRole: OrgRole }, jo
 }
 
 /** Designs that were checked before and have a rule that is new or has new words since. */
-async function lookAgain(tx: OrgTx, reader: { userId: string; orgRole: OrgRole }, mine: ReturnType<OrgTx['fragment']>): Promise<{ again: StandardsDueDesign[]; more: number }> {
+async function lookAgain(tx: OrgTx, reader: { userId: string; who: Who }, mine: ReturnType<OrgTx['fragment']>): Promise<{ again: StandardsDueDesign[]; more: number }> {
   interface Row extends Omit<StandardsDueDesign, 'document' | 'project' | 'rules'> {
     id: string
     title: string
@@ -229,7 +230,7 @@ async function lookAgain(tx: OrgTx, reader: { userId: string; orgRole: OrgRole }
     rules: Array<{ id: string; standard: string; number: string }>
   }
   const rows = await tx.named('standards.look_again')<Row>`
-    select d.id, ${DESIGN_TITLE(tx)} as title, d.kind, d.name, p.key, p.name as "projectName", ds.slug as "specSlug", coalesce(${viewableProjectCondition(tx, reader.orgRole)}, false) as visible,
+    select d.id, ${DESIGN_TITLE(tx)} as title, d.kind, d.name, p.key, p.name as "projectName", ds.slug as "specSlug", coalesce(${viewableProjectCondition(tx, reader.who)}, false) as visible,
       jsonb_agg(jsonb_build_object('id', r.id, 'standard', f.name, 'number', r.number) order by ${RULE_ORDER(tx)}) as rules,
       exists (select 1 from design_standard_checks c where c.org_id = d.org_id and c.document_id = d.id and c.status = 'running') as running
     from spec_documents d
@@ -376,8 +377,8 @@ export function standardsHandlers(deps: AppDeps): Handlers<R> {
   const jobs = (): AgentJobsEnv => configuredAgentJobsEnv() ?? (own ??= agentJobsEnvOf(deps))
   const read = { action: 'org.read', orgFrom: 'params.orgId' } as const
   const manage = { action: 'org.update', orgFrom: 'params.orgId' } as const
-  const readerOf = (ctx: Parameters<typeof orgScope>[0]) => ({ userId: actorOf(ctx).userId, orgRole: orgScope(ctx).role as OrgRole, now: deps.now() })
-  const all = (ctx: Parameters<typeof orgScope>[0]) => standardsJson(orgScope(ctx).tx, orgScope(ctx).role as OrgRole, deps.now())
+  const readerOf = (ctx: Parameters<typeof orgScope>[0]) => ({ userId: actorOf(ctx).userId, who: orgScope(ctx).standing, now: deps.now() })
+  const all = (ctx: Parameters<typeof orgScope>[0]) => standardsJson(orgScope(ctx).tx, orgScope(ctx).standing, deps.now())
   const design = async (tx: OrgTx, documentId: string): Promise<DesignRow> => {
     const row = await findDesign(tx, documentId)
     if (!row) throw new ApiError('not_found', 'This document is not a design.')
@@ -487,16 +488,16 @@ export function standardsHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        const { tx, role } = orgScope(ctx)
+        const { tx, standing } = orgScope(ctx)
         // somebody who neither owns the rule nor sees the project learns nothing of the request
         const seen = await readException(tx, params.exceptionId)
         if (!seen) throw new ApiError('not_found')
         const actor = actorOf(ctx)
-        if (!mayDecideFor(seen.ownerId, actor.userId, role as OrgRole)) {
+        if (!mayDecideFor(seen.ownerId, actor.userId, standing)) {
           const project = await findLiveProject(tx, seen.projectId)
           if (!project || !(await allowedSpecsActions(tx, actor, project)).allowed.includes('project.view')) throw new ApiError('not_found')
         }
-        await decideException(tx, env, actor, role as OrgRole, params.exceptionId, body)
+        await decideException(tx, env, actor, standing, params.exceptionId, body)
         return exceptionJson(await requireException(tx, params.exceptionId), readerOf(ctx))
       },
     },
@@ -505,8 +506,8 @@ export function standardsHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
-        const { tx, role } = orgScope(ctx)
-        await withdrawException(tx, env, actorOf(ctx), role as OrgRole, params.exceptionId)
+        const { tx, standing } = orgScope(ctx)
+        await withdrawException(tx, env, actorOf(ctx), standing, params.exceptionId)
         return undefined
       },
     },

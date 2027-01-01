@@ -10,7 +10,7 @@ import { useFirstNew } from '../first-new'
 import { sourceMark } from './from/from-words'
 import { UnitMark } from '../units/parts'
 import { Badge, PHONE_BODY, PHONE_CELL, PHONE_HEAD, PHONE_NAME, PHONE_ROW, PHONE_TABLE, VersionWord } from './parts'
-import { holds, ownerName } from './skill-words'
+import { holds, ownerName, SOURCE_MARKS } from './skill-words'
 
 /** Lines that are drawn at once. */
 const LINES = 100
@@ -48,7 +48,7 @@ function Row({ skill, all, isShown, href }: { skill: StudioSkillInfo; all: numbe
       <th role="rowheader" scope="row" className={`min-w-0 px-2 py-3 text-start align-top font-normal ${PHONE_NAME}`}>
         {/* The whole row is the link, and its name is the title alone */}
         <ShellLink href={href} dir="auto" aria-current={isShown ? 'true' : undefined} className="text-label font-semibold outline-none wrap-anywhere after:absolute after:inset-0 group-hover:text-accent focus-visible:after:ring-2 focus-visible:after:ring-accent focus-visible:after:ring-inset">{written(title)}</ShellLink>
-        {waiting !== null && source !== 'hand' && <span className="mt-1 block"><Badge look="plain" data-skill-source={source}>{t(source === 'zip' ? 'studio.skills.source.zip' : 'studio.skills.source.git')}</Badge></span>}
+        {waiting !== null && source !== 'hand' && <span className="mt-1 block"><Badge look="plain" data-skill-source={source}>{t(SOURCE_MARKS[source])}</Badge></span>}
         <span dir="auto" className="mt-0.5 block text-label-sm text-secondary wrap-anywhere">{t('studio.skills.row', { owner: ownerName(t, owner), holds: holds(t, skill) })}</span>
         {mark !== null && <span className="mt-1 block"><Badge look={mark.is === 'newer' ? 'wait' : 'bad'} data-skill-mark={mark.is}>{t(mark.word)}</Badge></span>}
         <span className="mt-1 block empty:hidden"><UnitMark unit={skill.unit} /></span>
@@ -70,7 +70,7 @@ export function SkillTable({ skills, projects, shown, pathOf }: SkillTableProps)
     <div className="min-w-0">
       <table role="table" className={`w-full table-fixed border-collapse ${PHONE_TABLE}`} data-skills={skills.length}>
         <caption className="sr-only">{t('studio.skills.title')}</caption>
-        <colgroup><col /><col className="w-20" /><col className="w-40" /></colgroup>
+        <colgroup><col /><col className="w-20 lg:max-xl:w-16" /><col className="w-40 lg:max-xl:w-24" /></colgroup>
         <thead role="rowgroup" className={PHONE_HEAD}><tr role="row"><th role="columnheader" scope="col" className={HEAD}>{t('studio.skills.column.skill')}</th><th role="columnheader" scope="col" className={HEAD}>{t('studio.skills.column.version')}</th><th role="columnheader" scope="col" className={HEAD}>{t('studio.skills.column.usedBy')}</th></tr></thead>
         <tbody role="rowgroup" ref={body} className={PHONE_BODY}>{skills.slice(0, most).map((skill) => <Row key={skill.id} skill={skill} all={projects} isShown={skill.id === shown} href={pathOf(skill)} />)}</tbody>
       </table>

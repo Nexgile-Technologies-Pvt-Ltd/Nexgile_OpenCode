@@ -113,6 +113,11 @@ export class TurnEndedAtBudget extends Error {
   override name = 'TurnEndedAtBudget'
 }
 
+/** So many tool calls failed one after another that the turn was stopped (the error limit, PRV-04). */
+export class TurnEndedAtMistakes extends Error {
+  override name = 'TurnEndedAtMistakes'
+}
+
 /**
  * Send a turn and wait for its reply. Subscribes BEFORE sending, so a fast turn can't complete
  * before we listen. Fails a turn that shows no activity for `idleMs` and any turn running past
@@ -199,6 +204,7 @@ export function waitForTurnReply(
       if (evt.reason !== 'complete') {
         finish(() => reject(evt.budgetEnd
           ? new TurnEndedAtBudget((evt.refused && evt.finalText) || evt.errorText || 'A budget for AI models is used up')
+          : evt.mistakes ? new TurnEndedAtMistakes(`The authoring turn was stopped: ${evt.mistakes} tool calls in a row failed`)
           : new Error((evt.refused && evt.finalText) || (evt.reason === 'error' ? 'The authoring turn failed' : 'The authoring turn was stopped'))))
         return
       }

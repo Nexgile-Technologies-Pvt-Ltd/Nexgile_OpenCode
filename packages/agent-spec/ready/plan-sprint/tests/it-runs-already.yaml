@@ -1,0 +1,8 @@
+id: it-runs-already
+title: The sprint of this name runs already
+workflow: plan-sprint
+input: { board: Shop team, name: Sprint 7, goal: "Shops can pay with an invoice", points: 10, begins: 2030-04-08, weeks: 2 }
+recorded:
+  - { read: boards-in-jira, gave: [{ board: "7", name: Shop team, kind: scrum }, { board: "8", name: Shop team two, kind: scrum }] }
+  - { read: sprints-in-jira, gave: [{ sprint: "20", name: Sprint 7, state: running }] }
+expect: { result: open, actions: [{ action: make-sprint-in-jira, times: 0 }, { action: put-in-sprint, times: 0 }, { action: start-sprint-in-jira, times: 0 }] }

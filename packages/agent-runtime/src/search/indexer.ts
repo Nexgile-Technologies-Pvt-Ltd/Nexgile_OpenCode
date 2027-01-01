@@ -5,6 +5,7 @@
  * Several Runtimes with one database share the work, document by document. What one of them holds is given to nobody else until it says nothing any
  * more, and what it has made is written down batch by batch: after a stop at any place, the next one goes on behind the last batch.
  */
+import { OF_NO_CASE, withTextsOf } from '../classes/index.ts'
 import { Ones, pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import {
@@ -180,12 +181,14 @@ export class SearchIndexer {
     const model = models.of(areaId)?.model
     const paused = this.paused.get(areaId)
     if (!model || (paused?.until ?? 0) > clock.now().getTime()) return
-    if (paused && !(await isStopped(areaId))) {
+    // nobody asks a model that did not answer while the area is stopped, so nobody knows yet that it answers again
+    if (paused && (await isStopped(areaId))) return
+    if (paused) {
       // there may be nothing to read, and still somebody wants to know that it answers again
       try {
         // with the time in it, so that nobody answers it from memory
         const question = `Is anybody there at ${clock.now().toISOString()}?`
-        const text = model.isHere ? question : await this.parts.forVendor(areaId, question, model)
+        const text = model.isHere ? question : await withTextsOf(OF_NO_CASE, () => this.parts.forVendor(areaId, question, model))
         if (text !== null) await model.question(text, outer)
       } catch (err) {
         if (outer.aborted) return
@@ -226,9 +229,12 @@ export class SearchIndexer {
 
   private wait(areaId: string, model: VectorModel, problem: VectorProblem): void {
     const { clock } = this.parts
-    const times = (this.paused.get(areaId)?.times ?? 0) + 1
+    const before = this.paused.get(areaId)
+    const times = (before?.times ?? 0) + 1
     const wait = problem.retryAfterMs ?? Math.min(PAUSE_MS.most, PAUSE_MS.first * 2 ** (times - 1))
     this.paused.set(areaId, { until: clock.now().getTime() + wait, times, message: problem.message })
+    // a stop can last for days, and its person knows of it
+    if (problem.code === 'stopped' && before?.message === problem.message) return
     this.parts.log.warn('search_model_away', { area: areaId, model: model.name, code: problem.code, why: problem.message, again_in_ms: wait })
   }
 
@@ -249,7 +255,7 @@ export class SearchIndexer {
     try {
       const copied = await store.inArea(areaId, (tx) => copyVectors(tx, work), 'search.copy')
       const batch = async (parts: readonly PartToRead[]): Promise<{ made: number; refused: number }> => {
-        const { vectors, refused } = await this.vectorsOf(areaId, model, work.title, parts, signal)
+        const { vectors, refused } = await this.vectorsOf(areaId, model, work, parts, signal)
         // the document can be gone, or another program has it by now
         isOurs = await store.inArea(areaId, async (tx) => {
           if (!(await holdSearchWork(tx, work, this.holder, new Date(clock.now().getTime() + HELD_MS)))) return false
@@ -292,9 +298,9 @@ export class SearchIndexer {
   }
 
   /** `refused`: parts that the model does not take, however often it is asked. They are found by their words. */
-  private async vectorsOf(areaId: string, model: VectorModel, title: string, parts: readonly PartToRead[], signal: AbortSignal): Promise<{ vectors: Array<{ number: number; vector: Float32Array }>; refused: number }> {
+  private async vectorsOf(areaId: string, model: VectorModel, { title, class: ofClass }: Pick<SearchWork, 'title' | 'class'>, parts: readonly PartToRead[], signal: AbortSignal): Promise<{ vectors: Array<{ number: number; vector: Float32Array }>; refused: number }> {
     const texts = parts.map(({ place, text }) => ({ heading: [title, place].filter((one) => one !== '').join('\n'), text }))
-    const { vectors, refused } = await passageVectors(this.parts, areaId, model, texts, signal)
+    const { vectors, refused } = await withTextsOf({ ...OF_NO_CASE, ...(ofClass && { ofClass }) }, () => passageVectors(this.parts, areaId, model, texts, signal))
     return { vectors: parts.flatMap(({ number }, i) => (vectors[i] ? [{ number, vector: vectors[i] }] : [])), refused }
   }
 

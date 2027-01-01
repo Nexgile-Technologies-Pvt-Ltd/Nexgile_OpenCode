@@ -1,5 +1,5 @@
 /** What the map and the list of connections show, and their words (LNK-2, LNK-3). */
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import { CONNECTION_KINDS, CONNECTION_MEANINGS, CONNECTION_PARTS, type ConnectionKind, type Connections, type OpenConnectionNode } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { dayWords, factWords, GAP_KEYS, GAPS, gapId, gapsOf, GROUP_FROM, groupId, groupWords, hrefOfNode, isUnproved, KIND_KEYS, KINDS_KEYS, lineWords, MEANING_KEYS, pageTitle, PART_KEYS, placeNumberOf, relationsOf, shownConnections, spokenTitle, titleOf, twinsTold, wholeTitle, withMore, type WordsAt } from '../connections-model'
@@ -33,6 +33,7 @@ describe('the words of a box', () => {
     expect(say('work_item', { state: 'in_progress' })).toBe('Work, in progress')
     expect(say('work_item', { state: 'in_review', fact: { code: 'status', name: 'Waiting for QA' } })).toBe('Work, Waiting for QA')
     expect(say('theme', { state: 'open', fact: { code: 'people', count: 2 } })).toBe('Theme, 2 people')
+    expect(say('work_item', { state: 'done', fact: { code: 'from_past' } })).toBe('Work, From the past')
     expect(say('theme', { state: 'planned' })).toBe('Theme, planned')
     expect(say('feedback', { state: 'triaged' })).toBe('Feedback, triaged')
     expect(say('pull_request', { state: 'merged' })).toBe('Pull request, merged')
@@ -59,6 +60,9 @@ describe('the words of a box', () => {
     expect(say('design', { state: 'empty' })).toBe('Design, nothing written yet')
     expect(say('source', { source: 'comment', fact: { code: 'said', name: 'Mia', at: '2026-12-12T08:00:00Z' } })).toBe('A comment, Mia, today')
     expect(say('source', { source: 'web' })).toBe('A web page')
+    // SOU-5: compared with a rule, and nobody said yet that it is the reason
+    expect(say('source', { source: 'ticket', fact: { code: 'fits', fit: 94 } })).toContain('94 of 100')
+    expect(say('knowledge', { state: 'here', fact: { code: 'fits', fit: 88 } })).toContain('88 of 100')
     // the address of a phase or of an open point, whose name the platform found
     expect(say('source', { source: 'web', title: 'Payments', place: { url: PHASE } })).toBe('Phase')
     expect(say('source', { source: 'web', title: 'OP-3 Which bank?', place: { url: 'https://app.nexgile.test/o/acme/specs/SHOP/open-points/OP-3' } })).toBe('An open point')
@@ -69,6 +73,19 @@ describe('the words of a box', () => {
   test('a day', () => {
     expect(dayWords('2026-12-12T00:10:00', at)).toBe('today')
     expect(dayWords('2026-03-03T10:00:00Z', at)).toBe('on Mar 3, 2026')
+  })
+  describe('the days on which the clocks change', () => {
+    const zone = process.env.TZ
+    afterEach(() => { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone })
+    test('yesterday is the day before, also when it had 23 or 25 hours', () => {
+      process.env.TZ = 'America/New_York'
+      // half an hour after midnight on the Monday after the clocks went forward, and back
+      const [spring, autumn] = [{ ...at, now: Date.parse('2027-03-15T00:30:00-04:00') }, { ...at, now: Date.parse('2026-11-02T00:30:00-05:00') }]
+      expect(dayWords('2027-03-14T12:00:00-04:00', spring)).toBe('yesterday')
+      expect(dayWords('2027-03-13T23:45:00-05:00', spring)).toStartWith('on ')
+      expect(dayWords('2026-11-01T00:10:00-04:00', autumn)).toBe('yesterday')
+      expect(dayWords('2026-10-31T23:45:00-04:00', autumn)).toStartWith('on ')
+    })
   })
   test('every kind, meaning and part has words', () => {
     for (const kind of CONNECTION_KINDS) expect([t(KIND_KEYS[kind]), t(KINDS_KEYS[kind])].every(Boolean)).toBe(true)

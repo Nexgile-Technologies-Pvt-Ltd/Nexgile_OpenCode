@@ -1,3 +1,4 @@
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Key, User, Lock, Eye, EyeOff, ShieldCheck } from 'lucide-react'
@@ -114,7 +115,7 @@ export function CredentialRequest({ request, onResponse, unstyled = false }: Cre
 
   // Get field labels
   const credentialLabel = request.labels?.credential ||
-    (request.mode === 'bearer' ? 'Bearer Token' : 'API Key')
+    (request.mode === 'bearer' ? t('credentialRequest.bearerToken') : t('credentialRequest.apiKey'))
   const usernameLabel = request.labels?.username || 'Username'
   const basePasswordLabel = request.labels?.password || 'Password'
   const passwordLabel = getPasswordLabel(basePasswordLabel, passwordRequired)
@@ -158,7 +159,7 @@ export function CredentialRequest({ request, onResponse, unstyled = false }: Cre
                     <Input
                       id="credential-username"
                       name="username"
-                      autoComplete="username"
+                      autoComplete="off"
                       type="text"
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
@@ -180,7 +181,7 @@ export function CredentialRequest({ request, onResponse, unstyled = false }: Cre
                     <Input
                       id="credential-password"
                       name="password"
-                      autoComplete="current-password"
+                      {...KEY_FIELD}
                       type={showPassword ? 'text' : 'password'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
@@ -214,7 +215,7 @@ export function CredentialRequest({ request, onResponse, unstyled = false }: Cre
                       <Input
                         id={`credential-header-${index}`}
                         name={headerName}
-                        autoComplete="off"
+                        {...KEY_FIELD}
                         type={showPassword ? 'text' : 'password'}
                         value={headerValues[headerName] || ''}
                         onChange={(e) => setHeaderValues(prev => ({
@@ -224,7 +225,7 @@ export function CredentialRequest({ request, onResponse, unstyled = false }: Cre
                         enterKeyHint="done"
                         onKeyDown={handleKeyDown}
                         className="pl-9 pr-9"
-                        placeholder={`Enter ${headerName}`}
+                        placeholder={t('credentialRequest.enter', { headerName })}
                         autoFocus={index === 0}
                       />
                       <button
@@ -256,7 +257,7 @@ export function CredentialRequest({ request, onResponse, unstyled = false }: Cre
                   <Input
                     id="credential-value"
                     name="credential"
-                    autoComplete="current-password"
+                    {...KEY_FIELD}
                     type={showPassword ? 'text' : 'password'}
                     value={value}
                     onChange={(e) => setValue(e.target.value)}
@@ -298,7 +299,7 @@ export function CredentialRequest({ request, onResponse, unstyled = false }: Cre
             className={DECISION_ACTION}
             disabled={!isValid}
           >
-            Save
+            {t('common.save')}
           </Button>
           <Button
             type="button"
@@ -307,12 +308,12 @@ export function CredentialRequest({ request, onResponse, unstyled = false }: Cre
             className={DECISION_ACTION}
             onClick={handleCancel}
           >
-            Cancel
+            {t('common.cancel')}
           </Button>
         </DecisionActions>
 
         <DecisionFoot icon={<ShieldCheck />}>
-          Credentials are encrypted at rest
+          {t('credentialRequest.credentialsAreEncryptedAtRest')}
         </DecisionFoot>
       </form>
     </DecisionCard>

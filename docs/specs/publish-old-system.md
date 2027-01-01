@@ -53,7 +53,7 @@ the words of the rule, and at the beginning how many rules have it. It says what
 
 It stands a second time at each difference from the handbook that such a rule has: the words that were compared there are those of the comparison. What was decided there
 speaks of the handbook ("The rule holds, and the handbook is out of date"), because the code can be wrong about another thing of the same rule. The state
-of such a rule is "Read in the code earlier".
+of such a rule is "Read earlier in the code".
 
 Where the organisation [lets people read code only in repositories that they can open](../cloud/code-index.md#who-sees-code), the files say that the code does something else and
 not what: everybody who reads the documents can download them.
@@ -66,6 +66,9 @@ words of today as the rule, and its first page says of how many rules that is so
 **A rule that was reworded since its code was read**, for example because a meeting decided another number, says **Reworded since its code was read**. What
 it said then and the lines of that code stand with it, because the code may still do that. Once lines are named for the new words they stand under
 **Lines of code** as for any other rule.
+
+Where the tickets and change requests of the project were [compared with its rules](rule-evidence.md#why-the-rules-are-as-they-are), a rule also says why it is as it
+is: the ticket, how well it fits, whether a person said so, and its days. What stands in a file of Knowledge that only some may open is left out for everybody.
 
 In Excel a text never becomes a formula: one that begins with a sign such as `=` gets an apostrophe before it. A text that is longer than a cell can hold
 (32,767 signs) ends with a sentence that says so, and is whole in the other forms.

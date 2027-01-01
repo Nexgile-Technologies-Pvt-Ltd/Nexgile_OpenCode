@@ -1,5 +1,5 @@
 /** What goes out of a workbench (TOL-4): the files that it handed out, and its folder, which stays with the case for a time. */
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { addressOf } from '../../api/client.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
@@ -8,12 +8,15 @@ import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Icon } from '../../ui/Icon.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Failed } from '../../ui/Page.tsx'
 import { sizeOf } from '../../ui/size.ts'
 import { lengthIn } from '../lengths.ts'
 import type { Times } from '../times.ts'
 import { type FolderNode, treeOf, type Workbench } from '../workbench.ts'
 
 export interface WorkFolderProps {
+  /** The id of the title of its step: a run can have several workbenches. */
+  of: string
   area: string
   run: string
   workbench: Workbench
@@ -22,8 +25,9 @@ export interface WorkFolderProps {
 
 const DAY = 86_400_000
 
-export function WorkFolder({ area, run, workbench: { step, state, files, keepMs, keepUntil, isFolderGone, entries }, times }: WorkFolderProps) {
+export function WorkFolder({ of, area, run, workbench: { step, state, files, keepMs, keepUntil, isFolderGone, entries }, times }: WorkFolderProps) {
   const { t, language } = useTexts()
+  const id = useId()
   const [isShown, setShown] = useState(false)
   const isOver = state === 'over'
   const days = keepMs / DAY
@@ -33,15 +37,16 @@ export function WorkFolder({ area, run, workbench: { step, state, files, keepMs,
     : Number.isInteger(days) ? t('workbenches.folder.stays', { count: days }) : t('workbenches.folder.staysShort', { time: lengthIn(language, keepMs) })
   const mayOpen = !isFolderGone && entries > 0
   return (
-    <section aria-label={t('workbenches.files')} className="rounded-xl border bg-paper p-4 text-label" data-goes-out>
-      <h3 className="text-label-lg font-semibold">{t('workbenches.files')}</h3>
+    <section aria-labelledby={`${id} ${of}`} className="rounded-xl border bg-paper p-4 text-label" data-goes-out>
+      <h3 id={id} className="text-label-lg font-semibold">{t('workbenches.files')}</h3>
       {files.length === 0 ? <p className="mt-2 text-secondary">{t(isOver ? 'workbenches.files.none.over' : 'workbenches.files.none')}</p> : (
         <ul className="mt-2 flex flex-wrap gap-2">
           {files.map(({ id, name, size }) => (
             <li key={id} className="max-w-full">
-              <Link to={areaPath(area, 'runs', run, 'files', id)} title={sizeOf(language, size)} className="inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border border-control px-3 py-0.5 hover:bg-fill-hover pointer-coarse:min-h-11">
+              <Link to={areaPath(area, 'runs', run, 'files', id)} className="inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border border-control px-3 py-0.5 hover:bg-fill-hover pointer-coarse:min-h-11">
                 <Icon name="file" />
                 <span className="min-w-0 wrap-anywhere">{visible(name)}</span>
+                <span className="shrink-0 text-secondary">{sizeOf(language, size)}</span>
               </Link>
             </li>
           ))}
@@ -59,7 +64,7 @@ function Folder({ area, run, step, isOver, times }: { area: string; run: string;
   // it changes with each command, and whoever reads a list wants it to stand still
   const known = useAnswer('runs.workbench_folder', { params: { area, run }, query: { step } }, { every: 60 * 60_000 })
   const tree = useMemo(() => treeOf(known.data?.entries ?? []), [known.data])
-  if (known.error && !known.data) return <div className="mt-3"><ErrorNotice error={known.error} /></div>
+  if (known.error && !known.data) return <div className="mt-3"><Failed error={known.error} /></div>
   if (!known.data) return <p className="mt-3 text-secondary">{t('workbenches.loads')}</p>
   return (
     <div className="mt-3" data-folder>

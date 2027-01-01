@@ -136,12 +136,12 @@ const chip = (page: Page) => embed(page).locator('[data-embed-version]')
 const versions = (page: Page) => embed(page).locator('[data-embed-versions]')
 const pendingItems = (page: Page) => page.locator('[data-suggestions-panel] [data-suggestion-id]').filter({ has: page.locator('[data-suggestion-accept]') })
 
-/** The organisation's shared AI connection, which a question needs (the answer here never reaches the model). */
+/** The organisation's shared AI connection, which a question needs (the answer here never reaches the model). Its model looks at pictures (DPH-8). */
 async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'baseUrl' | 'model'>): Promise<void> {
   const client = clientOf(team)
   await client.call('ai.connections.create', {
     params: { orgId: team.orgId },
-    body: { slug: 'scripted', name: 'Scripted model', presetId: 'custom', providerType: 'pi_compat', baseUrl: model.baseUrl, models: [model.model], defaultModel: model.model, apiKey: 'e2e-fake-model-key', workspaceScope: 'all' },
+    body: { slug: 'scripted', name: 'Scripted model', presetId: 'custom', providerType: 'pi_compat', baseUrl: model.baseUrl, models: [model.model], modelDetails: { [model.model]: { readsImages: true } }, defaultModel: model.model, apiKey: 'e2e-fake-model-key', workspaceScope: 'all' },
   })
   const { policy } = await client.call('ai.policy.get', { params: { orgId: team.orgId } })
   await client.call('ai.policy.put', {

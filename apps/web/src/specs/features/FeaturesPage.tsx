@@ -27,7 +27,7 @@ import { ArrowDown, ArrowUp, IndentDecrease, IndentIncrease, Pencil, Plus, Trash
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useInAddress } from '../hooks/useInAddress'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { LOST_PROGRAMS_FLAG } from '../lost-programs/flag'
 import { MEASUREMENTS_FLAG } from '../measurements/flag'
 import { PLATFORM_UPGRADES_FLAG } from '../platform-upgrades/flag'
@@ -264,7 +264,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
         />
       </div>
       {links.length > 0 && (
-        <ul className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(16rem,100%),1fr))] gap-2" data-feature-links="">
+        <ul className="grid min-w-0 gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(16rem, 100%), 1fr))' }} data-feature-links="">
           {links.map(link => (
             <li key={link.id} className="min-w-0">
               <PageLink href={link.href} label={link.label} icon={featureIcons[link.id] ?? Layers3} {...{ [`data-${link.id}-link`]: '' }} />

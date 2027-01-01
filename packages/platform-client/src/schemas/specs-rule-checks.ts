@@ -240,8 +240,8 @@ export const RuleCheckProgress = z.strictObject({
   rules: Count,
   confirmed: Count,
   counts: RuleCheckCounts,
-  /** By person, the ones with the most waiting first. `id` null: accounts that were deleted. `active` false: they can no longer answer, and what waits for them is passed on. */
-  people: z.array(z.strictObject({ id: Id.nullable(), name: z.string().max(200).nullable(), active: z.boolean(), counts: RuleCheckCounts })).max(10_000),
+  /** By person, the ones with the most waiting first. `id` null: accounts that were deleted. `active` false: they can no longer answer, and what waits for them is passed on. `isOutside`: somebody without an account, who answered in a table (EAS-6). */
+  people: z.array(z.strictObject({ id: Id.nullable(), name: z.string().max(200).nullable(), active: z.boolean(), isOutside: z.boolean().optional(), counts: RuleCheckCounts })).max(10_000),
   areas: z.array(z.strictObject({ feature: Feature, rules: Count, confirmed: Count, counts: RuleCheckCounts })).max(5_000),
   /** Rules that need the sender: `nobody` who was asked can answer any more, `wrong` without what is right, `disagree`: answers that contradict each other, until their open point is decided. */
   attention: z.strictObject({ nobody: Count, wrong: Count, disagree: Count }),
@@ -277,6 +277,8 @@ export const CheckedRule = z.strictObject({
       z.strictObject({
         id: Id,
         person: Person.nullable(),
+        /** EAS-6: somebody without an account answered in a table; `broughtBy` took it over here. */
+        outside: z.strictObject({ name: z.string().max(100), broughtBy: Id.nullable() }).optional(),
         active: z.boolean(),
         state: z.enum(RULE_CHECK_STATES),
         /** False: nobody answered, and nobody has to any more, because somebody else confirmed the rule. */

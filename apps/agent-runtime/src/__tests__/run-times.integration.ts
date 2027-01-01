@@ -78,7 +78,7 @@ describe('the time of a run', () => {
     // from before, and without any model
     expect(await get(`runs/${mine}/times`)).toMatchObject({ status: 200, body: { models: { calls: 0, notMeasured: 0 }, firstWord: null, calls: [] } })
     for (const [path, caller, area] of [[`runs/${mine}/times`, abroad, 'sales'], [`runs/${other}/times`, operator, 'finance'], ['runs/nobody/times', operator, 'finance']] as const) expect((await get(path, caller, area)).status).toBe(404)
-    const without = await t.start({ parts: () => [] }, t.settings((text) => text.replaceAll('[runs, models]', '[runs]')))
+    const without = await t.start({ parts: () => [] }, t.settings((text) => text.replaceAll('[runs, models]', '[runs]'), ['models']))
     try {
       for (const path of [`runs/${mine}/times`, 'models/times']) expect((await call(without, operator, 'GET', `/api/v1/areas/finance/${path}`)).status).toBe(404)
     } finally {

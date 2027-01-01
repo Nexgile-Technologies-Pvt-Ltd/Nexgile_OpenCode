@@ -12,6 +12,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
 import { RELAY_VERSION, type KnowledgeSource } from '@nexgile/platform-client'
+import { addMember } from '../../../test/helpers/two-orgs.ts'
 import { A, B, log, P, w } from '../../knowledge/__tests__/sync-world.ts'
 import { ConnectorError } from '../../knowledge/connectors/connector.ts'
 import { watchRelays } from '../jobs.ts'
@@ -95,6 +96,16 @@ describe('pairing', () => {
     expect((await new MadeUpRelay(app, w.clock).pair(next)).status).toBe(200)
   })
 
+  test('a code of somebody who left the organisation does not work (LST-5)', async () => {
+    const leaver = await w.signIn(`leaver-${crypto.randomUUID().slice(0, 8)}@relay.test`)
+    await addMember(w, A, leaver, 'admin')
+    const { id } = await create()
+    const { code } = ok(await call('POST', `/knowledge-connections/${id}/pairing-code`, undefined, leaver))
+    ok(await w.call(P.owner, 'DELETE', `/api/v1/orgs/${A}/members/${leaver.userId}`), 204)
+    expect(reasonOf(await new MadeUpRelay(app, w.clock).pair(code))).toEqual([400, 'code_invalid'])
+    expect((await new MadeUpRelay(app, w.clock).pair(await codeOf(id))).status).toBe(200)
+  })
+
   test('only the last code works, and a code of a removed connection does not', async () => {
     const { id } = await create()
     const [first, second] = [await codeOf(id), await codeOf(id)]
@@ -169,6 +180,23 @@ describe('signed requests', () => {
     w.clock.now += 20 * MINUTE
     await relay.work({ free: 0 })
     expect(await rows('relay_nonces')).toBe(1)
+  })
+
+  // LST-4: at night one relay that waits rang the alarms for slow answers
+  test('the time that a relay waits for work is no slowness of ours in the numbers', async () => {
+    const { id, relay } = await paired()
+    const { requestDuration } = app.deps.metrics
+    const work = { route: 'relay.work', method: 'POST' }
+    const before = requestDuration.observed(work)
+    const waits = relay.work()
+    await Bun.sleep(1_500)
+    const asked = list(id)
+    const orders = (await waits).body.orders as { id: string }[]
+    const after = requestDuration.observed(work)
+    expect([orders.length, after.count - before.count]).toEqual([1, 1])
+    expect(after.sum - before.sum).toBeLessThan(1)
+    await relay.answer(orders[0]!.id, EMPTY)
+    await asked
   })
 
   test('of two that send the same at the same moment one is refused', async () => {

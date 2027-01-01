@@ -16,6 +16,7 @@ import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import type { CodeJobsAnswer } from '@nexgile/shared/protocol'
 import { yjsAdapter } from '@nexgile/spec-editor'
 import { NIGHT, nightCode, nightWith } from '../../../../../../packages/spec-model/src/__tests__/night-batch.ts'
+import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
 import type { Person, WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../../audit/sink.ts'
@@ -369,6 +370,19 @@ describe('the map', () => {
     expect(await planOfTable(table.id)).toMatchObject({ document: { id }, documentCode: null })
     expect(await world.w.t.admin`select id from spec_documents where kind = 'system_design'`).toHaveLength(1)
     expect(calls()).toEqual([])
+  })
+
+  test('is written while somebody imports the plan anew: neither waits for the other', async () => {
+    const { table } = await createPlan()
+    let sent: ReturnType<typeof write> | undefined
+    await world.w.t.admin.begin(async (theirs) => {
+      await theirs`select 1 from spec_projects where id = ${project} for no key update`
+      sent = write(table.id)
+      expect(await answeredOrWaiting(world.w, sent)).toBe('waiting')
+      await theirs`set local lock_timeout = '2s'`
+      await theirs`select 1 from config_tables where id = ${table.id} for update`
+    })
+    expect(WrittenJobMap.parse(good(await sent!).body).document.id).toBeString()
   })
 
   test('a new import suggests what is different, and what people wrote stays', async () => {

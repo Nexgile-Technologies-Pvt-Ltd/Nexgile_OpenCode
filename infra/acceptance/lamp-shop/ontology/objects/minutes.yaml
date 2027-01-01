@@ -1,0 +1,10 @@
+id: minutes
+title: Minutes of the desk
+description: The document in which the desk writes down what it has agreed.
+key: [document]
+fields:
+  document: { type: string, title: The document }
+state: approved
+source: { kind: service, ref: google-workspace, place: insert-text }
+owner: role:service-head
+valid: { from: 2026-01-01, until: null }

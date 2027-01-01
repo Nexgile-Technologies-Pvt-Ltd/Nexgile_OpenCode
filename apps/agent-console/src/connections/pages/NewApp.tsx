@@ -5,7 +5,7 @@ import type { ConsolePageProps } from '../../pages/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { OfKind } from './NewConnection.tsx'
 
-type Props = Pick<ConsolePageProps, 'area' | 'me'> & { above: ReactNode }
+type Props = Pick<ConsolePageProps, 'area' | 'me'> & { wanted?: string | null; above: ReactNode }
 
 export function NewApp({ app, ...props }: Props & { app: string | null }) {
   const page = useMemo(

@@ -77,8 +77,7 @@ public class NexgileException extends RuntimeException {
 
     /** The run is over without a result: it has failed, was canceled, or was not done in its time. */
     public static final class RunFailed extends NexgileException {
-        private final String runId;
-        private final String state;
+        private final String runId, state;
 
         RunFailed(String runId, String state, Map<String, Object> problem) {
             super("The run " + runId + " is over with " + state + (problem.get("code") == null ? "" : ": " + problem.get("code")) + ".", problem);

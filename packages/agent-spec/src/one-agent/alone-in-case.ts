@@ -148,6 +148,7 @@ class Work {
         return
       case 'remember': throw new Impossible('keeps', `The step "${step.id}" uses what the workflow keeps for its next run, and an agent has no tool for that.`)
       case 'keep-in-knowledge': throw new Impossible('keeps', `The step "${step.id}" ${step.look ? 'looks for a document in' : step.take_out ? 'takes a document out of' : 'puts a document into'} a knowledge base, and an agent has no tool for that.`)
+      case 'protect': throw new Impossible('own_code', `The step "${step.id}" ${step.do === 'check' ? 'checks a signature' : `${step.do}s something`} with a key of the area, and no agent ever gets a key.`)
       case 'classify':
       case 'rank':
       case 'improve': throw new Impossible('scores', `The step "${step.id}" gives a score, and what one agent says about itself is none.`)

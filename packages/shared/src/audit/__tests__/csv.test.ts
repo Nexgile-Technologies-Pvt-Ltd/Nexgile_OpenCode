@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { csvFile, csvNumber } from '../csv.ts'
+import { csvFile, csvLines, csvNumber } from '../csv.ts'
 
 const text = (rows: unknown[][], separator?: 'comma' | 'semicolon' | 'semicolon_point') => csvFile(rows, separator)
 
@@ -25,6 +25,12 @@ describe('a table for a spreadsheet', () => {
     }
   })
 
+  test('values of a database keep their numbers, and nothing else that begins like a formula', () => {
+    const cells = ['-12.50', '+3 %', '-5', '-1+2', '=1', '-cmd', '+49 30 123', '@x']
+    expect(csvLines([cells], 'comma', { keepsNumbers: true })).toBe("-12.50,+3 %,-5,'-1+2,'=1,'-cmd,'+49 30 123,'@x\r\n")
+    // names and ids are texts, also when they look like a number
+    expect(csvLines([['-5']])).toBe("'-5\r\n")
+  })
   test('a text that such a spreadsheet would take for a day stays a text: a control 5.1, a release 1.2.0', () => {
     const cells = ['5.1', '8.10', '1.2.0', '10.12.3', '31.12.2026', '1.2.3.4', 'v1.2.0', '2026.1', 'A.5.1']
     expect(text([cells])).toBe('\uFEFF5.1,8.10,1.2.0,10.12.3,31.12.2026,1.2.3.4,v1.2.0,2026.1,A.5.1\r\n')

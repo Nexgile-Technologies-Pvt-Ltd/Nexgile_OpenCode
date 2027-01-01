@@ -16,9 +16,10 @@
  * - `indexThread`: every comment of a thread (not deleted), each with the thread's quote and `resolved` flag.
  * - `indexWorkItem`: a work item, with its project key and label names.
  * - `indexTestCase`: a test case (TST-1), by its key (`TC-2`) and title only.
+ * - `indexFeedback`: a message of Feedback (EAS-5), by its key (`FB-12`), its title and its text.
  */
 import type { OrgTx } from '@nexgile/db'
-import { openPointKey } from '@nexgile/platform-client'
+import { feedbackKey, openPointKey } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { contractPath } from '@nexgile/spec-model/contracts/files'
 import type { ContractPassage } from '@nexgile/spec-model/contracts/passages'
@@ -29,12 +30,12 @@ import { runVector } from '../../text-search/words.ts'
 import { ChecksStopped, ChecksUnavailable } from '../checks/runner.ts'
 import { contractWork } from '../contracts/runner.ts'
 import { shaOf } from '../contracts/texts.ts'
-import { commentChunk, contractChunks, documentChunks, openPointChunk, testCaseChunk, workItemChunk, type SearchChunk } from './chunking.ts'
+import { commentChunk, contractChunks, documentChunks, feedbackChunk, openPointChunk, testCaseChunk, workItemChunk, type SearchChunk } from './chunking.ts'
 
-export type SearchObjectType = 'document' | 'comment' | 'work_item' | 'test_case' | 'open_point'
+export type SearchObjectType = 'document' | 'comment' | 'work_item' | 'test_case' | 'open_point' | 'feedback'
 
 /** The kinds of one chunk each, whose first line is their title. */
-const TITLED: ReadonlySet<SearchObjectType> = new Set(['work_item', 'test_case', 'open_point'])
+const TITLED: ReadonlySet<SearchObjectType> = new Set(['work_item', 'test_case', 'open_point', 'feedback'])
 
 export interface IndexWrite {
   inserted: number
@@ -163,7 +164,7 @@ async function applyChunks(tx: OrgTx, projectId: string, stored: readonly Stored
   return { inserted: inserts.length, updated: changed.size, deleted: deletes.length }
 }
 
-async function forget(tx: OrgTx, name: string, where: 'document' | 'thread' | 'work_item' | 'test_case' | 'open_point', id: string): Promise<IndexWrite> {
+async function forget(tx: OrgTx, name: string, where: 'document' | 'thread' | 'work_item' | 'test_case' | 'open_point' | 'feedback', id: string): Promise<IndexWrite> {
   const rows =
     where === 'document'
       ? await tx.named(name)`delete from spec_search_chunks where org_id = ${tx.orgId} and object_type = 'document' and object_id = ${id} returning id`
@@ -376,6 +377,18 @@ export async function indexOpenPoint(tx: OrgTx, pointId: string): Promise<IndexW
     select id::text as id, object_id as "objectId", chunk_index as "chunkIndex", text_hash as "textHash", search_configs as configs
     from spec_search_chunks where org_id = ${tx.orgId} and object_type = 'open_point' and object_id = ${pointId}`
   return applyChunks(tx, row.projectId, stored, [{ objectType: 'open_point', objectId: pointId, documentId: null, specId: null, chunk }], null)
+}
+
+/** A message of Feedback (EAS-5): one chunk. Its text never changes; its title can, when an alarm says more. */
+export async function indexFeedback(tx: OrgTx, itemId: string): Promise<IndexWrite> {
+  await lockObject(tx, itemId)
+  const [row] = await tx.named('specs.search.feedback')<{ projectId: string; number: number; title: string; body: string }>`
+    select project_id as "projectId", number, title, body from feedback_items where org_id = ${tx.orgId} and id = ${itemId}`
+  if (!row) return forget(tx, 'specs.search.forget_feedback', 'feedback', itemId)
+  const stored = await tx.named('specs.search.stored_feedback')<Stored>`
+    select id::text as id, object_id as "objectId", chunk_index as "chunkIndex", text_hash as "textHash", search_configs as configs
+    from spec_search_chunks where org_id = ${tx.orgId} and object_type = 'feedback' and object_id = ${itemId}`
+  return applyChunks(tx, row.projectId, stored, [{ objectType: 'feedback', objectId: itemId, documentId: null, specId: null, chunk: feedbackChunk({ ...row, key: feedbackKey(row.number) }) }], null)
 }
 
 /** Everything of a spec (its documents, their threads and its work items): after a restore. */

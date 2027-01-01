@@ -12,6 +12,7 @@
 import { readFile } from 'node:fs/promises'
 import type { APIRequestContext, Page } from '@playwright/test'
 import type { StudioBuildersReport } from '@nexgile/platform-client'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -20,6 +21,7 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { Hands } from './support/hands.ts'
+import { loseAnswers } from './support/lost-answers.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
@@ -111,7 +113,7 @@ test('what two people changed, by person and by project: columns, both files, on
   const file = async (as: 'csv' | 'xlsx') => {
     const [saved] = await Promise.all([page.waitForEvent('download'), page.locator(`[data-use-file="${as}"]`).click()])
     expect(saved.suggestedFilename()).toMatch(new RegExp(`^[\\w.-]+\\.${as}$`))
-    return readFile(await saved.path())
+    return readFile(await savedAt(saved))
   }
   const rows = (await file('csv')).toString('utf8').replace(/^\uFEFF/, '').trim().split('\r\n').map((row) => row.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/))
   expect(rows[0]).toEqual(expect.arrayContaining(['Project', 'Person', 'People', 'Changes', 'Agents made', 'Agents changed']))
@@ -132,7 +134,7 @@ test('what two people changed, by person and by project: columns, both files, on
   await context.close()
 })
 
-test('the whole way with the keyboard, and from one report to the other', async ({ page, org }) => {
+test('the whole way with the keyboard, and from one report to the other', async ({ page, org, consoleGuard }) => {
   await project(page.request, org, 'Refunds', [agent('refund-desk')])
   const hands = new Hands(page, false)
   await open(page, org)
@@ -151,6 +153,16 @@ test('the whole way with the keyboard, and from one report to the other', async 
   await expect(turn).toBeEnabled()
   await page.keyboard.press('Space')
   await expect(turn).toHaveAttribute('aria-checked', 'true')
+  // the answer gets lost, also those of the two times that the browser asks by itself: the page reads that it is done
+  consoleGuard.allow(/ERR_FAILED/)
+  const line = await loseAnswers(page, /\/builders\/people$/)
+  await expect(turn).toBeEnabled()
+  await page.keyboard.press('Space')
+  await expect(turn).toHaveAttribute('aria-checked', 'false')
+  await expect(page.locator('[data-people-said]')).toHaveText(en('studio.builders.people.isOff'))
+  await expect(page.getByText(en('cloud.common.offline'))).toHaveCount(0)
+  expect(line.lost()).toBe(3)
+  await line.arrive()
   const [saved] = await Promise.all([page.waitForEvent('download'), hands.press(page.locator('[data-use-file="csv"]'))])
   expect(saved.suggestedFilename()).toMatch(/\.csv$/)
 })
@@ -235,7 +247,7 @@ test('nothing yet, names of any kind, and an error with the way to go on', async
   await expect(page.locator('[data-use-line]')).toHaveCount(2)
 })
 
-test('1,000 lines are there within a second', async ({ page, org }) => {
+test('@speed 1,000 lines are there within a second', async ({ page, org }) => {
   test.slow()
   await project(page.request, org, 'Refunds', [agent('refund-desk')])
   await page.route(API, async (route) => {

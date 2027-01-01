@@ -45,7 +45,7 @@ export async function wikiView(tx: OrgTx, env: Pick<WikiEnv, 'isHostOn' | 'model
   const pages = wiki ? treeOf(await store.pagesOf(tx, repository.id)) : []
   const run = await store.lastRun(tx, repository.id)
   const { wiki: usd } = await store.spentIn(tx, repository.id, at)
-  const models = await env.models.names(tx)
+  const models = await env.models.names(tx, { repositoryIds: [repository.id] })
   return {
     repository: repositoryView(repository),
     settings: wiki && { isOn: wiki.isOn, pace: wiki.pace, monthlyUsd: wiki.monthlyUsd, audience: wiki.audience, language: wiki.language, leftOut: wiki.leftOut, model: wiki.model },

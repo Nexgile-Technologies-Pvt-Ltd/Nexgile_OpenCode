@@ -17,6 +17,8 @@ export interface ReleaseEnv extends StudioEnv {
   signsAgain: (orgId: string) => boolean
   /** Whether the organisation says how bad a finding of a judge is (`studio.gaps.qua`): without it no release is compared with that. */
   saysHowBad: (orgId: string) => boolean
+  /** Whether a judge of the organisation can be a program (`studio.gaps.qua` and `studio.gaps.sbx`): then a Runtime sends with the report what judges could look at, so that one can be tried on it. */
+  triesPrograms: (orgId: string) => boolean
 }
 
 /** 409 of a step of a release. The page reads the reason, and shows what is there now. */

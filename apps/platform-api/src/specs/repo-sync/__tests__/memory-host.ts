@@ -269,6 +269,9 @@ export class InMemoryGitHostClient implements GitHostClient {
     return { number, url }
   }
 
+  async closePullRequest(_repo: RepoRef, number: number): Promise<void> {
+    this.pulls.find((p) => p.number === number)!.state = 'closed'
+  }
   async updatePullRequestBody(_repo: RepoRef, number: number, body: string): Promise<void> {
     this.enter('updatePullRequestBody')
     const pr = this.pulls.find((p) => p.number === number)

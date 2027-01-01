@@ -28,7 +28,6 @@ export class RequestWatch {
   private lastWordAt: number | null = null
   private thinking: number | null = null
   private cached: number | null = null
-  private isApart = false
   private stopped: string | null = null
   /** What came until now, to count its words when the answer breaks off. It ends with this watch. */
   private written = ''
@@ -40,11 +39,10 @@ export class RequestWatch {
     this.sentAt ??= performance.now()
   }
 
-  piece({ thinking, cached, isThinkingApart }: PieceFacts): void {
+  piece({ thinking, cached }: PieceFacts): void {
     this.firstPieceAt ??= performance.now()
     if (thinking !== undefined) this.thinking = thinking
     if (cached !== undefined) this.cached = cached
-    if (isThinkingApart) this.isApart = true
   }
 
   /** Some of the answer that a person could read. */
@@ -59,11 +57,6 @@ export class RequestWatch {
   stops(why: string | undefined): void {
     // the words of vendors for it are codes, such as `end_turn`. What looks like no code is a text, and is not kept
     this.stopped = why !== undefined && CODE.test(why) ? why : null
-  }
-
-  /** What the vendor charges beside the output that it names. */
-  get besideOutput(): number {
-    return this.isApart ? this.thinking! : 0
   }
 
   /**

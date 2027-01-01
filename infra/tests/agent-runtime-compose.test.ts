@@ -10,7 +10,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
-import { join, normalize } from 'node:path'
+import { join, normalize, posix } from 'node:path'
 import { missingFor } from '../agent-runtime/compose/files.ts'
 import { answerAsModel, readLetter } from '../agent-runtime/compose/model.ts'
 import { ROOT } from '../image-rules.ts'
@@ -30,6 +30,7 @@ interface Service {
 const FILE = 'infra/agent-runtime/compose.yaml'
 const BOXES = 'infra/agent-runtime/compose.boxes.yaml'
 const OFFICE = 'infra/agent-runtime/compose.office.yaml'
+const GRPC = 'infra/agent-runtime/compose.grpc.yaml'
 const BOX_IMAGE = process.env.NEXGILE_IMAGE_AGENT_BOX || 'nexgile/agent-box:dev'
 const OFFICE_IMAGE = process.env.NEXGILE_IMAGE_AGENT_OFFICE || 'nexgile/agent-office:dev'
 const { services } = Bun.YAML.parse(readFileSync(join(ROOT, FILE), 'utf8')) as { services: Record<string, Service> }
@@ -74,7 +75,7 @@ describe(FILE, () => {
 
   test('every file of the repository that its programs load is in the image, or comes with a folder that the program is given', () => {
     for (const [name, program] of [['prepare', 'prepare.ts'], ['company', 'company.ts'], ['letters', 'letters.ts']] as const) {
-      const given = (services[name]!.volumes ?? services.company!.volumes!).map((line) => line.split(':')[0]!).filter((from) => from.startsWith('.')).map((from) => normalize(join('infra/agent-runtime', from)))
+      const given = (services[name]!.volumes ?? services.company!.volumes!).map((line) => line.split(':')[0]!).filter((from) => from.startsWith('.')).map((from) => posix.join('infra/agent-runtime', from))
       expect([name, missingFor([`infra/agent-runtime/compose/${program}`], given)]).toEqual([name, []])
     }
   })
@@ -96,6 +97,19 @@ describe(BOXES, () => {
     }
     // nothing of it is in the trial without it
     expect(readFileSync(join(ROOT, FILE), 'utf8')).not.toContain('docker.sock')
+  })
+})
+
+describe(GRPC, () => {
+  test('one port more, for programs of this machine alone, and no other change', () => {
+    const added = Bun.YAML.parse(readFileSync(join(ROOT, GRPC), 'utf8')) as { name: string; services: Record<string, Service> }
+    expect(added.services).toEqual({
+      prepare: { environment: { NEXGILE_TRY_GRPC: 'plain' } }, company: { ports: ['127.0.0.1:4443:4443'] },
+      migrate: { environment: { NEXGILE_AGENTS_SETTINGS: '/keys/runtime.yaml' } }, runtime: { environment: { NEXGILE_AGENTS_SETTINGS: '/keys/runtime.yaml' } },
+    } as never)
+    expect(added.name).toBe((Bun.YAML.parse(readFileSync(join(ROOT, BOXES), 'utf8')) as { name: string }).name)
+    // without this file, nothing of it is there
+    for (const file of [FILE, 'infra/agent-runtime/compose/runtime.yaml']) expect(readFileSync(join(ROOT, file), 'utf8')).not.toContain('4443')
   })
 })
 

@@ -14,10 +14,10 @@ const BY_ENDING: Readonly<Record<string, WholeType>> = {
   doc: TYPES.doc, dot: TYPES.doc, xls: TYPES.xls, xlt: TYPES.xls, ppt: TYPES.ppt, pps: TYPES.ppt, rtf: TYPES.rtf, odt: TYPES.odt, ods: TYPES.ods, odp: TYPES.odp,
   msg: TYPES.msg, eml: TYPES.eml, vsdx: VSDX, drawio: DRAWIO, dio: DRAWIO, vtt: VTT, srt: SRT, zip: TYPES.zip,
   html: TYPES.html, htm: TYPES.html, md: TYPES.markdown, markdown: TYPES.markdown, csv: TYPES.csv, tsv: TYPES.csv,
-  txt: TYPES.text, text: TYPES.text, log: TYPES.text, json: TYPES.text, xml: TYPES.text, yaml: TYPES.text, yml: TYPES.text,
+  txt: TYPES.text, text: TYPES.text, log: TYPES.text, json: TYPES.text, jsonl: TYPES.text, xml: TYPES.text, yaml: TYPES.text, yml: TYPES.text,
 }
 /** Of these, a look into the bytes says only that they are a text, or a zip file with parts of its own. */
-const SAYS_LITTLE: readonly string[] = [TYPES.text, TYPES.xml, TYPES.json, TYPES.zip, TYPES.unknown]
+const SAYS_LITTLE: readonly string[] = [TYPES.text, TYPES.xml, TYPES.json, TYPES.jsonl, TYPES.zip, TYPES.unknown]
 
 /** An archive is read too: each file in it by its own reader. */
 export type WholeType = ReadableContentType | typeof TYPES.zip

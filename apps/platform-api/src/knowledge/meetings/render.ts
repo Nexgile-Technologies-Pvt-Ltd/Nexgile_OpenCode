@@ -28,7 +28,7 @@ const time = (seconds: number): string => {
 const written = (text: string) => text.replace(/\s+/g, ' ').trim().replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 
 /** The whole transcript. A stretch begins as long after the first one as it did. */
-export async function transcriptOf(parts: readonly TranscriptPart[]): Promise<{ vtt: string; speakers: string[] }> {
+export async function transcriptOf(parts: readonly TranscriptPart[]): Promise<{ vtt: string; speakers: string[]; lines: number }> {
   const began = Math.min(...parts.map((p) => p.startedAt.getTime()))
   const cues: string[] = []
   const speakers = new Set<string>()
@@ -37,7 +37,7 @@ export async function transcriptOf(parts: readonly TranscriptPart[]): Promise<{ 
     const after = (part.startedAt.getTime() - began) / 1000
     for (const line of await part.read()) if (written(line.text)) cues.push(cueOf(line, after, speakers))
   }
-  return { vtt: `WEBVTT\n\n${cues.join('\n\n')}\n`, speakers: [...speakers] }
+  return { vtt: `WEBVTT\n\n${cues.join('\n\n')}\n`, speakers: [...speakers], lines: cues.length }
 }
 
 function cueOf(line: SpokenLine, after: number, speakers: Set<string>): string {

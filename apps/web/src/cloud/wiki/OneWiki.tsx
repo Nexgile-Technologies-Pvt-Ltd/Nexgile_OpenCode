@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, BadgeCheck, BookOpen } from 'lucide-react'
 import type { WikiSection } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatDateTime, formatRelative } from '../../format'
 import { PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -12,25 +13,27 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { isBusyElsewhere } from '../../shell/page-heading'
-import { navigateShell, onLinkWithin } from '../../shell/router'
+import { wayFromHere, onLinkWithin } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { useMedia } from '../../specs/hooks/use-media'
 import { CARD, LINK } from '../looks'
+import { useHash } from '../use-hash'
 import { useStep } from '../use-step'
 import { anchorOf, wikiPath } from './address'
 import { LookAtBoth } from './LookAtBoth'
 import { NotRead, Refused } from './parts'
 import { FOR_GOOD, wikiRefusal } from './problems'
 import { piecesOf, shortCommit } from './shape'
-import { useHash, useWiki, useWikiHits, useWikiPage, type WikiClient } from './use-wiki'
+import { useWiki, useWikiHits, useWikiPage, type WikiClient } from './use-wiki'
 import { WikiEdit } from './WikiEdit'
 import { WikiSettingsDialog } from './WikiSettingsDialogs'
 import { isWriting, problemOf, ProblemWords, Progress, WikiSide, type SideStep } from './WikiSide'
 import { partId, WikiPart } from './WikiText'
 import { WikiTree } from './WikiTree'
-import { dayBefore, holds, personName, shortName } from './words'
+import { shortName } from '../repositories'
+import { dayBefore, holds, personName } from './words'
 
 const REFRESH_MS = 60_000
 const WRITING_MS = 4_000
@@ -107,6 +110,11 @@ export function OneWiki({ client, repositoryId, page: named, isWrongAddress, onO
   useLayoutEffect(() => goTo(false), [goTo, hash])
   useEffect(() => onLinkWithin(() => goTo(true)), [goTo])
 
+  /** The button that was pressed went with its form or its question: the focus goes to the page, not to nowhere. */
+  const keepFocus = () => requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (isFocusLost()) heading.current?.focus({ preventScroll: true })
+  }))
+
   const hrefOf = (to: string, anchor: string | null = null) => wikiPath(slug, repositoryId, to, anchor)
   /** What the platform refused because it is old is read again, so that the next press is about what is there. */
   const freshOnOld = async <T,>(work: Promise<T>): Promise<T> => {
@@ -128,6 +136,7 @@ export function OneWiki({ client, repositoryId, page: named, isWrongAddress, onO
     detail.put((await freshOnOld(client.call('wiki.page.decide', { params: { ...params, page: page.slug }, body: { expectedVersion: page.version, section, decision } }))).page)
     wikiAgain()
     setSaid(t(decision === 'right' ? 'web.wiki.look.doneRight' : 'web.wiki.look.doneTake'))
+    keepFocus()
   }
   const onStep = (what: SideStep) => {
     step.clear()
@@ -184,9 +193,10 @@ export function OneWiki({ client, repositoryId, page: named, isWrongAddress, onO
           danger name="wiki-delete" title={t('web.wiki.delete.title', { repository: shortName(wiki.repository.fullName) })} description={<p>{t('web.wiki.delete.about')}</p>} confirmLabel={t('web.wiki.delete.button')} busyLabel={t('web.wiki.delete.busy')} describe={wikiRefusal}
           onClose={() => setDialog(null)}
           onConfirm={async () => {
+            const leadOn = wayFromHere()
             read.put((await client.call('wiki.delete', { params })).wiki)
             setDialog(null)
-            navigateShell(wikiPath(slug, repositoryId), { replace: true })
+            leadOn(wikiPath(slug, repositoryId), { replace: true })
             setSaid(t('web.wiki.delete.done'))
           }}
         />
@@ -246,12 +256,13 @@ export function OneWiki({ client, repositoryId, page: named, isWrongAddress, onO
         {!page && detail.error === null && !isPageGone && <div className={`${CARD} p-5`}><LoadingRows label={t('web.wiki.reading')} /></div>}
         {page && isEditing && (
           <WikiEdit
-            key={page.slug} page={page} place={`wiki.${repositoryId}.${page.slug}`} onOld={pageAgain} onCancel={() => setEditing(null)}
+            key={page.slug} page={page} place={`wiki.${repositoryId}.${page.slug}`} onOld={pageAgain} onCancel={() => { setEditing(null); keepFocus() }}
             onSave={async (text, version) => {
               detail.put((await client.call('wiki.page.put', { params: { ...params, page: page.slug }, body: { expectedVersion: version, text } })).page)
               wikiAgain()
               setEditing(null)
               setSaid(t('web.wiki.edit.saved'))
+              keepFocus()
             }}
           />
         )}

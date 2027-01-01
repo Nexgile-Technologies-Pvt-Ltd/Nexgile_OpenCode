@@ -4,10 +4,11 @@
  * as well as relying on row-level security, so an id of another organisation finds nothing.
  */
 import type { OrgTx, SpecDocumentRow, SpecProjectRow, SpecRow } from '@nexgile/db'
-import { AGENT_WORKSPACE_REPOSITORIES, type AgentReads, type CodePage, type OrgRole, type SpecsRepositoryProvider } from '@nexgile/platform-client'
+import { AGENT_WORKSPACE_REPOSITORIES, type AgentReads, type CodePage, type SpecsRepositoryProvider } from '@nexgile/platform-client'
 import { decodeCursor, encodeCursor, type Cursor } from '../modules/orgs/store.ts'
 import { guestProjects } from '../authz/guest.ts'
-import { areaRoles, combineRoles, viewableProjectCondition, type SpecsRole } from './authz.ts'
+import { type Standing, standingAcross, type Who } from '../authz/own-roles.ts'
+import { areaRoles, combineRoles, managesProjects, ownsProjectRow, type SpecsRole, viewableProjectCondition, worksInSpecs } from './authz.ts'
 import { databaseCopySql } from './code-imports/kinds.ts'
 import { projectIdOfKey } from './former-names.ts'
 import { isArchivedSql, unreadColumns, type UnreadColumns } from './repo-sync/unread.ts'
@@ -53,7 +54,7 @@ export interface ProjectListItem {
 const featuresOf = (tx: OrgTx) => tx.fragment`(select count(*)::int from spec_documents d where d.org_id = p.org_id and d.project_id = p.id and d.spec_id is null and d.kind = 'feature' and d.deleted_at is null and d.retired_at is null)`
 
 /** The live projects the caller can view (effective role not null), newest first; with `programmes` those too (SGN-4). */
-export async function listViewableProjects(tx: OrgTx, userId: string, orgRole: OrgRole, page: PageRequest, opts: { programmes?: boolean } = {}): Promise<PageOf<ProjectListItem>> {
+export async function listViewableProjects(tx: OrgTx, userId: string, who: Who, page: PageRequest, opts: { programmes?: boolean } = {}): Promise<PageOf<ProjectListItem>> {
   const after: Cursor | null = decodeCursor(page.cursor)
   // The two sub-selects use specs (org_id, project_id) and spec_activity_org_id_project_id_idx (newest id first)
   const rows = await tx.named('specs.project.list')<SpecProjectRow & { us: string; projectRole: SpecsRole | null; specsCount: number; featuresCount: number; lastActivityAt: Date }>`
@@ -64,7 +65,7 @@ export async function listViewableProjects(tx: OrgTx, userId: string, orgRole: O
            coalesce((select a.at from spec_activity a where a.org_id = p.org_id and a.project_id = p.id order by a.id desc limit 1), p.updated_at) as "lastActivityAt"
     from spec_projects p
     left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
-    where p.org_id = ${tx.orgId} and p.archived_at is null and ${viewableProjectCondition(tx, orgRole)} and (${opts.programmes === true} or p.kind = 'project')
+    where p.org_id = ${tx.orgId} and p.archived_at is null and ${viewableProjectCondition(tx, who)} and (${opts.programmes === true} or p.kind = 'project')
       and (${after?.us ?? null}::bigint is null
            or (p.created_at, p.id) < (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
     order by p.created_at desc, p.id desc
@@ -80,7 +81,7 @@ export async function listViewableProjects(tx: OrgTx, userId: string, orgRole: O
     const shown = { specsCount, featuresCount, lastActivityAt, ...(switchedOff ? { switchedOff } : {}) }
     const given = guest.find((g) => g.projectId === project.id)
     if (given) return { project, myRole: given.role, ...shown }
-    const role = combineRoles(orgRole, projectRole, project.visibility)
+    const role = combineRoles(who, projectRole, project.visibility)
     if (role === null) return { project: { ...project, description: null }, myRole: parts?.get(project.id) ?? 'viewer', isPart: true, ...shown }
     return { project, myRole: switchedOff ? 'viewer' : role, ...shown }
   })
@@ -100,10 +101,10 @@ export interface ArchivedProjectItem {
  * `nowMs`), newest archived first: every one for an organisation owner or admin, else those the caller owns (an
  * organisation viewer, capped at Viewer, owns none in effect).
  */
-export async function listArchivedProjects(tx: OrgTx, userId: string, orgRole: OrgRole, page: PageRequest, nowMs: number, retentionMs: number): Promise<PageOf<ArchivedProjectItem>> {
-  if (orgRole === 'viewer') return { items: [], nextCursor: null }
+export async function listArchivedProjects(tx: OrgTx, userId: string, who: Who, page: PageRequest, nowMs: number, retentionMs: number): Promise<PageOf<ArchivedProjectItem>> {
+  if (!worksInSpecs(who)) return { items: [], nextCursor: null }
   const after: Cursor | null = decodeCursor(page.cursor)
-  const all = orgRole === 'owner' || orgRole === 'admin'
+  const all = managesProjects(who)
   const cutoff = new Date(nowMs - retentionMs)
   const rows = await tx.named('specs.project.list_archived')<SpecProjectRow & { us: string; specsCount: number; featuresCount: number; isSigned: boolean }>`
     select p.id, p.org_id as "orgId", p.key, p.name, p.description, p.visibility, p.kind, p.speaker_names as "speakerNames", p.next_item_number as "nextItemNumber",
@@ -114,7 +115,7 @@ export async function listArchivedProjects(tx: OrgTx, userId: string, orgRole: O
     from spec_projects p
     left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
     where p.org_id = ${tx.orgId} and p.archived_at is not null and p.archived_at > ${cutoff}
-      and (${all} or pm.role = 'owner')
+      and (${all} or ${ownsProjectRow(tx)})
       and (${after?.us ?? null}::bigint is null
            or (p.archived_at, p.id) < (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
     order by p.archived_at desc, p.id desc
@@ -138,7 +139,8 @@ export interface MemberView {
   userId: string
   displayName: string | null
   role: SpecsRole
-  orgRole: OrgRole | null
+  /** Who they are in the organisation; null: a member of it no more. */
+  who: Standing | null
   /** They deleted their account: a member for some days more, who cannot come. */
   gone: boolean
   addedBy: string | null
@@ -147,7 +149,7 @@ export interface MemberView {
 }
 
 const MEMBER_VIEW = (tx: OrgTx) => tx.fragment`
-  pm.user_id as "userId", u.display_name as "displayName", pm.role, m.role as "orgRole", u.deleted_at is not null as gone, pm.added_by as "addedBy", pm.created_at as "addedAt", pm.updated_at as "updatedAt"`
+  pm.user_id as "userId", u.display_name as "displayName", pm.role, ${standingAcross(tx)} as who, u.deleted_at is not null as gone, pm.added_by as "addedBy", pm.created_at as "addedAt", pm.updated_at as "updatedAt"`
 
 /** The project's members, in the order they were added. */
 export async function listMembers(tx: OrgTx, projectId: string, page: PageRequest): Promise<PageOf<MemberView>> {
@@ -277,13 +279,16 @@ export async function allSpecs(tx: OrgTx, projectId: string): Promise<SpecView[]
 
 export type DeletedSpecRow = Pick<SpecRow, 'id' | 'slug' | 'title' | 'type'> & { deletedAt: Date; isSigned: boolean }
 
+/** DPH-7: `s` was joined with its feature (one-page/join.ts). It is not deleted for the people of the project: taking the join back brings it back. */
+const wasJoined = (tx: OrgTx) => tx.fragment`exists (select 1 from feature_joins j where j.org_id = s.org_id and j.spec_id = s.id and j.state = 'joined')`
+
 /** The project's deleted specs that can still be restored (deleted after `since`), latest deletion first. */
 export async function listDeletedSpecs(tx: OrgTx, projectId: string, since: Date, page: PageRequest): Promise<PageOf<DeletedSpecRow>> {
   const after = decodeCursor(page.cursor)
   const rows = await tx.named('specs.spec.list_deleted')<DeletedSpecRow & { us: string }>`
     select id, slug, title, type, deleted_at as "deletedAt", ${signedSpec(tx)} as "isSigned", (extract(epoch from deleted_at) * 1000000)::bigint::text as us
     from specs s
-    where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at > ${since}
+    where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at > ${since} and not ${wasJoined(tx)}
       and (${after?.us ?? null}::bigint is null
            or (deleted_at, id) < (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
     order by deleted_at desc, id desc

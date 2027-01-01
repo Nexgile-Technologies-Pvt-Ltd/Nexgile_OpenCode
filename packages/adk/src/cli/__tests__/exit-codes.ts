@@ -7,6 +7,8 @@ import { join, resolve } from 'node:path'
 import { generateKeys, keySigner, signRelease } from '@nexgile/agent-spec/release'
 import { openFiles } from '../folder.ts'
 import { CHECK_SECRET, type CompanyDouble, startCompany, startExample } from './company-double.ts'
+import { changed, EXAMPLE_IN_TYPESCRIPT, MEMORY_KEY, startMemory } from '../../../../../infra/dev/own-memory-example.ts'
+import { MISTAKES } from './memory-double.ts'
 import { RUN, STOP, type Mode } from './runtime-double.ts'
 
 export interface ExitCase {
@@ -133,6 +135,9 @@ export const EXIT_CASES: ExitCase[] = [
   { command: 'map check', exit: 0, says: 'rules on past cases', args: ['map', 'check', '--cases', 'past.csv'], make: withPast(PAST), reads: /^ontology\/rules\/refund-allowed\.yaml passed When a refund is allowed\n {4}cases: .*"allowed" is yes in 1 \(50%\), no in 1 \(50%\)\.\n1 entry checked: 1 passed, 0 failed, 0 not known\.$/m },
   { command: 'map check', exit: 1, says: 'cases for which a rule has no answer', args: ['map', 'check', '--cases', 'past.csv'], make: (folder) => (withPast(PAST)(folder), edit(join(folder, 'ontology/rules/refund-allowed.yaml'), 'more: "5000.00"', 'more: "9000.00"')), reads: 'cases, failed: 1 of 2 past cases gets no answer: no row of its table fits (row 3).' },
   { command: 'map check', exit: 2, says: 'nothing to check with', args: ['map', 'check'], make: refund, reads: 'Say what to check with: --from-sql <variable> for objects, links and numbers, --cases <file> for rules, or both.' },
+  { command: 'map check', exit: 2, says: 'several databases, and one without its name', args: ['map', 'check', '--from-sql', 'crm=CRM', '--from-sql', 'ERP'], make: refund, reads: 'Of several databases, each one needs the name that the entries have for it: --from-sql crm=CRM_URL --from-sql erp=ERP_URL.' },
+  { command: 'map check', exit: 2, says: 'two databases with one name', args: ['map', 'check', '--from-sql', 'crm=CRM', '--from-sql', 'crm=ERP'], make: refund, env: () => ({ CRM: 'postgres://mia:hidden-word@127.0.0.1:9/crm', ERP: 'postgres://mia:hidden-word@127.0.0.1:9/erp' }), reads: '"crm" stands there twice. Each database has a name of its own.' },
+  { command: 'map check', exit: 2, says: 'an address in the place of its variable', args: ['map', 'check', '--from-sql', 'postgres://mia:hidden-word@127.0.0.1:9/orders?sslmode=require'], make: refund, reads: '--from-sql takes the name of a variable' },
   { command: 'map check', exit: 3, says: 'a database that lets nobody in', args: ['map', 'check', '--from-sql', 'ORDERS'], make: withTable, env: (database) => ({ ORDERS: database }), reads: 'password authentication failed for user "mia" (28P01). Nothing was written.' },
   { command: 'map check', exit: 4, says: 'no database there', args: ['map', 'check', '--from-sql', 'ORDERS'], make: withTable, env: () => ({ ORDERS: 'postgres://mia:hidden-word@127.0.0.1:9/orders' }), reads: 'Cannot reach the database: nothing listens there (ECONNREFUSED). Nothing was written.' },
   { command: 'map approve', exit: 0, says: 'one entry', args: ['map', 'approve', 'refund', '--entry', 'object/invoice', ...MIA], typed: ['invoice'], make: toApprove, reads: /^refund\/ontology\/objects\/invoice\.yaml\n1 approved\.\n/ },
@@ -202,6 +207,10 @@ export const EXIT_CASES: ExitCase[] = [
   { command: 'check-server', exit: 1, says: 'a server that looks at no signature', args: ['check-server'], company: () => startCompany(() => ({ decision: 'go_on' })), env: () => ({ NEXGILE_CHECK_SECRET: CHECK_SECRET }), reads: /^WRONG {2}a request without a signature .*\n[\s\S]*\n4 of 14 answers are wrong\.$/m },
   { command: 'check-server', exit: 2, says: 'no secret', args: ['check-server', 'http://127.0.0.1:9/'], reads: 'Give the secret with which the Runtime signs' },
   { command: 'check-server', exit: 4, says: 'nobody there', args: ['check-server', 'http://127.0.0.1:9/'], env: () => ({ NEXGILE_CHECK_SECRET: CHECK_SECRET }), reads: 'Cannot reach the server' },
+  { command: 'check-memory', exit: 0, says: 'the example of the guide', args: ['check-memory'], company: () => startMemory(EXAMPLE_IN_TYPESCRIPT), env: () => ({ NEXGILE_MEMORY_KEY: MEMORY_KEY }), reads: 'The service does what it should. Its slowest answer took ' },
+  { command: 'check-memory', exit: 1, says: 'a service that takes any key', args: ['check-memory'], company: () => startMemory(changed(EXAMPLE_IN_TYPESCRIPT, ...MISTAKES[0]!.changes)), env: () => ({ NEXGILE_MEMORY_KEY: MEMORY_KEY }), reads: /^wrong key +WRONG: answers 200 to "read", must be 401\n[\s\S]*\n2 things are wrong\. No area can use the service like this\.$/m },
+  { command: 'check-memory', exit: 2, says: 'no key', args: ['check-memory', 'http://127.0.0.1:9/'], reads: 'Give the key with which the Runtime signs in' },
+  { command: 'check-memory', exit: 4, says: 'nobody there', args: ['check-memory', 'http://127.0.0.1:9/'], env: () => ({ NEXGILE_MEMORY_KEY: MEMORY_KEY }), reads: 'Cannot reach the service' },
   { command: 'version', exit: 0, says: 'the version', args: ['version'], reads: 'nexgile.agents/v1' },
   { command: 'version', exit: 2, says: 'a word too many', args: ['version', 'x'], reads: '"version" takes nothing after its name' },
 ]

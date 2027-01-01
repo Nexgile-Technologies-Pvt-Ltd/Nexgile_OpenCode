@@ -6,6 +6,7 @@
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { QuestionSet, QuestionSetList } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -138,7 +139,7 @@ export function SetEditor({ set, start, around, at, orgId, projectId, client, on
           describe={questionSetsProblem}
           onClose={() => setDialog(null)}
           onConfirm={async () => {
-            await client.call('specs.questionSets.delete', { params: { ...params, setId: set.id } })
+            await unlessGone(client.call('specs.questionSets.delete', { params: { ...params, setId: set.id } }))
             onDeleted()
           }}
         />

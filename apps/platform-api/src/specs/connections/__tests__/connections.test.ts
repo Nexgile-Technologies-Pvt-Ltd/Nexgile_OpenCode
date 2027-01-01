@@ -119,13 +119,13 @@ describe('an answer that is too large', () => {
     const rows: LinkRow[] = []
     const found = new Map([[SPEC, 0]])
     for (let n = 1; n <= items; n++) {
-      details.items.set(ID(100 + n), { number: n, title: `Item ${n}`, status: 'backlog', statusName: null, specId: ID(1) })
+      details.items.set(ID(100 + n), { number: n, title: `Item ${n}`, status: 'backlog', statusName: null, fromPast: false, specId: ID(1) })
       found.set(item(n), 1).set(pull(n), 2)
       rows.push(down(SPEC, item(n)), down(item(n), pull(n), 'built_by', { url: `https://github.com/octo/shop/pull/${n}`, title: `Pull ${n}`, state: 'open', repo: 'octo/shop' }))
     }
     for (const [ref, step] of more.found ?? []) found.set(ref, step)
     more.details?.(details)
-    return { start: SPEC, project: { id: ID(9), key: 'BIG' }, found, rows: [...rows, ...(more.rows ?? [])], details, knowledge: true, files: new Map(), changes: null, isGuest: false, missing: new Set(), closed: new Set(more.closed ?? []) }
+    return { start: SPEC, project: { id: ID(9), key: 'BIG' }, found, rows: [...rows, ...(more.rows ?? [])], details, knowledge: true, files: new Map(), changes: null, isGuest: false, missing: new Set(), gone: new Set(), closed: new Set(more.closed ?? []) }
   }
 
   test('nothing stands alone: what is shown hangs on something shown', () => {
@@ -158,6 +158,12 @@ describe('an answer that is too large', () => {
     expect(seen).toEqual(Array.from({ length: 300 }, (_, i) => pull(i + 1)))
     // past the end, and a group that has none
     for (const q of [{ group: 'pull_request' as const, offset: 300 }, { group: 'theme' as const, offset: 0 }]) expect(answerOf(walk, q).nodes.map((n) => n.ref)).toEqual([SPEC])
+  })
+
+  test('the thing asked about was deleted while its connections were read: it is not found; a part that could not be read is an error', () => {
+    const gone: Walk = { ...aWalk(1), details: noDetails() }
+    expect(() => answerOf(gone, {})).toThrow(expect.objectContaining({ code: 'not_found' }))
+    expect(() => answerOf({ ...gone, missing: new Set<ConnectionPart>(['work']) }, {})).toThrow('could not be read')
   })
 
   test('up to 200 nothing is cut', () => {

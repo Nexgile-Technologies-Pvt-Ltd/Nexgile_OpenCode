@@ -51,6 +51,7 @@ export const KIND_KEYS: Readonly<Record<KnowledgeConnectionKind, string>> = {
   azure_devops: 'web.settings.connections.kind.azureDevOps',
   github_issues: 'web.settings.connections.kind.githubIssues',
   gitlab_issues: 'web.settings.connections.kind.gitlabIssues',
+  linear: 'web.settings.connections.kind.linear',
   figma: 'web.settings.connections.kind.figma',
   slack: 'web.settings.connections.kind.slack',
   teams: 'web.settings.connections.kind.teams',
@@ -61,7 +62,7 @@ export const KIND_KEYS: Readonly<Record<KnowledgeConnectionKind, string>> = {
 }
 
 /** What a connection leads to; its words are the same in the cloud and on a server of the customer's own. */
-export type ConnectionFamily = 'sharepoint' | 'google_drive' | 'confluence' | 'notion' | 'relay' | 'jira' | 'azure_devops' | 'github' | 'gitlab' | 'figma' | 'slack' | 'teams' | 'mcp' | 'meetings'
+export type ConnectionFamily = 'sharepoint' | 'google_drive' | 'confluence' | 'notion' | 'relay' | 'jira' | 'azure_devops' | 'github' | 'gitlab' | 'linear' | 'figma' | 'slack' | 'teams' | 'mcp' | 'meetings'
 const FAMILIES: Readonly<Record<KnowledgeConnectionKind, ConnectionFamily>> = {
   sharepoint: 'sharepoint',
   google_drive: 'google_drive',
@@ -74,6 +75,7 @@ const FAMILIES: Readonly<Record<KnowledgeConnectionKind, ConnectionFamily>> = {
   azure_devops: 'azure_devops',
   github_issues: 'github',
   gitlab_issues: 'gitlab',
+  linear: 'linear',
   figma: 'figma',
   slack: 'slack',
   teams: 'teams',
@@ -83,9 +85,15 @@ const FAMILIES: Readonly<Record<KnowledgeConnectionKind, ConnectionFamily>> = {
   google_meet: 'meetings',
 }
 export const familyOf = (kind: KnowledgeConnectionKind): ConnectionFamily => FAMILIES[kind]
-/** The kinds with an address of the customer's own; Google, Notion and Figma have one for everybody, Microsoft (also in Teams) a tenant, a relay knows its own, and Slack's token names its workspace. */
-type AddressedKind = Exclude<KnowledgeConnectionKind, 'sharepoint' | 'google_drive' | 'notion' | 'relay' | 'figma' | ChatConnectionKind | MeetingConnectionKind>
-export const hasAddress = (kind: KnowledgeConnectionKind): kind is AddressedKind => kind === 'mcp' || (kind !== 'sharepoint' && hasPlaces(kind))
+/** The kinds with an address of the customer's own; Google, Notion, Linear and Figma have one for everybody, Microsoft (also in Teams) a tenant, a relay knows its own, and Slack's token names its workspace. */
+type AddressedKind = Exclude<KnowledgeConnectionKind, 'sharepoint' | 'google_drive' | 'notion' | 'relay' | 'linear' | 'figma' | ChatConnectionKind | MeetingConnectionKind>
+export const hasAddress = (kind: KnowledgeConnectionKind): kind is AddressedKind => kind === 'mcp' || (kind !== 'sharepoint' && kind !== 'linear' && hasPlaces(kind))
+/** What is said where a person signs in themselves: an agent looks there for them, or their meetings come from there. */
+export const signInWords = (kind: KnowledgeConnectionKind) =>
+  isMeetingKind(kind)
+    ? { title: 'web.settings.connections.meetings.signInTitle', help: 'web.settings.connections.meetings.signInHelp', kept: 'web.settings.connections.meetings.signInKept', first: 'web.settings.connections.meetings.signInNeeded', needed: 'web.settings.connections.meetings.signInNeeded', ended: 'web.settings.connections.meetings.signInEnded' } as const
+    : { title: 'web.settings.connections.mcp.signInTitle', help: 'web.settings.connections.mcp.signInHelp', kept: 'web.settings.connections.mcp.signInKept', first: 'web.settings.connections.mcp.signInFirst', needed: 'web.settings.connections.mcp.signInNeeded', ended: 'web.settings.connections.mcp.signInEnded' } as const
+
 /** Whether its places are typed in. What Google's account and Notion's connection see is found, a relay's own file names its sources, each project chooses its files of Figma, people send in the threads of a chat, each person chooses their meetings, and an MCP server has tools instead. */
 export const hasPlaces = (kind: KnowledgeConnectionKind): boolean => kind !== 'google_drive' && kind !== 'notion' && kind !== 'relay' && kind !== 'figma' && kind !== 'mcp' && !isChatKind(kind) && !isMeetingKind(kind)
 
@@ -193,6 +201,15 @@ export const FAMILY_KEYS: Readonly<Record<ConnectionFamily, FamilyWords>> = {
     editHelp: 'web.settings.connections.githubIssues.editHelp',
   },
   gitlab: { ...TRACKED_PROJECTS, placesHint: 'web.settings.connections.gitlabIssues.projectsHint', placeInvalid: 'web.settings.connections.gitlabIssues.projectInvalid' },
+  linear: {
+    ...TRACKED_PROJECTS,
+    places: 'web.settings.connections.linear.teams',
+    placesHint: 'web.settings.connections.linear.teamsHint',
+    noPlaces: 'web.settings.connections.linear.everyTeam',
+    noAccess: 'web.settings.connections.linear.noAccess',
+    placeInvalid: 'web.settings.connections.linear.teamInvalid',
+    editHelp: 'web.settings.connections.linear.editHelp',
+  },
   figma: {
     places: 'web.settings.connections.figma.files',
     noPlaces: 'web.settings.connections.figma.perProject',
@@ -268,11 +285,12 @@ export const ADDRESS_WORDS: Readonly<Record<AddressedKind, { hint: string; examp
   gitlab_issues: { hint: 'web.settings.connections.gitlabIssues.addressHint', example: 'https://gitlab.com' },
   mcp: { hint: 'web.settings.connections.mcp.addressHint', example: 'https://mcp.contoso.com/docs' },
 }
-/** The token of a cloud is a service account's, Notion's a connection's, Slack's an app's, and the other one a person's own at the server; in Azure DevOps, GitHub and GitLab the person chooses what it may do. */
+/** The token of a cloud is a service account's, Notion's a connection's, Slack's an app's, and the other one a person's own at the server; in Azure DevOps, GitHub, GitLab and Linear the person chooses what it may do. */
 export const tokenHint = (kind: KnowledgeConnectionKind): string => {
   if (kind === 'azure_devops') return 'web.settings.connections.azureDevOps.tokenHint'
   if (kind === 'github_issues') return 'web.settings.connections.githubIssues.tokenHint'
   if (kind === 'gitlab_issues') return 'web.settings.connections.gitlabIssues.tokenHint'
+  if (kind === 'linear') return 'web.settings.connections.linear.keyHint'
   if (kind === 'notion') return 'web.settings.connections.notion.tokenHint'
   if (kind === 'slack') return 'web.settings.connections.slack.tokenHint'
   if (kind === 'mcp') return 'web.settings.connections.mcp.tokenHint'
@@ -315,6 +333,8 @@ export const RIGHT_KEYS: Readonly<Record<KnowledgeConnectionRight, string>> = {
   'Metadata: Read-only': 'web.settings.connections.right.githubMetadata',
   'Issues: Read-only': 'web.settings.connections.right.githubIssues',
   read_api: 'web.settings.connections.right.gitlabApi',
+  // a scope of Linear; the role `read` of a site in SharePoint is one of `PLACE_RIGHT_KEYS`
+  read: 'web.settings.connections.right.linearRead',
   'file_content:read': 'web.settings.connections.right.figmaContent',
   'file_metadata:read': 'web.settings.connections.right.figmaMetadata',
   commands: 'web.settings.connections.right.slackCommands',
@@ -346,6 +366,7 @@ export const PLACE_RIGHT_KEYS: Readonly<Record<KnowledgeConnectionPlaceRight, st
   Readers: 'web.settings.connections.right.azureReaders',
   'Repository access': 'web.settings.connections.right.githubRepositories',
   Reporter: 'web.settings.connections.right.gitlabReporter',
+  'Team access': 'web.settings.connections.right.linearTeams',
   'can view': 'web.settings.connections.right.figmaView',
   'Agents & apps': 'web.settings.connections.right.slackChannel',
   Apps: 'web.settings.connections.right.teamsApps',
@@ -426,7 +447,10 @@ const PROBLEM_KEYS: Readonly<Record<string, string>> = {
   sign_in_unknown: 'web.settings.connections.mcp.signInUnknown',
   client_needed: 'web.settings.connections.mcp.clientNeeded',
   api_disabled: 'web.settings.connections.problem.apiDisabled',
+  client_credentials_off: 'web.settings.connections.linear.signInOff',
   policy_blocked: 'web.settings.connections.problem.policyBlocked',
+  // SWI-3: of one person's account, which no check of the connection asks about
+  account_lacks: 'web.settings.connections.problem.accountLacks',
   personal_token: 'web.settings.connections.problem.personalToken',
   other_workspace: 'web.settings.connections.slack.otherWorkspace',
   unreachable: 'web.settings.connections.problem.unreachable',
@@ -447,6 +471,7 @@ const PROBLEM_KEYS_OF: Readonly<Partial<Record<KnowledgeConnectionKind, Readonly
     key_invalid: 'web.settings.connections.google.keyInvalid',
     credential_refused: 'web.settings.connections.google.keyRefused',
     places_closed: 'web.settings.connections.google.drivesClosed',
+    policy_blocked: 'web.settings.connections.google.policyBlocked',
   },
   notion: {
     credential_refused: 'web.settings.connections.notion.tokenRefused',
@@ -466,9 +491,9 @@ const PROBLEM_KEYS_OF: Readonly<Partial<Record<KnowledgeConnectionKind, Readonly
     policy_blocked: 'web.settings.connections.slack.blocked',
   },
   teams: { app_unknown: 'web.settings.connections.teams.appUnknown' },
-  teams_meetings: { app_unknown: 'web.settings.connections.teams.appUnknown', credential_refused: 'web.settings.connections.meetings.secretRefused' },
+  teams_meetings: { app_unknown: 'web.settings.connections.teams.appUnknown', credential_refused: 'web.settings.connections.meetings.secretRefused', policy_blocked: 'web.settings.connections.meetings.blocked' },
   zoom_meetings: { credential_refused: 'web.settings.connections.meetings.clientRefused' },
-  google_meet: { credential_refused: 'web.settings.connections.meetings.clientRefused' },
+  google_meet: { credential_refused: 'web.settings.connections.meetings.clientRefused', api_disabled: 'web.settings.connections.meetings.apisOff', policy_blocked: 'web.settings.connections.google.policyBlocked' },
   azure_devops: {
     app_unknown: 'web.settings.git.azure.problem.appUnknown',
     credential_refused: 'web.settings.connections.azureDevOps.refused',
@@ -487,6 +512,11 @@ const PROBLEM_KEYS_OF: Readonly<Partial<Record<KnowledgeConnectionKind, Readonly
     credential_refused: 'web.settings.connections.gitlabIssues.refused',
     places_closed: 'web.settings.connections.gitlabIssues.placesClosed',
   },
+  linear: {
+    credential_refused: 'web.settings.connections.linear.refused',
+    places_closed: 'web.settings.connections.linear.placesClosed',
+    other_workspace: 'web.settings.connections.linear.otherWorkspace',
+  },
 }
 /** The same of a Jira that a relay reaches: its address and its projects are in the relay's file. */
 const RELAYED_JIRA_KEYS: Readonly<Record<string, string>> = {
@@ -503,6 +533,7 @@ export const TRACKER_NEXT_KEYS: Readonly<Record<TrackerConnectionKind, string>> 
   azure_devops: 'web.settings.connections.azureDevOps.next',
   github_issues: 'web.settings.connections.githubIssues.next',
   gitlab_issues: 'web.settings.connections.gitlabIssues.next',
+  linear: 'web.settings.connections.linear.next',
 }
 export function problemKey(reason: string | null | undefined, kind?: KnowledgeConnectionKind, throughRelay = false): string {
   const own = throughRelay ? RELAYED_JIRA_KEYS : kind && PROBLEM_KEYS_OF[kind]
@@ -589,6 +620,7 @@ export const PROOFS_OF: Readonly<Partial<Record<KnowledgeConnectionKind, readonl
   sharepoint: ['secret', 'certificate'],
   teams: ['secret', 'certificate'],
   azure_devops: ['certificate', 'secret', 'token'],
+  linear: ['secret', 'token'],
   mcp: ['people', 'token', 'open'],
   teams_meetings: ['people'],
   zoom_meetings: ['people'],
@@ -602,7 +634,7 @@ export interface ConnectionForm {
   kind: KnowledgeConnectionKind
   name: string
   tenant: string
-  /** The app's in Microsoft Entra ID, or the client's in Zoom or Google that people sign in with; of an MCP server where each person signs in, optional: the client that their IT registered there for Nexgile, with its secret. */
+  /** The app's in Microsoft Entra ID or in Linear, or the client's in Zoom or Google that people sign in with; of an MCP server where each person signs in, optional: the client that their IT registered there for Nexgile, with its secret. */
   clientId: string
   address: string
   /** What it signs in with where that is chosen (`PROOFS_OF`): an app with its secret or its certificate, a token, or each person themselves. */
@@ -671,6 +703,8 @@ const PRINTABLE = /^[\x21-\x7e]+$/
 const SIGNING_SECRET = /^[0-9a-f]{32,64}$/i
 const HEADER = /^[A-Za-z][A-Za-z0-9-]{0,63}$/
 const CLIENT_ID = /^[\x21-\x7e]{1,500}$/
+/** As the service takes one (`LinearClientId`). */
+const LINEAR_CLIENT_ID = /^[A-Za-z0-9_-]{8,100}$/
 
 export const isTenant = (text: string): boolean => TENANT.test(text.trim())
 /** An application's id in Microsoft Entra ID. */
@@ -724,7 +758,9 @@ export function signsInWith({ kind, proof }: Pick<ConnectionForm, 'kind' | 'proo
   return proofs ? (proofs.includes(proof) ? proof : proofs[0]!) : 'token'
 }
 /** An app of Microsoft Entra ID, which has a tenant and an id. */
-export const isApp = (form: Pick<ConnectionForm, 'kind' | 'proof'>): boolean => signsInWith(form) === 'secret' || signsInWith(form) === 'certificate'
+export const isApp = (form: Pick<ConnectionForm, 'kind' | 'proof'>): boolean => form.kind !== 'linear' && (signsInWith(form) === 'secret' || signsInWith(form) === 'certificate')
+/** An app that the company made in its own Linear, which has an id and no tenant. */
+export const isLinearApp = (form: Pick<ConnectionForm, 'kind' | 'proof'>): boolean => form.kind === 'linear' && signsInWith(form) === 'secret'
 
 /** Nexgile makes itself known where people sign in; what is entered instead has to be whole. */
 function clientProblems(form: ConnectionForm): FormProblems {
@@ -772,12 +808,15 @@ const appProblems = (form: ConnectionForm): FormProblems => ({
   ...(isAppId(form.clientId) ? {} : { clientId: { key: 'web.settings.connections.form.clientIdInvalid' } }),
 })
 
-/** The client that people sign in with where their meetings are; in Teams it is an app of the tenant. */
-function meetingsAppProblems(form: ConnectionForm): FormProblems {
-  if (form.kind === 'teams_meetings') return appProblems(form)
-  const id = form.clientId.trim()
-  return CLIENT_ID.test(id) ? {} : { clientId: { key: id ? 'web.settings.connections.mcp.clientIdInvalid' : 'web.settings.connections.meetings.clientIdMissing' } }
+/** The id of a client or of an app that some other system gave: only that one knows how it looks. */
+function clientIdProblems({ clientId, kind }: ConnectionForm): FormProblems {
+  const id = clientId.trim()
+  if (!id) return { clientId: { key: 'web.settings.connections.meetings.clientIdMissing' } }
+  return (kind === 'linear' ? LINEAR_CLIENT_ID : CLIENT_ID).test(id) ? {} : { clientId: { key: 'web.settings.connections.mcp.clientIdInvalid' } }
 }
+
+/** The client that people sign in with where their meetings are; in Teams it is an app of the tenant. */
+const meetingsAppProblems = (form: ConnectionForm): FormProblems => (form.kind === 'teams_meetings' ? appProblems(form) : clientIdProblems(form))
 
 /** A tracker may have none: then every project the account sees can be chosen from. */
 export function placesProblem(text: string, kind: KnowledgeConnectionKind): FieldProblem | null {
@@ -803,14 +842,14 @@ export function connectProblems(form: ConnectionForm, taken: readonly string[], 
     ...(name ? { name } : {}),
     ...(isThroughRelay(form) && !form.server ? { server: { key: 'web.settings.connections.jira.relay.serverMissing' } } : {}),
     ...(!hasAddress(form.kind) || isThroughRelay(form) || form.address.trim() ? {} : { address: { key: 'web.settings.connections.form.addressMissing' } }),
-    ...(isApp(form) ? appProblems(form) : isMeetingKind(form.kind) ? meetingsAppProblems(form) : {}),
+    ...(isApp(form) ? appProblems(form) : isLinearApp(form) ? clientIdProblems(form) : isMeetingKind(form.kind) ? meetingsAppProblems(form) : {}),
     ...credentialProblems(form, now),
     ...(places ? { places } : {}),
   }
 }
 
 /** Another app may take the place of the one that reads. In Teams it stays: the app that people added there names it. */
-export const changesApp = (form: Pick<ConnectionForm, 'kind' | 'proof'>): boolean => isApp(form) && form.kind !== 'teams'
+export const changesApp = (form: Pick<ConnectionForm, 'kind' | 'proof'>): boolean => isLinearApp(form) || (isApp(form) && form.kind !== 'teams')
 
 /** What is wrong with a new credential of a connection that exists; an empty app id keeps the app. */
 export function credentialFormProblems(form: ConnectionForm, now: Date): FormProblems {
@@ -818,13 +857,14 @@ export function credentialFormProblems(form: ConnectionForm, now: Date): FormPro
   const { tenant: _, ...app } = isMeetingKind(form.kind) ? meetingsAppProblems(form) : {}
   return {
     ...app,
-    ...(changesApp(form) && form.clientId.trim() && !isAppId(form.clientId) ? { clientId: { key: 'web.settings.connections.form.clientIdInvalid' } } : {}),
+    ...(isLinearApp(form) && form.clientId.trim() ? clientIdProblems(form) : {}),
+    ...(isApp(form) && changesApp(form) && form.clientId.trim() && !isAppId(form.clientId) ? { clientId: { key: 'web.settings.connections.form.clientIdInvalid' } } : {}),
     ...credentialProblems(form, now),
   }
 }
 
 /** What is wrong with the sign-in that writes in a tracker (JSY-2.2): an app is another one than the one that reads, so all of it is given. */
-export const writerProblems = (form: ConnectionForm, now: Date): FormProblems => ({ ...(isApp(form) ? appProblems(form) : {}), ...credentialProblems(form, now) })
+export const writerProblems = (form: ConnectionForm, now: Date): FormProblems => ({ ...(isApp(form) ? appProblems(form) : isLinearApp(form) ? clientIdProblems(form) : {}), ...credentialProblems(form, now) })
 
 export const hasProblems = (problems: FormProblems): boolean => Object.keys(problems).length > 0
 
@@ -838,11 +878,12 @@ const mcpCredential = (form: ConnectionForm) => {
   return { token: form.token.trim(), ...(header ? { header } : {}) }
 }
 const meetingsCredential = (form: ConnectionForm) => ({ people: { clientId: form.clientId.trim(), clientSecret: form.secret.trim() } })
-const appCredential = (form: ConnectionForm) => (form.proof === 'secret' ? { secret: form.secret.trim() } : { certificate: form.certificate.trim(), privateKey: form.privateKey.trim() })
+const secretOf = (form: ConnectionForm) => ({ secret: form.secret.trim() })
+const appCredential = (form: ConnectionForm) => (form.proof === 'secret' ? secretOf(form) : { certificate: form.certificate.trim(), privateKey: form.privateKey.trim() })
 const appOf = (form: ConnectionForm) => ({ tenant: form.tenant.trim(), clientId: form.clientId.trim() })
 
 /** The credential of the form. */
-const credentialOf = (form: ConnectionForm) => (form.kind === 'google_drive' ? { serviceAccountKey: form.keyFile.trim() } : form.kind === 'slack' ? slackCredential(form) : form.kind === 'mcp' ? mcpCredential(form) : isMeetingKind(form.kind) ? meetingsCredential(form) : isApp(form) ? appCredential(form) : tokenOf(form))
+const credentialOf = (form: ConnectionForm) => (form.kind === 'google_drive' ? { serviceAccountKey: form.keyFile.trim() } : form.kind === 'slack' ? slackCredential(form) : form.kind === 'mcp' ? mcpCredential(form) : isMeetingKind(form.kind) ? meetingsCredential(form) : isLinearApp(form) || isApp(form) ? appCredential(form) : tokenOf(form))
 const CREDENTIAL_FIELDS = { key: 'keyFile', token: 'token', secret: 'secret', certificate: 'certificate', open: 'address', people: 'clientId' } as const satisfies Record<ReturnType<typeof signsInWith>, ConnectionField>
 /** The credential's field, or its first: where a refused one is changed. */
 export const credentialField = (form: Pick<ConnectionForm, 'kind' | 'proof'>): ConnectionField => CREDENTIAL_FIELDS[signsInWith(form)]
@@ -857,6 +898,7 @@ export function createBody(form: ConnectionForm, accepted: boolean): KnowledgeCo
   if (form.kind === 'google_drive') return { kind: form.kind, ...common, credential: { serviceAccountKey: form.keyFile.trim() } }
   if (form.kind === 'sharepoint') return { kind: form.kind, ...common, places, ...appOf(form), credential: appCredential(form) }
   if (form.kind === 'azure_devops') return { kind: form.kind, ...common, places, address, ...(isApp(form) ? { ...appOf(form), credential: appCredential(form) } : { credential: tokenOf(form) }) }
+  if (form.kind === 'linear') return { kind: form.kind, ...common, places, ...(isLinearApp(form) ? { clientId: form.clientId.trim(), credential: secretOf(form) } : { credential: tokenOf(form) }) }
   if (form.kind === 'teams') return { kind: form.kind, ...common, ...appOf(form), credential: appCredential(form) }
   if (form.kind === 'slack') return { kind: form.kind, ...common, credential: slackCredential(form) }
   if (form.kind === 'teams_meetings') return { kind: form.kind, ...common, tenant: form.tenant.trim(), credential: meetingsCredential(form) }
@@ -877,7 +919,7 @@ export function credentialBody(form: ConnectionForm, accepted: boolean): Knowled
 
 /** The sign-in that writes in a tracker, as the server takes it. */
 export const writerBody = (form: ConnectionForm): Pick<TrackerSendingBody, 'credential' | 'credentialExpiresAt'> => ({
-  credential: isApp(form) ? { ...appOf(form), ...appCredential(form) } : tokenOf(form),
+  credential: isApp(form) ? { ...appOf(form), ...appCredential(form) } : isLinearApp(form) ? { clientId: form.clientId.trim(), ...secretOf(form) } : tokenOf(form),
   credentialExpiresAt: endOf(form),
 })
 

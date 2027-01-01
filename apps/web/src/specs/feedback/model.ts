@@ -304,6 +304,8 @@ export interface FeedbackProblem {
   conflict?: boolean
   /** 409 `stale`: a proposal's item was triaged since the run. */
   stale?: boolean
+  /** 409 `conflict`: somebody made or linked a work item or a spec for this theme while this person pressed Create. */
+  madeMeanwhile?: boolean
 }
 
 const FIELD_RULE_KEYS: Readonly<Record<FeedbackFieldProblem['rule'], string>> = {
@@ -368,6 +370,7 @@ export function feedbackProblem(error: unknown): FeedbackProblem {
   if (code === 'validation_failed' && path === 'body.labelsAdd') return { key: 'specs.feedback.themes.field.tooManyLabels', values: { max: FEEDBACK_LIMITS.themeLabels }, conflict: true }
   if (code === 'stale' && detailString(error, 'field') === 'brief') return { key: 'specs.feedback.themes.field.briefChanged', field: 'brief', conflict: true }
   if (code === 'stale') return { key: 'specs.feedback.proposals.errors.stale', stale: true }
+  if (code === 'conflict' && (detailString(error, 'reason') ?? reasonOf(error)) === 'made_meanwhile') return { key: 'specs.feedback.theme.errors.madeMeanwhile', madeMeanwhile: true }
   if (code === 'invalid_target' && (detailString(error, 'reason') ?? reasonOf(error)) === 'no_new_items') return { key: 'specs.feedback.suggest.errors.noNewItems' }
   if (code === 'limit_reached') return limitWords(error) ?? { key: 'specs.feedback.errors.limitReached' }
   if (code === 'rate_limited' || status === 429) return { key: 'specs.feedback.errors.rateLimited', values: { minutes: Math.max(1, Math.ceil(retryAfterOf(error, 60) / 60)) }, retryable: true }

@@ -37,9 +37,10 @@ const countOf = (text: string, is: (code: number) => boolean): number => {
   return count
 }
 
-const strictly = (bytes: Uint8Array, encoding: string): string | null => {
+/** `isCut`: the file goes on behind these bytes, so the last character need not be whole. */
+const strictly = (bytes: Uint8Array, encoding: string, isCut = false): string | null => {
   try {
-    return new TextDecoder(encoding as Encoding, { fatal: true }).decode(bytes)
+    return new TextDecoder(encoding as Encoding, { fatal: true }).decode(bytes, { stream: isCut })
   } catch {
     return null
   }
@@ -68,14 +69,14 @@ function mostlyUtf8(bytes: Uint8Array): string | null {
 }
 
 /** UTF-16 without a byte order mark: in text with any Latin letter, digit or line end, every second byte is often 0. */
-function utf16(bytes: Uint8Array): EncodedText | null {
+function utf16(bytes: Uint8Array, isCut: boolean): EncodedText | null {
   const zeros = [0, 0]
   const sample = bytes.subarray(0, 65_536)
   sample.forEach((byte, i) => byte === 0 && zeros[i % 2]!++)
   const [high, low] = zeros as [number, number]
   if (high + low < 2 || Math.min(high, low) * 20 > Math.max(high, low)) return null
   const encoding = high > low ? 'utf-16be' : 'utf-16le'
-  const text = strictly(bytes.subarray(0, bytes.length - (bytes.length % 2)), encoding)
+  const text = strictly(bytes.subarray(0, bytes.length - (bytes.length % 2)), encoding, isCut)
   return text === null ? null : { text, guessed: encoding.toUpperCase(), encoding }
 }
 
@@ -190,7 +191,7 @@ const FREQUENT = /[äöüßéèàçáóñ]/g
 /** Upper half of code page 850, which no TextDecoder knows. */
 const DOS =
   'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤ðÐÊËÈıÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµþÞÚÛÙýÝ¯´\u00ad±‗¾¶§÷¸°¨·¹³²■\u00a0'
-const inDos = (bytes: Uint8Array): string => new TextDecoder('windows-1252').decode(bytes.map((b) => (b < 0x80 ? b : 0x3f))).replace(/\?/g, (sign, at: number) => (bytes[at]! < 0x80 ? sign : DOS[bytes[at]! - 0x80]!))
+export const inDos = (bytes: Uint8Array): string => new TextDecoder('windows-1252').decode(bytes.map((b) => (b < 0x80 ? b : 0x3f))).replace(/\?/g, (sign, at: number) => (bytes[at]! < 0x80 ? sign : DOS[bytes[at]! - 0x80]!))
 
 /** The text as an old Mac or DOS wrote it, when the file as it was read has misread words and that one has none. */
 function orOlder(file: Uint8Array, read: EncodedText, withDos: boolean): EncodedText {
@@ -211,7 +212,7 @@ function orOlder(file: Uint8Array, read: EncodedText, withDos: boolean): Encoded
   return best ? { text: best.textOf(file), guessed: best.guessed, encoding: best.encoding } : read
 }
 
-function guess(file: Uint8Array, withDos: boolean): EncodedText {
+function guess(file: Uint8Array, withDos: boolean, isCut: boolean): EncodedText {
   // of a long file the part from the first letter that is not plain Latin
   const first = file.length > SAMPLE_BYTES ? file.findIndex((b) => b >= 0x80) : 0
   const bytes = file.subarray(first, first + SAMPLE_BYTES)
@@ -225,7 +226,7 @@ function guess(file: Uint8Array, withDos: boolean): EncodedText {
     else if (few === undefined && (few = fewCharacters(bytes))) names.unshift(few)
   }
   for (const name of names) {
-    const text = strictly(file, name)
+    const text = strictly(file, name, isCut)
     if (text === null || (EAST_ASIAN.has(name) && !hasOwnWords(text.slice(0, SAMPLE_BYTES * 2), 0.5))) continue
     const read = { text, guessed: name, encoding: name }
     return EAST_ASIAN.has(name) ? read : orOlder(file, read, withDos)
@@ -247,7 +248,7 @@ function declaredEncoding(bytes: Uint8Array): string | null {
 /** Whether many characters are control characters, which text has none of but tabs, line ends and a few separators. */
 const isBinary = (text: string): boolean => countOf(text, (code) => code < 0x09 || code === 0x0b || (code > 0x0d && code < 0x1b) || code === 0x7f) > Math.max(3, text.length / 50)
 
-function decoded(bytes: Uint8Array, isPage: boolean, withDos: boolean): EncodedText {
+function decoded(bytes: Uint8Array, isPage: boolean, withDos: boolean, isCut = false): EncodedText {
   const mark = [
     { encoding: 'utf-8', bytes: [0xef, 0xbb, 0xbf] },
     { encoding: 'utf-16le', bytes: [0xff, 0xfe] },
@@ -256,16 +257,16 @@ function decoded(bytes: Uint8Array, isPage: boolean, withDos: boolean): EncodedT
   if (mark) return { text: new TextDecoder(mark.encoding as Encoding).decode(bytes), guessed: null, encoding: mark.encoding }
 
   const declared = isPage ? declaredEncoding(bytes) : null
-  const inJis = declared === 'iso-2022-jp' ? strictly(bytes, declared) : null
+  const inJis = declared === 'iso-2022-jp' ? strictly(bytes, declared, isCut) : null
   if (inJis !== null) return { text: inJis, guessed: null, encoding: declared! }
   const text = utf8(bytes)
-  const wide = text === null || text.includes('\0') ? utf16(bytes) : null
+  const wide = text === null || text.includes('\0') ? utf16(bytes, isCut) : null
   if (wide) return wide
   if (text !== null) return { text, guessed: null, encoding: 'utf-8' }
-  const page = declared && declared !== 'utf-8' ? strictly(bytes, declared) : null
+  const page = declared && declared !== 'utf-8' ? strictly(bytes, declared, isCut) : null
   if (page !== null) return { text: page, guessed: null, encoding: declared! }
   const almost = mostlyUtf8(bytes)
-  return almost === null ? guess(bytes, withDos) : { text: almost, guessed: 'UTF-8', encoding: 'utf-8' }
+  return almost === null ? guess(bytes, withDos, isCut) : { text: almost, guessed: 'UTF-8', encoding: 'utf-8' }
 }
 
 /** The file's text with its encoding, its line ends as they are. `isPage`: a web page, which may name its encoding. */
@@ -277,6 +278,9 @@ function inText(read: EncodedText): EncodedText {
   if (isBinary(read.text)) throw new Error('the file is not text')
   return read
 }
+
+/** How a file is written of which this is a part (`text-pieces.ts`). `isPage`: it is the beginning of a web page. */
+export const sampleEncoding = (part: Uint8Array, isPage: boolean): EncodedText => inText(decoded(part, isPage, true, true))
 
 /** Old Macs end a line with a carriage return alone. */
 export const withLineFeeds = (text: string): string => (text.includes('\n') ? text : text.replaceAll('\r', '\n'))

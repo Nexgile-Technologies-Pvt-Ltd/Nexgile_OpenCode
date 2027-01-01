@@ -182,12 +182,14 @@ export interface TestProxy {
 }
 
 /** A proxy of a company, which lets nobody through who does not say the name and the password. */
-export async function startProxy(name: string, password: string): Promise<TestProxy> {
+/** Without a name it is open to everybody. */
+export async function startProxy(name: string | null, password = ''): Promise<TestProxy> {
   const went: string[] = []
   const wanted = `Basic ${Buffer.from(`${name}:${password}`).toString('base64')}`
+  const isRefused = ({ headers }: IncomingMessage): boolean => name !== null && headers['proxy-authorization'] !== wanted
   const open = new Set<Socket>()
   const server = createServer((asked, answer) => {
-    if (asked.headers['proxy-authorization'] !== wanted) return void answer.writeHead(407, { 'proxy-authenticate': 'Basic realm="proxy"' }).end()
+    if (isRefused(asked)) return void answer.writeHead(407, { 'proxy-authenticate': 'Basic realm="proxy"' }).end()
     const to = new URL(asked.url!)
     went.push(to.host)
     const { 'proxy-authorization': _, ...headers } = asked.headers
@@ -201,7 +203,7 @@ export async function startProxy(name: string, password: string): Promise<TestPr
     socket.on('error', () => {})
   })
   server.on('connect', (asked: IncomingMessage, here: Socket) => {
-    if (asked.headers['proxy-authorization'] !== wanted) return void here.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="proxy"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n')
+    if (isRefused(asked)) return void here.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="proxy"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n')
     went.push(asked.url!)
     const [host, port] = asked.url!.split(':')
     const there = connect({ host: host === 'localhost' ? '127.0.0.1' : host!, port: Number(port) }, () => {

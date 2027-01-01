@@ -30,6 +30,7 @@ import type {
   HookConfirmEvent,
   SkillProposalEvent,
   GitAccountEvent,
+  SourceSignInEvent,
   SkillCommandsRanEvent,
   StatusEvent,
   RetryEvent,
@@ -57,6 +58,8 @@ import type {
 } from '../types'
 import type { Message } from '../../../shared/types'
 import { generateMessageId, appendMessage, clearRetryStatus, timestampAtEnd } from '../helpers'
+import i18n from 'i18next'
+import { hostNow } from '@nexgile/ui/host-clock'
 
 /**
  * Handle complete - agent loop finished
@@ -150,7 +153,7 @@ export function handleError(
   // Fail-safe: Mark any running tools as failed
   const messagesWithFailedTools = session.messages.map(m =>
     m.role === 'tool' && m.toolResult === undefined && m.toolStatus !== 'completed' && m.toolStatus !== 'error'
-      ? { ...m, toolStatus: 'error' as const, toolResult: 'Error occurred', isError: true }
+      ? { ...m, toolStatus: 'error' as const, toolResult: i18n.t('chatView.errorOccurred'), isError: true }
       : m
   )
 
@@ -159,6 +162,7 @@ export function handleError(
     role: 'error',
     content: event.error,
     timestamp: event.timestamp ?? timestampAtEnd(session.messages),
+    ...(event.title ? { errorTitle: event.title } : {}),
   }
 
   return {
@@ -187,7 +191,7 @@ export function handleTypedError(
   // Fail-safe: Mark any running tools as failed
   const messagesWithFailedTools = session.messages.map(m =>
     m.role === 'tool' && m.toolResult === undefined && m.toolStatus !== 'completed' && m.toolStatus !== 'error'
-      ? { ...m, toolStatus: 'error' as const, toolResult: 'Error occurred', isError: true }
+      ? { ...m, toolStatus: 'error' as const, toolResult: i18n.t('chatView.errorOccurred'), isError: true }
       : m
   )
 
@@ -268,9 +272,9 @@ export function handleStatus(
 
   // What the message waits for before the model is asked, and what the model does that cannot be shown yet: a line
   // while it lasts, never a row of the chat
-  if (event.statusType === 'waiting_for_tools' || event.statusType === 'model_at_work') {
+  if (event.statusType === 'waiting_for_memory' || event.statusType === 'waiting_for_tools' || event.statusType === 'model_at_work') {
     if (!event.message && session.currentStatus?.statusType !== event.statusType) return { state, effects: [] }
-    const said = event.statusType === 'model_at_work' ? { at: Date.now() } : {}
+    const said = event.statusType === 'model_at_work' ? { at: hostNow() } : {}
     const currentStatus = event.message ? { message: event.message, statusType: event.statusType, ...said } : undefined
     return { state: { session: { ...session, currentStatus }, streaming }, effects: [] }
   }
@@ -337,6 +341,7 @@ export function handleInfo(
     content: event.message,
     timestamp: event.timestamp ?? timestampAtEnd(session.messages),
     infoLevel: event.level,
+    ...(event.statusType ? { statusType: event.statusType } : {}),
     ...(event.budgetEnd ? { budgetEnd: event.budgetEnd } : {}),
   }
 
@@ -406,7 +411,8 @@ export function handleInterrupted(
     const byAuthor = new Map<string | null, string[]>()
     event.queuedMessages.forEach((text, i) => {
       const author = event.queuedMessageAuthors?.[i] ?? null
-      byAuthor.set(author, [...(byAuthor.get(author) ?? []), text])
+      const typed = session.messages.find(m => m.role === 'user' && m.typedHere !== undefined && m.content === text && (m.isQueued || takenBack.has(m.id)))?.typedHere
+      byAuthor.set(author, [...(byAuthor.get(author) ?? []), typed ?? text])
     })
     for (const [author, texts] of byAuthor) {
       // ...replying as the first of them that was a reply (the box holds one reply)
@@ -630,6 +636,8 @@ export function handleUserMessage(
   )
 
   let updatedMessages: Message[]
+  // CTL-13: no model got it. Whoever wrote it here has their words back in the box, to change them
+  const effects: Effect[] = []
 
   if (existingIndex >= 0) {
     const existingMessage = session.messages[existingIndex]
@@ -664,13 +672,16 @@ export function handleUserMessage(
     // state and dropping the queued chip mid-flight. The canonical backend
     // id is irrelevant to subsequent events: they all use
     // `event.optimisticMessageId` for routing (see the findIndex above).
+    if (message.underRules?.did === 'refused' && existingMessage.isPending) effects.push({ type: 'restore_input', text: existingMessage.content })
     const confirmed: Message = {
       ...existingMessage,
       ...(status === 'processing' || existingMessage.isPending ? { timestamp: message.timestamp } : {}),
       // Its turn starts now, not when it was sent
-      ...(status === 'processing' ? { seenAt: Date.now() } : {}),
+      ...(status === 'processing' ? { seenAt: hostNow() } : {}),
       // Keep the server's id next to the optimistic one: checkpoints (KR-107) are keyed by it.
       ...(existingMessage.id !== message.id ? { serverId: message.id } : {}),
+      // CTL-13: a rule of the organisation hid something in it. The chat has only what is left
+      ...(message.underRules ? { content: message.content, badges: message.badges, attachments: message.attachments, replyTo: message.replyTo, underRules: message.underRules, typedHere: existingMessage.typedHere ?? existingMessage.content } : {}),
       isPending: false,
       isQueued: status === 'queued',
     }
@@ -682,7 +693,7 @@ export function handleUserMessage(
     // Message not found (e.g., queued message from backend) - add it
     const newMessage: Message = {
       ...message,
-      seenAt: Date.now(),
+      seenAt: hostNow(),
       isPending: false,
       isQueued: status === 'queued',
     }
@@ -694,7 +705,7 @@ export function handleUserMessage(
       session: {
         ...session,
         messages: updatedMessages,
-        lastMessageAt: Date.now(),
+        lastMessageAt: hostNow(),
         lastMessageRole: 'user',  // Clear plan badge when user responds
         // Every status means the chat is working (enables multi-window sync): 'accepted' and
         // 'processing' run the message, and 'queued' waits behind the turn that is still running
@@ -704,7 +715,7 @@ export function handleUserMessage(
       },
       streaming,
     },
-    effects: [],
+    effects,
   }
 }
 
@@ -1020,7 +1031,7 @@ export function handleSessionArchived(
   const { session, streaming } = state
   return {
     state: {
-      session: { ...session, isArchived: true, archivedAt: Date.now() },
+      session: { ...session, isArchived: true, archivedAt: hostNow() },
       streaming,
     },
     effects: [],
@@ -1099,7 +1110,7 @@ export function handleCredentialRequest(
  */
 export function handleHookConfirm(
   state: SessionState,
-  event: HookConfirmEvent | SkillProposalEvent | GitAccountEvent | SkillCommandsRanEvent
+  event: HookConfirmEvent | SkillProposalEvent | GitAccountEvent | SourceSignInEvent | SkillCommandsRanEvent
 ): ProcessResult {
   const { session, streaming } = state
   const index = session.messages.findIndex(m => m.id === event.message.id)
@@ -1109,6 +1120,14 @@ export function handleHookConfirm(
   const messages = session.messages.slice()
   messages[index] = { ...messages[index]!, ...event.message }
   return { state: { session: { ...session, messages }, streaming }, effects: [] }
+}
+
+/** Like the cards above. When the turn has ended, the card moves below what the agent said after it: it has a later time then. */
+export function handleSourceSignIn(state: SessionState, event: SourceSignInEvent): ProcessResult {
+  const { session, streaming } = state
+  const before = session.messages.find(m => m.id === event.message.id)
+  if (!before || before.timestamp === event.message.timestamp) return handleHookConfirm(state, event)
+  return { state: { session: { ...session, messages: [...session.messages.filter(m => m !== before), event.message] }, streaming }, effects: [] }
 }
 
 /**

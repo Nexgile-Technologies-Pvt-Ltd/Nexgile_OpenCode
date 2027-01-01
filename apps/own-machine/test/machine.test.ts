@@ -4,12 +4,13 @@ import { X509Certificate } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { MachineFacts, MachineLoad } from '@nexgile/platform-client/schemas/own-machines'
+import { MachineLoad } from '@nexgile/platform-client/schemas/own-machines'
 import { confinementOf, tryOut } from '../src/confinement.ts'
 import { withoutValues } from '../src/docker.ts'
-import { cardsFrom, dockerInfo, Load, memoryUsed, processorTimes, type DockerInfo } from '../src/facts.ts'
+import { dockerInfo, Load, memoryUsed, processorTimes, type DockerInfo } from '../src/facts.ts'
 import { variablesFor } from '../src/machine.ts'
 import { RunnerCertificates } from '../src/tls.ts'
+import { factsOf } from '../src/linux.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'machine-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
@@ -51,7 +52,8 @@ describe("the runners' certificates", () => {
     expect(leaf.ca).toBe(false)
     expect(key).toContain('PRIVATE KEY')
     expect(new X509Certificate(RunnerCertificates.in(join(dir, 'other')).issue('x').certificate).verify(authority!.publicKey)).toBe(false)
-    expect(statSync(join(folder, 'runners-ca.key')).mode & 0o777).toBe(0o600)
+    // on Windows the rights of the folder count, which native.integration.ts tries
+    if (process.platform !== 'win32') expect(statSync(join(folder, 'runners-ca.key')).mode & 0o777).toBe(0o600)
   })
   test('the authority stays over a start, and a new one comes while the old one still counts', () => {
     const before = readFileSync(join(folder, 'runners-ca.pem'), 'utf8')
@@ -82,16 +84,21 @@ describe('what the machine has', () => {
     expect(asked({ ...info, OSType: 'windows' })).rejects.toThrow('Linux on x86-64')
     expect(asked({ ...info, Architecture: 'riscv64' })).rejects.toThrow('Linux on x86-64')
   })
-  test('its graphics cards, and how busy it is', () => {
-    expect(cardsFrom('NVIDIA RTX 6000 Ada Generation, 49140\nNVIDIA A100, 40960\n')).toEqual([{ name: 'NVIDIA RTX 6000 Ada Generation', memoryMiB: 49_140 }, { name: 'NVIDIA A100', memoryMiB: 40_960 }])
-    expect(cardsFrom('NVIDIA-SMI has failed because it could not communicate with the driver.')).toEqual([])
+  test('is all of it for workspaces, or as much as its administrator gives', async () => {
+    const all = await asked(info)
+    const given = async (limits: Parameters<typeof factsOf>[2]) => (({ processors, memoryMiB }) => ({ processors, memoryMiB }))(factsOf(all, dir, limits, []))
+    expect(await given({})).toEqual({ processors: 32, memoryMiB: 131_072 })
+    expect(await given({ processors: 24, memoryGiB: 96 })).toEqual({ processors: 24, memoryMiB: 98_304 })
+    // more than there is stays what there is
+    expect(await given({ processors: 64, memoryGiB: 1_024 })).toEqual({ processors: 32, memoryMiB: 131_072 })
+  })
+  test('how busy it is', () => {
     expect(processorTimes('cpu  100 0 50 800 50 0 0 0 0 0\ncpu0 1 1 1 1')).toEqual({ busy: 150, all: 1_000 })
     expect(processorTimes('nothing')).toBeNull()
     expect(memoryUsed('MemTotal:       1000 kB\nMemFree: 1 kB\nMemAvailable:    250 kB\n')).toBe(75)
     const load = new Load(['/nowhere', dir]).now()
     expect(MachineLoad.parse(load)).toEqual(load)
     expect(load.disk).toBeGreaterThan(0)
-    expect(MachineFacts.shape.graphicsCards.safeParse(cardsFrom(Array.from({ length: 40 }, () => 'x, 1').join('\n'))).success).toBe(true)
   })
 })
 
@@ -101,7 +108,7 @@ describe('how a runner is confined', () => {
   test('with the profile that our own have, from files that this program writes', () => {
     const { dockerArgs, runtime } = confinementOf(settings)
     const args = dockerArgs.join(' ')
-    for (const one of ['--cap-drop', 'no-new-privileges', '--read-only', `seccomp=${dir}/security/seccomp-runner.json`, 'apparmor=nexgile-runner']) expect([one, args.includes(one)]).toEqual([one, true])
+    for (const one of ['--cap-drop', 'no-new-privileges', '--read-only', `seccomp=${join(dir, 'security', 'seccomp-runner.json')}`, 'apparmor=nexgile-runner']) expect([one, args.includes(one)]).toEqual([one, true])
     expect(runtime).toEqual([])
     expect(confinementOf({ ...settings, isolation: 'microvm' }).runtime).toEqual(['--runtime', 'io.containerd.kata.v2'])
     expect(JSON.parse(readFileSync(join(dir, 'security', 'seccomp-runner.json'), 'utf8')).defaultAction).toBe('SCMP_ACT_ERRNO')

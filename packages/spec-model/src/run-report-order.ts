@@ -65,10 +65,13 @@ export interface OrderedLine extends LineWeight {
 /** Where a line stands before anybody weighed it: two that contradict each other before one that stands on paper only, and that before a page that is there twice. */
 const FIRST: Readonly<Record<ReportLineKind, number>> = { contradicts: 45, differs: 43, missing: 40, only_on_paper: 35, unclear: 30, only_in_code: 25, twice: 5 };
 
-/** Words that speak for a cost, in the languages in which most projects are written. A guess: the agent reads the line itself. */
+/**
+ * Words that speak for a cost, in the languages in which most projects are written. A guess: the agent reads the line itself.
+ * Somebody who withdraws a request, or has the right to open a page, is no matter of law; a customer who withdraws from a contract is.
+ */
 const SPEAKS_FOR: Readonly<Record<ReportCost, RegExp>> = {
   safety: /\b(injur\w*|danger\w*|allerg\w*|poison\w*|overdos\w*|emergenc\w*|verletz\w*|gefahr\w*|gefähr\w*|notfall\w*|danger|urgence|blessure\w*|peligro\w*)\b/iu,
-  law: /\b(law|legal\w*|gdpr|vat|tax(?:es)?|invoice retention|right to|withdraw\w*|consent\w*|personal data|fingerprint\w*|biometr\w*|passwor\w*|gesetz\w*|steuer\w*|widerruf\w*|dsgvo|einwilligung\w*|fingerabdr\w*|loi|légal\w*|impôt\w*|rgpd|ley|impuesto\w*)\b/iu,
+  law: /\b(law|legal\w*|gdpr|vat|tax(?:es)?|invoice retention|right to (?:be forgotten|erasure|object|access|rectif\w*|return|cancel|complain)|(?:customer|buyer|consumer|contract|purchase|consent)s?\b[^.?!\n]{0,40}\bwithdraw\w*|withdraw\w*[^.?!\n]{0,40}\b(?:contract|purchase|consent|within \d+ days)|right (?:of|to) withdraw\w*|withdrawal (?:right|period|form|notice)|consent\w*|personal data|fingerprint\w*|biometr\w*|passwor\w*|gesetz\w*|steuer\w*|widerruf\w*|dsgvo|einwilligung\w*|fingerabdr\w*|loi|légal\w*|impôt\w*|rgpd|ley|impuesto\w*)\b/iu,
   money: /(?:[$€£¥]\s?\d|\d[\d.,]*\s?(?:[$€£¥]|eur\b|usd\b|euros?\b|dollars?\b))|\b(pay(?:s|ment\w*|ing)?|paid|charg\w*|refund\w*|price\w*|fee|fees|discount\w*|voucher\w*|invoice\w*|zahl\w*|bezahl\w*|preis\w*|rabatt\w*|gutschein\w*|rechnung\w*|erstatt\w*|gebühr\w*|paiement\w*|prix|rembours\w*|facture\w*|pago\w*|precio\w*|reembols\w*|factura\w*)\b/iu,
   often: /\b(every|each|always|all (?:orders|customers|users)|jede[rsnm]?|immer|alle|chaque|toujours|cada|siempre)\b/iu,
 };

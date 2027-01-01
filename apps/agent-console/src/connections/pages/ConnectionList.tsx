@@ -1,4 +1,5 @@
 /** All connections of an area: the name, what it is, how it stands and who works with it. Beside the one that is open, or alone where the window has room for only one of them. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { memo, useMemo } from 'react'
 import type { Language, Texts } from '../../i18n/index.ts'
 import { useNow, useTexts } from '../../state/console.tsx'
@@ -36,12 +37,12 @@ export function useLines(connections: readonly Listed[], find: string): Line[] {
       connections
         .map((one) => {
           const standing = standingOf(one, now)
-          return { line: { name: one.name, kind: systemName(t, one), tone: standing.tone, state: wordsOf(t, standing), users: usersOf(t, language, one.usedBy) }, text: [one.name, systemName(t, one), wordsOf(t, standing), ...(one.usedBy ?? [])].join('\n').toLowerCase() }
+          return { line: { name: one.name, kind: systemName(t, one), tone: standing.tone, state: wordsOf(t, standing), users: usersOf(t, language, one.usedBy) }, text: lookedFor([one.name, systemName(t, one), wordsOf(t, standing), ...(one.usedBy ?? [])].join('\n')) }
         })
         .toSorted((a, b) => a.line.name.localeCompare(b.line.name, 'en')),
     [connections, t, language, now],
   )
-  const words = find.trim().toLowerCase().split(/\s+/)
+  const words = lookedFor(find.trim()).split(/\s+/)
   return useMemo(() => lines.filter(({ text }) => words.every((word) => text.includes(word))).map(({ line }) => line), [lines, words.join(' ')])
 }
 

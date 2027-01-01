@@ -10,6 +10,9 @@
  */
 export const INLINE_MENU_SURFACE = 'popover-styled overflow-hidden text-foreground'
 
+/** A caret menu that is higher than its place (`inlineMenuMaxHeight`) scrolls its list; its title and its footer stay */
+export const INLINE_MENU_FITTED = 'flex flex-col *:shrink-0 [&>[data-menu-list]]:min-h-0 [&>[data-menu-list]]:shrink'
+
 /** Caret menus open upward from the caret, so they grow from their bottom-left corner. */
 export const INLINE_MENU_ORIGIN = 'origin-bottom-left'
 

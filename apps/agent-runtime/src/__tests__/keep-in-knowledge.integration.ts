@@ -164,6 +164,24 @@ describe('with the switch on', () => {
     expect(writers).toEqual(['closed-tickets'])
   })
 
+  test('whoever prepares the base for a new package chooses it before its first release is active, and no more after it is retired', async () => {
+    const { base } = await desk({ writers: [], agents: ['closed-tickets'] })
+    const offered = async (): Promise<Array<{ name: string; title: string }>> => (await good(as('ada', 'GET', `${AREA}/knowledge-base-choices`))).packages.filter(({ name }: any) => name === 'new-tickets')
+    expect(await offered()).toEqual([])
+    const files = ticketFiles((file, text) => (file === 'connections.yaml' ? text.replace('base: solutions', `base: ${base}`) : file === 'agent-package.yaml' ? text.replace('name: closed-tickets', 'name: new-tickets') : text))
+    const installed = await good(as('olga', 'POST', `${AREA}/releases`, await newRelease({ files })), 201)
+    expect(installed.release).toMatchObject({ package: 'new-tickets', isActive: false })
+    expect(installed.missingBases).toEqual([expect.objectContaining({ base, why: 'not_open' })])
+    const activate = () => as('olga', 'POST', `${AREA}/releases/${installed.release.id}/activate`, { reason: 'It is tested' })
+    expect((await activate()).status).toBe(409)
+    expect(await offered()).toEqual([{ name: 'new-tickets', title: 'Close a ticket and keep the solution' }])
+    await good(as('olga', 'PATCH', `${BASES}/${base}`, { writers: ['new-tickets'], agents: ['closed-tickets', 'new-tickets'] }))
+    await good(activate())
+    expect((await offered()).length).toBe(1)
+    await good(as('olga', 'POST', `${AREA}/releases/${installed.release.id}/retire`, { reason: 'Another one takes its place' }))
+    expect(await offered()).toEqual([])
+  })
+
   test('ten pages of a file are found less than half a minute after the step, and a base in use is not deleted', async () => {
     const { base } = await desk()
     const pages = Array.from({ length: 10 }, (_, page) => ({ lines: Array.from({ length: 40 }, (_, line) => `Page ${page + 1}, line ${line + 1}: the valve W-${page * 40 + line} is closed by hand.`) }))
@@ -176,6 +194,19 @@ describe('with the switch on', () => {
     const document = await documentOf(base, 'p-2', 'olga')
     expect(document).toMatchObject({ title: 'valves', hasFile: true, type: 'application/pdf', cameFrom: { workflow: 'keep-paper' } })
     expect((await as('ada', 'DELETE', `${BASES}/${base}`)).status).toBe(409)
+  })
+
+  test('a file that a step has opened with a key of the area is kept only when agents may read it (#2169)', async () => {
+    const { base } = await desk()
+    for (const [number, opened, isKept] of [['o-1', '{}', false], ['o-2', '{"agents": true}', true]] as const) {
+      const { id: paper } = await handIn(program!, `${number}.txt`, new TextEncoder().encode('What Vera gets'), people.olga)
+      await t.owner.unsafe('update files set opened = $1::text::jsonb where id = $2', [opened, paper])
+      const id = await keep({ number, paper })
+      await until('the step is over', async () => (await runOf(id)).endedAt !== null || (await runOf(id)).state === 'failed')
+      const problem = await problemOf(id, 'paper')
+      expect([number, problem?.code ?? null, (await documents(base)).some(({ name }) => name === number)]).toEqual([number, isKept ? null : 'content_refused', isKept])
+      if (!isKept) expect(problem.message).toContain('was opened with a key of the area, and agents may not read it. So it does not come into a knowledge base.')
+    }
   })
 
   test('names stay out where the step says so, and an order in a text is marked for whoever approves it and for the agent', async () => {

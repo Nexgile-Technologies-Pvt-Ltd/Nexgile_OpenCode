@@ -7,7 +7,7 @@
 import type { SpecExport, SpecImport, SpecImportChunk, SpecImportFile, SpecImportFileStatus, SpecImportRefusal, SpecImportResolution, SpecRepoStatus } from '@nexgile/platform-client'
 import { hasConflictMarkers } from '@nexgile/shared/artifacts/merge3'
 import { diffLines, sideBySideRows, type SideBySideRow } from '@nexgile/shared/artifacts/version-diff'
-import { isAzurePullRequestUrl, isMergeRequestUrl } from '@nexgile/shared/threads/pull-requests'
+import { isAzurePullRequestUrl, isMergeRequestUrl } from '@nexgile/shared/threads/pull-request-urls'
 import { codeOf, detailString, detailsOf, invalidFields, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { hostProblem } from './host-words'

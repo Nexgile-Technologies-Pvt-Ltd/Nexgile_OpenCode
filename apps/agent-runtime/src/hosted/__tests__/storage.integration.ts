@@ -24,6 +24,23 @@ afterAll(async () => {
   await dropDatabase(adminUrl, name)
 })
 
+test('the free room of the tables that all databases of the server share is not taken off', async () => {
+  const admin = new SQL(adminUrl, { max: 1 })
+  try {
+    // the words about a database stand in such a table: each new text leaves the room of the one before
+    await admin.unsafe(`do $$ begin for n in 1..3000 loop execute format('comment on database %I is %L', '${name}', (select string_agg(md5(n::text || m::text), '') from generate_series(1, 60) m)); end loop; end $$`)
+    await admin.unsafe('vacuum pg_shdescription')
+    const [{ shared, size }] = (await admin`select pg_relation_size('pg_shdescription')::float8 as shared, pg_database_size(${name})::float8 as size`) as [{ shared: number; size: number }]
+    expect(shared).toBeGreaterThan(5 * MB)
+    // nothing was deleted here yet
+    expect(await databaseMeter(adminUrl, name)()).toBeGreaterThan(0.8 * size)
+  } finally {
+    await admin.unsafe(`comment on database "${name}" is null`)
+    await admin.unsafe('vacuum pg_shdescription')
+    await admin.close()
+  }
+})
+
 test('what was deleted counts no more as soon as its room can be used again, also of long texts, and nothing of the look stays', async () => {
   const measure = () => databaseMeter(adminUrl, name)()
   const empty = await measure()
@@ -57,10 +74,10 @@ test('the pages of a large database are looked through seldom, and its size is a
   expect((await measure()) - before).toBeGreaterThan(5 * MB)
 })
 
-test('files are counted in a folder with all below it, and a folder that is not there has none', async () => {
+test('files are counted in a folder with all below it but those that are being written, and a folder that is not there has none', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'nexgile-storage-'))
-  await mkdir(join(folder, 'a/b'), { recursive: true })
-  await Promise.all([writeFile(join(folder, 'one'), 'x'.repeat(10)), writeFile(join(folder, 'a/b/two'), 'x'.repeat(5))])
+  await Promise.all([mkdir(join(folder, 'a/b'), { recursive: true }), mkdir(join(folder, '.making'))])
+  await Promise.all([writeFile(join(folder, 'one'), 'x'.repeat(10)), writeFile(join(folder, 'a/b/two'), 'x'.repeat(5)), writeFile(join(folder, '.making/half'), 'x'.repeat(100))])
   expect([await bytesOf(inFolder(folder)), await bytesOf(inFolder(join(folder, 'none')))]).toEqual([15, 0])
   await rm(folder, { recursive: true })
 })

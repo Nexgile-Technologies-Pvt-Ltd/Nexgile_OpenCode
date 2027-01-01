@@ -7,8 +7,9 @@ const quoted = (text: string): string => `"${text}"`
 const several = (number: number, one: string, more: string): string => `${count(number)} ${number === 1 ? one : more}`
 const OTHERS: Readonly<Record<OddCell['others'], string>> = { whole: 'whole numbers', decimal: 'numbers', date: 'days', time: 'times', boolean: 'yes or no' }
 const placeOf = ({ line, letter }: { line: number; letter: string }): string => `line ${count(line)}, column ${letter}`
+const cellAt = ({ line, letter, heading }: OddCell): string => (letter === null ? `line ${count(line)}, ${quoted(heading ?? '')}` : `${placeOf({ line, letter })}${heading === null ? '' : ` (${heading})`}`)
 const oddCells = (cells: readonly OddCell[], all: number): string =>
-  `${cells.map((cell) => `${quoted(cell.shown)} in ${placeOf(cell)}${cell.heading === null ? '' : ` (${cell.heading})`}`).join(', ')}${all > cells.length ? `, and ${several(all - cells.length, 'other', 'others')}` : ''}`
+  `${cells.map((cell) => `${quoted(cell.shown)} in ${cellAt(cell)}`).join(', ')}${all > cells.length ? `, and ${several(all - cells.length, 'other', 'others')}` : ''}`
 
 export function problemWords(problem: TableProblem): string {
   switch (problem.code) {
@@ -19,6 +20,9 @@ export function problemWords(problem: TableProblem): string {
     case 'long_text': return `The text in ${placeOf(problem)} has more than ${count(problem.most)} characters. Mostly a quotation mark was opened there and never closed. Nothing of the file was taken.`
     case 'not_calculated': return `The formula in ${placeOf(problem)} has no result in the file. Open it in Excel, save it, and add it again. Nothing of the file was taken.`
     case 'odd': return `The others in the column are ${OTHERS[problem.cells[0]!.others]}, and this is not one: ${oddCells(problem.cells, problem.count)}. Nothing of the file was taken.`
+    case 'broken_json': return `Line ${count(problem.line)} is no complete JSON: character ${count(problem.column)} of it does not fit. Nothing of the file was taken.`
+    case 'too_deep': return `Line ${count(problem.line)} has more than ${count(problem.most)} levels inside of each other. Nothing of the file was taken.`
+    case 'no_list': return 'There is no table in it: it needs a list of objects, or one object on each line.'
   }
 }
 
@@ -32,5 +36,6 @@ export function noteWords(note: TableNote): string {
     case 'no_headings': return 'There is no line with the names of the columns, so they are called by their letters.'
     case 'total_left_out': return `Line ${count(note.line)} is a sum (${quoted(note.text)}) and was left out, so that nothing is counted twice.`
     case 'words_left_out': return note.from === note.to ? `Line ${count(note.from)} below the table holds words, and is no row of it.` : `Lines ${count(note.from)} to ${count(note.to)} below the table hold words, and are no rows of it.`
+    case 'long_left_out': return `${note.headings.map(quoted).join(', ')} ${note.headings.length === 1 ? 'holds a text' : 'hold texts'} of more than ${count(note.most)} characters, and ${note.headings.length === 1 ? 'was' : 'were'} left out.`
   }
 }

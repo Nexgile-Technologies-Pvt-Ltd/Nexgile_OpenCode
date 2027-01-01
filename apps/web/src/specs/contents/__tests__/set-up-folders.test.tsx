@@ -42,13 +42,20 @@ describe('Set up folders', () => {
     expect(html.indexOf('data-structure-choice="features"')).toBeLessThan(html.indexOf('data-structure-choice="parts"'))
   })
 
-  test('what a project has nothing for is said and cannot be chosen; also while it is still read', () => {
-    for (const html of [view({ items: SPECS }), view({ items: SPECS, features: null, repositories: null })]) {
+  test('what a project has nothing for is said and cannot be chosen; while it is read, or could not be, nobody says that there is nothing', () => {
+    const none = [en('specs.contents.setUp.features.none'), en('specs.contents.setUp.repositories.none')]
+    const nothing = view({ items: SPECS })
+    const unknown = view({ items: SPECS, features: null, repositories: null })
+    for (const html of [nothing, unknown]) {
       expect(chosen(html)).toBe('parts')
-      expect(textOf(html)).toContain(en('specs.contents.setUp.features.none'))
-      expect(textOf(html)).toContain(en('specs.contents.setUp.repositories.none'))
       expect(html.match(/<input type="radio"[^>]*disabled=""/g)).toHaveLength(2)
     }
+    for (const words of none) {
+      expect(textOf(nothing)).toContain(words)
+      expect(textOf(unknown)).not.toContain(words)
+    }
+    expect(textOf(unknown)).toContain(en('specs.contents.setUp.features.text'))
+    expect(textOf(unknown)).toContain(en('specs.contents.setUp.repositories.text'))
   })
 
   test('what is in a folder already moves only when it is asked for; without the right no spec is started', () => {
@@ -65,6 +72,9 @@ describe('Set up folders', () => {
     expect(view({ onAskAgent: () => {} })).toContain('data-set-up-ask')
     expect(view()).not.toContain('data-set-up-ask')
     expect(requestOf.propose(0, en)).toBe(en('specs.agent.starters.new.request'))
+    // DPH-7: where a feature has one page, nobody asks for specs of a product of which nothing is written
+    expect(requestOf.propose(0, en, true)).toBe(en('specs.onePage.starter.request'))
+    expect(requestOf.propose(12, en, true)).toBe(en('specs.agent.starters.order.request'))
     expect(requestOf.propose(12, en)).toBe(en('specs.agent.starters.order.request'))
     expect(requestOf.divide('Orders\nand returns', en)).toContain('"Orders and returns"')
     expect(requestOf.review(['Shop', 'Checkout'], en)).toContain('"Shop / Checkout"')

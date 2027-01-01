@@ -15,6 +15,7 @@
 import type { Db, Tx } from '@nexgile/db'
 import type { AuditSink } from '../audit/sink.ts'
 import type { FlagService } from '../flags/flags.ts'
+import { hasFirstOwnerLink } from '../modules/installation/first-owner.ts'
 
 export type SignupDecision = 'allow' | 'signup_closed' | 'not_in_beta'
 
@@ -86,6 +87,39 @@ export function betaSignupGate(flags: Pick<FlagService, 'isEnabled'>): SignupGat
       return (await isAllowlisted(tx, input.email, now)) ? 'allow' : 'not_in_beta'
     },
   }
+}
+
+/** Whether a verified email has an open invitation into some organisation (in the caller's transaction). */
+export async function hasOpenInvitation(tx: Tx, email: string, now: Date): Promise<boolean> {
+  const address = email.trim().toLowerCase()
+  const rows = await tx.named('single_org.open_invitation')<{ invited: boolean }>`
+    select exists (
+      select 1 from invitations i
+      join organizations o on o.id = i.org_id and o.deleted_at is null
+      where i.email = ${address} and i.accepted_at is null and i.revoked_at is null and i.expires_at > ${now}
+    ) as invited`
+  return rows[0]?.invited === true
+}
+
+/**
+ * CTL-10: single-organisation mode. The first owner comes in by the link that the installation made for them
+ * (modules/installation/first-owner.ts), and everybody else by an invitation of the organisation, so a first sign-in
+ * makes an account only for an address that one of the two waits for; everyone else is
+ * `signup_closed`. The flags `cloud.signup` and `cloud.beta_allowlist` do not loosen this. An address the provider did
+ * not verify proves nothing, so it is refused.
+ */
+export function singleOrgSignupGate(): SignupGate {
+  return {
+    async decide(tx, input, now) {
+      if (!input.email || !input.emailVerified) return 'signup_closed'
+      return (await hasOpenInvitation(tx, input.email, now)) || (await hasFirstOwnerLink(tx, input.email, now)) ? 'allow' : 'signup_closed'
+    },
+  }
+}
+
+/** The gate for the deployment: single-organisation mode (CTL-10) or the hosted beta gate (OPS-16). */
+export function signupGateFor(flags: Pick<FlagService, 'isEnabled'>, singleOrg: boolean): SignupGate {
+  return singleOrg ? singleOrgSignupGate() : betaSignupGate(flags)
 }
 
 export interface WaitlistEntryInput {

@@ -9,12 +9,17 @@
  * - A notice names the apps Nexgile signed out in the last 30 days because a new one went past the limit of connected
  *   apps, until the person connects them again.
  * Organisation owners never see this page for other people: each person sees only their own grants.
+ *
+ * Above them, where an organisation has it, the sources of its workspaces that ask for the person's own account (CTL-7, `cloud.personal_sign_ins`), and the
+ * person's own secrets (CTL-8, `cloud.personal_secrets`).
  */
 import { formatDateTime } from '../format'
 import { useCallback, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OAuthGrantItem, OAuthGrantsList } from '@nexgile/platform-client'
 import { Plug } from 'lucide-react'
+import { OwnSourcesCard } from '../cloud/source-sign-ins/OwnSourcesCard'
+import { guidePath } from '../guides/guides'
 import { OAUTH_SCOPE_KEYS } from '../oauth/consent'
 import { DangerButton, Notice, SecondaryButton } from '../pages/page-parts'
 import { SettingsCard } from '../settings/components/SettingsCard'
@@ -22,8 +27,11 @@ import { SettingsTableSkeleton } from '../settings/components/SettingsLoading'
 import { SettingsDialog } from '../settings/components/SettingsDialog'
 import { ListEmpty } from '../settings/components/SettingsList'
 import { isHandledBySession } from '../shell/errors'
+import { useFlagInAny } from '../shell/flags'
 import { platform } from '../shell/platform'
+import { useKnownSession } from '../shell/session'
 import { useEverySpaceWording } from '../shell/space-wording'
+import { OwnSecrets } from './own-secrets/OwnSecrets'
 import { clientOriginKey, endedNames, grantsProblem, loadGrants, revokeGrant, type GrantsProblem } from './oauth-grants'
 
 type ListState = { status: 'loading' } | { status: 'ready'; list: OAuthGrantsList } | { status: 'failed'; problem: GrantsProblem }
@@ -77,9 +85,14 @@ export default function ConnectedApps() {
   }
 
   const grants = state.status === 'ready' ? state.list.grants : []
+  const spaces = useKnownSession().session?.memberships.filter(m => !m.suspended).map(m => m.orgId) ?? []
+  const hasOwnSources = useFlagInAny('cloud.personal_sign_ins', spaces) === 'on'
+  const startsThreads = useFlagInAny('cloud.start_outside', spaces) === 'on'
   return (
-    <div data-connected-apps="">
-      <SettingsCard id={`${id}-heading`} title={t('web.oauth.connectedApps.heading')} subtitle={t('web.oauth.connectedApps.intro')} icon={Plug}>
+    <div data-connected-apps="" className="flex min-w-0 flex-col gap-6">
+      {hasOwnSources && <OwnSourcesCard client={platform} />}
+      <OwnSecrets quiet />
+      <SettingsCard id={`${id}-heading`} title={t('web.oauth.connectedApps.heading')} subtitle={<p>{t('web.oauth.connectedApps.intro')}{startsThreads && <> <a href={guidePath('threads-from-tools')} target="_blank" rel="noreferrer noopener" className="font-medium text-accent underline underline-offset-4" data-connected-apps-guide="">{t('web.oauth.connectedApps.threadsGuide')}</a></>}</p>} icon={Plug}>
 
         {state.status === 'loading' && <SettingsTableSkeleton />}
         {state.status === 'failed' && (

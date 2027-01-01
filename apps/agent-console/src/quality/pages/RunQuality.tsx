@@ -8,7 +8,7 @@ import { MakeTestButton, useMakeTest } from '../../case-tests/use-make-test.tsx'
 import { testPath } from '../../case-tests/words.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import type { Times } from '../../runs/times.ts'
-import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { useAnswer, useConsole, useTexts, useWayOn } from '../../state/console.tsx'
 import { failureOf, isHeard, Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
@@ -39,10 +39,10 @@ export interface RunQualityProps {
 
 export function RunQuality({ area, run, name, isOver, isDeleted, times }: RunQualityProps) {
   const { t } = useTexts()
-  const { address } = useConsole()
+  const leadOn = useWayOn()
   const known = useAnswer('quality.run', { params: { area: area.id, run } })
   const { data, refresh } = known
-  const making = useMakeTest({ area: area.id, at: known.at, refresh, testOf: () => data?.caseTest?.id ?? null, onMade: (test) => address.go(testPath(area.id, test)) })
+  const making = useMakeTest({ area: area.id, at: known.at, refresh, testOf: () => data?.caseTest?.id ?? null, onMade: (test) => leadOn(testPath(area.id, test)) })
   const id = useId()
   useEffect(() => {
     if (isOver && data?.mayMark === false) void refresh()
@@ -95,8 +95,8 @@ export function RunQuality({ area, run, name, isOver, isDeleted, times }: RunQua
 function Judged({ area, one, isAlone }: { area: string; one: JudgedRun; isAlone: boolean }) {
   const texts = useTexts()
   const { t, language } = texts
-  const { agent, agentTitle, score, state, problem, judges, words, why } = one
-  const hidden = judges.length > 0 ? hiddenText(texts, words) : null
+  const { agent, agentTitle, score, state, problem, judges, why } = one
+  const hidden = judges.length > 0 ? hiddenText(texts, one) : null
   return (
     <div className="rounded-lg border bg-paper px-4 py-3 text-label">
       <p>

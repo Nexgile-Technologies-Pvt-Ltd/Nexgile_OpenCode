@@ -46,6 +46,9 @@ export interface Converted {
 export const pictureKey = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex').slice(0, 32)
 /** What a key looks like. */
 export const PICTURE_KEY = /^[0-9a-f]{32}$/
+/** DPH-8: a whole page of a PDF, asked for in place of a picture that stands in it. */
+export const PAGE_KEY = /^page-([1-9]\d{0,4})$/
+export const pageKey = (page: number): string => `page-${page}`
 export const pictureWords = (number: number): string => `[Picture ${number}: not read]`
 /** What stands for a picture that nobody described, in a text of `placePictures`. */
 export const UNREAD_PICTURES = /\[Picture \d+: not read\]/g

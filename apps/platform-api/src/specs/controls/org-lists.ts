@@ -7,7 +7,8 @@
  * Locks: the list, then the project that begins or stops using it.
  */
 import type { OrgTx } from '@nexgile/db'
-import { CONTROL_LIMITS, DEMAND_LIMITS, type ControlQuery, type CreateDemandListBody, type DemandList, type OrgControl, type OrgControlList, type OrgControlPage, type OrgRole } from '@nexgile/platform-client'
+import { CONTROL_LIMITS, DEMAND_LIMITS, type ControlQuery, type CreateDemandListBody, type DemandList, type OrgControl, type OrgControlList, type OrgControlPage } from '@nexgile/platform-client'
+import type { Who } from '../../authz/own-roles.ts'
 import { ApiError } from '../../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { viewableProjectCondition } from '../authz.ts'
@@ -28,9 +29,9 @@ interface UsingProject {
 }
 
 /** The live projects that use the organisation's lists (or one of them), by name, and whether the person can open each. */
-async function usingProjects(tx: OrgTx, userId: string, orgRole: OrgRole, listId?: string): Promise<UsingProject[]> {
+async function usingProjects(tx: OrgTx, userId: string, who: Who, listId?: string): Promise<UsingProject[]> {
   return tx.named('specs.controls.using_projects')<UsingProject>`
-    select u.list_id as "listId", p.id, p.key, left(p.name, 200) as name, coalesce(${viewableProjectCondition(tx, orgRole)}, false) as visible
+    select u.list_id as "listId", p.id, p.key, left(p.name, 200) as name, coalesce(${viewableProjectCondition(tx, who)}, false) as visible
     from demand_list_projects u join spec_projects p on p.org_id = u.org_id and p.id = u.project_id and p.archived_at is null
     left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
     where u.org_id = ${tx.orgId} ${listId === undefined ? tx.fragment`` : tx.fragment`and u.list_id = ${listId}`} order by lower(p.name), p.id`
@@ -39,10 +40,10 @@ async function usingProjects(tx: OrgTx, userId: string, orgRole: OrgRole, listId
 const projectJson = ({ id, key, name }: UsingProject) => ({ id, key, name })
 
 /** The organisation's lists of controls, the newest first, each with the projects that use it. */
-export async function orgLists(tx: OrgTx, userId: string, orgRole: OrgRole): Promise<{ projectId: string | null; items: OrgControlList[] }> {
+export async function orgLists(tx: OrgTx, userId: string, who: Who): Promise<{ projectId: string | null; items: OrgControlList[] }> {
   const project = await findOrgKnowledgeProject(tx)
   if (!project) return { projectId: null, items: [] }
-  const using = Map.groupBy(await usingProjects(tx, userId, orgRole), (p) => p.listId)
+  const using = Map.groupBy(await usingProjects(tx, userId, who), (p) => p.listId)
   const items = (await listJson(tx, userId, project.id)).map((list) => {
     const projects = using.get(list.id) ?? []
     return { list, projects: projects.filter((p) => p.visible).map(projectJson), projectCount: projects.length }
@@ -90,8 +91,9 @@ export async function leaveList(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
   const gone = await tx.named('specs.controls.leave')<{ id: string }>`delete from demand_list_projects where org_id = ${tx.orgId} and list_id = ${listId} and project_id = ${projectId} returning list_id as id`
   if (gone.length === 0) throw new ApiError('not_found')
   const [project, demands] = [tx.fragment`org_id = ${tx.orgId} and project_id = ${projectId}`, tx.fragment`demand_id in (select id from demands where org_id = ${tx.orgId} and list_id = ${listId})`]
-  await tx.named('specs.controls.leave_answers')`delete from demand_answers where ${project} and ${demands}`
+  // the requirements before the answers, as they follow the text of a page
   await tx.named('specs.controls.leave_requirements')`delete from demand_requirements where ${project} and ${demands}`
+  await tx.named('specs.controls.leave_answers')`delete from demand_answers where ${project} and ${demands}`
   await tx.named('specs.controls.leave_proofs')`delete from control_proofs where ${project} and ${demands}`
   await tx.named('specs.controls.leave_states')`delete from control_states where ${project} and ${demands}`
   await tx.named('specs.controls.leave_follow')`delete from control_follows where ${project} and list_id = ${listId}`
@@ -109,10 +111,10 @@ const cut = (text: string) => {
 }
 
 /** One page of the controls of an organisation's list, each with its state for the organisation and in the projects the person can open. */
-export async function orgControlPage(tx: OrgTx, userId: string, orgRole: OrgRole, listId: string, query: ControlQuery, today: string): Promise<OrgControlPage> {
+export async function orgControlPage(tx: OrgTx, userId: string, who: Who, listId: string, query: ControlQuery, today: string): Promise<OrgControlPage> {
   const own = await requireOrgProject(tx)
   const list = await requireList(tx, own, listId)
-  const using = await usingProjects(tx, userId, orgRole, listId)
+  const using = await usingProjects(tx, userId, who, listId)
   const shown = using.filter((p) => p.visible)
   const states = await loadControls(tx, { listId, projectIds: [own, ...using.map((p) => p.id)] }, today)
   const all = [...states.get(own)!.values()].map((c) => {

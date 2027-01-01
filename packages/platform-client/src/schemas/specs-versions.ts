@@ -37,6 +37,8 @@ export const VERSION_LIMITS = {
   pageMax: 100,
   /** AGT-2.4: the most Ask the agent chats a version keeps (`agentChats`). */
   agentChats: 20,
+  /** BIG-3: of the pages that one press took over with a page, those that its history names (`takenWith`). */
+  takenWithNames: 3,
 } as const
 
 /** A version name: 1 to 100 characters, unique among the document's versions (409 `name_taken`). */
@@ -79,6 +81,8 @@ export const DocumentVersionSummary = z.strictObject({
   restoredFromVersionId: Id.nullable(),
   /** LRN-5: the proposal of **Improve our skills** that this version of a skill came from, or went back; absent for every other. */
   skillProposalId: Id.optional(),
+  /** BIG-3: of the version that the agent's text came with: how many other pages the same press took over, and the names of the first. Absent when it came alone. */
+  takenWith: z.strictObject({ others: z.number().int().min(1), names: z.array(z.string().max(200)).min(1).max(VERSION_LIMITS.takenWithNames) }).optional(),
 })
 export type DocumentVersionSummary = z.infer<typeof DocumentVersionSummary>
 

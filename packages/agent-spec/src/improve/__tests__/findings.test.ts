@@ -48,7 +48,7 @@ const group = (n: number, over: Partial<MoreOfGroup> = {}, rest: Partial<WrongGr
 })
 const work = (over: Partial<ReportWork> = {}): ReportWork => {
   let n = 0
-  return { today: '2027-01-05', newId: () => `finding-${++n}`, hasVersion: () => null, runsSince: () => 1_000, ...over }
+  return { today: '2027-01-05', newId: () => `finding-${++n}`, hasVersion: () => null, takenBack: () => null, runsSince: () => 1_000, ...over }
 }
 const first = (): Finding => takeReport([], { groups: [group(1)] }, work())[0]!.finding
 
@@ -97,7 +97,8 @@ describe('what a report makes of the findings', () => {
 describe('a finding that was done with', () => {
   const repaired = (version: number | null): Finding => ({ ...first(), state: 'repaired', repaired: { at: '2027-01-06T12:00:00.000Z', version, seen: ['1.0.0'] } })
   const seenIn = (...versions: Array<[version: string, last: string]>) => ({ groups: [group(1, { last: versions[0]![1], versions: versions.map(([version, last]) => ({ version, last, cases: 1 })) })] })
-  const look = (was: Finding, report: Parameters<typeof takeReport>[1], hasVersion: ReportWork['hasVersion'] = () => null) => takeReport([was], report, work({ today: '2027-01-08', hasVersion }))[0]!
+  const look = (was: Finding, report: Parameters<typeof takeReport>[1], hasVersion: ReportWork['hasVersion'] = () => null, takenBack: ReportWork['takenBack'] = () => null) =>
+    takeReport([was], report, work({ today: '2027-01-08', hasVersion, takenBack }))[0]!
   it('stays repaired while only an older release makes the mistake', () => {
     const old = look(repaired(7), seenIn(['1.0.0', '2027-01-08T08:00:00.000Z']), (release) => release !== '1.0.0')
     expect(old.finding).toMatchObject({ state: 'repaired', repaired: { version: 7 } })
@@ -107,6 +108,16 @@ describe('a finding that was done with', () => {
     const back = look(repaired(7), seenIn(['1.1.0', '2027-01-08T08:00:00.000Z'], ['1.0.0', '2027-01-08T07:00:00.000Z']), (release) => release === '1.1.0')
     expect(back.steps).toContainEqual({ what: 'back', because: 'release', version: '1.1.0', cases: 6 })
     expect(back.finding).toMatchObject({ id: repaired(7).id, state: 'back', repaired: null })
+  })
+  it('opens again when the release with the repair was taken back and the older one goes on with the mistake', () => {
+    const since = (moment: string, ...versions: Parameters<typeof seenIn>) => look(repaired(7), seenIn(...versions), () => false, (version) => (version === 7 ? moment : null))
+    const back = since('2027-01-08T09:00:00.000Z', ['1.0.0', '2027-01-08T10:00:00.000Z'])
+    expect(back.steps).toContainEqual({ what: 'back', because: 'taken_back', version: '1.0.0', cases: 6 })
+    expect(back.finding).toMatchObject({ id: repaired(7).id, state: 'back', repaired: null })
+    // what happened before that says nothing: the repair was at work then
+    expect(since('2027-01-08T09:00:00.000Z', ['1.0.0', '2027-01-08T08:00:00.000Z']).finding.state).toBe('repaired')
+    // and it was repaired only after the release was gone
+    expect(since('2027-01-05T09:00:00.000Z', ['1.0.0', '2027-01-06T11:00:00.000Z']).finding.state).toBe('repaired')
   })
   it('goes by the releases of before when nobody knows where one comes from', () => {
     expect(look(repaired(7), seenIn(['1.0.0', '2027-01-08T08:00:00.000Z'])).finding.state).toBe('repaired')

@@ -34,7 +34,7 @@ test('folders: made, named, moved and deleted from the row and from their page',
   await expect(dialogOf(page, 'knowledge-note')).toHaveCount(0)
 
   await page.locator('[data-tree-add-button]').click()
-  expect(await menuOf(page)).toEqual(['Add files', 'Add a folder of files', 'New page', 'New folder', 'Clickable designs', 'New page only for you', 'Add files only for you'])
+  await expect.poll(() => menuOf(page), 'the line of the designs comes once they are read').toEqual(['Add files', 'Add a folder of files', 'New page', 'New folder', 'Clickable designs', 'New page only for you', 'Add files only for you'])
   await page.locator('[data-tree-add="folder"]').click()
   // a name that cannot be is told at the field
   await giveName(page, 'a/b')

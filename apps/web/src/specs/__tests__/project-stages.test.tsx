@@ -43,7 +43,9 @@ describe('DPH-6: how complete the features are, below the numbers', () => {
     expect(line(depth({ requirements: 1, criteria: 1, open: 1 }))![0]).toBe('How complete the features are: 1 requirement, 1 criterion, 1 case without an answer')
     expect(line(depth({ unchecked: 9 }))).toEqual(['How complete the features are: 163 requirements, 1,204 criteria, cases not checked yet', '/o/acme/specs/SHOP/features'])
     expect(line(depth({}))![0]).toBe('How complete the features are: 163 requirements, 1,204 criteria, every case has an answer')
-    expect(line(depth({ features: 0, requirements: 0, criteria: 0 }))![0]).toBe('How complete the features are: no requirement is written yet')
+    expect(line(depth({ requirements: 0, criteria: 0 }))![0]).toBe('How complete the features are: no requirement is written yet')
+    // beside "1 of 1 page written": the requirements of a change are there, and only no feature is
+    expect(line(depth({ features: 0, requirements: 0, criteria: 0 }))![0]).toBe('How complete the features are: no feature is described yet')
   })
   test('its place is kept while it is counted; it is not there with the switch off, or for who cannot open the features', () => {
     expect(line(null)![0]).toBe('How complete the features are:')

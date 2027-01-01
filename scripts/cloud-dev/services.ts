@@ -13,9 +13,9 @@ import { port } from './ports.ts'
 import { containerPorts } from './runners-mode.ts'
 import { otelProfileOn, platformApiOtelEnv, runnerOtelEnv } from './otel-profile.ts'
 
-export type DevServiceId = 'fake-github' | 'fake-gitlab' | 'fake-llm' | 'fake-oauth-mcp' | 'fake-documents' | 'fake-azure-devops' | 'fake-bitbucket' | 'fake-open-git' | 'dev-oidc' | 'platform-api' | 'web' | 'runner' | 'webhook-proxy' | 'container-gateway'
+export type DevServiceId = 'fake-github' | 'fake-gitlab' | 'fake-llm' | 'fake-oauth-mcp' | 'fake-documents' | 'fake-azure-devops' | 'fake-bitbucket' | 'fake-open-git' | 'fake-chats' | 'fake-clouds' | 'dev-oidc' | 'platform-api' | 'web' | 'runner' | 'webhook-proxy' | 'container-gateway'
 
-export const DEV_SERVICE_IDS: DevServiceId[] = ['fake-github', 'fake-gitlab', 'fake-llm', 'fake-oauth-mcp', 'fake-documents', 'fake-azure-devops', 'fake-bitbucket', 'fake-open-git', 'dev-oidc', 'platform-api', 'web', 'runner', 'webhook-proxy', 'container-gateway']
+export const DEV_SERVICE_IDS: DevServiceId[] = ['fake-github', 'fake-gitlab', 'fake-llm', 'fake-oauth-mcp', 'fake-documents', 'fake-azure-devops', 'fake-bitbucket', 'fake-open-git', 'fake-chats', 'fake-clouds', 'dev-oidc', 'platform-api', 'web', 'runner', 'webhook-proxy', 'container-gateway']
 
 export interface DevContext {
   paths: StackPaths
@@ -275,6 +275,30 @@ export const DEV_SERVICES: DevService[] = [
     env: () => ({}),
   },
   {
+    id: 'fake-chats',
+    command: ctx => ['bun', '--watch', 'infra/dev/fake-apps.ts', '--port', String(port(ctx.env, 'NEXGILE_DEV_CHATS_PORT'))],
+    requires: 'infra/dev/fake-apps.ts',
+    addedBy: 'DOR-5',
+    logPrefix: '[chats]',
+    port: env => port(env, 'NEXGILE_DEV_CHATS_PORT'),
+    url: env => localhost(port(env, 'NEXGILE_DEV_CHATS_PORT'), '/_dev'),
+    health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_CHATS_PORT'), '/healthz'), expectStatus: 200, timeoutMs: 30_000 }),
+    dependsOn: [],
+    env: () => ({}),
+  },
+  {
+    id: 'fake-clouds',
+    command: ctx => ['bun', '--watch', 'infra/dev/fake-clouds.ts', '--port', String(port(ctx.env, 'NEXGILE_DEV_CLOUDS_PORT'))],
+    requires: 'infra/dev/fake-clouds.ts',
+    addedBy: 'MCH-13',
+    logPrefix: '[clouds]',
+    port: env => port(env, 'NEXGILE_DEV_CLOUDS_PORT'),
+    url: env => localhost(port(env, 'NEXGILE_DEV_CLOUDS_PORT'), '/_dev'),
+    health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_CLOUDS_PORT'), '/healthz'), expectStatus: 200, timeoutMs: 30_000 }),
+    dependsOn: [],
+    env: () => ({}),
+  },
+  {
     id: 'dev-oidc',
     command: ctx => ['bun', 'apps/platform-api/scripts/dev-oidc.ts', '--port', String(port(ctx.env, 'NEXGILE_DEV_OIDC_PORT')), '--users', 'infra/dev/seed/users.json'],
     requires: 'apps/platform-api/scripts/dev-oidc.ts',
@@ -302,6 +326,8 @@ export const DEV_SERVICES: DevService[] = [
       // --profile=otel (OPS-04): request spans to the local collector, JSON lines for its file reader
       ...(otelProfileOn(ctx.flags.profiles) ? platformApiOtelEnv(ctx.env) : {}),
       ...platformApiGitLabEnv(ctx),
+      // WIS-4: a chat can ask the stack's own PostgreSQL, or a made-up warehouse on this machine
+      PLATFORM_ALLOW_PRIVATE_DATA_HOSTS: [ctx.env.PLATFORM_ALLOW_PRIVATE_DATA_HOSTS, '127.0.0.1/32'].filter(Boolean).join(','),
       // EVR-1: messages for the browsers of tests go to the made-up push service, beside the real ones
       PLATFORM_PUSH_TEST_ORIGIN: localhost(port(ctx.env, 'NEXGILE_DEV_DOCUMENTS_PORT')),
     }),
@@ -336,12 +362,15 @@ export const DEV_SERVICES: DevService[] = [
     disabledBy: flags => (flags.noWeb ? '--no-web' : null),
     // --web=dist: the production build served by WEB-10's web:serve (apps/web/scripts/serve-dist.ts, the
     // app and the frames site, with the headers of their _headers.json), so security tests see what a
-    // deployment sends.
+    // deployment sends. --web=tests: the same server with the development version of the app in a few files. The browser
+    // tests take half of the time with it: every test opens a browser that has nothing yet, and Vite then gives it
+    // thousands of files, one by one.
     variant: (ctx) => {
-      if (ctx.flags.web !== 'dist') return null
+      if (ctx.flags.web === 'dev') return null
       const scripts = rootScripts(ctx.paths.repoRoot)
-      if (!scripts['web:build'] || !scripts['web:serve']) return { kind: 'skip', reason: 'skipped (--web=dist added by WEB-10)' }
-      return { kind: 'command', cwd: ctx.paths.repoRoot, command: ['sh', '-c', 'bun run web:build && exec bun run web:serve'], startTimeoutMs: WEB_DIST_START_TIMEOUT_MS }
+      if (!scripts['web:build'] || !scripts['web:serve']) return { kind: 'skip', reason: `skipped (--web=${ctx.flags.web} added by WEB-10)` }
+      const command = ctx.flags.web === 'tests' ? 'bun run web:build:tests && exec bun run web:serve --tests' : 'bun run web:build && exec bun run web:serve'
+      return { kind: 'command', cwd: ctx.paths.repoRoot, command: ['sh', '-c', command], startTimeoutMs: WEB_DIST_START_TIMEOUT_MS }
     },
   },
   {

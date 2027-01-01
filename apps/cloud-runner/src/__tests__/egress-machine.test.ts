@@ -221,7 +221,8 @@ describe('the gateway on a machine', () => {
     }
   })
 
-  it('leads a port to a Unix socket, and to one that is made anew', async () => {
+  // The gateway runs in containers alone, and those are Linux
+  it.skipIf(process.platform === 'win32')('leads a port to a Unix socket, and to one that is made anew', async () => {
     const folder = mkdtempSync(join(tmpdir(), 'egress-'))
     const path = join(folder, 'platform.sock')
     try {

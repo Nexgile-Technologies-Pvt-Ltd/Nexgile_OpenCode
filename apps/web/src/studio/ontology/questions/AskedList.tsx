@@ -3,11 +3,13 @@ import { useDeferredValue, useId, useMemo, useState, type ReactNode } from 'reac
 import { useTranslation } from 'react-i18next'
 import { Check, Database, Search, TriangleAlert } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
-import type { StudioAsked, StudioMapKey, StudioMapState } from '@nexgile/platform-client'
+import type { StudioAsked, StudioMapState } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../../format'
 import { LoadingRows } from '../../../shell/LoadingState'
 import { ShellLink } from '../../../shell/ShellLink'
 import { MoreButton } from '../../changes/parts'
+import { useFindInAddress } from '../../find-in-address'
+import type { MapKey } from '../map-entry'
 import { FIELD, Problem } from '../parts'
 import { keyText, sameKey } from '../place'
 import { searchIn, type AskedSnapshot } from './asked-store'
@@ -18,8 +20,8 @@ const COLUMNS_NAMED = 3
 
 export interface AskedListProps {
   snapshot: AskedSnapshot
-  open: StudioMapKey | null
-  hrefOf(key: StudioMapKey): string
+  open: MapKey | null
+  hrefOf(key: MapKey): string
   onOpen(): void
   onRetry(): void
   /** What a person may do here: a draft from the database, a new number. */
@@ -29,7 +31,7 @@ export interface AskedListProps {
 export function AskedList({ snapshot: { asked, error, reading }, open, hrefOf, onOpen, onRetry, children }: AskedListProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [words, setWords] = useState('')
+  const [words, setWords] = useFindInAddress('find')
   const search = useMemo(() => (asked ? searchIn(asked) : null), [asked])
   // the field never waits for the list
   const wanted = useDeferredValue(words)
@@ -87,7 +89,7 @@ function Group<T>({ title, name, rows, children }: { title: string; name: string
 }
 
 interface Item { title: string; state: StudioMapState; checks: StudioAsked['tables'][number]['checks'] }
-function Line({ item, at, open, hrefOf, onOpen, icon, children }: { item: Item; at: StudioMapKey; open: StudioMapKey | null; hrefOf(key: StudioMapKey): string; onOpen(): void; icon?: ReactNode; children?: ReactNode }) {
+function Line({ item, at, open, hrefOf, onOpen, icon, children }: { item: Item; at: MapKey; open: MapKey | null; hrefOf(key: MapKey): string; onOpen(): void; icon?: ReactNode; children?: ReactNode }) {
   const { t } = useTranslation()
   const isOpen = sameKey(open, at)
   return (

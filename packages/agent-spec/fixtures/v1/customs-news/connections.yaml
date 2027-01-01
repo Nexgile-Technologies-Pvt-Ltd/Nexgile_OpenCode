@@ -1,0 +1,12 @@
+# Names only. The settings of the area say which service is behind each of them: "answers" needs Perplexity, and "press" needs Brave Search.
+connections:
+  answers:
+    kind: web
+    sites: [customs.example.test, "*.post.example.test", post.example.test]
+    title: Questions that a service on the internet answers
+    access: itself
+  press:
+    kind: web
+    sites: [customs.example.test, "*.post.example.test", post.example.test]
+    title: News, pictures and videos
+    access: itself

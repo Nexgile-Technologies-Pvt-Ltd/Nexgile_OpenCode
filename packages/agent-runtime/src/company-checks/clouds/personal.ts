@@ -27,6 +27,16 @@ const NAMES: ReadonlyArray<readonly [ContentShape, RegExp]> = [
   ['ip_address', /^IP_ADDRESS$/],
   ['mac_address', /^MAC_ADDRESS(_LOCAL)?$/],
   ['location', /^LOCATION_COORDINATES$/],
+  ['link', /^(URL|DOMAIN_NAME)$/],
+  ['date', /^DATE$/],
+  ['time', /^TIME$/],
+  ['age', /^AGE$/],
+  ['town', /^(CITY|LOCATION_CITY)$/],
+  ['country', /^(COUNTRY|LOCATION_COUNTRY)$/],
+  ['region', /^(STATE|LOCATION_(STATE|ADMINISTRATIVE))$/],
+  ['organisation', /^ORGANIZATION_NAME$/],
+  ['job', /^JOB_TITLE$/],
+  ['device_number', /^(IMEI_HARDWARE_ID|ICCID_NUMBER|IMSI_ID|ADVERTISING_ID)$/],
 ]
 
 export const shapeOf = (name: string): ContentShape | null => NAMES.find(([, names]) => names.test(name))?.[0] ?? null

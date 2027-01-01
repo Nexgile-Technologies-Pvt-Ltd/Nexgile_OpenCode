@@ -2,6 +2,7 @@
  * The way into a trial (HST-1): who gets through to the machine, what the machine hears of them, and what everybody else sees. The machine is made up, the way there is the real one.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { HOME, OFFICE, onlyFromOffice } from '../../../../test/helpers/address-list.ts'
 import { pathIn } from '../door.ts'
 import { trialsWorld, type TrialsWorld } from './trials-world.ts'
 
@@ -186,6 +187,35 @@ describe('a pass ends', () => {
     } finally {
       await w.t.admin`update memberships set role = 'admin' where org_id = ${c.orgA.id} and user_id = ${admin.userId}`
     }
+  })
+
+  test('at an address that the organisation did not list, and for what listens from there (CTL-4)', async () => {
+    const { w, c } = all
+    const from = (ip: string) => async (path = '/', headers: Record<string, string> = {}) => go(path, { ip, headers })
+    const [home, office] = [from(HOME), from(OFFICE)]
+    const listen = async (go: typeof home) => (await go('/events', { accept: 'text/event-stream' })).body!.getReader()
+    const readers = [await listen(home), await listen(office)] as const
+    for (const reader of readers) expect((await reader.read()).done).toBe(false)
+    const over = readers.map((reader) => reader.read().then(({ done }) => done, () => true))
+    try {
+      await onlyFromOffice(w, c.orgA.id, 'watch', [w])
+      expect((await home()).status).toBe(200)
+      await onlyFromOffice(w, c.orgA.id, 'on', [w])
+      // at once, although the door has just looked at this pass
+      expect([(await home()).status, (await office()).status]).toEqual([401, 200])
+      const refused = await home('/', PAGE)
+      expect(await refused.text()).not.toContain('a page of the trial')
+      pass5()
+      expect(await Promise.race([over[0], Bun.sleep(5_000).then(() => 'listens')])).toBe(true)
+      expect(await Promise.race([over[1], Bun.sleep(300).then(() => 'listens')])).toBe('listens')
+      // a new pass is not given from there either
+      const enter = (ip: string) => w.call(c.members.A.owner, 'GET', `/api/v1/orgs/${c.orgA.id}/studio/trial/enter`, undefined, { 'x-test-ip': ip })
+      expect((await enter(HOME)).body.error.code).toBe('address_refused')
+    } finally {
+      await onlyFromOffice(w, c.orgA.id, null, [w])
+      await readers[1].cancel()
+    }
+    expect((await home()).status).toBe(200)
   })
 
   test('with the trial, together with everything that listens', async () => {

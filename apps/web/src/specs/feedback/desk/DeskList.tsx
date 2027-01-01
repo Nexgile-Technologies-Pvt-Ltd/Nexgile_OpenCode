@@ -146,6 +146,11 @@ export function DeskList(props: DeskListProps) {
     if (hadChosen.current && props.chosen.size === 0) setChoosing(false)
     hadChosen.current = props.chosen.size > 0
   }, [props.chosen.size])
+  // EAS-3: the steps from one message to the next keep the row of the open one in sight
+  const newsBox = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (openKey) newsBox.current?.querySelector(`[data-desk-new="${CSS.escape(openKey)}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [openKey])
   const themes = props.themes && growingThemes(props.themes, props.now)
   const isOpenHidden = themes?.slice(THEMES_SHOWN).some((theme) => theme.key === openKey) ?? false
   const shown = themes && (showsAll || isOpenHidden ? themes : themes.slice(0, THEMES_SHOWN))
@@ -166,7 +171,7 @@ export function DeskList(props: DeskListProps) {
         {themes && shown && themes.length > shown.length && <button type="button" className={`${SPECS_LINK_ACTION} mx-3 self-start text-label-sm`} onClick={() => setShowsAll(true)} data-desk-themes-all="">{t('specs.feedback.desk.themes.all', { count: themes.length, n: formatNumber(themes.length) })}</button>}
       </section>
 
-      <section aria-labelledby="desk-news" className="flex min-w-0 flex-col gap-1.5" data-desk-news={news.items.length}>
+      <section ref={newsBox} aria-labelledby="desk-news" className="flex min-w-0 flex-col gap-1.5" data-desk-news={news.items.length}>
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3">
           <h2 id="desk-news" className={HEADING}>{t('specs.feedback.desk.news.title')}</h2>
           {canTriage && props.chosen.size === 0 && news.items.length > 1 && (

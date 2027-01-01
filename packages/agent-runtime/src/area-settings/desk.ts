@@ -58,6 +58,8 @@ export type SettingRefusal =
   | 'other_value'
   /** Something works with it and could not go on, such as a release. The message names it. */
   | 'in_use'
+  /** This change needs a role that whoever makes it does not have. */
+  | 'not_allowed'
   /** Something speaks against it, and it is allowed all the same: `doubts` say what, and the person says that they know (`knows`). */
   | 'to_confirm'
 
@@ -189,6 +191,8 @@ export class SettingsDesk {
     }
     const answers = await this.options.store.inArea(areaId, async (tx) => {
       const done: Array<{ name: string; answer: SettingAnswer }> = []
+      // all of them before the first change holds the area: who installs a release holds the releases first, and then the area
+      for (const { users } of ready) await users?.hold(tx)
       for (const { change, checked, users, also } of ready) {
         const answer = await this.makeIn(tx, areaId, change, checked, users, { also })
         // what holds already is what somebody wants, and is no reason to leave out the others
@@ -380,7 +384,10 @@ export class SettingsDesk {
 
   /** Why nobody can make this change now: something needs what it takes away. */
   private async neededBy(tx: AreaTx, areaId: string, named: NamedKind, users: SettingUsers<unknown> | null, newest: SettingRow | null, { value, by }: { value: Json | null; by: string }): Promise<(SettingAnswer & { kind: 'refused' }) | null> {
-    const problems = (await users?.problems(tx, { key: named.key!, before: this.before(areaId, named, newest), after: this.held(areaId, named, { value }), by })) ?? []
+    const change = { key: named.key!, before: this.before(areaId, named, newest), after: this.held(areaId, named, { value }), by }
+    const mayNot = (await users?.mayNot?.(tx, change)) ?? null
+    if (mayNot !== null) return refuse('not_allowed', mayNot)
+    const problems = (await users?.problems(tx, change)) ?? []
     return problems.length > 0 ? refuse('in_use', problems.map(({ message }) => message).join(' ')) : null
   }
 
@@ -405,16 +412,16 @@ export class SettingsDesk {
   private async add(tx: AreaTx, areaId: string, { named, write }: Checked, newest: SettingRow | null, row: Omit<SettingRow, 'keyId' | 'seal'>, knew: readonly string[]): Promise<void> {
     await addSetting(tx, { ...row, ...sealSetting(this.options.keys, areaId, row) })
     const { kind, key } = named
-    if (kind.keyed && kind.apply) {
-      await kind.apply(tx, { areaId, key: key!, before: this.before(areaId, named, newest), after: this.held(areaId, named, row), number: row.number, by: row.approvedBy ?? row.by, at: row.at })
-    }
+    const [before, after] = [this.before(areaId, named, newest), this.held(areaId, named, row)]
+    if (kind.keyed && kind.apply) await kind.apply(tx, { areaId, key: key!, before, after, number: row.number, by: row.approvedBy ?? row.by, at: row.at })
+    const allowsMore = kind.looser !== undefined && before !== undefined && after !== undefined && kind.looser(before, after).length > 0
     // another copy of the program can have done it a moment ago, and what stands there since then is newer
     if (!isInstead(named, newest?.value ?? null)) await write?.(tx, row.approvedBy ?? row.by)
     await addAreaEvent(tx, this.options.clock, {
       type: 'setting.changed',
       v: 1,
       actor: actorOfChange(row.approvedBy ?? row.by),
-      details: { number: row.number, name: row.name, value: settingDigest(row.value), ...asSwitch(row.value), replaces: row.replaces, reason: row.reason, ...(row.backTo === null ? {} : { backTo: row.backTo }), ...(row.approvedBy === null ? {} : { proposedBy: row.by }), ...(knew.length === 0 ? {} : { knew: [...knew] }) },
+      details: { number: row.number, name: row.name, value: settingDigest(row.value), ...asSwitch(row.value), replaces: row.replaces, reason: row.reason, ...(allowsMore && { allowsMore }), ...(row.backTo === null ? {} : { backTo: row.backTo }), ...(row.approvedBy === null ? {} : { proposedBy: row.by }), ...(knew.length === 0 ? {} : { knew: [...knew] }) },
     })
   }
 

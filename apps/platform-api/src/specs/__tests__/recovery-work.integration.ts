@@ -26,6 +26,7 @@ import { treeOfDraft, type DraftFeature } from '@nexgile/spec-model/product-tree
 import type { OrgTx } from '@nexgile/db'
 import { setDefaultAiConnection, shareAiConnection, type SharedAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { allowModels, HAIKU, offerModels, OPUS, SONNET } from '../../../test/helpers/offered-models.ts'
+import { asksForDesigns, designsAsked, designText } from '../../../test/helpers/design-answers.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import type { SpecsAgentConfig, SpecsRecoveryConfig } from '../../config.ts'
@@ -45,8 +46,8 @@ import { TREE_LIMITS } from '../recovery/tree-service.ts'
 import { writeTree } from '../recovery/tree-store.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { startRun } from '../recovery/service.ts'
-import { LEASE_MS, recoverySpendToday, RECOVERY_WORK_JOB } from '../recovery/work-store.ts'
-import { AREA_TIMEOUT_MS, FAILED_WAIT_MS, workRun, type RecoveryWorkEnv } from '../recovery/work.ts'
+import { FAILED_WAIT_MS, LEASE_MS, recoverySpendToday, RECOVERY_WORK_JOB } from '../recovery/work-store.ts'
+import { AREA_TIMEOUT_MS, workRun, type RecoveryWorkEnv } from '../recovery/work.ts'
 import { saysSorted } from '../code-sorts/__tests__/known.ts'
 import { saysUnused } from '../unused-code/__tests__/known.ts'
 import { archiveProject, connectRepository, createProject, DEFAULT_SPECS_LIMITS, disconnectRepository, putMember, type SpecsContext } from '../store.ts'
@@ -82,6 +83,7 @@ interface Doc {
   name?: string
   parent?: string
   type?: 'feature' | 'system_design'
+  markdown?: string
 }
 interface Act {
   docs?: Doc[]
@@ -97,7 +99,7 @@ interface Act {
 }
 interface AgentTurn {
   req: SpecAgentChatRequest
-  /** The first place it may read; `merge` for the answer that compares the features. */
+  /** The first place it may read; `merge` for the answer that compares the features, `designs` for one that writes how features work inside (DGN-3). */
   place: string
   /** How many answers this place had before in its run. */
   before: number
@@ -122,15 +124,19 @@ let runnerGone = false
 let refuse: (place: string) => Error | null = () => null
 const noMerge: Act = { text: 'No such pair.\n\n```json\n{ "merges": [] }\n```', costUsd: 0.1 }
 const titleOf = (place: string) => `Feature of ${place.replace(/[^a-z0-9]+/gi, ' ').trim() || 'everything'}`
-/** An area: one feature and its design. */
+/** The designs of the features of an area, each with all of its sections (DGN-3). */
+const designs: Script = (t) => ({ docs: designsAsked(t.req.prompt).map(({ feature, name }): Doc => ({ title: `${feature} design`, name, type: 'system_design', markdown: designText() })) })
+/** The answers that write the features of areas or branches. */
+const writers = () => turns.filter((t) => t.place !== 'designs')
 /** A branch: what is left of its pages, as its lines say it (WHL-3). */
-const branch: Script = (t) => ({
+const branch: Script = (t) => (t.place === 'designs' ? designs(t) : {
   docs: [...t.req.prompt.matchAll(/^\d+\. (Doing [A-Z0-9-]+)\n {3}To write: (.*)$/gm)].flatMap(([, title, left]): Doc[] => [
     ...(/\bits page(?! is there)/.test(left!) ? [{ title: title! }] : []),
     ...(/\bits design(?! is there)/.test(left!) ? [{ title: `Design of ${title}`, type: 'system_design' as const }] : []),
   ]),
 })
-const usual: Script = (t) => (t.place === 'merge' ? noMerge : { docs: [{ title: titleOf(t.place) }, { title: `Design of ${titleOf(t.place)}`, type: 'system_design' }] })
+/** An area: one feature and its design, which another answer writes in full depth. */
+const usual: Script = (t) => (t.place === 'merge' ? noMerge : t.place === 'designs' ? designs(t) : { docs: [{ title: titleOf(t.place) }, { title: `Design of ${titleOf(t.place)}`, type: 'system_design' }] })
 let script: Script = usual
 
 async function toolCall(token: string, name: string, args: Record<string, unknown>): Promise<Called> {
@@ -154,15 +160,15 @@ const toolsOf = async (token: string): Promise<string[]> => {
 
 function sendHandler(args: unknown[]): unknown {
   const req = checkSpecAgentChatRequest(args[1])
-  const place = req.reads?.places[0] ?? 'merge'
+  const place = req.reads?.places[0] ?? (asksForDesigns(req.prompt) ? 'designs' : 'merge')
   const refused = refuse(place)
   if (refused) throw refused
   const working = turns.filter((t) => !t.ended)
   // WHL-3: the branches of a tree write side by side, also in one repository
-  const isBranch = req.prompt.includes('<untrusted_features>')
+  const isBranch = req.prompt.includes('<untrusted_features>') || place === 'designs'
   if (working.length >= (isBranch ? RECOVERY_LIMITS.branchesAtOnce : RECOVERY_LIMITS.areasAtOnce)) problems.push('too many answers at once')
   if (!isBranch && working.some((t) => t.req.reads?.repository === req.reads?.repository && t.req.chatId !== req.chatId && t.place !== 'merge' && place !== 'merge')) problems.push(`two answers in ${req.reads?.repository}`)
-  if (!req.reads) problems.push('an answer without its places')
+  if (!req.reads && place !== 'designs') problems.push('an answer without its places')
   let seq = 0
   const t: AgentTurn = {
     req,
@@ -178,7 +184,7 @@ function sendHandler(args: unknown[]): unknown {
     },
     async propose(doc) {
       const design = doc.type === 'system_design'
-      const input = { type: doc.type ?? 'feature', title: doc.title, summary: 'From the code', markdown: design ? '## Overview\n\nHow it works.\n' : '## Overview\n\nWhat it does.\n', ...(design ? { scope: 'service' } : {}), ...(doc.name ? { name: doc.name } : {}), ...(doc.parent ? { parent: doc.parent } : {}) }
+      const input = { type: doc.type ?? 'feature', title: doc.title, summary: 'From the code', markdown: doc.markdown ?? (design ? '## Overview\n\nHow it works.\n' : '## Overview\n\nWhat it does.\n'), ...(design ? { scope: 'service' } : {}), ...(doc.name ? { name: doc.name } : {}), ...(doc.parent ? { parent: doc.parent } : {}) }
       const first = await t.call('propose_document', input)
       if (first.structuredContent?.code !== 'rules_not_read') return first
       // the team's rules for a design are read once in each answer
@@ -446,7 +452,7 @@ const sum = (list: readonly number[]) => Math.round(list.reduce((a, b) => a + b,
 
 describe('the branches of a tree (WHL-1)', () => {
   const change = async (on: boolean) => {
-    await changeFlag(w.t.db, 'specs.full_depth', () => ({ enabled: true, allowOrgs: on ? [A] : [] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'WHL-1 test' })
+    await changeFlag(w.t.db, 'specs.full_depth', () => ({ enabled: true, allowOrgs: on ? [A] : [], denyOrgs: on ? [] : [A] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'WHL-1 test' })
     await w.deps.flags.refresh()
   }
   beforeAll(() => change(true))
@@ -493,12 +499,17 @@ describe('the branches of a tree (WHL-1)', () => {
     await pass(ids, 60, isOver(ids))
     expect(problems).toEqual([])
     expect(await run(ids)).toMatchObject({ state: 'done', way: 'tree', areas: { done: 3, failed: 0 }, merges: [] })
-    expect((await jobs(ids)).map((j) => j.kind)).toEqual(['area', 'area', 'area'])
+    // the message about ready pages speaks of families of features
+    expect([...(await w.t.admin`select payload ->> 'way' as way from notifications where type = 'specs.recovery_run.areas_ready' and payload ->> 'runId' = ${ids.runId}`)]).toEqual([{ way: 'tree' }])
+    // one answer for each branch, and after them one for the designs of each (DGN-3)
+    expect((await jobs(ids)).map((j) => j.kind)).toEqual(Array.from({ length: 6 }, () => 'area'))
+    expect(turns.map((t) => t.place === 'designs')).toEqual([false, false, false, true, true, true])
+    expect((await documents(ids)).filter((d) => d.kind === 'system_design').length).toBe(4)
     expect((await documents(ids)).filter((d) => d.kind === 'feature').map((d) => d.title).sort()).toEqual(['Doing CAT', 'Doing CAT-REV', 'Doing OLD-NEW', 'Doing ORD'])
 
     const [first] = turns.filter((t) => t.req.prompt.includes('1. Doing CAT\n'))
     expect(first!.req.reads).toEqual({ repository: names.alpha, places: ['/'] })
-    expect(first!.req.prompt).toContain('2. Doing CAT-REV\n   To write: its page and its design\n   The ids of its rules: REQ-CAT-REV-001, REQ-CAT-REV-002 and so on\n   What a person does with it: People do CAT-REV.\n   Under: Doing CAT\n   Its code: src/reviews/ (30 files)')
+    expect(first!.req.prompt).toContain('2. Doing CAT-REV\n   To write: its page\n   The ids of its rules: REQ-CAT-REV-001, REQ-CAT-REV-002 and so on\n   What a person does with it: People do CAT-REV.\n   Under: Doing CAT\n   Its code: src/reviews/ (30 files)')
     expect(/<untrusted_neighbours>([\s\S]*?)<\/untrusted_neighbours>/.exec(first!.req.prompt)![1]!.trim().split('\n')).toEqual(['- Doing ORD | People do ORD.', '- Doing OLD-NEW | People do OLD-NEW.'])
     expect(turns.find((t) => t.req.prompt.includes('1. Doing ORD\n'))!.req.prompt).toContain('src/mail.ts (another feature describes it: read it only)')
     // what a person left out is nowhere
@@ -580,7 +591,7 @@ describe('the branches of a tree (WHL-1)', () => {
     /** So many branches are written; the next one may be at work. */
     const written = (ids: Ids, n: number) => async () => (await run(ids)).areas.done >= n
     /** The model of each answer, by the feature it wrote. */
-    const asked = () => turns.map((t) => `${/^1\. Doing ([A-Z-]+)$/m.exec(t.req.prompt)?.[1] ?? 'last'} ${t.req.model ?? 'default'}`)
+    const asked = () => writers().map((t) => `${/^1\. Doing ([A-Z-]+)$/m.exec(t.req.prompt)?.[1] ?? 'last'} ${t.req.model ?? 'default'}`)
     const setModel = (ids: Ids, body: unknown, who = P.editor) => call(who, 'specs.recovery.setModel', ids, body)
     const told = async (ids: Ids) => ((await w.t.admin`select payload ->> 'reason' as reason from notifications where payload ->> 'runId' = ${ids.runId} and type = 'specs.recovery_run.paused' and user_id = ${P.editor.userId} order by created_at`) as Array<{ reason: string }>).map((r) => r.reason)
 
@@ -590,10 +601,11 @@ describe('the branches of a tree (WHL-1)', () => {
       await pass(ids, 60, isOver(ids))
       expect(problems).toEqual([])
       const end = await run(ids)
-      expect(end).toMatchObject({ state: 'done', model: { word: 'recommended', mayBeWeaker: false, models: { strong: OPUS }, away: [], did: [{ step: 'write', model: OPUS, insteadOf: null, count: 2 }] } })
+      expect(end).toMatchObject({ state: 'done', model: { word: 'recommended', mayBeWeaker: false, models: { strong: OPUS }, away: [], did: [{ step: 'write', model: OPUS, insteadOf: null, count: 4 }] } })
       expect(asked()).toEqual([`CAT ${OPUS}`, `ORD ${OPUS}`])
-      expect(turns.map((t) => t.req.llmConnection)).toEqual([`org-${connection.slug}`, `org-${connection.slug}`])
-      expect((await areas(ids)).map((a) => a.models)).toEqual([[{ model: OPUS, insteadOf: null, word: 'recommended' }], [{ model: OPUS, insteadOf: null, word: 'recommended' }]])
+      expect(turns.map((t) => t.req.llmConnection)).toEqual(Array.from({ length: 4 }, () => `org-${connection.slug}`))
+      // the designs are written with the strong one too (DGN-3)
+      expect((await areas(ids)).map((a) => a.models)).toEqual(Array.from({ length: 4 }, () => [{ model: OPUS, insteadOf: null, word: 'recommended' }]))
       const report = ok<{ models?: unknown }>(await w.call(P.editor, 'GET', `/api/v1/orgs/${A}/spec-projects/${ids.projectId}/recovery-runs/${ids.runId}/report`))
       expect(report.models).toEqual(end.model!.did)
       const entries = (await w.t.admin`select details from audit_events where action = 'specs.recovery_run.changed' and target_id = ${ids.runId} order by seq`) as Array<{ details: Record<string, unknown> }>
@@ -631,8 +643,9 @@ describe('the branches of a tree (WHL-1)', () => {
       expect([strong >= 2, strong <= 3]).toEqual([true, true])
       expect(asked()).toEqual(['CAT', 'ORD', 'RET', 'PAY'].map((code, i) => `${code} ${i < strong ? OPUS : HAIKU}`))
       expect((await documents(ids)).slice(0, there.length)).toEqual(there)
-      expect((await run(ids)).model!.did.map((d) => [d.model, d.count])).toEqual([[OPUS, strong], [HAIKU, 4 - strong]])
-      expect((await areas(ids)).map((a) => a.models!.map((m) => m.word))).toEqual([0, 1, 2, 3].map((i) => [i < strong ? 'strong' : 'quick']))
+      // and the four answers after them, which write the designs (DGN-3)
+      expect((await run(ids)).model!.did.map((d) => [d.model, d.count]).toSorted()).toEqual([[HAIKU, 8 - strong], [OPUS, strong]])
+      expect((await areas(ids)).map((a) => a.models!.map((m) => m.word))).toEqual([0, 1, 2, 3, 4, 5, 6, 7].map((i) => [i < strong ? 'strong' : 'quick']))
     })
 
     test('two people change it at the same moment: one wins, and the other one hears of it', async () => {
@@ -664,7 +677,7 @@ describe('the branches of a tree (WHL-1)', () => {
       await allowOnly(null)
       await pass(ids, 60, async () => (await run(ids)).state === 'done')
       expect(asked().every((a) => a.endsWith(OPUS))).toBe(true)
-      expect((await run(ids)).model).toMatchObject({ away: [], did: [{ model: OPUS, count: 4 }] })
+      expect((await run(ids)).model).toMatchObject({ away: [], did: [{ model: OPUS, count: 8 }] })
       expect(await told(ids)).toEqual(['model_away'])
     })
 
@@ -680,8 +693,8 @@ describe('the branches of a tree (WHL-1)', () => {
       ok(await call(P.editor, 'specs.recovery.continue', ids))
       await pass(ids, 60, async () => (await run(ids)).state === 'done')
       const strong = asked().filter((a) => a.endsWith(OPUS)).length
-      expect([strong > 0, strong < 4, turns.length]).toEqual([true, true, 4])
-      expect((await run(ids)).model!.did).toEqual([{ step: 'write', model: OPUS, insteadOf: null, count: strong }, { step: 'write', model: SONNET, insteadOf: OPUS, count: 4 - strong }])
+      expect([strong > 0, strong < 4, writers().length, turns.length]).toEqual([true, true, 4, 8])
+      expect((await run(ids)).model!.did).toEqual(expect.arrayContaining([{ step: 'write', model: OPUS, insteadOf: null, count: strong }, { step: 'write', model: SONNET, insteadOf: OPUS, count: 8 - strong }]))
       expect((await areas(ids))[3]!.models).toEqual([{ model: SONNET, insteadOf: OPUS, word: 'recommended' }])
     })
 
@@ -692,7 +705,7 @@ describe('the branches of a tree (WHL-1)', () => {
       await work(ids, written(ids, 1))
       const from = w.clock.now
       script = (t) => (w.clock.now < from + 20 * MINUTE ? NO_ANSWER : writes(t))
-      const questions = turns.length
+      const questions = writers().length
       await pass(ids, 10)
       const waits = await run(ids)
       expect(waits.areas.done).toBeLessThan(4)
@@ -702,12 +715,12 @@ describe('the branches of a tree (WHL-1)', () => {
       expect(Date.parse(silent!.nextAt!)).toBeGreaterThan(w.clock.now - MINUTE)
       await pass(ids, 60, isOver(ids))
       const end = await run(ids)
-      expect(end).toMatchObject({ state: 'done', areas: { done: 4, failed: 0 }, model: { away: [], did: [{ model: OPUS, count: 4 }] } })
+      expect(end).toMatchObject({ state: 'done', areas: { done: 4, failed: 0 }, model: { away: [], did: [{ model: OPUS, count: 8 }] } })
       expect(turns.every((t) => t.req.model === OPUS)).toBe(true)
       // after 1, 2, 3, 4 and 5 minutes, and then the one that was answered
-      expect(turns.length - questions).toBeLessThanOrEqual(9)
-      // a try of a branch counts only when its answer brought nothing (WHL-3)
-      expect((await areas(ids)).map((a) => [a.tries, a.lastError])).toEqual([[0, null], [0, null], [0, null], [0, null]])
+      expect(writers().length - questions).toBeLessThanOrEqual(9)
+      // a try of a branch counts only when its answer brought nothing (WHL-3); a row of designs counts the one answer that wrote them (DGN-3)
+      expect((await areas(ids)).map((a) => [a.tries, a.lastError])).toEqual([0, 0, 0, 0, 1, 1, 1, 1].map((tries) => [tries, null]))
       expect(await told(ids)).toEqual([])
     })
 
@@ -722,9 +735,41 @@ describe('the branches of a tree (WHL-1)', () => {
       expect(waits).toMatchObject({ state: 'running', pause: null, areas: { failed: 0, done: 0 }, model: { away: [{ model: OPUS, why: 'no_answer', isReplaced: false }] } })
       expect(waits.areas.running).toBeLessThanOrEqual(1)
       await pass(ids, 60, isOver(ids))
-      expect(await run(ids)).toMatchObject({ state: 'done', areas: { done: 6, failed: 0 }, model: { away: [], did: [{ model: OPUS, insteadOf: null, count: 6 }] } })
-      expect((await documents(ids)).map((d) => d.title).toSorted()).toEqual(['CAT', 'CRT', 'ORD', 'PAY', 'RET', 'SHP'].flatMap((code) => [`Doing ${code}`, `Design of Doing ${code}`]).toSorted())
-      expect((await areas(ids)).map((a) => [a.tries, a.lastError])).toEqual(Array.from({ length: 6 }, () => [0, null]))
+      expect(await run(ids)).toMatchObject({ state: 'done', areas: { done: 6, failed: 0 }, model: { away: [], did: [{ model: OPUS, insteadOf: null, count: 12 }] } })
+      expect((await documents(ids)).map((d) => d.title).toSorted()).toEqual(['CAT', 'CRT', 'ORD', 'PAY', 'RET', 'SHP'].flatMap((code) => [`Doing ${code}`, `Doing ${code} design`]).toSorted())
+      expect((await areas(ids)).map((a) => [a.tries, a.lastError])).toEqual(Array.from({ length: 12 }, (_, i) => [i < 6 ? 0 : 1, null]))
+    })
+
+    test('silent while a feature is written, while its design is, and while the features are compared: it is asked again and again, and nothing of it counts as a try', async () => {
+      const silent = new Map<string, number>()
+      const kindOf = (t: AgentTurn) => (t.place === 'designs' || t.place === 'merge' ? t.place : 'feature')
+      const silentFor = (minutes: number, kind: string) => void silent.set(kind, w.clock.now + minutes * MINUTE)
+      const talks = (then: Script): Script => (t) => (w.clock.now < (silent.get(kindOf(t)) ?? 0) ? NO_ANSWER : then(t))
+      const ids = await worded(FOUR.slice(0, 1))
+      ok(await approve(ids))
+      script = talks(writes)
+      silentFor(20, 'feature')
+      silentFor(50, 'designs')
+      for (const [minutes, kind, rows] of [[17, 'feature', 1], [30, 'designs', 2]] as const) {
+        await pass(ids, minutes)
+        // more often than a row may be tried
+        expect(turns.filter((t) => kindOf(t) === kind).length).toBeGreaterThan(3)
+        const list = await areas(ids)
+        expect([list.length, list.at(-1)!.tries, list.at(-1)!.lastError, list.at(-1)!.state]).toEqual([rows, 0, 'model_away', 'waiting'])
+      }
+      await pass(ids, 60, isOver(ids))
+      expect(await run(ids)).toMatchObject({ state: 'done', areas: { failed: 0 } })
+
+      const areasAlone = await started([{ place: 'src/one/' }, { place: 'src/two/' }])
+      await w.t.admin`update recovery_runs set model_word = 'recommended' where id = ${areasAlone.runId}`
+      script = talks(usual)
+      silentFor(40, 'merge')
+      await pass(areasAlone, 90, isOver(areasAlone))
+      expect((await run(areasAlone)).state).toBe('done')
+      const compared = (await jobs(areasAlone)).filter((j) => j.kind === 'merge')
+      expect(compared.length).toBeGreaterThan(3)
+      expect([compared.at(-1)!.state, compared.at(-2)!.error]).toEqual(['done', 'model_away'])
+      expect(problems).toEqual([])
     })
 
     test('with a weaker one allowed at the start it begins after five minutes of silence, and the strong one takes over again', async () => {
@@ -775,9 +820,23 @@ describe('the branches of a tree (WHL-1)', () => {
         expect(asked()).toEqual(['CAT default'])
         const shown = await run(ids)
         expect([shown.model, shown.allowed.includes('model')]).toEqual([undefined, false])
-        expect((await setModel(ids, { word: 'quick', was: { word: 'strong', mayBeWeaker: false } })).status).toBe(403)
+        const closed = await setModel(ids, { word: 'quick', was: { word: 'strong', mayBeWeaker: false } })
+        expect([closed.status, JSON.stringify(closed.body)]).toEqual([403, expect.stringContaining('feature_disabled')])
       } finally {
         await change(true)
+      }
+      // the words alone can be switched off too
+      const words = async (on: boolean) => {
+        await changeFlag(w.t.db, 'specs.model_words', () => ({ enabled: on }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'TIM-3 test' })
+        await w.deps.flags.refresh()
+      }
+      await words(false)
+      try {
+        expect((await run(ids)).model).toBeUndefined()
+        const alone = await setModel(ids, { word: 'quick', was: { word: 'strong', mayBeWeaker: false } })
+        expect([alone.status, JSON.stringify(alone.body)]).toEqual([403, expect.stringContaining('specs.model_words')])
+      } finally {
+        await words(true)
       }
     })
 
@@ -785,7 +844,8 @@ describe('the branches of a tree (WHL-1)', () => {
       await offerModels(w.t.admin, A, connection.slug, [SONNET], null)
       const ids = await worded(FOUR.slice(0, 2))
       const { factors } = await treeOf(ids)
-      expect(factors).toEqual({ recommended: { usd: 1, minutes: 1 }, strong: { usd: 1, minutes: 1 }, quick: { usd: 1, minutes: 1 } })
+      expect([factors.strong.usd, factors.strong.minutes, factors.strong.branchUsd > 0, factors.strong.pageUsd > 0]).toEqual([1, 1, true, true])
+      expect([factors.recommended, factors.quick]).toEqual([factors.strong, factors.strong])
       ok(await approve(ids, { model: 'quick' }))
       await pass(ids, 60, isOver(ids))
       expect(asked()).toEqual([`CAT ${SONNET}`, `ORD ${SONNET}`])
@@ -1239,7 +1299,7 @@ describe('the page of a feature (DPH-2)', () => {
   test("an area is told the project's template, and what it proposes has its headings in their order; nothing of it while the switch is off", async () => {
     const words = '## What the page of a new feature starts with'
     const template = '# {{title}}\n\n## Owner\n\n_Who answers questions._\n\n## Overview\n\n_What it is for._\n\n## Rules\n\n_Limits._\n'
-    const change = (on: boolean) => changeFlag(w.t.db, 'specs.full_depth', () => ({ enabled: true, allowOrgs: on ? [A] : [] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'DPH-2 test' })
+    const change = (on: boolean) => changeFlag(w.t.db, 'specs.full_depth', () => ({ enabled: true, allowOrgs: on ? [A] : [], denyOrgs: on ? [] : [A] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'DPH-2 test' })
     const texts = async (ids: Ids) => ((await w.t.admin`
       select p.value ->> 'markdown' as markdown from spec_agent_chat_messages m join spec_agent_chats c on c.id = m.chat_id cross join lateral jsonb_array_elements(m.proposals) p(value)
       where c.project_id = ${ids.projectId} and p.value ->> 'documentType' = 'feature'`) as Array<{ markdown: string }>).map((r) => r.markdown)
@@ -1261,7 +1321,8 @@ describe('the page of a feature (DPH-2)', () => {
       // behind the skill, whose headings it takes the place of
       expect(prompt.indexOf(words)).toBeGreaterThan(prompt.indexOf('## This answer works on one area of a long run'))
       expect(promptWithoutTools).toBe(AREA_WITHOUT_TOOLS)
-      expect(await texts(ids)).toEqual([`## Owner\n\n_Who answers questions._\n\n## Overview\n\nWhat it does.\n\n## Rules\n\n_Limits._\n`])
+      // a heading Rules with nothing under it would only ask people to look at each page of the run (WHL-7)
+      expect(await texts(ids)).toEqual([`## Owner\n\n_Who answers questions._\n\n## Overview\n\nWhat it does.\n`])
       // the answer that compares the features writes none
       for (const t of turns) if (t.place === 'merge') expect(t.req.prompt).not.toContain(words)
       expect(problems).toEqual([])

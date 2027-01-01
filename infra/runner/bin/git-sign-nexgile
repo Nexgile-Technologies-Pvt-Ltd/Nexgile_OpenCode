@@ -1,0 +1,8 @@
+#!/bin/sh
+# Git's `gpg.ssh.program` in a cloud workspace whose commits are signed (PRQ-7, docs/cloud/signed-commits.md): the signature of a commit
+# comes from the runner, through `nexgile-sign-commit` beside this file. Everything else, such as what `git log --show-signature` asks for
+# each commit, is ssh-keygen's to answer, without the time that Bun takes to start.
+case "$1 $2" in
+  '-Y sign') exec "${0%/*}/nexgile-sign-commit" "$@" ;;
+esac
+exec ssh-keygen "$@"

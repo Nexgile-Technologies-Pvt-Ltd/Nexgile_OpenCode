@@ -12,6 +12,7 @@ from __future__ import annotations
 import datetime
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Literal
 
 from nexgile_adk._yaml import Json
 from nexgile_adk.errors import WrongPackage
@@ -82,6 +83,7 @@ def file(
     required: bool | None = None,
     max_bytes: int | None = None,
     types: Sequence[str] | None = None,
+    reading: Literal["text", "everything", "itself"] | None = None,
 ) -> FormField:
-    """A file, of these ``types``: ``["application/pdf", "image/*"]``."""
-    return _field(id, "file", label, help, required, max_bytes=max_bytes, types=types)
+    """A file, of these ``types``: ``["application/pdf", "image/*"]``. ``reading``: how much is read on pages that are pictures."""
+    return _field(id, "file", label, help, required, max_bytes=max_bytes, types=types, reading=reading)

@@ -21,12 +21,14 @@ export interface RevealOptions {
   toTop?: boolean
   /** The focus stays where it is: nobody asked for the place, or a keyboard on the screen would cover it. */
   keepsFocus?: boolean
+  /** What lies over the text on a narrow screen stays there: it follows the place itself. */
+  keepsCover?: boolean
 }
 
 /** Selects `range`, moves the focus into the text and brings its start into sight. */
 export function revealRange(editor: RevealEditor, range: { from: number; to: number }, options: RevealOptions = {}): void {
   const { view } = editor
-  uncoverText()
+  if (!options.keepsCover) uncoverText()
   if (!options.keepsFocus) view.focus()
   // read after the focus, which the editor answers with a transaction of its own
   const { state } = editor

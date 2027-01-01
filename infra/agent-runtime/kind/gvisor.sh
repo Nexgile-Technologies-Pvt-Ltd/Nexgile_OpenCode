@@ -12,6 +12,9 @@ folder="$(mktemp -d)"
 trap 'rm -rf "$folder"' EXIT
 cp /opt/gvisor/containerd-shim-runsc-v1 "$folder/shim"
 
+if [ "$(wc -l < /proc/swaps 2> /dev/null || echo 1)" -gt 1 ]; then
+  echo "This machine puts memory aside on its disk (swap), which does not count against the memory of a box: two attacks on that limit will come through. \"sudo swapoff -a\" turns it off." >&2
+fi
 if docker exec "$(kind get nodes --name "$cluster" | head -n 1)" sh -c 'echo -1 > /proc/self/oom_score_adj' 2> /dev/null; then
   printf '[runsc_config]\n  systemd-cgroup = "true"\n' > "$folder/runsc.toml"
 else

@@ -2,7 +2,7 @@
 import { useRef, useState } from 'react'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
-import { useConsole, useTexts } from '../../state/console.tsx'
+import { useTexts, useWayOn } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Choices, Field } from '../../ui/PageField.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -23,6 +23,8 @@ export interface TakeProps {
   catalogue: Catalogue
   /** Null: this person cannot change what the roles have, or nothing is known yet. */
   list: ModelsOfArea | null
+  /** What the role has to know of a model that the catalogue does not have, or not completely. */
+  values?: Partial<OneModel>
 }
 
 const draftNow = (area: string, role: Role): Draft => keptOf(area, role.role)?.draft ?? savedDraft(role)
@@ -43,10 +45,10 @@ export function mayChoose(area: AreaOfMe, list: ModelsOfArea | null): boolean {
   return list !== null && !isKept && maySee({ needs: 'settings.set' }, area.roles)
 }
 
-export function TakeModel({ area, model, catalogue, list }: TakeProps) {
+export function TakeModel({ area, model, catalogue, list, values }: TakeProps) {
   const texts = useTexts()
   const { t } = texts
-  const { address } = useConsole()
+  const leadOn = useWayOn()
   const connection = catalogue.connections.find(({ name }) => name === model.connection)
   // a name of the list is the one of the vendor. One that a role or the area has written down is the one of the deployment already
   const asksForName = connection?.kind === 'azure-openai' && model.usedIn.length === 0 && model.facts === null
@@ -75,7 +77,7 @@ export function TakeModel({ area, model, catalogue, list }: TakeProps) {
       const knownAs = isNamed ? model.model : (model.knownAs ?? undefined)
       const about = { connection: model.connection, model: asksForName ? named : model.model }
       // what another role says of this model holds for it here too, such as the price of its contract, and else what the last one said
-      const there = knownModels(list).find((one) => keyOf(one) === keyOf(about)) ?? (model.before?.said as Partial<OneModel> | undefined)
+      const there = knownModels(list).find((one) => keyOf(one) === keyOf(about)) ?? (model.before?.said as Partial<OneModel> | undefined) ?? values
       const as = hasNext ? how : 'first'
       if (as === 'next' && draft!.models.length >= MOST_MODELS) found.how = t('models.choose.take.full', { count: MOST_MODELS })
       else {
@@ -108,7 +110,7 @@ export function TakeModel({ area, model, catalogue, list }: TakeProps) {
       refresh={() => {}}
       at={null}
       said={() => t('models.choose.take.done', { model: name, role: visible(role) })}
-      onDone={() => address.go(`${areaPath(area.id, 'models')}${list.roles.length > FEW_ROLES ? `?${new URLSearchParams({ search: role }).toString()}` : ''}`)}
+      onDone={() => leadOn(`${areaPath(area.id, 'models')}${list.roles.length > FEW_ROLES ? `?${new URLSearchParams({ search: role }).toString()}` : ''}`)}
     >
       <div ref={box} className="space-y-4">
         {roles.length === 0 ? (

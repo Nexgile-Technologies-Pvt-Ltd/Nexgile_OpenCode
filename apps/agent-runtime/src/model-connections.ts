@@ -36,6 +36,9 @@ export interface TestedModel {
   /** Null: it was good. */
   problem: ModelTestRow['problem']
   at: Date
+  ms: number
+  /** What each question of it brought. */
+  lines: ModelTestRow['lines']
 }
 export interface ConnectionState {
   /** Whether the settings file names it, or somebody has saved it on a page. */
@@ -199,10 +202,10 @@ function keyState(connection: ConnectionSettings, isKept: boolean, named: Readon
 function testedNow(connection: ConnectionSettings, used: readonly ModelChoice[], tests: readonly ModelTestRow[]): TestedModel[] {
   const digests = new Set(used.map((one) => digestOfTest(connection, one)))
   const newest = new Map<string, TestedModel>()
-  for (const { what, model, problem, at } of tests) {
+  for (const { what, model, problem, at, ms, lines } of tests) {
     if (!digests.has(what) && digestOfTest(connection, { model, thinking: 'off' }) !== what) continue
     const before = newest.get(model)
-    if (!before || before.at < at) newest.set(model, { model, problem, at })
+    if (!before || before.at < at) newest.set(model, { model, problem, at, ms, lines })
   }
   return [...newest.values()].sort((a, b) => (a.model < b.model ? -1 : 1))
 }

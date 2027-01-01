@@ -6,7 +6,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { written } from '@nexgile/agent-spec/signs'
+import { CALLS_FOR_SKILLS } from '@nexgile/agent-spec/skills'
 import { STUDIO_PROJECT_LIMITS, type StudioProject, type StudioProjectText, type StudioTextTake } from '@nexgile/platform-client'
+import { formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { reasonOf } from '../../shell/errors'
@@ -16,15 +18,17 @@ import { ShellLink } from '../../shell/ShellLink'
 import { placesOf } from '../changes/both'
 import { BothChanged, type BothSides } from '../changes/BothChanged'
 import { LINK, Problem, SaidHere } from '../changes/parts'
-import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { useOnce } from '../once'
 import { studioReadySkillsPath } from '../paths'
 import { FIELD, useStep } from '../release/parts'
+import { isUnanswered } from '../studio-errors'
+import { useKept } from '../tests/use-kept'
 import { useLibraryWords } from './library-words'
 import { Refused, VersionMark } from './parts'
 import { useGap } from '../gaps'
-import { newReaders, readersOf, startOf, whatNext, type Reader, type Reading } from './taking'
+import { readersOf } from './readers'
+import { firstCalls, isTaken, newReaders, startOf, whatNext, type Reader, type Reading } from './taking'
 import { textProblem } from './text-words'
 
 export interface ProjectTextsProps {
@@ -58,8 +62,9 @@ function Row({ of: { text, has, isNameTaken }, orgSlug, onChoose }: { of: Studio
 }
 
 /** With the library, each agent reads it always, when it needs it, or not at all. */
-export function Readers({ readers, reading, onChange, busy, hasAlways }: { readers: readonly Reader[]; reading: Reading; onChange(next: Reading): void; busy: boolean; hasAlways: boolean }) {
+export function Readers({ readers, reading, onChange, busy, hasAlways, hasFiles = false }: { readers: readonly Reader[]; reading: Reading; onChange(next: Reading): void; busy: boolean; hasAlways: boolean; /** The text has files beside it. */ hasFiles?: boolean }) {
   const { t } = useTranslation()
+  const first = firstCalls(readers, reading, hasFiles)
   const library = useLibraryWords(useCurrentOrg().orgId)
   if (readers.length === 0) return <p className="text-label-sm">{t(library.noAgents)}</p>
   return (
@@ -89,9 +94,12 @@ export function Readers({ readers, reading, onChange, busy, hasAlways }: { reade
         </label>
       )))}
       {readers.length > 0 && !readers.some(({ id, reads }) => reads || reading.has(id)) && <p className="text-label-sm text-secondary" data-text-unread="">{t(library.nobody)}</p>}
+      {first.length > 0 && <p className="text-label-sm text-secondary wrap-anywhere" data-text-first-calls={first.length}>{t('studio.texts.choose.firstCalls', { names: formatList(first.map(({ title }) => written(title))), number: formatNumber(CALLS_FOR_SKILLS) })}</p>}
     </fieldset>
   )
 }
+
+type Conflicts = NonNullable<StudioTextTake['conflicts']>
 
 function Taking({ client, project, files, version, of, onTaken, onStale, onBack }: Omit<ProjectTextsProps, 'onClose' | 'onTaken'> & { version: number; of: StudioProjectText; onTaken(said: string): Promise<void>; onStale(): Promise<void>; onBack(): void }) {
   const { t } = useTranslation()
@@ -105,17 +113,25 @@ function Taking({ client, project, files, version, of, onTaken, onStale, onBack 
   const { busy, error, run } = useStep(undefined, textProblem)
   const { agents, always } = newReaders(readers, reading)
   const next = whatNext(of, agents.length + always.length, reasonOf(error))
-  const take = (conflicts: 'ask' | 'keep' | 'replace') => () => void run('take', async () => {
+  const tellTaken = () => onTaken(t('studio.texts.choose.done', { name: written(text.title), version: text.version }))
+  // The answer got lost, and the project has the text: the page goes on as with an answer
+  const [sent, setSent] = useState<Conflicts | null>(null)
+  const isThere = sent !== null && isUnanswered(error) && isTaken(of, agents.length + always.length, sent)
+  const telling = useRef(tellTaken)
+  useEffect(() => { telling.current = tellTaken })
+  useEffect(() => { if (isThere) void telling.current() }, [isThere])
+  const take = (conflicts: Conflicts) => () => void run('take', async () => {
+    setSent(conflicts)
     const message = t(has && has.version === text.version && conflicts !== 'replace' ? library.messageAgents : library.message, { name: text.title, version: text.version }).slice(0, STUDIO_PROJECT_LIMITS.message)
     const body: StudioTextTake = { textId: text.id, version: text.version, base: version, agents, ...(always.length > 0 && { always }), conflicts, message }
     try {
       await once(body, (idempotencyKey) => client.call('studio.texts.take', { params: { orgId, projectId: project.id }, body }, { idempotencyKey }))
     } catch (caught) {
-      // Shows what is true now, beside why nothing was taken
-      if (['newer_version', 'newer_text'].includes(reasonOf(caught) ?? '')) await onStale()
+      // Shows what is true now, beside why nothing was taken or that no answer came
+      if (isUnanswered(caught) || ['newer_version', 'newer_text'].includes(reasonOf(caught) ?? '')) await onStale()
       throw caught
     }
-    await onTaken(t('studio.texts.choose.done', { name: written(text.title), version: text.version }))
+    await tellTaken()
   })
   // The button that the person came with is gone
   const heading = useRef<HTMLHeadingElement>(null)
@@ -155,7 +171,8 @@ export function ProjectTextsDialog({ client, project, files, onTaken, onClose }:
   const library = useLibraryWords(orgId)
   const hasLibrary = useGap('lib', orgId)
   const read = useCallback((signal: AbortSignal) => client.call('studio.texts.ofProject', { params: { orgId, projectId: project.id } }, { signal }), [client, orgId, project.id])
-  const { value, error, again } = useRead(read)
+  // what somebody chooses stays while it is read again, and so does why a press did nothing
+  const { value, error, again } = useKept(read)
   const [chosen, setChosen] = useState<string | null>(null)
   const [said, setSaid] = useState<string | null>(null)
   const list = useRef<HTMLDivElement>(null)
@@ -178,7 +195,7 @@ export function ProjectTextsDialog({ client, project, files, onTaken, onClose }:
         <SaidHere>{said && <p className="text-label-sm font-medium" data-text-said="">{said}</p>}</SaidHere>
         {error !== null && <Problem error={error} onRetry={again} />}
         {!value && error === null && <LoadingRows label={t(library.loading)} />}
-        {!one && hasLibrary && <p className="text-label-sm">{t('studio.skills.ready.fromProject')} <ShellLink href={studioReadySkillsPath(slug)} className={LINK} data-texts-ready="">{t('studio.skills.ready.fromProjectLink')}</ShellLink></p>}
+        {!one && hasLibrary && <p className="text-label-sm">{t('studio.skills.ready.fromProject')} <ShellLink href={studioReadySkillsPath(slug, { project: project.id })} className={LINK} data-texts-ready="">{t('studio.skills.ready.fromProjectLink')}</ShellLink></p>}
         {value?.texts.length === 0 && <p className="text-label-sm" data-texts-none="">{t(library.none)} <ShellLink href={library.listOf(slug)} className={LINK}>{t('studio.texts.choose.write')}</ShellLink></p>}
         {value && one && (
           <Taking

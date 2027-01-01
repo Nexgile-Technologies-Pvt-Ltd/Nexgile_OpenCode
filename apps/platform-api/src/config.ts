@@ -19,10 +19,11 @@
 import { createPrivateKey, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { isIP } from 'node:net'
-import { resolve as resolvePath } from 'node:path'
+import { tmpdir } from 'node:os'
+import { join as joinPath, resolve as resolvePath } from 'node:path'
 import { z } from 'zod'
 import { searchUrlProblem, SPEC_AGENT_WEB_SEARCH_URL_DEFAULT } from '@nexgile/shared/specs/agent-web'
-import { RESOURCE_CLASS_NAMES, type ResourceClassName } from '@nexgile/platform-client'
+import { PLAIN_RESOURCE_CLASS_NAMES, type PlainResourceClassName, WORKSPACE_UPLOAD_MAX_BYTES } from '@nexgile/platform-client'
 import { parseCidr } from './http/safe-fetch.ts'
 import { KNOWLEDGE_ENV, knowledgeConfigOf, type KnowledgeConfig } from './knowledge/config.ts'
 import { ABUSE_SOURCES, type AbuseSourceKind } from './modules/abuse/source.ts'
@@ -30,7 +31,10 @@ import { kekIdOf } from './modules/keys/kek-id.ts'
 import { isKmsKeyId, KMS_KEY_ID_FORMS } from './modules/keys/kms-ids.ts'
 import { loadDockerRunnerSecurity } from './modules/runners/providers/docker-security.ts'
 import { loadRunnerPodSecurity } from './modules/runners/providers/hosted-security.ts'
+import type { KubernetesGraphics } from './modules/runners/providers/kubernetes-host.ts'
 import { loadRunnerCa } from './modules/runners/providers/runner-ca.ts'
+import { SWITCHED } from './modules/installation/outgoing.ts'
+import { INSTALLATION_VARIABLES, type InstallationConfig, parseInstallation } from './modules/installation/settings.ts'
 import { type HostedConfig, parseHosted } from './studio/hosted/real/settings.ts'
 import { parsePreviews, type PreviewsConfig } from './modules/previews/settings.ts'
 import { parseTrials, TRIAL_SECRETS, type TrialsConfig } from './studio/hosted/settings.ts'
@@ -104,6 +108,12 @@ export const KUBERNETES_RUNNER_SETTINGS = [
   'RUNNER_K8S_NODE_PROFILES',
   'RUNNER_K8S_GUEST_USER_NAMESPACES',
   'RUNNER_K8S_HOST_POOL',
+  'RUNNER_K8S_GPU_CARD',
+  'RUNNER_K8S_GPU_RESOURCE',
+  'RUNNER_K8S_GPU_POOL',
+  'RUNNER_K8S_GPU_RUNTIME_CLASS',
+  'RUNNER_K8S_GPU_LIBRARIES_IMAGE',
+  'RUNNER_K8S_GPU_LIBRARIES_FOLDER',
   'RUNNER_TLS_CA_KEY_FILE',
 ] as const
 
@@ -171,7 +181,7 @@ export interface JobsConfig {
 /** Sign-in (PLT-03): the code by email (ADR 0013), the OpenID Connect provider (ADR 0004) and the session limits. */
 export interface IdentityConfig {
   /**
-   * PLATFORM_EMAIL_SIGNIN (default on): people sign in, and sign up, with an 8-digit code sent to their email address
+   * PLATFORM_EMAIL_SIGNIN (default on; off and refused with PLATFORM_SINGLE_ORG=1 in staging and production): people sign in, and sign up, with an 8-digit code sent to their email address
    * (`POST /api/v1/auth/email/start` and `/verify`). Off: those routes answer 404 and only the account server signs
    * people in.
    */
@@ -234,6 +244,17 @@ export interface PlatformConfig {
   operatorToken: string | null
   publicUrl: string
   publicOrigin: string
+  /**
+   * PLATFORM_SINGLE_ORG=1 (CTL-10): the installation runs for one organisation only. A second organisation and a
+   * personal space cannot be made (403 `single_org`), and a first sign-in makes an account only for someone with an
+   * open invitation into an organisation (members join the one organisation by invitation) or the link of the first owner
+   * (`bun run admin installation first-owner`), who makes the one organisation with it. In staging and production people
+   * sign in with the company's own sign-in only (PLATFORM_OIDC_*). Off (default) is the hosted product, unchanged. Logged `single_org_mode`
+   * at startup.
+   */
+  singleOrg: boolean
+  /** What an installation for one organisation knows of itself: what may go out of it, and its version (CTL-10). */
+  installation: InstallationConfig
   /** Exact origins allowed for cookie requests and CORS; always holds `publicOrigin`. */
   allowedOrigins: readonly string[]
   trustProxyHops: number
@@ -263,6 +284,7 @@ export interface PlatformConfig {
   jobs: JobsConfig
   identity: IdentityConfig
   orgs: OrgsConfig
+  fileTransfers: FileTransfersConfig
   audit: AuditConfig
   keys: KeysConfig
   /** The GitHub App (PLT-05): where GitHub is, and the App's settings (null until all of them are set). */
@@ -270,9 +292,22 @@ export interface PlatformConfig {
   storage: StorageConfig
   /** Platform secrets from the environment (PLT-09 `getPlatformSecret`); null when unset. Never logged. */
   platformSecrets: Readonly<Record<PlatformSecretName, string | null>>
+  /** ADVISORIES_URL (SCN-4): where the open database of weaknesses of packages lies as files, one folder for each system of packages (https://google.github.io/osv.dev/data/). Null: no weaknesses are read. */
+  advisoriesUrl: string | null
+  /** SOURCES_FAKE_URL (CTL-7): where the made-up sources of a developer's machine answer for people who sign in to them themselves (`infra/dev/fake-oauth-mcp.ts`). */
+  sourcesFakeUrl: string | null
+  /** CHAT_PROGRAMS_FAKE_URL (DOR-5): where the made-up chat programs of a developer's machine answer (`infra/dev/fake-apps.ts`). */
+  chatProgramsFakeUrl: string | null
+  /** CLOUDS_FAKE_URL (MCH-13): where the made-up clouds of a developer's machine answer (`infra/dev/fake-clouds.ts`). */
+  cloudsFakeUrl: string | null
+  /** PLATFORM_IDENTITY_ISSUER (MCH-13): the address that customers' clouds trust, where it is another one than PLATFORM_PUBLIC_URL. */
+  identityIssuer: string | null
   /** Workspaces and their runners (PLT-07): the provider, the runner image, timings and the default limits. */
   runners: RunnersConfig
   ownMachines: OwnMachinesConfig
+  codeIndex: CodeIndexConfig
+  /** DICTATION_MODEL_DIR: a folder with the models that turn speech into text in the browser (EVR-3); null: they are copied from their publisher. */
+  dictationModelDir: string | null
   /** The abuse detector (OPS-13 step 6, docs/runbooks/abuse.md). */
   abuse: AbuseConfig
   /** Workspace volume snapshots (OPS-06): whether the scheduler runs and where its daily copies go. */
@@ -292,6 +327,7 @@ export interface PlatformConfig {
   automations: AutomationsConfig
   /** Run in cloud (HND-02 step 10): budgets and the organisation's limits of work item cloud runs. */
   handoff: HandoffConfig
+  coworkThreads: CoworkThreadsConfig
   /** Retention of document versions (SPC-06 step 5). */
   specsVersions: SpecsVersionsConfig
   /** Knowledge files (SAG-02 steps 4 and 5): limits and where files are converted (src/knowledge/config.ts). */
@@ -327,6 +363,8 @@ export interface PlatformConfig {
   operators: readonly string[]
   /** GitLab and other Git hosts through access tokens (PLT-06, docs/cloud/git-hosts.md). */
   gitHosts: GitHostsConfig
+  /** WIS-4: the databases that a chat can ask. */
+  dataHosts: DataHostsConfig
   /**
    * PLATFORM_DIRECT_MODEL_FAKE_URL: development and test only, refused elsewhere: an OpenAI-compatible address (the local stack's
    * fake model) that is asked in place of the provider where this program asks a model by itself without a workspace: the wikis of
@@ -398,6 +436,14 @@ export interface SsoConfig {
    * itself keeps working; logged `sso_enforcement_off` at `warn` at startup.
    */
   enforcementOff: boolean
+}
+
+export interface DataHostsConfig {
+  /**
+   * PLATFORM_ALLOW_PRIVATE_DATA_HOSTS (WIS-4): CIDRs whose addresses a database of an organisation may have although they are private, loopback or link-local, for
+   * a company that runs the platform itself. Only there a connection may go without encryption. Empty by default.
+   */
+  allowPrivateAddresses: readonly string[]
 }
 
 export interface GitHostsConfig {
@@ -481,14 +527,21 @@ export interface NotificationsConfig {
   pushTestOrigin: string | null
 }
 
-export const EMAIL_PROVIDERS = ['log', 'memory', 'smtp'] as const
+/** Files between a person's browser and a workspace (WEB-14, SHW-8). */
+export interface FileTransfersConfig {
+  /** PLATFORM_FILE_UPLOAD_MAX_MB: the largest file that a person may put into a workspace, in MiB (default and most 1024). An organisation can choose less. */
+  uploadMaxMb: number
+}
+
+export const EMAIL_PROVIDERS = ['log', 'memory', 'smtp', 'none'] as const
 export type EmailProviderKind = (typeof EMAIL_PROVIDERS)[number]
 
 /** Email (PLT-12 step 6). */
 export interface EmailConfig {
   /**
    * PLATFORM_EMAIL_PROVIDER: `log` (files in `dir`; the default in development), `memory` (the default in test) or
-   * `smtp` (the default in staging and production, which refuse the other two).
+   * `smtp` (the default in staging and production, which refuse the first two). `none`: an installation for one organisation that has no mail server
+   * (docs/cloud/single-customer.md#without-a-mail-server).
    */
   provider: EmailProviderKind
   /** PLATFORM_SMTP_URL (or `_FILE`): `smtp://` or `smtps://`, with the user name and password in production. Never logged. */
@@ -562,6 +615,16 @@ export interface AbuseConfig {
   source: AbuseSourceKind | null
 }
 
+/** The code index on the platform (WIS-1, docs/cloud/code-index-on-the-platform.md): what a copy of platform-api keeps near to it to search it. */
+export interface CodeIndexConfig {
+  /** CODE_INDEX_DIR: the folder for the sealed files; a folder of the system for things that may go when it is left out. */
+  dir: string
+  /** CODE_INDEX_DISK_MB: what they may take there. */
+  diskBytes: number
+  /** CODE_INDEX_MEMORY_MB: what the open ones may hold in memory. */
+  memoryBytes: number
+}
+
 /** Machines that organisations connect themselves (MCH-9, docs/cloud/own-machines.md). */
 export interface OwnMachinesConfig {
   /** OWN_MACHINES_DIR: the folder with the signed release of `nexgile-machine` that this installation serves; null: none. */
@@ -619,9 +682,15 @@ export interface RunnersConfig {
    * RUNNER_HOUR_PRICES_USD (MCH-1), such as `small:0.02,medium:0.04,large:0.08`: what an hour of a machine of each size costs, for the
    * cost of each thread on the card of the thread and on the usage page. Null (unset): they show the time only.
    */
-  hourPrices: Readonly<Record<ResourceClassName, number>> | null
+  hourPrices: Readonly<Record<PlainResourceClassName, number>> | null
   /** RUNNER_OTLP_ENDPOINT: the collector runners send telemetry to (RUN-12, `NEXGILE_RUNNER_OTLP_ENDPOINT`); unset by default. */
   otlpEndpoint: string | null
+  /** RUNNER_LAYERS_URL: a mirror of the programs that a workspace fetches when somebody asks for them (SHW-6, `NEXGILE_RUNNER_LAYERS_URL`); null: from their publishers. */
+  layersUrl: string | null
+  /** RUNNER_PHONES_ON_TRIAL (MCH-8, development and test only): what `NEXGILE_RUNNER_PHONES_ON_TRIAL` of each runner is; null: phones only where the machine can run them. */
+  phonesOnTrial: string | null
+  /** RUNNER_EXTENSION_STORE_URL: the store that the editor in the browser takes its extensions from (SHW-6, `NEXGILE_RUNNER_EXTENSION_STORE_URL`), in the form of Open VSX; null: Open VSX. */
+  extensionStoreUrl: string | null
   /**
    * RUNNER_TLS_CA_FILE: a PEM file of the certificate authorities a runner's wss:// RPC endpoint must chain to, for
    * PLT-15's `callRunner` (OPS-11 sets it with the runner certificates). Unset (development and test, where the
@@ -743,6 +812,13 @@ export interface KubernetesRunnerConfig {
   guestUserNamespaces: boolean
   /** RUNNER_K8S_HOST_POOL: the runner pool's label and taint, `key=value`; default `nexgile.com/host-pool=runners`; `none` in development and test. */
   hostPool: { key: string; value: string } | null
+  /**
+   * MCH-10, the nodes with graphics cards, for workspaces of the size `gpu`; null without RUNNER_K8S_GPU_CARD (what a card is: `NVIDIA L4, 24` with its memory in
+   * GiB). RUNNER_K8S_GPU_RESOURCE: how the cluster counts them (default `nvidia.com/gpu`). RUNNER_K8S_GPU_POOL: their label and taint (default
+   * `nexgile.com/host-pool=runners-gpu`; `none` in development and test). RUNNER_K8S_GPU_RUNTIME_CLASS: where the runners' own passes no card on.
+   * RUNNER_K8S_GPU_LIBRARIES_IMAGE and _FOLDER: more libraries than those of the driver.
+   */
+  graphics: KubernetesGraphics | null
   /** RUNNER_TLS_CA_FILE: the runner CA's certificate (required with this provider). */
   caCertFile: string
   /** RUNNER_TLS_CA_KEY_FILE: the runner CA's private key (PEM); platform-api issues each runner's RPC certificate with it. */
@@ -781,8 +857,12 @@ export interface DockerRunnerConfig {
    * container gets (providers/docker-security.ts); default this checkout's `infra/runner/security`. An absolute path.
    */
   securityDir: string
+  /** RUNNER_DOCKER_KVM (MCH-8): containers of the larger sizes get this machine's `/dev/kvm`, for phones; default off. */
+  passesKvm: boolean
 }
 
+/** ADVISORIES_URL's default: what the makers of the open database offer for this, without a key (https://google.github.io/osv.dev/data/#data-dumps). */
+export const ADVISORIES_URL_DEFAULT = 'https://osv-vulnerabilities.storage.googleapis.com'
 /** RUNNER_DOCKER_SECURITY_DIR's default: RUN-09's folder in this checkout. */
 export const DEFAULT_RUNNER_DOCKER_SECURITY_DIR = resolvePath(import.meta.dir, '../../../infra/runner/security')
 
@@ -1083,6 +1163,12 @@ export interface HandoffConfig {
   orgDailyBudgetUsd: number
 }
 
+/** Threads that a token of the API starts (DOR-2, docs/cloud/api-threads.md), besides the limits of a person and of the organisation above. */
+export interface CoworkThreadsConfig {
+  /** COWORK_THREADS_PER_TOKEN_PER_HOUR and COWORK_THREADS_PER_TOKEN_PER_DAY: 429 `rate_limited` beyond. Default 30 and 200. */
+  tokenLimits: { perHour: number; perDay: number }
+}
+
 /**
  * Retention of document versions (SPC-06 step 5), applied by the hourly `specs.versions.prune` job. Only unnamed `auto`
  * versions are ever pruned; the newest version of a document and a version a restore copied are kept.
@@ -1294,6 +1380,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_METRICS_TOKEN',
   'PLATFORM_OPERATOR_TOKEN',
   'PLATFORM_PUBLIC_URL',
+  'PLATFORM_IDENTITY_ISSUER',
   'PLATFORM_ALLOWED_ORIGINS',
   'PLATFORM_TRUST_PROXY_HOPS',
   'PLATFORM_EDGE_SECRET',
@@ -1346,6 +1433,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_EMAIL_FROM',
   'PLATFORM_EMAIL_REPLY_TO',
   'PLATFORM_EMAIL_DIR',
+  'PLATFORM_FILE_UPLOAD_MAX_MB',
   'PLATFORM_EMAIL_MAX_PER_MINUTE',
   'PLATFORM_EMAIL_MAX_PER_PERSON_HOUR',
   'PLATFORM_UNSUBSCRIBE_KEY',
@@ -1363,13 +1451,23 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_HOSTED_MODEL_DAILY_COST_USD',
   'PLATFORM_HOSTED_MODEL_FAKE_URL',
   'PLATFORM_DIRECT_MODEL_FAKE_URL',
+  'CODE_INDEX_DIR',
+  'CODE_INDEX_DISK_MB',
+  'CODE_INDEX_MEMORY_MB',
+  'DICTATION_MODEL_DIR',
   'PLATFORM_ALLOW_PRIVATE_GIT_HOSTS',
+  'PLATFORM_ALLOW_PRIVATE_DATA_HOSTS',
   'AZURE_DEVOPS_FAKE_URL',
   'BITBUCKET_FAKE_URL',
   'OPEN_GIT_FAKE_URL',
+  'SOURCES_FAKE_URL',
+  'CHAT_PROGRAMS_FAKE_URL',
+  'CLOUDS_FAKE_URL',
   'PLATFORM_SSO_DNS_RESOLVER',
   'PLATFORM_SSO_DNS_SERVERS',
   'PLATFORM_SSO_ENFORCEMENT_OFF',
+  'PLATFORM_SINGLE_ORG',
+  ...INSTALLATION_VARIABLES,
   'STUDIO_GIVEN_CHECKERS',
   'PLATFORM_OPERATORS',
   ...SECRET_VARIABLES.filter((name) => name.startsWith('PLATFORM_')).map((name) => `${name}_FILE`),
@@ -1457,7 +1555,7 @@ const EnvSchema = z.object({
   PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: int(0, 400).default(0),
   PLATFORM_JOBS_POLL_MS: int(10, 600_000).default(1000),
   PLATFORM_JOBS_CONCURRENCY: int(1, 256).default(8),
-  PLATFORM_JOBS_LOCK_SECONDS: int(1, 86_400).default(300),
+  PLATFORM_JOBS_LOCK_SECONDS: int(1, 86_400).default(60),
   PLATFORM_EMAIL_SIGNIN: bool.optional(),
   PLATFORM_OIDC_ISSUER: z.string().max(2048).default(DEFAULT_OIDC_ISSUER),
   PLATFORM_OIDC_CLIENT_ID: z
@@ -1595,6 +1693,8 @@ const EnvSchema = z.object({
   HND_CLOUD_RUN_DEFAULT_BUDGET_USD: usd(10_000).default(5),
   HND_CLOUD_RUN_MAX_BUDGET_USD: usd(10_000).default(50),
   HND_CLOUD_RUNS_PER_PERSON_PER_HOUR: int(1, 10_000).default(20),
+  COWORK_THREADS_PER_TOKEN_PER_HOUR: int(1, 10_000).default(30),
+  COWORK_THREADS_PER_TOKEN_PER_DAY: int(1, 100_000).default(200),
   HND_CLOUD_RUNS_ACTIVE_PER_ORG: int(1, 10_000).default(20),
   HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD: usd(1_000_000).default(200),
   GATEWAY_MAX_CONNECTIONS_PER_USER: int(1, 10_000).default(10),
@@ -1621,8 +1721,15 @@ const EnvSchema = z.object({
   SPECS_MAX_VERSIONS_PER_DOCUMENT: int(10, 1_000_000).default(5000),
   ...KNOWLEDGE_ENV,
   RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
+  RUNNER_LAYERS_URL: z.string().max(2048).optional(),
+  RUNNER_PHONES_ON_TRIAL: z.enum(['', 'made-up', 'without-kvm']).optional(),
+  RUNNER_EXTENSION_STORE_URL: z.string().max(2048).optional(),
   RUNNER_TLS_CA_FILE: z.string().max(4096).optional(),
   OWN_MACHINES_DIR: z.string().max(500).optional(),
+  CODE_INDEX_DIR: z.string().max(500).optional(),
+  CODE_INDEX_DISK_MB: int(100, 1_000_000).default(4096),
+  CODE_INDEX_MEMORY_MB: int(64, 65_536).default(512),
+  DICTATION_MODEL_DIR: z.string().max(500).optional(),
   OWN_MACHINES_PEER_URL: z.string().max(300).optional(),
   RUNNER_DIAL_PROXY: z.string().max(200).optional(),
   RUNNER_TLS_CA_KEY_FILE: z.string().max(4096).optional(),
@@ -1644,6 +1751,12 @@ const EnvSchema = z.object({
   RUNNER_K8S_NODE_PROFILES: z.string().max(40).optional(),
   RUNNER_K8S_GUEST_USER_NAMESPACES: z.string().max(10).optional(),
   RUNNER_K8S_HOST_POOL: z.string().max(400).optional(),
+  RUNNER_K8S_GPU_CARD: z.string().max(200).optional(),
+  RUNNER_K8S_GPU_RESOURCE: z.string().max(400).optional(),
+  RUNNER_K8S_GPU_POOL: z.string().max(400).optional(),
+  RUNNER_K8S_GPU_RUNTIME_CLASS: z.string().max(100).optional(),
+  RUNNER_K8S_GPU_LIBRARIES_IMAGE: z.string().max(512).optional(),
+  RUNNER_K8S_GPU_LIBRARIES_FOLDER: z.string().max(400).optional(),
   RUNNER_FLY_API_URL: z.string().max(2048).optional(),
   RUNNER_FLY_API_TOKEN_FILE: z.string().max(4096).optional(),
   RUNNER_FLY_EGRESS_API_TOKEN_FILE: z.string().max(4096).optional(),
@@ -1666,11 +1779,13 @@ const EnvSchema = z.object({
   RUNNER_DOCKER_DEV_GH_CA_FILE: z.string().max(4096).default('../../infra/.data/fake-github/tls/cert.pem'),
   RUNNER_DOCKER_DEV_GITLAB_CA_FILE: z.string().max(4096).default('../../infra/.data/fake-gitlab/tls/cert.pem'),
   RUNNER_DOCKER_SECURITY_DIR: z.string().max(4096).optional(),
+  RUNNER_DOCKER_KVM: bool.default(false),
   PLATFORM_EMAIL_PROVIDER: z.enum(EMAIL_PROVIDERS).optional(),
   PLATFORM_SMTP_URL: z.string().max(2048).optional(),
   PLATFORM_EMAIL_FROM: z.string().max(320).optional(),
   PLATFORM_EMAIL_REPLY_TO: z.string().max(320).optional(),
   PLATFORM_EMAIL_DIR: z.string().min(1).max(1024).default('./.data/emails'),
+  PLATFORM_FILE_UPLOAD_MAX_MB: int(1, WORKSPACE_UPLOAD_MAX_BYTES / 1024 / 1024).default(WORKSPACE_UPLOAD_MAX_BYTES / 1024 / 1024),
   PLATFORM_EMAIL_MAX_PER_MINUTE: int(1, 100_000).default(600),
   PLATFORM_EMAIL_MAX_PER_PERSON_HOUR: int(1, 100_000).default(EMAILS_PER_PERSON_HOUR),
   PLATFORM_UNSUBSCRIBE_KEY: z.string().max(200).optional(),
@@ -1689,14 +1804,25 @@ const EnvSchema = z.object({
   PLATFORM_HOSTED_MODEL_FAKE_URL: z.string().max(2048).optional(),
   PLATFORM_DIRECT_MODEL_FAKE_URL: z.string().max(2048).optional(),
   PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: z.string().max(4096).optional(),
+  PLATFORM_ALLOW_PRIVATE_DATA_HOSTS: z.string().max(4096).optional(),
   AZURE_DEVOPS_FAKE_URL: z.string().max(200).optional(),
   BITBUCKET_FAKE_URL: z.string().max(200).optional(),
+  ADVISORIES_URL: z.string().max(2048).optional(),
+  SOURCES_FAKE_URL: z.string().max(200).optional(),
+  CHAT_PROGRAMS_FAKE_URL: z.string().max(200).optional(),
+  CLOUDS_FAKE_URL: z.string().max(200).optional(),
+  PLATFORM_IDENTITY_ISSUER: z.string().max(200).optional(),
   OPEN_GIT_FAKE_URL: z.string().max(200).optional(),
   PLATFORM_SSO_DNS_RESOLVER: z.enum(SSO_DNS_RESOLVERS, { message: `must be one of ${SSO_DNS_RESOLVERS.join(', ')}` }).default('system'),
   PLATFORM_SSO_DNS_SERVERS: z.string().max(4096).optional(),
   STUDIO_GIVEN_CHECKERS: z.string().max(4096).optional(),
   PLATFORM_OPERATORS: z.string().max(4096).optional(),
   PLATFORM_SSO_ENFORCEMENT_OFF: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
+  PLATFORM_SINGLE_ORG: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
+  PLATFORM_OUTGOING_OFF: z.string().max(1000).optional(),
+  PLATFORM_UPDATES_URL: z.string().max(2048).optional(),
+  PLATFORM_INSTALLED_VERSION: z.string().max(40).optional(),
+  PLATFORM_PROXY_RESOLVES: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
   OAUTH_ACCESS_TOKEN_TTL_SECONDS: int(60, 86_400).default(3600),
   OAUTH_REFRESH_IDLE_DAYS: int(1, 365).default(30),
   OAUTH_REFRESH_ABSOLUTE_DAYS: int(1, 365).default(90),
@@ -1747,9 +1873,9 @@ function parseHourPrices(value: string | undefined, problems: string[]): Runners
   if (!value?.trim()) return null
   const parts = value.split(',')
   const prices = new Map(parts.map((part) => part.split(':').map((text) => text.trim()) as [string, string | undefined]))
-  const of = (name: ResourceClassName) => (/^\d{1,4}(\.\d{1,6})?$/.test(prices.get(name) ?? '') ? Number(prices.get(name)) : null)
+  const of = (name: PlainResourceClassName) => (/^\d{1,4}(\.\d{1,6})?$/.test(prices.get(name) ?? '') ? Number(prices.get(name)) : null)
   const [small, medium, large] = [of('small'), of('medium'), of('large')]
-  if (small === null || medium === null || large === null || parts.length !== RESOURCE_CLASS_NAMES.length) {
+  if (small === null || medium === null || large === null || parts.length !== PLAIN_RESOURCE_CLASS_NAMES.length) {
     problems.push('RUNNER_HOUR_PRICES_USD must hold a price in US dollars for an hour of every size, such as small:0.02,medium:0.04,large:0.08')
     return null
   }
@@ -1827,6 +1953,19 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
     }
   }
 
+  const placeOf = (key: 'RUNNER_LAYERS_URL' | 'RUNNER_EXTENSION_STORE_URL'): string | null => {
+    const text = e[key]?.trim()
+    if (!text) return null
+    const url = URL.parse(text)
+    if (!url || (url.protocol !== 'https:' && !(!strict && url.protocol === 'http:')) || url.search || url.hash) problems.push(`${key}: must be an https address without a query`)
+    else if (url.username || url.password) problems.push(`${key}: must not contain a user name or password`)
+    else return url.href.replace(/\/+$/, '')
+    return null
+  }
+  const layersUrl = placeOf('RUNNER_LAYERS_URL')
+  const extensionStoreUrl = placeOf('RUNNER_EXTENSION_STORE_URL')
+  if (e.RUNNER_PHONES_ON_TRIAL && strict) problems.push(`RUNNER_PHONES_ON_TRIAL: refused when NEXGILE_ENV is ${e.NEXGILE_ENV}`)
+
   const egressPrivateAllow = (e.RUNNER_EGRESS_PRIVATE_ALLOW ?? '')
     .split(',')
     .map((x) => x.trim().toLowerCase())
@@ -1888,6 +2027,9 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
     volumeRetentionDays: e.WORKSPACE_VOLUME_RETENTION_DAYS,
     hourPrices: parseHourPrices(e.RUNNER_HOUR_PRICES_USD, problems),
     otlpEndpoint,
+    layersUrl,
+    phonesOnTrial: e.RUNNER_PHONES_ON_TRIAL || null,
+    extensionStoreUrl,
     tlsCaFile,
     dialProxy,
     runtimeClass,
@@ -1902,6 +2044,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
       devGhCaFile,
       devGitLabCaFile,
       securityDir,
+      passesKvm: e.RUNNER_DOCKER_KVM,
     },
   }
 }
@@ -2133,6 +2276,35 @@ function parseKubernetesRunner(
     else hostPool = { key: m[1] as string, value: m[5] as string }
   }
 
+  let graphics: KubernetesRunnerConfig['graphics'] = null
+  if (e.RUNNER_K8S_GPU_CARD === undefined) {
+    const others = KUBERNETES_RUNNER_SETTINGS.filter((s) => s.startsWith('RUNNER_K8S_GPU_') && e[s] !== undefined)
+    if (others.length > 0) problems.push(`${others.join(', ')}: only with RUNNER_K8S_GPU_CARD (which graphics card the nodes have, such as "NVIDIA L4, 24")`)
+  } else {
+    const card = /^([^\p{Cc}]{1,100}?)\s*,\s*([1-9]\d{0,4})$/u.exec(e.RUNNER_K8S_GPU_CARD.trim())
+    if (!card) problems.push('RUNNER_K8S_GPU_CARD: must be the name of the card and its memory in GiB, such as "NVIDIA L4, 24"')
+    const resource = e.RUNNER_K8S_GPU_RESOURCE?.trim() ?? 'nvidia.com/gpu'
+    if (!/^[a-z0-9]([-a-z0-9.]*[a-z0-9])?\/[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$/.test(resource)) problems.push('RUNNER_K8S_GPU_RESOURCE: must be the name of a resource, such as nvidia.com/gpu')
+    const pair = K8S_LABEL_PAIR.exec(e.RUNNER_K8S_GPU_POOL?.trim() ?? 'nexgile.com/host-pool=runners-gpu')
+    const isAnyNode = e.RUNNER_K8S_GPU_POOL?.trim() === 'none'
+    if (isAnyNode && strict) problems.push(`RUNNER_K8S_GPU_POOL: none is for development and test only; in ${env} the nodes with graphics cards are a pool of their own`)
+    if (!isAnyNode && !pair) problems.push('RUNNER_K8S_GPU_POOL: must be key=value (a node label and its NoSchedule taint, such as nexgile.com/host-pool=runners-gpu) or none')
+    const runtime = e.RUNNER_K8S_GPU_RUNTIME_CLASS?.trim() ?? null
+    if (runtime !== null && !K8S_NAME.test(runtime)) problems.push('RUNNER_K8S_GPU_RUNTIME_CLASS: is not a Kubernetes runtime class name (lower-case letters, digits and -, at most 63)')
+    else if (strict && runtime !== null && UNSANDBOXED_RUNTIME_CLASSES.includes(runtime)) problems.push(`RUNNER_K8S_GPU_RUNTIME_CLASS: ${runtime} runs a runner on the node's own kernel and is for a local cluster only, not ${env}`)
+    const image = e.RUNNER_K8S_GPU_LIBRARIES_IMAGE?.trim() ?? null
+    if (image !== null && !/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?(\/[a-z0-9]+([._-]+[a-z0-9]+)*)+@sha256:[0-9a-f]{64}$/.test(image)) problems.push('RUNNER_K8S_GPU_LIBRARIES_IMAGE: must be an image by its digest (registry/path@sha256:<64 hex>)')
+    const folder = e.RUNNER_K8S_GPU_LIBRARIES_FOLDER?.trim().replace(/^\/+|\/+$/g, '') || null
+    if (folder !== null && (image === null || !/^[\w.+-]+(\/[\w.+-]+)*$/.test(folder) || folder.split('/').includes('..'))) problems.push('RUNNER_K8S_GPU_LIBRARIES_FOLDER: must be a folder of RUNNER_K8S_GPU_LIBRARIES_IMAGE')
+    graphics = {
+      card: { name: card?.[1] ?? '', memoryMiB: Number(card?.[2]) * 1_024 },
+      resource,
+      pool: pair && { key: pair[1] as string, value: pair[5] as string },
+      runtimeClass: runtime === o.runtimeClass ? null : runtime,
+      libraries: image === null ? null : { image, folder },
+    }
+  }
+
   let platformUrl = ''
   const rawPlatform = e.RUNNER_K8S_PLATFORM_URL?.trim()
   if (!rawPlatform) problems.push("RUNNER_K8S_PLATFORM_URL: required with RUNNER_PROVIDER=kubernetes (platform-api's internal listener as a runner pod reaches it, such as https://platform-api.nexgile-platform-api.svc.cluster.local:8081)")
@@ -2189,6 +2361,7 @@ function parseKubernetesRunner(
     nodeProfiles,
     guestUserNamespaces,
     hostPool,
+    graphics,
     caCertFile: o.tlsCaFile,
     caKeyFile,
     runnerDomain: `${service}.${namespace}.svc.${clusterDomain}`,
@@ -2381,9 +2554,14 @@ const MAILBOX = /^(?:[^\x00-\x1f\x7f<>]{0,200} <[^\s<>@]{1,64}@[A-Za-z0-9.-]{1,2
 
 /** The email section (PLT-12 step 6). */
 function parseEmail(e: z.infer<typeof EnvSchema>, problems: string[], cwd: string): EmailConfig {
+  const isNone = e.PLATFORM_EMAIL_PROVIDER === 'none'
   const strict = e.NEXGILE_ENV === 'staging' || e.NEXGILE_ENV === 'production'
   const provider: EmailProviderKind = e.PLATFORM_EMAIL_PROVIDER ?? (e.NEXGILE_ENV === 'test' ? 'memory' : e.NEXGILE_ENV === 'development' ? 'log' : 'smtp')
-  if (e.NEXGILE_ENV === 'production' && provider !== 'smtp') problems.push(`PLATFORM_EMAIL_PROVIDER: must be smtp in production (${provider} sends nothing)`)
+  if (isNone) {
+    if (e.PLATFORM_SINGLE_ORG !== '1') problems.push('PLATFORM_EMAIL_PROVIDER: only an installation for one organisation can do without email (PLATFORM_SINGLE_ORG=1)')
+    if (signsInWithCodes(e)) problems.push('PLATFORM_EMAIL_PROVIDER: with none nobody gets a code to sign in with: set PLATFORM_EMAIL_SIGNIN=0')
+    if (e.PLATFORM_SMTP_URL !== undefined) problems.push('PLATFORM_SMTP_URL: names a mail server, and PLATFORM_EMAIL_PROVIDER says that there is none')
+  } else if (e.NEXGILE_ENV === 'production' && provider !== 'smtp') problems.push(`PLATFORM_EMAIL_PROVIDER: must be smtp in production (${provider} sends nothing)`)
   let smtpUrl: string | null = null
   if (e.PLATFORM_SMTP_URL !== undefined) {
     let url: URL | null = null
@@ -2400,7 +2578,7 @@ function parseEmail(e: z.infer<typeof EnvSchema>, problems: string[], cwd: strin
     }
   }
   if (provider === 'smtp' && e.PLATFORM_SMTP_URL === undefined) problems.push('PLATFORM_SMTP_URL: required with PLATFORM_EMAIL_PROVIDER=smtp')
-  if (strict && e.PLATFORM_EMAIL_FROM === undefined) problems.push(`PLATFORM_EMAIL_FROM: required in ${e.NEXGILE_ENV} (the sender, such as Nexgile <no-reply@example.com>)`)
+  if (strict && !isNone && e.PLATFORM_EMAIL_FROM === undefined) problems.push(`PLATFORM_EMAIL_FROM: required in ${e.NEXGILE_ENV} (the sender, such as Nexgile <no-reply@example.com>)`)
   const from = e.PLATFORM_EMAIL_FROM ?? DEV_EMAIL_FROM
   if (!MAILBOX.test(from)) problems.push('PLATFORM_EMAIL_FROM: must be an address or Name <address> on one line')
   const replyTo = e.PLATFORM_EMAIL_REPLY_TO ?? null
@@ -2429,24 +2607,52 @@ function parseInboundMail(e: z.infer<typeof EnvSchema>, problems: string[]): Inb
   return domain === null || secret === null ? null : { domain, secrets: Object.freeze([secret, ...(previous === null ? [] : [previous])]) }
 }
 
-/** PLATFORM_ALLOW_PRIVATE_GIT_HOSTS (PLT-06): a comma list of CIDRs, each checked. AZURE_DEVOPS_FAKE_URL (RPO-3), BITBUCKET_FAKE_URL (RPO-4) and OPEN_GIT_FAKE_URL (BLD-7). */
-function parseGitHosts(e: z.infer<typeof EnvSchema>, problems: string[]): GitHostsConfig {
+/** An empty text switches it off, and so do tests that say nothing. Over plain http only on a developer's machine, and never with a key in it. */
+function advisoriesUrlOf(said: string | undefined, env: string, problems: string[]): string | null {
+  const text = (said ?? (env === 'test' ? '' : ADVISORIES_URL_DEFAULT)).trim()
+  if (text === '') return null
+  const url = URL.parse(text)
+  if (!url || (url.protocol !== 'https:' && !(url.protocol === 'http:' && (env === 'development' || env === 'test'))) || url.search || url.hash) problems.push('ADVISORIES_URL: must be an https address without a query (http only in development and test), or empty')
+  else if (url.username || url.password) problems.push('ADVISORIES_URL: must not contain a user name or password')
+  else return url.href.replace(/\/+$/, '')
+  return null
+}
+
+/** The address of a made-up service, for development and tests only; null: the real ones are called. */
+function fakeUrlOf(e: z.infer<typeof EnvSchema>, name: 'AZURE_DEVOPS_FAKE_URL' | 'BITBUCKET_FAKE_URL' | 'OPEN_GIT_FAKE_URL' | 'SOURCES_FAKE_URL' | 'CHAT_PROGRAMS_FAKE_URL' | 'CLOUDS_FAKE_URL', what: string, port: number, problems: string[]): string | null {
+  const fake = e[name]?.trim() || null
+  if (fake !== null && e.NEXGILE_ENV !== 'development' && e.NEXGILE_ENV !== 'test') problems.push(`${name}: refused in ${e.NEXGILE_ENV} (it is for development and tests: the made-up ${what})`)
+  else if (fake !== null && !/^http:\/\/[^\s/@]+\/?$/.test(fake)) problems.push(`${name}: must be an http address without a path, such as http://127.0.0.1:${port}`)
+  return fake
+}
+
+/** PLATFORM_IDENTITY_ISSUER (MCH-13). Clouds compare it letter for letter with what a token says, so it is written as they read it. */
+function parseIdentityIssuer(e: z.infer<typeof EnvSchema>, problems: string[]): string | null {
+  const issuer = e.PLATFORM_IDENTITY_ISSUER?.trim() || null
+  if (issuer === null) return null
+  const isDevelopment = e.NEXGILE_ENV === 'development' || e.NEXGILE_ENV === 'test'
+  if (!(isDevelopment ? /^https?:\/\/[a-z0-9.:-]+(?:\/[\w.-]+)*$/ : /^https:\/\/[a-z0-9.-]+(?:\/[\w.-]+)*$/).test(issuer)) problems.push('PLATFORM_IDENTITY_ISSUER: must be an https address in small letters, without a port and without a slash at its end, such as https://id.example.com')
+  return issuer
+}
+
+/** A comma list of CIDRs, each checked: PLATFORM_ALLOW_PRIVATE_GIT_HOSTS (PLT-06), PLATFORM_ALLOW_PRIVATE_DATA_HOSTS (WIS-4). */
+function rangesOf(e: z.infer<typeof EnvSchema>, name: 'PLATFORM_ALLOW_PRIVATE_GIT_HOSTS' | 'PLATFORM_ALLOW_PRIVATE_DATA_HOSTS', problems: string[]): readonly string[] {
   const out: string[] = []
-  for (const raw of (e.PLATFORM_ALLOW_PRIVATE_GIT_HOSTS ?? '').split(',').map((v) => v.trim()).filter(Boolean)) {
+  for (const raw of (e[name] ?? '').split(',').map((v) => v.trim()).filter(Boolean)) {
     const p = parseCidr(raw)
-    if (!p) problems.push(`PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: "${raw.slice(0, 60)}" is not a CIDR such as 10.0.0.0/8 or fd00::/8`)
+    if (!p) problems.push(`${name}: "${raw.slice(0, 60)}" is not a CIDR such as 10.0.0.0/8 or fd00::/8`)
     else out.push(`${p.network}/${p.prefix}`)
   }
-  const fakeOf = (name: 'AZURE_DEVOPS_FAKE_URL' | 'BITBUCKET_FAKE_URL' | 'OPEN_GIT_FAKE_URL', host: string, port: number): string | null => {
-    const fake = e[name]?.trim() || null
-    if (fake !== null && e.NEXGILE_ENV !== 'development' && e.NEXGILE_ENV !== 'test') problems.push(`${name}: refused in ${e.NEXGILE_ENV} (it is for development and tests: the made-up ${host})`)
-    else if (fake !== null && !/^http:\/\/[^\s/@]+\/?$/.test(fake)) problems.push(`${name}: must be an http address without a path, such as http://127.0.0.1:${port}`)
-    return fake
-  }
-  const azure = fakeOf('AZURE_DEVOPS_FAKE_URL', 'Azure DevOps', 4141)
-  const bitbucket = fakeOf('BITBUCKET_FAKE_URL', 'Bitbucket', 4142)
-  const openGit = fakeOf('OPEN_GIT_FAKE_URL', 'open repositories', 4143)
-  return { allowPrivateAddresses: Object.freeze(out), ...(azure === null ? {} : { azureDevOpsFakeUrl: azure }), ...(bitbucket === null ? {} : { bitbucketFakeUrl: bitbucket }), ...(openGit === null ? {} : { openGitFakeUrl: openGit }) }
+  return Object.freeze(out)
+}
+
+/** PLATFORM_ALLOW_PRIVATE_GIT_HOSTS (PLT-06), AZURE_DEVOPS_FAKE_URL (RPO-3), BITBUCKET_FAKE_URL (RPO-4) and OPEN_GIT_FAKE_URL (BLD-7). */
+function parseGitHosts(e: z.infer<typeof EnvSchema>, problems: string[]): GitHostsConfig {
+  const allowed = rangesOf(e, 'PLATFORM_ALLOW_PRIVATE_GIT_HOSTS', problems)
+  const azure = fakeUrlOf(e, 'AZURE_DEVOPS_FAKE_URL', 'Azure DevOps', 4141, problems)
+  const bitbucket = fakeUrlOf(e, 'BITBUCKET_FAKE_URL', 'Bitbucket', 4142, problems)
+  const openGit = fakeUrlOf(e, 'OPEN_GIT_FAKE_URL', 'open repositories', 4143, problems)
+  return { allowPrivateAddresses: allowed, ...(azure === null ? {} : { azureDevOpsFakeUrl: azure }), ...(bitbucket === null ? {} : { bitbucketFakeUrl: bitbucket }), ...(openGit === null ? {} : { openGitFakeUrl: openGit }) }
 }
 
 /** OWN_MACHINES_DIR and OWN_MACHINES_PEER_URL (MCH-9). */
@@ -2747,6 +2953,11 @@ export function isLoopbackHost(hostname: string): boolean {
 
 const EMAIL_DOMAIN = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/
 
+/** CTL-10: an installation for one customer has the company's own sign-in and no other way in. */
+const hasOwnSignIn = (e: z.infer<typeof EnvSchema>) => (e.NEXGILE_ENV === 'staging' || e.NEXGILE_ENV === 'production') && e.PLATFORM_SINGLE_ORG === '1'
+/** ADR 0013: the code by email is the built-in sign-in; the account server is one more way where it has a client. */
+const signsInWithCodes = (e: z.infer<typeof EnvSchema>) => e.PLATFORM_EMAIL_SIGNIN ?? !hasOwnSignIn(e)
+
 /** The sign-in section: issuer rules per environment, session limits and the email domain allow list. */
 function parseIdentity(e: z.infer<typeof EnvSchema>, problems: string[]): IdentityConfig {
   const strict = e.NEXGILE_ENV === 'staging' || e.NEXGILE_ENV === 'production'
@@ -2763,8 +2974,10 @@ function parseIdentity(e: z.infer<typeof EnvSchema>, problems: string[]): Identi
     problems.push('PLATFORM_OIDC_ISSUER: not a valid URL')
   }
   const clientId = e.PLATFORM_OIDC_CLIENT_ID ?? null
-  // ADR 0013: the code by email is the built-in sign-in; the account server is one more way where it has a client.
-  const emailSignIn = e.PLATFORM_EMAIL_SIGNIN ?? true
+  const ownSignIn = hasOwnSignIn(e)
+  const emailSignIn = signsInWithCodes(e)
+  if (ownSignIn && emailSignIn) problems.push('PLATFORM_EMAIL_SIGNIN: must be off with PLATFORM_SINGLE_ORG=1: people sign in with the sign-in of their company')
+  if (ownSignIn && issuer === DEFAULT_OIDC_ISSUER) problems.push("PLATFORM_OIDC_ISSUER: required with PLATFORM_SINGLE_ORG=1: the address of the company's own sign-in")
   if (strict && !emailSignIn && !clientId) {
     problems.push(`PLATFORM_OIDC_CLIENT_ID: required in ${e.NEXGILE_ENV} while PLATFORM_EMAIL_SIGNIN is off (the web app's client at the account server): nobody could sign in`)
   }
@@ -3202,6 +3415,15 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const hosted = parseHosted({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin, runnersOf: (own) => loadConfig(own).runners, readFile: (path) => readFileSync(path, 'utf8') }, problems)
   const previews = parsePreviews({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin }, problems)
   const gitHosts = parseGitHosts(e, problems)
+  // before the problems are told: one that is found while the answer is put together would be told to nobody
+  const installation = parseInstallation(e, rawEnv, SWITCHED, e.NEXGILE_ENV === 'development' || e.NEXGILE_ENV === 'test', problems, e.PLATFORM_SINGLE_ORG === '1')
+  if (installation.closed.includes('mail') && identity.emailSignIn && !identity.clientId) problems.push('PLATFORM_OUTGOING_OFF: with mail nobody gets a code to sign in with, and there is no other sign-in: set PLATFORM_OIDC_CLIENT_ID, or leave mail open')
+  const advisoriesUrl = advisoriesUrlOf(e.ADVISORIES_URL, e.NEXGILE_ENV, problems)
+  const sourcesFakeUrl = fakeUrlOf(e, 'SOURCES_FAKE_URL', 'sources', 4130, problems)
+  const chatProgramsFakeUrl = fakeUrlOf(e, 'CHAT_PROGRAMS_FAKE_URL', 'chat programs', 4145, problems)
+  const cloudsFakeUrl = fakeUrlOf(e, 'CLOUDS_FAKE_URL', 'clouds', 4146, problems)
+  const identityIssuer = parseIdentityIssuer(e, problems)
+  const dataHosts: DataHostsConfig = { allowPrivateAddresses: rangesOf(e, 'PLATFORM_ALLOW_PRIVATE_DATA_HOSTS', problems) }
   const ownMachines = parseOwnMachines(e, problems, process.cwd())
   const directModelFakeUrl = fakeModelUrl(e, 'PLATFORM_DIRECT_MODEL_FAKE_URL', problems)
   const sso = parseSso(e, problems)
@@ -3237,6 +3459,8 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     operatorToken,
     publicUrl,
     publicOrigin,
+    singleOrg: e.PLATFORM_SINGLE_ORG === '1',
+    installation,
     allowedOrigins,
     trustProxyHops: e.PLATFORM_TRUST_PROXY_HOPS,
     edgeSecrets,
@@ -3261,11 +3485,17 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     jobs: { pollMs: e.PLATFORM_JOBS_POLL_MS, concurrency: e.PLATFORM_JOBS_CONCURRENCY, lockSeconds: e.PLATFORM_JOBS_LOCK_SECONDS },
     identity,
     orgs: { maxOrgsPerUser: e.PLATFORM_MAX_ORGS_PER_USER, defaultMaxMembers: e.PLATFORM_DEFAULT_MAX_MEMBERS },
+    fileTransfers: { uploadMaxMb: e.PLATFORM_FILE_UPLOAD_MAX_MB },
     audit: { retentionDays: e.PLATFORM_AUDIT_RETENTION_DAYS, activityRetentionDays: e.PLATFORM_ACTIVITY_RETENTION_DAYS },
     keys,
     github,
     storage,
     platformSecrets: Object.freeze(Object.fromEntries(PLATFORM_SECRET_NAMES.map((name) => [name, e[name] ?? null])) as Record<PlatformSecretName, string | null>),
+    advisoriesUrl,
+    sourcesFakeUrl,
+    chatProgramsFakeUrl,
+    cloudsFakeUrl,
+    identityIssuer,
     runners,
     abuse,
     backups: { volumeSnapshots: e.BACKUP_VOLUME_SNAPSHOTS ?? false, region: e.BACKUP_REGION ?? null },
@@ -3325,6 +3555,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       activePerOrg: e.HND_CLOUD_RUNS_ACTIVE_PER_ORG,
       orgDailyBudgetUsd: e.HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD,
     },
+    coworkThreads: { tokenLimits: { perHour: e.COWORK_THREADS_PER_TOKEN_PER_HOUR, perDay: e.COWORK_THREADS_PER_TOKEN_PER_DAY } },
     knowledge,
     specsVersions: {
       keepAllDays: e.SPECS_VERSIONS_KEEP_ALL_DAYS,
@@ -3353,7 +3584,14 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     givenCheckers,
     operators,
     gitHosts,
+    dataHosts,
     ownMachines,
+    codeIndex: {
+      dir: resolvePath(process.cwd(), e.CODE_INDEX_DIR?.trim() || joinPath(tmpdir(), 'nexgile-code-index')),
+      diskBytes: e.CODE_INDEX_DISK_MB * 1024 ** 2,
+      memoryBytes: e.CODE_INDEX_MEMORY_MB * 1024 ** 2,
+    },
+    dictationModelDir: e.DICTATION_MODEL_DIR?.trim() ? resolvePath(process.cwd(), e.DICTATION_MODEL_DIR.trim()) : null,
     directModelFakeUrl,
     sso,
     oauth,
@@ -3377,6 +3615,10 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     operator_routes_enabled: config.operatorToken !== null,
     public_url: config.publicUrl,
     allowed_origins: config.allowedOrigins,
+    single_org: config.singleOrg,
+    outgoing_closed: config.installation.closed,
+    updates_url: config.installation.updatesUrl,
+    installed_version: config.installation.version,
     trust_proxy_hops: config.trustProxyHops,
     edge_secret_required: config.edgeSecrets.length > 0,
     edge_secret_rotation: config.edgeSecrets.length > 1,
@@ -3408,6 +3650,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     signin_allowed_email_domains: config.identity.allowedEmailDomains,
     staff_email_domains: config.identity.staffEmailDomains,
     max_orgs_per_user: config.orgs.maxOrgsPerUser,
+    file_upload_max_mb: config.fileTransfers.uploadMaxMb,
     default_max_members: config.orgs.defaultMaxMembers,
     audit_retention_days: config.audit.retentionDays,
     activity_retention_days: config.audit.activityRetentionDays,
@@ -3488,6 +3731,8 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     hnd_cloud_runs_per_person_per_hour: config.handoff.personRunsPerHour,
     hnd_cloud_runs_active_per_org: config.handoff.activePerOrg,
     hnd_cloud_run_org_daily_budget_usd: config.handoff.orgDailyBudgetUsd,
+    cowork_threads_per_token_per_hour: config.coworkThreads.tokenLimits.perHour,
+    cowork_threads_per_token_per_day: config.coworkThreads.tokenLimits.perDay,
     specs_versions_keep_all_days: config.specsVersions.keepAllDays,
     specs_versions_keep_hourly_days: config.specsVersions.keepHourlyDays,
     specs_max_versions_per_document: config.specsVersions.maxPerDocument,
@@ -3523,6 +3768,8 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     specs_versions_auto_idle_seconds: config.specsCollab.versionsAutoIdleSeconds,
     specs_versions_auto_max_seconds: config.specsCollab.versionsAutoMaxSeconds,
     runner_otlp_endpoint_set: config.runners.otlpEndpoint !== null,
+    runner_layers_url_set: config.runners.layersUrl !== null,
+    runner_extension_store_url_set: config.runners.extensionStoreUrl !== null,
     runner_tls_ca_file_set: config.runners.tlsCaFile !== null,
     runner_egress_private_allow: config.runners.egressPrivateAllow,
     // Email: the provider and where it sends, never PLATFORM_SMTP_URL (it holds the password).
@@ -3563,6 +3810,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     hosted_certificates: config.hosted?.certificates?.directory ?? null,
     hosted_own_keys: config.hosted?.ownKeys?.providers ?? [],
     git_allow_private_addresses: config.gitHosts.allowPrivateAddresses,
+    data_allow_private_addresses: config.dataHosts.allowPrivateAddresses,
     sso_dns_resolver: config.sso.dnsResolver,
     sso_dns_servers: config.sso.dnsServers,
     sso_enforcement_off: config.sso.enforcementOff,
@@ -3608,6 +3856,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
             ...(config.runners.kubernetes.guestUserNamespaces ? ["a privileged init container sets the pod's guest kernel (RUNNER_K8S_GUEST_USER_NAMESPACES)"] : []),
           ],
           runner_k8s_host_pool: config.runners.kubernetes.hostPool ? `${config.runners.kubernetes.hostPool.key}=${config.runners.kubernetes.hostPool.value}` : 'none',
+          runner_k8s_gpu_card: config.runners.kubernetes.graphics?.card.name ?? 'none',
           runner_k8s_platform_url: config.runners.kubernetes.platformUrl,
           runner_k8s_image_repository: config.runners.kubernetes.imageRepository,
         }

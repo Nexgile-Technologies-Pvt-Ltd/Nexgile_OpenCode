@@ -37,7 +37,6 @@ import {
   defaultPermissionModes,
   emptyConnectionForm,
   keyHint,
-  LAST_ERROR_KEYS,
   lastErrorView,
   linesOf,
   modelIdVerdict,
@@ -65,6 +64,7 @@ import {
   modelDetailsOf,
   takesModelDetails,
 } from '../ai-settings-org-model'
+import { LAST_ERROR_KEYS } from '../ai-last-error'
 
 setupI18n()
 
@@ -107,13 +107,13 @@ describe('the page and who may change it', () => {
   test('every member sees AI (no action); owners and admins change connections and policies, the others read', () => {
     const def = orgSettingsRegistry.page('ai')!
     expect(def).toBeDefined()
-    expect([def.titleKey, def.action, def.minRole]).toEqual(['web.settings.ai.title', undefined, undefined])
-    expect(ORG_ROLES.filter(role => pageAllowed(def, role))).toEqual([...ORG_ROLES])
+    expect([def.titleKey, def.action]).toEqual(['web.settings.ai.title', undefined])
+    expect(ORG_ROLES.filter(role => pageAllowed(def, { role }))).toEqual([...ORG_ROLES])
     expect('ai' in PENDING_PAGES).toBe(false)
-    expect(aiPageControls('owner')).toEqual({ manageConnections: true, editPolicy: true })
-    expect(aiPageControls('admin')).toEqual({ manageConnections: true, editPolicy: true })
-    expect(aiPageControls('editor')).toEqual({ manageConnections: false, editPolicy: false })
-    expect(aiPageControls('viewer')).toEqual({ manageConnections: false, editPolicy: false })
+    expect(aiPageControls({ role: 'owner' })).toEqual({ manageConnections: true, editPolicy: true })
+    expect(aiPageControls({ role: 'admin' })).toEqual({ manageConnections: true, editPolicy: true })
+    expect(aiPageControls({ role: 'editor' })).toEqual({ manageConnections: false, editPolicy: false })
+    expect(aiPageControls({ role: 'viewer' })).toEqual({ manageConnections: false, editPolicy: false })
   })
 
   test('the key column shows only the last four characters', () => {
@@ -237,6 +237,8 @@ describe('each refusal of the acceptance criterion shows in the form before any 
       expect(baseUrlKeysOf(presetId), presetId).toEqual({ label: 'web.settings.ai.baseUrl', hint: 'web.settings.ai.baseUrlHint' })
       expect(connectionProblems(withPreset(form({ baseUrl: '', models: 'm' }), presetId), { mode: 'add' }).baseUrl?.key, presetId).toBe('web.settings.ai.baseUrlRequired')
     }
+    // an installation of one organisation runs no workspace on our servers (CTL-10)
+    expect(baseUrlKeysOf('custom', true).hint).toBe('web.settings.ai.baseUrlHintOwn')
     for (const presetId of ['openai', 'anthropic', 'deepseek', 'sambanova']) {
       expect(baseUrlKeysOf(presetId), presetId).toEqual({ label: 'web.settings.ai.baseUrlOptional', hint: 'web.settings.ai.baseUrlOptionalHint' })
       expect(connectionProblems(withPreset(form({ baseUrl: '', models: 'm' }), presetId), { mode: 'add' }).baseUrl, presetId).toBeUndefined()
@@ -289,7 +291,7 @@ describe('each refusal of the acceptance criterion shows in the form before any 
 
   test('every key the form or the server names has English words', () => {
     const keys = [
-      'web.settings.ai.notShareable', 'web.settings.ai.baseUrl', 'web.settings.ai.baseUrlHint', 'web.settings.ai.baseUrlOptional', 'web.settings.ai.baseUrlOptionalHint', 'web.settings.ai.baseUrlRequired', 'web.settings.ai.providerTypeMismatch', 'web.settings.ai.defaultModelNotListed', 'web.settings.ai.modelRequired',
+      'web.settings.ai.notShareable', 'web.settings.ai.baseUrl', 'web.settings.ai.baseUrlHint', 'web.settings.ai.baseUrlHintOwn', 'web.settings.ai.baseUrlOptional', 'web.settings.ai.baseUrlOptionalHint', 'web.settings.ai.baseUrlRequired', 'web.settings.ai.providerTypeMismatch', 'web.settings.ai.defaultModelNotListed', 'web.settings.ai.modelRequired',
       'web.settings.ai.workspaceUnknown', 'web.settings.ai.chooseWorkspaces', 'web.settings.ai.defaultConnectionUnknown', 'web.settings.ai.changedElsewhere',
       'web.settings.ai.limitReached', 'cloud.ai.orgConnection', 'cloud.enterprise.source', 'cloud.ai.orgPolicy.managed', 'cloud.ai.orgPolicy.workspaceConnectionsOff',
     ]
@@ -432,6 +434,12 @@ describe('the policy form', () => {
     expect(policyChanged({ ...policyFormOf(stored), models: 'gpt-4.1*\nclaude-*' }, stored)).toBe(true)
     expect(policyChanged({ ...policyFormOf(stored), limitModels: false }, stored)).toBe(true)
     expect(policyChanged({ ...policyFormOf(stored), allowWorkspaceConnections: false }, stored)).toBe(true)
+    // WIS-6: a service of before it existed hears nothing of the look back
+    expect(policyBody(policyFormOf(stored), 1)).not.toHaveProperty('allowLookBack')
+    const knows = { ...stored, allowLookBack: true }
+    expect(policyChanged(policyFormOf(knows), knows)).toBe(false)
+    expect(policyBody({ ...policyFormOf(knows), allowLookBack: false }, 1)).toMatchObject({ allowLookBack: false })
+    expect(policyChanged({ ...policyFormOf(knows), allowLookBack: false }, knows)).toBe(true)
     expect(policyChanged({ ...policyFormOf(stored), allowBypassPermissions: false }, stored)).toBe(true)
   })
 

@@ -68,7 +68,8 @@ export class GuardMaps {
   }
 
   private nowhere({ areaId }: MapAsked): MapInUse {
-    const state = MapState.begin()
+    // nobody could put back a day that was moved, so no sign shows one
+    const state = Object.assign(MapState.begin(), { movedBy: async () => null })
     return { values: state, ref: { areaId, caseId: 'guard' }, holdsOrder: false, end: async () => null }
   }
 
@@ -144,6 +145,11 @@ export class GuardMaps {
         },
         valuesOf: (ref, signs) => state.valuesOf(ref, signs),
         allOf: () => state.allOf(),
+        movedBy: async (_ref, { make }) => {
+          if (make && row && state.move(false) === null) await change((of) => void of.move(true))
+          return state.move(false)
+        },
+        daysOf: (ref, most) => state.daysOf(ref, most),
         forget: () => state.forget(),
       },
       ref: { areaId, caseId: 'guard' },

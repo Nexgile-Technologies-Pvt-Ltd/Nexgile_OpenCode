@@ -19,6 +19,7 @@
  * Its text and stored bytes wait for the job `knowledge.removal` (job.ts), which first looks where its words still stand.
  */
 import type { OrgTx } from '@nexgile/db'
+import { forgetInDrafts, forgetPaper } from '../../company-map/papers/forget.ts'
 import { ApiError } from '../../http/errors.ts'
 import { changeAuditActor, deleteFile, type KnowledgeContext, type SourceActor } from '../files.ts'
 import { isKept, said, takeOut } from '../tree/deletions.ts'
@@ -60,9 +61,10 @@ async function goingWith(tx: OrgTx, fileIds: readonly string[], own: boolean): P
       (select count(*)::int from knowledge_versions v where v.org_id = f.org_id and v.file_id = f.id) as versions,
       (select coalesce(sum(case when v.object_id is not null then v.size_bytes else v.text_bytes end), 0)::float8 from knowledge_versions v where v.org_id = f.org_id and v.file_id = f.id) as bytes
     from deepest d join knowledge_files f on f.id = d.id and f.org_id = ${tx.orgId} left join lateral ${said(tx)} on true
-    order by d.depth desc, f.id
+    order by f.id
     for update of f`
-  return rows.map((r) => ({ ...r, bytes: Number(r.bytes) }))
+  // held by id, as every change of several files holds them; what is attached goes before what it is attached to
+  return rows.map((r) => ({ ...r, bytes: Number(r.bytes) })).sort((a, b) => b.depth - a.depth)
 }
 
 /** Every copy of the original in the organisation: the same id in the same system, through another source or in another project. */
@@ -81,11 +83,11 @@ async function sameOriginals(tx: OrgTx, of: OriginalSystem, externalId: string):
   return out
 }
 
-/** The words that are kept elsewhere because someone quoted them, with the name and the headings that stood above them. */
-export async function clearQuotes(tx: OrgTx, fileId: string, now: Date): Promise<number> {
+/** The words that are kept elsewhere because someone quoted them, with the name and the headings that stood above them. `isGone`: false when only its contents go, and its name stays here. */
+export async function clearQuotes(tx: OrgTx, fileId: string, now: Date, isGone = true): Promise<number> {
   const [row] = await tx.named('knowledge.removal.quotes')<{ n: number }>`
     with sources as (
-      update requirement_sources set quote = null, quote_sha256 = null, label = null, heading_path = '{}', passage_removed_at = ${now}
+      update requirement_sources set quote = null, quote_sha256 = null, label = null, heading_path = '{}', part = null, passage_removed_at = ${now}
       where org_id = ${tx.orgId} and file_id = ${fileId} returning 1
     ),
     sides as (
@@ -116,6 +118,9 @@ export async function clearQuotes(tx: OrgTx, fileId: string, now: Date): Promise
       from jsonb_array_elements(f.names) with ordinality as x(n, i))
     where f.org_id = ${tx.orgId} and (f.project_id, f.upgrade_id) in (select u.project_id, u.upgrade_id from vendor_upgrade_notes u where u.org_id = ${tx.orgId} and u.file_id = ${fileId})
       and f.names @> jsonb_build_array(jsonb_build_object('file', ${fileId}::text))`
+  // DRF-3: the sentences of it in the company map, in its earlier versions and in drafts that an agent makes. An entry keeps what people wrote
+  await forgetPaper(tx, fileId, { now, isGone })
+  await forgetInDrafts(tx, fileId)
   return Number(row?.n ?? 0)
 }
 
@@ -138,6 +143,11 @@ const noteIsDocument = () => new ApiError('conflict', 'A note written in the edi
 export interface Removed {
   /** The rows of the report, the file itself last. */
   removals: Array<{ id: string; fileId: string; projectId: string | null }>
+}
+
+/** Holds these files and what goes with them, before `removeFile` takes one after the other. */
+export async function holdFiles(tx: OrgTx, fileIds: readonly string[]): Promise<void> {
+  if (fileIds.length > 1) await goingWith(tx, fileIds, false)
 }
 
 /**

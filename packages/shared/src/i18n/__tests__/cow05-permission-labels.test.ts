@@ -4,7 +4,7 @@
  * carry Claude Code's names (Manual, Edit automatically, Plan, Auto, Bypass permissions), which
  * cover Cowork's three (Manually approve, Automatically approve, Skip all approvals); the
  * internal ids (`safe`, `ask`, `accept-edits`, `guarded`, `allow-all`) keep the stored values of
- * before. NAM-01 covers the English wording; this checks every locale file (English only).
+ * before. NAM-01 covers the English wording; this checks every locale file.
  */
 import { describe, expect, it } from 'bun:test';
 import { readdirSync, readFileSync } from 'fs';
@@ -19,6 +19,15 @@ const locales = Object.fromEntries(
 /** The locale's word for "mode" used of a permission level ("Explore mode"). */
 const LEVEL_AS_MODE: Record<string, RegExp> = {
   en: /\b(?:explore|ask to edit|guarded|execute)\s+mode\b/i,
+  // Where the English text says no "mode", the translation says none either
+  de: /modus\b/i,
+  es: /\bmodo\b/i,
+  fr: /\bmode\b/i,
+  it: /\bmodalit[àa]\b/i,
+  ja: /モード/,
+  ko: /모드/,
+  'pt-BR': /\bmodo\b/i,
+  'zh-Hans': /模式/,
 };
 
 /** English strings about permission levels. */

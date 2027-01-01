@@ -23,7 +23,7 @@ import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import type { Spec, SpecProjectDetail, SpecsRole } from '@nexgile/platform-client'
 import { serializeSpecDoc, specSchema, type SpecDocumentKind } from '@nexgile/spec-editor'
-import { platformScript } from '../../support/admin.ts'
+import { documentTexts, platformScript } from '../../support/admin.ts'
 import { REPO_ROOT } from '../../support/people.ts'
 import { stack } from '../../support/stack.ts'
 import { steady } from '../../support/waits.ts'
@@ -95,7 +95,7 @@ export async function seedDocument(team: SpecsTeam, documentId: string, markdown
   try {
     const file = join(dir, 'document.md')
     writeFileSync(file, markdown)
-    await platformScript(['scripts/spec-document.ts', 'seed', '--org', team.orgId, '--document', documentId, '--file', file])
+    await documentTexts('seed', '--org', team.orgId, '--document', documentId, '--file', file)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -110,7 +110,7 @@ export async function seedDocuments(team: Pick<SpecsTeam, 'orgId'>, texts: Reado
   try {
     const file = join(dir, 'documents.json')
     writeFileSync(file, JSON.stringify(texts))
-    await platformScript(['scripts/spec-document.ts', 'seed-all', '--org', team.orgId, '--file', file, ...(links ? ['--links', 'yes'] : [])])
+    await documentTexts('seed-all', '--org', team.orgId, '--file', file, ...(links ? ['--links', 'yes'] : []))
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -118,7 +118,7 @@ export async function seedDocuments(team: Pick<SpecsTeam, 'orgId'>, texts: Reado
 
 /** The document's stored lock (SPC-07 approves; until then the script sets it). Tickets asked for later carry it. */
 export async function lockDocument(team: SpecsTeam, documentId: string, lock: 'approved' | 'none'): Promise<void> {
-  await platformScript(['scripts/spec-document.ts', 'lock', '--org', team.orgId, '--document', documentId, '--lock', lock])
+  await documentTexts('lock', '--org', team.orgId, '--document', documentId, '--lock', lock)
 }
 
 /** A paragraph appended by `email` over SPC-02's protocol from outside the page (a console could do the same). */
@@ -185,6 +185,25 @@ export async function caretAtEndOf(page: Page, text: string): Promise<void> {
   }
 }
 
+/**
+ * Selects the whole text with the keys for it. Just after it got the focus the editor can put its own selection back, as above: then they are pressed
+ * again. Playwright's WebKit with a finger is an iPad for Tiptap (its name says Mac, and it has a touch screen), where Ctrl+A goes to the start of the
+ * line, and no Mac for ProseMirror, which waits for Ctrl and not for Cmd: no keys are left for it. There the editor's own command stands in for Cmd+A.
+ */
+export async function selectWholeText(page: Page): Promise<void> {
+  await editorContent(page).focus()
+  await expect(async () => {
+    await page.keyboard.press('ControlOrMeta+a')
+    const [chosen, all] = await editorContent(page).evaluate((element) => {
+      const { editor } = element as unknown as { editor: { commands: { selectAll(): boolean }; state: { doc: { textContent: string; textBetween(from: number, to: number): string }; selection: { from: number; to: number } } } }
+      if (navigator.userAgent.includes('Mac') && !/^(Mac|iP)/.test(navigator.platform) && 'ontouchend' in document) editor.commands.selectAll()
+      const { doc, selection } = editor.state
+      return [doc.textBetween(selection.from, selection.to), doc.textContent]
+    })
+    expect(chosen).toBe(all)
+  }, 'the whole text is selected').toPass({ timeout: 15_000 })
+}
+
 async function placeCaretAtEndOf(page: Page, text: string): Promise<void> {
   const found = await page.evaluate((text) => {
     const root = document.querySelector('[data-spec-editor-content]')!
@@ -236,6 +255,10 @@ export async function selectText(page: Page, text: string): Promise<void> {
   await expect(async () => {
     const found = await page.evaluate((text) => {
       const root = document.querySelector('[data-spec-editor-content]')!
+      // who may only read has no text that takes the focus: a press in it takes the focus from the page's title. With the focus still there, the
+      // selection goes when the paragraph is drawn again (a comment at it comes a moment after the text): in Firefox the bar goes with it
+      const focused = document.activeElement
+      if (focused instanceof HTMLElement && !root.contains(focused)) focused.blur()
       // not what stands under the name: who made the page and when is no text of the document, and its date has numbers ("Dec 30, 2026")
       const ofTheDocument = (node: Node) => (node.parentElement?.closest('[data-under-title]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: ofTheDocument })

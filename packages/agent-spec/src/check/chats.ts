@@ -69,15 +69,19 @@ function checkPromptValues({ id, prompts = [] }: Agent, add: Add): void {
   }
 }
 
-/** The same holds for a template that an agent fills. */
+/** The same holds for a template that an agent fills, and for a file in the shape of the package. */
 function checkTemplateValues({ id, write_files }: Agent, add: Add): void {
-  for (const [index, { template, name, with: given = {} }] of (write_files?.templates ?? []).entries()) {
+  const files = [
+    ...(write_files?.templates ?? []).map((one, index) => ({ ...one, at: ['templates', index], says: `the template "${one.template}"`, instead: 'a place in the template that the agent fills itself: {{free $}}' })),
+    ...(write_files?.data ?? []).map((one, index) => ({ ...one, at: ['data', index], says: `the file "${one.id}"`, instead: 'take "$" out of "with", and the agent says it itself' })),
+  ]
+  for (const { name, with: given = {}, at, says, instead } of files) {
     const field = name.includes('${') ? ['name'] : Object.entries(given).flatMap(([one, value]) => (JSON.stringify(value).includes('${') ? [['with', one]] : []))[0]
     if (field === undefined) continue
     add({
-      code: 'CHAT_WITHOUT_INPUT', file: filePath('agents', id), path: ['write_files', 'templates', index, ...field],
-      message: `People can talk with the agent "${id}", and ${field.length === 1 ? 'the name of the file' : `"${field[1]}"`} for the template "${template}" comes from its input. Nobody gives an input in a conversation, so the file could not be written.`,
-      fix: `Write a fixed ${field.length === 1 ? 'name' : `value for "${field[1]}"`} ${HERE}, or a place in the template that the agent fills itself: {{free ${field.at(-1)!}}}. Or make a second agent for conversations, without this template.`,
+      code: 'CHAT_WITHOUT_INPUT', file: filePath('agents', id), path: ['write_files', ...at, ...field],
+      message: `People can talk with the agent "${id}", and ${field.length === 1 ? 'the name' : `"${field[1]}"`} for ${says} comes from its input. Nobody gives an input in a conversation, so the file could not be written.`,
+      fix: `Write a fixed ${field.length === 1 ? 'name' : `value for "${field[1]}"`} ${HERE}${field.length === 1 ? '' : `, or ${instead.replaceAll('$', field.at(-1)!)}`}. Or make a second agent for conversations, without this file.`,
     })
   }
 }

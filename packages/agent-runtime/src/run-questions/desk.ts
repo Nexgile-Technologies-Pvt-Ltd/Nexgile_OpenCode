@@ -9,6 +9,7 @@
  * - A question and its answer are encrypted, belong to whoever asked, and are deleted when the day of the area is over.
  */
 import { asksPerson, type HiddenValues, heldHarms, MemoryHiddenValues } from '../content-checks/index.ts'
+import type { ClassDesk } from '../classes/index.ts'
 import type { Clock, ContentChecks, Json, JsonObject, ModelAnswer, ModelClient, ModelFailure, ModelMessage, ModelRequest, Stops } from '../contracts/index.ts'
 import { markAsData } from '../agent-step/data-text.ts'
 import { dayAfter, dayOf } from '../ledger/index.ts'
@@ -128,6 +129,8 @@ export interface QuestionDeskParts {
   keys: RuntimeKeys
   clock: Clock
   models: Pick<ModelClient, 'call' | 'highestCost'>
+  /** Which cases the person may not see, and which the model may not read that answers (GRD-3). Left out: no case has a class. */
+  classes?: Pick<ClassDesk, 'forPerson'>
   stops: Pick<Stops, 'covering'>
   /** The name of this program. */
   program: string
@@ -286,7 +289,9 @@ export class RunQuestionDesk {
     const { id } = of
     const signal = AbortSignal.any([this.signals.get(keyOf(areaId, id))!, AbortSignal.timeout(ALL_MS)])
     try {
-      const said = await this.work(areaId, of, kept, signal)
+      const reader = this.parts.settingOf(areaId)?.model
+      const work = (): Promise<RunAnswer> => this.work(areaId, of, kept, signal)
+      const said = await (reader === undefined || !this.parts.classes ? work() : this.parts.classes.forPerson(areaId, { person: of.personId, reader, asked: kept.text }, work))
       await this.end(areaId, of, { kept: { ...kept, answer: said }, model: kept.model })
     } catch (error) {
       if (this.signals.get(keyOf(areaId, id))?.aborted) throw this.signals.get(keyOf(areaId, id))!.reason

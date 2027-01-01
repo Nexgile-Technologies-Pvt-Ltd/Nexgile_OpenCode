@@ -63,7 +63,7 @@ export function judgeOfKey(key: string): JudgeOfSetting {
   return { ready: name.slice(0, name.lastIndexOf('@')), version: Number(name.slice(name.lastIndexOf('@') + 1)) } as JudgeOfSetting
 }
 const meansOf = (how: AnyJudge | null, result: number | null): string | null =>
-  result !== null && how?.kind === 'model' && typeof how.scale === 'object' && 'levels' in how.scale ? how.scale.levels[result - 1] ?? null : null
+  result !== null && (how?.kind === 'model' || how?.kind === 'code') && typeof how.scale === 'object' && 'levels' in how.scale ? how.scale.levels[result - 1] ?? null : null
 /** What this result of a judge means, as its scale has it. Null: it has no words for it. */
 export const meaningOf = (pkg: Pick<AgentPackage, 'judges'>, judge: JudgeOfSetting, result: number | null): string | null => meansOf(howOfJudge(pkg, judge), result)
 export const reasonsIn = (groups: readonly ReasonGroup[], pkg: Pick<AgentPackage, 'judges'>): Array<z.input<typeof Reason>> =>

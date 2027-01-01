@@ -24,6 +24,11 @@ export interface ProjectScheduleInput {
   timezone?: string;
   /** Once: the one time the task runs (ISO 8601). */
   runAt?: string;
+  /**
+   * AUT-2: the task has no times of its own (`cron` and `runAt` are empty): it runs when something starts it, its address, one of its
+   * triggers or a GitHub event, or a person with **Run now**. Its entry has no `cron`, so no minute matches it.
+   */
+  noTimes?: boolean;
   /** THR-20: each run continues the task's own thread, or starts a new thread (the default). */
   runMode?: 'inside_thread' | 'new_thread';
   /** THR-20: a GitHub event that also starts a run; null removes it on an edit, absent keeps it. */
@@ -84,6 +89,11 @@ export function validateScheduleInput(input: ScheduleInput, now?: number): void 
   if (input.githubTrigger) parseGitHubTrigger(input.githubTrigger);
   // Nobody is there to answer a question, so a run is never in a mode that asks, nor in one without any check
   if (input.permissionMode !== undefined && input.permissionMode !== 'safe' && input.permissionMode !== 'guarded') throw new Error('A scheduled task runs in Plan or in Auto');
+  if (input.noTimes !== undefined && typeof input.noTimes !== 'boolean') throw new Error('Say whether the task has times of its own');
+  if (input.noTimes) {
+    if (input.runAt || (typeof input.cron === 'string' && input.cron.trim())) throw new Error('A task without times of its own has no schedule');
+    return;
+  }
   if (input.runAt !== undefined && input.runAt !== '') {
     if (typeof input.runAt !== 'string') throw new Error('Invalid date and time');
     parseRunAt(input.runAt, now);
@@ -152,7 +162,7 @@ export function buildScheduleMatcher(input: ScheduleInput, id: string, now?: num
   return {
     id,
     ...(name ? { name } : {}),
-    cron: runAt ? cronForRunAt(runAt, input.timezone) : input.cron.trim(),
+    ...(input.noTimes ? {} : { cron: runAt ? cronForRunAt(runAt, input.timezone) : input.cron.trim() }),
     ...(input.timezone ? { timezone: input.timezone } : {}),
     ...(runAt ? { runAt } : {}),
     ...(input.projectId ? { projectId: input.projectId } : {}),
@@ -180,7 +190,12 @@ export function applyScheduleEdit(
     ? actions.map((a, i) => (i === promptIndex ? { ...a, prompt: input.prompt.trim() } : a))
     : [...actions, { type: 'prompt', prompt: input.prompt.trim() }];
 
-  const next: Record<string, unknown> = { ...existing, cron: rebuilt.cron, actions: nextActions };
+  const next: Record<string, unknown> = { ...existing, ...(rebuilt.cron === undefined ? {} : { cron: rebuilt.cron }), actions: nextActions };
+  if (rebuilt.cron === undefined) {
+    delete next.cron;
+    // Its one time had come and switched it off: it goes on without one
+    if (typeof existing.runAt === 'string' && Date.parse(existing.runAt) <= (now ?? Date.now())) delete next.enabled;
+  }
   if (rebuilt.name) next.name = rebuilt.name;
   else delete next.name;
   if (rebuilt.timezone) next.timezone = rebuilt.timezone;

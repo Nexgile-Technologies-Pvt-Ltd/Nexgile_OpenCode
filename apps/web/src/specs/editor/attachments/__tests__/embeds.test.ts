@@ -12,7 +12,7 @@ import type { EditorView } from '@tiptap/pm/view'
 import { ATTACHMENT_LIMITS, PlatformApiError, type AttachmentSummary, type PlatformErrorCode } from '@nexgile/platform-client'
 import { LOCALE_REGISTRY } from '@nexgile/shared/i18n'
 import { N, parseSpecMarkdown, serializeSpecDoc, specSchema, type SpecDocumentKind } from '@nexgile/spec-editor'
-import type { UploadFile } from '../../../../host/files/large-files'
+import type { UploadFile } from '../../../../host/files/signed-request'
 import { installSuggestWriter } from '../../../suggestions/suggest-plugin'
 import { installSuggestRemote } from '../../../suggestions/suggest-remote'
 import { fakeEditor } from '../../../suggestions/__tests__/fake-editor'
@@ -388,7 +388,7 @@ describe('the upload placeholders of embeds', () => {
 
   function editorWith(w: ReturnType<typeof uploadsWorld>, markdown = '# Requirements\n\nThe login page.\n') {
     const seen: string[] = []
-    const plugin = imageUploadsPlugin({ orgId: ORG, projectId: PROJECT, documentId: DOC, t, deps: w.deps, onMessage: (key) => seen.push(key) })
+    const plugin = imageUploadsPlugin({ orgId: ORG, projectId: PROJECT, documentId: DOC, t, deps: w.deps, onMessage: (key) => seen.push(key), hold: () => () => {} })
     const { editor, view } = fakeEditor(stateOf(markdown, 'requirements', [plugin]))
     Object.assign(view, { dom: { ownerDocument: { createElement: (tag: string) => new FakeElement(tag) } }, editable: true })
     const uploads = imageUploadsOf(view.state)!

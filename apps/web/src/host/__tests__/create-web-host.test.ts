@@ -4,6 +4,7 @@
  * tab answers the runner's client capabilities, and FND-03's capabilities follow the dispositions.
  */
 import { describe, expect, test } from 'bun:test'
+import { leavePageKeeping, resetPageLeaveForTests } from '@nexgile/app-ui/shared/page-leave'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { installAppHost, resetAppHostForTests } from '@/host'
@@ -286,6 +287,26 @@ describe('host capabilities (FND-03)', () => {
   })
 })
 
+test('CTL-3: the page that loads again by itself waits for a call that does something, and not for one that only reads', async () => {
+  resetPageLeaveForTests() // other tests leave calls that never end
+  const { api, client } = setupHost()
+  const answers: Record<string, (value?: unknown) => void> = {}
+  client.invoke = ((channel: string) => new Promise(resolve => { answers[channel] = resolve })) as typeof client.invoke
+  try {
+    void api.getWorkspaces()
+    const sent = api.sendMessage('s1', 'Do not lose this')
+    let gone = false
+    const leaving = leavePageKeeping(() => { gone = true })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(gone).toBe(false)
+    answers['sessions:sendMessage']!()
+    await Promise.all([sent, leaving])
+    expect(gone).toBe(true)
+  } finally {
+    resetPageLeaveForTests()
+  }
+})
+
 describe('dispose while the shared app waits for an answer', () => {
   test('a pending call never settles once the host is disposed (no "Client destroyed" error on the way out)', async () => {
     const { api, client, host } = setupHost()
@@ -372,7 +393,9 @@ describe('large files through storage (WEB-14)', () => {
         calls.push([id, input])
         if (id === 'fileTransfers.create') return { transfer: { id: 'transfer-1', state: 'awaiting_upload' }, objectId: 'object-1', upload: { url: 'https://storage.test/put', method: 'PUT', headers: {}, expiresAt: 'x' } }
         if (id === 'objects.complete') return { object: { id: 'object-1', state: 'verifying' } }
-        if (id === 'objects.get') return { state: 'ready' }
+        if (id === 'objects.get') return { state: calls.some(([asked]) => asked === 'objects.complete') ? 'ready' : 'pending' }
+        if (id === 'objects.parts') return { partBytes: 50 * 1_000_000, parts: 2, here: [] }
+        if (id === 'objects.part') return { part: 1 }
         if (id === 'objects.downloadUrl') return { url: 'https://storage.test/get', expiresAt: 'x' }
         throw new Error(id)
       },
@@ -384,7 +407,7 @@ describe('large files through storage (WEB-14)', () => {
       deps: {
         platform: platform as never,
         pickFiles: async (options) => { asked.push(options); return [big] },
-        largeFileDeps: { hash: async () => 'f'.repeat(64), put: async () => {}, sleep: async () => {} },
+        largeFileDeps: { hash: async () => 'f'.repeat(64), sleep: async () => {} },
       },
     })
     setup.client.state = { ...setup.client.state, maxMessageBytes: 16 * 1024 * 1024 }
@@ -399,7 +422,7 @@ describe('large files through storage (WEB-14)', () => {
     await api.switchWorkspace('runner-ws')
     const answer = await client.capabilities.get('client:openFileDialog')!({ properties: ['openFile'] })
     expect(answer).toEqual({ canceled: false, filePaths: ['/work/.nexgile/uploads/u1/data.csv'] })
-    expect(calls.map(([id]) => id)).toEqual(['fileTransfers.create', 'objects.complete', 'objects.get'])
+    expect(calls.map(([id]) => id)).toEqual(['fileTransfers.create', 'objects.get', 'objects.parts', 'objects.part', 'objects.part', 'objects.complete', 'objects.get'])
     expect((calls[0]![1] as { params: unknown }).params).toEqual({ orgId: ORG, workspaceId: PLATFORM_WS })
     expect(client.invoked.find(([channel]) => channel === 'file:importTransfer')).toEqual(['file:importTransfer', ['runner-ws', { transferId: 'transfer-1', dir: 'uploads' }]])
   })
@@ -408,7 +431,7 @@ describe('large files through storage (WEB-14)', () => {
     const { api, client, calls } = cloudHost(true)
     await api.switchWorkspace('runner-ws')
     expect(await api.openFileDialog({ purpose: 'library' })).toEqual(['/work/.nexgile/uploads/u1/data.csv'])
-    expect(calls.map(([id]) => id)).toEqual(['fileTransfers.create', 'objects.complete', 'objects.get'])
+    expect(calls.map(([id]) => id)).toEqual(['fileTransfers.create', 'objects.get', 'objects.parts', 'objects.part', 'objects.part', 'objects.complete', 'objects.get'])
     expect(client.invoked.map(([channel]) => channel)).not.toContain('file:openDialog')
   })
 

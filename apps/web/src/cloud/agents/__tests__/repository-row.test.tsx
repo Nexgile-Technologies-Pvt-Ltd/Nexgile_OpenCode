@@ -91,10 +91,10 @@ describe('a repository that asks to be trusted', () => {
   const NOTHING = { hooks: [], agents: [], steering: [], skills: [], contextFiles: [], other: [] }
   const HOOK = { file: '.nexgile/hooks.json', events: ['PostToolUse'], commands: ['npm test'] }
   const summary = (wouldLoad: Partial<Record<keyof typeof NOTHING, unknown[]>>, outsideLinks: string[] = []) => ({ wouldLoad: { ...NOTHING, ...wouldLoad }, outsideLinks, truncated: false, searchLimited: false }) as unknown as TrustSummary
-  const card = (of: TrustSummary, isOwner = true) =>
+  const card = (of: TrustSummary, isOwner = true, mayTrust?: boolean) =>
     renderToStaticMarkup(
       <I18nextProvider i18n={i18n}>
-        <ul><TrustCard repo={REPO} view={{ summary: of, loading: false, trusting: false, changed: false, problem: null }} isOwner={isOwner} onTrust={() => {}} onRetry={() => {}} /></ul>
+        <ul><TrustCard repo={REPO} view={{ summary: of, loading: false, trusting: false, changed: false, problem: null }} isOwner={isOwner} {...(mayTrust !== undefined && { mayTrust })} onTrust={() => {}} onRetry={() => {}} /></ul>
       </I18nextProvider>,
     )
 
@@ -112,6 +112,15 @@ describe('a repository that asks to be trusted', () => {
   test('nobody is told to ask about one that they cannot trust', () => {
     expect(card(summary({ steering: ['a.md'] }), false)).not.toContain('data-trust-ask')
     expect(card(summary({ steering: ['a.md'] }, ['link.md']))).not.toContain('data-trust-ask')
+  })
+
+  test('an owner whose roles do not let them trust reads why, and has no button for it (CTL-3)', () => {
+    const texts = card(summary({ steering: ['a.md'] }), true, false)
+    expect(texts).toContain('Your roles do not let you trust a repository.')
+    expect(texts).not.toContain('data-trust-ask')
+    expect(texts).not.toContain('Trust this repository</button>')
+    expect(texts).not.toContain('data-waiting-owner')
+    expect(card(summary({ steering: ['a.md'] }), true)).not.toContain('data-trust-right-missing')
   })
 
   test('the question names the repository and its files, each once and ten at most', () => {

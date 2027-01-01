@@ -15,7 +15,7 @@ import { nextFreeSpecName, slugifySpecName } from '@nexgile/spec-model/spec-name
 import { ApiError } from '../../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { placeHunk, planSuggestions } from '../agent-jobs/block-diff.ts'
-import { createProjectDoc } from '../project-docs.ts'
+import { createProjectDoc, lockProject } from '../project-docs.ts'
 import type { ConnectedCode } from '../code-uses/machine.ts'
 import { limitReached, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { createBlockSuggestion, type SuggestionsEnv } from '../suggestions.ts'
@@ -75,6 +75,8 @@ export async function writeJobMap(env: MapEnv, actor: SpecsChangeActor & { userI
   const made = await env.code.db.withOrg(
     orgId,
     async (tx): Promise<{ done: WrittenJobMap } | { document: NonNullable<Awaited<ReturnType<typeof mapOf>>>; markdown: string; reply: string; note: string }> => {
+      // the project before the table, as for whoever imports it: a new map is a document of the project
+      await lockProject(tx, projectId)
       const table = await seenPlan(tx, projectId, tableId, version, true)
       const { language } = await projectWritingStandard(tx, projectId)
       const there = await mapOf(tx, table)

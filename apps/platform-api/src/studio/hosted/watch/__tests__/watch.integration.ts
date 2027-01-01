@@ -311,6 +311,25 @@ describe("the customer's own address", () => {
     expect(world.shop.got).toHaveLength(got)
   })
 
+  test('the same change again from the same person is a press after a lost answer: nobody else is blamed, and a new secret is not lost', async () => {
+    await ready()
+    const first = (await set({ url: world.shop.url })).body
+    const again = await set({ url: world.shop.url })
+    expect([again.status, again.body.secret, again.body.watch.told]).toEqual([200, first.secret, first.watch.told])
+    // who has read the answer of the first one is not shown it once more
+    expect((await set({ was: first.watch.told.changedAt, url: world.shop.url })).body.secret).toBeNull()
+    // nor whoever changes the email only
+    const was = first.watch.told.changedAt
+    await world.all.later(1_000)
+    expect((await set({ was, email: 'alarm@acme.test', url: world.shop.url })).body.secret).toBeNull()
+    expect(await set({ was, email: 'alarm@acme.test', url: world.shop.url })).toMatchObject({ status: 200, body: { secret: null } })
+    // somebody else, something else, and a press much later meet what stands there
+    expect((await set({ was, email: 'alarm@acme.test', url: world.shop.url }, world.all.c.members.A.owner)).status).toBe(409)
+    expect((await set({ was, url: world.shop.url })).status).toBe(409)
+    await world.all.later(11 * MINUTE)
+    expect((await set({ was, email: 'alarm@acme.test', url: world.shop.url })).status).toBe(409)
+  })
+
   test('two people change it at the same moment: the second one hears of it', async () => {
     const id = await ready()
     const answers = await Promise.all([set({ email: 'one@acme.test' }), set({ email: 'two@acme.test' }, world.all.c.members.A.owner)])

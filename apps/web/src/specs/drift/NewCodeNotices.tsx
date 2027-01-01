@@ -113,14 +113,14 @@ export function NewCodeNoticesForm({ settings, mayChange, onSave }: { settings: 
       data-new-code-notices={mayChange ? 'edit' : 'read'}
     >
       <div className="flex min-w-0 flex-col gap-1">
-        <label className="flex w-fit items-start gap-2 text-label-sm font-medium">
+        <label className="flex w-fit pointer-coarse:min-h-11 items-start gap-2 text-label-sm font-medium">
           <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={values.weekly} disabled={disabled} aria-describedby={`${id}-weekly-hint`} onChange={event => set({ weekly: event.target.checked })} data-new-code-notice="weekly" />
           {t('specs.newCode.notices.weekly')}
         </label>
         <p id={`${id}-weekly-hint`} className="pl-6 text-label-sm text-foreground/70">{t('specs.newCode.notices.weeklyHint')}</p>
       </div>
       <div className="flex min-w-0 flex-col gap-3">
-        <label className="flex w-fit items-start gap-2 text-label-sm font-medium">
+        <label className="flex w-fit pointer-coarse:min-h-11 items-start gap-2 text-label-sm font-medium">
           <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={values.alerts} disabled={disabled} onChange={event => set({ alerts: event.target.checked })} data-new-code-notice="alert" />
           {t('specs.newCode.notices.alert')}
         </label>

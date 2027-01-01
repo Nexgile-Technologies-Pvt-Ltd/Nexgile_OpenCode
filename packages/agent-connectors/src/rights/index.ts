@@ -73,11 +73,21 @@ export function rightsNeeded(app: Pick<AppDescription, 'rights' | 'actions' | 's
   return names.filter((name) => !held.has(name)).sort()
 }
 
+/** What the smaller key opens that the page asks for first. Null: there is no such one. */
+export function openedByFirst(app: Pick<AppDescription, 'rights' | 'actions' | 'sign_in'>): string[] | null {
+  const { first } = app.sign_in.key ?? {}
+  if (first === undefined) return null
+  return Object.entries(app.actions).filter(([, action]) => !action.when_named && missingRights(app, rightsOf(action), first.rights).length === 0).map(([id]) => id)
+}
+
 /** What one call needs, by what its input says. The names are those of the catalogue. */
 export function rightsFor({ right, right_with: more = {} }: Needing, input: Readonly<Record<string, unknown>>): string[] {
   const others = Object.entries(more).filter(([field]) => Object.hasOwn(input, field) && input[field] !== null && input[field] !== '')
   return others.length === 0 ? rightsOf({ right }) : [...new Set(others.flatMap(([, one]) => rightsOf({ right: one })))]
 }
+
+/** Those of these rights that an account with `all` has: itself, or in a larger one. */
+export const rightsThereOf = (app: Rights, some: readonly string[], all: readonly string[]): string[] => some.filter((one) => all.some((other) => withSmaller(app, other).has(one)))
 
 /**
  * The rights with which one action asks, out of those that a connection asks for as a whole: each one itself, or the larger one that stands for it. A
@@ -99,4 +109,26 @@ export function missingRights(app: Rights & Partial<Pick<AppDescription, 'sign_i
   const names = new Map(Object.keys(app.rights).map((name) => [small(name), name]))
   const has = new Set([...granted].map(bare).flatMap((one) => [one, ...[...withSmaller(app, names.get(one) ?? one)].map(small)]))
   return [...new Set(needed)].filter((one) => !has.has(small(one)))
+}
+
+/** What whoever registers the program of a connection, or makes its key, has to know of the rights. */
+export interface RightsThere {
+  /** `asked`: the system is asked for them when somebody agrees. `given`: whoever registers the program gives them to it. `of_key`: the key has to have them, or the account to which it belongs. */
+  how: 'asked' | 'given' | 'of_key'
+  rights: string[]
+}
+
+/** Null: there are none, or this way of signing in says itself what it needs, such as a service account. */
+export function rightsThere(app: Pick<AppDescription, 'rights' | 'actions' | 'starts' | 'fields_of' | 'acts_for' | 'sign_in'>, way: string, chosen?: Chosen): RightsThere | null {
+  const { key, consent } = app.sign_in
+  const some = (how: RightsThere['how'], rights: string[]): RightsThere | null => (rights.length === 0 ? null : { how, rights })
+  // a key that may do all that its owner may needs nothing but an owner who may
+  if (way === 'key') return key === undefined || key.rights === 'all' ? null : some('of_key', rightsNeeded(app, chosen))
+  // a program that reaches every mailbox has a list of its own, with a warning
+  if (way === 'program' || way === 'certificate') return app.acts_for === undefined ? some('given', rightsNeeded(app, chosen, { isProgram: true })) : null
+  if ((way !== 'area' && way !== 'person') || consent === undefined) return null
+  if (consent.asks_rights === false) return some('given', rightsNeeded(app, chosen))
+  // one right for all, which can have the name of the site in it: then its short name says more
+  if (consent.scope !== undefined && !consent.scope.includes('${')) return some('asked', rightsIn(consent.scope))
+  return some('asked', [...new Set([...(consent.always ?? []), ...rightsNeeded(app, chosen)])])
 }

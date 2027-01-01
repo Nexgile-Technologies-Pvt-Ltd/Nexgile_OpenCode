@@ -12,7 +12,7 @@ import type { Actor, Clock, JsonObject, KeptEvent, RunEvent, RunRecord, RunScope
 import { addCost, appendRunEvent, type AreaTx, getCaseKey, getRun, type Kept, listRunEvents, listRunEventsOf, listRunEventsWithin, type RunEventRow, setCaseKey, type Store } from '../store/index.ts'
 import { KeyNotHere, newCaseKey, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } from './case-keys.ts'
 import { digestOf, jsonDigest, runEventDigest } from './digest.ts'
-import { checkEvent, isKnownForm, joinPersonal, newerEvent, personalFieldsOf, splitPersonal } from './event-schemas.ts'
+import { checkEvent, hasPersonalPart, hasUnmarked, isKnownForm, joinPersonal, newerEvent, splitPersonal, withoutPersonal } from './event-schemas.ts'
 import { secretsHidden } from './hide-secrets.ts'
 import { closePrivate, isDeletedPart, openPrivate, sizeOfPrivate } from './private-part.ts'
 
@@ -122,6 +122,8 @@ export class StoredRunRecord implements RunRecord {
     if (!added) throw new NotRecorded(`There is no run ${JSON.stringify(scope.runId)} in the area ${JSON.stringify(scope.areaId)}`)
     const { event } = prepared.input
     if (added.isNew && event.type === 'model.called' && event.costUsd !== null) await addCost(tx, { runId: scope.runId, step: event.step, usd: event.costUsd })
+    // a model that judges the texts of a run is paid by this run too, and its limits count it
+    if (added.isNew && event.type === 'content.checked' && event.judging) await addCost(tx, { runId: scope.runId, step: event.step ?? '', usd: event.judging.costUsd })
     if (added.isNew) await this.options.tell?.(tx, prepared.input, this.options.clock.now())
     return added.event
   }
@@ -224,7 +226,7 @@ export class StoredRunRecord implements RunRecord {
     await turns.rest()
     const { clear: details, personal: hidden } = splitPersonal(event)
     // Without a key the personal data of the case was deleted. Nothing new is kept then.
-    const key = personalFieldsOf(event.type, event.v).length > 0 ? await caseKey() : null
+    const key = hasPersonalPart(event) ? await caseKey() : null
     return {
       input: { ...input, event },
       details: await store.keep(scope.areaId, `records/${scope.runId}`, details),
@@ -290,9 +292,12 @@ export function unwrapUnlessLost(keys: RuntimeKeys, scope: Pick<RunScope, 'areaI
 export async function openRow(store: Pick<Store, 'load' | 'objects'>, scope: Omit<RunScope, 'releaseDigest'>, row: RunEventRow, caseKey: Uint8Array | null): Promise<KeptEvent> {
   const details = row.details ? ((await store.load(scope.areaId, row.details)) as JsonObject) : {}
   const isKnown = isKnownForm(row)
-  const hasPersonal = isKnown ? personalFieldsOf(row.type, row.v).length > 0 : row.private !== undefined
+  const kept = { ...details, type: row.type, v: row.v }
+  const hasPersonal = isKnown ? hasPersonalPart(kept) : row.private !== undefined
   const hidden = row.private && !isDeletedPart(row.private) ? row.private : null
-  const isDeleted = hasPersonal && !(caseKey && hidden)
+  // what an older version has left in the other half stays in the record, and nobody reads it any more
+  const isLeft = isKnown && !caseKey && hasUnmarked(kept)
+  const isDeleted = isLeft || (hasPersonal && !(caseKey && hidden))
   const personal = caseKey && hidden ? await openPrivate(store.objects, scope, row.key, caseKey, hidden) : null
   return {
     ...scope,
@@ -300,7 +305,7 @@ export async function openRow(store: Pick<Store, 'load' | 'objects'>, scope: Omi
     number: row.number,
     at: row.at.toISOString(),
     actor: row.actor,
-    event: isKnown ? joinPersonal(details, personal) : newerEvent({ ...details, type: row.type, v: row.v }, personal),
+    event: !isKnown ? newerEvent(kept, personal) : isLeft ? withoutPersonal(joinPersonal(details, personal)) : joinPersonal(details, personal),
     previousDigest: row.previousDigest,
     digest: row.digest,
     ...(isDeleted ? { personalDataDeleted: true as const } : {}),

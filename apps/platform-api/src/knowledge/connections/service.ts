@@ -131,6 +131,8 @@ export interface ConnectionDeps {
   enabled(orgId: string): boolean
   /** The kill switch `specs.connected_systems`, without which no MCP server is called; absent: on. */
   systems?(orgId: string): boolean
+  /** The switch `cloud.ticket_agents` (DOR-8), without which no connection to Linear is made; absent: on. */
+  linear?(orgId: string): boolean
   /** The flag `specs.arriving_meetings` (KNW-6), without which nobody signs in where their meetings are; absent: off. With a kind: whether that place is open, which each is by itself (SWI-2). */
   meetings?(orgId: string, kind?: MeetingConnectionKind): boolean
   /**
@@ -189,6 +191,8 @@ function fieldOf(kind: KnowledgeConnectionKind, problem: ConnectionProblem, thro
   // its form has a name and a key
   if (kind === 'google_drive') return 'credential.serviceAccountKey'
   if (kind === 'notion' || kind === 'slack') return 'credential'
+  // its form asks for no address
+  if (kind === 'linear' && problem.code !== 'place_invalid' && problem.code !== 'places_closed') return 'credential'
   if (isMeetingKind(kind)) return problem.code === 'tenant_unknown' ? 'tenant' : problem.code === 'app_unknown' ? 'credential.people.clientId' : 'credential.people.clientSecret'
   switch (problem.code) {
     case 'tenant_unknown':
@@ -331,13 +335,16 @@ export function endOf(kind: KnowledgeConnectionKind | null, credential: Connecti
 
 type GivenCredential = KnowledgeConnectionCredentialBody['credential']
 
-/** `credential` has the shape of the connection's kind (a union in the contract, so checked here). `app`: an app reads in Azure DevOps, and no token. */
+/** Whether an app reads in a tracker that takes a token of an account too. */
+const isApp = ({ kind, config }: Pick<ConnectionRow, 'kind' | 'config'>): boolean => (kind === 'azure_devops' || kind === 'linear') && config.clientId !== undefined
+
+/** `credential` has the shape of the connection's kind (a union in the contract, so checked here). `app`: an app reads in Azure DevOps or in Linear, and no token. */
 function requireCredentialOf({ kind, config }: Pick<ConnectionRow, 'kind' | 'config'>, credential: GivenCredential, app: boolean): void {
   const given = credential as Partial<Record<'token' | 'email' | 'organisationKey' | 'signingSecret' | 'header', string>>
   const token = kind === 'slack' ? given.signingSecret !== undefined : given.token !== undefined && given.signingSecret === undefined && given.header === undefined && (isCloud(kind) || given.email === undefined) && (kind === 'confluence_cloud' || given.organisationKey === undefined)
   // SRC-10: what a relay signs in with is on it, and never here; the same for a Jira that it reaches
   if (kind === 'relay' || config.relay) throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is kept on the relay, in its own file' }] })
-  const wanted = isMeetingKind(kind) ? 'people' in credential && credential.people.clientSecret !== undefined : kind === 'mcp' && ('open' in credential || 'people' in credential || 'header' in credential) ? true : kind === 'sharepoint' || kind === 'teams' || app ? 'secret' in credential || 'certificate' in credential : kind === 'google_drive' ? 'serviceAccountKey' in credential : token
+  const wanted = isMeetingKind(kind) ? 'people' in credential && credential.people.clientSecret !== undefined : kind === 'mcp' && ('open' in credential || 'people' in credential || 'header' in credential) ? true : kind === 'linear' && app ? 'secret' in credential : kind === 'sharepoint' || kind === 'teams' || app ? 'secret' in credential || 'certificate' in credential : kind === 'google_drive' ? 'serviceAccountKey' in credential : token
   if (!wanted) throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is not a credential of this kind of connection' }] })
 }
 
@@ -360,13 +367,14 @@ function targetOf(body: CalledCreateBody): Partial<ConnectionConfig> {
   if (body.kind === 'azure_devops') return { address: organisationAddressOf(body.address), ...(body.tenant && body.clientId ? { tenant: body.tenant.toLowerCase(), clientId: body.clientId.toLowerCase() } : {}) }
   if (body.kind === 'github_issues') return { address: githubOwnerAddressOf(body.address) }
   if (body.kind === 'gitlab_issues') return { address: gitlabAddressOf(body.address) }
+  if (body.kind === 'linear') return body.clientId ? { clientId: body.clientId } : {}
   if (body.kind === 'mcp') return { address: mcpAddressOf(body.address) }
   if (body.kind === 'teams_meetings') return { tenant: body.tenant.toLowerCase() }
   if (body.kind === 'zoom_meetings' || body.kind === 'google_meet') return {}
   return body.kind === 'figma' || body.kind === 'google_drive' || body.kind === 'notion' || body.kind === 'slack' ? {} : { address: baseAddressOf(body.kind, body.address!) }
 }
 
-/** Where the connection leads to, as only a check can tell: Atlassian's id of the site, the workspace in Slack with its address, the tenant of Teams, where the people of an MCP server sign in, and the address that a relay's file says now. */
+/** Where the connection leads to, as only a check can tell: Atlassian's id of the site, the workspace in Slack or Linear with its address, the tenant of Teams, where the people of an MCP server sign in, and the address that a relay's file says now. */
 const learnedBy = ({ cloudId, workspaceId, address, signIn, relay }: ConnectionConfig): Partial<ConnectionConfig> => ({ ...(signIn ? { signIn } : {}), ...(cloudId ? { cloudId } : {}), ...(workspaceId ? { workspaceId, ...(address ? { address } : {}) } : {}), ...(relay && address ? { address } : {}) })
 
 /** The places of the connection once a check found these. */
@@ -395,7 +403,7 @@ export async function createConnection(deps: ConnectionDeps, ctx: Pick<Knowledge
   // a name that is taken and a full list are told before anything is called
   await deps.db.withOrg(caller.orgId, (tx) => requireRoom(tx, body.name, ctx), { name: 'knowledge.connections.room' })
   if (body.kind === 'relay') return createRelay(deps, ctx, caller, body.name)
-  requireSystems(deps, caller.orgId, body.kind)
+  requireSystems(deps, caller.orgId, body.kind, true)
   const relay = throughOf(body)
   if (relay) requireRelays(deps, caller.orgId)
   const made = await orRefused(deps, caller, { kind: body.kind, operation: 'create', through: relay !== null }, async () => {
@@ -510,9 +518,10 @@ async function look(deps: ConnectionDeps, orgId: string, row: ConnectionRow, cre
   }
 }
 
-/** An MCP server is called only while the systems are switched on, and a place of meetings while they arrive; whatever calls none goes on. */
-function requireSystems(deps: ConnectionDeps, orgId: string, kind: KnowledgeConnectionKind): void {
+/** An MCP server is called only while the systems are switched on, and a place of meetings while they arrive; whatever calls none goes on. A connection to Linear that is there goes on, and `creates`: none is made while it is off. */
+function requireSystems(deps: ConnectionDeps, orgId: string, kind: KnowledgeConnectionKind, creates = false): void {
   if (isMeetingKind(kind) && deps.meetings?.(orgId, kind) !== true) throw new ApiError('feature_disabled', 'Meetings do not arrive by themselves for now.', { details: { flag: 'specs.arriving_meetings' satisfies FlagKey } })
+  if (kind === 'linear' && creates && deps.linear?.(orgId) === false) throw new ApiError('feature_disabled', 'Linear cannot be connected for now.', { details: { flag: 'cloud.ticket_agents' satisfies FlagKey } })
   if (kind !== 'mcp' || deps.systems?.(orgId) !== false) return
   throw new ApiError('feature_disabled', 'Other systems over MCP are turned off for now.', { details: { flag: 'specs.connected_systems' satisfies FlagKey } })
 }
@@ -644,6 +653,14 @@ export async function findPlace(deps: ConnectionDeps, caller: ConnectionCaller, 
   return { place, missingRights: found.missingRights }
 }
 
+/** The id of an app of Microsoft Entra ID; the contract takes one of Linear in the same field. */
+const ENTRA_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+function entraId(given: string): string {
+  const id = given.toLowerCase()
+  if (!ENTRA_ID.test(id)) throw new ApiError('validation_failed', undefined, { details: [{ path: 'clientId', message: 'the application (client) ID, such as 7d6f1c2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f' }] })
+  return id
+}
+
 /** The places that are read now and that another credential does not open: of Google Drive the drives that something is copied from. */
 async function lostBy(deps: ConnectionDeps, orgId: string, row: ConnectionRow, session: ConnectionSession, found: readonly StoredPlace[]): Promise<Array<Pick<StoredPlace, 'name' | 'ref'>>> {
   const read = new Set(found.filter((p) => p.access === 'read').map((p) => p.ref.toLowerCase()))
@@ -656,13 +673,14 @@ async function lostBy(deps: ConnectionDeps, orgId: string, row: ConnectionRow, s
 
 export async function changeCredential(deps: ConnectionDeps, caller: ConnectionCaller, id: string, body: KnowledgeConnectionCredentialBody): Promise<KnowledgeConnection> {
   const { row, credential: before } = await loaded(deps, caller.orgId, id)
-  const app = row.kind === 'azure_devops' && row.config.clientId !== undefined
+  const app = isApp(row)
   requireCredentialOf(row, body.credential, app)
   requireSystems(deps, caller.orgId, row.kind)
-  if (body.clientId !== undefined && row.kind !== 'sharepoint' && !app) throw new ApiError('validation_failed', undefined, { details: [{ path: 'clientId', message: row.kind === 'teams' ? 'stays, because the app in Teams names it' : 'is only for an app of Microsoft Entra ID' }] })
+  if (body.clientId !== undefined && row.kind !== 'sharepoint' && !app) throw new ApiError('validation_failed', undefined, { details: [{ path: 'clientId', message: row.kind === 'teams' ? 'stays, because the app in Teams names it' : 'is only for an app' }] })
+  const clientId = body.clientId === undefined ? undefined : row.kind === 'linear' ? body.clientId : entraId(body.clientId)
   const made = await orRefused(deps, caller, { kind: row.kind, operation: 'credential', connectionId: id }, async () => {
     const entered = credentialFrom(body.credential)
-    const config: ConnectionConfig = { ...structuredClone(row.config), signIn: undefined, ...saidBy(entered), ...(body.clientId ? { clientId: body.clientId.toLowerCase() } : {}) }
+    const config: ConnectionConfig = { ...structuredClone(row.config), signIn: undefined, ...saidBy(entered), ...(clientId ? { clientId } : {}) }
     const expiresAt = endOf(row.kind, entered, body.credentialExpiresAt, deps.now())
     const found = await check(deps, caller.orgId, row.kind, config, entered)
     requireScopes(row.kind, found)

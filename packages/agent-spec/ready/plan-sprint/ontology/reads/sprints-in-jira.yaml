@@ -1,0 +1,25 @@
+id: sprints-in-jira
+title: Read the sprints of a board that are planned or running
+object: sprint
+connection: jira
+call: { action: list-sprints, version: "1", limit: 100, values: { state: [planned, running] } }
+input:
+  type: object
+  properties:
+    board: { type: string, title: Number of the board, maxLength: 255 }
+  required: [board]
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      sprint: { type: string, title: Its number }
+      name: { type: string, title: Name }
+      goal: { type: string, title: What it is for, maxLength: 5000, nullable: true }
+      state: { type: string, title: "Planned or running", enum: [planned, running, closed] }
+    required: [sprint, name, state]
+  maxItems: 100
+state: approved
+source: { kind: service, ref: jira, place: list-sprints }
+owner: role:product-owner
+valid: { from: 2026-01-01, until: null }

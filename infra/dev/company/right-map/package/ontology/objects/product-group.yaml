@@ -1,0 +1,16 @@
+id: product-group
+title: Names of product groups
+description: The name of each product group in German and in English. Choose one language.
+table: dbo.T023T
+key: [group, language]
+fields:
+  group: { type: string, title: Product group, column: MATKL, agents_may: [show, join] }
+  language: { type: string, title: Language, column: SPRAS, enum: [D, E], agents_may: [show, group] }
+  name: { type: string, title: Name, column: WGBEZ, agents_may: [show, group] }
+questions:
+  connection: erp
+  rows: [{ who: role:staff, all: true }]
+state: approved
+source: { kind: database, ref: erp, place: dbo.T023T }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

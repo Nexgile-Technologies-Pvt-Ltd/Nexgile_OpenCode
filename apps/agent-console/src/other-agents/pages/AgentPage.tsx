@@ -14,8 +14,11 @@ import { agentsPath } from '../address.ts'
 import { useLook } from '../use-look.ts'
 import { type Agents, formOfAgents, hiddenOf, problemWords, skillsOf } from '../words.ts'
 import { AgentCard, Asking, SkillList, Unreadable } from './AgentCard.tsx'
-import { AgentForm, FOR_PACKAGE } from './AgentForm.tsx'
+import type { AgentFormProps } from './AgentForm.tsx'
+import { FOR_PACKAGE } from './for-package.ts'
 
+/** Beside the page, which comes with what the server says of the agent: together they are more than a start may load. */
+const FORM = { path: 'connections/a2a/form', load: async () => (await import('./AgentForm.tsx')).AgentForm }
 type Props = Pick<ConsolePageProps, 'area' | 'me'> & { name: string; all: Asked<Agents>; above: ReactNode }
 
 export function SavedAgent({ area, me, name, all, above }: Props) {
@@ -27,10 +30,10 @@ export function SavedAgent({ area, me, name, all, above }: Props) {
         data.from === 'page' ? (
           <KnownPart known={all} isSecond>
             {all.data && (
-              <AgentForm {...now} form={formOfAgents(all.data)} hosts={all.data.hosts} held={data}>
+              <OpenPage<AgentFormProps> page={FORM} {...now} form={formOfAgents(all.data)} hosts={all.data.hosts} held={data}>
                 <CertificateLine {...data} />
                 {data.certificate === null && data.secret === 'kept' && <SecretTimes area={area} name={name} times={data} part={null} timeZone={data.timeZone} mayChange at={known.at} refresh={known.refresh} />}
-              </AgentForm>
+              </OpenPage>
             )}
           </KnownPart>
         ) : (

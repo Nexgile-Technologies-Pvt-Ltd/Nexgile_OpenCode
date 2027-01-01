@@ -1,10 +1,11 @@
 /** TST-2.2: **Draft test cases** for the document on the page, from its menu and from the card "criteria have no test" (PGE-6). */
 import { i18n } from '@nexgile/shared/i18n'
+import { flagsStore } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { sessionStore } from '../../shell/session'
 import { wordingOfSpace } from '../../shell/space-wording'
 import type { SpecDocumentContext } from '../editor/registries'
-import { draftTestCasesWithAgent, FEATURE_REQUEST_KEY, requestTitle, watchDrawerClose } from './draft-with-agent'
+import { draftTestCasesWithAgent, FEATURE_PAGE_REQUEST_KEY, FEATURE_REQUEST_KEY, requestTitle, watchDrawerClose } from './draft-with-agent'
 
 /**
  * Opens the drawer on a new chat with the request (the spec's title and slug), the project's copy of the skill chosen, and this
@@ -20,7 +21,7 @@ export async function draftTestCases(ctx: SpecDocumentContext): Promise<void> {
   const wording = () => wordingOfSpace(sessionStore.snapshot().session?.memberships, orgId)
   const requestOf = async (): Promise<string> => {
     // RUL-8: a feature document has no spec, and the drawer's chip names it
-    if (!specId) return i18n.t(FEATURE_REQUEST_KEY, wording())
+    if (!specId) return ctx.title && flagsStore.isSetOn(orgId, 'specs.full_depth') ? i18n.t(FEATURE_PAGE_REQUEST_KEY, { feature: requestTitle(ctx.title), ...wording() }) : i18n.t(FEATURE_REQUEST_KEY, wording())
     const spec = await platform.call('specs.specs.get', { params: { orgId, specId } }).catch(() => null)
     return spec ? i18n.t('specs.tests.draft.request', { spec: requestTitle(spec.title), slug: spec.slug, ...wording() }) : i18n.t('specs.tests.draft.requestHere', wording())
   }

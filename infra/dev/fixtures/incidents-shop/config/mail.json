@@ -1,0 +1,1 @@
+{ "address": "https://api.mailcourier.example/v1/mails", "triesAfterMinutes": 5 }

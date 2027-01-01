@@ -30,6 +30,7 @@ import { browserDockSessionsAtom, browserDockTabsAtom, toggleBrowserDockAtom } f
 import { sourceControlDockSessionsAtom, toggleSourceControlDockAtom } from '@/atoms/source-control-dock'
 import { terminalDockSessionsAtom, toggleTerminalDockAtom } from '@/atoms/terminal-dock'
 import { useChannelAvailable } from '@/hooks/useChannelAvailable'
+import { useAllowedModels } from '@/hooks/useManagedSettings'
 import { PanelHeader } from '@/components/app-shell/PanelHeader'
 import { openQuickOpen } from '@/components/app-shell/quick-open-files'
 import { ChatHeader } from '@/components/app-shell/chat-header/ChatHeader'
@@ -52,14 +53,24 @@ import { resolveEffectiveConnectionSlug, isSessionConnectionUnavailable } from '
 import { TaskUpdateStatusBar } from '@/components/app-shell/update-status/TaskUpdateStatusBar'
 import { AnswerSourcePanel, type AnswerSource } from '@/components/answer-source/AnswerSourcePanel'
 import { attachedDocument, documentKind } from '@/components/answer-source/document-text'
+import { ShareChatPane } from '@/components/chat-share/ShareChatPane'
+import { ChatToCloudPane } from '@/components/chat-to-cloud/ChatToCloudPane'
+import { chatSharePaneAtom } from '@/atoms/chat-share'
+import { lookBackPaneAtom } from '@/atoms/look-back'
+import { LookBackPane } from '@/components/look-back/LookBackPane'
+import { useCanLookBack } from '@/hooks/useLookBackPane'
+import { chatToCloudPaneAtom } from '@/atoms/chats-to-cloud'
+import { useCanShareChat } from '@/hooks/useChatShare'
+import { useCanGoToCloud } from '@/hooks/useChatsToCloud'
 import { ArtifactSidePanel } from '@/components/artifacts/ArtifactSidePanel'
 import { ArtifactPanelContext } from '@/components/artifacts/artifact-open'
 import { SaveAsArtifactProvider } from '@/components/artifacts/SaveAsArtifact'
 import { AnswerHandoffsProvider } from '@/components/chat/AnswerHandoffs'
+import { WorkedOutPlace } from '@/components/databases/WorkedOutPlace'
 import { useArtifactSidePanel } from '@/components/artifacts/useArtifactSidePanel'
 import { artifactToBringBack, nextDisplacedArtifact, sidePaneToClose, type DisplacedArtifact, type SidePaneTurnsState } from '@/components/artifacts/side-pane-turns'
 import { dispatchFocusInputEvent } from '@/components/app-shell/input/focus-input-events'
-import { peekAppHost } from '@/host'
+import { peekAppHost, useRoleAllows } from '@/host'
 
 // The terminal (xterm) loads on first use, not at startup
 /**
@@ -83,6 +94,7 @@ export interface ChatPageProps {
 
 const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, transcriptTop }: ChatPageProps) {
   const { t } = useTranslation()
+  const mayUseSources = useRoleAllows('sessions:command', [sessionId, { type: 'setSources', sourceSlugs: ['one'] }])
   // Diagnostic: mark when component runs
   React.useLayoutEffect(() => {
     rendererPerf.markSessionSwitch(sessionId, 'panel.mounted')
@@ -134,8 +146,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
 
   // The session's browser, docked beside the transcript (desktop only)
   const browserDockOpen = useAtomValue(browserDockSessionsAtom).has(sessionId)
-  // Expanded pane: the browser takes the whole panel
-  const browserDockExpanded = useAtomValue(browserDockTabsAtom)[sessionId]?.expanded ?? false
+  // Expanded pane, and always on a phone: the browser takes the whole panel
+  const browserDockExpanded = (useAtomValue(browserDockTabsAtom)[sessionId]?.expanded ?? false) || !!isCompactMode
   const toggleBrowserDock = useSetAtom(toggleBrowserDockAtom)
   const closeBrowserDock = React.useCallback(
     () => toggleBrowserDock({ sessionId, open: false }),
@@ -221,7 +233,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
         if (!cancelled) setLivePlan(previous => ({
           messageId: planPreviewMessageId,
           content: previous?.messageId === planPreviewMessageId ? previous.content : undefined,
-          error: 'The plan file could not be read. Showing the last available version; retrying automatically.',
+          error: t('chatView.thePlanFileCouldNotBe'),
         }))
       } finally {
         // Poll only the open plan; no overlapping reads or global file watcher to steal.
@@ -343,8 +355,53 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     if (link instanceof HTMLElement && link.isConnected) link.focus({ preventScroll: true })
     else focusComposer()
   }, [focusComposer])
+  // Going on in the cloud (CLI-5), beside the transcript: it takes turns with the other panes too
+  const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
+  const sessionMeta = sessionMetaMap.get(sessionId)
+  const [toCloudPane, setToCloudPane] = useAtom(chatToCloudPaneAtom)
+  const canGoToCloud = useCanGoToCloud(sessionMeta)
+  const toCloudOpen = toCloudPane === sessionId && canGoToCloud && !hideHeader
+  const closeToCloud = React.useCallback(() => {
+    setToCloudPane(null)
+    focusComposer()
+  }, [setToCloudPane, focusComposer])
+  // Sharing the chat (SHW-4) in the same place; the pane of a project's thread has a view of its own for it
+  const [sharePane, setSharePane] = useAtom(chatSharePaneAtom)
+  const canShare = useCanShareChat(sessionMeta)
+  const shareOpen = sharePane === sessionId && canShare && !hideHeader && !toCloudOpen
+  const closeShare = React.useCallback(() => {
+    setSharePane(null)
+    focusComposer()
+  }, [setSharePane, focusComposer])
+  // The look back at the chat (WIS-6) in the same place; a project's thread has a view of its own for it too
+  const [lookBackPane, setLookBackPane] = useAtom(lookBackPaneAtom)
+  const canLookBack = useCanLookBack(sessionMeta)
+  const lookBackOpen = lookBackPane === sessionId && canLookBack && !!activeWorkspaceId && !hideHeader && !toCloudOpen && !shareOpen
+  const closeLookBack = React.useCallback(() => {
+    setLookBackPane(null)
+    focusComposer()
+  }, [setLookBackPane, focusComposer])
+  const titledPaneOpen = toCloudOpen || shareOpen || lookBackOpen
+  React.useEffect(() => {
+    if (!titledPaneOpen) return
+    closeBrowserDock()
+    closeSourceControl()
+    closeArtifactPanel()
+    setImagePreview(null)
+    setSpecPreview(null)
+    setPlanPreview(null)
+    setAnswerSource(null)
+  }, [titledPaneOpen, closeBrowserDock, closeSourceControl, closeArtifactPanel])
   const otherSidePane = browserDockOpen || sourceControlOpen || !!planPreviewMessageId || !!specPreviewPath || !!shownImage || !!artifactPanelState
   React.useEffect(() => { if (otherSidePane) setAnswerSource(null) }, [otherSidePane])
+  // One that is opened after it takes its place
+  const otherPaneBefore = React.useRef(otherSidePane)
+  React.useEffect(() => {
+    if (otherSidePane && !otherPaneBefore.current && toCloudOpen) setToCloudPane(null)
+    if (otherSidePane && !otherPaneBefore.current && shareOpen) setSharePane(null)
+    if (otherSidePane && !otherPaneBefore.current && lookBackOpen) setLookBackPane(null)
+    otherPaneBefore.current = otherSidePane
+  }, [otherSidePane, toCloudOpen, setToCloudPane, shareOpen, setSharePane, lookBackOpen, setLookBackPane])
   const shownAnswerSource = answerSource?.sessionId === sessionId && !otherSidePane ? answerSource : null
 
   // A pane that goes above or below the transcript on a chat page under 720px (the row turns to a column)
@@ -357,7 +414,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   // is a column there; otherwise it is drawn on top of the transcript, above the chat box
   // (SessionDetailsPanel `overlay`, through ChatDisplay's `transcriptOverlay`). There it hides text:
   // while it only says "No steps yet" it waits for the button.
-  const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen || !!planPreviewMessageId || !!specPreviewPath || !!shownImage || !!artifactPanelState || !!shownAnswerSource
+  const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen || !!planPreviewMessageId || !!specPreviewPath || !!shownImage || !!artifactPanelState || !!shownAnswerSource || titledPaneOpen
   // The row of the transcript and its side panes (state: it mounts once the chat has loaded)
   const [rowEl, setRowEl] = React.useState<HTMLDivElement | null>(null)
   const [sessionDetailsChoice, setSessionDetailsChoice] = useAtom(sessionDetailsOpenAtom)
@@ -393,6 +450,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   // A preview or the session details column beside the transcript: the title row gets the hairline a
   // side pane gives it
   const previewOpen = !!planPreviewMessageId || !!specPreviewPath
+  // On a phone what opens beside the chat takes its place until it is closed: under each other neither could be read
+  const fillsPhone = !!isCompactMode && (previewOpen || !!shownImage)
   const sendEditorCommandMessage = React.useCallback(
     (text: string) => onSendMessage(sessionId, text),
     [onSendMessage, sessionId],
@@ -409,6 +468,17 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     () => toggleTerminalDock({ sessionId, open: false }),
     [toggleTerminalDock, sessionId],
   )
+  // On a phone both are opened from the chat's menu: the terminal over the chat, to be read, and only when asked for,
+  // since a server that the agent starts opens the panel by itself on a wide window
+  const [phoneTerminalOf, setPhoneTerminalOf] = React.useState<string | null>(null)
+  const phoneTerminalOpen = !!isCompactMode && terminalAvailable && phoneTerminalOf === sessionId
+  const closePhoneTerminal = React.useCallback(() => setPhoneTerminalOf(null), [])
+  const openPhoneTerminal = React.useCallback(() => setPhoneTerminalOf(sessionId), [sessionId])
+  const showTerminalOnPhone = isCompactMode && terminalAvailable ? openPhoneTerminal : undefined
+  const browserOpenable = useChannelAvailable('browser-pane:create')
+  const browserWatchable = useChannelAvailable('browser-pane:list')
+  const openBrowserDock = React.useCallback(() => toggleBrowserDock({ sessionId, open: true }), [toggleBrowserDock, sessionId])
+  const showBrowserOnPhone = isCompactMode && (browserOpenable || browserWatchable) ? openBrowserDock : undefined
 
   // Use the unified session options hook for clean access
   const {
@@ -433,8 +503,6 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   }, [sessionId, messagesLoaded, openPlanPreview])
 
   // Check if session exists in metadata (for loading state detection)
-  const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
-  const sessionMeta = sessionMetaMap.get(sessionId)
 
   // Fallback: ensure messages are loaded when session is viewed
   const ensureMessagesLoaded = useSetAtom(ensureSessionMessagesLoadedAtom)
@@ -459,7 +527,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     setMessagesRetrying(false)
 
     if (shouldForceInitialMessagesReload && autoForcedReloadSessionRef.current === sessionId) {
-      setMessagesLoadError('Session messages are not available')
+      setMessagesLoadError(t('chatView.sessionMessagesAreNotAvailable'))
       return () => {
         cancelled = true
       }
@@ -477,7 +545,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     loadPromise
       .then((loadedSession) => {
         if (!cancelled && !loadedSession) {
-          setMessagesLoadError('Session messages are not available')
+          setMessagesLoadError(t('chatView.sessionMessagesAreNotAvailable'))
         }
       })
       .catch((error: unknown) => {
@@ -498,7 +566,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     try {
       const loadedSession = await forceMessagesReload(sessionId)
       if (!loadedSession) {
-        setMessagesLoadError('Session messages are not available')
+        setMessagesLoadError(t('chatView.sessionMessagesAreNotAvailable'))
       }
     } catch (error) {
       setMessagesLoadError(formatSessionLoadFailure(error))
@@ -678,6 +746,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     [session?.llmConnection, llmConnections]
   )
 
+  const allowedModels = useAllowedModels()
   // Effective model for this session (session-specific or global fallback)
   const effectiveModel = React.useMemo(() => {
     if (session?.model) return session.model
@@ -690,8 +759,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     )
     const connection = connectionSlug ? llmConnections.find(c => c.slug === connectionSlug) : null
 
-    return connection?.defaultModel ?? ''
-  }, [session?.id, session?.model, session?.llmConnection, workspaceDefaultLlmConnection, llmConnections, connectionUnavailable])
+    return allowedModels.unchosen(connection)
+  }, [session?.id, session?.model, session?.llmConnection, workspaceDefaultLlmConnection, llmConnections, connectionUnavailable, allowedModels])
 
   // Working directory for this session
   const workingDirectory = session?.workingDirectory
@@ -852,7 +921,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
               skills={skills}
               chatStarters={chatStarters}
               workspaceId={activeWorkspaceId || undefined}
-              onSourcesChange={(slugs) => onSessionSourcesChange?.(sessionId, slugs)}
+              onSourcesChange={mayUseSources ? (slugs) => onSessionSourcesChange?.(sessionId, slugs) : undefined}
               workingDirectory={sessionMeta.workingDirectory}
               onWorkingDirectoryChange={handleWorkingDirectoryChange}
               messagesLoading={messageLoadState.messagesLoading || (messagesRetrying && !messageLoadState.messagesReady)}
@@ -890,6 +959,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     <ArtifactPanelContext.Provider value={artifactPanel.opener}>
     <SaveAsArtifactProvider>
     <AnswerHandoffsProvider>
+    <WorkedOutPlace dockId={sessionId}>
     <div ref={setPageEl} className="h-full flex flex-col @container/chatpage">
       {!topBesideBrowser && transcriptTop}
       {!hideHeader && (
@@ -913,6 +983,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
           besideTranscript={previewOpen || sessionDetailsShown ? 'pane' : undefined}
           sessionDetailsShown={sessionDetailsShown}
           onToggleSessionDetails={toggleSessionDetails}
+          onShowBrowser={showBrowserOnPhone}
+          onShowTerminal={showTerminalOnPhone}
         />
       )}
       <TaskUpdateStatusBar />
@@ -934,7 +1006,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
           conversation, goes in ChatDisplay's transcript (`transcriptOverlay`), above the chat box. */}
       <div ref={chatColumnRef} className={cn(
         "relative flex-1 flex flex-col min-h-0 min-w-0 [&>[data-focus-zone=chat]]:min-h-[200px]",
-        browserDockOpen && browserDockExpanded && "hidden",
+        ((browserDockOpen && browserDockExpanded) || fillsPhone) && "hidden",
         sourceControlOpen && "@min-[980px]/chatpage:min-w-[320px]",
         stacksWhenNarrow && (terminalDockOpen ? "@max-[719px]/chatpage:min-h-[320px]" : "@max-[719px]/chatpage:min-h-[200px]"),
       )}>
@@ -975,7 +1047,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
           labels={labels}
           onLabelsChange={(newLabels) => onSessionLabelsChange?.(sessionId, newLabels)}
           workspaceId={activeWorkspaceId || undefined}
-          onSourcesChange={(slugs) => onSessionSourcesChange?.(sessionId, slugs)}
+          onSourcesChange={mayUseSources ? (slugs) => onSessionSourcesChange?.(sessionId, slugs) : undefined}
           workingDirectory={workingDirectory}
           onWorkingDirectoryChange={handleWorkingDirectoryChange}
           sessionFolderPath={session?.sessionFolderPath}
@@ -1004,6 +1076,22 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
         )}
         </FloatingInsetsProvider>
       </div>
+      {phoneTerminalOpen && (
+        <section
+          aria-label={t('terminal.title')}
+          data-testid="phone-terminal"
+          className="absolute inset-0 z-20 flex flex-col bg-paper"
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || event.defaultPrevented) return
+            event.preventDefault()
+            closePhoneTerminal()
+          }}
+        >
+          <React.Suspense fallback={null}>
+            <TerminalDock sessionId={sessionId} onClose={closePhoneTerminal} phone className="flex-1" />
+          </React.Suspense>
+        </section>
+      )}
       {/* The session details panel as a column at the chat window's right edge (no side pane open) */}
       {sessionDetailsAt === 'side' && (
         <SessionDetailsPanel sessionId={sessionId} placement="side" onClose={closeSessionDetails} onlyWithContent={hideHeader} />
@@ -1024,6 +1112,11 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
       {shownAnswerSource && (
         <AnswerSourcePanel key={shownAnswerSource.path} source={shownAnswerSource} onClose={closeAnswerSource} onOpenDocument={path => onOpenFile(path)} />
       )}
+      {toCloudOpen && activeWorkspaceId && (
+        <ChatToCloudPane key={sessionId} sessionId={sessionId} workspaceId={activeWorkspaceId} isProcessing={turnProcessing} onClose={closeToCloud} />
+      )}
+      {shareOpen && <ShareChatPane key={sessionId} sessionId={sessionId} isWorking={turnProcessing} onClose={closeShare} />}
+      {lookBackOpen && activeWorkspaceId && <LookBackPane key={sessionId} workspaceId={activeWorkspaceId} sessionId={sessionId} isWorking={turnProcessing} onClose={closeLookBack} />}
       {/* `/btw` side questions (MSH-09), beside the transcript */}
       {btwPaneOpen && <BtwPane sessionId={sessionId} />}
       {/* The session's browser, docked beside the transcript (title bar globe); in a project thread's
@@ -1032,7 +1125,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
         <LiveDock sessionId={sessionId} onClose={closeBrowserDock} followPlace={!!transcriptTop} onPageArea={handleBrowserPageArea} />
       )}
       {shownImage && (
-        <section aria-label="Image side panel" data-image-preview-dock className="flex h-full w-1/2 min-w-[360px] shrink-0 flex-col border-l border-subtle bg-background @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b">
+        <section aria-label={t('chatView.imageSidePanel')} data-image-preview-dock className="flex h-full w-1/2 min-w-[360px] shrink-0 flex-col border-l border-subtle bg-background @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 in-data-compact:h-full! @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b">
           <ImagePreviewOverlay key={shownImage.filePath} isOpen embedded filePath={shownImage.filePath} title={shownImage.title} loadDataUrl={loadPreviewImage} onClose={closeImagePreview} />
         </section>
       )}
@@ -1040,7 +1133,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
         ? <SpecPreviewPanel key={`${sessionId}:${specPreviewPath}`} sessionId={sessionId} filePath={specPreviewPath} onClose={closeSpecPreview} onOpenFile={handleOpenFile} onOpenUrl={onOpenUrl} />
         : <MarkdownReviewOverlay key={`${sessionId}:${specPreviewPath}`} dock sessionId={sessionId} filePath={specPreviewPath} onClose={closeSpecPreview} onOpenFile={handleOpenFile} onOpenUrl={onOpenUrl} onSendToAgent={async () => {}} sendTarget="current" />)}
       {planPreviewMessageId && (
-        <section aria-label={`${t('turnCard.plan')} ${t('overlay.preview')}`} data-plan-preview-dock className="flex h-full w-1/2 min-w-[360px] shrink-0 flex-col border-l border-subtle bg-background @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b">
+        <section aria-label={`${t('turnCard.plan')} ${t('overlay.preview')}`} data-plan-preview-dock className="flex h-full w-1/2 min-w-[360px] shrink-0 flex-col border-l border-subtle bg-background @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 in-data-compact:h-full! @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b">
           <div className="flex h-10 shrink-0 items-center justify-between border-b border-subtle px-3">
             <span className="text-label font-medium">{t('turnCard.plan')} · {t('overlay.preview')}</span>
             <button type="button" aria-label={t('common.close')} onClick={closePlanPreview} className="rounded p-1.5 text-secondary hover:bg-fill-hover">
@@ -1064,6 +1157,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
       )}
       </div>
     </div>
+    </WorkedOutPlace>
     </AnswerHandoffsProvider>
     </SaveAsArtifactProvider>
     </ArtifactPanelContext.Provider>

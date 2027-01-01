@@ -1,29 +1,35 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Images, Pause, Play } from 'lucide-react'
-import { extractScreenFilm, isComputerUseToolName, type ScreenFilmBlock } from '@nexgile/shared/computer-use/types'
+import { extractScreenFilm, isComputerUseToolName, isPhoneToolName, type ScreenFilmBlock } from '@nexgile/shared/computer-use/types'
 import { usePlatform } from '../../context/PlatformContext'
 import { cn } from '../../lib/utils'
 import type { ActivityItem } from './TurnCard'
 
-/** The films a turn made of programs on the workspace's screen (MCH-7), for the cards under its answer. */
+const endsFilm = ({ toolName, toolInput }: ActivityItem): boolean =>
+  !!toolName && (isComputerUseToolName(toolName) ? toolInput?.action === 'stop_film' : isPhoneToolName(toolName) && String(toolInput?.command ?? '').includes('stop-film'))
+
+/** The films a turn made of programs on the workspace's screen (MCH-7) and of its phones (MCH-8), for the cards under its answer. */
 export function turnScreenFilms(activities: readonly ActivityItem[]): ScreenFilmBlock[] {
   return activities.flatMap((activity) => {
-    if (activity.status !== 'completed' || !activity.toolName || !isComputerUseToolName(activity.toolName) || activity.toolInput?.action !== 'stop_film') return []
-    return extractScreenFilm(activity.content) ?? []
+    if (activity.status !== 'completed' || !endsFilm(activity)) return []
+    const film = extractScreenFilm(activity.content)
+    return film ? (isPhoneToolName(activity.toolName!) ? { ...film, isPhone: true } : film) : []
   })
 }
 
 type Step = ScreenFilmBlock['steps'][number]
 
 /** What a step did, in words. */
-export function useStepWords(): (step: Step) => string {
+export function useStepWords(isPhone = false): (step: Step) => string {
   const { t } = useTranslation()
   return ({ did, what, app }) => {
     const program = app ?? ''
     switch (did) {
       case 'open': return t('chat.screenFilm.opened', { app: program })
-      case 'click': return what ? t('chat.screenFilm.clicked', { what }) : t('chat.screenFilm.clickedIn', { app: program })
+      case 'click':
+        if (isPhone) return what ? t('chat.screenFilm.touched', { what }) : t('chat.screenFilm.touchedIn', { app: program })
+        return what ? t('chat.screenFilm.clicked', { what }) : t('chat.screenFilm.clickedIn', { app: program })
       case 'double_click': return what ? t('chat.screenFilm.doubleClicked', { what }) : t('chat.screenFilm.doubleClickedIn', { app: program })
       case 'right_click': return what ? t('chat.screenFilm.rightClicked', { what }) : t('chat.screenFilm.rightClickedIn', { app: program })
       case 'point': return what ? t('chat.screenFilm.pointed', { what }) : t('chat.screenFilm.pointedIn', { app: program })
@@ -31,6 +37,17 @@ export function useStepWords(): (step: Step) => string {
       case 'scroll': return what ? t('chat.screenFilm.scrolled', { what }) : t('chat.screenFilm.scrolledIn', { app: program })
       case 'type': return what ? t('chat.screenFilm.typed', { what }) : t('chat.screenFilm.typedIn', { app: program })
       case 'press': return t('chat.screenFilm.pressed', { keys: what ?? '' })
+      case 'hold': return what ? t('chat.screenFilm.held', { what }) : t('chat.screenFilm.touchedIn', { app: program })
+      case 'back': return t('chat.screenFilm.wentBack')
+      case 'home': return t('chat.screenFilm.wentHome')
+      case 'recents': return t('chat.screenFilm.openedRecents')
+      case 'turn': return t('chat.screenFilm.turned')
+      case 'offline': return t('chat.screenFilm.offline')
+      case 'online': return t('chat.screenFilm.online')
+      case 'dark': return t('chat.screenFilm.dark')
+      case 'light': return t('chat.screenFilm.light')
+      case 'language': return t('chat.screenFilm.language', { language: what ?? '' })
+      case 'place': return t('chat.screenFilm.place', { place: what ?? '' })
     }
   }
 }
@@ -45,7 +62,8 @@ const BUTTON = 'inline-flex h-7 max-w-full items-center gap-1.5 rounded-md borde
  */
 export function ScreenFilmCard({ film }: { film: ScreenFilmBlock }) {
   const { t } = useTranslation()
-  const words = useStepWords()
+  const words = useStepWords(film.isPhone)
+  const title = t(film.isPhone ? 'chat.screenFilm.titlePhone' : 'chat.screenFilm.title')
   const { onReadFileBinary, onOpenImages } = usePlatform()
   const [state, setState] = React.useState<'closed' | 'loading' | 'open' | 'failed'>('closed')
   const [src, setSrc] = React.useState<string | null>(null)
@@ -83,8 +101,8 @@ export function ScreenFilmCard({ film }: { film: ScreenFilmBlock }) {
   }
 
   return (
-    <div role="group" aria-label={t('chat.screenFilm.title')} data-testid="screen-film" className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-default">
-      <div className="border-b border-separator px-3 py-1.5 text-label text-secondary">{t('chat.screenFilm.title')}</div>
+    <div role="group" aria-label={title} data-testid="screen-film" className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-default">
+      <div className="border-b border-separator px-3 py-1.5 text-label text-secondary">{title}</div>
       {film.steps.length > 0 && (
         <ol className="max-h-64 overflow-y-auto py-1" tabIndex={film.steps.length > 8 ? 0 : undefined} aria-label={t('chat.screenFilm.steps')}>
           {film.steps.map((step, index) => {
@@ -123,7 +141,7 @@ export function ScreenFilmCard({ film }: { film: ScreenFilmBlock }) {
           autoPlay
           muted
           playsInline
-          aria-label={t('chat.screenFilm.title')}
+          aria-label={title}
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
           onError={() => { setSrc(null); setState('failed') }}

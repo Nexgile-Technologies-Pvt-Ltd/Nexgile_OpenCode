@@ -112,8 +112,9 @@ spec:
     - expression: >-
         !has(object.spec.volumes) || object.spec.volumes.all(v,
         has(v.configMap) || has(v.csi) || has(v.downwardAPI) || has(v.emptyDir) ||
-        has(v.ephemeral) || has(v.persistentVolumeClaim) || has(v.projected) || has(v.secret))
-      message: 'violates PodSecurity "restricted": a volume is of a restricted type (configMap, csi, downwardAPI, emptyDir, ephemeral, persistentVolumeClaim, projected or secret).'
+        has(v.ephemeral) || has(v.persistentVolumeClaim) || has(v.projected) || has(v.secret) ||
+        has(dyn(v).image))
+      message: 'violates PodSecurity "restricted": a volume is of a restricted type (configMap, csi, downwardAPI, emptyDir, ephemeral, persistentVolumeClaim, projected, secret or image).'
       reason: Forbidden
     - expression: >-
         variables.held.all(c, !(has(c.securityContext) && has(c.securityContext.privileged) && c.securityContext.privileged == true))

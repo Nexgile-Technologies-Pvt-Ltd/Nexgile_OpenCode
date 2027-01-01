@@ -1,0 +1,39 @@
+# promtool unit tests of ../cowork.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts when
+# Docker and the otel profile's pinned image are present.
+rule_files:
+  - ../cowork.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # A large repository is cloned for 11 minutes, and messages are handed over within seconds: nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'cowork_waiting_seconds{job="nexgile-platform-api",instance="a",what="thread"}'
+        values: '0+60x11 0x60'
+      - series: 'cowork_waiting_seconds{job="nexgile-platform-api",instance="a",what="task"}'
+        values: '0 2 0 3 0x60'
+    alert_rule_test:
+      - { eval_time: 11m, alertname: CoworkWorkLiesStill, exp_alerts: [] }
+      - { eval_time: 60m, alertname: CoworkWorkLiesStill, exp_alerts: [] }
+
+  # One message to a thread was forgotten: a ticket after 20 minutes, once, though two instances count it.
+  - interval: 1m
+    input_series:
+      - series: 'cowork_waiting_seconds{job="nexgile-platform-api",instance="a",what="message"}'
+        values: '0+60x40'
+      - series: 'cowork_waiting_seconds{job="nexgile-platform-api",instance="b",what="message"}'
+        values: '0+60x40'
+      - series: 'cowork_waiting_seconds{job="nexgile-platform-api",instance="a",what="review"}'
+        values: '0x40'
+    alert_rule_test:
+      - { eval_time: 20m, alertname: CoworkWorkLiesStill, exp_alerts: [] }
+      - eval_time: 25m
+        alertname: CoworkWorkLiesStill
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: LST-4, service: nexgile-platform-api, what: message }
+            exp_annotations:
+              title: Work from outside lies still
+              summary: 'The oldest message from outside has waited for more than 15 minutes, and nothing is known to hold it.'
+              description: 'It has waited for 25m 0s. Whoever sent it sees that it waits, and no error.'
+              runbook_url: docs/runbooks/platform-tickets.md#work-from-outside-lies-still

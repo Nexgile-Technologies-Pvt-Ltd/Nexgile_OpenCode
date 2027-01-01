@@ -4,15 +4,19 @@
  * (SGN-7), and the organisation's Owners and Admins, who act as Admin of every project. Whoever deleted their account is named
  * where they are, and is given nothing.
  */
-import { useEffect, useState } from 'react'
-import type { Member, SpecProjectDetail, SpecProjectMember, SpecProjectPartPerson } from '@nexgile/platform-client'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { leadsSpecs, type Member, type SpecProjectDetail, type SpecProjectMember, type SpecProjectPartPerson } from '@nexgile/platform-client'
 import { peopleAsKnown } from './areas/model'
 import { allMembers } from './every-page'
 import { changesPeople, useChoicesRound } from './hooks/use-choices'
-import type { SpecsClient } from './hooks/useSpecsProject'
+import { useAnsweredAgain } from './hooks/use-comes-back'
+import { useListNotRead } from './hooks/use-list-not-read'
+import { specsCache, type SpecsClient } from './hooks/useSpecsProject'
+import { ListStore } from './list-store'
 import { loadOrgPeople, readOrgPeople } from './org-people'
 import { byPersonName, namesToldApart, peopleToChoose } from './people-order'
 import { roleThatCounts, WORK_ITEM_EDITORS } from './permissions'
+import { specsProblem } from './specs-errors'
 
 /** 100 a page: SPC-01 allows 500 members in a project. */
 const PAGES_MAX = 5
@@ -32,6 +36,8 @@ export interface ProjectPeople {
   isRead?: true
   /** Not everybody could be read. */
   isPart?: true
+  /** ... because the server was out of reach: they are read once it answers. */
+  isUnanswered?: true
   /** Those of one name, for a page that knows them by id and name (`use-told-apart.ts`). */
   apart?: ReadonlyMap<string, { name: string; told: string }>
 }
@@ -48,14 +54,14 @@ export function editorsOf(page: { items: readonly SpecProjectMember[]; parts?: r
 }
 
 /** `known`, with the organisation's Owners and Admins who are not among them. By name. */
-export function withOrgAdmins(known: readonly ProjectPerson[], people: ReadonlyArray<Pick<Member, 'userId' | 'displayName' | 'role'>>): ProjectPerson[] {
+export function withOrgAdmins(known: readonly ProjectPerson[], people: ReadonlyArray<Pick<Member, 'userId' | 'displayName' | 'role' | 'worksIn'>>): ProjectPerson[] {
   const ids = new Set(known.map((p) => p.userId))
-  const admins = people.filter((p) => (p.role === 'owner' || p.role === 'admin') && !ids.has(p.userId))
+  const admins = people.filter((p) => leadsSpecs(p) && !ids.has(p.userId))
   return [...known, ...admins.map(plain)].sort(byPersonName)
 }
 
 /** Whoever manages the project: its Owners and Admins, then those of the organisation, each once. */
-export function managersOf(members: readonly SpecProjectMember[], people: ReadonlyArray<Pick<Member, 'userId' | 'displayName' | 'role' | 'accountDeleted'>>): ProjectPerson[] {
+export function managersOf(members: readonly SpecProjectMember[], people: ReadonlyArray<Pick<Member, 'userId' | 'displayName' | 'role' | 'worksIn' | 'accountDeleted'>>): ProjectPerson[] {
   const admins = members.filter((m) => ['owner', 'admin'].includes(roleThatCounts(m))).map(plain).sort(byPersonName)
   return [...admins, ...withOrgAdmins([], people.filter((p) => !p.accountDeleted)).filter((one) => !admins.some((other) => other.userId === one.userId))]
 }
@@ -68,8 +74,13 @@ export type OfProject = Pick<SpecProjectDetail, 'id' | 'guest'>
 export async function loadPeopleOfProject(client: Pick<SpecsClient, 'call'>, orgId: string, { id: projectId, guest }: OfProject): Promise<ProjectPeople> {
   // a guest of the project (SGN-10) does not see who is in the organisation, so nothing asks for it: the project's own people then
   let isPart = false
-  const orgPeople = guest ? Promise.resolve([]) : readOrgPeople(client, orgId).then((answer) => answer.people, () => {
+  let isUnanswered = false
+  const noteFailure = (error: unknown) => {
     isPart = true
+    isUnanswered ||= specsProblem(error).unanswered === true
+  }
+  const orgPeople = guest ? Promise.resolve([]) : readOrgPeople(client, orgId).then((answer) => answer.people, (error: unknown) => {
+    noteFailure(error)
     return []
   })
   const people: ReturnType<typeof peopleAsKnown> = []
@@ -83,9 +94,9 @@ export async function loadPeopleOfProject(client: Pick<SpecsClient, 'call'>, org
       if (!answer.nextCursor || answer.nextCursor === cursor) break
       cursor = answer.nextCursor
     }
-  } catch {
+  } catch (error) {
     // the choices stay as read; an item still shows its own assignee
-    isPart = true
+    noteFailure(error)
   }
   const all = await orgPeople
   // two of one name are told apart by what they are in the project, and the same in both lists
@@ -93,19 +104,7 @@ export async function loadPeopleOfProject(client: Pick<SpecsClient, 'call'>, org
   const told = namesToldApart([...people, ...all])
   const apart = new Map(everybody.flatMap(({ userId, displayName }) => (told.has(userId) && displayName ? [[userId, { name: displayName, told: told.get(userId)! }] as const] : [])))
   const named = (list: readonly ProjectPerson[]) => list.map((p) => (told.has(p.userId) ? { ...p, displayName: told.get(p.userId)! } : p))
-  return { people: named(withOrgAdmins(people.map(plain), all)), assignees: named(withOrgAdmins(editors, all.filter((p) => !p.accountDeleted))), ...(isPart ? { isPart } : {}), ...(apart.size > 0 ? { apart } : {}) }
-}
-
-async function loadMembers(client: Pick<SpecsClient, 'call'>, orgId: string, projectId: string): Promise<SpecProjectMember[]> {
-  const members: SpecProjectMember[] = []
-  let cursor: string | undefined
-  for (let page = 0; page < PAGES_MAX; page++) {
-    const answer = await client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
-    members.push(...answer.items)
-    if (!answer.nextCursor || answer.nextCursor === cursor) break
-    cursor = answer.nextCursor
-  }
-  return peopleToChoose(members)
+  return { people: named(withOrgAdmins(people.map(plain), all)), assignees: named(withOrgAdmins(editors, all.filter((p) => !p.accountDeleted))), ...(isPart ? { isPart } : {}), ...(isUnanswered ? { isUnanswered } : {}), ...(apart.size > 0 ? { apart } : {}) }
 }
 
 /** So many of them are named to somebody who has to ask one. */
@@ -128,9 +127,12 @@ export function useManagerNames(client: SpecsClient, orgId: string, { id: projec
   return names
 }
 
+const SERVER_AWAY = { unanswered: true }
+
 export function useProjectPeople(client: SpecsClient, orgId: string, { id, guest }: OfProject): ProjectPeople {
   const [read, setRead] = useState<{ id: string; value: ProjectPeople }>({ id, value: NOBODY })
   const round = useChoicesRound(orgId, id, changesPeople)
+  const [tries, setTries] = useState(0)
   useEffect(() => {
     let live = true
     void loadPeopleOfProject(client, orgId, { id, guest }).then((people) => {
@@ -140,25 +142,33 @@ export function useProjectPeople(client: SpecsClient, orgId: string, { id, guest
     return () => {
       live = false
     }
-  }, [client, orgId, id, guest, round])
-  return read.id === id ? read.value : NOBODY
+  }, [client, orgId, id, guest, round, tries])
+  const value = read.id === id ? read.value : NOBODY
+  useAnsweredAgain(value.isUnanswered ? SERVER_AWAY : null, useCallback(() => setTries((n) => n + 1), []))
+  return value
 }
 
 const NO_MEMBERS: readonly SpecProjectMember[] = []
 
-/** Everybody with a role in the project by name, for a list to choose from: each page of them, and again when somebody comes, leaves or gets another role. */
+/** One list for all that offer the people of a project: the page, and the window it opens. */
+export const membersStore = (client: Pick<SpecsClient, 'call'>, orgId: string, projectId: string): ListStore<SpecProjectMember> =>
+  specsCache.get(`members:${orgId}:${projectId}`, () => new ListStore<SpecProjectMember>(
+    (cursor) => client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
+    PAGES_MAX,
+  ))
+
+/**
+ * Everybody with a role in the project by name, for a list to choose from: each page of them, and again when somebody comes, leaves or gets
+ * another role. What was read before stays when it cannot be read now; a form says in the place of the choice when nobody could be read
+ * (`PeopleNotRead`), which is not "nobody is there".
+ */
 export function useProjectMembers(client: Pick<SpecsClient, 'call'>, orgId: string, projectId: string): readonly SpecProjectMember[] {
-  const [read, setRead] = useState({ projectId, members: NO_MEMBERS })
+  const store = useMemo(() => membersStore(client, orgId, projectId), [client, orgId, projectId])
+  const { items } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const round = useChoicesRound(orgId, projectId, changesPeople)
   useEffect(() => {
-    let live = true
-    // what was read before stays when it cannot be read now
-    void loadMembers(client, orgId, projectId).then((members) => {
-      if (live) setRead({ projectId, members })
-    }, () => undefined)
-    return () => {
-      live = false
-    }
-  }, [client, orgId, projectId, round])
-  return read.projectId === projectId ? read.members : NO_MEMBERS
+    void store.start()
+  }, [store, round])
+  useListNotRead(store, 'people')
+  return useMemo(() => peopleToChoose(items), [items])
 }
