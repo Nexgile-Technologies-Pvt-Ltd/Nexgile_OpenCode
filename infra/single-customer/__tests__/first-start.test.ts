@@ -428,11 +428,11 @@ test.skipIf(!ADMIN)('from nothing to a migrated database whose roles sign in wit
       expect(row).toEqual({ who: user, done: true })
       await sql.close()
     }
-    expect(it.lines.join('\n')).toContain('"event":"migration_applied"')
+    expect(it.lines.join('\n')).toMatch(/^migrations: \d{3,} applied, the last is \d{4}_\w+\.sql$/m)
     it.cluster.ended = null
     it.lines.length = 0
     expect(await it.run('database')).toBe(0)
-    expect(it.lines.join('\n')).toContain('"event":"migrations_up_to_date"')
+    expect(it.lines.join('\n')).toContain('migrations: nothing to apply')
     nothingTold(it)
   } finally {
     await drop()

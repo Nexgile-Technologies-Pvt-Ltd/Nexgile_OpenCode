@@ -130,6 +130,17 @@ export function jobOutcome(job: { status?: { conditions?: { type: string; status
   return null
 }
 
+interface ClusterEvent { reason?: string; message?: string; lastTimestamp?: string | null; eventTime?: string | null; involvedObject?: { name?: string } }
+
+/** What the cluster complains about while the pod of a Job does not run: an image that is not there, no machine with room, a secret without a value. */
+export function complaints(events: { items?: ClusterEvent[] }, job: string): string[] {
+  const at = (event: ClusterEvent) => event.lastTimestamp ?? event.eventTime ?? ''
+  const own = (events.items ?? []).filter(event => event.involvedObject?.name?.startsWith(`${job}-`) && event.message && !event.message.startsWith('Error: '))
+  return [...new Set(own.sort((a, b) => at(a).localeCompare(at(b))).map(event => `${event.reason}: ${event.message!.replace(/\s+/g, ' ').slice(0, 400)}`))]
+}
+/** So many looks at a Job lie between two looks at what the cluster complains about: 20 seconds. */
+const LOOKS = 10
+
 export interface Said {
   out(text: string): void
   err(line: string): void
@@ -147,10 +158,19 @@ export async function runJob(job: Json, what: string, command: string, io: Said,
   // Until the Job ends; activeDeadlineSeconds ends it at the latest, and the cluster marks it failed.
   const deadline = now().getTime() + (activeDeadlineSeconds + 120) * 1000
   let outcome: { ok: boolean; reason: string } | null = null
-  while (!outcome) {
+  const told = new Set<string>()
+  for (let look = 1; !outcome; look++) {
     const r = kubectl.run(['get', 'job', name, '--namespace', namespace, '--output', 'json'])
     if (r.status === 0) outcome = jobOutcome(JSON.parse(r.stdout))
     if (!outcome && now().getTime() > deadline) outcome = { ok: false, reason: 'no result within the timeout' }
+    if (!outcome && look % LOOKS === 0) {
+      const events = kubectl.run(['get', 'events', '--namespace', namespace, '--field-selector', 'type=Warning,involvedObject.kind=Pod', '--output', 'json'])
+      // whoever may not read them waits without a word, as before
+      for (const line of events.status === 0 ? complaints(JSON.parse(events.stdout), name) : []) {
+        if (!told.has(line)) io.err(`  the cluster says: ${line}`)
+        told.add(line)
+      }
+    }
     if (!outcome) await kubectl.sleep(2000)
   }
   const logs = kubectl.run(['logs', `job/${name}`, '--namespace', namespace])
@@ -167,9 +187,11 @@ export async function runTask(
   now: () => Date = () => new Date(),
 ): Promise<0 | 1 | 2> {
   try {
-    const split = argv.indexOf('--')
+    // `bun task.ts -- admin …` arrives without the `--`: Bun keeps the first one for itself when nothing stands before it
+    const isTaskFirst = argv.length > 0 && !argv[0]!.startsWith('-')
+    const split = isTaskFirst ? 0 : argv.indexOf('--')
     const options = split < 0 ? argv : argv.slice(0, split)
-    const words = split < 0 ? [] : argv.slice(split + 1)
+    const words = isTaskFirst ? argv : split < 0 ? [] : argv.slice(split + 1)
     let service = 'platform-api'
     let timeoutSeconds = MAX_TIMEOUT_SECONDS
     for (let i = 0; i < options.length; i++) {

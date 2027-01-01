@@ -99,6 +99,23 @@ describe('collector configurations', () => {
   }
 })
 
+describe('the masking', () => {
+  /** The statements for a log line's text, with the patterns as JavaScript reads them. */
+  const masked = (line: string) =>
+    (parse('staging').processors['transform/mask'].log_statements[0].statements as string[])
+      .filter((statement) => statement.startsWith('replace_pattern(body, '))
+      .reduce((left, statement) => {
+        const [pattern, instead] = JSON.parse(`[${statement.slice('replace_pattern(body, '.length, -1)}]`) as [string, string]
+        return left.replaceAll(new RegExp(pattern.replace(/^\(\?i\)/, ''), pattern.startsWith('(?i)') ? 'gi' : 'g'), instead.replace('$$', '$'))
+      }, line)
+
+  test('takes a link out that lets somebody in, wherever it stands: also the one of a first owner (CTL-10)', () => {
+    expect(masked('https://app.nexgile.shop.example/invite#token=Abc_def-123456789 for olivia@shop.example')).toBe('https://app.nexgile.shop.example/invite#token=[REDACTED] for [REDACTED_EMAIL]')
+    expect(masked('GET /x?a=1&token=abcdefghij&b=2')).toBe('GET /x?a=1&token=[REDACTED]&b=2')
+    expect(masked('the next page_token is there, token=short')).toBe('the next page_token is there, token=short')
+  })
+})
+
 describe('outage-check.ts', () => {
   const paths = { logFile: '/var/log/nexgile/platform-api.log', tokenFile: '/etc/outage/token', checkpoints: '/var/lib/nexgile-otelcol' }
 

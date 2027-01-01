@@ -292,6 +292,8 @@ It prints one address, `https://app.nexgile.shop.example/invite#token=…`. Send
 open it, sign in with the company's sign-in, and are the Owner of the organisation, which is made at that moment.
 
 - It works for the address that it was made for, once, for 7 days.
+- It also stands in the log of that one job until the cluster deletes the job, a day later. If you send the logs of the cluster
+  somewhere, that place keeps it too: let the person use the link soon, or make it again when somebody else may have read it.
 - Run the command again before it was used, and the older link stops working. Once there is an Owner, the command says so and
   changes nothing.
 - Both the making and the using stand in the audit log (`installation.first_owner_link_made`, `installation.first_owner_joined`).
