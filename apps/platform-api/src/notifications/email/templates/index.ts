@@ -765,6 +765,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'company_map.note_asked': mapNoteAskedEmail,
+  'company_map.note_decided': mapNoteDecidedEmail,
   // MCH-10: which machine it is about and, of several, how many more
   'machine.away': (data, ctx) => aboutMachines(ctx, 'machine.away', { name: data.name, date: longDate(data.since), time: `${data.since.slice(11, 16)} UTC` }, data.more),
   'machine.disk_full': (data, ctx) => aboutMachines(ctx, 'machine.disk_full', { name: data.name, percent: data.percent }, data.more),
@@ -2135,6 +2137,19 @@ function mapChangedEmail({ title, became, more, places, morePlaces, since, at }:
     action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/map/versions?${new URLSearchParams({ ...(since ? { from: since } : {}), to: at })}` },
     reason: reason(ctx),
   }
+}
+
+const pathOfEntry = ({ kind, id }: { kind: string; id: string }): string => `/map/entries?entry=${encodeURIComponent(`${kind}/${id}`)}`
+/** CMP-6: with `minimal` detail neither the word nor a person is named. */
+function mapNoteAskedEmail({ word, actorName, entry }: NotificationPayload<'company_map.note_asked'>, ctx: RenderContext): EmailBody {
+  const base = `${P}.company_map.note_asked`
+  const subject: Msg = ctx.detail === 'full' ? { key: `${base}.subject`, params: { word, actorName: actorName ?? String(ctx.t(`${P}.specs.phase.someone`)) } } : { key: `${base}.minimal.subject` }
+  return { subject, heading: subject, paragraphs: [{ key: `${base}.body` }], action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}${entry ? pathOfEntry(entry) : '/map/notes'}` }, reason: reason(ctx) }
+}
+function mapNoteDecidedEmail({ word, right, isYours, entry }: NotificationPayload<'company_map.note_decided'>, ctx: RenderContext): EmailBody {
+  const base = `${P}.company_map.note_decided`
+  const subject: Msg = ctx.detail === 'full' ? { key: `${base}.${right}.subject`, params: { word } } : { key: `${base}.minimal.subject` }
+  return { subject, heading: subject, paragraphs: [{ key: `${base}.${right}.${isYours ? 'note' : 'entry'}` }], action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}${pathOfEntry(entry)}` }, reason: reason(ctx) }
 }
 
 /** SAG-03 (#1308): that a version of a library skill waits for a review, or what became of it. */

@@ -46,6 +46,7 @@ import {
   AGENT_CHAT_PROPOSAL_KINDS,
   AGENT_WORK_ENDS,
   AGENT_CHAT_TARGET_TYPES,
+  COMPANY_NOTE_CHOICES,
   COMPANY_SOURCE_LIMITS,
   DATA_LIMITS,
   DATA_QUESTION_STATES,
@@ -11019,6 +11020,18 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ from: ProgramOfMap, added: Count, updated: Count, proposed: Count, unchanged: Count, stayRemoved: Count }),
     description: 'A person or a program put drafts into the company map: how many are new, changed, waiting beside what a person wrote, as before, or still out because somebody took them out. None of them counts before a person approves it.',
     sample: { from: 'dbt', added: 31, updated: 2, proposed: 1, unchanged: 204, stayRemoved: 3 },
+  },
+  'company_map.note_decided': {
+    targetType: 'organization',
+    details: z.strictObject({ entry: CompanyEntryName, from: z.enum(['note', 'term']), right: z.enum(COMPANY_NOTE_CHOICES) }),
+    description: 'A person said which is right of an entry of the company map and a note on a database, or a term of Specs, that says something else: the `entry`, `this` one (its words are a draft of the entry now), or `both`. No words of either are kept here.',
+    sample: { entry: 'word/active-customer', from: 'term', right: 'entry' },
+  },
+  'company_map.note_asked': {
+    targetType: 'organization',
+    details: z.strictObject({ entry: CompanyEntryName, from: z.enum(['note', 'term']) }),
+    description: 'A person asked whoever wrote a note on a database, or a term of Specs, whether it is still right, because an entry of the company map says something else.',
+    sample: { entry: 'word/active-customer', from: 'note' },
   },
   'company_map.went_back': {
     targetType: 'organization',

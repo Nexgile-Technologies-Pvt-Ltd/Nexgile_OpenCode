@@ -220,6 +220,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `companyMapModels.tables` (POST /api/v1/orgs/:orgId/company-map/models/tables) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DRF-4 |
 | `companyMapModels.take` (POST /api/v1/orgs/:orgId/company-map/models/take) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DRF-4 |
 | `companyMapModels.try` (POST /api/v1/orgs/:orgId/company-map/models/try) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DRF-4 |
+| `companyMapNotes.ask` (POST /api/v1/orgs/:orgId/company-map/notes/:noteId/ask) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-6 |
+| `companyMapNotes.decide` (POST /api/v1/orgs/:orgId/company-map/notes/:noteId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-6 |
+| `companyMapNotes.known` (GET /api/v1/orgs/:orgId/company-map/known-word) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-6 |
+| `companyMapNotes.list` (GET /api/v1/orgs/:orgId/company-map/notes) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-6 |
 | `companyMapVersions.back` (POST /api/v1/orgs/:orgId/company-map/versions/back) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-7 |
 | `companyMapVersions.changes` (GET /api/v1/orgs/:orgId/company-map/versions/changes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-7 |
 | `companyMapVersions.entry` (GET /api/v1/orgs/:orgId/company-map/versions/entry) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-7 |
@@ -4748,6 +4752,16 @@ DRF-4 ([company-map-models.md](company-map-models.md)): what a model of another 
 | Entries that come in at once | request | 32 MiB, as from every program | — | 413 `payload_too_large` | DRF-4 |
 | Models that the map remembers, to bring in a newer file | organisation | 500 | — | the oldest one goes out of the list, and its entries stay | DRF-4 |
 | Numbers that are tried in their source | request | 5 | — | 400 `validation_failed`; a number for which no time is left says so, and can be tried again | DRF-4 |
+
+## Notes and terms for the company map
+
+CMP-6 ([company-map-notes.md](company-map-notes.md)): how the notes on databases and the terms of Specs are read, and decided about.
+
+| What | Per | Limit | Window | Over it | Owner |
+|---|---|---|---|---|---|
+| Notes and terms that are read at once | organisation | 400 | minute | the rest is read a minute later, the oldest first | CMP-6 |
+| Notes and terms in one page of the list | request | 100 | — | 400 `validation_failed` | CMP-6 |
+| Asking whoever wrote a note or a term | note or term | 1 | 24 hours | 409 `conflict`, `details.reason`: `asked` | CMP-6 |
 
 ## Matches of the company map
 

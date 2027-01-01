@@ -172,6 +172,7 @@ const HOLDS_NONE: Record<string, string> = {
   'which packages the code uses, in which files they are named, and who was told of a weakness, and no knowledge file': `security_packages security_package_files security_package_places security_package_notices`,
   'tests that attack a running copy of the product: its address, who agreed, and what got in, and no knowledge file': `attack_tests attack_test_targets attack_test_agreements attack_test_requests attack_test_findings`,
   'which models of other programs came into the company map, and no knowledge file': `company_map_models`,
+  'what became of a note or a term in the company map, and no knowledge file': `company_map_notes`,
   'where the boxes of the graph of the company map stand, and no knowledge file': `company_map_places`,
   'what changed in a source of the company map since an entry was right with it: the names of tables and columns, and no knowledge file': `company_map_looks company_map_watched company_map_table_prints`,
   'which lists of two databases were compared, what came out in numbers, and the keys of the pairs, encrypted, and no knowledge file': `company_match_keeps company_match_pairs company_match_runs`,

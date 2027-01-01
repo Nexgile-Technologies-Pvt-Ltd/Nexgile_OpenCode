@@ -32,7 +32,7 @@ export function notificationTypeInfo(type: string): NotificationTypeInfo | undef
  * other people. The preferences page leaves them out where its settings are for a personal space, so no row there is
  * about an organisation the person does not have.
  */
-export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['benefit.people_shown', 'company_map.source_repaired', 'guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.change_request.done_for_you', 'specs.deputy.changed', 'specs.document.shared', 'specs.member.added', 'specs.phase.done_for_you', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.access.let_in', 'studio.agents.nobody', 'studio.answer.not_right', 'studio.given.decided', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.promotion.decided', 'studio.promotion.waits', 'studio.release.decided', 'studio.release.waits', 'studio.rules.decided', 'studio.rules.waits', 'studio.unit.no_administrator', 'workspace.asked_for'])
+export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['benefit.people_shown', 'company_map.note_asked', 'company_map.note_decided', 'company_map.source_repaired', 'guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.change_request.done_for_you', 'specs.deputy.changed', 'specs.document.shared', 'specs.member.added', 'specs.phase.done_for_you', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.access.let_in', 'studio.agents.nobody', 'studio.answer.not_right', 'studio.given.decided', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.promotion.decided', 'studio.promotion.waits', 'studio.release.decided', 'studio.release.waits', 'studio.rules.decided', 'studio.rules.waits', 'studio.unit.no_administrator', 'workspace.asked_for'])
 
 /** What the people at Nexgile get who check projects for other organisations (LIB-4) or whom somebody let look into their hosted Runtime, and what goes to an address outside of Nexgile (RDY-8). Nobody can switch it off here. */
 export const FOR_OTHERS: ReadonlySet<string> = new Set(['studio.given.waits', 'studio.hosted.elsewhere', 'studio.hosted.help_open', 'studio.hosted.operators'])
@@ -79,7 +79,7 @@ export function descriptionKeyOf(type: string): string {
 }
 
 /** Payload fields that name what a notification is about, in the order they are tried. */
-const SUBJECT_FIELDS = ['title', 'workspaceName', 'memberName', 'name', 'label', 'planName', 'sourceName', 'automationName', 'providerName', 'programme', 'subject', 'domain', 'repository'] as const
+const SUBJECT_FIELDS = ['title', 'workspaceName', 'memberName', 'name', 'label', 'planName', 'sourceName', 'automationName', 'providerName', 'programme', 'subject', 'domain', 'repository', 'word'] as const
 /** Payload fields with the key of one thing of a project, such as PAY-12. */
 const THING_FIELDS = ['itemKey', 'pointKey', 'caseKey', 'bugKey', 'requestKey', 'themeKey'] as const
 const MAX_SUBJECT = 200
@@ -503,6 +503,13 @@ const MAP_CHANGED_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['gone', 'web.notifications.inbox.mapChanged.gone'],
 ])
 
+/** CMP-6: which is right of a note or a term and the entry of the company map. */
+const MAP_NOTE_DECIDED_KEYS: ReadonlyMap<unknown, string> = new Map([
+  ['entry', 'web.notifications.inbox.mapNoteDecided.entry'],
+  ['this', 'web.notifications.inbox.mapNoteDecided.this'],
+  ['both', 'web.notifications.inbox.mapNoteDecided.both'],
+])
+
 /** CTL-14: why the place of a plugin or a marketplace is not read, and what is wrong with one in a workspace. */
 const PLUGIN_PLACE_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['not_read', 'web.notifications.inbox.plugins.notRead'],
@@ -595,6 +602,8 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
     const names = places.filter((place): place is string => typeof place === 'string')
     return { key, values: { places: [...names, ...(typeof morePlaces === 'number' && morePlaces > 0 ? [`+${morePlaces}`] : [])].join(', ') } }
   },
+  'company_map.note_asked': ({ actorName }, { somebody }) => ({ key: 'web.notifications.inbox.mapNoteAsked', values: { actorName: personName(actorName, somebody) } }),
+  'company_map.note_decided': ({ right }) => { const key = MAP_NOTE_DECIDED_KEYS.get(right); return key ? { key, values: {} } : null },
   // The last notice names the time when running workspaces stop: whoever reads it here may never open the email
   'quota.warning': ({ limitKey, percent, stopsAt }, { locale }) => {
     if (typeof percent !== 'number' || typeof limitKey !== 'string' || !Object.hasOwn(QUOTA_KEYS, limitKey)) return null

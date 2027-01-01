@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BROWSER_SIGN_IN_STOPS, COMPANY_MAP_BECAME, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, PAGE_ALERT_KINDS, PLUGIN_TROUBLES, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SPECS_ROLES, SPECS_SHARE_ROLES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BROWSER_SIGN_IN_STOPS, COMPANY_MAP_BECAME, COMPANY_NOTE_CHOICES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, PAGE_ALERT_KINDS, PLUGIN_TROUBLES, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SPECS_ROLES, SPECS_SHARE_ROLES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
 import type { TranslateFn } from '@nexgile/shared/i18n/html'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationType } from '../../catalogue.ts'
 import { mimeText } from '../providers/log.ts'
@@ -296,6 +296,12 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     for (const became of COMPANY_MAP_BECAME) one('company_map.changed', { ...changed, became }, { ...ctx, detail })
     for (const payload of [{ ...changed, more: 0, morePlaces: 0, since: null }, { ...changed, more: 3, morePlaces: 1 }]) one('company_map.changed', payload, { ...ctx, detail })
   }
+  // CMP-6: whoever wrote a note is asked about it, and both hear what was decided
+  for (const detail of ['full', 'minimal'] as const) {
+    const [asked, decided] = [SAMPLE_PAYLOADS['company_map.note_asked'], SAMPLE_PAYLOADS['company_map.note_decided']]
+    for (const payload of [asked, { ...asked, entry: null, actorName: null }]) one('company_map.note_asked', payload, { ...ctx, detail })
+    for (const right of COMPANY_NOTE_CHOICES) for (const isYours of [true, false]) one('company_map.note_decided', { ...decided, right, isYours }, { ...ctx, detail })
+  }
   // CTL-14: plugins that wait, whose place cannot be read, and that a workspace cannot use, with and without the names (minimal email detail)
   for (const detail of ['full', 'minimal'] as const) {
     const waits = SAMPLE_PAYLOADS['plugins.version.waits']
@@ -536,6 +542,28 @@ describe('an answer from a database (WIS-5)', () => {
   test('holds no number, no title and no table where an organisation keeps names out of emails', () => {
     for (const { subject, said, html } of [text('data.answer', answer, 'minimal'), text('data.answer', { ...answer, value: null, rows: [{ label: 'North', value: '2847' }] }, 'minimal'), text('data.answer_missing', { ...SAMPLE_PAYLOADS['data.answer_missing'], why: 'failed', message: 'There is no table "salaries" here.' }, 'minimal')]) {
       for (const secret of ['2,847', '2847', 'Active customers', 'salaries', 'sales', 'North']) expect([secret, `${subject}${said}${html}`.includes(secret)]).toEqual([secret, false])
+    }
+  })
+})
+
+describe('a note or a term beside the company map (CMP-6)', () => {
+  const { ctx } = ctxRecording()
+  const [asked, decided] = [SAMPLE_PAYLOADS['company_map.note_asked'], SAMPLE_PAYLOADS['company_map.note_decided']]
+  test('its writer is asked by name, and comes to the entry, or to the list when that one is not for them', () => {
+    const { subject, text } = renderEmail('company_map.note_asked', asked, { ...ctx, detail: 'full' })
+    expect(subject).toBe('Olivia Owner asks whether what you wrote about “active customer” is still right')
+    expect(text).toContain(`/o/${SAMPLE_ORG.slug}/map/entries?entry=word%2Factive-customer`)
+    const without = renderEmail('company_map.note_asked', { ...asked, entry: null, actorName: null }, { ...ctx, detail: 'full' })
+    expect([without.subject.startsWith('Someone asks'), without.text.includes(`/o/${SAMPLE_ORG.slug}/map/notes`), without.text.includes('active-customer')]).toEqual([true, true, false])
+  })
+  test('each of the two hears in words of their own what was decided', () => {
+    const texts = COMPANY_NOTE_CHOICES.flatMap((right) => [true, false].map((isYours) => renderEmail('company_map.note_decided', { ...decided, right, isYours }, { ...ctx, detail: 'full' }).text))
+    expect(new Set(texts).size).toBe(6)
+    for (const text of texts) expect(text).toContain('active customer')
+  })
+  test('names neither the word nor a person where an organisation keeps names out of emails', () => {
+    for (const { subject, text, html } of [renderEmail('company_map.note_asked', asked, { ...ctx, detail: 'minimal' }), ...COMPANY_NOTE_CHOICES.map((right) => renderEmail('company_map.note_decided', { ...decided, right }, { ...ctx, detail: 'minimal' }))]) {
+      for (const secret of ['active customer', 'Olivia']) expect([secret, `${subject}${text}${html}`.includes(secret)]).toEqual([secret, false])
     }
   })
 })

@@ -5539,6 +5539,23 @@ function companyMapFixture(request: { entry?: true; namesNothing?: true; query?:
   }
 }
 
+/** CMP-6: a term of A that says something else than an entry of A's company map, with what became of it. */
+function companyMapNoteFixture(request: { row?: true; query?: (word: string) => Record<string, string>; body?: unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const [word, entry, term, row, secret] = [`a secret word of A ${++n}`, `a-secret-word-${n}`, Bun.randomUUIDv7(), Bun.randomUUIDv7(), `the secret meaning of A ${n}`]
+      const { admin } = ctx.world.t
+      const by = ctx.members.A.editor.userId
+      const made = await ctx.world.call(ctx.members.A.admin, 'POST', `/api/v1/orgs/${A(ctx)}/company-map/entries`, { kind: 'word', content: { id: entry, title: word, description: `${secret}, as an entry`, source: { kind: 'person', ref: 'person:x' }, owner: 'role:finance-head' } })
+      if (made.status !== 201) throw new Error(`a word of the company map of A: ${made.status} ${made.text.slice(0, 300)}`)
+      await admin`insert into spec_terms (id, org_id, term, term_key, language, meaning, state, source, created_by) values (${term}, ${A(ctx)}, ${word}, ${word}, 'en', ${secret}, 'agreed', 'person', ${by})`
+      await admin`insert into company_map_notes (org_id, id, term_id, became, kind, entry_id, place, differs_by, read_version, read_at) values (${A(ctx)}, ${row}, ${term}, 'differs', 'word', ${entry}, ${word}, 'secret', 1, now())`
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, ...(request.row && { noteId: row }) }, ...(request.query && { query: request.query(word) }), ...(request.body !== undefined && { body: request.body }) })
+      return { input: make(A(ctx)), ids: [entry, term, row, secret, ...(request.query ? [] : [word])], ...(request.row && { mixed: make(B(ctx)) }) }
+    },
+  }
+}
+
 /** ONE-3: a fixture of a route of a match in A's company map: two tables of a source of A, whose words only A knows. */
 function mapMatchFixture(request: { query?: Record<string, string>; body?: unknown } = {}): IsolationFixture {
   return {
@@ -11457,6 +11474,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'companyMapVersions.back': companyMapVersionFixture({ body: (at) => ({ to: at, seen: at }) }),
   'companyMapVersions.uses': companyMapVersionFixture({ query: (entries) => ({ entries }) }),
   'companyMapVersions.values': companyMapVersionFixture({ body: (at) => ({ id: 'a-secret-number', before: { at }, after: { at } }) }),
+  'companyMapNotes.list': companyMapNoteFixture(),
+  'companyMapNotes.decide': companyMapNoteFixture({ row: true, body: { right: 'entry', expectedVersion: 1 } }),
+  'companyMapNotes.ask': companyMapNoteFixture({ row: true, body: {} }),
+  'companyMapNotes.known': companyMapNoteFixture({ query: (word) => ({ word }) }),
   'companyMapModels.list': {
     setup: async (ctx) => {
       const { key, ids } = await aCompanySource(ctx)

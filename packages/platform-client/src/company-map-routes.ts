@@ -10,6 +10,7 @@ import { MAP_MATCH_ROUTES } from './schemas/company-map-matches.ts'
 import { MAP_QUALITY_ROUTES } from './schemas/company-map-quality.ts'
 import { COMPANY_MAP_VALUE_ROUTES, COMPANY_MAP_VERSION_ROUTES } from './schemas/company-map-versions.ts'
 import { COMPANY_MODEL_ROUTES } from './schemas/company-map-models.ts'
+import { COMPANY_NOTE_ROUTES } from './schemas/company-map-notes.ts'
 
 export const COMPANY_MAP_AREA_ROUTES = {
   ...COMPANY_MAP_ROUTES,
@@ -21,4 +22,5 @@ export const COMPANY_MAP_AREA_ROUTES = {
   ...COMPANY_MAP_VALUE_ROUTES,
   ...COMPANY_MODEL_ROUTES,
   ...COMPANY_MAP_CHANGE_ROUTES,
+  ...COMPANY_NOTE_ROUTES,
 } as const

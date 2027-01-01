@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BROWSER_SIGN_IN_STOPS, BUDGET_ASK_SCOPES, BUDGET_PERIODS, BUDGET_WORKS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, CODE_FINDING_SEVERITIES, COMPANY_MAP_BECAME, COMPANY_MAP_KINDS, FEEDBACK_KEY_PATTERN, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PLUGIN_TROUBLES, PROJECT_REQUEST_KEY_PATTERN, type PushKind, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_FINDING_KINDS, STUDIO_GAPS_GROUPS, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_HOSTED_USES, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, SharedChatCan, STUDIO_SEVERITIES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS, WORKSPACE_WORK_KINDS } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BROWSER_SIGN_IN_STOPS, BUDGET_ASK_SCOPES, BUDGET_PERIODS, BUDGET_WORKS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, CODE_FINDING_SEVERITIES, COMPANY_MAP_BECAME, COMPANY_MAP_KINDS, COMPANY_NOTE_CHOICES, FEEDBACK_KEY_PATTERN, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PLUGIN_TROUBLES, PROJECT_REQUEST_KEY_PATTERN, type PushKind, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_FINDING_KINDS, STUDIO_GAPS_GROUPS, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_HOSTED_USES, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, SharedChatCan, STUDIO_SEVERITIES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS, WORKSPACE_WORK_KINDS } from '@nexgile/platform-client'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
@@ -67,6 +67,8 @@ const Display = z.string().max(200)
 const Role = z.enum(['admin', 'editor', 'viewer'])
 const Counted = z.number().int().min(0)
 const Moment = z.iso.datetime({ offset: true })
+/** An entry of the company map. */
+const EntryOfMap = z.strictObject({ kind: z.enum(COMPANY_MAP_KINDS), id: z.string().max(64) })
 /** A number as a database wrote it. */
 const NumberSaid = z.string().max(100)
 const TaskLimitPayload = z.strictObject({ workspaceId: Id, workspaceName: Display, taskId: z.string().min(1).max(100), title: Display.nullable() })
@@ -1998,6 +2000,20 @@ export const NOTIFICATION_TYPES = {
     category: 'agents',
     owner: 'CMP-8',
     payload: z.strictObject({ source: z.string().min(1).max(100), name: Display, title: Display, more: Counted, actorName: Display.nullable() }),
+    defaults: { inApp: true, email: false },
+  },
+  // CMP-6: whoever wrote a note on a database or a term of Specs is asked whether it is still right, because the company map says something else. `entry`: where that stands, for those who may see it.
+  'company_map.note_asked': {
+    category: 'agents',
+    owner: 'CMP-6',
+    payload: z.strictObject({ word: Display, actorName: Display.nullable(), entry: EntryOfMap.nullable() }),
+    defaults: { inApp: true, email: true },
+  },
+  // CMP-6: somebody decided which of the two is right. `isYours`: the note or the term is of this person; otherwise the entry is.
+  'company_map.note_decided': {
+    category: 'agents',
+    owner: 'CMP-6',
+    payload: z.strictObject({ word: Display, actorName: Display.nullable(), right: z.enum(COMPANY_NOTE_CHOICES), isYours: z.boolean(), entry: EntryOfMap }),
     defaults: { inApp: true, email: false },
   },
   // MCH-10: what an organisation's own machines need and nobody sees while the page is closed, to whoever looks after them. `more`: how many other machines have the same.

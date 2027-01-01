@@ -213,12 +213,14 @@ export async function putFinds(env: MapEnv, tx: OrgTx, act: Doer, viewer: Viewer
     // the same find again changes nothing, so nobody who has this entry open is told that it changed
     if (row && (asEntry(row.entry) === entry || JSON.stringify(row.entry) === JSON.stringify(entry)) && Bun.deepEquals(read.documents, row.documents)) continue
     const isNews = (await digestOf(entry)) !== row?.digest
+    // whoever takes the words of somebody else as their draft is a writer beside them, as with every proposal
+    const by = [writer, ...(taking.has(keyOf(merged)) ? [takes!.userId] : [])].filter((one) => one !== null)
     const before = new Set(row?.entry.proposals?.map(({ digest }) => digest))
     const put = (entry.proposals ?? []).filter(({ digest }) => !before.has(digest))
     written.push({
       entry: fromEntry(entry), area: row?.area ?? areas.get(keyOf(entry)) ?? null, ...read, ...(row?.approvers && { approvers: row.approvers }),
       // who had put something in before stays, because the owner and the days that they said can stay in it
-      ...(row?.writers || (isNews && writer) ? { writers: [...(row?.writers ?? []), ...(isNews && writer ? [writer] : [])] } : {}),
+      ...(row?.writers || (isNews && by.length > 0) ? { writers: [...(row?.writers ?? []), ...(isNews ? by : [])] } : {}),
       ...(row?.putBy || (put.length > 0 && writer) ? { putBy: { ...row?.putBy, ...(writer && Object.fromEntries(put.map(({ digest }) => [digest, writer]))) } } : {}),
       ...(isNews && { restart: true as const }),
     })

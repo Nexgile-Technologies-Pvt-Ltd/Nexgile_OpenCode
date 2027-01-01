@@ -4,7 +4,7 @@
  */
 import { expect, test } from 'bun:test'
 import { join, relative } from 'node:path'
-import { COMPANY_MAP_ROUTES, COMPANY_MAP_VERSION_ROUTES, COMPANY_MODEL_ROUTES } from '@nexgile/platform-client'
+import { COMPANY_MAP_ROUTES, COMPANY_MAP_VERSION_ROUTES, COMPANY_MODEL_ROUTES, COMPANY_NOTE_ROUTES } from '@nexgile/platform-client'
 import { SignedIn } from '../people.ts'
 
 const SRC = join(import.meta.dir, '..', '..')
@@ -24,7 +24,7 @@ const bodyOf = (path: string, name: string): string => {
 test('the tables of the map are written in one file, and read by few', () => {
   expect(having(/(?:insert into|update|delete from)\s+company_map(?:s|_(?:entries|texts|versions|decisions))\b/i)).toEqual(['company-map/store.ts'])
   // whoever deletes, exports or removes what an organisation has names them too, and the job of the matches asks whether one still counts
-  expect(having(/`company_map_(?:entries|texts)`|\b(?:from|join)\s+company_map_(?:entries|texts|versions|decisions)\b/, /^company-map\//)).toEqual(['company-map/access.ts', 'company-map/counting.ts', 'company-map/matches/store.ts', 'company-map/privacy.ts', 'company-map/store.ts', 'company-map/versions/store.ts'])
+  expect(having(/`company_map_(?:entries|texts)`|\b(?:from|join)\s+company_map_(?:entries|texts|versions|decisions)\b/, /^company-map\//)).toEqual(['company-map/access.ts', 'company-map/counting.ts', 'company-map/matches/store.ts', 'company-map/notes/store.ts', 'company-map/privacy.ts', 'company-map/store.ts', 'company-map/versions/store.ts'])
   expect(having(/\b(?:from|join)\s+company_map_(?:entries|texts|versions|decisions)\b/i, /^(?!company-map\/)/)).toEqual(['knowledge/removal/places.ts'])
 })
 
@@ -74,6 +74,22 @@ test('a model of another program comes in by a person who is signed in and may w
   expect(having(/\bsettle\(|\bdecision: 'approve'/, /^company-map\/models\//)).toEqual([])
 })
 
+test('a note or a term beside the map: a person with a session decides, with the right to approve, and what comes of it is a draft', () => {
+  const text = code.get('company-map/notes/handlers.ts')!
+  for (const { id, auth, method } of Object.values(COMPANY_NOTE_ROUTES)) {
+    expect([id, auth]).toEqual([id, 'session'])
+    const handler = text.slice(text.indexOf(`'${id}':`)).split(/\n {4}'companyMapNotes\./)[0]!
+    expect([id, new RegExp(method === 'GET' ? /\bviewerOf\(ctx\)/ : /\bdeciderOf\(ctx\)/).test(handler)]).toEqual([id, true])
+  }
+  const decides = bodyOf('company-map/notes/decide.ts', 'decideNote')
+  expect(decides.indexOf("if (!mayApprove(viewer)) throw new AuthzRefusal('company_map.approve'")).toBeGreaterThan(-1)
+  expect(decides.indexOf('mayApprove(viewer)')).toBeLessThan(decides.indexOf('held('))
+  expect(bodyOf('company-map/notes/decide.ts', 'askWriter')).toContain("if (!mayApprove(viewer) && !mayWrite(viewer)) throw new AuthzRefusal('company_map.write'")
+  expect(having(/\bsettle\(|\bcountFrom\(|\bdecision: 'approve'/, /^company-map\/notes\//)).toEqual([])
+  // whatever somebody gets of an entry comes through the function that asks what they may see
+  expect(having(/\breadEntr(?:y|ies)\(/, /^company-map\/notes\//)).toEqual(['company-map/notes/decide.ts', 'company-map/notes/read.ts'])
+})
+
 test('the versions: nobody goes back without the right to approve and a session, and going back takes the way of every decision', () => {
   const routes = Object.values(COMPANY_MAP_VERSION_ROUTES)
   expect(routes.filter(({ method }) => method !== 'GET').map(({ id, auth }) => [id, auth])).toEqual([['companyMapVersions.back', 'session']])
@@ -99,6 +115,8 @@ test('each read for somebody asks what they may see', () => {
 
 /** Who reads the map for an answer, a copy or a page of theirs, and which part of the list of uses says so (CMP-7). */
 const READERS: Record<string, string> = {
+  'company-map/notes/decide.ts': 'no place: the decision about a note names an entry, which tells its own writers',
+  'company-map/notes/view.ts': 'no place: the list of the notes and terms shows each entry as it is now',
   'company-map/matches/env.ts': 'no place: the pairs that are kept belong to the match itself, which is an entry of the map',
 }
 test('every part that works with entries of the map says so, and is in the list "Who uses it"', () => {

@@ -2828,6 +2828,9 @@
   "company_map_measures": {
     "optional": true
   },
+  "company_map_notes": {
+    "optional": true
+  },
   "company_map_places": {
     "optional": true
   },

@@ -103,6 +103,8 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'company_map.source_repaired': { source: 'erp', name: 'ERP', title: 'Customer', more: 3, actorName: 'Adam Admin' },
   'data.answer_missing': { pageId: '01934f5e-7a1b-7c3d-8e9f-0000000000d1', title: 'Active customers last week', why: 'later', message: null },
   'company_map.changed': { kind: 'number', id: 'turnover', title: 'Turnover', became: 'changed', more: 1, places: ['Weekly turnover', 'Board numbers'], morePlaces: 2, since: '2026-12-22T09:00:00.000Z', at: '2026-12-23T14:05:00.000Z' },
+  'company_map.note_asked': { word: 'active customer', actorName: 'Olivia Owner', entry: { kind: 'word', id: 'active-customer' } },
+  'company_map.note_decided': { word: 'active customer', actorName: 'Olivia Owner', right: 'entry', isYours: true, entry: { kind: 'word', id: 'active-customer' } },
   'machine.away': { machineId: '01934f5e-7a1b-7c3d-8e9f-0000000000c4', name: 'build-02', since: '2026-12-23T14:05:00.000Z' },
   'machine.disk_full': { machineId: '01934f5e-7a1b-7c3d-8e9f-0000000000c5', name: 'build-01', percent: 88, more: 2 },
   'machine.outdated': { machineId: '01934f5e-7a1b-7c3d-8e9f-0000000000c6', name: 'gpu-01', version: '1.0.0' },

@@ -31,6 +31,7 @@ import { STUDIO_TABLE_FILES } from './export-studio-tables.ts'
 import { TEST_TABLE_FILES } from './export-test-tables.ts'
 import { MAP_ASK_ORG_COLUMNS, MAP_ASK_PERSONAL_COLUMNS } from '../company-map/ask/export-columns.ts'
 import { MODELS_ORG_COLUMNS, MODELS_PERSONAL_COLUMNS } from '../company-map/models/export-columns.ts'
+import { NOTES_ORG_COLUMNS, NOTES_PERSONAL_COLUMNS } from '../company-map/notes/export-columns.ts'
 import { SOURCES_ORG_COLUMNS, SOURCES_PERSONAL_COLUMNS } from '../company-map/sources/export-columns.ts'
 import { MATCH_ORG_COLUMNS, MATCH_PERSONAL_COLUMNS } from '../company-map/matches/export-columns.ts'
 import { QUALITY_ORG_COLUMNS, QUALITY_PERSONAL_COLUMNS } from '../company-map/quality/export-columns.ts'
@@ -893,6 +894,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ...QUALITY_ORG_COLUMNS,
     ...COMPANY_MAP_ORG_COLUMNS,
     ...MODELS_ORG_COLUMNS,
+    ...NOTES_ORG_COLUMNS,
   },
   personal: {
     // profile.json, identities.json, sign-in-sessions.json
@@ -1015,6 +1017,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ...COMPANY_MAP_PERSONAL_COLUMNS,
     // map-models.json (DRF-4): which models of other programs the person took in
     ...MODELS_PERSONAL_COLUMNS,
+    // map-notes.json (CMP-6): what the person decided or asked about a note or a term
+    ...NOTES_PERSONAL_COLUMNS,
     // pull-request-*.json (PRQ-4, PRQ-5, pull-requests/privacy.ts): the files of pull requests that the person marked as read, which ones they had explained, and what they wrote, asked and had repaired
     ...PULL_REQUEST_PERSONAL_COLUMNS,
     ...BENEFIT_PERSONAL_COLUMNS,

@@ -411,6 +411,8 @@ import { registerQualityJobs } from './company-map/quality/jobs.ts'
 import { registerQualityExportParts } from './company-map/quality/privacy.ts'
 import { registerMatchExportParts } from './company-map/matches/privacy.ts'
 import { registerCompanyModelExportParts } from './company-map/models/privacy.ts'
+import { notesEnv, registerCompanyNoteJobs } from './company-map/notes/jobs.ts'
+import { registerCompanyNoteExportParts } from './company-map/notes/privacy.ts'
 import { registerCompanyMapExportParts } from './company-map/privacy.ts'
 import { registerCompanyMapTellJob, tellEnv } from './company-map/versions/tell.ts'
 import { watchEnv as mapWatchEnv } from './company-map/watch/env.ts'
@@ -1582,6 +1584,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerCompanySourceJobs(registry, () => companySourcesEnv(deps))
     // ONE-3: lists of the company map without a common number are matched, those that somebody keeps each night
     registerMatchJobs(registry, () => matchEnv(deps))
+    // CMP-6: notes on databases and terms of Specs become entries of the company map
+    registerCompanyNoteJobs(registry, () => notesEnv(deps))
     // CMP-7: who uses an entry of the company map hears that it gives other numbers
     registerCompanyMapTellJob(registry, () => tellEnv(deps))
     // CMP-8: what changed in a source stops the entries of the map that rest on it
@@ -1736,6 +1740,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // CMP-1: the company map, and what a person decided about it
     registerCompanyMapExportParts()
     registerCompanyModelExportParts()
+    registerCompanyNoteExportParts()
     // SCP-6, QAL-4: what the person answered to questions, and what they said while a project was planned
     registerQuestionAnswersExportPart()
     registerPlanWordsExportPart()

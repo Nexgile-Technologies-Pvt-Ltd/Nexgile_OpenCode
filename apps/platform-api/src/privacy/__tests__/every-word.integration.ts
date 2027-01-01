@@ -59,6 +59,7 @@ import { registerSavedViewsExportPart } from '../../specs/work-items/views-expor
 import { registerStudioExportPart } from '../../studio/privacy.ts'
 import { registerTestsExportPart } from '../../testing/privacy.ts'
 import { registerCompanyModelExportParts } from '../../company-map/models/privacy.ts'
+import { registerCompanyNoteExportParts } from '../../company-map/notes/privacy.ts'
 import { registerCompanyMapExportParts } from '../../company-map/privacy.ts'
 import { registerDataExportParts } from '../../data-connections/privacy.ts'
 import { registerMapAskExportParts } from '../../company-map/ask/privacy.ts'
@@ -120,6 +121,7 @@ beforeAll(async () => {
   registerDataExportParts()
   registerMapAskExportParts()
   registerCompanyModelExportParts()
+  registerCompanyNoteExportParts()
   registerSourcesExportParts()
   registerMatchExportParts()
   registerQualityExportParts()

@@ -49,6 +49,7 @@ import { mapAskHandlers } from './company-map/ask/handlers.ts'
 import { matchHandlers } from './company-map/matches/handlers.ts'
 import { companyModelHandlers } from './company-map/models/handlers.ts'
 import { qualityHandlers } from './company-map/quality/handlers.ts'
+import { companyNoteHandlers } from './company-map/notes/handlers.ts'
 import { talkHandlers } from './cowork/talk/handlers.ts'
 import { sharedChatHandlers } from './cowork/shares/handlers.ts'
 import { chatMoveHandlers } from './modules/chat-moves/index.ts'
@@ -383,6 +384,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...companyMapValueHandlers(deps),
     ...companyModelHandlers(deps),
     ...mapChangeHandlers(deps),
+    ...companyNoteHandlers(deps),
     ...allPullRequestHandlers(deps),
     ...withPlaces(deps.packagePlaces, {
       ...studioHandlers(deps),

@@ -23,7 +23,7 @@ import {
   DATA_DEFAULTS,
   COMPANY_SOURCE_LIMITS,
   DATA_LIMITS,
-  COMPANY_MAP_CHANGE_LIMITS, COMPANY_MAP_GRAPH_LIMITS, COMPANY_MAP_LIMITS, COMPANY_MODEL_LIMITS, DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS, MAP_MATCH_LIMITS, MAP_QUALITY_LIMITS,
+  COMPANY_MAP_CHANGE_LIMITS, COMPANY_MAP_GRAPH_LIMITS, COMPANY_MAP_LIMITS, COMPANY_MODEL_LIMITS, COMPANY_NOTE_LIMITS, DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS, MAP_MATCH_LIMITS, MAP_QUALITY_LIMITS,
   MEMBERSHIP_DAYS_MAX,
   AGENT_CHAT_HELPER_LIMITS,
   AGENT_CHAT_LIMITS,
@@ -441,6 +441,8 @@ import { ASKED_AT_ONCE, ASKED_FILES, ASKED_MS } from '../../apps/platform-api/sr
 import { TESTS_KEPT } from '../../apps/platform-api/src/feedback/connect.ts'
 import { FORM_ITEMS_PER_DAY } from '../../apps/platform-api/src/feedback/limits.ts'
 import { TOLD_ADDRESS_DAYS } from '../../apps/platform-api/src/feedback/told.ts'
+import { ASK_AGAIN_MS } from '../../apps/platform-api/src/company-map/notes/decide.ts'
+import { NOTES_AT_ONCE } from '../../apps/platform-api/src/company-map/notes/read.ts'
 import { EMAIL_LIMITS } from '../../apps/platform-api/src/notifications/email/sender.ts'
 import { GITHUB_WAKE_WINDOW_SECONDS } from '../../apps/platform-api/src/modules/runners/watches.ts'
 import { OBJECT_CLASSES } from '../../apps/platform-api/src/modules/storage/classes.ts'
@@ -558,6 +560,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['companyMapGraph.save', 'GRF-2'],
   ['companyMapGraph.*', 'GRF-1'],
   ['companyMapModels.*', 'DRF-4'],
+  ['companyMapNotes.*', 'CMP-6'],
   ['companyMapVersions.*', 'CMP-7'],
   ['threads.*', 'DOR-2'],
   ['callbackHosts.*', 'DOR-2'],
@@ -2826,6 +2829,20 @@ function companyMapArea(): LimitArea {
   }
 }
 
+/** CMP-6: notes and terms beside the company map (docs/cloud/company-map-notes.md). */
+function companyNoteArea(): LimitArea {
+  const row = (what: string, key: string, limit: string, window: string, over: string): Limit => ({ what, key, limit, window, over, owner: 'CMP-6' })
+  return {
+    title: 'Notes and terms for the company map',
+    intro: 'CMP-6 ([company-map-notes.md](company-map-notes.md)): how the notes on databases and the terms of Specs are read, and decided about.',
+    limits: [
+      row('Notes and terms that are read at once', 'organisation', num(NOTES_AT_ONCE), 'minute', 'the rest is read a minute later, the oldest first'),
+      row('Notes and terms in one page of the list', 'request', num(COMPANY_NOTE_LIMITS.mostPage), '—', '400 `validation_failed`'),
+      row('Asking whoever wrote a note or a term', 'note or term', '1', `${ASK_AGAIN_MS / 3_600_000} hours`, '409 `conflict`, `details.reason`: `asked`'),
+    ],
+  }
+}
+
 /** DRF-4: a model of another program (docs/cloud/company-map-models.md). */
 function companyModelArea(): LimitArea {
   const m = COMPANY_MODEL_LIMITS
@@ -3771,6 +3788,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     sourcesArea(),
     companyMapArea(),
     companyModelArea(),
+    companyNoteArea(),
     mapMatchArea(),
     mapQualityArea(),
     threadsArea(config),

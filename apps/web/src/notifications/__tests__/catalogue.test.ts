@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, AUTOMATION_PAUSED_REASONS, BROWSER_SIGN_IN_STOPS, COMPANY_MAP_BECAME, NOTIFICATION_TYPES_PUBLIC, PLUGIN_TROUBLES, RECOVERY_PAUSES, TASK_FULL_BY } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, AUTOMATION_PAUSED_REASONS, BROWSER_SIGN_IN_STOPS, COMPANY_MAP_BECAME, COMPANY_NOTE_CHOICES, NOTIFICATION_TYPES_PUBLIC, PLUGIN_TROUBLES, RECOVERY_PAUSES, TASK_FULL_BY } from '@nexgile/platform-client'
 import { splitMessages } from '../../../build/locale-split'
 import { formatDate, formatDateTime } from '../../format'
 import { FOR_OTHERS, descriptionKeyOf, detailOf, isEmailOnly, lineWords, linesOf, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, referenceOf, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
@@ -76,7 +76,7 @@ describe('the catalogue and its words', () => {
 
   test('CMP-8: a source that changed is told with what it means, and nobody is told in their own space that somebody else put something right', () => {
     const ofMap = (space: Parameters<typeof typesListedFor>[1]) => typesListedFor(NOTIFICATION_TYPES_PUBLIC, space).map(({ type }) => type).filter((type) => type.startsWith('company_map.'))
-    expect(ofMap({ companyMap: true })).toEqual(['company_map.changed', 'company_map.source_changed', 'company_map.source_repaired'])
+    expect(ofMap({ companyMap: true })).toEqual(['company_map.changed', 'company_map.source_changed', 'company_map.source_repaired', 'company_map.note_asked', 'company_map.note_decided'])
     expect(ofMap({ companyMap: true, personal: true })).toEqual(['company_map.changed', 'company_map.source_changed'])
     const said = (type: string, payload: Record<string, unknown>) => detailOf({ type, payload }, lineWords((key) => key, 'en'))
     for (const what of ['stopped', 'asked', 'back']) expect(said('company_map.source_changed', { what, name: 'ERP' })).toEqual({ key: `web.notifications.inbox.companyMap.${what}`, values: { source: 'ERP' } })
@@ -304,10 +304,20 @@ describe('linesOf', () => {
     for (const over of [{ became: 'moved' }, { became: 'changed', places: undefined }]) expect(words(over)).toEqual({ subject: 'Turnover', detail: null })
   })
 
+  test('a note beside the company map: who asks, and which of the two is right (CMP-6)', () => {
+    const words = (type: string, payload: Record<string, unknown>) => linesOf({ type, payload: { word: 'active customer', ...payload } }, { somebody: 'Somebody', locale: 'en', document: () => null, andMore: (subject, more) => `${subject} +${more}` })
+    expect(words('company_map.note_asked', { actorName: 'Olivia Owner', entry: null })).toEqual({ subject: 'active customer', detail: { key: 'web.notifications.inbox.mapNoteAsked', values: { actorName: 'Olivia Owner' } } })
+    expect(words('company_map.note_asked', { actorName: null }).detail!.values).toEqual({ actorName: 'Somebody' })
+    const keys = COMPANY_NOTE_CHOICES.map((right) => words('company_map.note_decided', { right }).detail!.key)
+    expect(new Set(keys).size).toBe(3)
+    for (const key of keys) expect(en[key]).toBeString()
+    expect(words('company_map.note_decided', { right: 'neither' })).toEqual({ subject: 'active customer', detail: null })
+  })
+
   test('the notice about the company map is listed only where there is one', () => {
     const listed = (companyMap?: boolean) => typesListedFor(NOTIFICATION_TYPES_PUBLIC, { companyMap }).filter(({ type }) => type.startsWith('company_map.')).length
-    expect([listed(), listed(true), listed(false)]).toEqual([3, 3, 0])
-    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { companyMap: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - FOR_OTHERS.size - 3)
+    expect([listed(), listed(true), listed(false)]).toEqual([5, 5, 0])
+    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { companyMap: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - FOR_OTHERS.size - 5)
   })
 
   test('what is said of a plugin names it, and what is wrong', () => {

@@ -131,6 +131,10 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { source: 'erp', name: 'ERP', what: 'stopped', title: 'Customer', more: 3, reason: 'The column "LAND1" of the table "dbo.KNA1" is gone.' }
     case 'company_map.source_repaired':
       return { source: 'erp', name: 'ERP', title: 'Customer', more: 3, actorName: 'Adam Admin' }
+    case 'company_map.note_asked':
+      return { word: 'active customer', actorName: 'Olivia Owner', entry: { kind: 'word', id: 'active-customer' } }
+    case 'company_map.note_decided':
+      return { word: 'active customer', actorName: 'Olivia Owner', right: 'entry', isYours: true, entry: { kind: 'word', id: 'active-customer' } }
     case 'machine.away':
       return { machineId: crypto.randomUUID(), name: 'build-02', since: at(-720_000) }
     case 'machine.disk_full':

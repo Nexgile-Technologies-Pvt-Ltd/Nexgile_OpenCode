@@ -19,6 +19,9 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     // PRV-2: who wrote a question with its known answer, and who had them asked
     'company_map_questions.added_by',
     'company_map_measures.person_id',
+    // CMP-6: who decided about a note beside the company map, and who asked its writer last
+    'company_map_notes.asked_by',
+    'company_map_notes.decided_by',
     'agent_commits.user_id',
     'ai_test_results.created_by',
     'ai_test_set_versions.imported_by',

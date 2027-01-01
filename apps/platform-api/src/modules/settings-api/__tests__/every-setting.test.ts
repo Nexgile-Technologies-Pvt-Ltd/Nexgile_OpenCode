@@ -49,6 +49,7 @@ const DOING: Record<string, readonly RouteId[]> = {
   'a number of the company map is counted before and after a change, and nothing of it is kept': ['companyMapVersions.values'],
   'a question of one person to the company map, and their own list of them': ['companyMap.ask', 'companyMap.ask.forget', 'companyMap.ask.forgetAll'],
   'one meaning in the company map: programs put in drafts with the scope company_map:write, and whoever approves one has read it': ['companyMap.create', 'companyMap.change', 'companyMap.decide', 'companyMap.decideMany', 'companyMap.drafts', 'companyMap.compare', 'companyMapGraph.save'],
+  'somebody decides about one note or one term beside an entry of the company map, or asks who wrote it: that is a decision of a person, and no setting': ['companyMapNotes.decide', 'companyMapNotes.ask'],
   'a model of another program is read and compared, comes into the company map as drafts, and its numbers are tried: an entry is no setting, and programs put in drafts with the scope company_map:write': ['companyMapModels.tables', 'companyMapModels.compare', 'companyMapModels.take', 'companyMapModels.try'],
   'the questions with which the people of the company map measure it: nothing is set, and a known answer is a value of a source, which no token gets': ['companyMap.quality.add', 'companyMap.quality.change', 'companyMap.quality.remove', 'companyMap.quality.now', 'companyMap.quality.measure', 'companyMap.quality.stop'],
   'where a box stands in the picture of the company map': ['companyMapGraph.place'],

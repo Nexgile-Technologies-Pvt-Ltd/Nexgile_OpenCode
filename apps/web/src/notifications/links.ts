@@ -146,6 +146,13 @@ registerNotificationLink('company_map.changed', (item, org) => {
   const [from, to] = [payloadString(item, 'since'), payloadString(item, 'at')]
   return to && orgPath(org, `/map/versions?${new URLSearchParams({ ...(from ? { from } : {}), to })}`)
 })
+// CMP-6: the entry, with the notes and terms that say something about it; for whoever may not see that one, what became of their own
+const toMapNote: NotificationLink = (item, org) => {
+  const entry = item.payload.entry as { kind?: unknown; id?: unknown } | null | undefined
+  return orgPath(org, typeof entry?.kind === 'string' && typeof entry.id === 'string' ? `/map/entries?${new URLSearchParams({ entry: `${entry.kind}/${entry.id}` })}` : '/map/notes')
+}
+registerNotificationLink('company_map.note_asked', toMapNote)
+registerNotificationLink('company_map.note_decided', toMapNote)
 registerNotificationLink('knowledge.relay_away', (_item, org) => orgPath(org, '/settings/connections'))
 // WIS-5: the page of a kept answer
 registerNotificationLink('data.', (item, org) => {

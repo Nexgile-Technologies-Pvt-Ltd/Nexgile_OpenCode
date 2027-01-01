@@ -52,6 +52,13 @@ describe('linkFor', () => {
     expect(linkFor(item(1, { type: 'billing.payment_failed', payload: {} }), ORG)).toBe('/o/acme-dev/settings/billing')
   })
 
+  test('a note beside the company map opens its entry, or the list for whoever may not see that (CMP-6)', () => {
+    for (const type of ['company_map.note_asked', 'company_map.note_decided']) {
+      expect(linkFor(item(1, { type, payload: { word: 'x', entry: { kind: 'word', id: 'active&customer' } } }), ORG)).toBe('/o/acme-dev/map/entries?entry=word%2Factive%26customer')
+      for (const entry of [null, undefined, { kind: 'word' }, 'word/x']) expect(linkFor(item(1, { type, payload: { word: 'x', entry } }), ORG)).toBe('/o/acme-dev/map/notes')
+    }
+  })
+
   test('a change of the company map opens both versions beside each other (CMP-7)', () => {
     const [since, at] = ['2026-12-22T09:00:00.000Z', '2026-12-23T14:05:00.123Z']
     const link = linkFor(item(1, { type: 'company_map.changed', payload: { kind: 'number', id: 'turnover', since, at } }), ORG)!
