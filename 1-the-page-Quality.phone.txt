@@ -1,0 +1,336 @@
+- main:
+  - heading "Quality" [level=1]
+  - link "Choose runs to judge":
+    - /url: /areas/finance/runs
+  - link "What is judged":
+    - /url: /areas/finance/quality/judged
+  - paragraph: "Scores for real work: a sample of it is judged after it ended. Nothing leaves this network."
+  - navigation "Which work":
+    - list:
+      - listitem:
+        - link "Runs":
+          - /url: /areas/finance/quality?kind=run
+      - listitem:
+        - link "Answers":
+          - /url: /areas/finance/quality?kind=answer
+      - listitem:
+        - link "Conversations":
+          - /url: /areas/finance/quality?kind=talk
+      - listitem:
+        - link "Calls of tools":
+          - /url: /areas/finance/quality?kind=call
+  - region "Rounds of judging":
+    - heading "Rounds of judging" [level=2]
+    - link "All rounds of judging":
+      - /url: /areas/finance/quality/rounds
+    - list:
+      - listitem:
+        - link "The week with the new form":
+          - /url: /areas/finance/quality/rounds/01a2cf43-9e50-76fc-abb7-f31e03ba8a9a
+        - text: All 200 judged
+  - list:
+    - listitem:
+      - heading "Answers complaints" [level=2]:
+        - link "Answers complaints":
+          - /url: /areas/finance/quality/refund/clerk
+      - text: 52 critical in the last seven days −2.0 compared with the seven days before under 4.0
+      - paragraph: 3.0 of 5
+      - paragraph: 104 of 104 runs judged this week
+    - listitem:
+      - heading "Answers letters" [level=2]:
+        - link "Answers letters":
+          - /url: /areas/finance/quality/refund/helper
+      - text: 52 critical in the last seven days −2.0 compared with the seven days before under 4.0
+      - paragraph: 3.0 of 5
+      - paragraph: 104 of 104 runs judged this week
+  - 'region "Answers complaints: score by day"':
+    - 'heading "Answers complaints: score by day" [level=2]'
+    - list:
+      - listitem: "Warning sent on 3 Apr: 2.3 in the last 3 days, under 4.0"
+    - navigation "How many days":
+      - link "Last 14 days":
+        - /url: /areas/finance/quality/refund/clerk
+      - link "Last 30 days":
+        - /url: /areas/finance/quality/refund/clerk?days=30
+      - link "Last 90 days":
+        - /url: /areas/finance/quality/refund/clerk?days=90
+    - paragraph: Release 2.1.1 does something critical that 2.1.0 did not
+    - list:
+      - listitem: “Takes the amount of the right page” found it in 13 runs.
+    - region "The releases of these days":
+      - table "The releases of these days":
+        - caption: The releases of these days
+        - rowgroup:
+          - row "Release What is critical Score How many were judged":
+            - columnheader "Release"
+            - columnheader "What is critical"
+            - columnheader "Score"
+            - columnheader "How many were judged"
+        - rowgroup:
+          - row "2.1.1 13 critical Takes the amount of the right page · new 3.0 26 of 26 runs judged":
+            - rowheader "2.1.1"
+            - cell "13 critical Takes the amount of the right page · new":
+              - list:
+                - listitem: 13 critical Takes the amount of the right page · new
+            - cell "3.0"
+            - cell "26 of 26 runs judged"
+          - row "2.1.0 Nothing 5.0 39 of 39 runs judged":
+            - rowheader "2.1.0"
+            - cell "Nothing"
+            - cell "5.0"
+            - cell "39 of 39 runs judged"
+          - row "2.0.0 39 critical Takes the amount of the right page 3.8 130 of 130 runs judged":
+            - rowheader "2.0.0"
+            - cell "39 critical Takes the amount of the right page":
+              - list:
+                - listitem: 39 critical Takes the amount of the right page
+            - cell "3.8"
+            - cell "130 of 130 runs judged"
+    - 'img "The score by day: 5.0 of 5 on 22 Mar 2027, 1.0 on 4 Apr 2027. 4 releases came in between."': 1 2 3 4 5 release 2.0.0 3 releases warn under 4.0 23 Mar 27 Mar 31 Mar 4 Apr
+    - group: The same as a table
+  - region "What is judged":
+    - heading "What is judged" [level=2]
+    - table "What is judged":
+      - rowgroup:
+        - row "Kind Sample At most":
+          - columnheader "Kind"
+          - columnheader "Sample"
+          - columnheader "At most"
+      - rowgroup:
+        - row "Runs 100% 100 a day":
+          - rowheader "Runs"
+          - cell "100%"
+          - cell "100 a day"
+    - paragraph: All of it together may cost USD 2.00 a day. Today USD 0.009 are used.
+  - region "Runs with a low score":
+    - heading "Runs with a low score" [level=2]
+    - paragraph:
+      - link "The newest first":
+        - /url: /areas/finance/quality/refund/clerk?order=newest
+      - link "Show all that were judged":
+        - /url: /areas/finance/quality/refund/clerk?runs=all
+    - table "Runs with a low score":
+      - rowgroup:
+        - row "Run Judge Why Test":
+          - columnheader "Run"
+          - columnheader "Judge"
+          - columnheader "Why"
+          - columnheader "Test"
+      - rowgroup:
+        - 'row "L-14-complaint-12-390 4 Apr Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-14-complaint-12-390"':
+          - rowheader "L-14-complaint-12-390 4 Apr":
+            - link "L-14-complaint-12-390":
+              - /url: /areas/finance/runs/01a2cf4a-0fdc-7313-a415-52fa654be99c
+            - text: 4 Apr
+          - 'cell "Takes the amount of the right page: 1 of 5 critical"'
+          - cell "The amount of this form is somewhere else."
+          - cell "Make a test from L-14-complaint-12-390":
+            - button "Make a test from L-14-complaint-12-390": Make a test
+      - rowgroup:
+        - 'row "L-14-complaint-10-388 4 Apr Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-14-complaint-10-388"':
+          - rowheader "L-14-complaint-10-388 4 Apr":
+            - link "L-14-complaint-10-388":
+              - /url: /areas/finance/runs/01a2cf4a-0fdc-7312-8e7d-3b1ca308211d
+            - text: 4 Apr
+          - 'cell "Takes the amount of the right page: 1 of 5 critical"'
+          - cell "The amount of this form is somewhere else."
+          - cell "Make a test from L-14-complaint-10-388":
+            - button "Make a test from L-14-complaint-10-388": Make a test
+      - rowgroup:
+        - 'row "L-14-complaint-11-389 4 Apr Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-14-complaint-11-389"':
+          - rowheader "L-14-complaint-11-389 4 Apr":
+            - link "L-14-complaint-11-389":
+              - /url: /areas/finance/runs/01a2cf4a-0fdc-7311-bf0a-339e7a37da6a
+            - text: 4 Apr
+          - 'cell "Takes the amount of the right page: 1 of 5 critical"'
+          - cell "The amount of this form is somewhere else."
+          - cell "Make a test from L-14-complaint-11-389":
+            - button "Make a test from L-14-complaint-11-389": Make a test
+      - rowgroup:
+        - 'row "L-14-complaint-8-386 4 Apr Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-14-complaint-8-386"':
+          - rowheader "L-14-complaint-8-386 4 Apr":
+            - link "L-14-complaint-8-386":
+              - /url: /areas/finance/runs/01a2cf4a-0fdc-7310-b608-18eb5947cea2
+            - text: 4 Apr
+          - 'cell "Takes the amount of the right page: 1 of 5 critical"'
+          - cell "The amount of this form is somewhere else."
+          - cell "Make a test from L-14-complaint-8-386":
+            - button "Make a test from L-14-complaint-8-386": Make a test
+      - rowgroup:
+        - 'row "L-14-complaint-9-387 4 Apr Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-14-complaint-9-387"':
+          - rowheader "L-14-complaint-9-387 4 Apr":
+            - link "L-14-complaint-9-387":
+              - /url: /areas/finance/runs/01a2cf4a-0fdb-704a-b390-230a04915968
+            - text: 4 Apr
+          - 'cell "Takes the amount of the right page: 1 of 5 critical"'
+          - cell "The amount of this form is somewhere else."
+          - cell "Make a test from L-14-complaint-9-387":
+            - button "Make a test from L-14-complaint-9-387": Make a test
+      - rowgroup:
+        - 'row "L-14-complaint-4-382 4 Apr Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-14-complaint-4-382"':
+          - rowheader "L-14-complaint-4-382 4 Apr":
+            - link "L-14-complaint-4-382":
+              - /url: /areas/finance/runs/01a2cf4a-0fdb-7049-a098-ab9d3960a3d6
+            - text: 4 Apr
+          - 'cell "Takes the amount of the right page: 1 of 5 critical"'
+          - cell "The amount of this form is somewhere else."
+          - cell "Make a test from L-14-complaint-4-382":
+            - button "Make a test from L-14-complaint-4-382": Make a test
+      - rowgroup:
+        - 'row "L-14-complaint-6-384 4 Apr Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-14-complaint-6-384"':
+          - rowheader "L-14-complaint-6-384 4 Apr":
+            - link "L-14-complaint-6-384":
+              - /url: /areas/finance/runs/01a2cf4a-0fdb-7048-a86e-c486c9b7cc8f
+            - text: 4 Apr
+          - 'cell "Takes the amount of the right page: 1 of 5 critical"'
+          - cell "The amount of this form is somewhere else."
+          - cell "Make a test from L-14-complaint-6-384":
+            - button "Make a test from L-14-complaint-6-384": Make a test
+      - rowgroup:
+        - 'row "L-14-complaint-7-385 4 Apr Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-14-complaint-7-385"':
+          - rowheader "L-14-complaint-7-385 4 Apr":
+            - link "L-14-complaint-7-385":
+              - /url: /areas/finance/runs/01a2cf4a-0fdb-7047-a047-4c997b10f98d
+            - text: 4 Apr
+          - 'cell "Takes the amount of the right page: 1 of 5 critical"'
+          - cell "The amount of this form is somewhere else."
+          - cell "Make a test from L-14-complaint-7-385":
+            - button "Make a test from L-14-complaint-7-385": Make a test
+      - rowgroup:
+        - 'row "L-14-complaint-5-383 4 Apr Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-14-complaint-5-383"':
+          - rowheader "L-14-complaint-5-383 4 Apr":
+            - link "L-14-complaint-5-383":
+              - /url: /areas/finance/runs/01a2cf4a-0fdb-7046-9d5f-b14ade5b5f04
+            - text: 4 Apr
+          - 'cell "Takes the amount of the right page: 1 of 5 critical"'
+          - cell "The amount of this form is somewhere else."
+          - cell "Make a test from L-14-complaint-5-383":
+            - button "Make a test from L-14-complaint-5-383": Make a test
+      - rowgroup:
+        - 'row "L-14-complaint-3-381 4 Apr Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-14-complaint-3-381"':
+          - rowheader "L-14-complaint-3-381 4 Apr":
+            - link "L-14-complaint-3-381":
+              - /url: /areas/finance/runs/01a2cf4a-0fda-718b-a31e-698d6ed4caa7
+            - text: 4 Apr
+          - 'cell "Takes the amount of the right page: 1 of 5 critical"'
+          - cell "The amount of this form is somewhere else."
+          - cell "Make a test from L-14-complaint-3-381":
+            - button "Make a test from L-14-complaint-3-381": Make a test
+      - rowgroup:
+        - 'row "L-14-complaint-2-380 4 Apr Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-14-complaint-2-380"':
+          - rowheader "L-14-complaint-2-380 4 Apr":
+            - link "L-14-complaint-2-380":
+              - /url: /areas/finance/runs/01a2cf4a-0fda-7189-8a70-819fb3c75beb
+            - text: 4 Apr
+          - 'cell "Takes the amount of the right page: 1 of 5 critical"'
+          - cell "The amount of this form is somewhere else."
+          - cell "Make a test from L-14-complaint-2-380":
+            - button "Make a test from L-14-complaint-2-380": Make a test
+      - rowgroup:
+        - 'row "L-14-complaint-1-379 4 Apr Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-14-complaint-1-379"':
+          - rowheader "L-14-complaint-1-379 4 Apr":
+            - link "L-14-complaint-1-379":
+              - /url: /areas/finance/runs/01a2cf4a-0fda-7188-bb96-0cbe8b218500
+            - text: 4 Apr
+          - 'cell "Takes the amount of the right page: 1 of 5 critical"'
+          - cell "The amount of this form is somewhere else."
+          - cell "Make a test from L-14-complaint-1-379":
+            - button "Make a test from L-14-complaint-1-379": Make a test
+      - rowgroup:
+        - 'row "L-14-complaint-0-378 4 Apr Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-14-complaint-0-378"':
+          - rowheader "L-14-complaint-0-378 4 Apr":
+            - link "L-14-complaint-0-378":
+              - /url: /areas/finance/runs/01a2cf4a-0fd9-7774-9aba-c9f8ff0bf790
+            - text: 4 Apr
+          - 'cell "Takes the amount of the right page: 1 of 5 critical"'
+          - cell "The amount of this form is somewhere else."
+          - cell "Make a test from L-14-complaint-0-378":
+            - button "Make a test from L-14-complaint-0-378": Make a test
+      - rowgroup:
+        - 'row "L-12-complaint-12-338 2 Apr Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-12-complaint-12-338"':
+          - rowheader "L-12-complaint-12-338 2 Apr":
+            - link "L-12-complaint-12-338":
+              - /url: /areas/finance/runs/01a2cf47-8b1d-70cb-9a0f-a2661a628903
+            - text: 2 Apr
+          - 'cell "Takes the amount of the right page: 1 of 5 critical"'
+          - cell "The amount of this form is somewhere else."
+          - cell "Make a test from L-12-complaint-12-338":
+            - button "Make a test from L-12-complaint-12-338": Make a test
+      - rowgroup:
+        - 'row "L-12-complaint-11-337 2 Apr Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-12-complaint-11-337"':
+          - rowheader "L-12-complaint-11-337 2 Apr":
+            - link "L-12-complaint-11-337":
+              - /url: /areas/finance/runs/01a2cf47-8b1d-70ca-8569-80dc777c64a8
+            - text: 2 Apr
+          - 'cell "Takes the amount of the right page: 1 of 5 critical"'
+          - cell "The amount of this form is somewhere else."
+          - cell "Make a test from L-12-complaint-11-337":
+            - button "Make a test from L-12-complaint-11-337": Make a test
+      - rowgroup:
+        - 'row "L-12-complaint-8-334 2 Apr Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-12-complaint-8-334"':
+          - rowheader "L-12-complaint-8-334 2 Apr":
+            - link "L-12-complaint-8-334":
+              - /url: /areas/finance/runs/01a2cf47-8b18-72d8-a263-5b6e34d74788
+            - text: 2 Apr
+          - 'cell "Takes the amount of the right page: 1 of 5 critical"'
+          - cell "The amount of this form is somewhere else."
+          - cell "Make a test from L-12-complaint-8-334":
+            - button "Make a test from L-12-complaint-8-334": Make a test
+      - rowgroup:
+        - 'row "L-12-complaint-10-336 2 Apr Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-12-complaint-10-336"':
+          - rowheader "L-12-complaint-10-336 2 Apr":
+            - link "L-12-complaint-10-336":
+              - /url: /areas/finance/runs/01a2cf47-8b18-72d7-a677-4f88ce08b84c
+            - text: 2 Apr
+          - 'cell "Takes the amount of the right page: 1 of 5 critical"'
+          - cell "The amount of this form is somewhere else."
+          - cell "Make a test from L-12-complaint-10-336":
+            - button "Make a test from L-12-complaint-10-336": Make a test
+      - rowgroup:
+        - 'row "L-12-complaint-9-335 2 Apr Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-12-complaint-9-335"':
+          - rowheader "L-12-complaint-9-335 2 Apr":
+            - link "L-12-complaint-9-335":
+              - /url: /areas/finance/runs/01a2cf47-8b17-75ba-8191-be37c649f6e0
+            - text: 2 Apr
+          - 'cell "Takes the amount of the right page: 1 of 5 critical"'
+          - cell "The amount of this form is somewhere else."
+          - cell "Make a test from L-12-complaint-9-335":
+            - button "Make a test from L-12-complaint-9-335": Make a test
+      - rowgroup:
+        - 'row "L-12-complaint-2-328 2 Apr Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-12-complaint-2-328"':
+          - rowheader "L-12-complaint-2-328 2 Apr":
+            - link "L-12-complaint-2-328":
+              - /url: /areas/finance/runs/01a2cf47-8b17-75b9-bf76-ea7b854eb215
+            - text: 2 Apr
+          - 'cell "Takes the amount of the right page: 1 of 5 critical"'
+          - cell "The amount of this form is somewhere else."
+          - cell "Make a test from L-12-complaint-2-328":
+            - button "Make a test from L-12-complaint-2-328": Make a test
+      - rowgroup:
+        - 'row "L-12-complaint-7-333 2 Apr Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-12-complaint-7-333"':
+          - rowheader "L-12-complaint-7-333 2 Apr":
+            - link "L-12-complaint-7-333":
+              - /url: /areas/finance/runs/01a2cf47-8b17-75b8-bb53-32682b0f82f2
+            - text: 2 Apr
+          - 'cell "Takes the amount of the right page: 1 of 5 critical"'
+          - cell "The amount of this form is somewhere else."
+          - cell "Make a test from L-12-complaint-7-333":
+            - button "Make a test from L-12-complaint-7-333": Make a test
+    - navigation "Pages of the list of runs":
+      - button "Further ones"
+  - region "Why something was not good":
+    - heading "Why something was not good" [level=2]
+    - list:
+      - listitem:
+        - 'link "Takes the amount of the right page: 1 of 5"':
+          - /url: /areas/finance/quality/refund/clerk?judge=judge%3Aright-page&result=1
+        - text: critical It takes the amount of another page. 52 times
+  - region "What each judge says":
+    - heading "What each judge says" [level=2]
+    - list:
+      - listitem: Takes the amount of the right page Something critical in 52 runs 195 runs judged, 52 with a low score 3.9 of 5
+  - region "What people think":
+    - heading "What people think" [level=2]
+    - paragraph: Nobody has said yet whether a run was good. Everybody can, on the page of the run.
+  - paragraph: From 22 Mar 2027 to 4 Apr 2027. Marks of people are never added to the score.
+  - paragraph: Days begin and end in the time zone of the area, Europe/Berlin. A day is judged after its end.

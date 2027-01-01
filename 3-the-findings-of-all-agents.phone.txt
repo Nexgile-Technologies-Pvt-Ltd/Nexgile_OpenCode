@@ -1,0 +1,127 @@
+- main:
+  - link "All projects":
+    - /url: /o/a-real-1-mycf5vwl/studio
+  - heading "Findings" [level=1]
+  - paragraph: What goes wrong in the real work of all agents, and what became of it.
+  - link "Report for a head":
+    - /url: /o/a-real-1-mycf5vwl/studio/findings/report
+  - status
+  - region "All agents":
+    - heading "All agents" [level=2]
+    - search:
+      - group "Show only":
+        - button "Open 3"
+        - button "Critical 2"
+        - button "Waiting proposals 0"
+        - button "Came back 2"
+        - button "Mine 0"
+      - searchbox "Find an agent"
+      - button "Severity"
+      - button "Kind"
+      - status: 3 agents
+      - link "Show the findings one by one":
+        - /url: /o/a-real-1-mycf5vwl/studio/findings/all
+    - table "All agents":
+      - rowgroup:
+        - row "Agent Open findings Trend of 30 days Runs Last look Next look Proposals":
+          - columnheader "Agent"
+          - columnheader "Open findings"
+          - columnheader "Trend of 30 days"
+          - columnheader "Runs"
+          - columnheader "Last look"
+          - columnheader "Next look"
+          - columnheader "Proposals"
+      - rowgroup:
+        - row "Answers complaints Refunds · without an owner critical 1 1 came back The marks of judges fall, from 5.0 to 3.0 of 5 in 30 days. 195 Apr 5, 6:01 AM Apr 6, 6:00 AM none":
+          - rowheader "Answers complaints Refunds · without an owner":
+            - link "Answers complaints":
+              - /url: /o/a-real-1-mycf5vwl/studio/findings/all?project=01a2cf3d-f1ea-7405-ae1f-563ed5f12985&agent=clerk
+            - text: Refunds · without an owner
+          - cell "critical 1 1 came back"
+          - cell "The marks of judges fall, from 5.0 to 3.0 of 5 in 30 days.":
+            - img "The marks of judges fall, from 5.0 to 3.0 of 5 in 30 days."
+          - cell "195"
+          - cell "Apr 5, 6:01 AM":
+            - time: Apr 5, 6:01 AM
+          - cell "Apr 6, 6:00 AM":
+            - time: Apr 6, 6:00 AM
+          - cell "none"
+        - row "Answers letters Refunds · without an owner critical 1 1 came back The marks of judges fall, from 5.0 to 3.0 of 5 in 30 days. 195 Apr 5, 6:01 AM Apr 6, 6:00 AM none":
+          - rowheader "Answers letters Refunds · without an owner":
+            - link "Answers letters":
+              - /url: /o/a-real-1-mycf5vwl/studio/findings/all?project=01a2cf3d-f1ea-7405-ae1f-563ed5f12985&agent=helper
+            - text: Refunds · without an owner
+          - cell "critical 1 1 came back"
+          - cell "The marks of judges fall, from 5.0 to 3.0 of 5 in 30 days.":
+            - img "The marks of judges fall, from 5.0 to 3.0 of 5 in 30 days."
+          - cell "195"
+          - cell "Apr 5, 6:01 AM":
+            - time: Apr 5, 6:01 AM
+          - cell "Apr 6, 6:00 AM":
+            - time: Apr 6, 6:00 AM
+          - cell "none"
+        - row "Nobody knows which agent Refunds · without an owner medium 1 No Runtime says it No Runtime says it Nobody knows which agent Not by itself none":
+          - rowheader "Nobody knows which agent Refunds · without an owner":
+            - link "Nobody knows which agent":
+              - /url: /o/a-real-1-mycf5vwl/studio/findings/all?project=01a2cf3d-f1ea-7405-ae1f-563ed5f12985
+            - text: Refunds · without an owner
+          - cell "medium 1"
+          - cell "No Runtime says it"
+          - cell "No Runtime says it"
+          - cell "Nobody knows which agent"
+          - cell "Not by itself"
+          - cell "none"
+  - region "Does not know the new form":
+    - text: critical
+    - heading "Does not know the new form" [level=2]
+    - paragraph: Answers letters · Refunds Back again
+    - paragraph: editor-a-real-1-mycf5vwl does it.
+    - 'link "Open it: the finding “Does not know the new form”"':
+      - /url: /o/a-real-1-mycf5vwl/studio/findings/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/01a2cf41-4d4d-76fa-8f9b-5dc98592715d
+      - text: Open it
+    - group "Go through the findings":
+      - button "The one before" [disabled]
+      - status: 1 of 3
+      - button "The next one"
+  - region "Who is told, and how":
+    - heading "Who is told, and how" [level=2]
+    - table "Who is told, and how":
+      - rowgroup:
+        - row "What When How":
+          - columnheader "What"
+          - columnheader "When"
+          - columnheader "How"
+      - rowgroup:
+        - row "New critical finding at once Notice, email":
+          - rowheader "New critical finding"
+          - cell "at once"
+          - cell "Notice, email"
+        - row "New ones and proposals once a day, 8:00 AM Email one message":
+          - rowheader "New ones and proposals"
+          - cell "once a day, 8:00 AM"
+          - cell "Email one message"
+        - row "One that came back at once Notice, email":
+          - rowheader "One that came back"
+          - cell "at once"
+          - cell "Notice, email"
+        - row "One that you are given at once Notice, email":
+          - rowheader "One that you are given"
+          - cell "at once"
+          - cell "Notice, email"
+    - paragraph:
+      - text: Each person chooses. What is set for everybody stays.
+      - link "Change what you hear":
+        - /url: /o/a-real-1-mycf5vwl/studio/findings/messages
+  - region "Last 6 months":
+    - heading "Last 6 months" [level=2]
+    - term: found
+    - definition: "3"
+    - term: repaired
+    - definition: "4"
+    - term: until then
+    - definition: 7 hours
+    - paragraph: "4 times a repaired one came back. Cost of the looks: $0.25. Runs that would have gone wrong: about 26."
+    - button "Save as a file"
+    - link "The whole report":
+      - /url: /o/a-real-1-mycf5vwl/studio/findings/report
+  - status

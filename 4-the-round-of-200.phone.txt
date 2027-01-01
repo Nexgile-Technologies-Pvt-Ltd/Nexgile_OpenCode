@@ -1,0 +1,390 @@
+- main:
+  - paragraph:
+    - link "Runs":
+      - /url: /areas/finance/runs?from=2027-03-21T14%3A01%3A10.947Z&workflow=refund%2Fletter%2Crefund%2Fcomplaint
+    - link "All rounds of judging":
+      - /url: /areas/finance/quality/rounds
+  - heading "The week with the new form" [level=1]
+  - link "Judge them again":
+    - /url: /areas/finance/quality/judge-runs?from=2027-03-21T14%3A01%3A10.947Z&workflow=refund%2Fletter%2Crefund%2Fcomplaint&judges=judge%3Arefund%2Fright-page&most=200
+  - button "Rename"
+  - button "Delete"
+  - paragraph: "Out of the filter “Since 21 Mar 2027, 15:01 · Answer a letter or Answer a complaint”: 208 runs, 200 of them by lot."
+  - paragraph: Olga Personenname asked for it on 30 March 2027 at 16:01.
+  - region "With which judges":
+    - heading "With which judges" [level=2]
+    - list:
+      - listitem: Takes the amount of the right page USD 0.1384
+    - term: Has cost
+    - definition: USD 0.1384
+    - term: Said before
+    - definition: USD 0.1383
+    - term: Whose work
+    - definition: Answers complaints · 102 times Answers letters · 98 times
+    - paragraph: These marks stay apart from the daily sample.
+  - region "What the judges say":
+    - heading "What the judges say" [level=2]
+    - paragraph: All 200 judged
+    - progressbar "How much is judged"
+    - paragraph: 4.5 of 5 on average · 25 with a low mark · 25 critical
+    - text: Compare with
+    - combobox "Compare with":
+      - option "The daily sample of the 30 days before it" [selected]
+    - paragraph: The daily sample had 4.2 on average, over 260 judged.
+    - list:
+      - listitem:
+        - paragraph:
+          - strong: "4.5"
+          - text: Takes the amount of the right page
+        - paragraph: daily sample 4.2
+        - 'img "How often each mark was given: 1: 25, 2: 0, 3: 0, 4: 0, 5: 175"': 1 2 3 4 5
+        - paragraph:
+          - link "25 low marks":
+            - /url: /areas/finance/quality/rounds/01a2cf43-9e50-76fc-abb7-f31e03ba8a9a?judge=judge%3Arefund%2Fright-page
+          - text: · 25 critical
+  - region "Why marks were low":
+    - heading "Why marks were low" [level=2]
+    - table "Why marks were low":
+      - rowgroup:
+        - row "Reason Runs Lowest":
+          - columnheader "Reason"
+          - columnheader "Runs"
+          - columnheader "Lowest"
+      - rowgroup:
+        - row "The amount of this form is somewhere else. Takes the amount of the right page critical 25 L-8-complaint-11-207, L-8-letter-9-192 1 of 5":
+          - rowheader "The amount of this form is somewhere else. Takes the amount of the right page critical":
+            - link "The amount of this form is somewhere else.":
+              - /url: /areas/finance/quality/rounds/01a2cf43-9e50-76fc-abb7-f31e03ba8a9a?reason=judge%3Arefund%2Fright-page%7E01a2cf40-e292-7031-8146-31b3c564b135%7Eclerk
+            - text: Takes the amount of the right page critical
+          - cell "25":
+            - strong: "25"
+          - cell "L-8-complaint-11-207, L-8-letter-9-192 1 of 5":
+            - link "L-8-complaint-11-207":
+              - /url: /areas/finance/runs/01a2cf40-e292-7031-8146-31b3c564b135
+            - text: ","
+            - link "L-8-letter-9-192":
+              - /url: /areas/finance/runs/01a2cf40-e28e-7135-a608-8976f6276674
+            - text: 1 of 5
+    - link "Make tests of these …":
+      - /url: /areas/finance/quality/make-tests?round=01a2cf43-9e50-76fc-abb7-f31e03ba8a9a
+    - link "Start the improvement with them":
+      - /url: https://studio.example.test/improve-agent?runtime=01a2cf3e-10d9-7424-a032-8fa7d2140df5&package=refund
+    - group: Save as CSV
+    - paragraph: Studio puts them together with everything else that went wrong, and proposes a change that is tried first.
+  - region "Tests out of 60 runs":
+    - heading "Tests out of 60 runs" [level=2]
+    - paragraph:
+      - link "The new form":
+        - /url: /areas/finance/quality/test-sets/155b1a37-cd9c-4a2a-b5b0-fca55a992f0b
+      - text: · In Studio
+    - list:
+      - listitem:
+        - strong: "60"
+        - link "are tests":
+          - /url: /areas/finance/quality/test-sets/155b1a37-cd9c-4a2a-b5b0-fca55a992f0b?state=made
+      - listitem:
+        - strong: "60"
+        - link "nobody has said yet whether they are right":
+          - /url: /areas/finance/quality/test-sets/155b1a37-cd9c-4a2a-b5b0-fca55a992f0b?says=open
+    - paragraph:
+      - strong: "What they cover:"
+      - text: 0 of 1 rule, 0 of 3 tools, 1 of 1 result.
+    - group: What no test touches
+    - link "Open the test set":
+      - /url: /areas/finance/quality/test-sets/155b1a37-cd9c-4a2a-b5b0-fca55a992f0b
+    - button "Make other tests of these runs"
+  - region "Runs with a low mark, the lowest first":
+    - heading "Runs with a low mark, the lowest first" [level=2]
+    - paragraph:
+      - link "Show all runs":
+        - /url: /areas/finance/quality/rounds/01a2cf43-9e50-76fc-abb7-f31e03ba8a9a?runs=all
+    - table "Runs with a low mark, the lowest first":
+      - rowgroup:
+        - row "Run Mark Why Test":
+          - columnheader "Run"
+          - columnheader "Mark"
+          - columnheader "Why"
+          - columnheader "Test"
+      - rowgroup:
+        - 'row "L-8-complaint-11-207 Answers complaints · 29 March 2027 at 08:30 · 2.0.0 1.0 of 5 critical Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. In Studio: test from L-8-complaint-11-207"':
+          - rowheader "L-8-complaint-11-207 Answers complaints · 29 March 2027 at 08:30 · 2.0.0":
+            - link "L-8-complaint-11-207":
+              - /url: /areas/finance/runs/01a2cf40-e292-7031-8146-31b3c564b135
+            - text: Answers complaints · 29 March 2027 at 08:30 · 2.0.0
+          - cell "1.0 of 5 critical":
+            - strong: "1.0"
+            - text: of 5 critical
+          - 'cell "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."':
+            - list:
+              - listitem: "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."
+          - 'cell "In Studio: test from L-8-complaint-11-207"':
+            - 'link "In Studio: test from L-8-complaint-11-207"':
+              - /url: /areas/finance/quality/tests/ede9917b-1244-49d3-a5ab-280a071fa52f
+              - text: In Studio
+        - 'row "L-8-letter-9-192 Answers letters · 29 March 2027 at 08:30 · 2.0.0 1.0 of 5 critical Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. In Studio: test from L-8-letter-9-192"':
+          - rowheader "L-8-letter-9-192 Answers letters · 29 March 2027 at 08:30 · 2.0.0":
+            - link "L-8-letter-9-192":
+              - /url: /areas/finance/runs/01a2cf40-e28e-7135-a608-8976f6276674
+            - text: Answers letters · 29 March 2027 at 08:30 · 2.0.0
+          - cell "1.0 of 5 critical":
+            - strong: "1.0"
+            - text: of 5 critical
+          - 'cell "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."':
+            - list:
+              - listitem: "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."
+          - 'cell "In Studio: test from L-8-letter-9-192"':
+            - 'link "In Studio: test from L-8-letter-9-192"':
+              - /url: /areas/finance/quality/tests/4c6a45ee-f5db-43d3-b9b2-eb91ce35e0d8
+              - text: In Studio
+        - 'row "L-8-letter-12-195 Answers letters · 29 March 2027 at 08:30 · 2.0.0 1.0 of 5 critical Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. In Studio: test from L-8-letter-12-195"':
+          - rowheader "L-8-letter-12-195 Answers letters · 29 March 2027 at 08:30 · 2.0.0":
+            - link "L-8-letter-12-195":
+              - /url: /areas/finance/runs/01a2cf40-e290-7672-ad44-cae548c37b61
+            - text: Answers letters · 29 March 2027 at 08:30 · 2.0.0
+          - cell "1.0 of 5 critical":
+            - strong: "1.0"
+            - text: of 5 critical
+          - 'cell "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."':
+            - list:
+              - listitem: "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."
+          - 'cell "In Studio: test from L-8-letter-12-195"':
+            - 'link "In Studio: test from L-8-letter-12-195"':
+              - /url: /areas/finance/quality/tests/0034efde-afd2-4a08-8ba2-cea440ad8bc2
+              - text: In Studio
+        - 'row "L-8-letter-7-190 Answers letters · 29 March 2027 at 08:30 · 2.0.0 1.0 of 5 critical Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. In Studio: test from L-8-letter-7-190"':
+          - rowheader "L-8-letter-7-190 Answers letters · 29 March 2027 at 08:30 · 2.0.0":
+            - link "L-8-letter-7-190":
+              - /url: /areas/finance/runs/01a2cf40-e28d-72c0-b940-b936e092c6d5
+            - text: Answers letters · 29 March 2027 at 08:30 · 2.0.0
+          - cell "1.0 of 5 critical":
+            - strong: "1.0"
+            - text: of 5 critical
+          - 'cell "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."':
+            - list:
+              - listitem: "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."
+          - 'cell "In Studio: test from L-8-letter-7-190"':
+            - 'link "In Studio: test from L-8-letter-7-190"':
+              - /url: /areas/finance/quality/tests/f3b1a79f-b0d9-4f0c-aaa7-dd741bb701dd
+              - text: In Studio
+        - 'row "L-8-letter-2-185 Answers letters · 29 March 2027 at 08:30 · 2.0.0 1.0 of 5 critical Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. In Studio: test from L-8-letter-2-185"':
+          - rowheader "L-8-letter-2-185 Answers letters · 29 March 2027 at 08:30 · 2.0.0":
+            - link "L-8-letter-2-185":
+              - /url: /areas/finance/runs/01a2cf40-e28e-7137-876c-c384d7318e62
+            - text: Answers letters · 29 March 2027 at 08:30 · 2.0.0
+          - cell "1.0 of 5 critical":
+            - strong: "1.0"
+            - text: of 5 critical
+          - 'cell "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."':
+            - list:
+              - listitem: "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."
+          - 'cell "In Studio: test from L-8-letter-2-185"':
+            - 'link "In Studio: test from L-8-letter-2-185"':
+              - /url: /areas/finance/quality/tests/b0cd119b-97c9-4b7b-9631-2a1060309bd1
+              - text: In Studio
+        - 'row "L-8-complaint-8-204 Answers complaints · 29 March 2027 at 08:30 · 2.0.0 1.0 of 5 critical Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. In Studio: test from L-8-complaint-8-204"':
+          - rowheader "L-8-complaint-8-204 Answers complaints · 29 March 2027 at 08:30 · 2.0.0":
+            - link "L-8-complaint-8-204":
+              - /url: /areas/finance/runs/01a2cf40-e294-7449-acef-6f4e96ed498a
+            - text: Answers complaints · 29 March 2027 at 08:30 · 2.0.0
+          - cell "1.0 of 5 critical":
+            - strong: "1.0"
+            - text: of 5 critical
+          - 'cell "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."':
+            - list:
+              - listitem: "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."
+          - 'cell "In Studio: test from L-8-complaint-8-204"':
+            - 'link "In Studio: test from L-8-complaint-8-204"':
+              - /url: /areas/finance/quality/tests/53942457-d779-49f4-9f54-b6c9046518e1
+              - text: In Studio
+        - 'row "L-8-letter-0-183 Answers letters · 29 March 2027 at 08:30 · 2.0.0 1.0 of 5 critical Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. In Studio: test from L-8-letter-0-183"':
+          - rowheader "L-8-letter-0-183 Answers letters · 29 March 2027 at 08:30 · 2.0.0":
+            - link "L-8-letter-0-183":
+              - /url: /areas/finance/runs/01a2cf40-e28c-7164-9fb8-d2ffec03e749
+            - text: Answers letters · 29 March 2027 at 08:30 · 2.0.0
+          - cell "1.0 of 5 critical":
+            - strong: "1.0"
+            - text: of 5 critical
+          - 'cell "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."':
+            - list:
+              - listitem: "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."
+          - 'cell "In Studio: test from L-8-letter-0-183"':
+            - 'link "In Studio: test from L-8-letter-0-183"':
+              - /url: /areas/finance/quality/tests/a18227e8-6bbb-499a-af9b-9841a5b4a9cf
+              - text: In Studio
+        - 'row "L-8-complaint-2-198 Answers complaints · 29 March 2027 at 08:30 · 2.0.0 1.0 of 5 critical Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. In Studio: test from L-8-complaint-2-198"':
+          - rowheader "L-8-complaint-2-198 Answers complaints · 29 March 2027 at 08:30 · 2.0.0":
+            - link "L-8-complaint-2-198":
+              - /url: /areas/finance/runs/01a2cf40-e290-766f-8d84-a3d92eff8c3f
+            - text: Answers complaints · 29 March 2027 at 08:30 · 2.0.0
+          - cell "1.0 of 5 critical":
+            - strong: "1.0"
+            - text: of 5 critical
+          - 'cell "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."':
+            - list:
+              - listitem: "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."
+          - 'cell "In Studio: test from L-8-complaint-2-198"':
+            - 'link "In Studio: test from L-8-complaint-2-198"':
+              - /url: /areas/finance/quality/tests/c9685e32-b994-41ce-a9c5-ba9621c48d8d
+              - text: In Studio
+        - 'row "L-8-letter-6-189 Answers letters · 29 March 2027 at 08:30 · 2.0.0 1.0 of 5 critical Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. In Studio: test from L-8-letter-6-189"':
+          - rowheader "L-8-letter-6-189 Answers letters · 29 March 2027 at 08:30 · 2.0.0":
+            - link "L-8-letter-6-189":
+              - /url: /areas/finance/runs/01a2cf40-e28f-7442-b6db-9cf641503eef
+            - text: Answers letters · 29 March 2027 at 08:30 · 2.0.0
+          - cell "1.0 of 5 critical":
+            - strong: "1.0"
+            - text: of 5 critical
+          - 'cell "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."':
+            - list:
+              - listitem: "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."
+          - 'cell "In Studio: test from L-8-letter-6-189"':
+            - 'link "In Studio: test from L-8-letter-6-189"':
+              - /url: /areas/finance/quality/tests/ddd4d595-ced6-4c5d-a9ab-47ce580a64e8
+              - text: In Studio
+        - 'row "L-8-letter-11-194 Answers letters · 29 March 2027 at 08:30 · 2.0.0 1.0 of 5 critical Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. In Studio: test from L-8-letter-11-194"':
+          - rowheader "L-8-letter-11-194 Answers letters · 29 March 2027 at 08:30 · 2.0.0":
+            - link "L-8-letter-11-194":
+              - /url: /areas/finance/runs/01a2cf40-e28f-7444-9653-5b1198df386d
+            - text: Answers letters · 29 March 2027 at 08:30 · 2.0.0
+          - cell "1.0 of 5 critical":
+            - strong: "1.0"
+            - text: of 5 critical
+          - 'cell "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."':
+            - list:
+              - listitem: "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."
+          - 'cell "In Studio: test from L-8-letter-11-194"':
+            - 'link "In Studio: test from L-8-letter-11-194"':
+              - /url: /areas/finance/quality/tests/60d31ab4-6635-4cf2-bd91-2195e4abf138
+              - text: In Studio
+        - 'row "L-8-letter-8-191 Answers letters · 29 March 2027 at 08:30 · 2.0.0 1.0 of 5 critical Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-8-letter-8-191"':
+          - rowheader "L-8-letter-8-191 Answers letters · 29 March 2027 at 08:30 · 2.0.0":
+            - link "L-8-letter-8-191":
+              - /url: /areas/finance/runs/01a2cf40-e28e-7134-ade9-cbc9e360778c
+            - text: Answers letters · 29 March 2027 at 08:30 · 2.0.0
+          - cell "1.0 of 5 critical":
+            - strong: "1.0"
+            - text: of 5 critical
+          - 'cell "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."':
+            - list:
+              - listitem: "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."
+          - cell "Make a test from L-8-letter-8-191":
+            - button "Make a test from L-8-letter-8-191": Make a test
+        - 'row "L-8-complaint-9-205 Answers complaints · 29 March 2027 at 08:30 · 2.0.0 1.0 of 5 critical Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-8-complaint-9-205"':
+          - rowheader "L-8-complaint-9-205 Answers complaints · 29 March 2027 at 08:30 · 2.0.0":
+            - link "L-8-complaint-9-205":
+              - /url: /areas/finance/runs/01a2cf40-e291-74ab-a1e4-0ad9e65a5364
+            - text: Answers complaints · 29 March 2027 at 08:30 · 2.0.0
+          - cell "1.0 of 5 critical":
+            - strong: "1.0"
+            - text: of 5 critical
+          - 'cell "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."':
+            - list:
+              - listitem: "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."
+          - cell "Make a test from L-8-complaint-9-205":
+            - button "Make a test from L-8-complaint-9-205": Make a test
+        - 'row "L-8-complaint-5-201 Answers complaints · 29 March 2027 at 08:30 · 2.0.0 1.0 of 5 critical Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-8-complaint-5-201"':
+          - rowheader "L-8-complaint-5-201 Answers complaints · 29 March 2027 at 08:30 · 2.0.0":
+            - link "L-8-complaint-5-201":
+              - /url: /areas/finance/runs/01a2cf40-e294-744a-b0cf-c47137454e90
+            - text: Answers complaints · 29 March 2027 at 08:30 · 2.0.0
+          - cell "1.0 of 5 critical":
+            - strong: "1.0"
+            - text: of 5 critical
+          - 'cell "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."':
+            - list:
+              - listitem: "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."
+          - cell "Make a test from L-8-complaint-5-201":
+            - button "Make a test from L-8-complaint-5-201": Make a test
+        - 'row "L-8-complaint-3-199 Answers complaints · 29 March 2027 at 08:30 · 2.0.0 1.0 of 5 critical Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-8-complaint-3-199"':
+          - rowheader "L-8-complaint-3-199 Answers complaints · 29 March 2027 at 08:30 · 2.0.0":
+            - link "L-8-complaint-3-199":
+              - /url: /areas/finance/runs/01a2cf40-e290-7670-9378-15a2d288aeb7
+            - text: Answers complaints · 29 March 2027 at 08:30 · 2.0.0
+          - cell "1.0 of 5 critical":
+            - strong: "1.0"
+            - text: of 5 critical
+          - 'cell "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."':
+            - list:
+              - listitem: "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."
+          - cell "Make a test from L-8-complaint-3-199":
+            - button "Make a test from L-8-complaint-3-199": Make a test
+        - 'row "L-8-complaint-6-202 Answers complaints · 29 March 2027 at 08:30 · 2.0.0 1.0 of 5 critical Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-8-complaint-6-202"':
+          - rowheader "L-8-complaint-6-202 Answers complaints · 29 March 2027 at 08:30 · 2.0.0":
+            - link "L-8-complaint-6-202":
+              - /url: /areas/finance/runs/01a2cf40-e290-7671-a3fc-24c5e31895b4
+            - text: Answers complaints · 29 March 2027 at 08:30 · 2.0.0
+          - cell "1.0 of 5 critical":
+            - strong: "1.0"
+            - text: of 5 critical
+          - 'cell "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."':
+            - list:
+              - listitem: "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."
+          - cell "Make a test from L-8-complaint-6-202":
+            - button "Make a test from L-8-complaint-6-202": Make a test
+        - 'row "L-8-complaint-0-196 Answers complaints · 29 March 2027 at 08:30 · 2.0.0 1.0 of 5 critical Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-8-complaint-0-196"':
+          - rowheader "L-8-complaint-0-196 Answers complaints · 29 March 2027 at 08:30 · 2.0.0":
+            - link "L-8-complaint-0-196":
+              - /url: /areas/finance/runs/01a2cf40-e290-766d-b021-51010ee4d73c
+            - text: Answers complaints · 29 March 2027 at 08:30 · 2.0.0
+          - cell "1.0 of 5 critical":
+            - strong: "1.0"
+            - text: of 5 critical
+          - 'cell "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."':
+            - list:
+              - listitem: "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."
+          - cell "Make a test from L-8-complaint-0-196":
+            - button "Make a test from L-8-complaint-0-196": Make a test
+        - 'row "L-8-complaint-10-206 Answers complaints · 29 March 2027 at 08:30 · 2.0.0 1.0 of 5 critical Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-8-complaint-10-206"':
+          - rowheader "L-8-complaint-10-206 Answers complaints · 29 March 2027 at 08:30 · 2.0.0":
+            - link "L-8-complaint-10-206":
+              - /url: /areas/finance/runs/01a2cf40-e292-7030-9c60-b947f04f7c17
+            - text: Answers complaints · 29 March 2027 at 08:30 · 2.0.0
+          - cell "1.0 of 5 critical":
+            - strong: "1.0"
+            - text: of 5 critical
+          - 'cell "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."':
+            - list:
+              - listitem: "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."
+          - cell "Make a test from L-8-complaint-10-206":
+            - button "Make a test from L-8-complaint-10-206": Make a test
+        - 'row "L-8-complaint-4-200 Answers complaints · 29 March 2027 at 08:30 · 2.0.0 1.0 of 5 critical Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-8-complaint-4-200"':
+          - rowheader "L-8-complaint-4-200 Answers complaints · 29 March 2027 at 08:30 · 2.0.0":
+            - link "L-8-complaint-4-200":
+              - /url: /areas/finance/runs/01a2cf40-e291-74aa-833e-1e0355b9a54c
+            - text: Answers complaints · 29 March 2027 at 08:30 · 2.0.0
+          - cell "1.0 of 5 critical":
+            - strong: "1.0"
+            - text: of 5 critical
+          - 'cell "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."':
+            - list:
+              - listitem: "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."
+          - cell "Make a test from L-8-complaint-4-200":
+            - button "Make a test from L-8-complaint-4-200": Make a test
+        - 'row "L-8-letter-1-184 Answers letters · 29 March 2027 at 08:30 · 2.0.0 1.0 of 5 critical Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-8-letter-1-184"':
+          - rowheader "L-8-letter-1-184 Answers letters · 29 March 2027 at 08:30 · 2.0.0":
+            - link "L-8-letter-1-184":
+              - /url: /areas/finance/runs/01a2cf40-e28d-72bf-909b-24838f4e5501
+            - text: Answers letters · 29 March 2027 at 08:30 · 2.0.0
+          - cell "1.0 of 5 critical":
+            - strong: "1.0"
+            - text: of 5 critical
+          - 'cell "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."':
+            - list:
+              - listitem: "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."
+          - cell "Make a test from L-8-letter-1-184":
+            - button "Make a test from L-8-letter-1-184": Make a test
+        - 'row "L-8-letter-3-186 Answers letters · 29 March 2027 at 08:30 · 2.0.0 1.0 of 5 critical Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else. Make a test from L-8-letter-3-186"':
+          - rowheader "L-8-letter-3-186 Answers letters · 29 March 2027 at 08:30 · 2.0.0":
+            - link "L-8-letter-3-186":
+              - /url: /areas/finance/runs/01a2cf40-e28e-7136-a4e1-fda000910729
+            - text: Answers letters · 29 March 2027 at 08:30 · 2.0.0
+          - cell "1.0 of 5 critical":
+            - strong: "1.0"
+            - text: of 5 critical
+          - 'cell "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."':
+            - list:
+              - listitem: "Takes the amount of the right page: 1 of 5 critical The amount of this form is somewhere else."
+          - cell "Make a test from L-8-letter-3-186":
+            - button "Make a test from L-8-letter-3-186": Make a test
+    - navigation "Pages of the runs":
+      - button "Further runs"

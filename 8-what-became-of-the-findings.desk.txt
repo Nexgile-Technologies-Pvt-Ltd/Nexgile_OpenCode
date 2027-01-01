@@ -1,0 +1,120 @@
+- main:
+  - link "Findings":
+    - /url: /o/a-real-1-mycf5vwl/studio/findings
+  - heading "What became of the findings" [level=1]
+  - paragraph: "For whoever answers for the agents: how many mistakes were found and repaired, how long that took, and what it cost."
+  - text: Which months
+  - combobox "Which months":
+    - option "Last 3 months"
+    - option "Last 6 months" [selected]
+    - option "Last 12 months"
+    - option "Last 24 months"
+  - button "Save as a file"
+  - term: found
+  - definition: 3 2 of them critical
+  - term: repaired
+  - definition: 4 4 came back
+  - term: until repaired
+  - definition: 7 hours in the mean
+  - term: cost of the looks
+  - definition: $0.25
+  - term: runs that did not go wrong
+  - definition: about 26 these runs cost $0.02
+  - paragraph: "Open now: critical 2 medium 1"
+  - region "Found and repaired in each month":
+    - heading "Found and repaired in each month" [level=2]
+    - list:
+      - listitem: found
+      - listitem: repaired
+  - region "Month by month":
+    - heading "Month by month" [level=2]
+    - region "Month by month":
+      - table:
+        - rowgroup:
+          - row "Month found critical repaired Came back until repaired cost of the looks runs saved what they cost":
+            - columnheader "Month"
+            - columnheader "found"
+            - columnheader "critical"
+            - columnheader "repaired"
+            - columnheader "Came back"
+            - columnheader "until repaired"
+            - columnheader "cost of the looks"
+            - columnheader "runs saved"
+            - columnheader "what they cost"
+        - rowgroup:
+          - row "April 2027, until today 0 0 2 4 2 hours $0.13 9 $0.0055":
+            - rowheader "April 2027, until today"
+            - cell "0"
+            - cell "0"
+            - cell "2"
+            - cell "4"
+            - cell "2 hours"
+            - cell "$0.13"
+            - cell "9"
+            - cell "$0.0055"
+          - row "March 2027 3 2 2 0 10 hours $0.13 17 $0.01":
+            - rowheader "March 2027"
+            - cell "3"
+            - cell "2"
+            - cell "2"
+            - cell "0"
+            - cell "10 hours"
+            - cell "$0.13"
+            - cell "17"
+            - cell "$0.01"
+          - row "February 2027 0 0 0 0 – $0.00 0 –":
+            - rowheader "February 2027"
+            - cell "0"
+            - cell "0"
+            - cell "0"
+            - cell "0"
+            - cell "–"
+            - cell "$0.00"
+            - cell "0"
+            - cell "–"
+          - row "January 2027 0 0 0 0 – $0.00 0 –":
+            - rowheader "January 2027"
+            - cell "0"
+            - cell "0"
+            - cell "0"
+            - cell "0"
+            - cell "–"
+            - cell "$0.00"
+            - cell "0"
+            - cell "–"
+          - row "December 2026 0 0 0 0 – $0.00 0 –":
+            - rowheader "December 2026"
+            - cell "0"
+            - cell "0"
+            - cell "0"
+            - cell "0"
+            - cell "–"
+            - cell "$0.00"
+            - cell "0"
+            - cell "–"
+          - row "November 2026 0 0 0 0 – $0.00 0 –":
+            - rowheader "November 2026"
+            - cell "0"
+            - cell "0"
+            - cell "0"
+            - cell "0"
+            - cell "–"
+            - cell "$0.00"
+            - cell "0"
+            - cell "–"
+          - row "All of them 3 2 4 4 7 hours $0.25 26 $0.02":
+            - rowheader "All of them"
+            - cell "3"
+            - cell "2"
+            - cell "4"
+            - cell "4"
+            - cell "7 hours"
+            - cell "$0.25"
+            - cell "26"
+            - cell "$0.02"
+    - list:
+      - listitem: “Until repaired” goes from the look that found a mistake to the day on which somebody said that it is repaired.
+      - listitem: A mistake that came back and is repaired again counts under “repaired” once more, so there can be more repaired than found.
+      - listitem: "“Runs saved” is a guess out of counted runs: the share that went wrong before the repair, of all runs since then, without those that went wrong all the same."
+      - listitem: Only the projects that you may see are counted. The days are those of world time (UTC).
+  - status

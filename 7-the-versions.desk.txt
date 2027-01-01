@@ -1,0 +1,114 @@
+- main:
+  - link "All projects":
+    - /url: /o/a-real-1-mycf5vwl/studio
+  - navigation "More about this project":
+    - link "Documents":
+      - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/documents
+    - link "Decision tables":
+      - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/tables
+    - link "Code":
+      - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/code
+    - link "Versions":
+      - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/versions
+    - link "Git":
+      - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/git
+  - button "Project"
+  - heading "Refunds" [level=1]
+  - button "Branch main, protected. Go to another one": main
+  - paragraph: At work in finance. Version 10 by owner-a-real-1-mycf5vwl, Apr 3, 2027, 8:30 AM
+  - navigation "The way to a release":
+    - list:
+      - listitem:
+        - link "Procedure Done":
+          - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985
+      - listitem:
+        - link "Rules Done":
+          - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/map
+      - listitem:
+        - link "Try it Done":
+          - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/try
+      - listitem:
+        - link "Tests Done":
+          - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/tests
+      - listitem:
+        - link "Release Done":
+          - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/releases
+  - status:
+    - paragraph: The branch “main” is protected. Only those who may release the project change it, so you can look at everything here and change nothing.
+    - link "Make a branch for your changes":
+      - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/git
+  - heading "Versions" [level=2]
+  - text: From version
+  - spinbutton "From version": "9"
+  - text: To version
+  - spinbutton "To version": "10"
+  - button "Compare"
+  - list:
+    - listitem:
+      - paragraph: Version 10 Newest Release Tested Apr 3, 2027, 8:30 AM
+      - paragraph: owner-a-real-1-mycf5vwl, by hand
+      - text: 1 file changed
+      - link "What changed in version 10":
+        - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/versions?from=9&to=10
+        - text: What changed
+    - listitem:
+      - paragraph: Version 9 Release Tested Mar 30, 2027, 4:02 PM
+      - paragraph: editor-a-real-1-mycf5vwl, by hand
+      - text: 3 files changed
+      - link "What changed in version 9":
+        - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/versions?from=8&to=9
+        - text: What changed
+    - listitem:
+      - paragraph: Version 8 Release Tested Mar 22, 2027, 7:00 AM
+      - paragraph: editor-a-real-1-mycf5vwl, by hand
+      - text: 1 file changed
+      - link "What changed in version 8":
+        - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/versions?from=7&to=8
+        - text: What changed
+      - link "What changed since version 8":
+        - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/versions?from=8&to=10
+        - text: What changed since
+    - listitem:
+      - paragraph: Version 7 Mar 22, 2027, 7:00 AM
+      - paragraph: editor-a-real-1-mycf5vwl, by hand
+      - text: 14 files changed
+      - link "What changed in version 7":
+        - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/versions?from=6&to=7
+        - text: What changed
+      - link "What changed since version 7":
+        - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/versions?from=7&to=10
+        - text: What changed since
+    - listitem:
+      - paragraph: Version 6 Jan 1, 2027, 4:14 AM
+      - paragraph: owner-a-real-1-mycf5vwl, by approving the business map
+      - paragraph: Approved "Book a refund"
+      - text: 1 file changed
+      - link "What changed in version 6":
+        - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/versions?from=5&to=6
+        - text: What changed
+      - link "What changed since version 6":
+        - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/versions?from=6&to=10
+        - text: What changed since
+    - listitem:
+      - paragraph: Versions 2 to 5 Jan 1, 2027, 4:14 AM
+      - paragraph: admin-a-real-1-mycf5vwl, by approving the business map
+      - paragraph: "Last change: Approved \"When a refund is allowed\""
+      - text: 4 changes in one sitting
+      - link "What changed in versions 2 to 5":
+        - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/versions?from=1&to=5
+        - text: What changed
+      - link "What changed since version 5":
+        - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/versions?from=5&to=10
+        - text: What changed since
+      - button "Each of its 4 versions"
+    - listitem:
+      - paragraph: Version 1 Jan 1, 2027, 4:14 AM
+      - paragraph: editor-a-real-1-mycf5vwl, by hand
+      - text: 12 files changed
+      - link "What changed in version 1":
+        - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/versions?to=1
+        - text: What changed
+      - link "What changed since version 1":
+        - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/versions?from=1&to=10
+        - text: What changed since
+  - status

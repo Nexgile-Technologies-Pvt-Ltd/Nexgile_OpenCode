@@ -1,0 +1,90 @@
+- main:
+  - link "All projects":
+    - /url: /o/a-real-1-mycf5vwl/studio
+  - navigation "More about this project":
+    - link "Documents":
+      - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/documents
+    - link "Decision tables":
+      - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/tables
+    - link "Code":
+      - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/code
+    - link "Versions":
+      - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/versions
+    - link "Git":
+      - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/git
+  - button "Project"
+  - heading "Refunds" [level=1]
+  - button "Branch main, protected. Go to another one": main
+  - paragraph: At work in finance. Version 10 by owner-a-real-1-mycf5vwl, Apr 3, 2027, 8:30 AM
+  - navigation "The way to a release":
+    - list:
+      - listitem:
+        - link "Procedure Done":
+          - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985
+      - listitem:
+        - link "Rules Done":
+          - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/map
+      - listitem:
+        - link "Try it Done":
+          - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/try
+      - listitem:
+        - link "Tests Done":
+          - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/tests
+      - listitem:
+        - link "Release Done":
+          - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/releases
+  - status:
+    - paragraph: The branch “main” is protected. Only those who may release the project change it, so you can look at everything here and change nothing.
+    - link "Make a branch for your changes":
+      - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/git
+  - paragraph:
+    - link "All tests":
+      - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/tests
+  - status
+  - region "What goes wrong most":
+    - heading "What goes wrong most" [level=3]
+    - button "Look again"
+    - paragraph: From 52 low scores and 4 errors of the last 30 days. Names are replaced.
+    - status
+    - list:
+      - listitem:
+        - link "Overlooks what the new form changes 52 cases No change found":
+          - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/tests?page=improve&group=dfef40ab-7925-4f8d-8565-d4d817a136e9
+      - listitem:
+        - link "A system of the company is not there 4 cases · no system says it":
+          - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/tests?page=improve&group=42717306-0d7b-4d18-b78d-6f8fb28d9872
+    - group: 1 group of earlier looks
+    - paragraph: The last look began by itself on Apr 5, 2027, 6:01 AM, in the area “finance” of Shop. It cost $0.0008.
+  - group: 1 change that somebody refused
+  - region "Looks that begin by themselves":
+    - heading "Looks that begin by themselves" [level=3]
+    - paragraph: For each agent you say how often its work is looked at and how much that may cost in a month. A change is tried by itself for what is bad enough, and waits for you.
+    - list:
+      - listitem:
+        - group: Answers complaints Every day, at most $20 a month
+      - listitem:
+        - group: Answers letters Every day, at most $20 a month
+    - paragraph:
+      - link "All findings of this project":
+        - /url: /o/a-real-1-mycf5vwl/studio/findings/all?project=01a2cf3d-f1ea-7405-ae1f-563ed5f12985
+  - paragraph:
+    - 'link "The finding: how bad it is, its history, and what becomes of it"':
+      - /url: /o/a-real-1-mycf5vwl/studio/findings/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/01a2cf41-4dbe-73a0-bc6a-0accaab245d6
+  - region "Proposed change":
+    - heading "Proposed change" [level=3]
+    - paragraph: Overlooks what the new form changes 52 cases
+    - status
+    - paragraph: Nothing that a proposal may do would help, or it is what somebody has refused.
+    - text: Ways to say it
+    - combobox "Ways to say it":
+      - option "1 way"
+      - option "2 ways"
+      - option "3 ways" [selected]
+      - option "4 ways"
+      - option "5 ways"
+    - text: At most, in USD
+    - textbox "At most, in USD": "10.00"
+    - paragraph: The Runtime writes several ways to say it, tries each with the cases, and proposes the best one. It stops when the money is used up.
+    - button "Try again"
+  - group: How 2 ways were tried
+  - status

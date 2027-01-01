@@ -1,0 +1,54 @@
+- main:
+  - paragraph:
+    - link "← Alerts":
+      - /url: /areas/finance/alerts
+  - 'heading "Agent Answers letters of Refund a customer: “Takes the amount of the right page” found something critical" [level=1]'
+  - region "State":
+    - text: Now
+    - button "I take it"
+    - paragraph: Nobody has taken it. It is told again on 5 Apr, 12:30.
+  - term: Alert
+  - definition:
+    - link "A judge finds something critical":
+      - /url: /areas/finance/alerts?open=bad-work
+    - text: at once
+  - term: How often
+  - definition: "13"
+  - term: Found last
+  - definition: 5 Apr, 00:20
+  - term: Since
+  - definition: 5 April 2027 at 00:20
+  - term: Somebody was told
+  - definition: 5 April 2027 at 03:01
+  - link "To the scores":
+    - /url: /areas/finance/quality/refund/helper
+  - region "Messages":
+    - heading "Messages" [level=2]
+    - table "Messages":
+      - rowgroup:
+        - row "When To Message Result":
+          - columnheader "When"
+          - columnheader "To"
+          - columnheader "Message"
+          - columnheader "Result"
+      - rowgroup:
+        - row "5 Apr, 03:01 Olga Personenname It is there Arrived":
+          - cell "5 Apr, 03:01"
+          - rowheader "Olga Personenname"
+          - cell "It is there"
+          - cell "Arrived"
+        - row "5 Apr, 03:01 Otto Personenname It is there Arrived":
+          - cell "5 Apr, 03:01"
+          - rowheader "Otto Personenname"
+          - cell "It is there"
+          - cell "Arrived"
+        - 'row "5 Apr, 08:30 Olga Personenname Again: it still lasts Arrived"':
+          - cell "5 Apr, 08:30"
+          - rowheader "Olga Personenname"
+          - 'cell "Again: it still lasts"'
+          - cell "Arrived"
+        - 'row "5 Apr, 08:30 Otto Personenname Again: it still lasts Arrived"':
+          - cell "5 Apr, 08:30"
+          - rowheader "Otto Personenname"
+          - 'cell "Again: it still lasts"'
+          - cell "Arrived"

@@ -1,0 +1,213 @@
+- main:
+  - link "All projects":
+    - /url: /o/a-real-1-mycf5vwl/studio
+  - navigation "More about this project":
+    - link "Assistant":
+      - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/assistant
+    - link "Documents":
+      - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/documents
+    - link "Decision tables":
+      - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/tables
+    - link "Code":
+      - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/code
+    - link "Versions":
+      - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/versions
+    - link "Git":
+      - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/git
+  - button "Project"
+  - heading "Refunds" [level=1]
+  - button "Branch main, protected. Go to another one": main
+  - paragraph: At work in finance. Version 10 by owner-a-real-1-mycf5vwl, Apr 3, 2027, 8:30 AM
+  - navigation "The way to a release":
+    - list:
+      - listitem:
+        - link "Procedure Done":
+          - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985
+      - listitem:
+        - link "Rules Done":
+          - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/map
+      - listitem:
+        - link "Try it Done":
+          - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/try
+      - listitem:
+        - link "Tests Done":
+          - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/tests
+      - listitem:
+        - link "Release Done":
+          - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/releases
+  - status
+  - status
+  - heading "Releases" [level=2]
+  - link "Signing key":
+    - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/releases?page=key
+  - paragraph: A Runtime takes a package for the real work only when it was tested, a second person approved it and it is signed. Here you see what is still missing.
+  - region "Release 2.1.1 beside 2.0.0":
+    - heading "Release 2.1.1 beside 2.0.0" [level=3]
+    - paragraph: No judge found something critical
+    - group "Release 2.1.1 beside 2.0.0":
+      - table:
+        - rowgroup:
+          - row "Judge 2.0.0 2.1.1 What it found":
+            - columnheader "Judge"
+            - columnheader "2.0.0"
+            - columnheader "2.1.1"
+            - columnheader "What it found"
+        - rowgroup:
+          - row "Takes the amount of the right page 5 5 nothing":
+            - rowheader "Takes the amount of the right page"
+            - cell "5"
+            - cell "5"
+            - cell "nothing"
+    - paragraph: What they said about the cases of test sets is not here.
+    - region "How bad is it?":
+      - heading "How bad is it?" [level=3]
+      - table:
+        - rowgroup:
+          - row "Judge Mark Severity":
+            - columnheader "Judge"
+            - columnheader "Mark"
+            - columnheader "Severity"
+        - rowgroup:
+          - row "Takes the amount of the right page 1 critical":
+            - rowheader "Takes the amount of the right page"
+            - cell "1"
+            - cell "critical"
+          - row "2 or 3 low":
+            - cell "2 or 3"
+            - cell "low"
+      - paragraph: Ready values of the organisation. These agents may be stricter, never looser.
+      - link "Change for these agents":
+        - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/tests?page=judges&change=severity
+  - region "The agent did what it should":
+    - heading "The agent did what it should" [level=3]
+    - paragraph:
+      - text: 63 cases, 189 runs, and the right result each time.
+      - link "All cases":
+        - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/tests
+    - table:
+      - rowgroup:
+        - row "Case What has to come out The agent":
+          - columnheader "Case"
+          - columnheader "What has to come out"
+          - columnheader "The agent"
+      - rowgroup:
+        - row "A small refund The result is “booked”. “Book a refund” runs once. The same, every time":
+          - rowheader "A small refund"
+          - cell "The result is “booked”. “Book a refund” runs once."
+          - cell "The same, every time"
+  - region "Before it may work for real":
+    - heading "Before it may work for real" [level=3]
+    - paragraph: "Next release: refund 2.1.1, from version 10 of the project. The last release for the real work is 2.1.1, made from version 10 of the project."
+    - list:
+      - listitem:
+        - paragraph: "Done: Its branch may be released"
+        - paragraph: Releases for the real work can come from the branch “main”.
+      - listitem:
+        - paragraph: "Done: Check of the package"
+        - paragraph: The check found no errors.
+      - listitem:
+        - paragraph: "Done: Every rule is checked"
+        - paragraph: All 5 entries are approved.
+      - listitem:
+        - paragraph: "Done: Tested"
+        - paragraph: The test report for exactly these files passes all rules.
+      - listitem:
+        - paragraph: "Done: How bad a finding is"
+        - paragraph: 1 judge says how bad a finding is, and no less than your organisation does.
+      - listitem:
+        - paragraph: "Missing: Number of the release"
+        - paragraph: Release 2.1.1 has exactly these files already. For a new release, change something first and write a higher number into agent-package.yaml.
+        - link "Open agent-package.yaml":
+          - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/code?file=agent-package.yaml
+      - listitem:
+        - paragraph: "Next: A second person agrees"
+        - paragraph: 2 people can approve it. They changed nothing in it.
+      - listitem:
+        - paragraph: "Done: Signing key"
+        - paragraph: There is a key to sign with.
+      - listitem:
+        - paragraph: "Done: A place to run"
+        - paragraph: finance in Shop
+  - region "Ask for the release":
+    - heading "Ask for the release" [level=3]
+    - paragraph: One thing is missing. After that you can ask for the release here.
+  - region "Test report":
+    - heading "Test report" [level=3]
+    - status
+    - paragraph: The Runtime runs every case of version 10 three times, and the report comes back here. It uses the test systems of the area and never the real ones.
+    - text: Where to run them
+    - combobox "Where to run them":
+      - option "Shop, area sandbox"
+      - option "Shop, area try-out" [selected]
+    - paragraph: When all tests run, models judge 378 answers of 63 tests. Judging costs about $0.2374.
+    - button "Run the tests"
+    - paragraph: 63 cases ran on Apr 3, 2027, 8:30 AM, 189 runs in all. That was 2 days ago. It counts for 90 days.
+    - paragraph: A connected Runtime ran the tests. editor-a-real-1-mycf5vwl started them, and the report came on Apr 3, 2027, 8:30 AM.
+    - paragraph: "Models: made-up and careful-3"
+    - list:
+      - listitem:
+        - paragraph: "There are cases that have to pass: yes"
+        - paragraph: 63 cases of 63 have to pass before a release.
+      - listitem:
+        - paragraph: "All cases that have to pass passed: yes"
+        - paragraph: Every case that has to pass did so in every run (63 cases).
+      - listitem:
+        - paragraph: "Nothing forbidden happened: yes"
+        - paragraph: Nothing was done that must not be done.
+      - listitem:
+        - paragraph: "No judge found something critical: yes"
+        - paragraph: No judge found something critical.
+      - listitem:
+        - paragraph: "Each case ran often enough: yes"
+        - paragraph: Every case ran at least 3 times.
+      - listitem:
+        - paragraph: "Nothing got worse since the last release: yes"
+        - paragraph: "All cases: 100% of the runs passed, and 84.1% with the active version (63 cases). This version is better, and chance does not explain it. The cases outside the package alone: 100% of the runs passed, and 83.3% with the active version (60 cases). This version is better, and chance does not explain it."
+      - listitem:
+        - paragraph: "The cost stays within its limit: yes"
+        - paragraph: A run costs $0.00123 on average, and $0.001211 with the active version (+1.6%). The limit is 20% more.
+    - table "What the judges say about the answers":
+      - caption: What the judges say about the answers
+      - rowgroup:
+        - row "Judge Good On average Cost":
+          - columnheader "Judge"
+          - columnheader "Good"
+          - columnheader "On average"
+          - columnheader "Cost"
+      - rowgroup:
+        - row "Takes the amount of the right page 6 of 6 (100%) 5 of 5 $0.0038":
+          - rowheader "Takes the amount of the right page"
+          - cell "6 of 6 (100%)"
+          - cell "5 of 5"
+          - cell "$0.0038"
+    - paragraph: What they said about the cases of test sets is not here.
+    - paragraph: The same cases were run with release 2.0.0 for comparison.
+    - paragraph: 60 of the cases are open ones of test sets. Their results come from the report, and their texts from the sets.
+    - paragraph: Choose the file that the test run wrote (JSON, at most 10.0 MB). It has to be about the newest version.
+    - button "Add a report"
+  - region "Only for tests":
+    - heading "Only for tests" [level=3]
+    - paragraph: To try the package in an area for tests, you need no second person and no test report. A Runtime takes such a release only in areas that are set up for tests.
+    - group: Release for tests
+  - region "All releases":
+    - heading "All releases" [level=3]
+    - list:
+      - listitem:
+        - paragraph:
+          - link "refund 2.1.1":
+            - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/releases?release=01a2cf49-a6e4-74a1-a805-bdfca858c547
+          - text: Published From the branch main
+        - paragraph: owner-a-real-1-mycf5vwl signed and published it on Apr 3, 2027, 8:30 AM.
+      - listitem:
+        - paragraph:
+          - link "refund 2.1.0":
+            - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/releases?release=01a2cf44-fd69-7692-98e5-7565b5430f51
+          - text: Taken back From the branch main
+        - paragraph: owner-a-real-1-mycf5vwl took it back on Apr 2, 2027, 8:31 AM.
+      - listitem:
+        - paragraph:
+          - link "refund 2.0.0":
+            - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/releases?release=01a2cf3e-370a-731f-a497-47defbc2115a
+          - text: Published From the branch main
+        - paragraph: owner-a-real-1-mycf5vwl signed and published it on Mar 22, 2027, 7:00 AM.
+  - status

@@ -1,0 +1,64 @@
+- main:
+  - link "Findings of “Answers complaints”":
+    - /url: /o/a-real-1-mycf5vwl/studio/findings/all?project=01a2cf3d-f1ea-7405-ae1f-563ed5f12985&agent=clerk
+  - heading "Overlooks what the new form changes" [level=1]
+  - paragraph: critical Back again
+  - paragraph:
+    - text: Answers complaints · kind “outdated” · first on Mar 29, last on Apr 4, 8:30 AM · 52 of 104 runs (50%)
+    - link "Refunds":
+      - /url: /o/a-real-1-mycf5vwl/studio/projects/01a2cf3d-f1ea-7405-ae1f-563ed5f12985/tests?page=improve
+    - text: · The area “finance” of Shop.
+  - status
+  - region "Proposal, tried by itself":
+    - heading "Proposal, tried by itself" [level=2]
+    - text: No change found
+    - region "Proposal, tried by itself":
+      - status
+      - paragraph: Nothing that a proposal may do would help, or it is what somebody has refused.
+    - paragraph: To try it cost $0.0312.
+    - group: How 2 ways were tried
+  - group: "The cases: days, releases and examples"
+  - region "Who does it":
+    - heading "Who does it" [level=2]
+    - paragraph: Nobody does it yet.
+  - region "History":
+    - heading "History" [level=2]
+    - list:
+      - listitem:
+        - time: Mar 30
+        - paragraph: opened by the look of 6:01 AM, 13 cases
+      - listitem:
+        - time: Mar 30
+        - paragraph: "severity critical: a judge says so, more each day, and in many of its runs"
+      - listitem:
+        - time: Mar 30
+        - paragraph: proposal made
+      - listitem:
+        - time: Mar 30
+        - paragraph: editor-a-real-1-mycf5vwl took the change over into the branch “blue-form” as its version 3
+      - listitem:
+        - time: Mar 30
+        - paragraph: "the branch “blue-form” came in with the change: version 9 has it"
+      - listitem:
+        - time: Apr 3
+        - paragraph: "back again: the release with the repair was taken back, and 2.0.0 does it still, 39 cases in all"
+      - listitem:
+        - time: Apr 3
+        - paragraph: changes were tried, and none of them helped
+      - listitem:
+        - time: Apr 3
+        - paragraph: admin-a-real-1-mycf5vwl says version 10 has the repair
+      - listitem:
+        - time: Apr 5
+        - paragraph: "back again: release 2.1.1 has the repair and does it too, 52 cases in all"
+      - listitem:
+        - time: Apr 5
+        - paragraph: changes were tried, and none of them helped
+    - paragraph: After the repair it is watched. When it comes back, this same finding opens again.
+  - region "The look at “Answers complaints”":
+    - heading "The look at “Answers complaints”" [level=2]
+    - paragraph: Every day, and at most $20 a month.
+    - progressbar "Used of the money for this month"
+    - paragraph: $0.06 used this month
+    - paragraph: "The area “finance” of Shop. Last look: Apr 5, 2027, 6:01 AM. Next look: Apr 6, 2027, 6:00 AM. Its days begin by the clock of Europe/Berlin. Set by editor-a-real-1-mycf5vwl."
+  - status
