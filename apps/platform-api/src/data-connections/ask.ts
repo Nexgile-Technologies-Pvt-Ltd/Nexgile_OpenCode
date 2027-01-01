@@ -20,7 +20,7 @@ import { isDbUnavailable, type OrgTx } from '@nexgile/db'
 import { bytesInWords } from '@nexgile/shared/databases'
 import { OWN_ROWS } from '@nexgile/shared/databases/answer'
 import { type DataEstimate, type DataPrice, type DataProof, type DataReason, type DataRows, isDataApp, ownAccountBy } from '@nexgile/platform-client'
-import { standingIn } from '../authz/own-roles.ts'
+import { peopleWho, standingIn } from '../authz/own-roles.ts'
 import { memberAllows } from '../authz/policy.ts'
 import { ApiError } from '../http/errors.ts'
 import { beginCheck, isUnsaid } from './check.ts'
@@ -56,6 +56,11 @@ export interface Asking {
   recorded?: string
   /** ACR-5: the answer goes to others than this person, such as a channel. Nothing is given that depends on a person. */
   isForOthers?: boolean
+  /**
+   * USE-4: everybody who will read the answer, when they are known, this person too: only rows that each of them may see are given, and only when each of them may ask this connection. Looked at
+   * again while the question runs and before its rows are given.
+   */
+  readers?: readonly string[]
   /** ACR-5: "Try it as somebody": whose rows are counted for an administrator, who never gets one of them. */
   rowsOf?: string
   /** So many milliseconds it waits for a place while other questions of this person run. Without it, it says at once that there are too many. */
@@ -68,6 +73,14 @@ export interface Asked {
   answer: DataRows | null
   /** It was asked, and something that it names is gone from the database since it was read last. `question.message` says what. */
   hasChanged?: boolean
+  /** With `answer`: of which tables only a part was read, and which. */
+  part?: RowsPart[]
+}
+/** What was read of a table of which not everybody sees the same rows. `values` null: the database or the account says which ones they are. */
+export interface RowsPart {
+  table: string
+  column: string | null
+  values: readonly string[] | null
 }
 
 /** Questions of one person at one connection at the same time. */
@@ -231,9 +244,14 @@ async function readStatement(row: store.ConnectionRow, tables: readonly store.Ta
 }
 
 /** What counts for the rows of whoever asks, as it is now. */
-async function whoAsks(tx: OrgTx, row: store.ConnectionRow, { userId, manages, isForOthers, rowsOf }: Pick<Asking, 'userId' | 'manages' | 'isForOthers' | 'rowsOf'>): Promise<Who> {
+async function whoAsks(tx: OrgTx, row: store.ConnectionRow, { userId, manages, isForOthers, rowsOf, readers }: Pick<Asking, 'userId' | 'manages' | 'isForOthers' | 'rowsOf' | 'readers'>): Promise<Who> {
   if (row.rowRules.by === 'everyone') return { ...NOBODY, own: null }
   if (isForOthers) return { ...NOBODY, own: null }
+  if (readers) {
+    const facts = await factsOf(tx, readers)
+    const managers = new Set(await peopleWho(tx, 'data.manage'))
+    return { ...NOBODY, own: null, readers: readers.map((id) => ({ facts: facts.get(id) ?? NOTHING_KNOWN, manages: managers.has(id) })) }
+  }
   const person = rowsOf ?? userId
   const standing = await standingIn(tx, person)
   return {
@@ -314,9 +332,9 @@ export async function whyNotForOthers(tx: OrgTx, row: store.ConnectionRow, state
   return null
 }
 
-const load = async (env: DataEnv, tx: OrgTx, asking: Pick<Asking, 'connectionId' | 'userId' | 'manages' | 'statement' | 'isForOthers' | 'rowsOf'>) => {
-  const { connectionId, userId, manages, statement } = asking
-  const row = await store.connectionFor(tx, connectionId, { userId, manages })
+const load = async (env: DataEnv, tx: OrgTx, asking: Pick<Asking, 'connectionId' | 'userId' | 'manages' | 'statement' | 'isForOthers' | 'rowsOf' | 'readers'>) => {
+  const { connectionId, userId, manages, statement, readers } = asking
+  const row = await store.connectionFor(tx, connectionId, { userId, manages, readers })
   if (!row || !isThere(env, tx.orgId, row)) throw new ApiError('not_found')
   return { row, tables: await store.tablesIn(tx, connectionId, statement), who: await whoAsks(tx, row, asking) }
 }
@@ -479,7 +497,7 @@ export async function ask(env: DataEnv, asking: Asking, signal: AbortSignal): Pr
     if (before.person.id !== userId || before.connectionId !== asking.connectionId) throw new ApiError('conflict', 'Another question has this id.')
     return { question: before, answer: null }
   }
-  const inWords = saidTo(row, asking.manages)
+  const inWords = saidTo(row, asking.manages && asking.readers === undefined)
   let read: Read | null = null
   const isOwn = (): boolean => read?.own != null
   /** Whose rows they are, and who reads them, are what they were when it was asked. */
@@ -489,7 +507,7 @@ export async function ask(env: DataEnv, asking: Asking, signal: AbortSignal): Pr
     return now.own?.id === (own?.id ?? now.own?.id) && theirs.every(({ table, access }) => Bun.deepEquals(access, accessTo(row.rowRules, table, now))) && (await othersSeeLess(tx, read!, asking, new Date(env.now()))) === null
   }
   const taken = counted(row)
-  const maySee = async (tx: OrgTx): Promise<boolean> => isThere(env, orgId, row) && (await store.mayStillAsk(tx, row, userId)) && (asking.isHere === undefined || (await asking.isHere(tx))) && (read === null || (await isStillTheirs(tx, read)))
+  const maySee = async (tx: OrgTx): Promise<boolean> => isThere(env, orgId, row) && (await store.mayStillAsk(tx, row, userId)) && (asking.readers === undefined || (await store.isOpenNow(tx, row.id, { userId, manages: false, readers: asking.readers }))) && (asking.isHere === undefined || (await asking.isHere(tx))) && (read === null || (await isStillTheirs(tx, read)))
   const at = new Date(env.now())
   const entry = (more: Pick<store.NewQuestion, 'state' | 'tables' | 'statedBytes'> & Partial<store.NewQuestion>): store.NewQuestion => ({
     across: asking.across ?? null, ownRows: (read?.theirs.length ?? 0) > 0, id: questionId, connectionId: row.id, connectionName: row.name, userId, workspaceId: asking.workspaceId, sessionId: asking.sessionId, chatId: asking.chatId ?? null, title: asking.title, statement: asking.recorded ?? asking.statement, calls: taken?.calls ?? null, at, ...more,
@@ -598,10 +616,16 @@ export async function ask(env: DataEnv, asking: Asking, signal: AbortSignal): Pr
       if (isWritten && taken) await store.countCalls(tx, row.id, { at, calls: taken.calls - reserved })
       if (isWritten) await tellAsked(env, tx, question)
       // written by the try before this one, whose line broke before it was heard: only an answer that is here ends as `ok`
-      return { question, answer: no || question.state !== 'ok' ? null : rowsIn(given!, notes) }
+      return no || question.state !== 'ok' ? { question, answer: null } : { question, answer: rowsIn(given!, notes), part: partOf(read!) }
     }, { name: 'data.ended' }))
   }
 }
+
+const partOf = ({ theirs }: Read): RowsPart[] => theirs.flatMap(({ table, access }) => {
+  if (access.sees !== 'own') return []
+  const column = access.rows?.column ?? null
+  return [{ table: `${table.schema}.${table.name}`, column: column?.name ?? null, values: column?.values ?? null }]
+})
 
 /** What a warehouse has read is paid for, so its answer waits while the database of the platform is away. After that the question is lost (jobs.ts). */
 async function insist<T>(work: () => Promise<T>): Promise<T> {

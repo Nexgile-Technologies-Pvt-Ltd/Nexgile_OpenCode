@@ -18,7 +18,7 @@ import { isDbUnavailable, type OrgTx, patiently, throughOutage } from '@nexgile/
 import { type CoworkRulesKnown, DATA_LIMITS, type DataAnswerCard, type DataAnswerLook, MAP_ASK_LIMITS, MAP_ASK_REASONS, type MapAnswer, type MapAskLine, type MapAskReason } from '@nexgile/platform-client'
 import { shortId } from '@nexgile/shared/databases'
 import { askForAnswer } from '../../data-connections/answers.ts'
-import { ask } from '../../data-connections/ask.ts'
+import { ask, type RowsPart } from '../../data-connections/ask.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { apiKeyOf, chatConnection, holdMoney, recordTokens } from '../../modules/ai-settings/cowork.ts'
@@ -64,12 +64,21 @@ export interface MapAsking {
   timeZone: string
   modelId?: string | undefined
   rules?: CoworkRulesKnown | undefined
+  /**
+   * USE-4: everybody who will read the answer, this person too, such as all who are in a channel. Only what each of them may see is asked. Whoever asks looks again
+   * who is there before the card is given out.
+   */
+  readers?: readonly string[] | undefined
+  /** USE-4: `follows` stands where this person has read all that was asked, such as in a channel, so it may be a question of somebody else. */
+  isReadByAll?: boolean
   /** It belongs to a measurement (quality/work.ts): the model works it out anew, whatever was counted for these words before, and it is in nobody's list. */
   isMeasured?: boolean
   /** Whether the person is still signed in and may still ask. */
   mayGoOn(): Promise<boolean>
   signal: AbortSignal
   emit(line: MapAskLine): void
+  /** With a card, before it: of which tables only a part was counted. */
+  onPart?(part: readonly RowsPart[]): void
 }
 
 type Ending = Pick<MapAnswer, 'result'> & Partial<Pick<MapAnswer, 'card' | 'connection' | 'reasons' | 'closest' | 'which' | 'no' | 'isAgain'>>
@@ -98,7 +107,9 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
   const signal = AbortSignal.any([q.signal, stop.signal, late])
   const by = crypto.randomUUID()
   const { orgId, userId, id } = q
-  const asker = { userId, manages: q.manages }
+  const asker = q.readers ? { userId, manages: false, readers: q.readers } : { userId, manages: q.manages }
+  /** Whose questions may stand before this one. Null: of everybody who wrote there. */
+  const whose = q.isReadByAll ? null : userId
   const inOrg = <T>(name: string, run: (tx: OrgTx) => Promise<T>): Promise<T> => throughOutage(() => deps.db.withOrg(orgId, run, { userId, name: `map_ask.${name}` }), { forMs: OUTAGE_MS })
   const now = () => new Date(deps.now())
   const until = () => new Date(deps.now() + HOLD_MS)
@@ -158,7 +169,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     // one of somebody else is not there, also when it came between the look of the route and this one, or when another program than the route asks
     if (row ? row.personId !== userId : q.question === undefined) return fail({ error: 'gone' })
     if (!row) {
-      const earlier = q.follows === null ? [] : await inOrg('earlier', (tx) => asked.chainOf(tx, userId, q.follows!))
+      const earlier = q.follows === null ? [] : await inOrg('earlier', (tx) => asked.chainOf(tx, whose, q.follows!))
       // CTL-13: before anything is kept, asked or paid
       const looked = await lookAtChat(deps, { orgId, userId }, { turns: earlier.map(({ question, plan }) => ({ question, answer: plan?.look.question ?? '-' })), message: q.question! }, q.rules, signal)
       if (looked.line) q.emit(looked.line)
@@ -180,7 +191,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     }
 
     if (!env.isOn(orgId)) return fail({ error: 'off' })
-    const earlier = row.follows === null ? [] : await inOrg('chain', (tx) => asked.chainOf(tx, userId, row.follows!))
+    const earlier = row.follows === null ? [] : await inOrg('chain', (tx) => asked.chainOf(tx, whose, row.follows!))
     const { sources } = await inOrg('sources', (tx) => sourcesFor(tx, asker, [...earlier.map(({ question }) => question), row.question].join(' '), now()))
     if (sources.length === 0) return fail({ error: 'source' })
     const offers = await inOrg('offers', (tx) => offersFor(tx, asker, sources, row.question))
@@ -242,6 +253,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     const kept = page && usable({ ...page, notes: null, at: null })
     // whoever keeps a page decides how it is counted, and not what stands beside the number of somebody else
     if (kept) return { ...kept, plan: { ...kept.plan, look: ownWords(kept.plan, row.question) } }
+    // what this person was told alone is no beginning for what others are told
+    if (q.readers) return null
     const [same] = await inOrg('same', (tx) => asked.samePlans(tx, userId, row.questionKey))
     return same ? usable({ connectionId: same.connectionId, plan: same.plan, notes: same.planNotes, at: same.createdAt }) : null
   }
@@ -251,7 +264,9 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     // each of its steps waits for the database by itself: what the source has answered is not asked for again
     const count = () => patiently(() => askForAnswer(env, { orgId, connectionId: source.row.id, ...asker, title: plan.look.question, statement: plan.statement, checkStatement: plan.checkStatement, look: plan.look, noteIds: plan.noteIds, isAgain }, signal), { forMs: OUTAGE_MS })
     const counted = await throughOutage(count, { forMs: OUTAGE_MS })
-    return 'card' in counted ? { ...counted, card: oneNumber(counted.card) } : counted
+    if (!('card' in counted)) return counted
+    q.onPart?.(counted.part)
+    return { ...counted, card: oneNumber(counted.card) }
   }
 
   async function byModel(row: asked.AskedRow, { sources, offers, earlier, putBack, hasSigns }: { sources: Source[]; offers: Offer[]; earlier: asked.AskedRow[]; putBack: (text: string) => Promise<string>; hasSigns: boolean }): Promise<void> {
@@ -274,7 +289,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     const seen = [...noteTexts, ...sources.flatMap(({ tables }) => tables.flatMap(({ about, columns }) => [about ?? '', ...columns.map((column) => column.about ?? '')]))]
     const nearestOnes = offers.slice(0, OFFERED)
     const desk = new Desk({
-      db: deps.db, orgId, manages: q.manages, sources, offers: nearestOnes, question, known, timeZone: q.timeZone, today: todayIn(now(), q.timeZone), hasSigns: hasSigns ? ABOUT_SIGNS : null,
+      db: deps.db, orgId, manages: asker.manages, sources, offers: nearestOnes, question, known, timeZone: q.timeZone, today: todayIn(now(), q.timeZone), hasSigns: hasSigns ? ABOUT_SIGNS : null,
       earlier: earlier.map((one): EarlierQuestion => ({ question: one.question, whole: one.plan?.look.question ?? null, statement: one.plan?.statement ?? null, source: sources.find(({ row: of }) => of.id === one.connectionId)?.row.name ?? null })).map((one) => (one.source === null ? { ...one, statement: null } : one)),
       async ask(source, title, statement) {
         const answer = await patiently(() => ask(env, { orgId, connectionId: source.row.id, questionId: Bun.randomUUIDv7(), ...asker, workspaceId: null, sessionId: null, title: title.replace(/\s+/g, ' ').slice(0, DATA_LIMITS.titleChars), statement, waitsForPlaceMs: 10_000 }, signal), { forMs: OUTAGE_MS })

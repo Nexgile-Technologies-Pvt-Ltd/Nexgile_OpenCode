@@ -36,6 +36,8 @@ export const METHODS = {
 export const WORK_METHODS = {
   /** In a private channel: `groups:read`. */
   'conversations.info': 'channels:read',
+  /** In a private channel: `groups:read`. */
+  'conversations.members': 'channels:read',
   'users.conversations': 'channels:read',
   'chat.getPermalink': null,
   'auth.revoke': null,

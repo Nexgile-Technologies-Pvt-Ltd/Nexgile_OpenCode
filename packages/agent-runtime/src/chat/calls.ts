@@ -42,6 +42,17 @@ export function readObject(text: string): Json {
 
 export const answerIn = async (answer: Response): Promise<Json> => readObject(new TextDecoder().decode(await bytesOf(answer, MOST_BYTES)))
 
+/** The same for an answer that is a list. Null: it is none, or too large to be read. */
+export async function listAnswered(answer: Response): Promise<Json[] | null> {
+  try {
+    const said: unknown = JSON.parse(new TextDecoder().decode(await bytesOf(answer, MOST_BYTES)))
+    return Array.isArray(said) ? listIn(said) : null
+  } catch (error) {
+    if (error instanceof SyntaxError) return null
+    throw error
+  }
+}
+
 /** At most one byte more than `most`: whoever gets it sees that it is too large. */
 export async function bytesOf(answer: Response, most: number): Promise<Uint8Array> {
   const parts: Uint8Array[] = []

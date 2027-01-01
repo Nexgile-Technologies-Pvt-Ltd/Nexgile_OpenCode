@@ -96,7 +96,7 @@ export interface ChatFake {
   /** Another program writes into a channel. */
   program?(name: string, room: Room, said: { text?: string; attachments?: unknown[]; key?: string }): Sends
   /** Somebody comes into a channel, or leaves it: nobody tells the bot. */
-  moves?(who: Account, room: Room, isIn: boolean): Promise<void>
+  moves?(who: Account, room: Room, isIn: boolean, stranger?: ChannelEvent['stranger']): Promise<void>
   /** Somebody types the command of the bot, in a channel or where they write to it alone. The made-up Teams has none. */
   types?(by: Account, room: Room | null, text: string): Promise<Sent>
   /** A closed channel is open to everybody from now on, or closed again; without it the chat program has no such thing. Nobody tells the bot. */
@@ -132,6 +132,16 @@ const plainText = (markdown: string): string => markdown.replace(/^```[^\n]*$\n?
 class MadeUpRooms extends MadeUpChannel {
   readonly history: Array<{ event: ChannelEvent; at: number }> = []
   readonly inRooms = new Map<string, Room>()
+  /** Who is in which channel, by its number. */
+  readonly members = new Map<string, Map<string, { id: string; stranger?: ChannelEvent['stranger'] }>>()
+  membersOf(room: string) {
+    if (!this.members.has(room)) this.members.set(room, new Map())
+    return this.members.get(room)!
+  }
+  peopleIn(room: string, most: number) {
+    const people = [...this.membersOf(room).values()]
+    return Promise.resolve(this.inRooms.has(room) ? { people, isMore: people.length > most } : null)
+  }
   async before(place: string, key: string) {
     const at = this.history.findIndex(({ event }) => event.key === key)
     return this.history.slice(0, Math.max(0, at)).filter(({ event }) => event.place.id === place).map(({ event, at: when }) => ({ by: event.person!.name, at: new Date(when).toISOString(), text: event.text, key: event.key }))
@@ -194,7 +204,12 @@ export function madeUpChat(now: () => number): ChatFake & { channel: MadeUpRooms
         language: 'en' as const,
       }
       if (!channel.history.some(({ event: one }) => one.key === key)) channel.history.push({ event, at: (when ?? new Date(now())).getTime() })
+      if (at.room && !channel.membersOf(at.room.id).has(by.id)) channel.membersOf(at.room.id).set(by.id, { id: by.id, ...(stranger && { stranger }) })
       return raw(event)
+    },
+    async moves({ id }, room, isIn, stranger) {
+      if (isIn) channel.membersOf(room.id).set(id, { id, ...(stranger && { stranger }) })
+      else channel.membersOf(room.id).delete(id)
     },
     press(by, at, shown, label, fields) {
       const button = shown.buttons.find((one) => one.label === label)

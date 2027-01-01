@@ -5,7 +5,7 @@
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import { DATA_CALLS_DEFAULTS, isDataApp } from '@nexgile/platform-client'
 import type { CompanySourceReference, DataCalls, DataHidden, DataLimits, DataPrice, DataProof, DataQuestionState, DataReason, DataRowRules, DataSettings, DataShown, DataSystem, DataTableName, DataWay, RelaySystemKind } from '@nexgile/platform-client'
-import { memberMay } from '../authz/own-roles.ts'
+import { isActiveRow, memberMay } from '../authz/own-roles.ts'
 import { textArray } from '../modules/directory/store.ts'
 import type { KnownTable, TableState } from './seen.ts'
 import type { Uses } from './statement/uses.ts'
@@ -62,6 +62,8 @@ export interface Asker {
   userId: string | null
   /** They look after the connections, so they see all. */
   manages: boolean
+  /** USE-4: everybody who will read what comes out, this person too. Then only what each of them may ask is there, and `manages` counts for nobody but each of them alone. */
+  readers?: readonly string[]
 }
 
 export const json = (value: unknown): string => JSON.stringify(value)
@@ -69,9 +71,18 @@ export const json = (value: unknown): string => JSON.stringify(value)
 const limitsColumn = (tx: OrgTx, c: SqlFragment): SqlFragment =>
   tx.fragment`jsonb_build_object('seconds', ${c}.max_seconds, 'rows', ${c}.max_rows, 'bytes', ${c}.max_bytes, 'personDayBytes', ${c}.person_day_bytes, 'asksWithoutEstimate', ${c}.asks_without_estimate)`
 
+/** The same for each of these people. That they may ask at all, and that they are still there, belongs to it: nobody has looked at that for the others before. */
+const isOpenForAll = (tx: OrgTx, people: readonly string[]): SqlFragment => {
+  const ids = [...new Set(people)]
+  const all = tx.fragment`${textArray(ids)}::uuid[]`
+  return tx.fragment`(${ids.length > 0} and ${ids.length} = (select count(*) from memberships m where m.org_id = ${tx.orgId} and m.user_id = any(${all}) and ${isActiveRow(tx)} and ${memberMay(tx, 'data.ask')})
+    and (c.audience = 'everyone' or not exists (
+      select 1 from unnest(${all}) r(id) where not exists (select 1 from data_connection_people p where p.org_id = c.org_id and p.connection_id = c.id and p.user_id = r.id)
+        and not exists (select 1 from memberships m where m.org_id = c.org_id and m.user_id = r.id and ${memberMay(tx, 'data.manage')}))))`
+}
 /** The condition that a connection is open for somebody. That they may ask at all is asked before (`data.ask`). */
-export const isOpenFor = (tx: OrgTx, { userId, manages }: Asker): SqlFragment =>
-  manages ? tx.fragment`true` : userId === null ? tx.fragment`c.audience = 'everyone'`
+export const isOpenFor = (tx: OrgTx, { userId, manages, readers }: Asker): SqlFragment =>
+  readers ? isOpenForAll(tx, readers) : manages ? tx.fragment`true` : userId === null ? tx.fragment`c.audience = 'everyone'`
     : tx.fragment`(c.audience = 'everyone' or exists (select 1 from data_connection_people p where p.org_id = c.org_id and p.connection_id = c.id and p.user_id = ${userId}::uuid))`
 
 const columns = (tx: OrgTx): SqlFragment => tx.fragment`
@@ -115,6 +126,12 @@ export async function relaysOf(tx: OrgTx, systemIds: readonly string[]): Promise
 const LOOKED_AFTER: Asker = { userId: null, manages: true }
 export const connectionById = (tx: OrgTx, id: string): Promise<ConnectionRow | null> => connectionFor(tx, id, LOOKED_AFTER)
 export const lockConnection = (tx: OrgTx, id: string) => tx.named('data.lock')`select 1 from data_connections where org_id = ${tx.orgId} and id = ${id} for update`
+
+/** The same without the row: asked again and again while a question runs. */
+export async function isOpenNow(tx: OrgTx, id: string, asker: Asker): Promise<boolean> {
+  const rows = await tx.named('data.open_now')<{ ok: boolean }>`select true as ok from data_connections c where c.org_id = ${tx.orgId} and c.id = ${id} and ${isOpenFor(tx, asker)}`
+  return rows.length > 0
+}
 
 /** By its name, for a chat. */
 export async function connectionNamed(tx: OrgTx, name: string, asker: Asker): Promise<ConnectionRow | null> {

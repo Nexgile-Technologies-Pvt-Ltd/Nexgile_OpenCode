@@ -12,6 +12,8 @@ import type { Account, ChatFake, FakeProblem, Room, Shown, Spot } from './chat-w
 
 type Json = Record<string, any>
 export interface TeamsConversation {
+  /** How many people are in it. */
+  members: number
   id: string
   name: string
   scope: 'personal' | 'groupChat' | 'channel'
@@ -191,8 +193,8 @@ export async function teamsChat(now: () => number, certificate: { pem: string; b
       }),
     edit: ({ by, key, text }) => does('edit', async () => ({ person: await person(by), id: written.get(key)!, text })),
     erase: ({ by, key }) => does('delete', async () => ({ person: await person(by), id: written.get(key)! })),
-    async moves(account, room, isIn) {
-      const who = await person(account)
+    async moves(account, room, isIn, stranger) {
+      const who = await person(account, stranger === 'guest' || stranger === 'other_company' ? stranger : 'colleague')
       await teams.do('teams', 'join', { person: who, in: channelOf(room), ...(isIn ? {} : { leave: true }) })
       if (isIn) joined.add(`${room.id} ${who}`)
       else joined.delete(`${room.id} ${who}`)

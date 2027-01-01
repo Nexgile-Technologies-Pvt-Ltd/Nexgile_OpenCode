@@ -248,8 +248,8 @@ export async function slackChat(now: () => number, way: 'address' | 'line' = 'ad
         const sent = (await slack.do('slack', 'program', { name, channel: room.id, ...said })) as { channel: string; ts: string }
         if (key !== undefined) written.set(key, sent)
       }),
-    async moves(account, room, isIn) {
-      await slack.do('slack', 'join', { person: await person(account), channel: room.id, ...(isIn ? {} : { leave: true }) })
+    async moves(account, room, isIn, stranger) {
+      await slack.do('slack', 'join', { person: await person(account, stranger), channel: room.id, ...(isIn ? {} : { leave: true }) })
     },
     added: (room) => does(() => slack.do('slack', 'invite', { person: 'adam', channel: room.id })),
     async opens(room, isClosed = false) {

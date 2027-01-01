@@ -31,6 +31,8 @@ const KEEP_CONSENT_MS = 5 * MINUTE
 /** A channel gets another name, and the event may have come to another process. */
 const KEEP_TEAM_MS = MINUTE
 const MOST_KEPT = 5000
+/** The most that one page of the members of a channel has. */
+const MEMBERS_PAGE = 500
 /** Answers of a thread that are looked through: one page is as many as an agent reads. */
 const MOST_PAGES = 6
 /** Teams whose consent is asked when somebody looks whether all is well. */
@@ -533,7 +535,40 @@ export class TeamsWorkChannel extends TeamsChannel {
     return { name: person.name, ...(stranger && { stranger }) }
   }
 
-  private async strangerOf({ tenant, isGuest }: Known): Promise<ChannelEvent['stranger']> {
+  /**
+   * The list of a channel is that of its team, and of a private or a shared one its own. By the page in a channel, and at once in a group chat, which has no pages:
+   * https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/get-teams-context
+   */
+  async peopleIn(room: string, most: number): Promise<{ people: Array<{ id: string; stranger?: ChannelEvent['stranger'] }>; isMore: boolean } | null> {
+    const at = placeIn(placeOfRoom(room))
+    if (at.team !== null && (await this.teamOf(at.team, { isNew: true }))?.channels.has(at.channel) !== true) return null
+    const [{ tenantId }, path] = [await this.service.tenant(), `${this.near}/v3/conversations/${enc(at.channel)}`]
+    const all = new Map<string, { id: string; stranger?: ChannelEvent['stranger'] }>()
+    const ask = async (from: string): Promise<{ members: unknown; continuationToken?: unknown }> =>
+      at.team === null ? { members: await this.service.list(`${path}/members`) } : { members: null, ...(await this.service.call('GET', `${path}/pagedmembers?pageSize=${MEMBERS_PAGE}${from && `&continuationToken=${enc(from)}`}`)) }
+    for (let next = ''; ; ) {
+      const said = await ask(next).catch((error: unknown) => {
+        if (isGone(error)) return null
+        throw error
+      })
+      if (said === null) return null
+      // a list that lacks somebody would be read as one in which they are not
+      if (!Array.isArray(said.members)) throw new ChannelProblem('away', 'no_list')
+      for (const one of listIn(said.members)) {
+        const [pair, tenant] = [wordIn(one.id), (wordIn(one.tenantId) || tenantId).toLowerCase()]
+        if (pair.startsWith('28:') && pair.slice(3).toLowerCase() === this.appId) continue
+        const person = (wordIn(one.aadObjectId) || wordIn(one.objectId)).toLowerCase()
+        // somebody without a number in the directory has no account anywhere: a guest of a meeting, or another program
+        const stranger = person === '' ? ('bot' as const) : await this.strangerOf({ tenant, isGuest: /^guest$/i.test(wordIn(one.userRole)) })
+        all.set(pair, { id: `${tenant}/${person}/${pair}`, ...(stranger && { stranger }) })
+      }
+      next = wordIn(said.continuationToken)
+      if (next === '' || all.size > most) break
+    }
+    return { people: [...all.values()], isMore: all.size > most }
+  }
+
+  private async strangerOf({ tenant, isGuest }: Pick<Known, 'tenant' | 'isGuest'>): Promise<ChannelEvent['stranger']> {
     return tenant !== (await this.service.tenant()).tenantId ? 'other_company' : isGuest ? 'guest' : undefined
   }
 

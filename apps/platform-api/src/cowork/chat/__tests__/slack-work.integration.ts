@@ -7,6 +7,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import type { ReadOutsideThreadRequest, ReadOutsideThreadResult } from '@nexgile/shared/threads/outside-read'
 import { chatWorld, type Account, type ChatWorld, type Room, type Shown, type Spot } from '../../../../test/helpers/chat-world.ts'
 import { slackChat, type SlackChat } from '../../../../test/helpers/slack-chat.ts'
+import { channelOf } from '../env.ts'
+import { readProgram } from '../store.ts'
 import { COMMAND, SLACK_RIGHTS } from '../slack/app.ts'
 import { SLACK } from '../slack/kind.ts'
 
@@ -348,6 +350,43 @@ test('every right that the app asks for is used, and no other', async () => {
   expect([...(app.scopes as string[])].sort()).toEqual(SLACK_RIGHTS.map(({ name }) => name).sort())
   expect(used).toEqual(SLACK_RIGHTS.map(({ name }) => name).sort())
   expect(SLACK.rights.every(({ why }) => why.endsWith('.'))).toBe(true)
+})
+
+test('who is in a channel: everybody of its list, also guests, other companies and programs, page by page; null without the bot', async () => {
+  const { in: room } = await spot()
+  const bot = () => W.T.w.t.db.withOrg(W.T.A, async (tx) => (await channelOf(W.env, tx, (await readProgram(tx, W.programId))!))!)
+  const [channel, members] = [await bot(), () => W.fake.state().channels.find(({ id }) => id === room.id)!.members]
+  const now = await channel.peopleIn!(room.id, 2_000)
+  const own = members().filter((id) => !now!.people.some((one) => one.id === id))
+  // the bot itself reads nothing that it has not written
+  expect(own).toHaveLength(1)
+  expect(now).toEqual({ people: members().filter((id) => id !== own[0]).map((id) => ({ id })), isMore: false })
+  const strangers = { guest: { id: `U-guest-${n}`, name: 'Gail Guest' }, bot: { id: `U-bot-${n}`, name: 'Another program' }, other_company: { id: `U-other-${n}`, name: 'Otto Other' } }
+  for (const [kind, account] of Object.entries(strangers)) await W.fake.moves!(account, room, true, kind as keyof typeof strangers)
+  const ids = (await channel.peopleIn!(room.id, 2_000))!.people.map(({ id }) => id)
+  expect(ids).toEqual(expect.arrayContaining(Object.values(strangers).map(({ id }) => id)))
+  // the account of somebody who leaves is not in the next list, without a memory of the last one
+  await W.fake.moves!(strangers.guest, room, false)
+  expect((await channel.peopleIn!(room.id, 2_000))!.people.map(({ id }) => id)).not.toContain(strangers.guest.id)
+  // more than one page of them, and more than somebody wants to know
+  for (let i = 0; i < 230; i++) {
+    await slack('person', { key: `many-${i}`, name: `Many ${i}` })
+    await slack('join', { person: `many-${i}`, channel: room.id })
+  }
+  const all = await channel.peopleIn!(room.id, 2_000)
+  expect([all!.people.length, new Set(all!.people.map(({ id }) => id)).size, all!.isMore]).toEqual([members().length - 1, members().length - 1, false])
+  expect((await channel.peopleIn!(room.id, 100))!.isMore).toBe(true)
+  // an answer without a list is no empty channel
+  for (const fault of ['wrong_shape', 'error_500', 'limit_429'] as const) {
+    W.fake.slack.fault({ fault, service: 'slack', path: '/api/conversations.members' })
+    await expect(channel.peopleIn!(room.id, 2_000)).rejects.toThrow()
+  }
+  await W.hear(W.fake.removed(room))
+  const closed = (await spot({ isClosed: true })).in
+  expect((await channel.peopleIn!(closed.id, 2_000))!.isMore).toBe(false)
+  await W.hear(W.fake.removed(closed))
+  expect(await channel.peopleIn!(closed.id, 2_000)).toBeNull()
+  expect(await channel.peopleIn!(room.id, 2_000)).toBeNull()
 })
 
 test('no login and no word of a chat is where it does not belong', async () => {

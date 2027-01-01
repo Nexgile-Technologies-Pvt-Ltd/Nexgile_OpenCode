@@ -6,7 +6,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { DATA_LIMITS, type DataAnswerCard, type DataAnswerLook, type DataNoAnswer, type DataReason, type DataRowRules } from '@nexgile/platform-client'
 import { type AnswerNote, type AnswerSource, makeAnswer } from '@nexgile/shared/databases/answer'
-import { ask, type Asked } from './ask.ts'
+import { ask, type Asked, type RowsPart } from './ask.ts'
 import type { DataEnv } from './env.ts'
 import { mapFor, meaningsOn } from '../company-map/notes/meanings.ts'
 import { costOf } from './steps.ts'
@@ -18,6 +18,8 @@ export interface AskingAnswer {
   manages: boolean
   /** ACR-5: it goes to others than this person, such as a channel. */
   isForOthers?: boolean
+  /** USE-4: everybody who will read it, this person too (ask.ts). */
+  readers?: readonly string[] | undefined
   title: string
   statement: string
   checkStatement: string | null
@@ -28,8 +30,8 @@ export interface AskingAnswer {
   /** The ids of both questions, when whoever asks has written them down before. */
   ids?: { asked: string; checked: string }
 }
-/** `hasChanged`: something that the question names is gone from the database since it was read last. */
-export type Answered = { card: DataAnswerCard } | { no: DataNoAnswer; reason: DataReason | null; hasChanged?: boolean }
+/** `hasChanged`: something that the question names is gone from the database since it was read last. `part`: of which tables only a part was read for the number. */
+export type Answered = { card: DataAnswerCard; part: RowsPart[] } | { no: DataNoAnswer; reason: DataReason | null; hasChanged?: boolean }
 
 /** So long a question waits for a place: the same page in several tabs is asked one after the other. */
 const PLACE_MS = 25_000
@@ -50,10 +52,10 @@ const sourceOf = ({ question, answer }: Asked, manages: boolean): AnswerSource |
 }
 
 /** The notes that an answer went by, in the words and with the writers of today. One that is gone, or that is about a table that may not be seen any more, is left out. */
-export async function notesNow(tx: OrgTx, env: Pick<DataEnv, 'mapIsOn' | 'now'>, { connectionId, userId }: { connectionId: string; userId: string }, ids: readonly string[]): Promise<Array<AnswerNote & { id: string }>> {
+export async function notesNow(tx: OrgTx, env: Pick<DataEnv, 'mapIsOn' | 'now'>, { connectionId, userId, readers }: { connectionId: string; userId: string; readers?: readonly string[] | undefined }, ids: readonly string[]): Promise<Array<AnswerNote & { id: string }>> {
   if (ids.length === 0) return []
   // CMP-6: what stands in the company map is said as it stands there, also where the answer went by the note that became it
-  const said = await meaningsOn(tx, await mapFor(tx, env.mapIsOn(tx.orgId), userId, env.now()), connectionId)
+  const said = await meaningsOn(tx, await mapFor(tx, env.mapIsOn(tx.orgId), userId, env.now(), readers), connectionId)
   const now = new Map(said.flatMap((note) => [note.id, ...(note.of ?? [])].map((id) => [id, note] as const)))
   const notes = ids.flatMap((id) => now.get(id) ?? [])
   return [...new Set(notes)].map(({ id, term, schema, table, note, person, entry }) => ({ id, about: term ?? `${schema}.${table}`, note, by: person, ...(entry !== undefined && { entry }) }))
@@ -68,9 +70,9 @@ export const lookFor = (look: DataAnswerLook, { rowRules, rules, keptRules }: { 
 
 /** Throws `not_found` when the connection is not open for the person. */
 export async function askForAnswer(env: DataEnv, asking: AskingAnswer, signal: AbortSignal): Promise<Answered> {
-  const { orgId, connectionId, userId, manages, isForOthers = false, look } = asking
+  const { orgId, connectionId, userId, manages, isForOthers = false, readers, look } = asking
   const { asked = Bun.randomUUIDv7(), checked = Bun.randomUUIDv7() } = asking.ids ?? {}
-  const one = (questionId: string, statement: string, title: string) => ask(env, { orgId, connectionId, questionId, userId, manages, isForOthers, workspaceId: null, sessionId: null, title: title.slice(0, DATA_LIMITS.titleChars), statement, waitsForPlaceMs: PLACE_MS }, signal)
+  const one = (questionId: string, statement: string, title: string) => ask(env, { orgId, connectionId, questionId, userId, manages, isForOthers, ...(readers && { readers }), workspaceId: null, sessionId: null, title: title.slice(0, DATA_LIMITS.titleChars), statement, waitsForPlaceMs: PLACE_MS }, signal)
   // both end before anything is thrown: a question that goes on alone would be waited for by nobody
   const [first, second] = await Promise.allSettled([one(asked, asking.statement, asking.title), asking.checkStatement === null ? null : one(checked, asking.checkStatement, `${asking.title.slice(0, DATA_LIMITS.titleChars - 14)} (second way)`)])
   if (first.status === 'rejected') throw first.reason
@@ -82,10 +84,10 @@ export async function askForAnswer(env: DataEnv, asking: AskingAnswer, signal: A
     const why = answered.hasChanged || reason === 'no_column' ? 'changed' : whyNoAnswer(reason)
     return { no: { why, message: message ?? '' }, reason, ...(answered.hasChanged && { hasChanged: true }) }
   }
-  const [source, check] = [sourceOf(first.value, manages), second.value === null ? null : sourceOf(second.value, manages)]
+  const [source, check] = [sourceOf(first.value, manages && !readers), second.value === null ? null : sourceOf(second.value, manages && !readers)]
   if (source === null || (second.value !== null && check === null)) return { no: { why: 'away', message: LOST }, reason: 'connection_lost' }
-  const notes = await env.db.withOrg(orgId, (tx) => notesNow(tx, env, { connectionId, userId }, asking.noteIds), { name: 'data.answer_notes' })
+  const notes = await env.db.withOrg(orgId, (tx) => notesNow(tx, env, { connectionId, userId, readers }, asking.noteIds), { name: 'data.answer_notes' })
   const made = makeAnswer({ look, asked: source, checked: check, notes, isAgain: asking.isAgain })
   if ('problem' in made) return { no: made.code ? { why: made.code, message: NO_NUMBER[made.code] } : { why: 'other', message: made.problem.slice(0, 2_000) }, reason: null }
-  return { card: made.card as DataAnswerCard }
+  return { card: made.card as DataAnswerCard, part: first.value.part ?? [] }
 }

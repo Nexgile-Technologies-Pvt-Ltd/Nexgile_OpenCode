@@ -46,6 +46,41 @@ describe('what somebody sees of a table', () => {
   })
 })
 
+describe('what everybody who reads an answer may see of a table (USE-4)', () => {
+  const facts = (more: Partial<PersonFacts>): PersonFacts => ({ ...NOTHING_KNOWN, ...more })
+  const region = (...values: string[]) => as(facts({ fields: { region: values } }))
+  const seen = (rules: DataRowRules, ...readers: Array<ReturnType<typeof as>>) => {
+    const access = accessTo(rules, orders, { facts: null, manages: false, readers })
+    return access.sees === 'own' ? access.rows!.column!.values : access.sees === 'none' ? access.why : access.sees
+  }
+  const byRegion = by('column', rule())
+  test('the values that each of them has, and nothing when there is none', () => {
+    expect(seen(byRegion, region('North'))).toEqual(['North'])
+    expect(seen(byRegion, region('North', 'South'), region('South', 'North'), region('East', 'North'))).toEqual(['North'])
+    for (const readers of [[region('North'), region('South')], [region('North'), region('north')], [region('North'), as(NOTHING_KNOWN)], [region('North'), as(null)], []]) expect(seen(byRegion, ...readers)).toBe('rows_others_read')
+  })
+  test('whoever asks counts only as one of them: what stands beside the readers is not looked at', () => {
+    expect(accessTo(byRegion, orders, { ...region('South'), manages: true, readers: [region('North')] })).toMatchObject({ rows: { column: { values: ['North'] } } })
+  })
+  test('an address is the same in capitals, and two people have none in common', () => {
+    const own = by('column', rule({ column: 'owner', is: 'address', field: null }))
+    expect(seen(own, as(facts({ address: 'Mia@acme.test' })), as(facts({ address: 'mia@ACME.test' })))).toEqual(['Mia@acme.test'])
+    expect(seen(own, as(facts({ address: 'mia@acme.test' })), as(facts({ address: 'ben@acme.test' })))).toBe('rows_others_read')
+  })
+  test('a table without a rule only when each of them looks after the connection, and one that is open for everybody always', () => {
+    expect(seen(by('column'), as(mia, true), as(NOTHING_KNOWN, true))).toBe('all')
+    expect(seen(by('column'), as(mia, true), as(mia))).toBe('rows_others_read')
+    for (const rules of [by('everyone'), by('column', rule({ sees: 'all' }))]) expect(seen(rules, as(mia), as(NOTHING_KNOWN))).toBe('all')
+  })
+  test('where the database or an account of their own decides, nobody knows what they have in common', () => {
+    for (const kind of ['database', 'own_account'] as const) expect(seen(by(kind, rule()), as(mia), as(mia))).toBe('rows_others_read')
+  })
+  test('the reason names nobody', () => {
+    const access = accessTo(byRegion, orders, { facts: null, manages: false, readers: [region('North'), region('South')] })
+    expect(access).toMatchObject({ message: 'Each person sees only their own rows of "shop.orders", and there is no row that everybody who reads this answer may see.' })
+  })
+})
+
 describe('whether somebody else may read an answer', () => {
   const own = (...values: string[]): Access => ({ sees: 'own', rows: { column: { name: 'region', type: 'text', values, anyCase: false } } })
   const none: Access = { sees: 'none', why: 'rows_no_value', message: '' }

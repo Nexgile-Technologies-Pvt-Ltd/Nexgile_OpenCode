@@ -108,6 +108,7 @@
     "./databases": "./src/databases/index.ts",
     "./databases/answer": "./src/databases/answer.ts",
     "./databases/answer-words": "./src/databases/answer-words.ts",
+    "./databases/asks-numbers": "./src/databases/asks-numbers.ts",
     "./databases/offered": "./src/databases/offered.ts",
     "./computer-use": "./src/computer-use/index.ts",
     "./dev-servers": "./src/dev-servers/index.ts",

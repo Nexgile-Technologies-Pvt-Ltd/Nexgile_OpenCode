@@ -20,6 +20,8 @@ export interface Viewer {
    * A signed-in person. Only they get drafts, and only when they may write or approve: a token, a job and an agent get what counts, whoever they work for.
    */
   isPerson: boolean
+  /** USE-4: everybody who will read what comes out. Then an entry is there only when each of them may ask its sources. */
+  readers?: readonly string[] | undefined
 }
 
 /** The sources that somebody may ask, by their keys. `all`: every one, also one that is not connected any more. */
@@ -33,10 +35,10 @@ export const mayApprove = ({ standing }: Pick<Viewer, 'standing'>): boolean => m
 /** Whether somebody gets the entries as they are written now, with drafts. Everybody else gets the approved texts. */
 export const seesDrafts = (viewer: Viewer): boolean => viewer.isPerson && (mayWrite(viewer) || mayApprove(viewer))
 
-export const askerOf = ({ userId, standing }: Pick<Viewer, 'userId' | 'standing'>): Asker => ({ userId, manages: memberAllows(standing, 'data.manage') })
+export const askerOf = ({ userId, standing, readers }: Pick<Viewer, 'userId' | 'standing' | 'readers'>): Asker => (readers ? { userId, manages: false, readers } : { userId, manages: memberAllows(standing, 'data.manage') })
 
 /** Every source that this person may ask, by all the keys that lead to it (CMP-3). Whoever looks after the databases may ask all of them. */
-export async function openSources(tx: OrgTx, viewer: Pick<Viewer, 'userId' | 'standing'>): Promise<OpenSources> {
+export async function openSources(tx: OrgTx, viewer: Pick<Viewer, 'userId' | 'standing' | 'readers'>): Promise<OpenSources> {
   const asker = askerOf(viewer)
   if (asker.manages) return { all: true, keys: new Set() }
   return { all: false, keys: new Set(memberAllows(viewer.standing, 'data.ask') ? await openKeys(tx, asker) : []) }

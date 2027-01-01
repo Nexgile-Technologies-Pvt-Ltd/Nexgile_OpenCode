@@ -18,6 +18,8 @@ import { mapFor, meaningsOn } from '../notes/meanings.ts'
 export interface Asker {
   userId: string
   manages: boolean
+  /** USE-4: everybody who will read the answer. Only what each of them may ask is a source then. */
+  readers?: readonly string[]
 }
 export interface Source {
   row: store.ConnectionRow
@@ -61,7 +63,7 @@ export async function sourcesFor(tx: OrgTx, asker: Asker, question: string, at: 
   const words = wordsOf(question)
   const sources: Source[] = []
   // nobody comes here without the switch of the map
-  const map = ready.length === 0 ? null : await mapFor(tx, true, asker.userId, at)
+  const map = ready.length === 0 ? null : await mapFor(tx, true, asker.userId, at, asker.readers)
   for (const row of ready) {
     const notes = await meaningsOn(tx, map, row.id)
     const { seconds, rows: most, bytes, personDayBytes: dayBytes } = row.limits

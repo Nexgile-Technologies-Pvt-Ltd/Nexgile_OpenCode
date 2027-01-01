@@ -43,12 +43,12 @@ export async function askedById(tx: OrgTx, id: string): Promise<AskedRow | null>
   return row ? { ...row } : null
 }
 
-/** Somebody's question and those before it that it went on from, the oldest first. */
-export async function chainOf(tx: OrgTx, personId: string, id: string): Promise<AskedRow[]> {
+/** Somebody's question and those before it that it went on from, the oldest first. `personId` null: whoever asked them, for a place where everybody has read all of them. */
+export async function chainOf(tx: OrgTx, personId: string | null, id: string): Promise<AskedRow[]> {
   const rows = await tx.named('map_ask.chain')<AskedRow>`
     with recursive up as (
-      select a.*, 1 as n from company_map_asked a where a.org_id = ${tx.orgId} and a.id = ${id} and a.person_id = ${personId}
-      union all select b.*, up.n + 1 from company_map_asked b join up on b.org_id = up.org_id and b.id = up.follows where b.person_id = ${personId} and up.n < ${MAP_ASK_LIMITS.follows}
+      select a.*, 1 as n from company_map_asked a where a.org_id = ${tx.orgId} and a.id = ${id} and (${personId}::uuid is null or a.person_id = ${personId}::uuid)
+      union all select b.*, up.n + 1 from company_map_asked b join up on b.org_id = up.org_id and b.id = up.follows where (${personId}::uuid is null or b.person_id = ${personId}::uuid) and up.n < ${MAP_ASK_LIMITS.follows}
     ) select ${columns(tx)} from up a order by a.n desc`
   return rows.map((row) => ({ ...row }))
 }

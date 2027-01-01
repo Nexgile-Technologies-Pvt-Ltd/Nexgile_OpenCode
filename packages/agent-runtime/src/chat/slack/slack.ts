@@ -427,6 +427,22 @@ export class SlackChannel implements Channel {
     return person && !person.isGone ? { name: person.name, ...(stranger && { stranger }) } : null
   }
 
+  /** https://docs.slack.dev/reference/methods/conversations.members: numbers alone, of people, guests, people of another company and bots. Who each of them is takes a question for each. */
+  async peopleIn(room: string, most: number): Promise<{ people: Array<{ id: string }>; isMore: boolean } | null> {
+    const [own, found] = await Promise.all([this.whoAmI(), this.roomOf(room, { isNew: true })])
+    if (found === null) return null
+    const all = new Set<string>()
+    for (let cursor: string | undefined; ; ) {
+      const said = await this.service.call('conversations.members', { channel: room, limit: PAGE, cursor })
+      // a list that lacks somebody would be read as one in which they are not
+      if (!Array.isArray(said.members)) throw new ChannelProblem('away', 'no_list')
+      for (const id of said.members) if (typeof id === 'string' && id !== own.user) all.add(id)
+      cursor = wordIn(objectIn(said.response_metadata).next_cursor) || undefined
+      if (cursor === undefined || all.size > most) break
+    }
+    return { people: [...all].map((id) => ({ id })), isMore: all.size > most }
+  }
+
   async messageNow(place: string, key: string): Promise<StandingMessage | null> {
     const { channel } = readPlace(place)
     const ts = key.slice(key.indexOf('/') + 1).split('!')[0]!

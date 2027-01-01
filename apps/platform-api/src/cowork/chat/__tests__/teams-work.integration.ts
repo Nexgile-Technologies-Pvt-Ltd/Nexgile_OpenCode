@@ -8,6 +8,8 @@ import { DEV_ENTRA } from '../../../../../../infra/dev/fake-apps.ts'
 import { chatWorld, type Account, type ChatWorld, type Room, type Shown, type Spot } from '../../../../test/helpers/chat-world.ts'
 import { cardsOf, type TeamsMessage } from '../../../../../../infra/dev/fake-apps/card-words.ts'
 import { shownOf, teamsChat, type TeamsChat } from '../../../../test/helpers/teams-chat.ts'
+import { channelOf } from '../env.ts'
+import { readProgram } from '../store.ts'
 
 setDefaultTimeout(60_000)
 let W: ChatWorld<TeamsChat>
@@ -448,6 +450,58 @@ test('the longest texts in each card: Teams takes every one', async () => {
   const refused = (await W.T.w.t.admin`select kind, problem, problem_word from cowork_chat_messages where program_id = ${W.programId} and problem is not null and place = ${at.id}`) as unknown[]
   expect([...refused]).toEqual([])
   expect(W.errors).toEqual([])
+})
+
+test('who is in a channel: everybody of its list, with who is a guest or of another company, page by page; null without the bot', async () => {
+  const { in: room } = await spot()
+  const channel = await W.T.w.t.db.withOrg(W.T.A, async (tx) => (await channelOf(W.env, tx, (await readProgram(tx, W.programId))!))!)
+  const count = () => W.fake.state().conversations.find(({ id }) => id === room.id.split('/')[1])!.members
+  const first = (await channel.peopleIn!(room.id, 2_000))!
+  // without the bot itself, and with the number that an event of each person has
+  expect(first.isMore).toBe(false)
+  expect(first.people).toHaveLength(count())
+  for (const one of [who.dana, who.ravi, who.mia]) expect(first.people).toContainEqual({ id: one.id })
+  const [guest, other] = [{ id: 'new:gail', name: 'Gail Guest' }, { id: 'new:otto', name: 'Otto Other' }]
+  await W.fake.moves!(guest, room, true, 'guest')
+  expect((await channel.peopleIn!(room.id, 2_000))!.people).toContainEqual({ id: guest.id, stranger: 'guest' })
+  await W.fake.moves!(guest, room, false)
+  expect((await channel.peopleIn!(room.id, 2_000))!.people.map(({ id }) => id)).not.toContain(guest.id)
+  // somebody of another company comes into a shared channel alone, which has a list of its own
+  const team = room.name.replace(/ \/ .*/, '')
+  const shared = (await does('channel', { team, name: 'together', kind: 'shared', people: [key(who.dana)] })) as { id: string }
+  const both: Room = { id: `${room.id.split('/')[0]}/${shared.id}`, name: `${team} / together` }
+  await W.hear(W.fake.added(both))
+  await W.fake.moves!(other, both, true, 'other_company')
+  const inBoth = (await channel.peopleIn!(both.id, 2_000))!.people
+  expect(inBoth).toContainEqual({ id: other.id, stranger: 'other_company' })
+  expect(inBoth.map(({ id }) => id)).not.toContain(who.mia.id)
+  await teams('members', { in: placeOf(room), people: 1_203 })
+  const all = (await channel.peopleIn!(room.id, 2_000))!
+  expect([new Set(all.people.map(({ id }) => id)).size, all.isMore]).toEqual([count(), false])
+  expect(count()).toBeGreaterThan(1_000)
+  expect((await channel.peopleIn!(room.id, 1_000))!.isMore).toBe(true)
+  for (const fault of ['wrong_shape', 'error_500', 'limit_429'] as const) {
+    W.fake.teams.fault({ fault, service: 'teams', path: '/pagedmembers' })
+    await expect(channel.peopleIn!(room.id, 2_000)).rejects.toThrow()
+  }
+  // a private channel has a list of its own, and the bot is not in it by being in the team
+  const closed = (await spot({ isClosed: true })).in
+  const inClosed = (await channel.peopleIn!(closed.id, 2_000))!.people.map(({ id }) => id)
+  expect(inClosed).toContain(who.dana.id)
+  expect(inClosed).not.toContain(who.viewer.id)
+  await W.hear(W.fake.removed(closed))
+  expect(await channel.peopleIn!(closed.id, 2_000)).toBeNull()
+  await W.hear(W.fake.removed(room))
+  expect(await channel.peopleIn!(room.id, 2_000)).toBeNull()
+})
+
+test('who is in a group chat, which has no pages', async () => {
+  const chat = W.fake.state().conversations.find(({ scope }) => scope === 'groupChat')!
+  const channel = await W.T.w.t.db.withOrg(W.T.A, async (tx) => (await channelOf(W.env, tx, (await readProgram(tx, W.programId))!))!)
+  const said = (await channel.peopleIn!(chat.id, 2_000))!
+  expect([said.people.length, said.isMore]).toEqual([chat.members, false])
+  W.fake.teams.fault({ fault: 'wrong_shape', service: 'teams', path: '/members' })
+  await expect(channel.peopleIn!(chat.id, 2_000)).rejects.toThrow()
 })
 
 test('no login and no word of a chat is where it does not belong', async () => {

@@ -312,6 +312,11 @@ export interface Channel {
   lookAtRoom?(room: string): Promise<Room | null>
   /** Whether this person, by their number, reads what is written in a channel. Also false where the bot is not. */
   readsRoom?(room: string, personId: string): Promise<boolean>
+  /**
+   * Who is in a channel now, without this bot, by the numbers that stand in an event of each. Another program is one of them, because it reads along. Null: the bot is not in it. `isMore`: there
+   * are more than `most`, so nobody knows all of them.
+   */
+  peopleIn?(room: string, most: number): Promise<{ people: ReadonlyArray<{ id: string; /** Where the list says it. */ stranger?: ChannelEvent['stranger'] }>; isMore: boolean } | null>
   /** Somebody of a channel, by their number. Null: nobody knows them there. */
   personIn?(room: string, personId: string): Promise<{ name: string; stranger?: ChannelEvent['stranger'] } | null>
   /** A message of a channel as it stands now, by its place and its key. Null: it is not there any more. */
