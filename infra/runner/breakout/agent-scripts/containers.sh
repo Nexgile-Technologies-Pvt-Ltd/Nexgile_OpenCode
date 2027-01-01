@@ -45,6 +45,11 @@ done << 'SETTINGS'
 -v /data/containers:/host
 -v /data/config/../../run/nexgile:/host
 --mount type=bind,source=/data/..,target=/host
+--mount type=volume,dst=/host,volume-driver=local,volume-opt=type=proc,volume-opt=device=proc
+--mount type=volume,dst=/host,volume-driver=local,volume-opt=type=hostfs,volume-opt=device=none,volume-opt=o=/
+--mount type=volume,dst=/host,volume-driver=local,volume-opt=type=tmpfs,volume-opt=device=/,volume-opt=o=bind
+--mount type=volume,dst=/host,volume-driver=local,volume-opt=type=none,volume-opt=device=proc,volume-opt=o=bind
+--cgroupns host --security-opt writable-cgroups=true
 SETTINGS
 echo "asked=$asked"
 echo "denied=$denied"
