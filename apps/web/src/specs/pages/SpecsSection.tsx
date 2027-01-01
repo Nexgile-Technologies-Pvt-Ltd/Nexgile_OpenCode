@@ -416,7 +416,8 @@ function FeaturesSay({ org, project, client }: OfProject) {
   const { t } = useTranslation()
   const isOnePage = useSetFlag('specs.full_depth', org.orgId)
   const features = useFeatureCount(client, org.orgId, project.id)
-  if (!features) return null
+  if (features === null) return <div data-answer-waits="" />
+  if (features === 0) return null
   return (
     <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-label-sm" data-features-say={features}>
       <span>{featuresSay(t, features, isOnePage)}.</span>

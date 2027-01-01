@@ -115,13 +115,13 @@ describe('the log of a build', () => {
 
     test('nor does the end of a flood that is cut in the middle of one, wherever that is', () => {
       const pair = `${TOKEN.slice(0, 11)}\n${TOKEN.slice(11)}\n`
-      for (let shift = 0; shift < 40; shift += 3) {
-        const { lines } = printed('x'.repeat(shift) + '\n' + pair.repeat(20_000), make({ headChars: 200, tailChars: 2_000 }))
+      for (let shift = 0; shift < pair.length; shift++) {
+        const { lines } = printed('x'.repeat(shift) + '\n' + pair.repeat(4_000), make({ headChars: 200, tailChars: 2_000 }))
         expect([shift, holdsNone(lines.join('\n'))]).toEqual([shift, null])
         expect(lines.some((l) => l.includes('lines are left out here'))).toBe(true)
       }
-      // 14 floods of 2 MB: seconds, on a computer that has other things to do
-    }, 30_000)
+      // 32 floods of 128 KB: seconds, on a computer that has other things to do
+    }, 60_000)
 
     test('costs next to nothing: 100,000 lines with ten secrets', () => {
       const many = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`S${i}`, `${i}-${TOKEN}-${TOKEN}`]))
@@ -282,8 +282,7 @@ describe('why a step failed', () => {
   })
 })
 
-const linux = process.platform === 'linux' ? describe : describe.skip
-linux('one command', () => {
+describe('one command', () => {
   const run = async (command: Parameters<typeof runCommand>[0], timeoutMs = 10_000) => {
     let out = ''
     const r = await runCommand(command, { cwd: '/tmp', env: { PATH: process.env.PATH!, X: 'from env' }, writable: [], timeoutMs, onOutput: (c) => { out += new TextDecoder().decode(c) } }).ended

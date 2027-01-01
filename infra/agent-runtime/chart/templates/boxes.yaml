@@ -182,8 +182,7 @@ spec:
               {{- include "agents.selector" . | nindent 14 }}
               app.kubernetes.io/component: runtime
   egress:
-    - to: {{- toYaml .Values.network.dns | nindent 8 }}
-      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+    {{- include "agents.names" . | nindent 4 }}
     # the control plane of the cluster
     - ports:
         {{- range $boxes.controlPlane.ports }}

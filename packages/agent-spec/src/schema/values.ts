@@ -134,6 +134,9 @@ export const DateSchema = z
     if (problem) ctx.addIssue({ code: 'custom', message: problem })
   })
   .meta({ format: 'date' })
+/** `90 days`, `12 months`: a length of time that ends with some day. */
+export const LENGTH_OF_TIME = /^([1-9]\d{0,3}) (day|week|month|quarter|year)s?$/
+export const LengthOfTimeSchema = z.string().regex(LENGTH_OF_TIME, 'Write a whole number and one of day, week, month, quarter and year: "90 days" or "12 months".')
 
 const ZONE_PATTERN = /(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$/
 

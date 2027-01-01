@@ -110,7 +110,8 @@
         "enabled": { "type": "boolean" },
         "targets": { "$ref": "#/definitions/targets" },
         "from": { "type": "array", "items": { "type": "object" } },
-        "dns": { "type": "array", "minItems": 1, "items": { "type": "object" } }
+        "dns": { "type": "array", "minItems": 1, "items": { "type": "object" } },
+        "cilium": { "type": "boolean" }
       }
     },
     "resources": { "type": "object" },
@@ -245,6 +246,7 @@
         "resources": { "type": "object" }
       }
     },
+    "openshift": { "type": ["boolean", "null"] },
     "podAnnotations": { "$ref": "#/definitions/words" },
     "podLabels": { "$ref": "#/definitions/words" },
     "nodeSelector": { "$ref": "#/definitions/words" },

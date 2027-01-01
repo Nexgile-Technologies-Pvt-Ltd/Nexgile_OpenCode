@@ -79,6 +79,9 @@ test.describe('the box', () => {
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 800 })
       await expectNoSidewaysScroll(page, `the start page at ${width} px`)
+      // The page ends where the bar of the phone begins: nothing of its last row lies behind the bar
+      const [chatBox, barBox] = [await chat(page).boundingBox(), await page.locator('nav.product-nav').boundingBox()]
+      expect(chatBox!.y + chatBox!.height).toBeLessThanOrEqual(barBox!.y)
       await expectNoSeriousViolations(page)
       await shot(page, `start-code-${width}`)
     }

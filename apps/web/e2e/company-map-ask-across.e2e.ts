@@ -56,6 +56,8 @@ test('a question over two sources gets one number, says how it was worked out, a
   await expect(button).toHaveAttribute('aria-expanded', 'true')
   const plan = one.locator('[data-worked-out]')
   await expect(plan.locator('[data-plan="ok"]')).toBeVisible()
+  // it opens below the button, and whoever pressed there sees that it did
+  await expect(plan.locator('[data-step]').first()).toBeInViewport()
   await expect(plan.locator('[data-step]').first()).toContainText('Support')
   await expect(plan).toContainText('ERP')
   await expect(plan.locator('[data-step]').last()).toContainText(en('web.data.plan.nothingKept'))

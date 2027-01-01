@@ -713,7 +713,7 @@ test('localSecrets reads again each time and never says a value', async () => {
   expect(await secrets.read({ env: 'KEY' })).toBe('two')
   const empty = join(folder, 'empty')
   await writeFile(empty, '\n')
-  expect(secrets.read({ file: empty })).rejects.toThrow('is empty')
+  await expect(secrets.read({ file: empty })).rejects.toThrow('is empty')
 })
 
 test('settings with a mistake are never used', () => {

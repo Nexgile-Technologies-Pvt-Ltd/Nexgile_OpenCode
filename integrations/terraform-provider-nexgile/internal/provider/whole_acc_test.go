@@ -342,7 +342,8 @@ func TestAccTrouble(t *testing.T) {
 	}
 }
 
-// TestAccKilled: the tool is killed at several places, and the next run ends what it began. Nothing is there twice, and nothing is left.
+// TestAccKilled: the tool is killed at several places, and the next run ends what it began. Nothing is there twice, and nothing is left. Only not in the moment when the
+// tool writes its own state: it empties the file first, so whoever kills it there has an empty one, and the next run knows nothing of what there was.
 func TestAccKilled(t *testing.T) {
 	theWorld(t)
 	p := newPlace(t, "killed")
@@ -365,7 +366,10 @@ func TestAccKilled(t *testing.T) {
 			default:
 			}
 			if isTime(p.termsAt(prefix)) {
-				killGroup(c)
+				killGroup(c, func() bool {
+					state, err := os.ReadFile(filepath.Join(p.dir, "terraform.tfstate"))
+					return err != nil || json.Valid(state)
+				})
 				<-done
 				_ = os.Remove(filepath.Join(p.dir, ".terraform.tfstate.lock.info"))
 				return

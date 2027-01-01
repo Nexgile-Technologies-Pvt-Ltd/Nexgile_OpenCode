@@ -65,6 +65,8 @@ afterAll(() => rmSync(folder, { recursive: true, force: true }))
 writeFileSync(join(folder, 'boxes-key'), randomBytes(32).toString('hex'))
 const SETTINGS = join(HERE, 'kind/runtime.yaml')
 /** The least that an installation has to say. */
+/** The name service of a cluster, and one that each machine has for itself: its pods, and its addresses at NodeLocal DNSCache, LocalDNS of Azure and Cloud DNS of Google. */
+const NAMES = [...['kube-dns', 'node-local-dns'].map((app) => ({ namespaceSelector: {}, podSelector: { matchLabels: { 'k8s-app': app } } })), ...['169.254.20.10', '169.254.10.10', '169.254.10.11', '169.254.169.254'].map((address) => ({ ipBlock: { cidr: `${address}/32` } }))]
 const LEAST = { image: { repository: 'registry.acme.test/nexgile/agent-runtime', digest: `sha256:${'0'.repeat(64)}` }, migration: { ownerSecret: { name: 'agents-owner' } }, network: { targets: [{ name: 'database', to: [{ ipBlock: { cidr: '10.20.0.0/24' } }], ports: [5432] }] } }
 
 function values(more: object): string {
@@ -182,8 +184,7 @@ describe.skipIf(Bun.which('helm') === null)('what Helm makes of the chart', () =
 
   test('the network lets it reach what is named and the name service, and nothing else', () => {
     const { resources } = render({ ...LEAST, network: { ...LEAST.network, from: [{ namespaceSelector: { matchLabels: { name: 'way-in' } } }] } })
-    const names = { namespaceSelector: {}, podSelector: { matchLabels: { 'k8s-app': 'kube-dns' } } }
-    const out = [{ to: [names], ports: [{ protocol: 'UDP', port: 53 }, { protocol: 'TCP', port: 53 }] }, { to: [{ ipBlock: { cidr: '10.20.0.0/24' } }], ports: [{ protocol: 'TCP', port: 5432 }] }]
+    const out = [{ to: NAMES, ports: [{ protocol: 'UDP', port: 53 }, { protocol: 'TCP', port: 53 }] }, { to: [{ ipBlock: { cidr: '10.20.0.0/24' } }], ports: [{ protocol: 'TCP', port: 5432 }] }]
     expect(find(resources, 'NetworkPolicy').spec).toMatchObject({ policyTypes: ['Ingress', 'Egress'], egress: out })
     expect(find(resources, 'NetworkPolicy').spec.ingress[0].from[0]).toEqual({ namespaceSelector: { matchLabels: { name: 'way-in' } } })
     expect(find(resources, 'NetworkPolicy', 'agents-migrate').spec).toMatchObject({ policyTypes: ['Ingress', 'Egress'], egress: out })
@@ -197,6 +198,92 @@ describe.skipIf(Bun.which('helm') === null)('what Helm makes of the chart', () =
     const sum = (resources: Resource[]) => find(resources, 'Deployment').spec.template.metadata.annotations['checksum/settings']
     expect(sum(one!)).not.toBe(sum(other!))
     expect(find(one!, 'ConfigMap').data!['runtime.yaml']!.trim()).toBe(readFileSync(SETTINGS, 'utf8').trim())
+  })
+
+  /** Where the numbers of a made-up project of OpenShift begin: each project has 10,000 of its own. */
+  const ITS_NUMBERS = 1_000_650_000
+  /**
+   * What the rules `restricted-v2` of OpenShift, which hold for everybody who is no administrator there, have against a pod
+   * (docs.redhat.com: "Managing security context constraints"). What a pod leaves out, OpenShift fills in from the numbers of the project.
+   */
+  function againstOpenShift({ securityContext: own = {}, volumes = [], ...pod }: any): string[] {
+    const wrong: string[] = []
+    const see = (isWrong: boolean, what: string) => void (isWrong && wrong.push(what))
+    const isItsOwn = (user: number | undefined) => user === undefined || (user >= ITS_NUMBERS && user < ITS_NUMBERS + 10_000)
+    see(!isItsOwn(own.runAsUser), `runAsUser ${own.runAsUser}`)
+    see(own.fsGroup !== undefined && own.fsGroup !== ITS_NUMBERS, `fsGroup ${own.fsGroup}`)
+    see(own.seLinuxOptions !== undefined || own.sysctls !== undefined, 'seLinuxOptions or sysctls')
+    see(![undefined, 'RuntimeDefault'].includes(own.seccompProfile?.type), `seccomp ${own.seccompProfile?.type}`)
+    for (const one of ['hostNetwork', 'hostPID', 'hostIPC']) see(pod[one] === true, one)
+    for (const { name, ...kind } of volumes) see(!['configMap', 'downwardAPI', 'emptyDir', 'persistentVolumeClaim', 'projected', 'secret', 'csi', 'ephemeral'].includes(Object.keys(kind)[0]!), `the volume ${name}`)
+    for (const { name, securityContext: its = {}, ports = [] } of [...(pod.initContainers ?? []), ...pod.containers]) {
+      see(!isItsOwn(its.runAsUser), `runAsUser ${its.runAsUser} of ${name}`)
+      see(its.privileged === true || its.allowPrivilegeEscalation === true, `rights of ${name}`)
+      see((its.capabilities?.add ?? []).some((right: string) => right !== 'NET_BIND_SERVICE'), `capabilities of ${name}`)
+      see(ports.some((port: { hostPort?: number }) => port.hostPort !== undefined), `a port of the machine for ${name}`)
+    }
+    return wrong
+  }
+  const everyPod = (resources: Resource[]) => resources.flatMap(({ kind, metadata: { name }, spec }) => {
+    const pod = kind === 'Pod' ? spec : kind === 'CronJob' ? spec.jobTemplate.spec.template.spec : spec?.template?.spec
+    return pod ? [{ name: `${kind} ${name}`, pod }] : []
+  })
+
+  test('with Cilium: each pod that asks for names may ask the machine itself too, at the port 53 alone, and nobody else gets a way out by it', () => {
+    const all = { ...LEAST, office: OFFICE }
+    const settings = ['--set-file', `settings=${WITH_OFFICE}`]
+    const own = (more: object) => render({ ...all, network: { ...LEAST.network, ...more } }, settings).resources.filter(({ kind }) => kind === 'CiliumNetworkPolicy')
+    expect(own({})).toEqual([])
+    expect(own({ enabled: false, cilium: true })).toEqual([])
+    const made = own({ cilium: true })
+    expect(made.map(({ metadata }) => [metadata.name, metadata.annotations?.['helm.sh/hook'] ?? null])).toEqual([['agents', null], ['agents-migrate', 'pre-install,pre-upgrade']])
+    for (const { spec } of made) expect(spec.egress).toEqual([{ toEntities: ['host'], toPorts: [{ ports: [{ port: '53', protocol: 'UDP' }, { port: '53', protocol: 'TCP' }] }] }])
+    // each part whose own rule lets it ask for names, and no other: a file of old Office that takes LibreOffice over asks nobody
+    const partsOf = ({ spec }: Resource): string[] => spec.endpointSelector.matchExpressions.flatMap(({ key, values }: { key: string; values: string[] }) => (key === 'app.kubernetes.io/component' ? values : []))
+    const asking = render({ ...all, network: { ...LEAST.network, cilium: true } }, settings).resources.filter(({ kind, spec }) => kind === 'NetworkPolicy' && JSON.stringify(spec.egress ?? []).includes('"port":53}')).map(({ spec }) => spec.podSelector.matchLabels['app.kubernetes.io/component'])
+    expect(asking.filter((part) => !made.flatMap(partsOf).includes(part))).toEqual([])
+    expect(made.flatMap(partsOf).sort()).toEqual(['boxes', 'indexes', 'migrate', 'runtime', 'test'])
+  })
+
+  test('on OpenShift: no pod names a number of its own, and each may ask the name service there', () => {
+    const file = join(folder, 'with-both.yaml')
+    writeFileSync(file, `${readFileSync(WITH_BOXES, 'utf8')}${readFileSync(WITH_OFFICE, 'utf8').trimEnd().split('\n').at(-1)}\n`)
+    const all = { ...LEAST, boxes: BOXES, office: OFFICE, folder: { existingClaim: 'files' } }
+    const args = ['--set-file', `settings=${file}`]
+    const elsewhere = render(all, args)
+    expect(elsewhere.problem).toBe('')
+    const names = everyPod(elsewhere.resources).map(({ name }) => name)
+    expect(names).toEqual(expect.arrayContaining(['Deployment agents', 'Job agents-migrate', 'Pod agents-test', 'Deployment agents-boxes', 'Deployment agents-office']))
+    // the checker sees what OpenShift would say
+    for (const { pod } of everyPod(elsewhere.resources)) expect(againstOpenShift(pod)).toEqual(['runAsUser 10001', 'fsGroup 10001'])
+    expect(JSON.stringify(elsewhere.resources)).not.toContain('5353')
+
+    // the cluster says that it is one, or the installation does
+    const there = render(all, [...args, '--api-versions', 'security.openshift.io/v1'])
+    expect(there.problem).toBe('')
+    expect(render({ ...all, openshift: true }, args)).toEqual(there)
+    expect(render({ ...all, openshift: false }, [...args, '--api-versions', 'security.openshift.io/v1'])).toEqual(elsewhere)
+    expect(everyPod(there.resources).map(({ name, pod }) => [name, againstOpenShift(pod)])).toEqual(names.map((name) => [name, []]))
+    for (const { pod } of everyPod(there.resources)) expect(pod.securityContext).toEqual({ runAsNonRoot: true, seccompProfile: { type: 'RuntimeDefault' } })
+
+    // the way in: with the certificate of the cluster where none is named, and with enough time for an answer
+    const wayIn = (more: object, ...words: string[]) => find(render({ ...LEAST, ingress: { enabled: true, host: 'agents.apps.acme.test', ...more } }, ['--set-file', `settings=${SETTINGS}`, ...words]).resources, 'Ingress')
+    const OPENSHIFT = ['--set', 'openshift=true']
+    expect([wayIn({}).spec.tls, wayIn({}).metadata.annotations]).toEqual([undefined, undefined])
+    expect([wayIn({}, ...OPENSHIFT).spec.tls, wayIn({}, ...OPENSHIFT).metadata.annotations]).toEqual([[{}], { 'haproxy.router.openshift.io/timeout': '100s' }])
+    const own = wayIn({ tlsSecret: 'agents-tls', annotations: { 'haproxy.router.openshift.io/timeout': '5m', own: 'word' } }, ...OPENSHIFT)
+    expect([own.spec.tls, own.metadata.annotations]).toEqual([[{ hosts: ['agents.apps.acme.test'], secretName: 'agents-tls' }], { 'haproxy.router.openshift.io/timeout': '5m', own: 'word' }])
+
+    // its name service listens at another port, and a rule counts the port of the pod
+    const asks = (resources: Resource[]) => resources.filter(({ kind, spec }) => kind === 'NetworkPolicy' && JSON.stringify(spec.egress ?? []).includes('"port":53}'))
+    expect(asks(there.resources).map(({ metadata }) => metadata.name)).toEqual(asks(elsewhere.resources).map(({ metadata }) => metadata.name))
+    expect(asks(there.resources).length).toBeGreaterThanOrEqual(4)
+    for (const { spec } of asks(there.resources)) {
+      expect(spec.egress[0]).toEqual({
+        to: [...NAMES, { namespaceSelector: { matchLabels: { 'kubernetes.io/metadata.name': 'openshift-dns' } } }],
+        ports: [53, 5353].flatMap((port) => [{ protocol: 'UDP', port }, { protocol: 'TCP', port }]),
+      })
+    }
   })
 
   test('the choices of an installation: roles of a cloud, an own registry, own authorities, files, a folder, a way in', () => {

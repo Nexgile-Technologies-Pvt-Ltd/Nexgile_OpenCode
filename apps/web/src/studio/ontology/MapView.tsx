@@ -214,8 +214,10 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
     )
   }
   return (
-    <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0 min-[50rem]:flex-row" data-studio-map={project.id} data-map-view={view ?? 'wait'} data-ready={listed.about ? '' : undefined}>
-      <div className={`min-w-0 flex-col min-[50rem]:flex min-[50rem]:min-h-0 min-[50rem]:w-[24rem] min-[50rem]:flex-none min-[50rem]:border-e min-[50rem]:border-border ${isBeside ? 'hidden' : 'flex flex-1'}`} data-map-list="">
+    // From 50rem on the list and the entry scroll beside each other. The list never gets lower than its basis, in a low window 16rem:
+    // then the two are higher than the window and the page scrolls. The entry adds nothing to that height (contain)
+    <div className="flex min-w-0 flex-1 flex-col min-[50rem]:flex-row" data-studio-map={project.id} data-map-view={view ?? 'wait'} data-ready={listed.about ? '' : undefined}>
+      <div className={`min-w-0 flex-col min-[50rem]:flex min-[50rem]:w-[24rem] min-[50rem]:flex-none min-[50rem]:border-e min-[50rem]:border-border ${isBeside ? 'hidden' : 'flex flex-1'}`} data-map-list="">
         {views}
         {view === null && <LoadingRows label={t('studio.map.loading')} className="p-4" />}
         {view === 'questions' && (
@@ -242,7 +244,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
           <ShellLink href={path({ page: 'people' })} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-open-page="people">{t('studio.map.people.title')}</ShellLink>
         </p></>}
       </div>
-      <div className={`min-w-0 flex-1 flex-col min-[50rem]:flex min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto ${isBeside ? 'flex' : 'hidden'}`} data-map-pane="" data-keeps-place="page">
+      <div className={`min-w-0 flex-1 flex-col min-[50rem]:flex min-[50rem]:overflow-y-auto min-[50rem]:[contain:size] ${isBeside ? 'flex' : 'hidden'}`} data-map-pane="" data-keeps-place="page">
         <div role="status" className="empty:sr-only">
           {done && !isFinished && (
             <p className="flex min-w-0 flex-wrap items-center gap-x-3 border-b border-border bg-fill-selected px-4 py-2 text-label-sm" data-map-done="">

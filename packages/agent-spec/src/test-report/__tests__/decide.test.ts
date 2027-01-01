@@ -197,6 +197,6 @@ describe('an exception', () => {
 })
 
 test('a result of a case that is not in the set, and a case that is open and locked, are refused', async () => {
-  expect(reportOf({ cases: good(3), part: { results: runsOf('nobody', '+++') } })).rejects.toThrow('the test set has no such case')
-  expect(reportOf({ cases: [{ id: 'same', runs: '+++' }, { id: 'same', runs: '+++', locked: true }] })).rejects.toThrow('The case "same" is in the package and locked too.')
+  await expect(reportOf({ cases: good(3), part: { results: runsOf('nobody', '+++') } })).rejects.toThrow('the test set has no such case')
+  await expect(reportOf({ cases: [{ id: 'same', runs: '+++' }, { id: 'same', runs: '+++', locked: true }] })).rejects.toThrow('The case "same" is in the package and locked too.')
 })

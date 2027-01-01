@@ -119,6 +119,59 @@ describe('the query of a question', () => {
   })
 })
 
+describe('an order that an index of the company has', () => {
+  const ofIndex = (text: string, { engine = 'postgresql' as SqlEngine, nullable = true } = {}) => {
+    const found = checkQuestion(text, ASKABLE, { today: TODAY, limit: 1000 })
+    if (!found.ok) throw new Error(found.problems[0]!.message)
+    const made = writeQuestion(QUESTION_SQL[engine], found.question, new Map(found.question.tables.map(({ as, id }): [string, QuestionTable] => {
+      const table = described(id)
+      const columns = table.columns.map((column) => ({ ...column, nullable }))
+      return [as, { alias: as, fields: ASKABLE.tables.find((one) => one.id === id)!.fields, table: { ...table, columns }, clocks: { from: 'UTC', to: 'Europe/Berlin' }, seen: null }]
+    })), { today: TODAY, person: { id: 'u-7', email: null } }, { isPlain: false })
+    return { early: made.early, end: /\norder by [\s\S]*$/.exec(textOf(made))?.[0].trim() ?? null, where: /\n {2}where ([\s\S]*?)\n\) r/.exec(textOf(made))?.[1] ?? null, text: textOf(made) }
+  }
+  const NEWEST = 'select order_no, order_day from order order by order_day desc limit 20'
+
+  test('is that of the column itself, and the rows without a value are left out where they would stand in front', () => {
+    expect(ofIndex(NEWEST)).toMatchObject({ early: { isWhole: false }, end: 'order by r."in_order" desc\nlimit 21', where: 't0."ord_ts" is not null' })
+    expect(ofIndex(NEWEST.replace(' desc', ''))).toMatchObject({ early: { isWhole: true }, end: 'order by r."in_order"\nlimit 21', where: null })
+    // the database says that there are no such rows
+    expect(ofIndex(NEWEST, { nullable: false })).toMatchObject({ early: { isWhole: true }, where: null })
+    for (const [engine, newest, oldest] of [['mysql', null, "t0.`ord_ts` >= date '1000-01-01'"], ['mariadb', null, "t0.`ord_ts` >= date '1000-01-01'"], ['sqlserver', null, 't0.[ord_ts] is not null'], ['oracle', 't0."ord_ts" is not null', 't0."ord_ts" is not null']] as const) {
+      expect([engine, ofIndex(NEWEST, { engine }).where, ofIndex(NEWEST.replace(' desc', ''), { engine }).where]).toEqual([engine, newest, oldest])
+    }
+    // in MySQL a day that is always there can be "0000-00-00"
+    expect(ofIndex(NEWEST.replace(' desc', ''), { engine: 'mysql', nullable: false }).early).toEqual({ isWhole: false })
+    // a partner that is not there has no day either
+    expect(ofIndex('select c.name, o.order_day from customer c left join order o on o.customer = c.customer_no order by o.order_day desc', { nullable: false }).early).toEqual({ isWhole: false })
+    // a text can be there and hold nothing but spaces
+    expect(ofIndex('select order_no from order order by order_no desc', { nullable: false })).toMatchObject({ early: { isWhole: false }, where: `btrim(t0."ord_no"::text) <> ''` })
+  })
+
+  test('is only taken when what the answer shows has the same order, and never in a warehouse without an index', () => {
+    const plain = [
+      // two orders of one minute stand in the order of their numbers
+      'select order_no, order_day from order order by order_day desc, order_no', 'select net_amount * 2 as twice from order order by 1', "select date_trunc('month', order_day) as month from order order by 1", 'select blocked from customer order by blocked',
+      'select region, max(order_day) from order group by region', 'select order_no from order', 'select region, sum(net_amount) from order group by region order by 2 desc',
+    ]
+    for (const text of plain) expect([text, ofIndex(text).early, ofIndex(text).text.includes('in_order')]).toEqual([text, undefined, false])
+    // a day and an amount show all that is there, so what stands behind them counts as ever
+    expect(ofIndex('select order_no, net_amount from order order by net_amount desc, order_no').end).toBe('order by r."in_order" desc, case when r."order_no" is null then 1 else 0 end, r."order_no"\nlimit 1001')
+    for (const engine of ['snowflake', 'bigquery', 'databricks', 'redshift'] as const) expect([engine, ofIndex(NEWEST, { engine }).early]).toEqual([engine, undefined])
+    // nobody gets it who does not say that they can ask a second time
+    expect(write(NEWEST)).not.toHaveProperty('early')
+  })
+
+  test('gives the last day and the smallest amount as its first row', () => {
+    const { early, text } = ofIndex("select max(order_day) from order where region = 'AT'")
+    expect(early).toEqual({ isWhole: true, isOne: true })
+    expect(text).not.toContain('max(')
+    expect(text).toEndWith('\n    and t0."ord_ts" is not null\n) r\norder by r."in_order" desc\nlimit 1')
+    expect(ofIndex('select min(net_amount) from order', { engine: 'sqlserver' }).end).toBe('order by r.[in_order]\noffset 0 rows fetch next 1 rows only')
+    for (const own of ['select min(net_amount), max(net_amount) from order', 'select max(net_amount - 5) from order', "select max(net_amount) filter (where state = 'open') from order"]) expect([own, ofIndex(own).early]).toEqual([own, undefined])
+  })
+})
+
 describe('what comes back', () => {
   test('is a word for each part of a day', () => {
     const [monday, months] = [1, 12]

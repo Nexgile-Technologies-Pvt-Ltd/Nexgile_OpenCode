@@ -474,7 +474,7 @@ most_megabytes: 500            # without it, 500
 - MongoDB says whether it has an index for the first step of a question. With one, the documents that fit are counted, up to the limit. Without one it is the whole collection. The Runtime makes bytes
   of it with the size of the collection (`$collStats`). A view has no size, and there the time alone is the limit.
 - SQL Server, Oracle, Redshift and Databricks have no such number, and there the time alone is the limit. DynamoDB takes no [questions in plain language](questions.md#why-dynamodb-takes-no-questions).
-- A limit that is too small shows quickly: the answer is `too_expensive`, with both numbers. An index on the day of a large table makes most questions small.
+- A limit that is too small shows quickly: the answer is `too_expensive`, with both numbers. An index on the day of a large table makes most questions small, also [the newest 20 rows](questions.md#how-a-question-runs) of all.
 
 ## Reads in the name of a person
 

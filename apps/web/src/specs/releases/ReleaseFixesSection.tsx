@@ -359,7 +359,7 @@ export function ReleaseFixesSection({ orgId, orgSlug, projectId, projectKey, wri
         <h3 id={RELEASE_FIXES_ANCHOR} className="text-label-lg font-semibold">{t('specs.releaseFixes.title')}</h3>
         <SpecsProblemNotice problem={failed} onRetry={() => void load()} />
       </section>
-    ) : null
+    ) : failed ? null : <div data-answer-waits="" />
   }
   const params = (fix: ReleaseFix) => ({ orgId, projectId, fixId: fix.id })
   return (

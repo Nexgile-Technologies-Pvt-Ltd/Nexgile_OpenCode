@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { TASK_START_LIMITS, TASK_START_SECRET, TaskAddressChanged, TaskAddressMade, TaskList, TaskMessageContent, TaskMessageList, TaskMessageReceived, TaskOverview } from '@nexgile/platform-client'
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
 import { callWith, mintToken, type MintedToken } from '../../../../test/helpers/api-tokens.ts'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { newSecret } from '../address.ts'
 import { addMessages, readTask } from '../store.ts'
@@ -230,6 +231,14 @@ describe('a message', () => {
       await s.flag(true)
     }
     // the same address again, and the task that the runner said nothing of meanwhile
+    expect((await s.send(url, {})).status).toBe(202)
+  })
+  test('nothing is taken in for an organisation that is suspended, without its own key or deleted, and the same address goes on afterwards', async () => {
+    const { ws, id, url } = await fresh()
+    const answers: Record<string, unknown> = {}
+    await whileShut(s.w.t.admin, s.A, async (state) => { answers[state] = codeOf(await s.send(url, { title: 'Not now' })) })
+    expect(answers).toEqual({ suspended: [403, 'org_suspended'], 'without its own key': [403, 'own_key_refused'], deleted: [404, 'not_found'] })
+    expect(await s.messages(ws, id)).toEqual([])
     expect((await s.send(url, {})).status).toBe(202)
   })
   test('Linear is answered 200, because it takes every other answer for a failure', async () => {

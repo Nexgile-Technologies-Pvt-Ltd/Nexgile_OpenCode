@@ -191,9 +191,19 @@ describe('the page that takes it', () => {
     expect((await k.schedule(page, order.id)).runs.map(({ state }) => state)).toEqual(['sent', 'sent'])
   })
 
+  test('a time before the first row of the source has no number, so nobody takes a 0 for it, and the page stays as it is', async () => {
+    const page = await ofToday()
+    for (const keep of [false, true]) {
+      const { code, said } = await use(page, { keep, during: 'last year' })
+      expect([code, said]).toMatchObject([200, { card: null, no: { why: 'no_rows', message: expect.stringContaining('is of 2026-01-15') }, page: { version: page.version } }])
+    }
+    expect((await row(page.id)).version).toBe(page.version)
+    expect(await changesOf(page)).toBe(0)
+  })
+
   test('two at the same moment: one of them takes it, and the other one hears that the page is another one', async () => {
     const page = await ofToday()
-    const both = await Promise.all([use(page, { keep: true }), use(page, { keep: true, during: 'last year' }, k.a.admin)])
+    const both = await Promise.all([use(page, { keep: true }), use(page, { keep: true, during: 'this year' }, k.a.admin)])
     expect(both.map(({ code }) => code).toSorted()).toEqual([200, 409])
     expect((await row(page.id)).version).toBe(page.version + 1)
     expect(await changesOf(page)).toBe(1)

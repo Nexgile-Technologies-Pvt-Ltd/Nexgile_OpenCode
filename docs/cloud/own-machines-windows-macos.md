@@ -29,17 +29,20 @@ a yes before it shows the commands.
   the files of the people of the machine, install anything for the whole machine, or read the key and the certificates of the program.
 - **The firewall of the system.** That account reaches nothing outside of the machine by itself. Each workspace has a small gateway, which lets through what your organisation allows for it, as on Linux.
   Some connections Windows makes itself, for every program that asks: to the folders and the printers that other computers share. The firewall cannot tell for whom, so while the program is installed **nobody on
-  that computer reaches shared folders and printers of other computers**, but for the addresses that `network.windows` names ([settings](#the-settings-of-both)). On a Mac nobody can `ping` another computer, for the same reason.
+  that computer reaches shared folders and printers of other computers**, but for the addresses that `network.windows` names ([settings](#the-settings-of-both)). On a Mac nobody can `ping` another computer, for the same reason, and **nobody reaches
+  the shared folders of other computers** at their usual ports (SMB, AFP and NFS), but at the addresses that `network.macos` names.
 - **Every copy of a workspace is made by that account too**: a snapshot, and the files that come back from one. So no link and no second name of a file leads the program, which may do everything, to a file of somebody
   else. What the account may not read is not in the snapshot, and the log of the program says how many files that were (`snapshot.files_left_out`).
-- **On a Mac the sandbox of the system besides**, which our desktop app uses too: a command of the agent writes only to the folders of its workspace. Windows has none that programs such as MSBuild work in, so there the
-  account alone is the wall.
+- **On a Mac the sandbox of the system besides**, which our desktop app uses too: a command of the agent writes only to the folders of its workspace. It opens no folder
+  of another computer, at any port, and starts nothing outside of its sandbox, so `open` and `launchctl` are refused; an app starts with the file inside of it, `Name.app/Contents/MacOS/Name`.
+  Windows has none that programs such as MSBuild work in, so there the account alone is the wall.
 
 **What nothing keeps apart:**
 
-- **Workspaces from each other.** All workspaces of the machine work as the same account. A program in one can read the files of another.
+- **Workspaces from each other.** All workspaces of the machine work as the same account. A program in one can read the files of another, and reaches the servers that another started at `localhost`.
 - **The machine's strength.** A build can take all processors, all memory and the whole disk.
 - **Names.** Both systems ask for the address of a name through a service of their own. A program in a workspace can ask for a name that it made up, and whoever answers for that name learns it.
+- **An app in Apple's simulator, or one that a person opens on the screen of a Mac.** It has the firewall and not the sandbox, so it could open a shared folder at a port that is not the usual one.
 - **Services of the system that fetch something for whoever asks.** Windows and macOS have many, and new versions bring more: one that downloads in the background, for example, works for every program of a person who
   is signed in. The ways that are known to take much out are closed, and tests on a real Windows and a real Mac look for packets that leave. That is less than the wall of a container. Where it matters, put a wall outside of
   the machine, too: let the firewall of your network give this machine nothing but the address of Nexgile, what your organisation allows for workspaces, and the updates of the system.
@@ -98,6 +101,7 @@ They are [those of Linux](own-machines.md#the-settings), on Windows in `C:\Progr
   folder must be new or empty, its path has at most 45 letters and no spaces, and the disk has to keep the rights of files (NTFS or ReFS; on a Mac not one that ignores ownership).
 - `"network": { "windows": ["10.20.0.5/32"] }` is for Windows alone: the private addresses that Windows itself may still reach, for a shared folder, a printer, a disk in the network (iSCSI), a VPN that is a driver of
   Windows, the file that says which proxy to take (PAC), or the domain controllers, when the computer is in a domain and should get its rules. A workspace can ask Windows for the same addresses, so name single ones, and nothing that everybody may write to.
+- `"network": { "macos": ["10.20.0.5/32"] }` is the same for a Mac, which closes less: the private addresses whose shared folders (SMB, AFP, NFS) the Mac may still open.
 - A change counts after the service started again: on Windows `Restart-Service NexgileMachine`, on a Mac `sudo launchctl kickstart -k system/com.nexgileaidynamics.machine`.
 
 ## Workspaces there
@@ -107,7 +111,7 @@ Windows never starts on Linux, and the other way round. The same holds for pools
 
 - **Commands** run in Git Bash on Windows and in zsh on a Mac. The agent is told which system it is on, how to call a program that expects `cmd.exe` or PowerShell, and how to find MSBuild and Xcode.
 - **Line endings** are left as they are in the repository.
-- **The terminal** is PowerShell on Windows and zsh on a Mac, as the agent's account.
+- **The terminal** is Git Bash on Windows and Bash on a Mac, as the agent's account.
 - **Updates** of the program leave workspaces alone, as on Linux. When the computer itself restarts, workspaces start again when somebody opens them, or a thread needs them.
 
 ## The Screen panel
@@ -178,6 +182,8 @@ The app shows each of these in grey, with the reason.
 | *… has other files in it* | The folder that the settings name is not new or empty. `remove` would take those files away too, so the program wants one of its own. |
 | *The firewall of this Windows is switched off* | Switch it on. Without it a workspace could reach every address of your network, so none starts. |
 | A shared folder, a printer or the rules of the domain do not reach this Windows any more | The program closes that way, because Windows opens it for workspaces too. Name the address in [`network.windows`](#the-settings-of-both) and start the service again. |
+| A shared folder does not open any more on this Mac | The same: name its address in [`network.macos`](#the-settings-of-both) and start the service again. |
+| `open` says that it may not, in a command of a workspace | It would start a program outside of the sandbox. Start the file inside of the app, `Name.app/Contents/MacOS/Name`. |
 | *The account … is one of its administrators* | Take it out of that group. |
 | *Nobody is signed in as …* | Only the Screen panel and programs with a window need it. [See above](#the-screen-panel). |
 | *This Mac has no Xcode with a simulator* | Install Xcode, open it once, and take *iOS* under Settings, Components. |
@@ -190,4 +196,4 @@ nexgile-machine remove          # Windows, as an administrator; on a Mac with su
 ```
 
 It asks once, and then takes away the service, the workspaces with their disks, the snapshots, the account with its home folder, and the rules in the firewall. **What was not pushed is lost.** It names the two files that are left,
-the settings and the program itself, which you delete by hand. When Windows still holds the home folder of the account, it names that one too: delete it after the next start of the computer. Remove the machine on the page as well.
+the settings and the program itself, which you delete by hand. When Windows still holds the home folder of the account, it names that one too: it goes with the next start of the computer. Remove the machine on the page as well.

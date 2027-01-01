@@ -4,8 +4,9 @@
  * to be made for it, and on a Windows that is free for it (`NEXGILE_TEST_THIS_MACHINE=1`, ../scripts/ci.ts).
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { chmodSync, chownSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, chownSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { removeFolder } from '@nexgile/shared/utils/remove-folder'
 import type { Log } from '../src/log.ts'
 import { MacAccount, type Account, type Run } from '../src/native/account.ts'
 import { Disks, DiskSnapshots } from '../src/native/disks.ts'
@@ -45,7 +46,7 @@ describe.skipIf(!isRoot && !isWhole)('copies of what an agent wrote', () => {
     snapshots = new DiskSnapshots(folder, disks, log)
   })
   afterAll(async () => {
-    rmSync(folder, { recursive: true, force: true, maxRetries: 20 })
+    await removeFolder(folder, 20_000)
     if (isWhole) await removeNative({ folder }, systemHere() as NativeSystem)
   })
 
@@ -89,7 +90,10 @@ describe.skipIf(!isRoot && !isWhole)('copies of what an agent wrote', () => {
       if (to.endsWith('.new')) symlinkSync(theirs, join(to, 'd'), isWindows ? 'junction' : 'dir')
     }
     try {
-      await expect(back(one)).rejects.toThrow('restoring the snapshot failed')
+      const came = await back(one).then((at) => at, (err: Error) => err)
+      // Windows puts the folder of the snapshot in the place of the link; what it led to is as it was, below
+      if (isWindows && typeof came === 'string') expect([lstatSync(join(came, 'd')).isSymbolicLink(), everythingIn(came)]).toEqual([false, 'of the workspace'])
+      else expect(String(came)).toContain('restoring the snapshot failed')
     } finally {
       account.give = give
     }

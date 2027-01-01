@@ -256,6 +256,18 @@ the same release (`BUN_VERSION` in `scripts/build/common.ts`, with its licence t
 Dependabot sees the cloud images only, so it offers no other release of Bun for them (`.github/dependabot.yml`):
 somebody moves all of them by hand, after the tests have run on the new release.
 
+### Before the pin goes to 1.5
+
+On 30 December 2026 four of the cloud images ran on 1.5.0 for a few hours, and went back because no test had run on it. On
+1 January 2027 the tests began to run on 1.5.0, on Linux: every
+program of `agents:dev` starts, the Console is built, and the first 325 test files without a database are green. The rest still runs,
+and what it finds comes here. What was found, and what is left to do for whoever raises the pin:
+
+| What | With 1.5 | State |
+| --- | --- | --- |
+| A packed answer (gzip, deflate, Brotli, Zstandard) that ends too early, though its length or its last part says that it was all | `fetch` gives the half that came, without an error. Up to 1.4 it fails. A connection that only reads a list, a page or an export would take half of it for the whole | **Open.** `packages/agent-runtime/src/http/__tests__/cut-short.test.ts` fails with 1.5 until the Runtime looks at the end of the packing itself: `fetch` with `decompress: false`, and a `DecompressionStream`, which fails for such an end in both versions. Every other caller of `fetch` needs the same look, `safeFetch` of platform-api first |
+| `expect(…).rejects` and `expect(…).resolves` without `await` | The test goes on before the answer is there. Up to 1.4 it stood still at that line | Done: every one has its `await`, and `scripts/__tests__/waited-for-refusals.test.ts` keeps it so |
+
 Until 3 December 2026 the pin was 1.3.10. On Windows it crashed partway through the unit run (a segmentation fault
 in its garbage collector, DSK-06), its `bun install` hung at "Resolving dependencies" until the job's limit, and the
 unit tests below were skipped there, each while `Bun.version` was older than the first release that passes it. On

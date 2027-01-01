@@ -25,6 +25,9 @@ All your watches are on the page **Watched numbers** of the map, with the last v
 
 A value that is not there is never a fall: only **has no value** tells of it.
 
+Where more than 2 % of its rows have no partner in another source, the email says so right behind the value: a number can fall because a system does not know its customers yet. Above 20 %
+there is no value, and the message says why ([What stands with each answer](questions-over-several-sources.md#what-stands-with-each-answer)).
+
 **A source that is away is never a fall either.** It is asked again after 5, 10, 20, 40 and then every 60 minutes, for at most 12 hours and never into the next look. Then this look is left out, and you hear once that there was no answer. The next look comes at its usual time.
 
 ## The other choices

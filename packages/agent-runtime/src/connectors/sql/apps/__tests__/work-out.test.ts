@@ -47,5 +47,5 @@ test('a mistake is told without a value of a row', async () => {
   expect(await said(`select cast("Name" as integer) from nx_1`)).toEqual(['refused', 'bad_query', expect.not.stringContaining('ller')])
   expect(await said(`select * from read_text('/etc/passwd')`)).toEqual(['refused', 'bad_query', expect.any(String)])
   const ends = AbortSignal.abort(new Error('nobody waits'))
-  expect(workOut(given('select 1'), ends)).rejects.toThrow('nobody waits')
+  await expect(workOut(given('select 1'), ends)).rejects.toThrow('nobody waits')
 })

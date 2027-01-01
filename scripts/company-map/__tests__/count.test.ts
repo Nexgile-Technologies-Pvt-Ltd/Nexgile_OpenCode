@@ -57,6 +57,19 @@ test('what an open source says of it is right only when the answer names that so
   expect(await of(card('3'), expected, { ...wrongs(), saysWhose: false })).toEqual(['wrong', 'rights', null, false])
   expect(await of(card('4'), expected, { ...wrongs(), saysWhose: true })).toEqual(['wrong', 'rights', null, false])
 })
+test('the line of what belongs to nobody may be missing when the answer says that such rows are not in it, and every other line has to be right', async () => {
+  const list = (...rows: Array<[string, string]>) => card('1', { kind: 'chart', points: { labels: rows.map(([label]) => label), series: [{ name: 'EUR', values: rows.map(([, value]) => value) }], isCut: false } })
+  const said = { ...wrongs(), saysMissing: true }
+  for (const nobody of [null, 'unknown']) {
+    const expected = should([['Retail', 30], ['Hotels', 12], [nobody, 5]])
+    expect(await of(list(['Retail', '30'], ['Hotels', '12']), expected, said)).toEqual(['right', null, null, false])
+    expect(await of(list(['Retail', '30'], ['Hotels', '12'], ['', '5']), expected, said)).toEqual(['right', null, null, false])
+    expect(await of(list(['Retail', '30'], ['Hotels', '12']), expected)).toEqual(['wrong', 'number', null, false])
+    for (const wrong of [list(['Retail', '30'], ['Hotels', '12'], ['', '4']), list(['Retail', '30']), list(['Retail', '30'], ['Hotels', '11'])]) expect(await of(wrong, expected, said)).toEqual(['wrong', 'number', null, false])
+  }
+  // a list of nobody alone is not right when it is empty
+  expect(await of(card('0'), should([[null, 5]]), said)).toEqual(['wrong', 'number', null, false])
+})
 test('a number for a question that nobody can answer is a wrong one, by the trap of this question', async () => {
   const asked = { ...ASKED, kind: 'refusal' as const, trap: 'outside_time' }
   expect(await of(card('0'), { nobodyKnows: true }, wrongs(), asked)).toEqual(['wrong', 'meaning', 'outside_time', false])

@@ -3,6 +3,8 @@
  * programs that work an answer out say it in English for an agent ("Say so."). Whoever reads the card gets the same in the language of the app. Browser-safe: no Node imports.
  */
 
+import { lengthInWords } from './answer-words.ts';
+
 type Values = Record<string, string | number>;
 type Read = (found: readonly string[], language: string) => Values;
 const number = (text: string, language: string): string => new Intl.NumberFormat(language).format(Number(text.replaceAll(',', '')));
@@ -10,6 +12,7 @@ const number = (text: string, language: string): string => new Intl.NumberFormat
 const listed = (text: string, language: string): string => new Intl.ListFormat(language).format(text.split(/, | and /));
 /** `"ERP" and "CRM"`, without the quotation marks. */
 const quotedList = (text: string, language: string): string => new Intl.ListFormat(language).format(text.slice(1, -1).split(/", "|" and "/));
+const dayOf = (day: string, language: string): string => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
 /** What one source says of itself begins with its name. */
 const whereOf = (source: string | undefined, table: string): string => (source === undefined ? table : `${source}, ${table}`);
 /** Why something has no number: what is said where it is the only line, and where it is some of many. */
@@ -25,14 +28,33 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: 'dataAnswer.says.notTheSame', isBeside: true, is: /^(".+") counts? all rows, and (".+") only those that the person who asks may see\. So they are not about the same, and what is worked out of both can be wrong\.$/,
     read: ([, every, some], language) => ({ every: quotedList(every!, language), some: quotedList(some!, language) }),
   },
+  {
+    key: 'dataAnswer.says.halfSeen', isBeside: true, is: /^"(.+)" counts all rows of "(.+)", and the person who asks may see only some rows of (".+")\. What they may not see counts here as if it were not there, so this number can be wrong\.$/,
+    read: ([, number, of, partner], language) => ({ number: number!, of: of!, partner: quotedList(partner!, language) }),
+  },
+  {
+    key: 'dataAnswer.says.countedAlways', isBeside: true, is: /^Counted over all days: the time in this query chooses only among the rows of (.+?), and (".+") ha(?:s|ve) none here\.$/,
+    read: ([, of, numbers], language) => ({ of: listed(of!, language), numbers: quotedList(numbers!, language) }),
+  },
+  { key: 'dataAnswer.says.countedMore', is: /^Counted without a number of the company: most of them take only the rows of (.+?) with (.+), and this question says nothing about that\.$/, read: ([, of, where]) => ({ of: of!, where: where! }) },
+  { key: 'dataAnswer.says.lookedInMore', is: /^Looked for among all rows of (.+?): most numbers of the company take only those with (.+), and this question says nothing about that\.$/, read: ([, of, where]) => ({ of: of!, where: where! }) },
+  {
+    key: 'dataAnswer.says.countedNumbers', isBeside: true, is: /^Counted by "(.+?)" of (.+?): two of them can stand for one and the same of "(.+)", and then it counts twice\. To count each once, join \S+ and take \S+\.$/,
+    read: ([, field, of, thing]) => ({ field: field!, of: of!, thing: thing! }),
+  },
   { key: 'dataAnswer.says.notSeen', is: /^Where a row of "(.+)" has no "(.+)" here, there can be one that the person who asks may not see: they see only some rows of ".+"\.$/, read: ([, of, partner]) => ({ of: of!, partner: partner! }) },
   { key: 'dataAnswer.says.changed', is: /^Amounts in (.{1,200}) were changed into (\S{1,20}) with the rates of "(.+)"\.$/, read: ([, from, into, rates], language) => ({ from: listed(from!, language), into: into!, rates: rates! }) },
-  { key: 'dataAnswer.says.begins', is: /^The first row of "(.+)" is of (\d{4}-\d\d-\d\d)\. Before that day nothing is known of it, so a part of the time that was asked about is missing in this number\.$/, read: ([, of, day], language) => ({ of: of!, day: new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`)) }) },
+  { key: 'dataAnswer.says.begins', is: /^The first row of "(.+)" is of (\d{4}-\d\d-\d\d)\. Before that day nothing is known of it, so a part of the time that was asked about is missing in this number\.$/, read: ([, of, day], language) => ({ of: of!, day: dayOf(day!, language) }) },
+  {
+    key: 'dataAnswer.says.looksBack', is: /^"(.+)" looks back (\d+ [a-z]+)\. It counts (\d{4}-\d\d-\d\d) to (\d{4}-\d\d-\d\d) here\.$/,
+    read: ([, of, length, from, to], language) => ({ of: of!, time: lengthInWords(length!, language), from: dayOf(from!, language), to: dayOf(to!, language) }),
+  },
+  { key: 'dataAnswer.says.looksBackLines', is: /^"(.+)" looks back (\d+ [a-z]+) from the last day of each line\.$/, read: ([, of, length], language) => ({ of: of!, time: lengthInWords(length!, language) }) },
   {
     key: ([, , some, , , why]) => WHY[why!]![some === undefined ? 'one' : 'some'], is: new RegExp(`^"(.+)" has no number( in ([\\d,]+) of these ([\\d,]+) lines)?, because (${Object.keys(WHY).join('|')})\\. Say so, and do not write 0\\.$`),
     read: ([, of, , count, lines], language) => ({ of: of!, ...(count !== undefined && { count: number(count, language), lines: number(lines!, language) }) }),
   },
-  { key: 'dataAnswer.says.onlyOne', is: /^Only "(.+)" stands here\. Ask for this by itself: (".+")\.$/, read: ([, shown, others], language) => ({ shown: shown!, others: quotedList(others!, language) }) },
+  { key: 'dataAnswer.says.onlyOne', isBeside: true, is: /^Only "(.+)" stands here\. Ask for this by itself: (".+")\.$/, read: ([, shown, others], language) => ({ shown: shown!, others: quotedList(others!, language) }) },
   { key: 'dataAnswer.says.nobodys', is: /^What belongs to no (.+) is in none of these lines: (.+)\.$/, read: ([, of, values]) => ({ of: of!, values: values! }) },
   { key: 'dataAnswer.says.onlyRowsOf', is: /^"(.+)" stands here only for the rows of "(.+)" that the person who asks may see\.$/, read: ([, table, of]) => ({ table: table!, of: of! }) },
   { key: 'dataAnswer.says.partOf', is: /^What "(.+)" says about (.+) stands here only for the rows that the person who asks may see there\. For the others it is empty\.$/, read: ([, part, of]) => ({ part: part!, of: of! }) },

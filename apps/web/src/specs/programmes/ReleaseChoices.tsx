@@ -125,7 +125,7 @@ export function ReleaseChoices({ programmeId, org, projectId, projectKey, client
   const [problem, setProblem] = useState<{ id: string; problem: SpecsProblem } | null>(null)
   const [said, setSaid] = useState('')
   const running = useRef(false)
-  if (state.status === 'loading') return null
+  if (state.status === 'loading') return <div data-answer-waits="" />
   if (state.status === 'error') return <SpecsProblemNotice problem={programmeProblem(state.error)} onRetry={() => void reload(false)} />
   const planned = state.value.planned.filter(r => r.programmeId === programmeId)
   if (planned.length === 0) return null

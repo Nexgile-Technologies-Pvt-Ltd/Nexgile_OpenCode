@@ -7,7 +7,8 @@ import type { Json } from '@nexgile/agent-spec/expr'
 import { ApprovalMailSchema, bordersOf, type Missing } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import { i18n } from '@nexgile/shared/i18n'
-import { formatList, formatNumber, formatPercent } from '../../format'
+import { lengthInWords } from '@nexgile/shared/databases/answer-words'
+import { activeLanguage, formatList, formatNumber, formatPercent } from '../../format'
 import * as v from '../changes/values'
 import type { Phrase, Speaker } from '../changes/values'
 import { limitLines, objectLines, shapeLines, speakerOf } from '../data-words'
@@ -126,6 +127,7 @@ const HOW: Readonly<Record<string, Lines>> = {
   where: one(v.rowsCondition),
   unit: one(v.plain),
   day: one(v.plain),
+  looks_back: (value) => [lengthInWords(String(value), activeLanguage())],
   known: one(v.known),
   rates: (value, say) => [(fieldsOf(value).object === undefined ? v.ratesOfObject : v.ratesOfNumber)(value, say)],
   question: one(v.plain),
@@ -170,7 +172,7 @@ const MATCH_HOW: Readonly<Record<string, Lines>> = {
 /** The fields of each kind in the order in which a person reads them. What is not here comes behind them. */
 const ORDER: Readonly<Record<MapKind, readonly string[]>> = {
   object: ['description', 'questions', 'rates', 'fields', 'key', 'table'],
-  number: ['description', 'object', 'thing', 'formula', 'where', 'unit', 'rates', 'day', 'also', 'known'],
+  number: ['description', 'object', 'thing', 'formula', 'where', 'unit', 'rates', 'day', 'looks_back', 'also', 'known'],
   example: ['description', 'question', 'also', 'query'],
   link: ['description', 'from', 'to', 'many', 'when', 'missing'],
   thing: ['description', 'in', 'leading', 'leads'],

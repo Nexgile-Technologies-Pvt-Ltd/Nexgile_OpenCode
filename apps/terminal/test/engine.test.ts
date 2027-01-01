@@ -174,7 +174,7 @@ describe('sources, pages and the doctor', () => {
   })
 
   it('opens nothing but pages of the web, whatever a source names', async () => {
-    for (const url of ['file:///etc/passwd', 'vscode://open?x', 'javascript:1']) expect(openPage(url)).rejects.toThrow('Only pages of the web are opened.')
+    for (const url of ['file:///etc/passwd', 'vscode://open?x', 'javascript:1']) await expect(openPage(url)).rejects.toThrow('Only pages of the web are opened.')
   })
 
   it('opens a page only where the person sits', () => {

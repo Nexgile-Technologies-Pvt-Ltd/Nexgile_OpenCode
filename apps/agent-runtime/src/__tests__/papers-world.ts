@@ -145,6 +145,17 @@ export async function papersBase(program: Program, papers: ReadonlyArray<Pick<Gi
   }
 }
 
+/** What people have approved as facts of these papers: who pays within how many days. */
+export const PAPERS_FACTS = {
+  kinds: [{ id: 'customer', title: 'Customer', about: 'A company that buys from us.' }, { id: 'payment_term', title: 'Payment term', about: 'So many days to pay an invoice.' }],
+  links: [{ id: 'pays_within', title: 'pays within', back: 'is agreed with', from: 'customer', to: 'payment_term', one: null, about: '' }],
+}
+/** A paper that says it, and the fact in it. */
+export function termsOf(name: string, days: number, key = `terms-${days}.md`) {
+  const text = `${name} pays within ${days} days.`
+  return { paper: { key, title: `Terms of payment, ${days} days`, text }, fact: { document: key, from: { kind: 'customer', name }, link: 'pays_within', to: { kind: 'payment_term', name: `${days} days` }, words: text } }
+}
+
 export const asker = async (program: () => Program, name: string, roles: string[], areaId = 'finance'): Promise<Talker> => new Talker(program, await personOf(program(), name, roles, areaId), areaId, PAPERS)
 const personOf = (program: Program, name: string, roles: string[], areaId: string): Promise<TestCaller> => addPerson(program, name, { [areaId]: roles }, { endsAt: new Date(program.runtime.clock.now().getTime() + 30 * 86_400_000) })
 

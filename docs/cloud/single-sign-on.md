@@ -196,12 +196,30 @@ A provider goes `draft` → `tested` → `active`, and any state → `disabled`:
   secret changed fails with `config_changed`.
 - **Activate** works only from `tested` (409 `not_tested`); a second active provider is refused (409
   `active_provider_exists`), also when two owners activate two providers at the same moment (a unique index decides).
-- **Update** of the issuer, client id or secret makes a tested provider a draft again; for the active provider it is
-  refused (409 `provider_active`: disable it first). Other fields change in any state.
+- **Update** of the issuer, client id or secret makes a tested provider a draft again. For the active provider another issuer
+  or client id is refused (409 `provider_active`: disable it first), and a new secret waits for its first use ([a new client
+  secret](#a-new-client-secret)). Other fields change in any state.
 - **Disable** and **delete** revoke every session the provider made (`revoked_reason: 'sso_provider_disabled'`; those
   people sign in again through the default provider); a disabled provider cannot be tested again (409
   `provider_disabled`): add it again. A deleted organisation's providers are deleted by its `onOrgDeleted` hook, after
   their sessions are revoked.
+
+### A new client secret
+
+Most identity providers let a client secret work for two years at the most, and some for a few months. With its last day over nobody
+signs in through the provider any more. So:
+
+- **Its last day** (`oidcClientSecretEndsOn`, a day, optional) is entered with the secret, as the identity provider shows it. It stands
+  at the provider on the settings page, from 30 days before on as a notice. An identity provider tells nobody this day by itself.
+- **The next one while the provider is on.** `PATCH …/sso/providers/:providerId` with `oidcClientSecret` (and its day) keeps the
+  provider on. The new secret is used from the next sign-in on. As soon as the identity provider accepts it, it takes the place of the
+  one before, with its day, and the one before is deleted. Nobody is signed out and enforcement stays.
+- **One that does not work locks nobody out.** When the identity provider does not know the new secret (`invalid_client`,
+  `unauthorized_client` or 401), the same sign-in goes on with the one before. The new one is then tried again every 10 minutes at the
+  earliest, because some identity providers need a while until a new secret works everywhere.
+- **Test sign-in** of the provider tries the new secret alone, at once, so its result tells about the new one.
+- `oidc.nextClientSecret` of the provider says that one waits: `since`, `endsOn`, and `refusedAt` when it did not work. `oidcClientSecret:
+  null` takes it away. A secret that is entered meanwhile takes its place. `oidcClientSecretEndsOn` alone changes the day of the newest one.
 
 ## Signing in through an organisation's provider
 
@@ -366,7 +384,8 @@ sessions made afterwards.
   URI; SAML: this service's metadata URL and ACS URL, and the certificates with their expiry), its state, the result
   of its last test with the attributes the provider sent (kept 10 minutes), and the buttons its state allows: Test
   sign-in (the owner signs in at the provider and comes back with `?test=succeeded` or `?test=failed&reason=<code>`),
-  Turn on, Turn off and Remove (both confirmed). A SAML provider has **Update metadata** too, for its next signing certificate
+  Turn on, Turn off and Remove (both confirmed). An OpenID Connect provider has **New client secret** too, also for its last
+  day alone ([a new client secret](#a-new-client-secret)). A SAML provider has **Update metadata** too, for its next signing certificate
   ([certificates](#certificates)). While it is on, the metadata has to be of the same identity provider: its entity id and
   sign-in address.
 - **People from your directory** ([directory.md](directory.md)): the address and the tokens for Entra ID, Okta or Google Workspace, who came from there and where
@@ -543,7 +562,7 @@ The owner's routes are all `session` routes (an API token cannot change single s
 | `sso.providers.list` | `GET /api/v1/orgs/:orgId/sso/providers` | 200 `{ items }` |
 | `sso.providers.create` | `POST /api/v1/orgs/:orgId/sso/providers` | 201, the provider (`draft`); 400 naming a SAML field (metadata, certificate or SSO URL); 409 `provider_limit`. `Idempotency-Key` is refused: the request holds the secret |
 | `sso.providers.get` | `GET /api/v1/orgs/:orgId/sso/providers/:providerId` | 200 |
-| `sso.providers.update` | `PATCH /api/v1/orgs/:orgId/sso/providers/:providerId` | 200; 400 for a field of the other kind; 409 `provider_active` |
+| `sso.providers.update` | `PATCH /api/v1/orgs/:orgId/sso/providers/:providerId` | 200; 400 for a field of the other kind; 400 `oidcClientSecretEndsOn` for a day that is over; 409 `provider_active` |
 | `sso.providers.delete` | `DELETE /api/v1/orgs/:orgId/sso/providers/:providerId` | 204 |
 | `sso.providers.test` | `POST /api/v1/orgs/:orgId/sso/providers/:providerId/test` | 200 `{ url }` and the sign-in cookie; 400 naming `oidcIssuer`; 409 `provider_disabled` |
 | `sso.providers.activate` | `POST /api/v1/orgs/:orgId/sso/providers/:providerId/activate` | 200; 409 `not_tested`, `active_provider_exists`, `certificate_expiring` |
@@ -633,6 +652,8 @@ providers' forms publish it.
   `sso_saml_assertions` (the replay cache: provider, assertion id, `expires_at`; only the system role reads or writes
   it, [GLOBAL_TABLES.md](../../packages/db/migrations/GLOBAL_TABLES.md)). `config_version` also grows with each
   change of the entity id, SSO URL or certificates.
+- Migration `0843_sso_client_secret_ends.sql`: the last day of the client secret, and the next secret (sealed), its last day, since when it waits
+  and when the identity provider did not know it.
 - Migration `0376_sso_group_roles.sql`: `org_identity_providers.group_roles` (the owner's table) and `memberships.role_group` (the group that
   gave a member their role; null when somebody chose it).
 - Audit events ([audit-log.md](audit-log.md)), target `org_domain`: `sso.domain.added`, `sso.domain.verified`
@@ -642,7 +663,7 @@ providers' forms publish it.
 - Audit events of providers, target `org_identity_provider`: `sso.provider.created` (`kind`, the `host` of the
   issuer or of the SAML SSO URL),
   `.updated` (the names of the fields; `reset` when it became a draft again), `.tested` (null or the failure
-  `reason`), `.activated`, `.disabled` (`previous_state`) and `.removed` (`kind`, `state`, `reason` `removed` or
+  `reason`), `.activated`, `.secret_changed` (by the system: a new client secret worked and took the place of the one before), `.disabled` (`previous_state`) and `.removed` (`kind`, `state`, `reason` `removed` or
   `org_deleted`). Of sign-ins, in the organisation's log: `auth.sso.sign_in.succeeded` (target the session;
   `provider_id`, `user_id`, `created`, `linked`, `jit` and `jit_skipped`) and `auth.sso.sign_in.failed` (`provider_id`,
   the sign-in error code as `reason`; for SAML the reason of [What the service checks](#what-the-service-checks)), besides the `auth.sign_in.*` rows of every sign-in; `sso.member.jit_added`
@@ -650,7 +671,8 @@ providers' forms publish it.
 - Logs: `sso_domain_check` (organisation, domain id, domain, outcome, `via` `verify` or `recheck`, the DNS error code
   when unavailable), `sso_domain_taken`, `sso_domain_lapsed` (warn), `sso_domains_recheck_queued`. Never the token.
 - Logs of providers: `sso_sign_in_failed` (warn: organisation, provider, the reason; never a token, the ID token or
-  the secret), `sso_provider_tested`, `sso_provider_test_refused` (why the issuer was refused),
+  the secret), `sso_client_secret_changed` (info), `sso_client_secret_refused` (warn: the next client secret does not work; people sign in with
+  the one before) and `sso_client_secret_not_settled` (warn: which of the two worked could not be written down), `sso_provider_tested`, `sso_provider_test_refused` (why the issuer was refused),
   `sso_provider_sessions_revoked`, `sso_org_deleted`; a sign-in's `auth_sign_in` line names the provider
   `org:<providerId>`. For SAML also `sso_saml_refused` (info: the provider, the reason and what the check said,
   never the response) and `sso_certificate_expiring` (warn: organisation, provider, fingerprint, `notAfter`, days

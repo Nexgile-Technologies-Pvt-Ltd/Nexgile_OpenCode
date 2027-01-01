@@ -202,6 +202,21 @@ test('for somebody who sees only their invoices and all calls, a number of both 
   await a.set(a.erp, { rows: { by: 'column', tables: ['invoices', 'debtors', 'abroad', 'rates'].map(all) } })
   expect(await apart('SELECT calls_per_hundred')).toBe(false)
 }, 60_000)
+test('for somebody who sees all invoices and only their accounts, a number that looks for the account of each invoice says beside it that it can be wrong', async () => {
+  const NOTE = '"Turnover in the North" counts all rows of "Invoice", and the person who asks may see only some rows of "Account". What they may not see counts here as if it were not there, so this number can be wrong. Say this right beside the number.'
+  const north = INVOICES.find(({ customer }) => regionOf(customer) === 'North')!.customer
+  const ofOne = euros(INVOICES.filter(({ customer }) => customer === north).reduce((sum, { cents }) => sum + cents, 0))
+  await a.fields(a.editor, { own_accounts: [accountNo(north)] })
+  const sees = (own: boolean) => a.set(a.crm, { rows: { by: 'column', tables: ['accounts', 'complaints', 'calls'].map((name) => (own && name === 'accounts'
+    ? { schema: 'sales', name, sees: 'own' as const, column: 'account_no', is: 'field' as const, field: 'own_accounts' } : { schema: 'sales', name, sees: 'all' as const, column: null, is: null, field: null })) } })
+  await sees(true)
+  const { answer } = await a.ask('SELECT turnover_north')
+  expect([answer!.rows, answer!.notes.filter((note) => note === NOTE)]).toEqual([[[ofOne]], [NOTE]])
+  expect((await a.ask('SELECT turnover')).answer!.notes).not.toContain(NOTE)
+  await sees(false)
+  const whole = (await a.ask('SELECT turnover_north')).answer!
+  expect([whole.rows, whole.notes.filter((note) => note === NOTE)]).toEqual([[[euros(centsOf((n) => regionOf(n) === 'North'))]], []])
+}, 60_000)
 test('two organisations with the same names and the same question at the same moment: each gets the number of its own rows, and nothing of the other', async () => {
   const shop = await openShop()
   try {

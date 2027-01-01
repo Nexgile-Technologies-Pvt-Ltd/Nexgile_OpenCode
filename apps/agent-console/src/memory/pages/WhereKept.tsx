@@ -220,7 +220,11 @@ function OfService({ area, now, service, isNamed, children }: { area: AreaOfMe; 
       {state === 'used' && counts.changed > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="min-w-0 flex-1 basis-40 font-medium">{t('memoryService.changed', { count: counts.changed })}</p>
-          {maySee({ needs: 'memory.service_differences' }, area.roles) && <LinkButton to={areaPath(area.id, 'memory', 'service')}>{t('memoryService.changed.look')}</LinkButton>}
+          {maySee({ needs: 'memory.service_differences' }, area.roles) ? (
+            <LinkButton to={areaPath(area.id, 'memory', 'service')}>{t('memoryService.changed.look')}</LinkButton>
+          ) : (
+            <p className="w-full max-w-prose text-secondary">{t('memoryService.changed.notYours')}</p>
+          )}
         </div>
       )}
       <div className="flex flex-wrap gap-2 empty:hidden">{children}</div>

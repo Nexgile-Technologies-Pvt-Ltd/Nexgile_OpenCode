@@ -10,6 +10,7 @@ import {
 import type { RunnerPluginTroubles as Troubles } from '@nexgile/platform-client/internal'
 import { changesBetween } from '@nexgile/shared/plugins/changes'
 import type { z } from 'zod'
+import { isOpenOrg } from '../../authz/halted.ts'
 import { likeWords } from '../../text-search/like-words.ts'
 import type { CheckedPlugin } from './check.ts'
 
@@ -430,7 +431,7 @@ export interface Due {
 /** What is due for a look, across organisations (`org_plugins.due`, SYSTEM_DB_USES.md). Whoever takes one has it until `until`. */
 export async function claimDue(tx: Tx, isOn: (orgId: string) => boolean, now: Date, until: Date, most: number): Promise<Due[]> {
   const organizations = await tx.named('org_plugins.due_organizations')<{ id: string }>`
-    select distinct org_id::text as id from (select org_id from org_plugin_marketplaces where next_at <= ${now} union all select org_id from org_plugins where next_at <= ${now}) d`
+    select distinct org_id::text as id from (select org_id from org_plugin_marketplaces where next_at <= ${now} union all select org_id from org_plugins where next_at <= ${now}) d where ${isOpenOrg(tx, tx.fragment`d.org_id`)}`
   const on = `{${organizations.map(({ id }) => id).filter(isOn).join(',')}}`
   if (on === '{}') return []
   const markets = await tx.named('org_plugins.due_markets')<Due>`

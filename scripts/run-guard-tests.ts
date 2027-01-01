@@ -17,6 +17,7 @@ import { resolve } from 'path'
 export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'infra/dr/__tests__/tables-list.test.ts', keeps: 'infra/dr/tables.json lists every table a migration makes' },
   { path: 'packages/db/src/__tests__', keeps: 'migration files: numbers without a gap, names, additive changes' },
+  { path: 'scripts/__tests__/waited-for-refusals.test.ts', keeps: 'every expect(…).rejects and expect(…).resolves of a test has its "await": from Bun 1.5 on nothing else waits for it' },
   { path: 'scripts/__tests__/looked-for.test.ts', keeps: 'every search field of the Runtime, the Console and Studio finds a text with and without its marks' },
   { path: 'scripts/__tests__/press-when-let-go.test.ts', keeps: 'a button, a link and an option act when they are let go, and not while the button is still down' },
   { path: 'scripts/__tests__/data-inventory.test.ts', keeps: 'docs/privacy/data-inventory.md names every table and column with personal data' },
@@ -103,6 +104,7 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'scripts/__tests__/workflow-rules.test.ts', keeps: 'the rules of the GitHub workflows' },
   { path: 'scripts/__tests__/cloud-ci-workflow.test.ts', keeps: 'cloud-ci.yml watches every package that the API, the runner and the web app load' },
   { path: 'infra/dev/seed/__tests__/github-fixtures.test.ts', keeps: 'the repositories of the fake GitHub' },
+  { path: 'scripts/__tests__/choice-in-sight.test.ts', keeps: 'a list whose choice the arrow keys move keeps that choice in sight' },
   { path: 'scripts/__tests__/slow-expressions.test.ts', keeps: 'no regular expression of the server takes longer than a moment on a line of 600 equal signs, which anybody can send' },
   { path: 'scripts/__tests__/oss-harness.test.ts', keeps: 'every page, route and channel is in one group of scripts/oss-harness/features.ts' },
 ]

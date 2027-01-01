@@ -515,6 +515,35 @@ test.describe('a work item says first what has to be done', () => {
     await expect(page.locator('.item-top [data-item-ticket]')).toBeVisible()
   })
 
+  test('its files come late: the history below them is seen first where it stays', async ({ browser, specsTeam }) => {
+    const { team, path, make } = await shop(await specsTeam(browser, TEAM))
+    await make({ title: 'Merge', description: { purpose: PURPOSE, acceptance: FIVE } })
+    const { page } = team.people[EDDIE]!
+    await openShown(page, team, path('SHOP-1'), itemOf(page, 'SHOP-1'))
+    await page.locator('[data-item-attach-input]').setInputFiles({ name: 'basket.txt', mimeType: 'text/plain', buffer: Buffer.from('Two apples') })
+    await expect(fold(page, 'attachments').locator('[data-item-fold-count="1"]')).toBeVisible({ timeout: 30_000 })
+    await page.route(/\/work-items\/SHOP-1\/attachments|\/mentioned-in/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1_000))
+      await route.continue().catch(() => {})
+    })
+    await page.addInitScript(() => {
+      const tops: number[] = []
+      Object.assign(window, { historyTops: tops })
+      const look = () => {
+        const history = document.querySelector('[data-item-fold="history"]')
+        if (history && !history.closest('[data-comes-below]')) tops.push(Math.round(history.getBoundingClientRect().top))
+        requestAnimationFrame(look)
+      }
+      look()
+    })
+    await reloadShown(page, team, itemOf(page, 'SHOP-1'))
+    await expect(fold(page, 'attachments')).toBeVisible()
+    const seen = () => page.evaluate(() => (window as unknown as { historyTops: number[] }).historyTops)
+    await expect.poll(async () => (await seen()).length, { message: 'how often the history was seen' }).toBeGreaterThan(5)
+    const tops = await seen()
+    expect(Math.max(...tops) - Math.min(...tops), `where the history stood: ${[...new Set(tops)].join(', ')}`).toBeLessThan(12)
+  })
+
   test('one section fails and the others are there; a change shows at once and is stored behind it; one that is refused is named', async ({ browser, specsTeam }) => {
     test.setTimeout(240_000)
     const { team, path, make, item, change } = await shop(await specsTeam(browser, TEAM))

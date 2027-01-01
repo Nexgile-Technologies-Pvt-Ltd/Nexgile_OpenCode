@@ -6,7 +6,7 @@
  * list with the same rule. That is what a `space` names.
  */
 import { createHash } from 'node:crypto'
-import { type AcrossSources, keyOfPart, type MapEntries } from '@nexgile/agent-spec/asked'
+import { type AcrossSources, type CommonKey, keyOfPart, type MapEntries } from '@nexgile/agent-spec/asked'
 import { rightsOf } from '@nexgile/agent-spec/meanings'
 import { guessFields, type RecordField } from '@nexgile/agent-spec/record-fields'
 import { type AgentPackage, type BusinessObject, type KeyReading, leadingPart, type SearchedThing, sourceOfPart } from '@nexgile/agent-spec/schema'
@@ -34,27 +34,35 @@ export interface RecordSource extends SearchedThing {
   towns: string[]
   /** What a name in a document is compared by, in fields that agents may use. */
   compared: Partial<Record<RecordField, string[]>>
+  /** Only the rows for which this holds, such as the orders of one kind. */
+  only?: string
 }
 
-type Maps = Pick<AgentPackage, 'things' | 'objects'> & Partial<Pick<AgentPackage, 'words'>>
-const own = <T>(all: Readonly<Record<string, T>>, id: string): T | null => (Object.hasOwn(all, id) ? all[id]! : null)
+export type Maps = Pick<AgentPackage, 'things' | 'objects'> & Partial<Pick<AgentPackage, 'words' | 'links'>>
+export const own = <T>(all: Readonly<Record<string, T>>, id: string): T | null => (Object.hasOwn(all, id) ? all[id]! : null)
 
 /** Null: a document cannot name such a thing. Its key takes several fields, or agents may not use the field. */
-export function sourceOf(thing: string, { things, objects, words = {} }: Maps): RecordSource | null {
-  const one = own(things, thing)
-  const name = one && leadingPart(one)
-  const part = one && own(one.in, name!)
-  const table = part && own(objects, part.object)
-  if (!one || !part || !table || typeof part.key !== 'string') return null
-  const key = own(table.fields, part.key)
+export function sourceOf(thing: string, maps: Maps): RecordSource | null {
+  const one = own(maps.things, thing)
+  return one && partOf(thing, leadingPart(one), maps)
+}
+/** One part of a thing. Its rows are found by the key that all of its parts know. Null, too, for a part whose partners only a match finds. */
+export function partOf(thing: string, name: string, maps: Maps): RecordSource | null {
+  const part = own(own(maps.things, thing)?.in ?? {}, name)
+  return part && part.match === undefined ? sourceIn(thing, { object: part.object, connection: sourceOfPart(name, part), ...keyOfPart(part) }, maps) : null
+}
+/** `fields`: the one field whose values are the key of the thing. */
+export function sourceIn(thing: string, { object, connection, fields: [field, ...more], rule, moved, firstBy }: CommonKey & { object: string; connection: string }, { things, objects, words = {} }: Maps): RecordSource | null {
+  const [one, table] = [own(things, thing), own(objects, object)]
+  if (!one || !table || field === undefined || more.length > 0) return null
+  const key = own(table.fields, field)
   if (key === null || rightsOf(key).length === 0) return null
   const may = (field: string, ...rights: readonly string[]): boolean => { const mine = own(table.fields, field); return mine !== null && rightsOf(mine).some((right) => rights.includes(right)) }
   const guessed = guessFields(table)
   const compared = Object.fromEntries(Object.entries(guessed).filter(([, fields]) => fields.every((field) => may(field, 'show', 'join'))))
-  const { rule, moved = null, firstBy = null } = keyOfPart(part)
   return {
-    thing, title: one.title, object: part.object, connection: sourceOfPart(name!, part), key: part.key, called: [...new Set([one.title, thing.replaceAll('-', ' '), ...wordsFor(thing, words)])], from: table.title,
-    table, rule, isNumber: key.type === 'integer' || (key.type === 'string' && key.format === 'decimal'), moved, firstBy, isKeyShown: may(part.key, 'show'),
+    thing, title: one.title, object, connection, key: field, called: [...new Set([one.title, thing.replaceAll('-', ' '), ...wordsFor(thing, words)])], from: table.title,
+    table, rule, isNumber: key.type === 'integer' || (key.type === 'string' && key.format === 'decimal'), moved: moved ?? null, firstBy: firstBy ?? null, isKeyShown: may(field, 'show'),
     names: (guessed.name ?? []).filter((field) => may(field, 'show')), towns: (guessed.town ?? []).filter((field) => may(field, 'show')), compared,
   }
 }

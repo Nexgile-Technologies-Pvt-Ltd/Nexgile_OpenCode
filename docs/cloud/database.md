@@ -2867,6 +2867,10 @@ The base tables:
   that a number of the company map measures, for the page of that number. The goal with all its values is in its workspace. Gone with the workspace, and when the goal is over. Expand only: a new table.
 - `0841_ends_of_alarms.sql` (BTN-4, [../specs/feedback.md](../specs/feedback.md#alarms-from-production)) adds `ends_heard` to `feedback_alarm_addresses`: a digest and the sender's own time of the last 100 alarms that
   ended within two days, so that a beginning that arrives after its own end does not stay open. Expand only: one column with a default.
+- `0843_sso_client_secret_ends.sql` (END-5, [a new client secret](single-sign-on.md#a-new-client-secret)) adds the last day of an OpenID Connect client secret to `org_identity_providers`, and the next
+  secret while it waits for its first sign-in. Expand only: five columns that can be null, and a check that the next secret is whole or not there.
+- `0844_asked_page.sql` (SRC-17, [../specs/publishing.md](../specs/publishing.md#for-operators)) adds `asked` to `spec_publications`: the page or file that Confluence or SharePoint was asked for,
+  until its id is known, so that a lost answer makes no second one. Expand only: one column that is empty at first.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
@@ -3141,10 +3145,13 @@ server has none, and fail in CI if they would be.
 `createJobQueue(db)` in `packages/db/src/jobs.ts`; the worker role of platform-api runs them
 (`apps/platform-api/src/jobs/worker.ts`).
 
-- `enqueue({ kind, payload, orgId?, runAt?, dedupeKey?, maxAttempts? }, tx?)` returns the job id. With `tx`, the job
+- `enqueue({ kind, payload, orgId?, runAt?, dedupeKey?, seesThis?, maxAttempts? }, tx?)` returns the job id. With `tx`, the job
   exists only if that transaction commits, and `orgId` defaults to the transaction's organisation. A second enqueue
   with the same `dedupeKey` adds nothing and returns the existing id. Kinds look like `area.action`. Payloads are JSON
   objects of at most 64 KiB, refused at enqueue naming the kind.
+- `seesThis` is for a key that stands for a time, such as once a minute: the job has to see what this transaction writes. One of
+  the key that has not begun is held until the commit, so it does. One that runs or is over read before, so another is queued
+  behind it, with `:2`, `:3`, … after the key. Without it, what is asked for while the job of that minute is at work is lost.
 - `claim` uses `select … for update skip locked`, so concurrent workers never take the same job. It sets
   `locked_until` to `now() + PLATFORM_JOBS_LOCK_SECONDS`, and the worker extends the lock every third of that while
   the handler runs. A worker that dies leaves the job `running`. The job is claimed again with the next attempt when

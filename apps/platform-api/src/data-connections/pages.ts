@@ -7,6 +7,7 @@
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import type { DataAnswerCard, DataAnswerLook, DataGoesTo, DataPageOpens, DataSchedule, DataWhen } from '@nexgile/platform-client'
 import { nextCronTime } from '@nexgile/shared/automations/cron-next'
+import { isOpenOrg } from '../authz/halted.ts'
 import { textArray } from '../modules/directory/store.ts'
 import { isUseOpen, type OpenSources } from '../company-map/access.ts'
 import { type Asker, isOpenFor, like } from './store.ts'
@@ -252,7 +253,8 @@ export interface DueSchedule {
 }
 /** Those where something can be due, also of an order that was paused while it waited. */
 export const organisationsWithOrders = async (tx: Tx): Promise<string[]> =>
-  (await tx.named('data.schedule_orgs')<{ id: string }>`select org_id as id from data_schedules where next_at is not null union select org_id from data_schedule_runs where state = 'waiting'`).map(({ id }) => id)
+  (await tx.named('data.schedule_orgs')<{ id: string }>`
+    select id from (select org_id as id from data_schedules where next_at is not null union select org_id from data_schedule_runs where state = 'waiting') o where ${isOpenOrg(tx, tx.fragment`o.id`)}`).map(({ id }) => id)
 /** `map`: those of `all` that have the company map. The orders of a page over it wait while it is switched off, and go on when it is there again. */
 export interface OrgsOn { all: readonly string[]; map: readonly string[] }
 const isAskedNow = (tx: Tx, { all, map }: OrgsOn): SqlFragment => tx.fragment`s.org_id = any(${textArray(all)}::uuid[])

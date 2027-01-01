@@ -2,6 +2,7 @@
 import type { Lessons, MatchNumbers } from '@nexgile/data-across/match'
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import { nextCronTime } from '@nexgile/shared/automations/cron-next'
+import { isOpenOrg } from '../../authz/halted.ts'
 import { textArray } from '../../modules/directory/store.ts'
 import type { Before, MatchOf, Step } from './run.ts'
 import type { NoMatchReason } from './why.ts'
@@ -167,7 +168,8 @@ export async function nextNight(tx: OrgTx, entryId: string, from: Date): Promise
 
 export interface Due { orgId: string; id: string }
 export const organisationsWithMatches = async (tx: Tx): Promise<string[]> =>
-  (await tx.named('company_map.match_orgs')<{ id: string }>`select org_id as id from company_match_keeps where next_at is not null union select org_id from company_match_runs where state = 'waiting'`).map(({ id }) => id)
+  (await tx.named('company_map.match_orgs')<{ id: string }>`
+    select id from (select org_id as id from company_match_keeps where next_at is not null union select org_id from company_match_runs where state = 'waiting') o where ${isOpenOrg(tx, tx.fragment`o.id`)}`).map(({ id }) => id)
 /** Those whose night has come, and with `isGone` those whose match does not count in the map any more: nobody waits for the night to forget their pairs. */
 export const dueKeeps = async (tx: Tx, orgIds: readonly string[], at: Date, limit: number): Promise<Array<Due & { isGone: boolean }>> =>
   [...(await tx.named('company_map.match_due')<Due & { isGone: boolean }>`

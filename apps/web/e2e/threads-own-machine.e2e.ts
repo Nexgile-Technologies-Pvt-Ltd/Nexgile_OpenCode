@@ -282,7 +282,18 @@ test.describe('threads on machines of their own (MCH-2)', () => {
       expect(await englishOfThePage(page)).toEqual([])
       await expectNoSeriousViolations(page)
 
-      // The settings are the owner's: a colleague who works there is told so, and nothing changes
+      // The settings are the owner's: a colleague who works there is told so, and nothing changes. The first answer about the machines gets lost
+      // on its way to them: the page asks again by itself
+      await colleague.evaluate(() => {
+        const { threads } = (window as unknown as { electronAPI: { threads: { getSettingsInfo(...of: unknown[]): Promise<unknown> } } }).electronAPI
+        const read = threads.getSettingsInfo
+        let isLost = false
+        threads.getSettingsInfo = (...of) => {
+          if (isLost) return read(...of)
+          isLost = true
+          return Promise.reject(new Error('The connection was lost.'))
+        }
+      })
       await openSettings(colleague)
       await worksOn(colleague, en).click()
       await pressed(colleague, ownMachine('medium'))

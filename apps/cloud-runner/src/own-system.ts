@@ -4,8 +4,9 @@
  * In a container every workspace lies at `/data/workspace`, and the platform names folders by that place wherever it speaks of one: in the list of repositories,
  * in the folder of a new thread, in what an agent job checks out. Here the workspace lies elsewhere, so what the platform sends is put at its real place as it comes in.
  */
-import { mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { mkdirSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { removeFolderNow } from '@nexgile/shared/utils/remove-folder'
 import type { RunnerConfig } from './config.ts'
 
 const IN_A_CONTAINER = '/data/workspace'
@@ -39,7 +40,7 @@ export function prepareOwnFolders({ homeDir, dataDir }: Pick<RunnerConfig, 'home
   for (const name of readdirSync(temporary)) {
     if (name === 'bun') continue
     try {
-      rmSync(join(temporary, name), { recursive: true, force: true, maxRetries: 2 })
+      removeFolderNow(join(temporary, name), 300)
     } catch {
       // something of Windows holds it
     }

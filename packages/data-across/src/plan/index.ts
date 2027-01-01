@@ -2,5 +2,5 @@
 export { inList, listOf } from './list.ts'
 export { planQuestion } from './plan.ts'
 export { type KeysFrom, type Partners, type PartnerSide, type Plan, PLAN_LIMITS, type PlanKey, type PlanLimits, type PlanPairs, type PlanPart, type PlanResult, type PlanTable, type PlanWhy, type ToPlan } from './types.ts'
-export { looksEmpty, notTheSame, type SeesSome } from './rights.ts'
+export { halfSeen, looksEmpty, notTheSame, sayRights, type SeesSome } from './rights.ts'
 export { tellPlan, tellPlans } from './tell.ts'

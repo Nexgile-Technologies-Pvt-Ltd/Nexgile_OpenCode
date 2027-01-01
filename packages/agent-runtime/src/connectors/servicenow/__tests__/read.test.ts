@@ -227,6 +227,6 @@ describe('what is stored and what is shown', () => {
 test('"person" of a database read, and a read of another kind of connection', async () => {
   const world = await openServicely()
   expect(await deskOf(world).read(callOf({ ...INCIDENTS, person: 'row_rules' }))).toMatchObject({ kind: 'refused', code: 'bad_operation' })
-  expect(deskOf(world).read(callOf({ method: 'GET', path: '/x' }))).rejects.toThrow('no read of ServiceNow')
+  await expect(deskOf(world).read(callOf({ method: 'GET', path: '/x' }))).rejects.toThrow('no read of ServiceNow')
   expect(done(await deskOf(world).read(callOf({ ...INCIDENTS, behind: '10m' }))).notes).toEqual(['The instance is a copy, and what stands in it can be 10 minutes old.'])
 })

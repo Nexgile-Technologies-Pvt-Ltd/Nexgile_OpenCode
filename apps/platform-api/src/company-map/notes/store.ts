@@ -6,6 +6,7 @@
  */
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import type { CompanyMapKey, CompanyMapKind, CompanyNoteReason, CompanyNoteState } from '@nexgile/platform-client'
+import { isOpenOrg } from '../../authz/halted.ts'
 import type { Standing } from '../../authz/policy.ts'
 import { isOpenFor, like } from '../../data-connections/store.ts'
 import { textArray } from '../../modules/directory/store.ts'
@@ -123,7 +124,7 @@ export async function organisationsToRead(tx: Tx, at: Date): Promise<string[]> {
       select t.org_id from spec_terms t left join company_map_notes m on m.term_id = t.id left ${entryOf(tx)}
       where t.state = 'agreed' and ${isDue(tx, tx.fragment`t.revision`, at)}
         and (t.project_id is null or exists (select 1 from spec_projects o where o.org_id = t.org_id and o.id = t.project_id and o.visibility = 'organisation' and o.kind not in ('org_knowledge', 'private') and o.archived_at is null))
-    ) due order by id`
+    ) due where ${isOpenOrg(tx, tx.fragment`due.id`)} order by id`
   return rows.map(({ id }) => id)
 }
 

@@ -75,7 +75,7 @@ An agent of Cowork has three more tools while the person it works for may ask so
   number is an approved one.
 - In the mode **Data** the agent looks into the map first, and counts the second way with the map too where it knows one.
 
-A card over several sources cannot be kept as a page and asked again yet (USE-3).
+A card over several sources can be [kept as a page](data-questions.md#a-page-over-the-company-map), asked again by itself, and sent every Monday.
 
 A runner that is older than the platform knows none of these tools and goes on with the single databases, and a newer runner at an older platform has no map. An agent that somebody started
 before the switch was turned on gets the tools with its next message.
@@ -100,8 +100,13 @@ A program counts all of this, and no model has a say in it. It is the same on a 
 - **What nobody could count**, and why: whoever may see only some of the partners is not told that one is missing, and not how many.
 - **Two things that are not about the same.** Somebody sees the shipping costs of all regions and the turnover of the north alone. Then a share of both is the share of nobody, and it stands beside
   the number: "All rows count in Shipping costs, and only those that you may see in Turnover." The number stays, because only the source knows whether its rule leaves out a row at all.
+- **A share that looks into a second source for each row.** "Returns that were paid back on time" has every return of the warehouse, and the money of the north alone: nearly all the others look
+  as if nobody had paid. So beside the number stands which table was seen whole and which one only in part, and that the number can be wrong.
 - **What only looks as if it were not there.** "Customers without an open order", or the day of an order that is empty at a return: where somebody sees only some of the orders, there can be one that
   they may not see, and the card says so. It tells nobody whether there is one.
+- **Whether it was counted in two ways, and in which other system.** "Counted in two ways, also in CRM": the customers with an invoice were counted in the ERP and once more in the CRM, and both say
+  the same. The model is told to begin in another source that holds the same, where there is one, and a program compares the two. When they differ there is no number. A number that people approved is
+  used as it is, and is not counted again.
 - **What else the program did or left out**: amounts that were changed into another currency and with which rates, a number that is empty and why, a source that begins later than the time in
   the question, a table of which this person sees only a part, which one of two systems a value is taken from. A person reads it in the language of the app, an agent in English
   (`packages/shared/src/databases/answer-notes.ts`). A new sentence of a program without a text there stands on the card as it is, and a test asks for the text.

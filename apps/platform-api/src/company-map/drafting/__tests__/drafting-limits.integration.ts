@@ -4,6 +4,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import type { CompanyMapDraftRun } from '@nexgile/platform-client'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import { type Call, CRM_TABLES, type DraftWorld, draftWorld, MODEL, steps } from './draft-world.ts'
 
 let w: DraftWorld
@@ -172,6 +173,21 @@ describe('somebody', () => {
     expect(await w.get(run.id)).toMatchObject({ state: 'failed', why: 'no_right', drafts: 1 })
   }, 60_000)
 
+  test('who may not ask one of its sources any more: the same, though they may still draft and ask the other one', async () => {
+    const other = w.erp.id
+    w.model.reset(async (got, n) => {
+      if (n === 2) await w.w.t.admin`update data_connections set audience = 'people' where id = ${other}`
+      return steps([ACCOUNTS], [['write_tables', { source: 'crm', tables: [{ table: 'sales.deals', title: 'Deal', meaning: 'A chance.' }] }]])(got, n)
+    })
+    const run = await w.start({ model: MODEL })
+    try {
+      expect(await w.work(run.id)).toBe('failed')
+      expect(w.model.asked.length).toBe(2)
+      expect(await keys()).toEqual(['object/account'])
+    } finally { await w.w.t.admin`update data_connections set audience = 'everyone' where id = ${other}` }
+    expect(await w.get(run.id)).toMatchObject({ state: 'failed', why: 'no_right', drafts: 1 })
+  }, 60_000)
+
   test('who presses Stop: the model is not asked again, and what was written stays', async () => {
     let id = ''
     w.model.reset(async (got, n) => { if (n === 2) expect((await w.stop(id)).status).toBe(200); return steps([ACCOUNTS], [['note', { text: 'too late' }]])(got, n) })
@@ -222,6 +238,7 @@ test('the switch is off: the work that is there does not go on, and every addres
     expect(await w.due()).toMatchObject({ due: 0 })
     for (const answer of [w.call(w.P.editor, 'GET'), w.call(w.P.editor, 'GET', `/${run.id}`), w.stop(run.id)]) expect((await answer).status).toBe(403)
   } finally { await w.flag('cloud.company_map', true) }
-  await w.w.t.admin`update company_draft_runs set next_try_at = now() - interval '1 minute'`
+  await w.w.t.admin`update company_draft_runs set next_try_at = ${new Date(w.env.now() - 60_000)}`
+  await whileShut(w.w.t.admin, w.A, async () => expect(await w.due()).toMatchObject({ due: 0 }))
   expect(await w.due()).toMatchObject({ due: 1 })
 })

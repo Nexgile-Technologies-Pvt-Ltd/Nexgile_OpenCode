@@ -27,9 +27,9 @@ export const senderWithoutAddress = (senders: readonly FeedbackSender[]): Feedba
 /** The applications of the project; null: not asked, or not known yet. */
 export function useSenders(client: SpecsClient, orgId: string, projectId: string, isAsked: boolean): readonly FeedbackSender[] | null {
   const [senders, setSenders] = useState<readonly FeedbackSender[] | null>(null)
-  // what could not be read is asked for again, and says nothing here: the page has enough to say about a lost connection
+  // what could not be read is asked for again, and counts as none here: the page has enough to say about a lost connection
   const read = useCallback(() => {
-    if (isAsked) client.call('specs.feedbackSenders.list', { params: { orgId, projectId } }).then((answer) => setSenders(answer.senders), () => {})
+    if (isAsked) client.call('specs.feedbackSenders.list', { params: { orgId, projectId } }).then((answer) => setSenders(answer.senders), () => setSenders((was) => was ?? []))
   }, [client, orgId, projectId, isAsked])
   useEffect(read, [read])
   usePeriodicRefresh(read, REFRESH_MS)
@@ -69,7 +69,10 @@ export function ButtonCannotSend({ item, client, orgId, orgSlug, project }: {
   orgSlug: string
   project: Pick<SpecProjectDetail, 'id' | 'key' | 'myRole'>
 }) {
-  const senders = useSenders(client, orgId, project.id, mayTriage(project) && item.description.purpose.includes('<nexgile-feedback '))
+  const isAsked = mayTriage(project) && item.description.purpose.includes('<nexgile-feedback ')
+  const senders = useSenders(client, orgId, project.id, isAsked)
+  // the whole item stands below it
+  if (isAsked && senders === null) return <div data-answer-waits="" />
   const own = senders?.filter(({ workItem }) => workItem?.key === item.key) ?? []
   if (!refusedSender(own) && !senderWithoutAddress(own)) return null
   return <div className="mb-4"><CannotSend senders={own} orgSlug={orgSlug} projectKey={project.key} now={serverNow()} /></div>

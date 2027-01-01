@@ -52,3 +52,12 @@ export async function tabRound(page: Page): Promise<void> {
   if ((await page.evaluate((last) => last === document.activeElement, before)) && !(await hasPlaces(page)) && !(await keepsItsFocus(page))) await toTheFirst(page)
   await before.dispose()
 }
+
+/**
+ * A command of an editor, `s` or `Shift+z`: with Cmd where the editor takes the browser for one on a Mac, as Playwright's Safari says of
+ * itself on every system (`ControlOrMeta` asks the system that the browser runs on), and with Ctrl elsewhere. The editor reads the same words. `End` is what goes to the end of a text, on a Mac Cmd with the arrow down.
+ */
+export async function pressCommand(page: Page, key: string): Promise<void> {
+  const isMac = await page.evaluate(() => navigator.userAgent.includes('Macintosh'))
+  await page.keyboard.press(isMac ? `Meta+${key === 'End' ? 'ArrowDown' : key}` : `Control+${key}`)
+}

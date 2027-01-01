@@ -12,7 +12,7 @@ import { type MadeUpSentence, sayInTones, writtenDown } from '../../../infra/dev
 import { shopCompany } from '../../../infra/dev/fake-warehouses/shop-company.ts'
 import { setFlag } from './support/admin.ts'
 import { BUDGETS_FLAG, budgetsOn, seedSpend } from './support/budgets.ts'
-import { after, answersWith, ask, askable, asked, before, byCountry, call, counted, ended, forgetOwnModel, inCountry, line, noMapTours, openAsk, pathOf, questionOf, resultsOf, setCompanyMap, useModel, words } from './support/company-map-ask.ts'
+import { after, answersWith, ask, askable, asked, before, byCountry, call, counted, ended, forgetOwnModel, inCountry, line, noMapTours, openAsk, ownSpace, pathOf, questionOf, resultsOf, setCompanyMap, useModel, words } from './support/company-map-ask.ts'
 import { bodyOf, change, closeShop, companyIn, connect, fillAsked, setDatabases, type Shop } from './support/databases.ts'
 import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
@@ -454,10 +454,7 @@ test('the whole way with the keyboard alone, with less movement: ask, go on, kee
 test('a personal space: one person has the whole of it, and no word is about an organisation', async ({ org, browser, scriptedModel }) => {
   const context = await browser.newContext({ viewport: WIDE })
   const page = await context.newPage()
-  const email = 'member@acme.test'
-  await signInAs(page, email)
-  const { org: personal } = await platformClient(page.request).call('me.personalSpace.create', {})
-  const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name, owner: { ...org.owner, email } }
+  const space = await ownSpace(page, org)
   const speaksOfNoOrganisation = async (where: string) =>
     expect(await page.locator('main, [role="dialog"]').allInnerTexts().then((all) => all.join('\n')), where).not.toMatch(/organisation|\bowners?\b|\badmins?\b|colleague|everybody|whoever/i)
   const client = platformClient(page.request)
@@ -534,6 +531,11 @@ test('@speed with 1,000 questions the page stands within a second and finds one;
   await expect(before(page)).toHaveCount(100)
   await expectNoSidewaysScroll(page, 'the long list')
   const find = page.getByRole('searchbox', { name: words('before.find') })
+  // in a list that stands below itself the field took a share of the height, with nothing above and below it
+  for (const viewport of [{ width: 390, height: 844 }, WIDE]) {
+    await page.setViewportSize(viewport)
+    expect(await find.evaluate((field) => Math.round(field.parentElement!.getBoundingClientRect().height - field.getBoundingClientRect().height))).toBeLessThanOrEqual(2)
+  }
   for (let n = 0; n < 20; n += 1) {
     await page.goto('about:blank')
     await page.goto(pathOf(org), { waitUntil: 'commit' })

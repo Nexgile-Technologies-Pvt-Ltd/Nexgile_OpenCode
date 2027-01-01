@@ -73,6 +73,8 @@ const SettingsFile = z.strictObject({
       reach: z.array(Network).max(100).default([]),
       /** MCH-11: what Windows itself still reaches, and with it every program that asks for a shared folder: network drives, a disk in the network, the domain. */
       windows: z.array(Network).max(100).default([]),
+      /** The same for macOS, which closes only the folders that other computers share. */
+      macos: z.array(Network).max(100).default([]),
     })
     .prefault({}),
   updates: z
@@ -147,6 +149,7 @@ export function readSettings(file: string, folder: string | null, system: Machin
   const odd = system === 'linux' ? undefined : ONLY_LINUX.find((name) => name in (value as object))
   if (odd) throw new Problem(`${file}: "${odd}" is only for machines with Linux.`)
   if (system !== 'windows' && read.data.network.windows.length > 0) throw new Problem(`${file}: "network.windows" is only for machines with Windows.`)
+  if (system !== 'macos' && read.data.network.macos.length > 0) throw new Problem(`${file}: "network.macos" is only for machines with macOS.`)
   if (system === 'linux' && read.data.folder) throw new Problem(`${file}: "folder" is only for machines with Windows and macOS.`)
   // the image that came with the program, where somebody put both in place together (infra/single-customer/compose.yaml)
   const brought = system === 'linux' ? process.env.NEXGILE_MACHINE_IMAGE?.trim() : undefined

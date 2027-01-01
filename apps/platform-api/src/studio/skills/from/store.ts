@@ -4,6 +4,7 @@
  */
 import { forNobody, type OrgTx, type Tx } from '@nexgile/db'
 import type { StudioOwnChanges, StudioSkillFollows, StudioSkillLicence, StudioSkillRef, StudioSourceProblem } from '@nexgile/platform-client'
+import { isOpenOrg } from '../../../authz/halted.ts'
 import type { GitAbilities } from '../../../specs/repo-sync/open-git.ts'
 import { uuidList } from '../../lists.ts'
 import { filesAt } from '../../texts/store.ts'
@@ -216,7 +217,7 @@ export interface Due {
 /** Organisations with a source that somebody has to look at. */
 export async function dueOrganizations(tx: Tx, at: Date): Promise<string[]> {
   const rows = await tx.named('studio.skills.due_organizations')<{ id: string }>`
-    select s.org_id as id from studio_skill_sources s join organizations o on o.id = s.org_id and o.deleted_at is null where s.next_at <= ${at} group by s.org_id order by min(s.next_at), s.org_id`
+    select s.org_id as id from studio_skill_sources s where s.next_at <= ${at} and ${isOpenOrg(tx, tx.fragment`s.org_id`)} group by s.org_id order by min(s.next_at), s.org_id`
   return rows.map(({ id }) => id)
 }
 /** Those that wait longest. Until `until` nobody else takes them. */

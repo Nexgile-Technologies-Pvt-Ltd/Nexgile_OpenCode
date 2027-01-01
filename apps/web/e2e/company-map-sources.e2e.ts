@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto'
 import type { Browser, Page } from '@playwright/test'
 import { ask, bodyOf, change, closeShop, connect, openShop, readConnection, setDatabases, type Shop } from './support/databases.ts'
 import { field, fact, inBothThemes, shot, tableRow, WIDE } from './support/databases-page.ts'
+import { noMapTours, ownSpace } from './support/company-map-ask.ts'
 import { dialog, done, found, foundOf, madeUpTable, MadeUpHouse, oneSource, pathOf, row, runtimeWith, say, sourcesOf, switchOn, takeInAll, toldOf, way } from './support/company-sources.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
 import { said, setLanguages } from './support/languages.ts'
@@ -42,11 +43,12 @@ test.afterEach(async ({ page, org }) => {
 })
 
 /** Somebody else, in a browser of their own. */
-async function asPerson<T>(browser: Browser, email: string, run: (page: Page) => Promise<T>): Promise<T> {
+/** `email` null: nobody is signed in yet, for somebody new (`ownSpace`). */
+async function asPerson<T>(browser: Browser, email: string | null, run: (page: Page) => Promise<T>): Promise<T> {
   const context = await browser.newContext({ viewport: WIDE })
   try {
     const page = await context.newPage()
-    await signInAs(page, email)
+    if (email) await signInAs(page, email)
     return await run(page)
   } finally {
     await context.close()
@@ -522,10 +524,10 @@ test('in German nothing is cut, and in a personal space no word is about an orga
     await setLanguages(page.request, org, false)
   }
 
-  await asPerson(browser, 'member@acme.test', async (mia) => {
-    const { org: personal } = await platformClient(mia.request).call('me.personalSpace.create', {})
-    const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name, owner: { ...org.owner, email: 'member@acme.test' } }
+  await asPerson(browser, null, async (mia) => {
+    const space = await ownSpace(mia, org)
     await switchOn(mia.request, space, true, ['cloud.company_map', 'cloud.data_agent'])
+    await noMapTours(mia, space)
     const shop = await shopOf('own')
     await emptied(mia, space)
     try {

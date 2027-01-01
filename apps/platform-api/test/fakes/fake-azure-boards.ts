@@ -661,6 +661,7 @@ export function createFakeAzureBoards(context: BoardsContext): { boards: FakeAzu
     }
     const found = subscriptions.find((s) => same(s.id, id ?? ''))
     if (!mayHook) return refusal
+    if (request.method === 'GET' && !id) return { status: 200, body: { count: subscriptions.length, value: subscriptions.map(hookJson) } }
     if (!found) return failed(404, `Subscription ${id} was not found.`, 'SubscriptionNotFoundException')
     if (request.method === 'DELETE') {
       subscriptions.splice(subscriptions.indexOf(found), 1)

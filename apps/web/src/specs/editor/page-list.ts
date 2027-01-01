@@ -10,17 +10,17 @@ export type Maybe<T> = T | false | null | undefined
 const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
 export class PageList<T extends { id: string }> {
-  private owners = new Map<string, { reads: string; items: readonly T[] }>()
+  private owners = new Map<string, { reads: string; items: readonly T[]; waits: boolean }>()
   private shown: readonly T[] = []
   private listeners = new Set<() => void>()
 
-  /** The parts of `owner`, in place of those it gave before. */
-  give(owner: string, items: readonly T[]): void {
+  /** The parts of `owner`, in place of those it gave before. `waits`: it does not know yet whether it has more. */
+  give(owner: string, items: readonly T[], waits = false): void {
     const reads = JSON.stringify(items, (key, value: unknown) => (typeof value === 'function' || key === 'icon' ? undefined : value))
-    const before = this.owners.get(owner)?.reads ?? '[]'
-    if (items.length > 0) this.owners.set(owner, { reads, items })
+    const before = this.owners.get(owner)
+    if (items.length > 0 || waits) this.owners.set(owner, { reads, items, waits })
     else this.owners.delete(owner)
-    if (reads === before) return
+    if (reads === (before?.reads ?? '[]') && waits === (before?.waits ?? false)) return
     this.shown = [...this.owners.values()].flatMap((given) => given.items)
     for (const listener of [...this.listeners]) listener()
   }
@@ -35,6 +35,8 @@ export class PageList<T extends { id: string }> {
   }
 
   list = (): readonly T[] => this.shown
+
+  waits = (): boolean => [...this.owners.values()].some((given) => given.waits)
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -51,8 +53,16 @@ export function usePageList<T extends { id: string }>(list: PageList<T> | null):
   return useSyncExternalStore(list?.subscribe ?? never, read, read)
 }
 
+const no = () => false
+
+/** Whether a component of the page still asks what it has to give. */
+export function usePageWaits<T extends { id: string }>(list: PageList<T> | null): boolean {
+  const read = list?.waits ?? no
+  return useSyncExternalStore(list?.subscribe ?? never, read, read)
+}
+
 /** `owner` is a name that nothing else on the page has. */
-export function useGiven<T extends { id: string }>(list: PageList<T> | null, owner: string, items: ReadonlyArray<Maybe<T>>): void {
-  useBeforePaint(() => list?.give(owner, items.filter((item): item is T => Boolean(item))))
+export function useGiven<T extends { id: string }>(list: PageList<T> | null, owner: string, items: ReadonlyArray<Maybe<T>>, waits = false): void {
+  useBeforePaint(() => list?.give(owner, items.filter((item): item is T => Boolean(item)), waits))
   useBeforePaint(() => () => list?.give(owner, []), [list, owner])
 }

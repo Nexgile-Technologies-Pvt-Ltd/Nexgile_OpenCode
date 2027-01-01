@@ -5,7 +5,7 @@
  * - The keyboard alone, a double press, two tabs, a slow answer, one that fails, a sign-in that ends, somebody who left; a personal space.
  */
 import type { Page } from '@playwright/test'
-import { setCompanyMap } from './support/company-map-ask.ts'
+import { ownSpace, setCompanyMap } from './support/company-map-ask.ts'
 import { approveAll, asPerson, openEntry, sendDrafts } from './support/company-map.ts'
 import { becomes, notesOf, noteRow, notesPath, withPlaces, words, writeNote, writeTerm, type Written } from './support/company-map-notes.ts'
 import { change, closeShop, setDatabases } from './support/databases.ts'
@@ -158,9 +158,7 @@ test('a personal space: the one person decides about their own, and no word is a
   const context = await browser.newContext({ viewport: WIDE })
   try {
     const page = await context.newPage()
-    await signInAs(page, MIA, '/account')
-    const { org: personal } = await platformClient(page.request).call('me.personalSpace.create', {})
-    const space = { ...org, id: personal.id, slug: personal.slug, name: personal.name }
+    const space = await ownSpace(page, org)
     await setCompanyMap(page, space, true)
     try {
       await page.goto(notesPath(space))

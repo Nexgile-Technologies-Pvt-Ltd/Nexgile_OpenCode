@@ -16,7 +16,7 @@ const RECORDS = `${ONE}/records`
 const people = { ...who, people: true } as const
 
 const CODES: Record<RecordsRefusal, HttpErrorCode> = { person_only: 'forbidden', is_there: 'conflict', too_many_things: 'conflict', no_way: 'conflict', changed: 'conflict', switched_off: 'conflict' }
-async function asked<T>(work: Promise<T>): Promise<T> {
+export async function asked<T>(work: Promise<T>): Promise<T> {
   try {
     return await askedBase(work)
   } catch (error) {
@@ -26,7 +26,7 @@ async function asked<T>(work: Promise<T>): Promise<T> {
   }
 }
 /** They belong to the knowledge bases, and without them there is nothing at these addresses. */
-function at(ctx: Context): ReturnType<typeof placeOf> {
+export function at(ctx: Context): ReturnType<typeof placeOf> {
   if (!hasFeature(ctx.runtime.settings, ctx.area, 'knowledge')) throw new HttpError('not_found', 'Documents that know the business map need the part "knowledge" beside "across" in this area.')
   return placeOf(ctx)
 }
@@ -71,7 +71,7 @@ const View = z.object({
 })
 const KindPath = BasePath.extend({ kind: z.uuid() })
 const Number = z.string().regex(/^[1-9]\d{0,17}$/, 'is not the number of something in this list')
-const Record = z.object({ /** Null: agents may not show the number. */ key: z.string().nullable(), name: z.string().nullable(), /** Where it is, to tell two of one name apart. */ town: z.string().nullable() })
+export const Record = z.object({ /** Null: agents may not show the number. */ key: z.string().nullable(), name: z.string().nullable(), /** Where it is, to tell two of one name apart. */ town: z.string().nullable() })
 
 async function viewOf(ctx: Context, { may, kinds, choices }: RecordsView): Promise<z.input<typeof View>> {
   const makers = kinds.map(({ madeBy }) => ({ kind: 'person' as const, id: madeBy }))

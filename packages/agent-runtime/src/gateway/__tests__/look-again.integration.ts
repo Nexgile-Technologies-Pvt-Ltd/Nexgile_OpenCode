@@ -93,7 +93,7 @@ test('an approval that is not there, and one of another area, have no answer', a
 })
 
 test('whoever leaves ends the question', async () => {
-  expect(look(approvalId, AbortSignal.abort(new Error('left'))).then(() => 'answered', (err: Error) => err.message)).resolves.toBe('left')
+  await expect(look(approvalId, AbortSignal.abort(new Error('left'))).then(() => 'answered', (err: Error) => err.message)).resolves.toBe('left')
 })
 
 test('an action does not go on over a stop of the read behind it: nothing is asked there, and nothing is written', async () => {

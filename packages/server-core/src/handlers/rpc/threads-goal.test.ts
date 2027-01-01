@@ -128,7 +128,7 @@ describe('the goal of a workstream over the channel', () => {
     const { rules, given } = madeUpRules()
     setMessageRules(() => rules)
     try {
-      expect(call('mia', C.SET_GOAL, workspaceId, slug, { ...GOAL, title: 'Faster than STONE' }, null)).rejects.toThrow('Stones')
+      await expect(call('mia', C.SET_GOAL, workspaceId, slug, { ...GOAL, title: 'Faster than STONE' }, null)).rejects.toThrow('Stones')
       expect((await view())!.file).toBeNull()
       const guards = [{ name: 'each BIRD', measure: { kind: 'command', command: 'echo 4' }, way: 'not_below' }] as GoalInput['guards']
       const set = await call<GoalView>('mia', C.SET_GOAL, workspaceId, slug, { ...GOAL, title: 'Faster than a BIRD', guards }, null)
@@ -146,8 +146,8 @@ describe('the goal of a workstream over the channel', () => {
     expect((await view())!.file!.goal.target).toBe(60)
     const { version } = (await view())!.file!.goal
     await call('eddie', C.ACT_ON_GOAL, workspaceId, slug, 'pause', version)
-    expect(call('mia', C.ACT_ON_GOAL, workspaceId, slug, 'end', version)).rejects.toThrow('meanwhile')
-    expect(call('mia', C.SET_GOAL, workspaceId, slug, GOAL, version)).rejects.toThrow('meanwhile')
+    await expect(call('mia', C.ACT_ON_GOAL, workspaceId, slug, 'end', version)).rejects.toThrow('meanwhile')
+    await expect(call('mia', C.SET_GOAL, workspaceId, slug, GOAL, version)).rejects.toThrow('meanwhile')
   })
 
   test.each([
@@ -155,22 +155,22 @@ describe('the goal of a workstream over the channel', () => {
     ['a field that is not known', { ...GOAL, mayMerge: true }, 'mayMerge'], ['a measure that is not known', { ...GOAL, measure: { kind: 'model' } }, 'measure'], ['no command', { ...GOAL, measure: { kind: 'command', command: ' ' } }, 'measure.command'],
     ['too long', { ...GOAL, title: 'x'.repeat(201) }, 'title'], ['no such day', { ...GOAL, until: '2027-02-31' }, 'until'], ['no such zone', { ...GOAL, timeZone: 'Mars/Base' }, 'timeZone'], ['too much money', { ...GOAL, weeklyUsd: 10_001 }, 'weeklyUsd'],
   ])('refused by name: %s', async (_what, goal, field) => {
-    for (const channel of [C.SET_GOAL, C.TRY_GOAL]) expect(call('mia', channel, workspaceId, slug, goal, null)).rejects.toThrow(field)
+    for (const channel of [C.SET_GOAL, C.TRY_GOAL]) await expect(call('mia', channel, workspaceId, slug, goal, null)).rejects.toThrow(field)
     expect((await view())!.file).toBeNull()
   })
 
   test('an action that is not known, a version that is no number, and a project that is not there', async () => {
     await call('mia', C.SET_GOAL, workspaceId, slug, GOAL, null)
-    expect(call('mia', C.ACT_ON_GOAL, workspaceId, slug, 'merge', 1)).rejects.toThrow('Unknown action')
-    expect(call('mia', C.ACT_ON_GOAL, workspaceId, slug, 'end', '1')).rejects.toThrow('Unknown action')
-    expect(call('mia', C.GET_GOAL, workspaceId, 'no-such-project')).rejects.toThrow()
-    expect(call('mia', C.SET_GOAL, workspaceId, 'no-such-project', GOAL, null)).rejects.toThrow()
+    await expect(call('mia', C.ACT_ON_GOAL, workspaceId, slug, 'merge', 1)).rejects.toThrow('Unknown action')
+    await expect(call('mia', C.ACT_ON_GOAL, workspaceId, slug, 'end', '1')).rejects.toThrow('Unknown action')
+    await expect(call('mia', C.GET_GOAL, workspaceId, 'no-such-project')).rejects.toThrow()
+    await expect(call('mia', C.SET_GOAL, workspaceId, 'no-such-project', GOAL, null)).rejects.toThrow()
   })
 
   test('Try the measurement says the number and what it is made of, and keeps nothing', async () => {
     const tried = await call<GoalTried>('mia', C.TRY_GOAL, workspaceId, slug, { ...GOAL, runs: 3 })
     expect(tried).toMatchObject({ value: '90 s', all: ['90', '90', '90'], base: 'main', files: ['seconds.txt'] })
-    expect(call('mia', C.TRY_GOAL, workspaceId, slug, { ...GOAL, measure: { kind: 'command', command: 'echo ready' } })).rejects.toThrow('number')
+    await expect(call('mia', C.TRY_GOAL, workspaceId, slug, { ...GOAL, measure: { kind: 'command', command: 'echo ready' } })).rejects.toThrow('number')
     expect((await view())!.file).toBeNull()
     expect(acted).toEqual([])
   })
@@ -181,9 +181,9 @@ describe('the goal of a workstream over the channel', () => {
     isOn = false
     goalsSwitched()
     expect(await view()).toBeNull()
-    expect(call('mia', C.SET_GOAL, workspaceId, slug, GOAL, 1)).rejects.toThrow('no goals here')
-    expect(call('mia', C.ACT_ON_GOAL, workspaceId, slug, 'round_now', 1)).rejects.toThrow('no goals here')
-    expect(call('mia', C.TRY_GOAL, workspaceId, slug, GOAL)).rejects.toThrow('no goals here')
+    await expect(call('mia', C.SET_GOAL, workspaceId, slug, GOAL, 1)).rejects.toThrow('no goals here')
+    await expect(call('mia', C.ACT_ON_GOAL, workspaceId, slug, 'round_now', 1)).rejects.toThrow('no goals here')
+    await expect(call('mia', C.TRY_GOAL, workspaceId, slug, GOAL)).rejects.toThrow('no goals here')
     expect(threadsWatchSummary(mine()).nextRetryAt).toBeNull()
     isOn = true
     goalsSwitched()
@@ -195,7 +195,7 @@ describe('the goal of a workstream over the channel', () => {
     setSessionRuntimeHooks({ workstreamGoals: undefined })
     call = harness()
     expect(await view()).toBeNull()
-    expect(call('mia', C.SET_GOAL, workspaceId, slug, GOAL, null)).rejects.toThrow('no goals here')
+    await expect(call('mia', C.SET_GOAL, workspaceId, slug, GOAL, null)).rejects.toThrow('no goals here')
   })
 })
 

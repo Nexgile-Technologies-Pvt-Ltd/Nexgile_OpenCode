@@ -158,3 +158,41 @@ describe('the answer says', () => {
     expect(memory.asked.map(({ object }) => object).sort()).toEqual(['letter', 'order'])
   })
 })
+
+describe('a number that looks back from a day', () => {
+  const map = () => {
+    const all = company()
+    all.numbers['active-buyers'] = number('active-buyers', { title: 'Active buyers', thing: 'order', formula: 'count_different(buyer_no)', where: 'state != "cancelled"', day: 'ordered_on', looks_back: '30 days' })
+    all.numbers['turnover-back'] = number('turnover-back', { title: 'Turnover of two months', thing: 'order', formula: 'sum(net_amount)', where: 'state != "cancelled"', unit: 'EUR', day: 'ordered_on', rates: { object: 'rate' }, looks_back: '2 months' })
+    all.numbers['orders-each'] = number('orders-each', { title: 'Orders for each active buyer', thing: 'customer', formula: 'orders / active_buyers' })
+    return all
+  }
+  /** Counted by hand out of the rows, in another way: each day by itself. */
+  const buyersUpTo = (to: string, back: number): number => {
+    const from = new Date(Date.parse(to) - (back - 1) * 86_400_000).toISOString().slice(0, 10)
+    return new Set(rows().order!.filter((one) => one.state !== 'cancelled' && one.ordered_on! >= from && one.ordered_on! <= to).map((one) => one.buyer_no)).size
+  }
+  test('counts them for the day that is asked for, and for none as of today', async () => {
+    for (const to of ['2026-10-31', '2026-11-15', '2026-12-31']) expect([to, await lines(`SELECT active_buyers WHERE during('${to}')`, { map: map() })]).toEqual([to, [String(buyersUpTo(to, 30))]])
+    expect(await lines('SELECT active_buyers', { map: map() })).toEqual([String(buyersUpTo('2026-12-31', 30))])
+  })
+  test('has a line for each month, where an order counts in each month that looks back to it', async () => {
+    const ends = ['2026-10-31', '2026-11-30', '2026-12-31']
+    expect(await lines("SELECT date_trunc('month'), active_buyers, orders WHERE during('2026-Q4') GROUP BY 1", { map: map() })).toEqual(ends.map((to, at) => `${to.slice(0, 7)} | ${buyersUpTo(to, 30)} | ${[2, 2, 1][at]}`))
+    // two months up to the end of November are October and November, in euros as ever
+    const [october, november] = (await lines("SELECT date_trunc('month'), turnover WHERE during('2026-10 to 2026-11') GROUP BY 1")).map((line) => Number(line.split(' | ')[1]))
+    const made = await ask("SELECT date_trunc('month'), turnover_back WHERE during('2026-11') GROUP BY 1", { map: map() })
+    expect(made.lines).toEqual([`2026-11 | ${Number((october! + november!).toFixed(2))}`])
+    expect(made.notes.filter((note) => note.startsWith('Amounts in'))).toHaveLength(1)
+  })
+  test('stands beside others in a formula, each with its own days, and split by a field', async () => {
+    expect(await lines("SELECT orders_each WHERE during('2026-12')", { map: map() })).toEqual([String(1 / buyersUpTo('2026-12-31', 30))])
+    const split = await lines("SELECT region, date_trunc('month'), active_buyers FROM customer WHERE during('2026-11', '2026-12') GROUP BY 1, 2", { map: map() })
+    expect(split.every((line) => /^(North|South|-) \| 2026-1[12] \| \d$/.test(line))).toBeTrue()
+    expect(split.reduce((sum, line) => sum + Number(line.split(' | ')[2]), 0)).toBe(buyersUpTo('2026-11-30', 30) + buyersUpTo('2026-12-31', 30))
+  })
+  test('has no number for a day before its source begins', async () => {
+    const before = await ask("SELECT active_buyers WHERE during('2025-12-31')", { map: map() })
+    expect(before.lines).toEqual(['-'])
+  })
+})

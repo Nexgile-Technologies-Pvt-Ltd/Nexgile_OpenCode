@@ -674,10 +674,10 @@ test('who may do what, the ways there, and the kill switch', async ({ browser, p
   await test.step('switched off, the tab and the buttons are gone and the page of whoever is asked says so', async () => {
     await setFlag('specs.question_sets', '--deny-org', team.orgSlug)
     team.people[MIA]!.consoleGuard.allow(/status of 403/)
-    await expect(async () => {
-      await mia.goto(answerPath(team, setId))
-      await expect(mia.getByText(en('specs.questionSets.errors.off'))).toBeVisible({ timeout: 2_000 })
-    }).toPass({ timeout: 60_000 })
+    // the server knows it a moment later; the page is opened after that, and has the time that a slow browser needs for it
+    await expect.poll(async () => (await clientOf(team, team.people[EDDIE]).call('flags.org', { params: { orgId: team.orgId } })).flags['specs.question_sets'], { timeout: 60_000 }).toBe(false)
+    await mia.goto(answerPath(team, setId))
+    await expect(mia.getByText(en('specs.questionSets.errors.off'))).toBeVisible()
     await openShown(eddie, team, specsPaths.project(team.orgSlug, target.project.key), eddie.locator('[data-project-page]'))
     await expect(eddie.locator('a[href$="/question-sets"]')).toHaveCount(0)
     await openShown(mia, team, specsPaths.project(team.orgSlug, target.project.key), mia.locator('[data-project-page]'))

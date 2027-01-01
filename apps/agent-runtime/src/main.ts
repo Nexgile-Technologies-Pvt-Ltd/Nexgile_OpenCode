@@ -30,6 +30,7 @@
 import { openingError, StoreError } from '@nexgile/agent-runtime/store'
 import { AREAS_USAGE, areasCommand, readAreasCommand } from './areas-command.ts'
 import { BOXES_USAGE, boxesCommand, readBoxesCommand } from './boxes-command.ts'
+import { whyAway } from './database-away.ts'
 import { draftMap } from './draft-map.ts'
 import { IMPROVE_USAGE, improveCommand, readImproveCommand } from './improve-command.ts'
 import { buildIndexes } from './indexes-part.ts'
@@ -179,8 +180,10 @@ export async function main(args: string[], output: Output, env: Record<string, s
     output.err(`Usage: ${command} ${command === 'migrate' ? '[--indexes] ' : ''}[--settings <file>]`)
     return 2
   }
+  let database: string | null = null
   try {
     const settings = readSettings(path, env)
+    database = (command === 'migrate' && settings.database.ownerUrl) || settings.database.url
     if (own) return await own.run(settings, output, env)
     if (command === 'check') {
       output.out(`${path}: every setting can be read. ${settings.areas.length} ${settings.areas.length === 1 ? 'area' : 'areas'}: ${settings.areas.map((area) => area.id).join(', ')}.`)
@@ -218,7 +221,8 @@ export async function main(args: string[], output: Output, env: Record<string, s
       return 2
     }
     if (err instanceof StoreError) {
-      output.err(err.message)
+      const away = err.code === 'unreachable' && !err.objectStore && database !== null ? await whyAway(database) : null
+      output.err(away ? `${err.message} It is the one at ${away.host}:${away.port}. ${away.says}` : err.message)
       return ['wrong_login', 'wrong_encryption', 'shared_connections', 'wrong_letters'].includes(err.code) ? 2 : 1
     }
     throw err

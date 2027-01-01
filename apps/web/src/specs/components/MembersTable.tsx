@@ -17,6 +17,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import { useTranslation } from 'react-i18next'
 import { DELETION_GRACE_DAYS, type Member, type SpecProjectDetail, type SpecProjectMember, type SpecsRole } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
+import { useListRoom } from '@nexgile/ui/use-list-room'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsTable, type SettingsColumn } from '../../settings/components/SettingsTable'
@@ -385,6 +386,8 @@ export function AddMember({ people, exclude, roles, onAdd }: { people: People; e
     }
   }
 
+  const list = useRef<HTMLUListElement>(null)
+  useListRoom(list, expanded, active)
   const activeId = expanded && matches.shown[active] ? `${id}-option-${matches.shown[active]!.userId}` : undefined
   return (
     <form
@@ -437,6 +440,7 @@ export function AddMember({ people, exclude, roles, onAdd }: { people: People; e
             {people.status === 'loading' ? t('specs.members.peopleLoading') : people.status === 'error' ? t('specs.members.peopleFailed') : nobody ? <NobodyToChoose why={nobody} noLink /> : t('specs.members.personHint')}
           </p>
           <ul
+            ref={list}
             id={`${id}-listbox`}
             role="listbox"
             aria-label={t('specs.members.matches')}

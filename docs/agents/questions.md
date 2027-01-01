@@ -154,6 +154,24 @@ rates: { object: rate }                                     # an amount in dolla
 - **Before a source begins there is no number, and not 0.** When the warehouse has parcels since January 2026, the share of the shipping cost in 2025 has none. Without a time the
   answer says since when each source counts.
 
+**A number that looks back.** "Active customers" are those with an order in the last 90 days. That is a rule of the company, and not a time that somebody asks for, so it
+stands in the number and not in the head of whoever asks:
+
+```yaml
+id: active-customers
+title: Active customers
+thing: order
+formula: count_different(customer)
+day: ordered_on
+looks_back: 90 days                                         # or 4 weeks, 12 months, 2 quarters, 1 year
+```
+
+- **The days are set by the program, and no model works them out.** They end with the last day that somebody asks for, and with today when nobody names one or the time is not over yet.
+  "Active customers in December" counts the 90 days up to December 31, and not the customers with an order in December.
+- **By months, each line looks back from its own last day.** Each of them is a question of its own, so there are at most 12 lines.
+- **The answer says it:** the time, and the days that were counted.
+- It needs a `thing`, and a `day` by which it looks back. A number that is made of other numbers alone takes `looks_back` from them and has none itself. A known answer (`known`) names the last day (`to`).
+
 ### What it can be split by
 
 The map says it, so no agent guesses: every field to which each row leads, over links that have one partner on the other side. An order leads to its customer
@@ -183,6 +201,9 @@ FROM customer GROUP BY region
 - **A line without a name** holds what belongs to none of the others, such as the orders of a customer whom the CRM does not know. It stays in the answer, so the lines add up to the whole.
 - **What is refused, with the reason:** a sum of one's own beside it (`sum(x)` goes through the rows of one table), `SELECT DISTINCT`, groups by `CASE`, a split that would count something twice, and a question with more than 24 sums in all its numbers.
 - **`EXISTS` chooses which rows count:** "turnover of the customers with an open complaint". Each of the sums needs a way to the customer.
+- **`HAVING` needs `GROUP BY`.** Without groups it gives the number of everybody or nothing, and never that of "those with more than three". It is refused with a sentence that says how rows are chosen.
+- **A time inside of `EXISTS` is not the time of the number beside it.** The answer says "Counted over all days" then. It also says when rows that are only looked for are more than most numbers of the company take, such as the cancelled orders of "customers with an order".
+- **A customer number is not a customer.** Where the map says that one customer can have two numbers, `count(DISTINCT order.customer_no)` counts such a customer twice, and the answer says "Counted by" that field. Join the thing and count its own key: `count(DISTINCT customer.account_no)`.
 - **A year that begins in October has no word of its own.** `during('this year')` is the year of the calendar, and so are its quarters. Write the months: `during('2026-10 to 2027-09')`.
 - **A customer stands where its source says today.** When it moved from North to South in July, its orders of spring count for South too. For the region of that time the order needs a field of its own that keeps it.
 - **Whoever may not ask one of the sources gets no number.** A part of it would look like the whole. The answer names the number and not the source. Somebody who sees only some rows of a source gets the number of these rows, and the answer says so.
@@ -308,6 +329,7 @@ group by 1 order by 1
 | `hours_between(opened, closed)`, `minutes_between(opened, closed)` | of two columns with a time. An hour and a half is 1.5 |
 | `case when … then 'small' else 'large' end` | groups of your own, with fixed texts |
 | `join customer on order.customer = customer.customer_no` | along a link of the map, and no other way |
+| `not customer.is_test` in a query for orders, without `join` | brings the customer along as with `left join`, when exactly one link leads there and an order has at most one customer |
 | `contains(name, 'pump')`, `starts_with`, `like 'A%'`, `in (…)`, `between … and …`, `is null` | conditions |
 | `group by`, `having`, `order by`, `limit`, `distinct` | as in SQL |
 
@@ -336,6 +358,11 @@ What is refused, each time with a sentence that says what to write instead:
    when nothing stands there. For SQL Server, Oracle, Redshift and Databricks the time is the limit.
 4. **The query runs with the login that can only read.** After five seconds, or after `most_seconds` in a warehouse, the database ends it, and the model hears
    what would make the question smaller: a shorter time, fewer tables, one group of rows.
+
+   **The first lines of an order come from your index.** "The newest 20 orders", "the 10 largest invoices" or "when was the last order" are there in a few thousandths of a second, also in
+   a table with millions of rows, when PostgreSQL, MySQL, MariaDB, SQL Server or Oracle has an index on this column. Without one the database reads the whole table, and a large one is then too much
+   (`too_expensive` or `timeout`). So make an index for each column by which people ask for the newest or the largest: the day of the order, its amount. Where nearly no row fits the
+   condition of the question, the index is the long way; the Runtime ends it after half of the time and asks without it.
 5. **The model gets the lines and the sentences beside them.** A program works out what people ask next: the sum of all lines, the highest and the lowest, and
    for two times the difference and the percentage. A model that adds up numbers itself makes mistakes. Of an answer with many lines the model reads the first
    100, and the person sees them all.
@@ -529,7 +556,7 @@ is a text in 12, "shippedAt" is missing in 204." Without a model the names of th
 - **Another collection is found by an index.** When no index of it begins with the field that joins the two, and it has more than 1,000 documents, the question is refused with the field that needs
   one, because the database would read all of that collection again for each row.
 - **What can be done before the look into another collection is done there.** MongoDB looks there once for each row, which takes about five times as long as reading the row. So rows with the
-  same link are put together first, and an answer that has an order looks only until it has its lines: 200,000 orders with their customers take about one second on a small machine. When that
+  same link are put together first, and an answer that has an order looks only until it has its lines: 200,000 orders with their customers take one to two seconds on a small machine. When that
   needs more memory than MongoDB gives, or the answer could need rows that were left away, the question is asked once more without it, and **How this was asked** shows that one.
 
 | Limit | What holds |

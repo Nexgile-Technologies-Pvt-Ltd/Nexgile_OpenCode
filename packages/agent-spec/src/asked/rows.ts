@@ -116,9 +116,15 @@ export class Rows {
         return value.expr
       }
       case 'call': return this.called(expr)
-      case 'rows': return this.fail('not_allowed', 'EXISTS and IN (SELECT …) stand in WHERE, with AND before and behind them, and never inside of OR, CASE, FILTER or ON. NOT EXISTS is true for a row whose column is empty too, so it needs no OR for these.', expr)
+      case 'rows': return this.fail('not_allowed', `EXISTS and IN (SELECT …) stand in WHERE, with AND before and behind them, and never inside of OR, CASE, FILTER or ON. NOT EXISTS is true for a row whose column is empty too, so it needs no OR for these.${this.besideFilter()}`, expr)
       default: return this.fail('wrong_type', 'A condition has to stand here, such as region = \'DE\'.', expr)
     }
+  }
+
+  /** A share of the rows that have another row: only a number of the company takes EXISTS behind it. */
+  private besideFilter(): string {
+    const name = this.scope.askable.numbers.find(({ table }) => this.scope.used.some((used) => used.table.id === table))?.name
+    return name === undefined ? '' : ` Only a number of the company takes it in its FILTER: ${name} FILTER (WHERE EXISTS (…)) / ${name}.`
   }
 
   private called(expr: Extract<AskedExpr, { kind: 'call' }>): Expr {

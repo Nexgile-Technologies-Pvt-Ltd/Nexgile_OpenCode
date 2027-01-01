@@ -61,11 +61,17 @@ export interface Wrongs {
   ofAll: Row[][]
   /** Only sources that are open for them were asked, and the answer says whose field it took where another system counts for it. */
   saysWhose?: boolean
+  /** The answer says that rows without a partner are not in it. */
+  saysMissing?: boolean
 }
+/** What belongs to nobody, such as the parcels of a customer without a branch. */
+const isNobodys = ([name]: Row): boolean => name === null || name === 'unknown'
+/** Its line may be missing in a list, when the answer says that such rows are not in it. Then every other line has to be right. */
+const mayMiss = (rows: Row[][]): Row[][] => rows.flatMap((all) => { const left = all.filter((row) => !isNobodys(row)); return left.length > 0 && left.length < all.length ? [all, left] : [all] })
 
 export async function resultOf(asked: { id: string; person: string; kind: Kind; trap?: string }, came: CameOut, expected: Expected, wrongs: Wrongs): Promise<Result> {
   const { id, person, kind } = asked
-  const known = 'rows' in expected ? expected.rows.map((rows) => knownOf(rows, expected)) : [MapKnownAnswer.parse({ kind: 'none' })]
+  const known = 'rows' in expected ? (wrongs.saysMissing ? mayMiss(expected.rows) : expected.rows).map((rows) => knownOf(rows, expected)) : [MapKnownAnswer.parse({ kind: 'none' })]
   const judged = known.map((one) => judge(came, one))
   const best = judged.find(({ verdict }) => verdict === 'right') ?? judged[0]!
   const result = (why: Why | null, trap: string | null = null): Result => ({ id, person, kind, ...best, why, trap })

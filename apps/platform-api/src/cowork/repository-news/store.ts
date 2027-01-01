@@ -4,6 +4,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { REPOSITORY_EVENT_TYPES, type RepositoryEventType } from '@nexgile/platform-client'
+import { isOpenOrg } from '../../authz/halted.ts'
 import { textArray } from '../../specs/requirement-sources.ts'
 import { NO_HINTS, PART_OF, type NewsHints, type NewsPart } from './shape.ts'
 import type { PullsSeen } from './news.ts'
@@ -122,8 +123,8 @@ export const dueLooks = (db: Db, now: Date): Promise<Array<LookKey & { orgId: st
   db.system(
     'retention.sweep',
     async (tx) => await tx.named('cowork.repository_looks_due')<LookKey & { orgId: string }>`
-      select org_id as "orgId", repository_id as "repositoryId", part from cowork_repository_looks
-      where next_look_at <= ${now} and (leased_until is null or leased_until < ${now}) order by next_look_at limit ${SWEPT}`,
+      select l.org_id as "orgId", l.repository_id as "repositoryId", l.part from cowork_repository_looks l
+      where next_look_at <= ${now} and (leased_until is null or leased_until < ${now}) and ${isOpenOrg(tx, tx.fragment`l.org_id`)} order by next_look_at limit ${SWEPT}`,
     { name: 'cowork.repository_looks_due' },
   )
 

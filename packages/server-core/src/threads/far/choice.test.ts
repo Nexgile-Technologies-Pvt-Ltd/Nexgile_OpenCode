@@ -3,7 +3,7 @@
  * person says to the notes that a thread on a machine of its own wrote for the memory. And what the machine of a thread may ask of the
  * workspace: nothing but what is its thread's.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, setSystemTime } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -95,6 +95,20 @@ describe('what a page offers', () => {
     expect(await make().machinesOffer()).toBeNull()
     offer = new LineError('away', 'later')
     expect(await make().machinesOffer()).toBeNull()
+  })
+
+  it('has the machines on the first page that is opened after somebody turned them on', async () => {
+    const service = make()
+    offer = { isOn: false, max: 3, sizes: [SMALL], items: [] }
+    expect(await service.machinesOffer()).toBeNull()
+    const on = { max: 3, sizes: [SMALL] }
+    offer = { isOn: true, items: [], ...on }
+    setSystemTime(Date.now() + 31_000)
+    try {
+      expect(await service.machinesOffer()).toEqual(on)
+    } finally {
+      setSystemTime()
+    }
   })
 })
 

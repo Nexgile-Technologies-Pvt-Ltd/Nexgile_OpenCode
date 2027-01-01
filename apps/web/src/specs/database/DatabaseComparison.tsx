@@ -181,7 +181,8 @@ export function DatabasePanel({ orgId, orgSlug, projectId, projectKey, client }:
   const read = useCallback(async () => databasesOf((await client.call('specs.codeImports.list', { params: { orgId, projectId } })).items), [client, orgId, projectId])
   const { state, reload } = useQuietRead(read, orgId, projectId)
   const items = state.status === 'ready' ? state.value.filter((i) => i.current) : []
-  if (state.status === 'loading' || (state.status === 'ready' && items.length === 0)) return null
+  if (state.status === 'loading') return <div data-answer-waits="" />
+  if (state.status === 'ready' && items.length === 0) return null
   return (
     <section aria-labelledby={`${id}-title`} className={`${SPECS_PANEL} min-w-0`} data-database-panel={items.length}>
       {items.some(importIsWorking) && <Again run={() => void reload(true)} />}

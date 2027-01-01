@@ -11,7 +11,7 @@ import { symbolOfNamedKey } from '../../screen/keys.ts'
 import { startHands } from '../../screen/own/hands.ts'
 import { keyOf } from '../../screen/own/keys.ts'
 import { macPhones } from '../ios/index.ts'
-import { crashOf, KEYS } from '../ios/iphone.ts'
+import { crashOf, Iphone, KEYS } from '../ios/iphone.ts'
 import { screenOfParts } from '../ios/parts.ts'
 import type { SaidPart } from '../../screen/own/parts.ts'
 import { whyNot } from '../ios/simctl.ts'
@@ -255,6 +255,55 @@ describe('the agent', () => {
     expect(crashOf(report('com.example.broken', 'ANOTHER'), 'com.example.broken', udid)).toBeNull()
     expect(crashOf('{"bundleID":"com.example.broken"}', 'com.example.broken', udid)).toBeNull()
   }, 20_000)
+})
+
+test('a simulator that is too busy to say where its phone is, while an app starts, is asked again; one that stays so is said', async () => {
+  const phone = (simulator: string) => new Iphone({
+    udid: 'A', name: simulator, simctl: () => Promise.resolve(''), simulator: () => 1, alone: (work) => work(), folder: world, shape: { width: 393, height: 852 }, json: () => Promise.resolve({}), scale: 0.1,
+    hands: () => (hands ??= startHands('macos', world, [process.execPath, join(import.meta.dir, '../../screen/__tests__/fixtures/own-screen.ts'), world])),
+  })
+  let hands: ReturnType<typeof startHands> | undefined
+  says({ busy: 5 })
+  expect((await phone('phone-1').screen()).elements).toHaveLength(4)
+  // a phone without a window is no matter of waiting
+  const began = performance.now()
+  await expect(phone('phone-9').screen()).rejects.toThrow('The simulator has no window for this phone.')
+  expect(performance.now() - began).toBeLessThan(2_000)
+  says({ busy: 1_000_000 })
+  await expect(phone('phone-1').screen()).rejects.toThrow(/^The simulator does not (answer|say where the screen of this phone is)\.$/)
+  expect(performance.now() - began).toBeGreaterThan(3_000)
+  await hands!.then((one) => one.end())
+}, 15_000)
+
+test('an app that was opened while the phone was asked which ones run is in front all the same, and one that ended is not', async () => {
+  const waiting: Array<() => void> = []
+  let running: string[] = []
+  let isHeld = true
+  const phone = new Iphone({
+    udid: 'A', name: 'phone-1', simulator: () => 1, alone: (work) => work(), folder: world, shape: { width: 393, height: 852 }, hands: () => Promise.reject(new Error('no screen')),
+    json: () => Promise.resolve({ 'com.example.notes': {} }),
+    simctl: async (args) => {
+      if (args[0] === 'launch') running = ['com.example.notes']
+      if (!args.includes('launchctl')) return 'light'
+      const list = running.map((app, i) => `${411 + i}\t0\tUIKitApplication:${app}[1][rb-legacy]`).join('\n')
+      if (isHeld) await new Promise<void>((resolve) => waiting.push(resolve))
+      return list
+    },
+  })
+  const first = phone.settings()
+  await until(() => waiting.length === 1)
+  await phone.open('com.example.notes')
+  // started again while the list of a moment ago is still on its way
+  running = []
+  const second = phone.settings()
+  await until(() => waiting.length === 2)
+  await phone.open('com.example.notes')
+  isHeld = false
+  for (const go of waiting) go()
+  expect([(await first).app, (await second).app]).toEqual(['com.example.notes', 'com.example.notes'])
+  expect((await phone.settings()).app).toBe('com.example.notes')
+  running = []
+  expect((await phone.settings()).app).toBeUndefined()
 })
 
 test('what simctl says of a mistake, without what is the same in all of them', () => {

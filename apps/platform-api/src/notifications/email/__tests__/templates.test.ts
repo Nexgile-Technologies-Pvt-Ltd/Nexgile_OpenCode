@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BROWSER_SIGN_IN_STOPS, COMPANY_MAP_BECAME, COMPANY_NOTE_CHOICES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, NUMBER_WATCH_IS, PAGE_ALERT_KINDS, PLUGIN_TROUBLES, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SPECS_ROLES, SPECS_SHARE_ROLES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
 import type { TranslateFn } from '@nexgile/shared/i18n/html'
-import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationType } from '../../catalogue.ts'
+import { ENDING_KINDS, NOTIFICATION_TYPES, notificationTypeSpec, type NotificationType } from '../../catalogue.ts'
 import { mimeText } from '../providers/log.ts'
 import { headerValue, html, link, safe, subjectLine, TemplateLinkError } from '../templates/html.ts'
 import { EMAIL_TEMPLATES, renderDigest, renderEmail, threadPath, type DigestItem } from '../templates/index.ts'
@@ -248,6 +248,11 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const system of KNOWLEDGE_CONNECTION_KINDS) {
     for (const kind of ['ends', 'ended'] as const) one('knowledge.connection_ending', { ...SAMPLE_PAYLOADS['knowledge.connection_ending'], system, kind, ...(system === 'figma' || system === 'mcp' ? { closesOn: null } : {}) }, ctx)
   }
+  // END-5: each kind of thing that ends, before and afterwards
+  for (const kind of ENDING_KINDS) {
+    for (const over of [false, true]) one('ending.near', { ...SAMPLE_PAYLOADS['ending.near'], kind, over, sends: kind === 'tracker' ? { projectKey: 'PAY', trackerId: crypto.randomUUID() } : null }, ctx)
+  }
+  one('ending.near', { ...SAMPLE_PAYLOADS['ending.near'], kind: 'secret', workspaceId: crypto.randomUUID() }, ctx)
   // a Jira that a relay signs in to, and RPO-9: such a Git server: the new token goes into the relay's file
   one('knowledge.connection_ending', { ...SAMPLE_PAYLOADS['knowledge.connection_ending'], system: 'jira_datacenter', kind: 'ended', relay: true, closesOn: null }, ctx)
   one('git.token_invalid', { ...SAMPLE_PAYLOADS['git.token_invalid'], relay: true }, ctx)
@@ -401,6 +406,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     for (const check of ['same', 'differs', 'none'] as const) for (const second of ['2850', null]) one('data.answer', { ...answer, check, second: check === 'differs' ? second : null, period: second }, { ...ctx, detail })
     one('data.answer', { ...answer, ownRows: true }, { ...ctx, detail })
     one('data.answer', { ...answer, check: 'none', isChecked: true }, { ...ctx, detail })
+    for (const check of ['same', 'differs'] as const) one('data.answer', { ...answer, check, second: '2901', checkedIn: ['CRM'] }, { ...ctx, detail })
     for (const moreRows of [0, 1, 30]) one('data.answer', { ...answer, value: null, change: null, rows: [{ label: 'North', value: '12' }, { label: 'South', value: null }], moreRows }, { ...ctx, detail })
     for (const why of ['later', 'left_out', 'no_rows', 'no_value', 'failed', 'no_right', 'no_place'] as const) one('data.answer_missing', { ...SAMPLE_PAYLOADS['data.answer_missing'], why, message: why === 'failed' ? 'There is no table "orders" here.' : null }, { ...ctx, detail })
     for (const why of ['later', 'left_out'] as const) one('data.answer_missing', { ...SAMPLE_PAYLOADS['data.answer_missing'], why, source: 'ERP' }, { ...ctx, detail })
@@ -550,6 +556,9 @@ describe('an answer from a database (WIS-5)', () => {
     for (const words of ['2,847 customers, 11% less than W 52', '4 January 2027 at 08:00 (Europe/Berlin)', 'sales', `/o/${SAMPLE_ORG.slug}/agents/data/${answer.pageId}`]) expect(said).toContain(words)
     expect(text('data.answer', { ...answer, check: 'differs', second: '2850' }).said).toContain('2,850')
     expect([answer, { ...answer, ownRows: true as const }].map((one) => text('data.answer', one).said.includes('It counts only what you may see'))).toEqual([false, true])
+    // counted in another system too (#2461)
+    expect(text('data.answer', { ...answer, check: 'same', checkedIn: ['CRM', 'Support'] }).said).toContain('also in CRM and Support, and both say the same')
+    expect(text('data.answer', { ...answer, check: 'differs', second: '2901', checkedIn: ['CRM'] }).said).toContain('the second one, in CRM, gives 2,901')
     // a number that the company map has approved is not one that was counted in one way
     expect([{}, { isChecked: true as const }].map((more) => ['counted in one way only', 'a checked number of the company map'].map((words) => text('data.answer', { ...answer, check: 'none', ...more }).said.includes(words)))).toEqual([[true, false], [false, true]])
     expect(text('data.answer', { ...answer, says: ['Amounts in USD were changed into EUR with the rates of "Rates <b>".'] }).html).toContain('Amounts in USD were changed into EUR with the rates of “Rates &lt;b&gt;”.')
@@ -669,6 +678,13 @@ describe('a number of the company map that somebody watches (USE-6)', () => {
     expect(text).not.toContain('watches this number')
     expect(new Set(NUMBER_WATCH_IS.flatMap((is) => [false, true].map((isStill) => mail({ is, isStill }).subject))).size).toBe(NUMBER_WATCH_IS.length * 2)
     expect(mail({ title: 'A <b>' }).html).not.toContain('<b>')
+  })
+  test('says right behind the value how many rows have no partner in the other source (#2461)', () => {
+    const { text } = mail({ missing: [{ kind: 'lost', of: 'Delivery <b>', in: 'ERP', partner: 'Customer', partnerIn: 'CRM', rows: 100, without: 5, keys: 5, level: 'beside' }] })
+    const at = ['93.1%', '5 of 100 rows of', 'At the look before'].map((words) => text.indexOf(words))
+    expect(at).toEqual([...at].sort((a, b) => a - b))
+    expect(at).not.toContain(-1)
+    expect(mail({}).text).not.toContain('5 of 100 rows')
   })
   test('a value close to its limit is not written as if it were the limit, and one day is one day', () => {
     expect(mail({ value: '94.996', before: '95.004' }).subject).toBe('“Deliveries on time” is 94.996%, under the limit of 95%')
@@ -909,6 +925,20 @@ describe('escaping and header values', () => {
     const domains = TYPES.filter((type) => 'domain' in SAMPLE_PAYLOADS[type]).map((type) => renderEmail(type, SAMPLE_PAYLOADS[type], ctx).text)
     expect(domains.length).toBeGreaterThan(0)
     for (const words of domains) expect(words).not.toContain('\u200c')
+  })
+
+  test('a name in Arabic keeps its place beside a number in the subject, the text and the HTML part, and the email runs from the left in every mail program (#2509)', () => {
+    const { ctx } = ctxRecording({ orgName: 'شركة' })
+    const name = 'المبيعات "كل"'
+    const sent = renderEmail('data.answer', { ...SAMPLE_PAYLOADS['data.answer'], title: name }, ctx)
+    expect(sent.subject).toStartWith(`\u200e${name}\u200e: `)
+    expect(sent.html).toContain('المبيعات &quot;كل&quot;\u200e')
+    expect(sent.html).toContain('<table role="presentation" dir="ltr" width="100%"')
+    // the name of the sender is no sentence, and a program that looks for spam reads it
+    expect(renderEmail('guest.invitation_received', { ...SAMPLE_PAYLOADS['guest.invitation_received'], orgName: 'شركة' }, { ...ctx, guest: true }).from ?? '').not.toContain('\u200e')
+    // in a list each line is a sentence within a sentence
+    const digest = renderDigest([{ type: 'data.answer', data: { ...SAMPLE_PAYLOADS['data.answer'], title: name } }, { type: 'data.answer', data: SAMPLE_PAYLOADS['data.answer'] }], ctx).text
+    expect(digest).toContain(`- \u200e${name}\u200e: `)
   })
 
   test('a subject is at most 120 characters', () => {
@@ -1199,6 +1229,7 @@ describe('an organisation that uses no AI (docs/cloud/organisation-ai.md)', () =
     'company_map.wrong_found': /the agent proposes a change$|^The agent looked why/, // it did so before AI was turned off, and its change waits
     'company_map.wrong_answered': /^You said that an answer was wrong\. The agent looked at it/, // the same: somebody hears later what it found
     'knowledge.connection_ending': /the agent/, // a system that only an agent asks: nobody is told while none may (connections/care.ts)
+    'ending.near': /agent/, // the contract for an agent elsewhere: nobody is told of it there, because Studio and its list are off (main.ts, `enabled`)
   }
   const VARIANT = /_noAi(_(?:one|other))?$/
   const without = (o: Partial<RenderContext> = {}) => ctxRecording({ usesAi: false, ...o }).ctx

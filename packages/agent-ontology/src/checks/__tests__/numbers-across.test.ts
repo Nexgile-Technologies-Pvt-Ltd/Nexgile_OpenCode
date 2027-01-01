@@ -43,7 +43,7 @@ async function check({ made = company(), rows = fewRows(), of = 'turnover', ask 
     const memory = new Memory(one.map, rows, one.today)
     memories.push(memory)
     const other = ask(memory)
-    return { part: other.part ?? ((question) => memory.part(question)), rates: other.rates ?? ((question) => memory.rates(question)), firstDay: other.firstDay ?? ((field) => memory.firstDay(field)) }
+    return { today: one.today, part: other.part ?? ((question) => memory.part(question)), rates: other.rates ?? ((question) => memory.rates(question)), firstDay: other.firstDay ?? ((field) => memory.firstDay(field)) }
   }
   const looks = await checkMap({ map: mapOf(made), databases: databasesOf(made), today: '2027-01-02', only: ({ kind, content }) => kind === 'number' && content.id === of, several, ...more })
   const look = looks.get(`number/${of}`)!
@@ -182,7 +182,7 @@ describe('a number that cannot be worked out', () => {
   const slowFor = (slow: string, until: { stop?: AbortController } = {}): AskSeveral => (one) => {
     const memory = new Memory(one.map, fewRows(), one.today)
     const wait = () => { setTimeout(() => until.stop?.abort(new DOMException('Stopped by a person', 'AbortError')), 5); return waits(one.signal) }
-    return { part: (question) => (question.object === slow || slow === '' ? wait() : memory.part(question)), rates: (question) => memory.rates(question), firstDay: (field) => memory.firstDay(field) }
+    return { today: one.today, part: (question) => (question.object === slow || slow === '' ? wait() : memory.part(question)), rates: (question) => memory.rates(question), firstDay: (field) => memory.firstDay(field) }
   }
   test('a number that takes longer than its time says so, and the others are looked at all the same', async () => {
     const { looks } = await check({ timeoutMs: 400, only: ({ kind }) => kind === 'number', several: slowFor('order') })
@@ -194,7 +194,7 @@ describe('a number that cannot be worked out', () => {
   test('a number whose groups take too long keeps what is known of it', async () => {
     const { said, numbers } = await check({ made: known('497.87'), timeoutMs: 400, several: (one) => {
       const memory = new Memory(one.map, fewRows(), one.today)
-      return { part: (question) => (isSplit(question) ? waits(one.signal) : memory.part(question)), rates: (question) => memory.rates(question), firstDay: (field) => memory.firstDay(field) }
+      return { today: one.today, part: (question) => (isSplit(question) ? waits(one.signal) : memory.part(question)), rates: (question) => memory.rates(question), firstDay: (field) => memory.firstDay(field) }
     } })
     expect(said).toEqual({ formula: 'passed', 'known answer': 'passed', 'second way': 'not_run: The time was over before its groups were added up.' })
     expect(numbers).toEqual({ value: '497.87' })

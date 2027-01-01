@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import type { RunnerRepository, WorkspaceInfo } from '@nexgile/platform-client/internal'
 import type { CloudWorkspaceStatus } from '@nexgile/shared/protocol'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
@@ -84,7 +84,7 @@ function make(root: string, over: Partial<ConstructorParameters<typeof Checkouts
     host,
     broker,
     // Kept out of the test's folders, as the runner keeps it in its config folder.
-    stateFile: join(dir, `${root.split('/').slice(-2, -1)[0]}-state.json`),
+    stateFile: join(dir, `${basename(dirname(root))}-state.json`),
     helpersDir: HELPERS,
     allowHttp: true,
     env: () => env,

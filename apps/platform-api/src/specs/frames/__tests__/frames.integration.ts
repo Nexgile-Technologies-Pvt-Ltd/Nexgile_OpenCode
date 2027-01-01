@@ -607,8 +607,8 @@ function nodeOf(file: world.FakeFile, source: { url: string | null }): FigmaNode
 
 describe('the webhook', () => {
   const HTTPS = 'https://app.nexgile.example'
-  async function hooked() {
-    world.figma.token(TOKEN, { account: 'Nexgile', scopes: ['file_content:read', 'file_metadata:read', 'webhooks:write'] })
+  async function hooked(more: readonly 'webhooks:read'[] = []) {
+    world.figma.token(TOKEN, { account: 'Nexgile', scopes: ['file_content:read', 'file_metadata:read', 'webhooks:write', ...more] })
     jobs.publicUrl = HTTPS
     const connectionId = await connect()
     const file = newFile('Checkout', { editor: true })
@@ -636,6 +636,15 @@ describe('the webhook', () => {
     expect((await states(doc))['1.1']).toBe('changed')
     // and only one is made, however often the file is read
     await nextDay()
+    expect(world.figma.webhooks).toHaveLength(1)
+  })
+
+  test('one whose answer got lost is the one that is used, where the token may see the webhooks of a file', async () => {
+    // the check of the connection asks there first, for a webhook that cannot be
+    world.server.fail({ method: 'POST', path: '/v2/webhooks', skip: 1 }, { kind: 'cut', afterBytes: 0 })
+    const { hook } = await hooked(['webhooks:read'])
+    expect((await view()).files[0]!.hears).toBe(true)
+    expect((await send(hook.endpoint, world.figma.message(hook))).status).toBe(200)
     expect(world.figma.webhooks).toHaveLength(1)
   })
 

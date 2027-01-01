@@ -558,6 +558,8 @@ const PLUGIN_TROUBLE_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['program_missing', 'web.notifications.inbox.plugins.programMissing'],
 ])
 
+/** What ends by itself (END-5), by the kinds that the service sends. */
+const ENDINGS: ReadonlyMap<unknown, string> = new Map(['sign_in', 'secret', 'own_secret', 'publishing', 'tracker', 'outside_agent'].map(kind => [kind, kind]))
 const GIT_ACCOUNT_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['asked', 'web.notifications.inbox.gitAccount.asked'],
   ['several', 'web.notifications.inbox.gitAccount.several'],
@@ -895,6 +897,12 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'guest.document_added': (payload, { somebody }) => typeof payload.documents === 'number' ? { key: 'web.notifications.email.guest.document_added.subject', values: { count: payload.documents, inviterName: personName(payload.inviterName, somebody) } } : null,
   'guest.project_added': (payload, { somebody }) => textOf(payload, 'projectName') ? { key: 'web.notifications.email.guest.project_added.subject', values: { projectName: textOf(payload, 'projectName')!, inviterName: personName(payload.inviterName, somebody) } } : null,
   'guest.invitation_accepted': (payload, { somebody }) => ({ key: 'web.notifications.email.guest.invitation_accepted.subject', values: { guestName: textOf(payload, 'guestName') ?? textOf(payload, 'domain') ?? somebody } }),
+  'ending.near': (payload, { locale }) => {
+    const date = day(payload.lastDay, locale)
+    const name = textOf(payload, 'name')
+    const kind = ENDINGS.get(payload.kind)
+    return date && name && kind ? { key: `web.notifications.email.ending.near.${kind}.${payload.over === true ? 'over' : 'ends'}`, values: { name, date } } : null
+  },
   'guest.access_ending': (payload, { somebody, locale }) => ({ key: 'web.notifications.email.guest.access_ending.subject', values: { name: textOf(payload, 'guestName') ?? textOf(payload, 'domain') ?? somebody, projectKey: textOf(payload, 'projectKey') ?? '', date: day(payload.endsOn, locale) } }),
   'guest.access_paused': counting('web.notifications.email.guest.access_paused.subject', 'guests'),
   'guest.review_due': counting('web.notifications.email.guest.review_due.subject', 'guests'),

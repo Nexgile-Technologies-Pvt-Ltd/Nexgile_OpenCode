@@ -4,6 +4,8 @@ Nobody has to begin with an empty [company map](company-map.md). The agent reads
 
 It belongs to the company map (#2424) and stands behind its switch, `cloud.company_map`, which is off. The words of this page are those of [the word list](company-map-words.md).
 
+![What the agent drafted, in groups, with its steps and its questions](assets/company-map-drafted.webp)
+
 ## For who looks after the map
 
 **What you need.** The right to write in the map (`company_map.write`) and the right to ask databases, with at least one [source](company-map-sources.md) that you may ask. For documents alone no source is needed, but a model is. Without documents a model is not needed: without one the programs alone make a smaller draft. What the model adds is words for tables and columns that nobody described, links that no name suggests, and the decision what belongs in the map at all.
@@ -93,16 +95,18 @@ An approved entry rests on a sentence, and the sentence can change. Once a minut
 
 | It says | What it means, and what you can do |
 | --- | --- |
-| The most that it may cost is reached | The agent ended, and the programs wrote the rest. Start again with more, and it goes on with what is left |
-| A budget is reached | The organisation or you have no money left for AI. An Admin changes that under Settings, AI, Budgets |
-| The model gave no answer | It was away, or said nothing that could be read, several times in a row. The programs wrote the rest |
-| A rule for messages kept something back | A [rule](message-rules.md) does not let a text of the map go to a model. The programs wrote the rest |
-| No model is connected | It was taken away after the start. The programs wrote the rest, and documents stay unread |
-| You may not do this any more | A right or a source was taken away from the person in whose name it worked |
-| It waits for a source | The source is away, or lets nobody in. It tries again after a minute, then less often, for about eight hours |
-| It waits for tomorrow | The source has answered as much as it may in one day. It goes on by itself when there is room again |
-| The map is full | The limit of entries is reached |
-| It ended its program again and again, or something broke | This is a mistake of ours. What was written stays. Start again, and tell us |
+| The most that it may cost is reached | The agent ended, and programs wrote the rest. Start again with more, and it goes on with what is left |
+| A budget for AI is used up | The organisation or you have no money left for AI. An Admin changes that under **Settings**, **AI**, **Budgets** |
+| The agent asked the model as often as it may | Programs wrote the rest. Start again, and it goes on with what is left |
+| The model gave no answer that could be read | It was away, or said nothing that could be read, several times in a row. Programs wrote the rest |
+| A rule for messages kept something from the model | A [rule](message-rules.md) does not let a text of the map go to a model. Programs wrote the rest |
+| The model is not connected any more | It was taken away after the start. Programs wrote the rest, and documents stay unread |
+| Somebody may not do this any more, so it ended | A right or a source was taken away from the person in whose name it worked |
+| A source gives no answer. The agent tries again by itself | The source is away, or lets nobody in. It tries again after a minute, then less often, for about eight hours. After that it ends and says so: look at the source, and start again |
+| A source has answered as much as it may in one day | It goes on by itself when there is room again, and ends after 30 hours without |
+| The map has no room for more entries | The limit of entries is reached. Take out what nobody needs, and start again |
+| The map or the databases were switched off | It ended with the switch. What it wrote stays |
+| It ended again and again in the middle, or something went wrong here | This is a mistake of ours. What was written stays. Start again, and tell us |
 
 Everybody who may write in the map and ask all of its sources can stop a draft. It stops within a few seconds, and what was written stays.
 

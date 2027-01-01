@@ -139,6 +139,8 @@ test('only some switches on: the map without databases, and databases without th
   systems = await twoSystems(page, org)
   await begin(page, org)
   await expect(openQuestion(page)).toHaveCount(1, { timeout: 60_000 })
+  // what was found is in the map before the databases go, also where the machine has much to do
+  await expect.poll(async () => (await keysOf(page, org)).length, { timeout: 60_000 }).toBeGreaterThan(0)
   await setDatabases(page.request, org, false)
   broken.splice(0)
   await visit(await everyPage(page, org), 'databases switched off')

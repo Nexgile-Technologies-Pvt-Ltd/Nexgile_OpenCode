@@ -386,7 +386,7 @@ export const DatabaseAnswerSchema = z.object({
   database: z.string().nullable().optional().describe('The database, by its name in database_list. null: the numbers came from data_ask.'),
   question: z.string().describe('What the person asked, in their words (at most 300 characters).'),
   asked: answerText('The id of the question whose rows have the number: it stands at the beginning of the answer of database_ask or data_ask.'),
-  checked: answerText('The id of the question that counted the same in a second way.'),
+  checked: answerText('The id of the question that counted the same in a second way: in another source when one holds the same, else from another table or as a sum of parts.'),
   checked_how: answerText('How the second question counts, in a few words, for example "from the payments instead of the orders".'),
   value_column: answerText('The column with the number. null: the only one with numbers.'),
   label_column: answerText('The column that says what each row is, for example its week. With it there is a chart. null: there is one row.'),

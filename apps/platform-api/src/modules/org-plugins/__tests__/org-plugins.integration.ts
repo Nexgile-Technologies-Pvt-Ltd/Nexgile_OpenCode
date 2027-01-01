@@ -1,6 +1,7 @@
 /** The plugins of an organisation (CTL-14): what is said about them, what the routes refuse, new versions, and marketplaces on made-up Git hosts. */
 import { describe, expect, test } from 'bun:test'
 import { ORG_PLUGIN_LIMITS } from '@nexgile/platform-client'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import { callWith, mintToken } from '../../../../test/helpers/api-tokens.ts'
 import { BASE, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { connectedAt } from '../../../studio/skills/connected-place.ts'
@@ -218,6 +219,7 @@ describe('a plugin from a repository', () => {
     w.clock.now += 25 * 3_600_000
     expect(await look(false)).toMatchObject({ looked: 0 })
     expect((await get(plugin.id)).versions).toHaveLength(1)
+    await whileShut(w.t.admin, ctx.orgA.id, async () => expect(await look(true)).toMatchObject({ looked: 0 }))
     await w.t.admin.begin(async (tx) => {
       await tx`select 1 from org_plugins where id = ${held.plugin.id} for no key update`
       await tx`select 1 from org_plugin_marketplaces where id = ${shop.id} for no key update`

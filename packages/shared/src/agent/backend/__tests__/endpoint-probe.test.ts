@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { createServer, type Server } from 'node:net'
-import { isLoopbackUrl, probeLocalEndpoint } from '../endpoint-probe.ts'
+import { isLoopbackUrl, probeLocalEndpoint, saysNobodyListens } from '../endpoint-probe.ts'
 
 /** A port nothing listens on: bind one, note it, close it. */
 async function freePort(): Promise<number> {
@@ -44,6 +44,11 @@ describe('probeLocalEndpoint', () => {
   it('names localhost when neither IPv4 nor IPv6 answers', async () => {
     const port = await freePort()
     expect(await probeLocalEndpoint(`http://localhost:${port}/v1`)).toContain('connection refused')
+  })
+
+  it('takes a computer without IPv6 for one where nobody listens on ::1, and a server that is slow or resets for one that is there', () => {
+    expect(['ECONNREFUSED', 'EAFNOSUPPORT', 'EADDRNOTAVAIL'].map(saysNobodyListens)).toEqual([true, true, true])
+    expect(['ETIMEDOUT', 'ECONNRESET', 'EACCES', undefined].map(saysNobodyListens)).toEqual([false, false, false, false])
   })
 
   it('never probes remote hosts or empty URLs', async () => {

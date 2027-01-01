@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { RUNNER_HEAP_GROWTH_ENV, TOOL_ENV_UNSET } from '../tool-env.ts'
+import { RUNNER_HEAP_GROWTH_ENV, RUNNER_HEAP_ROOM_ENV, TOOL_ENV_UNSET } from '../tool-env.ts'
 
 const ROOT = join(import.meta.dir, '../../../..')
 /** The Debian package of each program, and the name it installs it under. */
@@ -98,7 +98,8 @@ describe.skipIf(process.platform === 'win32')('the package managers of a workspa
 
 /** The long walk with a strict company (LST-3): fifty chats, and the kernel ended an app for want of memory that the runner held for nothing. */
 describe('the memory of the runner itself', () => {
-  const factor = new RegExp(`^ {4}${RUNNER_HEAP_GROWTH_ENV}=([0-9.]+)$`, 'm').exec(read('infra/Dockerfile.runner'))?.[1]
+  const valueOf = (name: string) => new RegExp(`^ {4}${name}=([0-9.]+)(?: \\\\)?$`, 'm').exec(read('infra/Dockerfile.runner'))?.[1]
+  const [factor, room] = [valueOf(RUNNER_HEAP_GROWTH_ENV), valueOf(RUNNER_HEAP_ROOM_ENV)]
   /** Bun does not start with a setting that it does not know: after a new version the runner would not either. */
   const starts = (env: Record<string, string>) => Bun.spawnSync([process.execPath, '-e', '1'], { env: { PATH: process.env.PATH ?? '', ...env } }).exitCode === 0
 
@@ -108,7 +109,17 @@ describe('the memory of the runner itself', () => {
     expect([starts({ [RUNNER_HEAP_GROWTH_ENV]: factor! }), starts({ [`${RUNNER_HEAP_GROWTH_ENV}s`]: factor! })]).toEqual([true, false])
   })
 
-  test('is its own matter: nothing that it starts gets the setting', () => {
+  test('is mostly cleaned of what is new, and only now and then looked at as a whole', () => {
+    // After a whole cleaning `factor` times as much may be there. As long as more than the part `room` of that is free, only what is new is looked at; what stays of it makes the part smaller.
+    const grownBy = (Number(factor) - 1) / Number(room) - Number(factor)
+    // 0 and less: each cleaning is a whole one, which took half of the runner's time. Much more: what nobody needs any longer lies there for long
+    expect(grownBy).toBeGreaterThan(0.1)
+    expect(grownBy).toBeLessThan(0.4)
+    expect([starts({ [RUNNER_HEAP_ROOM_ENV]: room! }), starts({ [`${RUNNER_HEAP_ROOM_ENV}s`]: room! })]).toEqual([true, false])
+  })
+
+  test('is its own matter: nothing that it starts gets the settings', () => {
     expect(TOOL_ENV_UNSET).toContain(RUNNER_HEAP_GROWTH_ENV)
+    expect(TOOL_ENV_UNSET).toContain(RUNNER_HEAP_ROOM_ENV)
   })
 })

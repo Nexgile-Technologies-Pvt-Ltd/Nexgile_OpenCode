@@ -48,7 +48,7 @@ const ARROWS: Readonly<Record<string, Direction>> = { ArrowLeft: 'left', ArrowRi
 type Look = 'plain' | 'draft' | 'outdated'
 const lookOf = ({ state, entry }: Pick<GraphLine, 'state' | 'entry'>): Look => (state === 'outdated' ? 'outdated' : state !== 'approved' || entry?.leaving ? 'draft' : 'plain')
 const BORDER: Readonly<Record<Look, string>> = { plain: 'border-solid border-[var(--border-control)]', draft: 'border-dashed border-[var(--info-solid)]', outdated: 'border-dotted border-[var(--destructive-solid)]' }
-const PRESS = 'min-h-11 w-full min-w-0 rounded-[inherit] px-3 py-2 text-start outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset'
+const PRESS = 'min-h-11 w-full min-w-0 rounded-[inherit] px-2.5 sm:px-3 py-2 text-start outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset'
 
 export default function AroundView({ handle, graph, middle, chosen, names, hues, mine, faces, isInScrollingPage, labelOf, tipOf, onChoose, onMenu, onKeys }: AroundViewProps) {
   const { t } = useTranslation()
@@ -129,7 +129,7 @@ export default function AroundView({ handle, graph, middle, chosen, names, hues,
     const people = faces.get(box.key) ?? []
     const isMine = mine.has(box.key)
     return (
-      <button {...stop(box.key, { is: 'box', key: box.key })} className={`${PRESS} flex items-start gap-2`}>
+      <button {...stop(box.key, { is: 'box', key: box.key })} className={`${PRESS} flex items-start gap-1.5 sm:gap-2`}>
         {hue && <span aria-hidden="true" className="my-0.5 w-1 shrink-0 self-stretch rounded-full forced-color-adjust-none" style={{ background: hue }} />}
         <span className="min-w-0 flex-1">
           <span dir="auto" className={`flex items-start gap-1.5 wrap-anywhere ${isMiddle ? 'text-label-lg font-semibold' : 'text-label font-semibold'}`}><Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" /><span className="min-w-0">{nameOf(box.entry)}</span><span className="sr-only">{labelOf(box.key).slice(among(nameOf(box.entry)).length)}</span></span>

@@ -51,7 +51,7 @@ export function OfferCards({ client, org, project }: OfferCardsProps) {
   const id = useId()
   const mayAnswer = projectAllows(project, 'document.edit') && !seesLess(project)
   const of = `${org.orgId}:${project.id}`
-  const [read, setRead] = useState<{ of: string; now: AutomationOffers }>({ of, now: NOTHING })
+  const [read, setRead] = useState<{ of: string | null; now: AutomationOffers }>({ of: null, now: NOTHING })
   const now = read.of === of ? read.now : NOTHING
   const asked = useRef(0)
   const params = { orgId: org.orgId, projectId: project.id }
@@ -61,7 +61,7 @@ export function OfferCards({ client, org, project }: OfferCardsProps) {
     client.call('specs.automations.offers', { params: { orgId: org.orgId, projectId: project.id } }).then(
       (answer) => mine === asked.current && setRead({ of, now: answer }),
       // nobody waits for an offer: what stands there stays, and the next time asks again
-      () => undefined,
+      () => mine === asked.current && setRead((was) => (was.of === of ? was : { of, now: NOTHING })),
     )
   }, [client, org.orgId, project.id, of, mayAnswer])
   useEffect(reload, [reload])
@@ -128,6 +128,8 @@ export function OfferCards({ client, org, project }: OfferCardsProps) {
   const showsConnected = isConnected || hadConnected === of
   const cards = now.offers.filter((o) => o.cause.kind !== 'connected')
   const lost = problem && !cards.some((o) => o.offer === problem.offer) ? problem : null
+  // the whole page stands below it
+  if (mayAnswer && read.of !== of) return <div data-answer-waits="" />
   if (cards.length === 0 && !showsConnected && now.outcomes.length === 0 && !said && !lost) return null
   const place = { orgSlug: org.slug, projectKey: project.key }
   const all = (

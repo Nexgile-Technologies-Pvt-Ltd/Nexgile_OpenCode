@@ -386,7 +386,7 @@ export function NewCodeSection({ orgId, orgSlug, projectId, projectKey, rights, 
         <h2 id={NEW_CODE_ANCHOR} className="text-label-lg font-semibold">{t('specs.newCode.title')}</h2>
         <SpecsProblemNotice problem={failed} onRetry={() => void load()} />
       </section>
-    ) : null
+    ) : failed ? null : <div data-answer-waits="" />
   }
   const ask = (request: string, from: Element) => void openChatWithSkill({ orgId, projectId, request, source: WRITE_DOCUMENT_SOURCE, from })
   return (

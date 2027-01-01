@@ -162,6 +162,9 @@ describe('the card', () => {
     expect(text).toContain('data-answer-check="differs"')
     expect(text).toContain('It has the orders of tests.')
     expect(html(made({ because: 'There is one table only.' }, WEEKS, null))).toContain('data-answer-check="none"')
+    // with the name of the other system when it was counted there (#2461)
+    const elsewhere = (one: AnswerCard): string => html({ ...one, check: { ...one.check, sources: ['CRM', 'Support'] } })
+    expect([elsewhere(made()), elsewhere(made({ because: 'It has the orders of tests.' }, WEEKS, '3001'))].map((one) => [one.includes('dataAnswer.check.sameIn'), one.includes('dataAnswer.otherIn')])).toEqual([[true, false], [false, true]])
   })
   it('says that the data does not say it, without a number, a chart or a file', () => {
     const text = html(nothingSaid({ question: 'Why?', connection: 'sales', why: 'No table has the reason.', asked: null, notes: [] }))

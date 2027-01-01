@@ -95,6 +95,11 @@ describe('no number', () => {
     const alone = card({ value: '2', check: { state: 'none', statement: null, value: null, how: null, because: 'there is one table' } })
     expect(judge(alone, number('1'))).toEqual({ verdict: 'wrong', isWarned: true })
     expect(judge(card({ value: '2' }), number('1'))).toEqual({ verdict: 'wrong', isWarned: false })
+    // one out of the map says it right beside its number (ACR-6), and what stands below most answers is no warning
+    const ofMap = (more: Record<string, unknown>) => judge(card({ value: '2', across: { id: 'q' }, check: { state: 'none', statement: null, value: null, how: null, because: null }, ...more }), number('1')).isWarned
+    const missing = { kind: 'lost', of: 'Complaint', in: 'Support', partner: 'Customer', partnerIn: 'ERP', rows: 100, without: 5, keys: 5 }
+    const apart = '"Shipping costs" counts all rows, and "Turnover" only those that the person who asks may see. So they are not about the same, and what is worked out of both can be wrong.'
+    expect([{}, { missing: [{ ...missing, level: 'beside' }] }, { missing: [{ ...missing, without: 1, level: 'below' }] }, { says: [apart] }, { says: ['Two amounts were changed into EUR.'] }, { notCounted: [{ ...missing, why: 'rights' }] }].map(ofMap)).toEqual([false, true, false, true, false, false])
   })
 })
 

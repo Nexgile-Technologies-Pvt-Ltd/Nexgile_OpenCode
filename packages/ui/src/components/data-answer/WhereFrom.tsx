@@ -25,7 +25,7 @@ export function Missing({ missing, says = [], isTinted = false }: { missing: rea
   const say = useSaying()
   const line = (words: string) => <><TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" /><span dir="auto" className="min-w-0 wrap-anywhere">{words}</span></>
   return (
-    <ul role="list" className={cn('m-0 flex min-w-0 list-none flex-col gap-1 p-0', isTinted && 'rounded-md bg-info-tint px-3 py-2')} data-answer-missing={isTinted ? 'beside' : 'below'}>
+    <ul role="list" className={cn('!m-0 flex min-w-0 list-none flex-col gap-1 p-0', isTinted && 'rounded-md bg-info-tint px-3 py-2')} data-answer-missing={isTinted ? 'beside' : 'below'}>
       {missing.map((one) => (
         <li key={`${one.in} ${one.of} ${one.partnerIn} ${one.partner}`} className="flex min-w-0 items-start gap-1.5 !ps-0 text-label text-info" data-missing={one.without}>
           {line(say(missingWords(one, language), keysWords(one, language)))}
@@ -58,7 +58,7 @@ export function WhereFrom({ card: { from = [], missing = [], notCounted = [], sa
         {button}
       </div>
       {from.length > 0 && (
-        <ul role="list" className="m-0 grid min-w-0 list-none grid-cols-1 gap-x-6 gap-y-1 p-0 text-label @sm:grid-cols-[fit-content(45%)_minmax(0,1fr)]">
+        <ul role="list" className="!m-0 grid min-w-0 list-none grid-cols-1 gap-x-6 gap-y-1 p-0 text-label @sm:grid-cols-[fit-content(45%)_minmax(0,1fr)]">
           {from.map((one) => (
             <li key={`${one.source} ${one.about}`} className="grid min-w-0 grid-cols-subgrid !ps-0 @sm:col-span-2" data-source-of-answer={one.source}>
               <span className="min-w-0 wrap-anywhere"><bdi>{one.source}</bdi>, <time dateTime={one.at}>{timeOfDay(one.at, language, t)}</time></span>

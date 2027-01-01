@@ -218,7 +218,7 @@ describe('the export', () => {
     const full = exportRecords({ store: w.t.store }, { areaId: 'finance' }, async () => {
       if (++written === 3) throw new Error('No space left on device')
     })
-    expect(full).rejects.toThrow('No space left')
+    await expect(full).rejects.toThrow('No space left')
     await full.catch(() => {})
     expect(written).toBe(3)
   })

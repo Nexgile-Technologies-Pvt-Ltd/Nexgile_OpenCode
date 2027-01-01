@@ -10,6 +10,7 @@ import { delimiter, dirname } from 'node:path'
 import type { ComputerSaid } from '@nexgile/platform-client/computer-line'
 import { getSandboxSettings } from '@nexgile/shared/config/storage'
 import { SandboxUnavailableError, SessionSandbox } from '@nexgile/shared/sandbox'
+import { endGroup } from '@nexgile/shared/utils/end-group'
 import { profileCommand } from '../terminal/dev-servers'
 import { ComputerRefusal, type SharedFolder } from './files'
 import { isIn } from './paths'
@@ -92,7 +93,7 @@ export class LocalCommands {
       const output = new Output()
       let isTimedOut = false
       const child = spawn(plan.file, plan.args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' })
-      const end = () => endTree(child.pid)
+      const end = () => endGroup(child.pid)
       const timer = setTimeout(() => {
         isTimedOut = true
         end()
@@ -121,20 +122,6 @@ export class LocalCommands {
 
   async close(): Promise<void> {
     await this.sandbox.dispose()
-  }
-}
-
-/** The command with all that it started. */
-export function endTree(pid: number | undefined): void {
-  if (!pid) return
-  if (process.platform === 'win32') {
-    spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).once('error', () => {})
-    return
-  }
-  try {
-    process.kill(-pid, 'SIGKILL')
-  } catch {
-    // it is over
   }
 }
 

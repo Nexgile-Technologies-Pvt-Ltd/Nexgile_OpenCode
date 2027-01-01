@@ -4,10 +4,11 @@
  * between both in `packages/agent-runtime/src/gateway/__tests__/document-records*.integration.ts`.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { fillFacts } from '@nexgile/agent-runtime/knowledge-facts'
 import { asksForSources, judgedAnswer, judgedPapers, verdictsFor } from '@nexgile/agent-runtime/testing'
 import type { Program } from '../program.ts'
 import type { Heard, Says, Talker } from './helpdesk.ts'
-import { asker, compared, isSure, jsonIn, papersBase, papersClock, papersIn, papersSay, PapersWorld, RECORDS, type SaidPart, withCustomers } from './papers-world.ts'
+import { asker, compared, isSure, jsonIn, PAPERS_BASE, PAPERS_FACTS, papersBase, papersClock, papersIn, papersSay, PapersWorld, RECORDS, type SaidPart, termsOf, withCustomers } from './papers-world.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
 setDefaultTimeout(60_000)
@@ -24,7 +25,7 @@ let seen: any
 
 beforeAll(async () => {
   world = await PapersWorld.open()
-  t = await createInstallation(world.settingsWith())
+  t = await createInstallation(world.settingsWith(['chat', 'connections', 'questions', 'knowledge', 'knowledge_facts', 'across']))
   program = await t.start({ fetch: world.desk.fetch, clock: papersClock(), env: world.env })
   await papersBase(program, world.papers.papers)
   await papersIn(program)
@@ -190,6 +191,71 @@ describe('a model that lies', () => {
   })
 })
 
+describe('from a customer in the facts of the papers to the systems', () => {
+  const FACTS = `/knowledge-bases/${PAPERS_BASE}/facts`
+  const TWIN = 'Birkenfels'
+  let twins: string
+  const thing = async (who: Talker, name: string): Promise<string> => (await who.ask('GET', `${FACTS}/things?search=${encodeURIComponent(name)}`)).body.things[0].id
+  const records = async (who: Talker, name: string) => who.ask('POST', `${FACTS}/things/${await thing(olga, name)}/records`)
+
+  beforeAll(async () => {
+    const { customers } = world.papers
+    twins = customers.find(({ account_name: name }) => name.startsWith(TWIN) && customers.filter((one) => one.account_name === name).length === 2)!.account_name
+    const said = [termsOf('Wiesenbek Textil GmbH', 45), termsOf(twins, 31), termsOf('Umbrella Holding AG', 7)]
+    await papersBase(program, said.map(({ paper }) => paper), { isThere: true })
+    const { store, clock } = program.runtime
+    expect(await store.inArea('finance', (tx) => fillFacts(tx, PAPERS_BASE, PAPERS_FACTS, said.map(({ fact }) => fact), 'test', clock.now()))).toBeNull()
+  })
+
+  test('the record of the CRM stands there as it is now, and the invoices of the ERP come when somebody asks for them', async () => {
+    const { status, body } = await records(olga, 'Wiesenbek Textil GmbH')
+    expect([status, body.closed]).toEqual([200, []])
+    const { customers, invoices } = world.papers
+    const one = customers.find(({ account_no: no }) => no === 'C-004071')!
+    expect(body.found).toMatchObject([{ title: 'Customer', connection: 'crm', hasMore: false, records: [{ key: 'C-004071', name: 'Wiesenbek Textil GmbH' }], lists: [{ link: 'invoice-customer', title: 'Invoices', how: 'went to', connection: 'erp' }] }])
+    const [{ sources, kind }] = body.found
+    expect(sources).toMatchObject([{ title: 'Accounts of the CRM', connection: 'crm', state: 'there', hasMore: false, rows: [[one.account_no, one.account_name, one.street, one.town, one.country, '12500']] }])
+    expect(sources[0].columns.map(({ name }: { name: string }) => name)).toEqual(['account_no', 'account_name', 'street', 'town', 'country', 'credit_limit'])
+    const list = await olga.ask('POST', `${FACTS}/things/${await thing(olga, 'Wiesenbek')}/records/${kind}/invoice-customer`)
+    expect([list.status, list.body.title, list.body.state, list.body.hasMore]).toEqual([200, 'Invoices', 'there', false])
+    expect(list.body.columns.map(({ name, reads, currency }: any) => [name, reads, currency])).toEqual([['invoice_no', 'text', null], ['customer_no', 'text', null], ['country', 'text', null], ['net_amount', 'amount', 'EUR'], ['state', 'text', null], ['due', 'text', null]])
+    expect(list.body.rows.map(([no]: string[]) => Number(no)).toSorted()).toEqual(invoices.filter(({ customer_no: no }) => no === 4071).map(({ invoice_no: no }) => no).toSorted())
+    expect((await olga.ask('POST', `${FACTS}/things/${await thing(olga, 'Wiesenbek')}/records/${kind}/no-such-list`)).status).toBe(404)
+  })
+
+  test('a name of two shows both and chooses none, and one that no system knows says so', async () => {
+    const { body: { found } } = await records(olga, twins)
+    expect([found[0].records.length, found[0].sources, found[0].lists]).toEqual([2, [], []])
+    expect((await records(olga, 'Umbrella Holding AG')).body).toEqual({ found: [], closed: [] })
+    // a thing of another kind is no customer
+    expect((await records(olga, '45 days')).body).toEqual({ found: [], closed: [] })
+  })
+
+  test('what is looked for comes from the facts: the name, and the kind as the base calls it', async () => {
+    const desk = program.runtime.recordsInDocuments
+    const named: unknown[] = []
+    const around = desk.around.bind(desk)
+    desk.around = (area, asker, base, what) => { named.push(what); return around(area, asker, base, what) }
+    try { await records(olga, twins) } finally { Reflect.deleteProperty(desk, 'around') }
+    expect(named).toEqual([{ names: [twins], kind: 'Customer' }])
+  })
+
+  test('somebody who sees no customer hears nothing, a program cannot ask, and who may not read the base finds no address', async () => {
+    expect((await records(kim, 'Wiesenbek Textil GmbH')).body).toEqual({ found: [], closed: [] })
+    expect((await records(mia, 'Wiesenbek Textil GmbH')).body.found).toHaveLength(1)
+    const secret = await thing(olga, 'Wiesenbek')
+    const nobody = await asker(() => program, 'Nora', ['viewer'])
+    expect((await nobody.ask('POST', `${FACTS}/things/${secret}/records`)).status).toBeGreaterThanOrEqual(403)
+    expect((await olga.ask('POST', `${FACTS}/things/987654321/records`)).status).toBe(404)
+  })
+
+  test('the record of the area has the look, without the name of a customer', async () => {
+    const lines = (await database("select details from area_events where type = 'base.records_seen'")).map(({ details }) => details)
+    expect(lines).toContainEqual({ base: PAPERS_BASE, things: ['customer-papers/customer'], connections: ['crm'], list: null })
+    expect(lines).toContainEqual({ base: PAPERS_BASE, things: ['customer-papers/customer'], connections: ['crm', 'erp'], list: 'invoice-customer' })
+  })
+})
+
 describe('the same each time', () => {
   test('one question, asked ten times, has one answer', async () => {
     const [one] = world.papers.questions
@@ -222,7 +288,8 @@ describe('an area without the part "across"', () => {
     program = await t.start({ fetch: world.desk.fetch, clock: papersClock(), env: world.env }, { ...settings, areas: settings.areas.map((area) => ({ ...area, features: area.features.filter((part) => part !== 'across') })) })
     const [found, asked] = ['select count(*)::int as n from knowledge_document_records', `select count(*)::int as n from run_events where type = 'database.asked'`]
     const before = [await database(found), await database(asked)]
-    for (const [method, path] of [['GET', RECORDS], ['POST', RECORDS], ['GET', `${RECORDS}/names`]] as const) expect([path, (await olga.ask(method, path, method === 'POST' ? { package: 'customer-papers', thing: 'customer' } : undefined)).status]).toEqual([path, 404])
+    const { body: { things: [customer] } } = await olga.ask('GET', `/knowledge-bases/${PAPERS_BASE}/facts/things?search=Wiesenbek`)
+    for (const [method, path] of [['GET', RECORDS], ['POST', RECORDS], ['GET', `${RECORDS}/names`], ['POST', `/knowledge-bases/${PAPERS_BASE}/facts/things/${customer.id}/records`]] as const) expect([path, (await olga.ask(method, path, path === RECORDS && method === 'POST' ? { package: 'customer-papers', thing: 'customer' } : undefined)).status]).toEqual([path, 404])
     // whoever asks for one customer hears why not, and without one the papers are found as by a search that knows nothing of customers
     expect(await told('C-004071')).toContain('questions over several sources are off in this area')
     const parts = jsonIn<SaidPart[]>(await told())!

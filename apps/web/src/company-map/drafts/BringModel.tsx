@@ -3,7 +3,7 @@
  * what comes in, and each number tried in its source. The files are read on this page and never leave it.
  */
 import { ArrowLeft } from 'lucide-react'
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { COMPANY_MODEL_CHOICES, memberAllows } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { Notice } from '../../pages/page-parts'
@@ -25,6 +25,7 @@ import { CHIP } from '../Chips'
 import { mapPath } from '../paths'
 import { COMPANY_WORDS } from '../words'
 import { beginNew, startOf } from '../write/new'
+import { takeWanted } from './another'
 import type { LeftOut, ModelAnswer, ModelQuestion } from './answers'
 import { CompareStep } from './CompareStep'
 import { FilesStep } from './FilesStep'
@@ -56,7 +57,7 @@ function begunBy(orgId: string): NonNullable<typeof begun> {
   return begun!
 }
 /** Whoever is done with one begins with the next one. What is not done yet stays. */
-export function beginAnother(orgId: string): void {
+function beginAnother(orgId: string): void {
   const { store } = begunBy(orgId)
   if (store.getSnapshot().step === 3) store.startAgain()
 }
@@ -67,9 +68,11 @@ export interface BringModelProps {
   backHref: string
 }
 
-export function BringModel(props: BringModelProps) {
+export default function BringModel(props: BringModelProps) {
   const t = useMapText()
   const org = useCurrentOrg()
+  // before anything of it is shown
+  useState(() => { if (takeWanted()) beginAnother(org.orgId) })
   useNameInTitle(t('companyMap.model.title'))
   return (
     <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-3 p-4 text-label sm:p-6" data-bring-model="">

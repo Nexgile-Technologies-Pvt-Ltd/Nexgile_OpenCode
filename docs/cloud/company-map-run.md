@@ -7,7 +7,7 @@ For who runs the installation, and for an Owner who brings the [company map](com
 | | Why | Who sees to it |
 | --- | --- | --- |
 | A model of the organisation, under **Settings**, **AI** | Asking needs one. Without it the map can be written, read and decided, and the programs still find tables, links and notes | An Owner or an Admin |
-| An account in each database that can only read | The platform refuses an account that can change something | Whoever looks after the database |
+| An account in each database that can only read | The platform refuses an account that can change something. With SQL Server [two rights more](data-connections.md#rights-that-help) let the draft compare its numbers with your views | Whoever looks after the database |
 | A way to the database | It is open for the addresses of the platform, or [a relay in the company's network](data-connections.md#a-database-inside-your-network) calls it | Whoever looks after the network |
 | Two people with the right **Approve in the company map** | Nobody approves what they wrote themselves | An Owner, under [roles](roles.md) |
 
@@ -58,6 +58,8 @@ Try these four as the people, not as an Owner:
 4. A draft that nobody approved gives no answer.
 
 ## What to watch
+
+![The page Quality: how many questions with a known answer are right, each one with the answer that is known and the one of now, and what the last 30 days were like under load](assets/company-map-quality.webp)
 
 **Every day in the first two weeks**
 

@@ -30,7 +30,7 @@ Nothing of a note or a term is changed or taken away. Whoever switches the map o
 
 ## Where they are seen
 
-**Map**, **Sources** has the card **Notes and terms**, with the number of contradictions. **Look at all** opens the list: every note and every term that the person may read, those to decide first. It is filtered by what became of them, and searched by word and text. What was filtered and searched stands in the address, so a link leads to the same list.
+As soon as there is a note or a term, **Map**, **Sources** has the card **Notes and terms**, with the number of contradictions. **Look at all** opens the list: every note and every term that the person may read, those to decide first. It is filtered by what became of them, and searched by word and text. What was filtered and searched stands in the address, so a link leads to the same list.
 
 The page of an entry has those about it under **Where it comes from**.
 

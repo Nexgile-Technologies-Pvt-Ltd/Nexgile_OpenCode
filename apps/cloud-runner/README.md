@@ -1225,10 +1225,11 @@ sent once as `repository.trust_files_changed` (at most 100 file names within 8 K
 `notified` in `cloud-trust.json` keeps a restart from sending the same list again. Trust is not removed (whether it
 should be is an open question for Aryan). A trusted commit Git no longer has counts every listed file as changed.
 
-**JavaScript front matter.** gray-matter, which reads skills, agents, modes and command files, runs `---js` and
-`---javascript` front matter as JavaScript. The runner turns that engine off at start
-(`@nexgile/shared/utils/front-matter-safety`), so such a file fails to load instead of running code inside the engine
-process, which holds the runner's credentials.
+**JavaScript front matter.** gray-matter runs `---js` and `---javascript` front matter as JavaScript. Our own readers of
+skills, agents, modes, plugins and command files use `@nexgile/session-tools-core/front-matter`, which refuses it
+everywhere. The runner turns that engine off for its whole process as well
+(`@nexgile/shared/utils/front-matter-safety`), for a package that brings a reader of its own: this process holds the
+runner's credentials.
 
 **At start**, before the engine starts, the two files are reconciled: a folder on the engine's list without a record,
 or a record without the folder (a crash between the two writes, or a file changed by hand), is untrusted in both (fail

@@ -83,7 +83,7 @@ export class Asks {
       if (status !== 200) return { end: 'error', is: null, said: `${status} ${text.slice(0, 200)}`, across: null }
       const lines = text.split('\n').filter((line) => line.trim() !== '').map((line) => MapAskLine.parse(JSON.parse(line)))
       const answer = lines.flatMap((line) => ('answer' in line ? [MapAnswer.parse(line.answer)] : []))[0]
-      if (answer) return of(answer)
+      if (answer) return endOf(answer)
       const error = lines.flatMap((line) => ('error' in line ? [line.error] : []))[0]
       // the page says that the service does not answer, and the person tries it once more
       return error === undefined || error === 'unavailable' ? null : { end: 'error', is: null, said: error, across: null }
@@ -128,11 +128,15 @@ export class Asks {
   }
 }
 
+/** So a question over several sources says that one of them gave none (apps/platform-api/src/company-map/across/ask.ts). */
+const OF_A_SOURCE = 'gave no answer, so there is none to the whole question'
+
 const parsed = (text: string): Record<string, unknown> => { try { return JSON.parse(text) as Record<string, unknown> } catch { return {} } }
 
-function of({ result, card, no, reasons }: MapAnswer): Omit<Came, 'id' | 'at' | 'ms' | 'sent'> {
+export function endOf({ result, card, no, reasons }: MapAnswer): Omit<Came, 'id' | 'at' | 'ms' | 'sent'> {
   const across = card?.across?.id ?? null
   if (card) return { end: 'answer', is: JSON.stringify({ kind: card.kind, value: card.value, unit: card.unit, points: card.points }), said: null, across }
-  if (no) return { end: no.why === 'closed' ? 'closed' : 'no', is: null, said: no.message, across }
+  // a table that the source closed to the account of the connection is no answer of the source. What this person may not see is something else
+  if (no) return { end: no.why === 'closed' && !no.message.includes(OF_A_SOURCE) ? 'closed' : 'no', is: null, said: no.message, across }
   return { end: 'closed', is: null, said: `${result}: ${reasons.map(({ why }) => why).join()}`, across }
 }

@@ -125,6 +125,7 @@ function PassOn({ question, but, actions }: { question: Question; but: string | 
   const people = areas.status === 'ready' ? areas.data.people.filter((p) => p.id !== but) : []
   const [chosen, setChosen] = useState('')
   const personId = chosen || (people.some((p) => p.id === named) ? named : '')
+  if (areas.status === 'loading') return <div data-answer-waits="" />
   if (areas.status !== 'ready') return null
   return (
     <div className="flex min-w-0 flex-wrap items-end gap-2" data-pass-question={question.id}>

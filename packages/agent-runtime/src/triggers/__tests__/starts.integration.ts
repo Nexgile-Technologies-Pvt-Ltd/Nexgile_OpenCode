@@ -171,7 +171,7 @@ describe('the input', () => {
     await area.activate()
     const input = { order: 'A-1', note: `${'Ünïcode 漢字 🧾 '.repeat(6000)}\u0000` }
     const runId = await area.started(input)
-    expect(area.program.keeper.idle()).resolves.toBeUndefined()
+    await expect(area.program.keeper.idle()).resolves.toBeUndefined()
     await area.program.keeper.idle()
     expect(area.program.given[0]!.input).toEqual(input)
     expect(await world.t.store.load(area.id, (await area.run(runId)).input)).toEqual(input)

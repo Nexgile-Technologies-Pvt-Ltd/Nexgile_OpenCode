@@ -54,6 +54,8 @@ const LINE_WHEN_THERE_IS_SOMETHING: Record<string, string> = {
   'knowledge_facts.settle_differences': 'base.graph_put_back',
   'knowledge_facts.take_graph_away': 'setting.changed',
   'knowledge_groups.set_choosing': 'bases.choosing_changed',
+  'knowledge_facts.records': 'base.records_seen',
+  'knowledge_facts.records_list': 'base.records_seen',
   'knowledge_records.add': 'base.records_added',
   'knowledge_records.compare': 'base.records_compared_again',
   'knowledge_records.decide': 'base.records_decided',

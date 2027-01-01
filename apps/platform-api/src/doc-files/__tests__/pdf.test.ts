@@ -422,6 +422,13 @@ describe('comments and suggestions', () => {
     expect(flat(made.bookmarks).map((m) => m.title)).toEqual(['Design', 'Comments'])
   })
 
+  test('the day stands behind a name in Arabic, as behind any other (#2509)', async () => {
+    const made = await pdf('The shop takes cards.', { comments: [comment(null, null, null, entry('كريم', 'All of it'))] })
+    const { boxes } = made.pages[2]!
+    const [name, day] = ['كريم', ' · 20 December 2026'].map((words) => boxes.find((box) => box.words?.trimEnd() === words))
+    expect(day!.left).toBeGreaterThanOrEqual(name!.right)
+  })
+
   for (const inside of ['itself', 'a quote', 'a list'] as const) {
     test(`none is lost in any kind of block, in ${inside}`, async () => {
       for (const [type, { markdown, kind }] of Object.entries(BLOCKS)) {

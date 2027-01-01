@@ -442,6 +442,10 @@ const threadType = (defaults: { inApp: boolean; email: boolean }, more: { batch?
   resource: { action: 'workspace.connect', of: (p, orgId) => ({ type: 'workspace', id: p.workspaceId, orgId }) },
 })
 
+/** What ends by itself without a notice of its own elsewhere (END-5, docs/cloud/what-ends.md). */
+export const ENDING_KINDS = ['sign_in', 'secret', 'own_secret', 'publishing', 'tracker', 'outside_agent'] as const
+export type EndingKind = (typeof ENDING_KINDS)[number]
+
 export const NOTIFICATION_TYPES = {
   // PLT-04: the invitation email, to an address that may have no account yet (the link carries the invitation token).
   'invitation.received': {
@@ -1943,6 +1947,25 @@ export const NOTIFICATION_TYPES = {
     }),
     defaults: { inApp: true, email: true },
   },
+  // END-5: something that has a last day ends by itself (30, 7 and 1 day before, and once it is over), to whoever looks after it, and near the end to
+  // everybody who may change it (`endings/tell.ts`, docs/cloud/what-ends.md). Its name and its day, never a value.
+  'ending.near': {
+    category: 'security',
+    owner: 'END-5',
+    payload: z.strictObject({
+      kind: z.enum(ENDING_KINDS),
+      id: Id,
+      name: Display,
+      /** The last whole day on which it works. */
+      lastDay: z.iso.date(),
+      over: z.boolean(),
+      /** The workspace whose own secret it is. */
+      workspaceId: Id.nullable(),
+      /** Where the next access that writes to a tracker is entered. */
+      sends: z.strictObject({ projectKey: Display, trackerId: Id }).nullable(),
+    }),
+    defaults: { inApp: true, email: true },
+  },
   // SRC-10: nothing was heard of a relay for an hour, to the person who looks after its connection and to the Owners
   'knowledge.relay_away': {
     category: 'security',
@@ -1963,6 +1986,8 @@ export const NOTIFICATION_TYPES = {
       check: z.enum(['same', 'differs', 'none']), second: NumberSaid.nullable(),
       /** A number that the company map has approved: it is not counted in a second way (USE-3). */
       isChecked: z.literal(true).optional(),
+      /** The sources that only the second way asked (ACR-6). */
+      checkedIn: z.array(z.string().max(300)).max(20).optional(),
       /** Only the rows that this person may see were counted (ACR-5). */
       ownRows: z.literal(true).optional(),
       /** ACR-6: the sources with their times and rows, and which rows found no partner in another one. */
@@ -2065,6 +2090,8 @@ export const NOTIFICATION_TYPES = {
       watchId: Id, numberId: z.string().max(64).nullable(), title: Display.nullable(), by: Display.nullable(), is: z.enum(NUMBER_WATCH_IS), isStill: z.boolean(),
       value: NumberSaid.nullable(), unit: z.string().max(40).nullable(), limit: z.string().max(40).nullable(), before: NumberSaid.nullable(), change: z.string().max(100).nullable(),
       from: z.iso.date().nullable(), to: z.iso.date().nullable(), sources: z.array(Display).max(5), lookedAt: Moment, timeZone: z.string().max(100),
+      /** ACR-6: so many rows have no partner in another source that it belongs beside the number. */
+      missing: z.array(AnswerMissing).max(20).optional(),
     }),
     defaults: { inApp: true, email: true },
     sensitive: true,

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import type { NumberLookState, NumberWatchIs, NumberWatchPause, NumberWatchWhen } from '@nexgile/platform-client'
 import { nextCronTime } from '@nexgile/shared/automations/cron-next'
+import { isOpenOrg } from '../../authz/halted.ts'
 import { textArray } from '../../modules/directory/store.ts'
 import { headThatCounts } from '../store.ts'
 
@@ -192,7 +193,8 @@ export interface OfOrg {
 }
 /** Those where something can be due, also of a watch that was paused while it waited. */
 export const organisationsThatWatch = async (tx: Tx): Promise<string[]> =>
-  (await tx.named('company_map.watched_orgs')<{ id: string }>`select org_id as id from company_map_number_watches where next_at is not null union select org_id from company_map_number_looks where state = 'waiting'`).map(({ id }) => id)
+  (await tx.named('company_map.watched_orgs')<{ id: string }>`
+    select id from (select org_id as id from company_map_number_watches where next_at is not null union select org_id from company_map_number_looks where state = 'waiting') o where ${isOpenOrg(tx, tx.fragment`o.id`)}`).map(({ id }) => id)
 export async function dueWatches(tx: Tx, orgIds: readonly string[], at: Date, limit: number): Promise<OfOrg[]> {
   return [...(await tx.named('company_map.watched_due')<OfOrg>`select org_id as "orgId", id from company_map_number_watches where next_at <= ${at} and org_id = any(${textArray(orgIds)}::uuid[]) order by next_at limit ${limit}`)]
 }

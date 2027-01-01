@@ -88,8 +88,10 @@ export function PageCasesProvider({ client, ctx, editor, children }: { client: C
     [client, orgId, documentId, set, again],
   )
   const value = useMemo((): OpenPageCases | null => (states?.enabled ? { ...pageCases(states, live), say } : null), [states, live, say])
+  // a page that the server knows no requirement of may have some in its text
+  const isTextToCome = states?.enabled === true && states.requirements.length === 0 && live === null
   return (
-    <ComingContext.Provider value={isOn && states === null}>
+    <ComingContext.Provider value={isOn && (states === null || isTextToCome)}>
       <Context.Provider value={value}>{children}</Context.Provider>
     </ComingContext.Provider>
   )

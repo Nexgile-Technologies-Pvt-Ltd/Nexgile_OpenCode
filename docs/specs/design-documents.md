@@ -544,17 +544,18 @@ sizes in one call, up to 24 MB of it (about 60,000 files); a larger one is read 
 Bitbucket's list comes over Git in one request without the sizes, up to 24 MB of it (RPO-4).
 
 **When.** A change to a document whose links changed and hold a code link queues a check for the end of that minute,
-so a document is checked at most once a minute. A push to the default branch of a connected repository checks again,
-right away, every document of each project connected to it whose code links point into that repository, so a file
-added, moved or deleted on the branch shows in the statuses without an edit; a push to another branch, a tag or a
-deleted branch changes nothing, and the same push delivered twice is checked once. A push to a GitLab repository without a
-webhook is noticed within 15 minutes ([pushes](../cloud/git-hosts.md#pushes)). **Check again** (`POST …/documents/:documentId/links/check`, anyone who
-can read the document, Viewers included) queues one now and answers 202 with the last check; asking again within the
-minute queues nothing more. The links route gives each link's commit and time, and the document's last check: its
-commit, when it ran, an error when the last try failed, and when the next queued check runs (`nextCheckAt`), so an
-open page reads the statuses again once it has run. A push's checks tell an open page nothing, so a page that shows a
-document with code links its repository checks also reads them every 30 seconds while its tab is visible: the
-statuses a push changed show within about half a minute, without a reload.
+so a document is checked about once a minute, and what is written while that check is at work is checked after it. A
+push to the default branch of a connected repository checks again, right away, every document of each project
+connected to it whose code links point into that repository, so a file added, moved or deleted on the branch shows in
+the statuses without an edit; a push to another branch, a tag or a deleted branch changes nothing, and the same push
+delivered twice is checked once. A push to a GitLab repository without a webhook is noticed within 15 minutes
+([pushes](../cloud/git-hosts.md#pushes)). **Check again** (`POST …/documents/:documentId/links/check`, anyone who can
+read the document, Viewers included) queues one now and answers 202 with the last check; asking again before it begins
+queues nothing more, and asking once it has begun queues another. The links route gives each link's commit and time,
+and the document's last check: its commit, when it ran, an error when the last try failed, and when the next queued
+check runs (`nextCheckAt`), so an open page reads the statuses again once it has run. A push's checks tell an open
+page nothing, so a page that shows a document with code links its repository checks also reads them every 30 seconds
+while its tab is visible: the statuses a push changed show within about half a minute, without a reload.
 
 **Moved and deleted files.** When a push makes links `missing` that were found before, the check asks the Git host what
 happened to their files between the commit they were last found at and the new one (its comparison of the two):

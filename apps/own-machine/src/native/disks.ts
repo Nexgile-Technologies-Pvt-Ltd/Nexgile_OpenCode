@@ -6,6 +6,7 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { removeFolderNow } from '@nexgile/shared/utils/remove-folder'
 import { z } from 'zod'
 import { VOLUME_PREFIX, volumeName } from '../../../platform-api/src/modules/runners/providers/docker.ts'
 import { checkRestoreSize, checkSnapshotTags, checkWorkspaceId, newestFirst, SnapshotError, type RestoreTarget, type SnapshotReason, type SnapshotRef, type VolumeSnapshots } from '../../../platform-api/src/modules/runners/volume-snapshots.ts'
@@ -84,7 +85,7 @@ export function sweep(folder: string): void {
   const { gone } = foldersIn(folder)
   for (const name of existsSync(gone) ? readdirSync(gone) : []) {
     try {
-      rmSync(join(gone, name), { recursive: true, force: true, maxRetries: 3 })
+      removeFolderNow(join(gone, name))
     } catch {
       // the next time
     }

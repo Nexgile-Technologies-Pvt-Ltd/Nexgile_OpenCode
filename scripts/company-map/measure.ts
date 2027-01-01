@@ -119,7 +119,7 @@ export async function measure({ way, model, runs, people, only, seed = FIXED_NUM
         const came = await world.ask(mail, question.question)
         times.push(came.ms)
         const result = await resultOf({ id: question.id, person: mail, kind: kindOf(question), ...('trap' in question && { trap: question.trap }) }, came.out, should, {
-          ofTraps: () => ('wrong' in question ? wrongRows(world, question) : Promise.resolve(new Map<string, Row[]>())), ofAll: mail === whole || !('wrong' in question) ? [] : rowsOf(whole, question), saysWhose: 'closed' in should && saysWhose(came, should.closed),
+          ofTraps: () => ('wrong' in question ? wrongRows(world, question) : Promise.resolve(new Map<string, Row[]>())), ofAll: mail === whole || !('wrong' in question) ? [] : rowsOf(whole, question), saysWhose: 'closed' in should && saysWhose(came, should.closed), saysMissing: saidMissing(came, question.id).length > 0,
         })
         if (model) say(`${result.verdict.padEnd(6)} ${result.id} ${result.why ?? ''} ${result.trap ?? ''} ${(came.ms / 1_000).toFixed(1)} s ${came.answer?.card?.value ?? came.answer?.reasons.map(({ why }) => why).join() ?? ''}`)
         if (show) for (const line of [...(result.verdict === 'right' ? [] : [shownOf(came, should)]), ...saidMissing(came, question.id)]) say(line)

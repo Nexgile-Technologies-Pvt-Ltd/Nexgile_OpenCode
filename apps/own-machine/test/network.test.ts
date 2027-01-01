@@ -16,30 +16,41 @@ function mac(answers: (argv: string[]) => { code?: number; out?: string; err?: s
 const isOn = (argv: string[]) => (argv.includes('info') ? { out: 'Status: Enabled for 3 days 01:02:03           Debug: Urgent\n' } : {})
 
 describe('a Mac', () => {
-  test('holds back TCP and UDP of both kinds of addresses, of this account alone, and leaves the Mac itself open but for pings', async () => {
+  test('holds back TCP and UDP of both kinds of addresses, of this account alone, and leaves the Mac itself open but for pings and the folders that other computers share', async () => {
     const { asked, ran } = mac(isOn)
-    await holdBackOnMac('nexgile', ran)
+    await holdBackOnMac('nexgile', [], ran)
     const [[command, rules]] = asked as [[string, string]]
     expect(command).toBe('/sbin/pfctl -a com.apple/nexgile -f -')
     const lines = rules.trim().split('\n')
-    expect(lines).toHaveLength(4)
+    expect(lines).toHaveLength(6)
     for (const [line, kind] of lines.slice(0, 2).map((l, i) => [l, ['inet', 'inet6'][i]!] as const)) {
       expect(line).toBe(`block return out quick on ! lo0 ${kind} proto { tcp udp } all user nexgile`)
     }
     // whose a ping is the firewall does not know: nobody on this Mac sends one
-    expect(lines.slice(2)).toEqual([
+    expect(lines.slice(2, 4)).toEqual([
       'block drop out quick on ! lo0 inet proto icmp all icmp-type { echoreq timereq maskreq }',
       'block drop out quick on ! lo0 inet6 proto icmp6 all icmp6-type { 128 139 }',
     ])
+    // these the kernel opens, for whoever asks
+    expect(lines.slice(4)).toEqual(['inet', 'inet6'].map((kind) => `block return out quick on ! lo0 ${kind} proto { tcp udp } from any to any port { 111 139 445 548 2049 }`))
     expect(asked.map(([c]) => c)).not.toContain('/sbin/pfctl -E')
+  })
+
+  test('still reaches the shared folders that an administrator names, and the account alone does not', async () => {
+    const { asked, ran } = mac(isOn)
+    await holdBackOnMac('nexgile', ['10.20.0.5/32', 'fd00:20::/64'], ran)
+    const lines = asked[0]![1]!.trim().split('\n')
+    expect(lines[0]).toBe('table <nexgile_shares> const { 10.20.0.5/32 fd00:20::/64 }')
+    expect(lines.slice(1, 3).every((line) => line.endsWith('all user nexgile'))).toBe(true)
+    expect(lines.slice(5)).toEqual(['inet', 'inet6'].map((kind) => `block return out quick on ! lo0 ${kind} proto { tcp udp } from any to ! <nexgile_shares> port { 111 139 445 548 2049 }`))
   })
 
   test('switches the firewall on when it is off, and says so when that or the rule is refused', async () => {
     const off = mac((argv) => (argv.includes('info') ? { out: 'Status: Disabled\n' } : {}))
-    await holdBackOnMac('nexgile', off.ran)
+    await holdBackOnMac('nexgile', [], off.ran)
     expect(off.asked.at(-1)).toEqual(['/sbin/pfctl -E'])
-    await expect(holdBackOnMac('nexgile', mac((argv) => (argv.includes('-E') ? { code: 1, err: 'pfctl: /dev/pf: Permission denied' } : argv.includes('info') ? { out: 'Status: Disabled' } : {})).ran)).rejects.toThrow(/could not be switched on: pfctl: \/dev\/pf: Permission denied/)
-    await expect(holdBackOnMac('nexgile', mac((argv) => (argv.includes('-f') ? { code: 1, err: 'No ALTQ support in kernel\nstdin:1: syntax error' } : {})).ran)).rejects.toThrow(/did not take the rule for "nexgile": stdin:1: syntax error/)
+    await expect(holdBackOnMac('nexgile', [], mac((argv) => (argv.includes('-E') ? { code: 1, err: 'pfctl: /dev/pf: Permission denied' } : argv.includes('info') ? { out: 'Status: Disabled' } : {})).ran)).rejects.toThrow(/could not be switched on: pfctl: \/dev\/pf: Permission denied/)
+    await expect(holdBackOnMac('nexgile', [], mac((argv) => (argv.includes('-f') ? { code: 1, err: 'No ALTQ support in kernel\nstdin:1: syntax error' } : {})).ran)).rejects.toThrow(/did not take the rule for "nexgile": stdin:1: syntax error/)
   })
 
   test('takes away its own rules and no others', async () => {

@@ -19,6 +19,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { MACHINE_KEY, type MachineGraphicsCard, type MachineSelf } from '@nexgile/platform-client/schemas/own-machines'
+import { removeFolder } from '@nexgile/shared/utils/remove-folder'
 import service from '../linux/nexgile-machine.service' with { type: 'text' }
 import { dockerCall } from '../../platform-api/src/modules/runners/providers/docker.ts'
 import { groupOfKvm, NoKvm } from '../../platform-api/src/modules/runners/providers/docker-kvm.ts'
@@ -160,6 +161,7 @@ async function nativeSelf(settings: Settings, system: NativeSystem, { switches }
   const account = await accountFor(settings, system)
   say(`Workspaces run on this ${system === 'macos' ? 'Mac' : 'Windows'} without a container, as programs of the account "${account.name}", which has no rights of an administrator.`)
   say('They cannot read the files of other people, and reach the network only as your organisation allows.')
+  if (system === 'macos') say('For that this Mac opens no shared folder of another computer any more, for nobody here, but those at the addresses of "network.macos" in the settings.')
   if (system === 'windows') say('For that Windows opens no shared folder and no printer of another computer any more, for nobody here, but those at the addresses of "network.windows" in the settings.')
   say('But workspaces here are not held apart from each other, and a program in one can use the processors, the memory and the disk of the whole machine.')
   say('So use a machine that has no other task, and give it only to people whom you trust.')
@@ -403,13 +405,15 @@ async function removeWithoutDocker(system: NativeSystem, isSure: boolean, folder
   await removeService(system)
   if (await askOrWaits(folder, 'status')) throw new Problem('The service is gone, and another nexgile-machine still runs with this folder. Stop it first.')
   for (const name of namesIn(at.runners)) await stopKeeper(join(at.runners, name), 5)
-  const left = await removeNative({ folder }, system).then(() => null, (err: unknown) => (err instanceof Error ? err.message : String(err)))
+  let later: string | null = null
+  const left = await removeNative({ folder }, system).then((said) => void (later = said), (err: unknown) => (err instanceof Error ? err.message : String(err)))
   // also when something of the account stayed: what the workspaces wrote goes
-  rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 })
-  if (left !== null) {
+  await removeFolder(folder, 20_000)
+  if (left !== undefined) {
     bad(left)
     return 1
   }
+  if (later !== null) say(`Something still holds the home folder of the account, so it goes when this Windows starts again: ${later}`)
   good('Everything is gone.')
   say(`What is left: ${[dirname(SETTINGS_FILE), INSTALLED[system].program].filter((path) => existsSync(path)).join(', ') || 'nothing'}`)
   return 0

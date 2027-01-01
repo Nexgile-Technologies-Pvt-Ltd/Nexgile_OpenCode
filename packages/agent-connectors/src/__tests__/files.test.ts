@@ -44,7 +44,7 @@ describe('in parts', () => {
 test('whole, up to what the system takes', async () => {
   expect(await wholeOf(fileOf(1_000, 7), 1_000)).toEqual(bytesUpTo(1_000))
   expect(await wholeOf(fileOf(0, 7), 1_000)).toEqual(new Uint8Array())
-  expect(wholeOf(fileOf(1_250_000, 7), 1_000_000)).rejects.toThrow(new BadInput('"plan.pdf" has 1.3 MB, and more than 1 MB cannot go there.'))
+  await expect(wholeOf(fileOf(1_250_000, 7), 1_000_000)).rejects.toThrow(new BadInput('"plan.pdf" has 1.3 MB, and more than 1 MB cannot go there.'))
 })
 
 describe('in a request', () => {

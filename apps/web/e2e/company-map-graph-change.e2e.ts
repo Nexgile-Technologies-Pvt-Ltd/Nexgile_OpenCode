@@ -12,7 +12,7 @@
 import type { Browser, Page } from '@playwright/test'
 import { asOther, box, changes, connectHelpDesk, dialog, draw, graphPath, menuOf, middle, openGraph, readEntry, rename, rests, save, SMALL_MAP, smallMap, versionOf, word } from './support/company-map-graph.ts'
 import { approveAll, sendDrafts } from './support/company-map.ts'
-import { askable, setCompanyMap } from './support/company-map-ask.ts'
+import { askable, ownSpace, setCompanyMap } from './support/company-map-ask.ts'
 import { bodyOf, closeShop, connect, setDatabases, type Shop } from './support/databases.ts'
 import { inBothThemes, shot } from './support/databases-page.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
@@ -634,6 +634,8 @@ test('two tabs of one person, a Save that takes five seconds, Back and Forward, 
   await expect(page.locator('[data-map-entry="object/buyer"]')).toBeVisible()
   await steps(page, 1)
 
+  // an open page goes on telling what its person looks at, and the browser would log that it is refused now
+  await page.goto('about:blank')
   await setCompanyMap(page, org, false)
   const answer = await platformClient(page.request).call('companyMapGraph.save', { params: { orgId: org.id }, body: { entries: [{ do: 'change', kind: 'object', id: 'ticket', revision: 1, content: { title: 'x' } }], approve: false, note: '' } }).then(() => null, (error: { code: string }) => error.code)
   expect(answer).toBe('feature_disabled')
@@ -642,10 +644,8 @@ test('two tabs of one person, a Save that takes five seconds, Back and Forward, 
 test('a personal space: the first entry is made in the picture, and no word is about an organisation', async ({ org, browser }) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   const page = await context.newPage()
-  await signInAs(page, 'member@acme.test')
+  const space = await ownSpace(page, org)
   const client = platformClient(page.request)
-  const { org: personal } = await client.call('me.personalSpace.create', {})
-  const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name }
   await Promise.all([setDatabases(page.request, space, true), setCompanyMap(page, space, true)])
   const { id: connectionId } = await connect(page.request, space, bodyOf(shop!, { name: 'company' }))
   const speaksOfNoOrganisation = async (): Promise<void> =>

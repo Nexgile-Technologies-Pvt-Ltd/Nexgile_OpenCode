@@ -174,9 +174,11 @@ export function ProjectNotes({ orgSlug, project }: { orgSlug: string; project: S
 /** SGN-10: that the person is a guest here, and until when. */
 function GuestNote({ orgId, projectId }: { orgId: string; projectId: string }) {
   const { t, i18n } = useTranslation()
-  const { items } = useGuestOrgs(true)
+  const { status, items } = useGuestOrgs(true)
   const org = items.find(o => o.orgId === orgId)
   const mine = org?.projects?.find(p => p.id === projectId)
+  // the whole page stands below it
+  if (!org && status === 'unknown') return <div data-answer-waits="" />
   if (!org || !mine) return null
   return (
     <p className="max-w-3xl text-label-sm wrap-anywhere text-muted-foreground" data-project-guest={mine.endsOn}>

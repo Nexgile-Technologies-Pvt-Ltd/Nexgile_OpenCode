@@ -260,8 +260,10 @@ test('a guest reads the meaning when the project says so and never more, and a v
     await expect(card(eddie.page).locator('[data-number-value]')).toBeVisible()
     // the guest reads the same document at this moment: the value is on the page of whoever pressed, and in no text
     const value = /[\d.]+ %/.exec(await card(eddie.page).locator('[data-number-value]').innerText())![0]
-    await expect(guest.page.locator('body')).not.toContainText(value)
-    expect(await storedMarkdown(team, target.documents.requirements!)).not.toContain(value)
+    // the requirement names a limit of its own, and on some days the value of the made-up shop is exactly that
+    const withoutLimit = (text: string) => { expect(text).toContain('SHALL stay above 95 %'); return text.replaceAll('SHALL stay above 95 %', '') }
+    expect(withoutLimit(await guest.page.locator('body').innerText())).not.toContain(value)
+    expect(withoutLimit(await storedMarkdown(team, target.documents.requirements!))).not.toContain(value)
     await eddie.page.keyboard.press('Escape')
   })
 

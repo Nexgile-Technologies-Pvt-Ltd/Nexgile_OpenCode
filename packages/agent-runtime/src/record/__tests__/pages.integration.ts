@@ -101,8 +101,8 @@ describe('a page', () => {
     const without = { ...large, event: { ...large!.event, output: null }, isLost: true } as PageEvent
     expect(await page()).toEqual([first, without, third, last] as PageEvent[])
     // whoever needs the values gets the error, and never an event that says nothing of it
-    expect(w.record.read({ ...at, after: 0, limit: 10 })).rejects.toThrow('the object store has no bytes')
-    expect(w.record.withNumbers({ ...at, numbers: [2], size: SIZE })).rejects.toThrow('the object store has no bytes')
+    await expect(w.record.read({ ...at, after: 0, limit: 10 })).rejects.toThrow('the object store has no bytes')
+    await expect(w.record.withNumbers({ ...at, numbers: [2], size: SIZE })).rejects.toThrow('the object store has no bytes')
 
     await w.t.store.objects.deleteUnder(`${at.areaId}/records/${at.runId}/`)
     const { event: _, ...rest } = last!

@@ -8,6 +8,7 @@
  */
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
+import { savedAt } from './support/downloads.ts'
 import { expect, signInAs, test } from './support/fixtures.ts'
 import { hasLoaded } from './support/layout.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
@@ -134,7 +135,7 @@ test('whoever only looks on is offered nothing in the whole workspace that is re
         await victor.getByRole('button', { name: en('chat.export'), exact: true }).click()
         const [file] = await Promise.all([victor.waitForEvent('download'), victor.getByRole('menuitem', { name: en(item) }).click()])
         expect(file.suggestedFilename()).toMatch(name)
-        expect(await readFile(await file.path(), 'utf8')).toContain('There are two tables.')
+        expect(await readFile(await savedAt(file), 'utf8')).toContain('There are two tables.')
       }
     }
     expect(refused).toEqual([])

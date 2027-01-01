@@ -51,6 +51,17 @@ export function resolveWindowsBash(probe: WindowsBashProbe): WindowsBash {
   return { kind: /\\git\\/i.test(normalized) ? 'git-bash' : 'other', path: onPath };
 }
 
+/**
+ * MCH-11: a program that names the shell of Linux (`/bin/bash`, `/bin/sh`) gets that of Git for Windows, which a machine with workspaces needs (docs/cloud/own-machines-windows-macos.md).
+ * Everywhere else it stays as it is. WSL's is another computer, with other files.
+ */
+export function shellOfThisSystem(file: string, platform: NodeJS.Platform = process.platform, find: () => WindowsBash = detectWindowsBash): string {
+  if (platform !== 'win32' || (file !== '/bin/bash' && file !== '/bin/sh')) return file;
+  const bash = find();
+  if (bash.kind === 'none' || bash.kind === 'wsl' || bash.path === '') throw new Error('Git for Windows is not installed for everybody on this computer, so no command of a shell runs here.');
+  return bash.path;
+}
+
 function whereBashExe(): string | null {
   try {
     const result = spawnSync('where', ['bash.exe'], { encoding: 'utf-8', timeout: 5000, windowsHide: true });

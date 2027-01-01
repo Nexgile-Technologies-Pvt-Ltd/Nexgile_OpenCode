@@ -100,7 +100,7 @@ export function partsOf(xml: string): Part[] {
 }
 
 /** For the terminal: writes the phone's screen to a file, twice a second, for as long as the terminal is there. */
-export const WATCH = 'while true; do adb shell uiautomator dump /dev/tty > screen.tmp 2> adb.txt && mv screen.tmp screen.xml; sleep 0.5; done > /dev/null 2>&1 &'
+export const WATCH = 'while true; do adb shell "uiautomator dump /data/local/tmp/seen.xml > /dev/null; cat /data/local/tmp/seen.xml" > screen.tmp 2> adb.txt && mv screen.tmp screen.xml; sleep 0.5; done > /dev/null 2>&1 &'
 
 export const screenOf = async (page: Page, folder: string) => partsOf(await readFile(page, `${folder}/screen.xml`))
 /** The part with this id, once it is there. */

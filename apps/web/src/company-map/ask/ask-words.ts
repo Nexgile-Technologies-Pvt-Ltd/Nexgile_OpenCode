@@ -2,7 +2,8 @@
 import type { TFunction } from 'i18next'
 import { MAP_ASK_LIMITS, type MapAnswer } from '@nexgile/platform-client'
 import type { AnswerCard } from '@nexgile/shared/databases/answer'
-import { numberInWords } from '@nexgile/shared/databases/answer-words'
+import { checkOf, numberInWords } from '@nexgile/shared/databases/answer-words'
+import { restsInWords } from '@nexgile/shared/databases/missing'
 import { numberWords as inWords } from '@/components/company-map/asked-words'
 import { activeLanguage, formatDateTime } from '../../format'
 import { mapPath } from '../paths'
@@ -33,23 +34,28 @@ export const numberWords = (card: Pick<AnswerCard, 'kind' | 'value' | 'unit'>): 
 const MARKS = /([\\`*_[\]<>#|])/g
 const plain = (text: string): string => text.replace(/\s+/g, ' ').trim().replace(MARKS, '\\$1')
 /**
- * An answer as the text of a chat (Go on in Cowork): the number, when it was asked and of what, whether two ways agreed, and the statement, so that a chat can go on from
+ * An answer as the text of a chat (Go on in Cowork): the number with what is missing in it, when it was asked and of what, whether two ways agreed, and the statement, so that a chat can go on from
  * there. A name or a word of a source is text in it, and never a sign of Markdown.
  */
 export function answerText({ card, connection }: Pick<MapAnswer, 'card' | 'connection'>, t: TFunction): string {
   if (!card) return ''
   const number = numberWords(card)
+  const checked = checkOf(card.check, activeLanguage())
+  const { beside, below } = restsInWords(card, activeLanguage(), (key, values) => t(key, values))
+  const said = (all: readonly string[]) => (all.length === 0 ? [] : [all.map(plain).join('\n\n')])
   const rows = card.points === null ? [] : card.points.labels.slice(0, 20).map((label, at) => `- ${plain(label)}: ${card.points!.series.map(({ name, values }) => [name && `${plain(name)} `, numberInWords(values[at] ?? '', card.unit, activeLanguage())].join('')).join(', ')}`)
   const facts = [
     [connection?.name ?? card.connection, ...card.tables].filter(Boolean).map((name) => plain(name!)).join(', '),
     card.askedAt === null ? null : t('dataAnswer.askedAt', { time: formatDateTime(card.askedAt) }),
-    t(`dataAnswer.check.${card.check.state}`),
+    card.checkedNumber !== undefined && card.check.state === 'none' ? t('dataAnswer.checkedNumber') : plain(t(checked.key, checked.values)),
   ].filter(Boolean)
   return [
     `**${number === null ? plain(card.kind === 'nothing' ? t('dataAnswer.doesNotSay') : card.question) : plain(number)}**${card.period === null ? '' : ` (${plain(card.period)})`}`,
+    ...said(beside),
     ...(rows.length > 0 ? [rows.join('\n')] : []),
     ...(card.why === null ? [] : [plain(card.why)]),
     facts.join(' · '),
+    ...said([...below, ...(card.differs ?? []), ...(card.outsideMap ? [t('dataAnswer.outsideMap')] : []), ...(card.ownRows ? [t('dataAnswer.ownRows')] : [])]),
     ...(card.statement === null ? [] : [fenced(card.statement)]),
   ].join('\n\n')
 }

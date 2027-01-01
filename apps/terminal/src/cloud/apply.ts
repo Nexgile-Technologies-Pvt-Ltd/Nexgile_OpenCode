@@ -22,6 +22,7 @@ import { shortId } from './where'
 type Version = { mode: string; sha: string } | null
 const isSame = (a: Version, b: Version): boolean => a?.sha === b?.sha && a?.mode === b?.mode
 const SUBMODULE = '160000'
+const nameOnly = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 const isFile = (one: Version): one is NonNullable<Version> => one !== null && one.mode.startsWith('100')
 
 export interface AppliedFile {
@@ -131,8 +132,37 @@ async function changesOf(root: string, { base, sent, result }: Trees): Promise<C
   })
 }
 
+/** As this system compares names: one that takes README.md and Readme.md for the same file has one name for both. */
+type NameHere = (path: string) => string
+
+async function nameHereOf(root: string): Promise<NameHere> {
+  if ((await gitLine(root, ['config', '--type=bool', '--get', 'core.ignorecase'])) !== 'true') return (path) => path
+  // Up and down again: some signs have the same capital and are not the same sign, and a Mac takes those for one name as well
+  return (path) => (process.platform === 'darwin' ? path.normalize('NFC') : path).toUpperCase().toLowerCase()
+}
+
+/** How what lies at `path` is written in the folder itself; null when nothing lies there. */
+function spellings(root: string, nameHere: NameHere): (path: string) => Promise<string | null> {
+  const folders = new Map<string, Promise<string[]>>()
+  const namesIn = (folder: string) => folders.get(folder) ?? folders.set(folder, readdir(inFolder(root, folder)).catch(() => [])).get(folder)!
+  return async (path) => {
+    let at = ''
+    for (const name of path.split('/')) {
+      const names = await namesIn(at || '.')
+      const here = names.includes(name) ? name : names.find((one) => nameHere(one) === nameHere(name))
+      if (here === undefined) return null
+      at = at ? `${at}/${here}` : here
+    }
+    return at
+  }
+}
+
+const sameFile = (path: string, who: string, other: string): never => inTheWay(path, `${who} ${clean(other)}, and this system takes the two for the same file`)
+
 interface Ours {
   versions: Map<string, Version>
+  /** What lies in the place of a file under a name that only this system takes for the same */
+  others: Map<string, string>
   /** When each file was written last, to see whether it changes under our hands */
   times: Map<string, string>
 }
@@ -157,9 +187,11 @@ async function notFolderAbove(root: string, path: string): Promise<{ path: strin
 }
 
 /** What lies in the folder now, as `git add` would keep it. Says no when something is in the way that is no file. */
-async function oursOf(place: GitPlace, dir: string, changes: Change[]): Promise<Ours> {
+async function oursOf(place: GitPlace, dir: string, changes: Change[], nameHere: NameHere): Promise<Ours> {
   const { root } = place
-  const isCaseBlind = (await gitLine(root, ['config', '--type=bool', '--get', 'core.ignorecase'])) === 'true'
+  const spelled = spellings(root, nameHere)
+  const asked = new Set(changes.map((one) => one.path))
+  const others = new Map<string, string>()
   const times = new Map<string, string>()
   const present: string[] = []
   for (const { path } of changes) {
@@ -169,13 +201,11 @@ async function oursOf(place: GitPlace, dir: string, changes: Change[]): Promise<
     const stat = await lstat(at).catch(() => null)
     if (stat?.isDirectory()) { times.set(path, await timeOf(at)); continue }
     if (stat && !stat.isFile() && !stat.isSymbolicLink()) inTheWay(path, 'it is no file here')
-    if (isCaseBlind) {
-      const name = path.slice(path.lastIndexOf('/') + 1)
-      const other = (await readdir(dirname(at)).catch(() => [])).find((one) => one !== name && one.toLowerCase() === name.toLowerCase())
-      if (other !== undefined) inTheWay(path, `the folder has ${clean(other)}, and this system takes the two for the same file`)
-    }
     times.set(path, await timeOf(at))
-    if (stat) present.push(path)
+    // A folder that is written in another way holds the same files, unless the thread gave it that other name: then the old one goes
+    const other = await spelled(path)
+    if (other !== null && nameOnly(other) !== nameOnly(path) || other !== null && other !== path && asked.has(other)) others.set(path, other)
+    else if (stat) present.push(path)
   }
   const env = { GIT_INDEX_FILE: join(dir, 'ours') }
   await copyOfIndex(place, env.GIT_INDEX_FILE)
@@ -188,7 +218,7 @@ async function oursOf(place: GitPlace, dir: string, changes: Change[]): Promise<
       if (match && wanted.has(match[3]!)) versions.set(match[3]!, { mode: match[1]!, sha: match[2]! })
     }
   }
-  return { versions, times }
+  return { versions, times, others }
 }
 
 interface Decided extends AppliedFile {
@@ -304,17 +334,34 @@ async function decide(root: string, dir: string, changes: Change[], { versions }
 }
 
 /** A thread may make a folder of a file, or the other way round. Then the old one has to go as a whole, and nothing of the person may be in it. */
-async function makeSureOfRoom(root: string, decided: Decided[]): Promise<void> {
-  const gone = new Set(decided.filter((one) => one.becomes === null).map((one) => one.path))
+async function makeSureOfRoom(root: string, decided: Decided[], { others }: Ours, nameHere: NameHere): Promise<void> {
+  const gone = new Set(decided.filter((one) => one.becomes === null).map((one) => nameHere(one.path)))
+  const files = new Map<string, string>()
+  const here = new Set(decided.filter((one) => one.ours !== null).map((one) => one.path))
+  for (const { path, becomes } of decided) {
+    if (becomes === null) continue
+    const other = files.get(nameHere(path))
+    if (other !== undefined && here.has(path)) sameFile(other, 'the folder has', path)
+    if (other !== undefined) sameFile(path, here.has(other) ? 'the folder has' : 'the thread has', other)
+    files.set(nameHere(path), path)
+  }
   for (const { path, ours, becomes, result } of decided) {
     if (becomes === null || result === 'skipped' || isSame(ours, becomes)) continue
+    // A link and a folder whose names are the same here: what belongs into the folder would go where the link leads
+    for (let end = path.indexOf('/'); end !== -1; end = path.indexOf('/', end + 1)) {
+      const folder = path.slice(0, end)
+      const other = files.get(nameHere(folder))
+      if (other !== undefined && other !== folder) sameFile(path, 'the thread has', other)
+    }
+    const other = others.get(path)
+    if (other !== undefined && !decided.some((one) => one.path === other && one.becomes === null)) sameFile(path, 'the folder has', other)
     const above = await notFolderAbove(root, path)
-    if (above && !gone.has(above.path)) inTheWay(above.path, above.isLink ? 'it is a link here' : 'it is a file here')
+    if (above && !gone.has(nameHere(above.path))) inTheWay(above.path, above.isLink ? 'it is a link here' : 'it is a file here')
     if (above || !(await lstat(inFolder(root, path)).catch(() => null))?.isDirectory()) continue
     for (const inside of await readdir(inFolder(root, path), { recursive: true, withFileTypes: true })) {
       if (inside.isDirectory()) continue
       const name = relative(root, join(inside.parentPath, inside.name)).split(sep).join('/')
-      if (!gone.has(name)) inTheWay(path, 'it is a folder here')
+      if (!gone.has(nameHere(name))) inTheWay(path, 'it is a folder here')
     }
   }
 }
@@ -388,9 +435,12 @@ async function tidy(gitDir: string): Promise<void> {
   }
 }
 
-/** Git makes the files beside the folder, with the line ends, the links and the rights that this system has, and then each takes its place. */
-async function writeFiles({ root, gitDir }: GitPlace, dir: string, files: Array<{ path: string; becomes: NonNullable<Version> }>): Promise<void> {
-  if (!files.length) return
+/**
+ * Git makes the files beside the folder, with the line ends, the links and the rights that this system has, and then each takes its place. `ready` is
+ * called in between: what can go wrong until then leaves the folder as it was.
+ */
+async function writeFiles({ root, gitDir }: GitPlace, dir: string, files: Array<{ path: string; becomes: NonNullable<Version> }>, ready: () => Promise<void>): Promise<void> {
+  if (!files.length) { await ready(); return }
   await tidy(gitDir)
   const env = { GIT_INDEX_FILE: join(dir, 'after') }
   await git(root, ['read-tree', '--empty'], { env })
@@ -398,8 +448,16 @@ async function writeFiles({ root, gitDir }: GitPlace, dir: string, files: Array<
   const beside = await mkdtemp(join(gitDir, BESIDE))
   try {
     await git(root, ['checkout-index', '--force', '--all', `--prefix=${beside.split(sep).join('/')}/`], { env })
+    // Whatever this system takes for the same name: a file is only taken from a folder, never from where a link leads
+    for (const { path } of files) {
+      const above = await notFolderAbove(beside, path)
+      if (above) inTheWay(path, `the thread has ${clean(above.path)}, which is no folder on this system`)
+    }
+    await ready()
     for (const { path } of files) {
       const to = inFolder(root, path)
+      const above = await notFolderAbove(root, path)
+      if (above) throw new FailedError(`${clean(above.path)} became something else while this wrote. What the folder held is in the stash or in Git; look at it with git status.`)
       await mkdir(dirname(to), { recursive: true })
       if ((await lstat(to).catch(() => null))?.isDirectory()) await removeEmpty(to)
       await moveInto(inFolder(beside, path), to)
@@ -433,11 +491,12 @@ export async function apply({ folder, thread, patch, isCheck }: ApplyOptions): P
       if (!trees) throw new FailedError(`${patch.tooLarge ? 'The change is larger than 8 MB.' : clean(patch.notice ?? 'Its workspace does not answer.')} The branch of the thread is not at the Git host of this folder either. Open the thread, and it wakes up: ${thread.link ?? `nexgile cloud open ${shortId(thread.id)}`}`)
     }
     const changes = await changesOf(root, trees)
-    const ours = await oursOf(place, dir, changes)
+    const nameHere = await nameHereOf(root)
+    const ours = await oursOf(place, dir, changes, nameHere)
     const decided = await decide(root, dir, changes, ours, `thread ${shortId(thread.id)}`)
     const files = decided.map(({ path, change, result }) => ({ path, change, result }))
     const written = decided.filter((one) => !isSame(one.ours, one.becomes) || one.result === 'conflict')
-    await makeSureOfRoom(root, decided)
+    await makeSureOfRoom(root, decided, ours, nameHere)
     if (isCheck || !written.length) return { files, kept: null }
 
     for (const { path } of written) {
@@ -453,17 +512,18 @@ export async function apply({ folder, thread, patch, isCheck }: ApplyOptions): P
     const kept = isAtRisk ? await keepBefore(place, dir, `thread ${shortId(thread.id)}`) : null
 
     const conflicts = decided.filter((one) => one.stages)
-    if (conflicts.length) {
-      const nothing = '0'.repeat(trees.base.length)
-      const lines = conflicts.flatMap(({ path, ours: mine, stages }) => [
-        `0 ${nothing}\t${path}`,
-        ...([[stages!.base, 1], [mine, 2], [stages!.theirs, 3]] as const).flatMap(([version, stage]) => (version ? [`${version.mode} ${version.sha} ${stage}\t${path}`] : [])),
-      ])
-      await git(root, ['update-index', '-z', '--index-info'], { input: `${lines.join('\0')}\0` })
-    }
-    // What goes makes room for what comes, where a file became a folder
-    for (const { path, becomes } of written) if (becomes === null) await removeFile(root, path)
-    await writeFiles(place, dir, written.flatMap(({ path, ours: mine, becomes }) => (becomes !== null && !isSame(mine, becomes) ? [{ path, becomes }] : [])))
+    await writeFiles(place, dir, written.flatMap(({ path, ours: mine, becomes }) => (becomes !== null && !isSame(mine, becomes) ? [{ path, becomes }] : [])), async () => {
+      if (conflicts.length) {
+        const nothing = '0'.repeat(trees.base.length)
+        const lines = conflicts.flatMap(({ path, ours: mine, stages }) => [
+          `0 ${nothing}\t${path}`,
+          ...([[stages!.base, 1], [mine, 2], [stages!.theirs, 3]] as const).flatMap(([version, stage]) => (version ? [`${version.mode} ${version.sha} ${stage}\t${path}`] : [])),
+        ])
+        await git(root, ['update-index', '-z', '--index-info'], { input: `${lines.join('\0')}\0` })
+      }
+      // What goes makes room for what comes, where a file became a folder
+      for (const { path, becomes } of written) if (becomes === null) await removeFile(root, path)
+    })
     return { files, kept }
   } finally {
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })

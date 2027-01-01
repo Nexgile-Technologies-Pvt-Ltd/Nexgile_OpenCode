@@ -225,6 +225,26 @@ describe.skipIf(typeof browser === 'string')('a page that fills from the top dow
     await page.close()
   })
 
+  test('what a part owns stands somewhere else, and is not seen before the part', async () => {
+    const page = await opened('<section id="panel"></section><aside id="agent" hidden style="position:fixed;top:100px;left:0;width:200px">The agent</aside>')
+    await page.evaluate((waits) => {
+      document.querySelector('#panel')!.innerHTML = `${waits}<div id="seat" aria-owns="agent">Here</div>`
+      document.querySelector('#agent')!.removeAttribute('hidden')
+    }, WAITS('alerts'))
+    await soon(page)
+    expect(await seen(page, 'seat', 'agent')).toEqual([])
+    await page.evaluate(() => { document.querySelector<HTMLElement>('#agent')!.style.top = '300px' })
+    await answers(page, 'alerts')
+    await soon(page)
+    expect(await seen(page, 'seat', 'agent')).toEqual(['seat', 'agent'])
+    expect(await moved(page)).toBe(0)
+    // it was seen: the next part that owns it does not take it away
+    await put(page, '#panel', `${WAITS('again')}<div id="seat" aria-owns="agent">Here</div>`)
+    await soon(page)
+    expect(await seen(page, 'seat', 'agent')).toEqual(['agent'])
+    await page.close()
+  })
+
   test('a panel that was drawn hidden and is shown a moment later fills from the top down too; what was seen in it stays when it is hidden and shown again', async () => {
     const page = await opened(`<aside id="panel" hidden>${WAITS('list')}<p id="ways">Your question</p></aside>`)
     const shows = (isHidden: boolean) => page.evaluate((now) => { document.getElementById('panel')!.hidden = now }, isHidden)
@@ -261,6 +281,86 @@ describe.skipIf(typeof browser === 'string')('a page that fills from the top dow
     await put(page, '#page', `${WAITS('list')}<section id="next">Below</section>`)
     await page.evaluate(() => (window as never as { stop(): void }).stop())
     expect(await seen(page, 'next')).toEqual(['next'])
+    await page.close()
+  })
+
+  test('a letter that is typed in a long document makes nobody look through the page', async () => {
+    const page = await opened('<div id="text" contenteditable="true"><p>One</p></div><section id="other"></section>')
+    const looks = (at: string) =>
+      page.evaluate(async (where) => {
+        const { querySelectorAll } = Element.prototype
+        let count = 0
+        Element.prototype.querySelectorAll = function (this: Element, what: string) {
+          count++
+          return querySelectorAll.call(this, what)
+        } as never
+        for (let i = 0; i < 5; i++) {
+          document.querySelector(where)!.append(document.createElement('p'))
+          await new Promise((done) => setTimeout(done, 20))
+        }
+        Element.prototype.querySelectorAll = querySelectorAll
+        return count
+      }, at)
+    expect(await looks('#text')).toBe(0)
+    expect(await looks('#text p')).toBe(0)
+    expect(await looks('#other')).toBeGreaterThan(0)
+    await page.close()
+  })
+
+  test('a text that an editor keeps as it was gets no mark, and what stands below the editor waits all the same', async () => {
+    for (const mayWrite of ['true', 'false']) {
+      const page = await opened('<div id="here"></div>')
+      const rounds = await page.evaluate(async (editable) => {
+        const box = document.createElement('div')
+        box.innerHTML = `<div class="ProseMirror" contenteditable="${editable}"><div contenteditable="false"><div data-answer-waits="" style="height:20px"></div><p id="beside">In the part that waits</p></div><p>One</p><p>Two</p></div><p id="after">Below the text</p>`
+        const text = box.firstElementChild!
+        let count = 0
+        // as an editor does it: a line that somebody else changed is drawn again
+        new MutationObserver((changes) => {
+          for (const { target } of changes) if (target.parentNode === text && count++ < 50) (target as Element).replaceWith(Object.assign(document.createElement('p'), { textContent: target.textContent }))
+        }).observe(text, { attributeFilter: ['data-comes-below'], subtree: true })
+        document.querySelector('#here')!.append(box)
+        await new Promise((done) => setTimeout(done, 150))
+        return count
+      }, mayWrite)
+      expect(rounds).toBe(0)
+      expect(await page.evaluate(() => [...document.querySelectorAll('[data-comes-below]')].map(({ id }) => id))).toEqual(['beside', 'after'])
+      await page.close()
+    }
+  })
+
+  test('a part without a place of its own stands where its parts are', async () => {
+    const page = await opened('')
+    await put(page, 'main', `<div style="display:contents">${WAITS('line')}</div><div style="display:contents"><div style="display:contents"><p id="question">Your question</p></div></div><p id="last">Last</p>`)
+    await soon(page)
+    expect(await seen(page, 'line', 'question', 'last')).toEqual(['line'])
+    await answers(page, 'line')
+    await soon(page)
+    expect(await seen(page, 'question', 'last')).toEqual(['question', 'last'])
+    expect(await moved(page)).toBe(0)
+    await page.close()
+  })
+
+  test('what waits in a part that nobody sees yet holds back what stands below it there, and nobody waits longer for it', async () => {
+    const page = await opened(`${WAITS('alerts')}<section id="panel"><div id="card"></div><p id="chat">Your question</p></section>`)
+    await page.waitForTimeout(300)
+    await put(page, '#card', WAITS('complete'))
+    await soon(page)
+    await answers(page, 'alerts')
+    await soon(page)
+    expect(await seen(page, 'panel', 'complete', 'chat')).toEqual(['panel', 'complete'])
+    await answers(page, 'complete')
+    await soon(page)
+    expect(await seen(page, 'panel', 'chat')).toEqual(['panel', 'chat'])
+    expect(await moved(page)).toBe(0)
+    // once more, without an answer: both clocks began with the panel
+    await put(page, '#page', `${WAITS('alerts')}<section id="panel"><div id="card"></div><p id="chat">Your question</p></section>`)
+    await page.waitForTimeout(MOST_MS - 600)
+    await put(page, '#card', WAITS('complete'))
+    await soon(page)
+    expect(await seen(page, 'panel', 'chat')).toEqual([])
+    await page.waitForTimeout(700)
+    expect(await seen(page, 'panel', 'chat')).toEqual(['panel', 'chat'])
     await page.close()
   })
 })

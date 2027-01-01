@@ -1,24 +1,15 @@
 /**
  * A form that stays open after it was saved (END-5, #2215): on a slow line its window goes only when the page knows what holds. Otherwise the fields would show for a moment
- * what stood there before, and the words of whoever goes on at once would be lost.
+ * what stood there before, and the words of whoever goes on at once would be lost. For the same reason the next window waits until the page knows it.
  */
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './support/bench.ts'
 import { settled } from './support/settled.ts'
+import { holdAnswers } from './support/slow.ts'
 
 const main = (page: Page) => page.getByRole('main')
 const dialog = (page: Page) => page.getByRole('dialog')
 
-/** From now on the page hears nothing new, until `let go`. What changes something goes through. */
-async function holdAnswers(page: Page): Promise<() => void> {
-  let letGo = (): void => {}
-  const held = new Promise<void>((done) => (letGo = done))
-  await page.route(/\/api\/v1\//, async (route) => {
-    if (route.request().method() === 'GET') await held
-    await route.continue()
-  })
-  return letGo
-}
 const saved = (page: Page) => page.waitForResponse((answer) => answer.request().method() !== 'GET' && answer.ok() && answer.url().includes('/api/v1/'))
 
 /** What is written in `field` is saved on a slow line. `press`, `reason` and `now`: the button of the form, and in its window the field and the button. */
@@ -102,4 +93,50 @@ test('the list of models of a role, also when the first answer after it is a mis
   // the page is drawn anew, and what was saved is no change that somebody still has to save
   await expect(models).toHaveCount(2)
   await expect(page.getByText('It is not saved yet')).toHaveCount(0)
+})
+
+test('a setting that is changed twice in a row: the second window has what came of the first, and nobody is told that they were faster than themselves', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Ada Admin', { abode: ['administrator'] })
+  await page.goto(`${bench.address}/areas/abode/changes`)
+  const line = main(page).getByRole('region', { name: 'Settings of this area' }).getByRole('listitem', { name: 'Days to confirm an entry of the business map' })
+  const change = line.getByRole('button', { name: 'Change', exact: true })
+  const value = dialog(page).getByLabel('The new value')
+  const write = async (days: string): Promise<void> => {
+    await value.fill(days)
+    await dialog(page).getByLabel('Reason, for the record').fill(`It takes ${days}`)
+  }
+  const save = async (): Promise<void> => {
+    const answer = saved(page)
+    await dialog(page).getByRole('button', { name: 'Save' }).click()
+    await answer
+    await expect(dialog(page)).toHaveCount(0)
+  }
+  await settled(page)
+  await change.click()
+  await write('41')
+  let letGo = await holdAnswers(page)
+  await save()
+  await change.click()
+  // pressed, and the page does not know yet what holds
+  await expect(change).toHaveAttribute('aria-busy', 'true')
+  await change.click()
+  await expect(dialog(page)).toHaveCount(0)
+  letGo()
+  await expect(dialog(page)).toHaveCount(1)
+  // looked at once, and not until it is right
+  expect(await value.inputValue()).toBe('41')
+  await write('42')
+
+  letGo = await holdAnswers(page)
+  await save()
+  await change.click()
+  await expect(change).toHaveAttribute('aria-busy', 'true')
+  // whoever has gone on to another place in the meantime is not interrupted there
+  await main(page).getByRole('link').first().focus()
+  letGo()
+  await expect(line).toContainText('42')
+  await expect(change).not.toHaveAttribute('aria-busy')
+  await expect(dialog(page)).toHaveCount(0)
+  await change.click()
+  await expect(value).toHaveValue('42')
 })

@@ -25,7 +25,9 @@ import {
   yamlString,
 } from '@nexgile/spec-model/steering/front-matter';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
+import { placeOutsideProject } from '../config/project-boundary.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
+import { readInside } from '../utils/read-inside.ts';
 import { isWindowsDeviceName } from '../slash-commands/command-names.ts';
 import type { ManagedSettings } from '../managed-settings/types.ts';
 
@@ -67,7 +69,10 @@ export function readSteeringFile(path: string, scope: SteeringScope): SteeringFi
   try {
     const stat = statSync(path);
     if (!stat.isFile()) return null;
-    const parsed = parseSteeringContent(readFileSync(path, 'utf-8'));
+    // A file of the workspace came with the repository: a link that leads out of it is none (`<project>/.nexgile/steering/<file>`)
+    const text = scope === 'workspace' ? readInside(path, placeOutsideProject(dirname(dirname(dirname(path)))), Infinity) : readFileSync(path, 'utf-8');
+    if (text === null) return null;
+    const parsed = parseSteeringContent(text);
     const fileName = basename(path);
     const baseName = fileName.replace(/\.md$/i, '');
     return {

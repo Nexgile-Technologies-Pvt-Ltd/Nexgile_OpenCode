@@ -6,7 +6,8 @@ import { describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { buildSandboxPlan, buildSeatbeltProfile, claudeSdkSupportOnLinux, javaProxyOptions, proxyEnv, seatbeltPaths, toWslPath, type SandboxPlanInput } from '../backends.ts'
+import { ownLocalPorts } from '../own-system.ts'
+import { buildSandboxPlan, buildSeatbeltProfile, CLOSED_ON_OWN_MAC, claudeSdkSupportOnLinux, javaProxyOptions, proxyEnv, seatbeltPaths, toWslPath, type SandboxPlanInput } from '../backends.ts'
 import { DEFAULT_SANDBOX_SETTINGS, isHostAllowed, normalizeDomainPattern, normalizeSandboxSettings } from '../settings.ts'
 import { inboundFolderName, statusFor, sensitivePaths } from '../session-sandbox.ts'
 import { planClaudeSdkSandbox } from '../claude-sdk.ts'
@@ -156,11 +157,43 @@ describe('macOS (sandbox-exec)', () => {
     expect(profile.indexOf('(allow file-read* (subpath "/home/me/.nexgile/workspaces/w")')).toBeGreaterThan(profile.indexOf('(deny file-read*'))
     expect(profile).toContain('(deny network-outbound (remote ip "*:*"))')
     expect(profile).toContain('(allow network-outbound (remote ip "localhost:40123"))')
+    // on a person's own Mac nothing else that listens there is open
+    expect(profile.split('\n').filter(line => line.includes('network'))).toHaveLength(2)
     const plan = buildSandboxPlan(input)
     expect(plan.file).toBe('sandbox-exec')
     expect(plan.env.HTTPS_PROXY).toBe('http://127.0.0.1:40123')
     // where a program in Swift finds room for what its compiler keeps: a folder that may be written
     expect(plan.env).toMatchObject({ TMPDIR: '/tmp/nxsbx-s/tmp', CLANG_MODULE_CACHE_PATH: '/tmp/nxsbx-s/tmp/clang-modules' })
+  })
+
+  it("opens localhost on a company's Mac, but for the runner's own ports, and the chat's own way out counts last (MCH-11)", () => {
+    const network = (more: Partial<SandboxPlanInput>) => buildSeatbeltProfile({ ...base, backend: 'sandbox-exec', ownMac: { closedPorts: [4100, 40123], rules: [] }, ...more }).split('\n').filter(line => line.includes('network'))
+    expect(network({ network: 'limited', egress: { kind: 'tcp', port: 40123 } })).toEqual([
+      '(deny network-outbound (remote ip "*:*"))', '(allow network-outbound (remote ip "localhost:*"))', '(deny network-outbound (remote ip "localhost:4100") (remote ip "localhost:40123"))', '(allow network-outbound (remote ip "localhost:40123"))',
+    ])
+    expect(network({ network: 'limited', egress: { kind: 'tcp', port: 40123 }, ownMac: { closedPorts: [], rules: [] } })).toHaveLength(3)
+    // no network is no network
+    expect(network({ network: 'blocked' })).toEqual(['(deny network-outbound (remote ip "*:*"))'])
+    expect(network({ network: 'open' })).toEqual([])
+  })
+
+  it('names the ports of the runner itself', () => {
+    expect(ownLocalPorts({ NEXGILE_RPC_PORT: '4001', NEXGILE_HEALTH_PORT: '4002', NEXGILE_EGRESS_BROWSE_PORT: '', NEXGILE_PLATFORM_URL: 'http://127.0.0.1:4003', HTTPS_PROXY: 'http://127.0.0.1:4004', HTTP_PROXY: 'http://127.0.0.1:4004' })).toEqual([4001, 4002, 4003, 4004])
+    expect(ownLocalPorts({ NEXGILE_RPC_PORT: 'x', NEXGILE_PLATFORM_URL: 'https://app.example.test:8443', HTTPS_PROXY: 'not an address', HTTP_PROXY: 'http://localhost' })).toEqual([])
+  })
+
+  it('says of the folders on the way to an open one in a hidden one that they are there, and nothing of what is in them', () => {
+    const profile = (readable: string[]) => buildSeatbeltProfile({ ...base, backend: 'sandbox-exec', readable, writable: ['/home/me/project'], hidden: [{ path: '/home/me/.nexgile', isDirectory: true }] }, p => p).split('\n')
+    expect(profile(['/home/me/.nexgile/worktrees/shop/apps/web']).at(-1)).toBe('(allow file-read-metadata (literal "/home/me/.nexgile/worktrees/shop/apps") (literal "/home/me/.nexgile/worktrees/shop") (literal "/home/me/.nexgile/worktrees") (literal "/home/me/.nexgile"))')
+    expect(profile([]).at(-1)).toBe('(deny file-read* file-write* (subpath "/home/me/.nexgile"))')
+  })
+
+  it('closes on a company\'s Mac what this macOS knows of the ways out of the sandbox, as the last rules, whatever the network is', () => {
+    for (const network of ['open', 'limited', 'blocked'] as const) {
+      const lines = buildSeatbeltProfile({ ...base, backend: 'sandbox-exec', network, ownMac: { closedPorts: [], rules: CLOSED_ON_OWN_MAC } }).split('\n')
+      expect(lines.slice(-CLOSED_ON_OWN_MAC.length)).toEqual([...CLOSED_ON_OWN_MAC])
+      expect(buildSeatbeltProfile({ ...base, backend: 'sandbox-exec', network })).not.toMatch(/file-mount|job-creation|lsopen/)
+    }
   })
 
   it('open network adds no network rules', () => {

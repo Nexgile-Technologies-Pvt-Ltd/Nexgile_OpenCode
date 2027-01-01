@@ -2,9 +2,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { SqlFailure } from '@nexgile/agent-runtime/connectors/sql/alone'
 import { type DataAnswerLook, type DataConnection, DATA_PAGE_LIMITS, type DataPage, type DataSchedule, type DataScheduleBody } from '@nexgile/platform-client'
+import { whileShut } from '../../../test/helpers/shut-organisation.ts'
 import { addMember, type Person } from '../../../test/helpers/two-orgs.ts'
+import { type JobContext, JobRegistry } from '../../jobs/registry.ts'
 import { CLOCK_JOB, LATER_MS } from '../clock.ts'
 import type { DataEnv } from '../env.ts'
+import { registerDataJobs } from '../jobs.ts'
 import { type DataWorld, dataWorld, openShop } from './data-world.ts'
 
 let x: DataWorld
@@ -303,6 +306,25 @@ describe('the rights are those of the moment', () => {
     await work()
     expect(await runs(one.id)).toEqual(['left_out: late'])
     expect(await told()).toEqual([])
+  })
+  test('of an organisation that is suspended, deleted or without its own key nothing is asked and nothing is sent, also not what was ordered a moment before; then it goes on', async () => {
+    const one = await order()
+    await to(MONDAY)
+    const asked = async () => (await x.w.t.admin`select count(*)::int as n from data_questions`)[0]!.n as number
+    const before = await asked()
+    await whileShut(x.w.t.admin, x.A, async () => {
+      expect(await work()).toBe(0)
+    })
+    const registry = new JobRegistry()
+    registerDataJobs(registry, () => x.env)
+    await x.due()
+    const [job] = (await x.w.t.admin`update jobs set status = 'done', finished_at = now() where kind = ${CLOCK_JOB} and status = 'queued' returning id, payload`) as Array<{ id: string; payload: Record<string, unknown> }>
+    const run = () => registry.get(CLOCK_JOB)!.handler(job!.payload, { jobId: job!.id, kind: CLOCK_JOB, orgId: x.A, attempt: 1, maxAttempts: 3, log: x.w.deps.logger, signal: new AbortController().signal, db: x.w.t.db, now: () => new Date(x.w.clock.now) } as JobContext)
+    await whileShut(x.w.t.admin, x.A, run)
+    expect([await asked(), await told(), await mails()]).toEqual([before, [], []])
+    expect(await runs(one.id)).toEqual(['waiting'])
+    await run()
+    expect([await asked(), (await told()).map(({ type }) => type), await runs(one.id)]).toEqual([before + 2, ['data.answer'], ['sent']])
   })
 })
 

@@ -23,7 +23,7 @@ export const TEN = [
 
 export type Value = string | Record<string, string>
 /** What a program reads: the one number, or the value of each line. */
-export interface Json { answered: boolean; value: string | null; lines: Array<{ of: string[]; value: string }> | null; number: { id: string } | null; why?: string; message?: string; as?: string }
+export interface Json { answered: boolean; value: string | null; lines: Array<{ of: string[]; value: string }> | null; number: { id: string } | null; notes: string[]; why?: string; message?: string; as?: string }
 export const valueOf = ({ value, lines }: Json) => value ?? Object.fromEntries((lines ?? []).map(({ of, value }) => [of[0], value]))
 /** Asks in the web app. */
 export async function inTheApp(page: Page, question: string): Promise<Value> {
@@ -37,3 +37,7 @@ export async function onTheCard(shown: Locator): Promise<Value> {
   if ((await number.count()) > 0) return (await number.getAttribute('data-answer-number'))!
   return Object.fromEntries(await shown.locator('[data-point]').evaluateAll((points) => points.map((point) => [point.getAttribute('data-point')!, point.getAttribute('title')!.split(': ').at(-1)!])))
 }
+/** What the card says beside its value (ACR-6): in how many ways it was counted, which rows have no partner, and what each source gave. The time of a source is of each question, so it is left out. */
+export const besideOf = async (shown: Locator): Promise<{ counted: string[]; missing: string[]; from: string[] }> => ({
+  counted: await shown.locator('[data-answer-check]').allTextContents(), missing: await shown.locator('[data-missing]').allTextContents(), from: await shown.locator('[data-source-of-answer] > span:last-child').allTextContents(),
+})

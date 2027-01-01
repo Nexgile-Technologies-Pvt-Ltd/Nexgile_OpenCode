@@ -808,6 +808,8 @@ test.describe('who may do what in the Browser panel and the terminal (WEB-08)', 
 })
 
 test.describe('what the web app leaves out, and the kill switches (WEB-08)', () => {
+  // Where a page may be changed, the button for an element opens more than the one for a picture of it (page-edits.e2e.ts)
+  test.use({ partsOff: ['cloud.page_edits'] })
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
   test.beforeEach(({ consoleGuard }) => {
     consoleGuard.allow(/WebSocket is already in CLOSING or CLOSED state/)

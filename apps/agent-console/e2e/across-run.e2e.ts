@@ -10,6 +10,7 @@ import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
+import { seen } from './support/opens-in.ts'
 import { talking } from './support/talk.ts'
 
 const QUESTION = 'How many orders do we have from customers with an open claim, by region?'
@@ -206,7 +207,7 @@ test('in German, on a phone, a run that still goes on, one that was refused, and
   }
 })
 
-test('forty parts: the page is there within a second', async ({ bench, browser }) => {
+test('forty parts: the page is there within a second', { tag: '@speed' }, async ({ bench, browser }) => {
   test.slow()
   const parts = Array.from({ length: 40 }, (_, at): Part => ({ connection: ['crm', 'erp', 'support', 'shop'][at % 4]!, title: `Part ${at} of what is known`, tables: [`table-${at}`], rows: 100 + at, ms: 10 * at, readBytes: 100_000 * (at + 1), keys: at === 0 ? null : { count: 50, from: `p${at - 1}` } }))
   const { id } = await recorded(bench, eventsOf({ parts }), { caseKey: `FORTY-${Date.now()}` })
@@ -217,7 +218,7 @@ test('forty parts: the page is there within a second', async ({ bench, browser }
   for (let i = 0; i < 20; i++) {
     const from = performance.now()
     await page.goto(`${bench.address}/areas/lamps-two/runs/${id}`, { waitUntil: 'commit' })
-    await cards(page).locator('[data-source]').nth(40).waitFor()
+    await seen(cards(page).locator('[data-source]').nth(40))
     times.push(performance.now() - from)
   }
   const p95 = times.sort((a, b) => a - b)[18]!
@@ -300,7 +301,7 @@ test('the runs with a question over several sources, those without an answer, an
   await context.close()
 })
 
-test('a thousand runs over several sources, and a connection on which a thousand entries of the map stand: each page is there within a second', async ({ bench, browser }) => {
+test('a thousand runs over several sources, and a connection on which a thousand entries of the map stand: each page is there within a second', { tag: '@speed' }, async ({ bench, browser }) => {
   test.setTimeout(240_000)
   const one = eventsOf({ parts: PARTS.slice(0, 1), more: { partners: [] } })
   for (let first = 0; first < 1000; first += 25) await Promise.all(Array.from({ length: 25 }, (_, at) => recorded(bench, one, { caseKey: `MANY-${first + at}` })))
@@ -309,11 +310,11 @@ test('a thousand runs over several sources, and a connection on which a thousand
   const context = await browser.newContext({ viewport: { width: 1280, height: 1000 }, locale: 'en-GB' })
   await bench.signInAs(context, 'Ada', { 'lamps-one': ['administrator'], 'lamps-two': ['administrator'] })
   const page = await context.newPage()
-  await page.route(/connections\/crm\/uses/, async (route) => {
-    const answer = await route.fetch()
-    const map = Array.from({ length: 1000 }, (_, at) => ({ kind: 'number', id: `number-${at}`, title: `Number ${at}`, package: 'Lamps', others: ['erp'], goesOn: false }))
-    await route.fulfill({ response: answer, json: { ...(await answer.json()), map } })
-  })
+  // put together once: what the test itself needs for it each time is no time of the page
+  const map = Array.from({ length: 1000 }, (_, at) => ({ kind: 'number', id: `number-${at}`, title: `Number ${at}`, package: 'Lamps', others: ['erp'], goesOn: false }))
+  const uses = await (await page.request.get(`${bench.address}/api/v1/areas/lamps-one/connections/crm/uses`)).json()
+  const body = JSON.stringify({ ...uses, map })
+  await page.route(/connections\/crm\/uses/, async (route) => route.fulfill({ contentType: 'application/json', body }))
   for (const [name, path, there] of [
     ['a thousand runs', 'lamps-two/runs?has=sources', main(page).getByRole('region', { name: 'List of runs' }).getByText(/MANY-\d+/)],
     ['a thousand entries', 'lamps-one/connections/all/crm', main(page).locator('[data-on-the-map]').getByText('Number 9', { exact: true })],
@@ -322,7 +323,7 @@ test('a thousand runs over several sources, and a connection on which a thousand
     for (let i = 0; i < 21; i++) {
       const from = performance.now()
       await page.goto(`${bench.address}/areas/${path}`, { waitUntil: 'commit' })
-      await there.first().waitFor()
+      await seen(there.first())
       // the first time fills the cache of the browser
       if (i > 0) times.push(performance.now() - from)
     }

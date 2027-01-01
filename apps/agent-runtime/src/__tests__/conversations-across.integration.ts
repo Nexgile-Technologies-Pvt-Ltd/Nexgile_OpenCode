@@ -113,7 +113,10 @@ describe('a question over several systems', () => {
     const { answer } = await askedBy(ina, ORDERS_WITH_CLAIMS)
     const [sent, [together]] = [await eventsOf(answer.run, 'database.asked'), await eventsOf(answer.run, 'database.put_together')]
     expect(sent.filter(isOfAnswer).map(({ connection }) => connection).sort()).toEqual(['crm', 'erp', 'support'])
-    expect(together.sources.map(({ id }: any) => id).sort()).toEqual(sent.map(({ part }) => part).sort())
+    // a part that turned out to be not needed stands there too: it was asked no time and gave nothing
+    const [asked, notNeeded] = [together.sources.filter(({ times }: any) => times > 0), together.sources.filter(({ times }: any) => times === 0)]
+    expect(asked.map(({ id }: any) => id).sort()).toEqual(sent.map(({ part }) => part).sort())
+    expect(notNeeded.filter((one: any) => isOfAnswer(one) || one.rows !== 0 || one.bytes !== 0 || one.readBytes !== 0)).toEqual([])
     const text = JSON.stringify([sent, together])
     const rows = (await world.admin.unsafe('select name, account_no from crm.accounts')) as Array<{ name: string; account_no: string }>
     expect(rows.filter(({ name, account_no: no }) => text.includes(name) || text.includes(no) || text.includes(no.slice(2).padStart(10, '0')))).toEqual([])
@@ -288,6 +291,9 @@ test('with the part off, a release whose agent asks several sources is not activ
     expect(activated).toMatchObject({ kind: 'refused', message: expect.stringContaining('Questions across sources') })
     // one that asks a single system needs the part not
     expect((await lampsIn(other, { files: lampsFiles({ systems: ['crm'] }), connections: ['crm'] })).activated).toMatchObject({ kind: 'active' })
+    // the page of the connection is as it was before there was such a part: no word of a map, though the release has one
+    const { status, body } = await (await lampsAsker(() => other, 'Ada without the part', ['administrator'])).ask('GET', '/connections/crm/uses')
+    expect([status, body.map, body.packages.length > 0]).toEqual([200, [], true])
     await other.stop()
   } finally { await off.drop() }
 })

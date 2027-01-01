@@ -149,7 +149,11 @@ export interface AnswerCard extends AnswerRests {
   bytes: number | null;
   usd: number | null;
   /** `none`: it was counted in one way only. */
-  check: { state: 'same' | 'differs' | 'none'; statement: string | null; value: string | null; how: string | null; because: string | null };
+  check: {
+    state: 'same' | 'differs' | 'none'; statement: string | null; value: string | null; how: string | null; because: string | null;
+    /** The second way asked these, and the first one did not (ACR-6): another system says so too, and not only another statement. */
+    sources?: string[] | undefined;
+  };
   notes: AnswerNote[];
   /** The two questions in the record of the connection. */
   asked: string | null;
@@ -365,7 +369,7 @@ export function makeAnswer({ look, asked, checked, notes, isAgain = false, notTa
       version: 1, kind: value === null ? 'rows' : 'number', question: look.question, connection: asked.connection, value, unit, ...said, askedAt: asked.at, change,
       points: points && points.labels.length > 0 ? points : null, statement: asked.statement, tables: [...asked.tables], bytes: asked.bytes === null && !checked?.bytes ? null : (asked.bytes ?? 0) + (checked?.bytes ?? 0),
       usd: asked.usd === null && !checked?.usd ? null : (asked.usd ?? 0) + (checked?.usd ?? 0),
-      check: { state, statement: checked?.statement ?? null, value: check?.value ?? null, how: look.checkedHow, because: state === 'same' ? null : look.because }, notes: notes.slice(0, ANSWER_LIMITS.notes), asked: asked.id, checked: checked?.id ?? null,
+      check: { state, statement: checked?.statement ?? null, value: check?.value ?? null, how: look.checkedHow, because: state === 'same' ? null : look.because, ...elsewhere(asked, checked) }, notes: notes.slice(0, ANSWER_LIMITS.notes), asked: asked.id, checked: checked?.id ?? null,
       // by its name from now on: a page that finds NULL there says so
       look: { ...look, unit, valueColumn: asked.rows.columns[columnAt(asked, look)]?.name ?? look.valueColumn },
       ...hasOwnRows(asked, checked), ...(asked.rows.differs?.length ? { differs: asked.rows.differs.slice(0, ANSWER_LIMITS.notes) } : {}), ...restsOf(asked.outsideMap ? { from: [fromOne(asked)] } : { ...asked.rows, ...(asked.across && { says: notesForReaders(asked.rows.notes, asked.rows.differs) }) }), ...wayOf(asked), ...countedOf(asked, notes), ...(isApproved && { checkedNumber: approvedIn(asked, look)! }), ...(notTaken && { notTaken }),
@@ -382,6 +386,13 @@ export const nothingSaid = ({ question, connection, why, asked, notes }: { quest
 
 /** Beside answers of the company map, one that is not out of it says as they do where it comes from. */
 const fromOne = ({ connection, tables, rows, at, behind }: AnswerSource): AnswerFrom => ({ source: connection.slice(0, MISSING_LIMITS.nameChars), about: tables.join(', ').slice(0, MISSING_LIMITS.nameChars), rows: rows.rows.length, at, ...(behind !== undefined && { behind }) });
+/** The sources that the second way alone asked. */
+function elsewhere(asked: AnswerSource, checked: AnswerSource | null): { sources?: string[] } {
+  const of = ({ connection, rows: { from = [] } }: AnswerSource): string[] => (from.length > 0 ? from.map(({ source }) => source) : [connection.slice(0, MISSING_LIMITS.nameChars)]);
+  const before = new Set(of(asked));
+  const sources = checked ? [...new Set(of(checked))].filter((source) => !before.has(source)).slice(0, MISSING_LIMITS.from) : [];
+  return sources.length === 0 ? {} : { sources };
+}
 /** Where the number came from, as the card keeps it. */
 const wayOf = (asked: AnswerSource | null): Pick<AnswerCard, 'across' | 'mapAt' | 'outsideMap'> => ({ ...(asked?.across && { across: { id: asked.across.id } }), ...(asked?.mapAt && { mapAt: asked.mapAt }), ...(asked?.outsideMap && { outsideMap: true as const }) });
 /** The approved number in the column of the number. */
@@ -414,7 +425,7 @@ export function cardOf(value: unknown): AnswerCard | null {
   if (change !== null && !(isObject(change) && (change.percent === null || typeof change.percent === 'number') && isText(change.value) && isText(change.label))) return null;
   if (points !== null && !(isObject(points) && Array.isArray(points.labels) && points.labels.every(isText) && typeof points.isCut === 'boolean' && Array.isArray(points.series)
     && points.series.every((one) => isObject(one) && isText(one.name) && Array.isArray(one.values) && one.values.length === (points.labels as string[]).length && one.values.every((number) => number === null || isNumberText(number as string))))) return null;
-  if (!isObject(check) || !['same', 'differs', 'none'].includes(check.state as string) || ![check.statement, check.value, check.how, check.because].every(isTextOrNull)) return null;
+  if (!isObject(check) || !['same', 'differs', 'none'].includes(check.state as string) || ![check.statement, check.value, check.how, check.because].every(isTextOrNull) || (check.sources !== undefined && !(Array.isArray(check.sources) && check.sources.every(isText)))) return null;
   if (value.look !== null && !isLook(value.look)) return null;
   if (value.ownRows !== undefined && value.ownRows !== true) return null;
   if (value.differs !== undefined && !(Array.isArray(value.differs) && value.differs.every(isText))) return null;

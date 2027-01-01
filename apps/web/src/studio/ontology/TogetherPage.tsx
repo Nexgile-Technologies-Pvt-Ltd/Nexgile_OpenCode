@@ -113,8 +113,11 @@ export function TogetherPage<Item extends TogetherItem = MapItem>({ items, calls
   }
   // One that changed was read again, so the person can approve what it says now
   const blocked = items.filter((item) => read.get(keyText(item))?.blocks.length || !['changed', 'decided', undefined].includes(whyNot(item)))
-  const takeOut = (some: readonly Item[]) => {
-    onTakeOut(some, some.every((one) => blocked.includes(one)))
+  // One that somebody has to open can never go with the others. What only waits for another one goes later, unless the person says "not this one"
+  const takeOut = (some: readonly Item[], isForNow = false) => {
+    const [later, never] = [some.filter((one) => isForNow && whyNot(one) !== 'alone'), some.filter((one) => !isForNow || whyNot(one) === 'alone')]
+    if (later.length > 0) onTakeOut(later, true)
+    if (never.length > 0) onTakeOut(never, false)
     // the button of the entry goes away with it
     heading.current?.focus()
   }
@@ -145,7 +148,7 @@ export function TogetherPage<Item extends TogetherItem = MapItem>({ items, calls
       {isRead && blocked.length > 0 && (
         <div className="flex min-w-0 flex-col items-start gap-2" data-together-blocked={blocked.length}>
           <p className="font-medium">{t('studio.map.together.blocked', { count: blocked.length })}</p>
-          <SecondaryButton onClick={() => takeOut(blocked)} disabled={busy} data-take-out-blocked="">{t('studio.map.together.takeOutBlocked', { count: blocked.length })}</SecondaryButton>
+          <SecondaryButton onClick={() => takeOut(blocked, true)} disabled={busy} data-take-out-blocked="">{t('studio.map.together.takeOutBlocked', { count: blocked.length })}</SecondaryButton>
         </div>
       )}
       <ul role="list" className="flex min-w-0 flex-col gap-3">

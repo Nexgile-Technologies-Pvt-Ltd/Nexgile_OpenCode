@@ -12,6 +12,7 @@ import { askedFor, FIELDS, type ListRow, namesMeant } from '@nexgile/data-across
 import { inList, listOf } from '@nexgile/data-across/plan'
 import type { RowsInto, ToolOutcome } from '../contracts/index.ts'
 import type { AskedOperation, AskedPart } from '../gateway/of-documents.ts'
+import { shownOf } from './around.ts'
 import { headOf, type RecordSource } from './source.ts'
 
 /** One question to a source, whose rows go to `into`. */
@@ -35,6 +36,13 @@ export interface RecordNow {
   /** The common keys by which it is known: its own one first, and then those that it had before. */
   keys: string[]
 }
+/** Some rows of a source as they stand there, for a page. */
+export interface RowsNow {
+  /** In the order of the object. */
+  fields: string[]
+  rows: Row[]
+  hasMore: boolean
+}
 /** `away`: the source gave no answer, for a reason of its own. `many`: there are more rows than one may read here. */
 export interface NoRecords { why: 'away' | 'many'; code: string }
 export const isNone = (found: object): found is NoRecords => 'why' in found
@@ -47,7 +55,7 @@ const MOST_ROWS = 50
 /** A customer who was joined with another one, and that one with a third. */
 const MOST_MOVES = 4
 
-type Row = Array<string | null>
+export type Row = Array<string | null>
 
 export class RecordDoor {
   constructor(private readonly parts: RecordDoorParts) {}
@@ -111,6 +119,21 @@ export class RecordDoor {
     return { records: [], hasMore: false }
   }
 
+  /** The rows that have one of these common keys, in the fields that agents may show. Of a record that got another number the one that counts, and of several rows that are one the first. */
+  async rowsOf(source: RecordSource, keys: readonly string[], most: number, signal: AbortSignal): Promise<RowsNow | NoRecords> {
+    const fields = shownOf(source.table)
+    const { moved, firstBy } = source
+    const columns = [...new Set([source.key, ...[moved, firstBy].filter((one) => one !== null), ...fields])]
+    const got = await this.rows(source, columns, { among: { columns: [inList(source.key)], rule: source.rule, keys: [...new Set(keys)] }, isFirstRows: true }, source.only ?? null, most + 1, signal)
+    if (isNone(got)) return got
+    const [key, asked] = [keyOf(source), new Set(keys)]
+    const at = (row: Row, column: string | null): string | null => (column === null ? null : (row[columns.indexOf(column)] ?? null))
+    const own = got.filter((row) => { const one = key(row[0]); return one !== null && asked.has(one) })
+    const counts = own.some((row) => at(row, moved) === null) ? own.filter((row) => at(row, moved) === null) : own
+    const first = firstBy === null ? counts : counts.toSorted((a, b) => { const [one, other] = [at(a, firstBy), at(b, firstBy)]; return one === other ? 0 : one === null || (other !== null && other < one) ? 1 : -1 }).slice(0, 1)
+    return { fields, rows: first.slice(0, most).map((row) => fields.map((field) => at(row, field))), hasMore: firstBy === null && got.length > most }
+  }
+
   /** Every record, for whoever compares documents with all of them. The most bytes of it go on as they come. */
   async list(source: RecordSource, limit: number, take: (rows: ListRow[]) => void, signal: AbortSignal): Promise<{ count: number } | NoRecords> {
     const fields = FIELDS.map((field) => source.compared[field] ?? [])
@@ -167,7 +190,7 @@ export class RecordDoor {
     let where: Expr | null = null
     if (condition !== null) {
       // the condition is read and held against the map as one that a model writes
-      const checked = checkQuestion(`select ${source.names[0]} from ${table.name} where ${condition}`, askable, { today, limit })
+      const checked = checkQuestion(`select ${source.names[0] ?? shownOf(source.table)[0] ?? source.key} from ${table.name} where ${condition}`, askable, { today, limit })
       if (!checked.ok) return { why: 'away', code: 'bad_query' }
       where = checked.question.where
     }

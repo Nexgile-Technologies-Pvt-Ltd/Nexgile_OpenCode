@@ -339,14 +339,52 @@ class SqlServerSession implements Session {
       const scans = plan === null ? null : sqlServerScans(plan)
       const names = scans?.map(({ table }) => table) ?? tables.map((path) => path.map(quoted).join('.'))
       const sizes = new Map<string, number>()
-      for (const name of new Set(names)) {
+      const sizeOf = async (name: string): Promise<number | null> => {
         const [row] = await this.run('select cast(sum(a.used_pages) * 8192 as float) as bytes from sys.partitions p join sys.allocation_units a on a.container_id = case when a.type = 2 then p.partition_id else p.hobt_id end where p.object_id = object_id(@p1) and p.index_id in (0, 1)', [name])
-        // a view has no size of its own
-        if (typeof row?.bytes === 'number') sizes.set(name, row.bytes)
-        else if (!scans) return null
+        return typeof row?.bytes === 'number' ? row.bytes : null
+      }
+      for (const name of new Set(names)) {
+        let bytes = await sizeOf(name)
+        // a view has no size of its own: without a plan it is that of the tables that stand behind it
+        if (bytes === null && !scans) {
+          const behind = await this.tablesBehind(name)
+          if (behind === null) return null
+          bytes = 0
+          for (const table of behind) {
+            const one = await sizeOf(table)
+            if (one === null) return null
+            bytes += one
+          }
+        }
+        if (bytes !== null) sizes.set(name, bytes)
       }
       return scans ? sqlServerBytes(scans, sizes) : names.reduce((sum, name) => sum + sizes.get(name)!, 0)
     })
+  }
+
+  /** The tables that a view reads, also through other views. Null: the account may not read what the view is made of, or something in it is no table (a function, another database). */
+  private async tablesBehind(view: string): Promise<Set<string> | null> {
+    const tables = new Set<string>()
+    const seen = new Set([view])
+    for (const name of seen) {
+      let rows: Array<Record<string, unknown>>
+      try {
+        rows = await this.run(`select distinct quotename(object_schema_name(r.referenced_id)) + N'.' + quotename(object_name(r.referenced_id)) as name, rtrim(o.type) as type
+          from sys.dm_sql_referenced_entities(@p1, N'OBJECT') r left join sys.objects o on o.object_id = r.referenced_id and r.referenced_database_name is null and r.referenced_server_name is null
+          where r.referenced_class = 1`, [name])
+      } catch (error) {
+        // the database says no to it: then nobody knows, as before
+        if ([...errorsIn(error)].some(({ number }) => number !== undefined)) return null
+        throw error
+      }
+      if (rows.length === 0) return null
+      for (const { name: found, type } of rows) {
+        if (typeof found !== 'string' || (type !== 'U' && type !== 'V')) return null
+        if (type === 'U') tables.add(found)
+        else seen.add(found)
+      }
+    }
+    return tables
   }
 
   /** The plan as XML, without running the query. Null: the account may not see plans. */

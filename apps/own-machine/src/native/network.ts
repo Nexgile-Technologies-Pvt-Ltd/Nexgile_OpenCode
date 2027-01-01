@@ -5,7 +5,8 @@
  * Names of other machines it can still ask for: on both systems a service of the system does that for every program. So a name that an agent makes up can carry some
  * letters out to whoever answers for that name. Services of the system that fetch something for whoever asks are like that, too: those that are known to bring a lot out
  * are closed here, for everybody on the machine, and ../../test/ways-out.test.ts tries them on a real Mac and Windows. The guide says what is left; a container has no such
- * way.
+ * way. The folders that other computers share are opened by the kernel of a Mac, as the system and at any port that somebody names: here go the ports that they have, and the
+ * sandbox of a workspace's commands opens none at all (`ownMac` in packages/shared/src/sandbox/backends.ts).
  */
 import { readMachineNetworks } from '../../../cloud-runner/src/egress-allow-list.ts'
 import { Problem } from '../settings.ts'
@@ -15,22 +16,28 @@ import type { WindowsHost } from './windows-host.ts'
 /** Below the system's own name, whose rules `/etc/pf.conf` of every Mac reads: so that file stays as it is. */
 const ANCHOR = 'com.apple/nexgile'
 
+/** Where the folders of other computers are asked for: NFS (111, 2049), SMB (139, 445) and AFP (548). */
+const PORTS_OF_SHARES = [111, 139, 445, 548, 2049]
+
 /**
  * Of TCP and UDP the firewall knows whose they are (`man pf.conf`, "user"). Of ICMP it does not, and macOS lets every program send the three kinds that are questions (`ping`), with room for
- * words in them: nobody on this Mac asks them. 128 and 139 are those of IPv6, for which `pfctl` has no common names.
+ * words in them: nobody on this Mac asks them. 128 and 139 are those of IPv6, for which `pfctl` has no common names. `reaches`: where the system itself still opens
+ * folders that are shared (`network.macos` of the settings).
  */
-export const pfRules = (account: string): string =>
+export const pfRules = (account: string, reaches: readonly string[] = []): string =>
   [
+    ...(reaches.length > 0 ? [`table <nexgile_shares> const { ${reaches.join(' ')} }`] : []),
     `block return out quick on ! lo0 inet proto { tcp udp } all user ${account}`,
     `block return out quick on ! lo0 inet6 proto { tcp udp } all user ${account}`,
     'block drop out quick on ! lo0 inet proto icmp all icmp-type { echoreq timereq maskreq }',
     'block drop out quick on ! lo0 inet6 proto icmp6 all icmp6-type { 128 139 }',
+    ...['inet', 'inet6'].map((kind) => `block return out quick on ! lo0 ${kind} proto { tcp udp } from any to ${reaches.length > 0 ? '! <nexgile_shares>' : 'any'} port { ${PORTS_OF_SHARES.join(' ')} }`),
     '',
   ].join('\n')
 
 /** Holds the account back from now on. Again and again, as somebody may have read the system's own rules anew. */
-export async function holdBackOnMac(account: string, ran: Run = run): Promise<void> {
-  const load = await ran(['/sbin/pfctl', '-a', ANCHOR, '-f', '-'], { input: pfRules(account) })
+export async function holdBackOnMac(account: string, reaches: readonly string[] = [], ran: Run = run): Promise<void> {
+  const load = await ran(['/sbin/pfctl', '-a', ANCHOR, '-f', '-'], { input: pfRules(account, reaches) })
   if (load.code !== 0) throw new Problem(`The firewall of this Mac did not take the rule for "${account}": ${load.err.split('\n').at(-1)?.slice(0, 300)}`)
   const is = await ran(['/sbin/pfctl', '-s', 'info'])
   if (/^Status: Enabled/m.test(is.out)) return

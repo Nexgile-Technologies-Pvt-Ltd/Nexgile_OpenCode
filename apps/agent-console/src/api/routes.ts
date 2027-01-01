@@ -13707,6 +13707,80 @@ export interface ApiRoutes {
     }
     answer: null
   }
+  /** The records of a thing in the systems of the company, such as the customer in the CRM and in the ERP. Each system is asked now, with the rights of the caller, and nothing of it is kept. What is not for them is left out. Who has looked stands in the record of the area. */
+  'knowledge_facts.records': {
+    params: {
+      area: string
+      base: string
+      thing: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      found: Array<{
+        kind: string
+        title: string
+        connection: string
+        records: Array<{
+          key: string | null
+          name: string | null
+          town: string | null
+        }>
+        hasMore: boolean
+        sources: Array<{
+          title: string
+          connection: string
+          state: "there" | "none" | "away" | "stopped" | "not_connected"
+          columns: Array<{
+            name: string
+            title: string
+            reads: "text" | "amount" | "moment" | "flag"
+            currency: string | null
+            currencyField: string | null
+          }>
+          rows: Array<Array<string | null>>
+          hasMore: boolean
+        }>
+        lists: Array<{
+          link: string
+          title: string
+          how: string
+          connection: string
+        }>
+      }>
+      closed: Array<{
+        title: string
+        connection: string
+        state: "there" | "none" | "away" | "stopped" | "not_connected"
+      }>
+    }
+  }
+  /** The first 20 rows of a list whose rows name the record of this thing, such as the invoices of a customer. Asked now, with the rights of the caller. */
+  'knowledge_facts.records_list': {
+    params: {
+      area: string
+      base: string
+      thing: string
+      kind: string
+      link: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      title: string
+      connection: string
+      state: "there" | "none" | "away" | "stopped" | "not_connected"
+      columns: Array<{
+        name: string
+        title: string
+        reads: "text" | "amount" | "moment" | "flag"
+        currency: string | null
+        currencyField: string | null
+      }>
+      rows: Array<Array<string | null>>
+      hasMore: boolean
+    }
+  }
   /** How much is read on the pages that are pictures in the documents of a knowledge base: what the base says, and what the area says for all of them, who reads everything on a page and what that costs, and how many such pages there are. `knowledge_bases.set` changes it. For whoever searches in the base. */
   'knowledge_bases.scans': {
     params: {
@@ -36163,6 +36237,8 @@ knowledge_records.view 3records
 .compare +5*
 .names 4*
 .decide +5{name}
+knowledge_facts.records +3facts/things/{thing}/*
+.records_list +7{kind}/{link}
 knowledge_bases.scans 3*
 .document_place 3document/place
 .index 3* a

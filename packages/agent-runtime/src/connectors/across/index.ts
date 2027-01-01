@@ -9,7 +9,7 @@ import { type AcrossQuestion, NoNumber } from '@nexgile/agent-ontology/numbers'
 import type { Askable, AskableTable, CheckedQuestion } from '@nexgile/agent-spec/asked'
 import { closedProcess } from '@nexgile/data-across/join'
 import { answerNumbers } from '@nexgile/data-across/numbers'
-import { looksEmpty, notTheSame, type Plan, type PlanPart, type PlanResult, planQuestion, type SeesSome } from '@nexgile/data-across/plan'
+import { type Plan, type PlanPart, type PlanResult, planQuestion, sayRights, type SeesSome } from '@nexgile/data-across/plan'
 import { type AmongKeys, type PartnersFound as Counted, runPlan, type RunOptions, type RunResult } from '@nexgile/data-across/run'
 import type { JsonObject, PartnersFound, PartsTaken, ReadUse, RowsInto, ToolOutcome } from '../../contracts/index.ts'
 import { CallFailure, outcomeOf } from '../failure.ts'
@@ -219,10 +219,7 @@ class Round {
   /** What does not fit together, or looks as if it were not there, because whoever asks sees only some rows of a table. `things`: how the map calls what is asked about, for numbers of several sources. */
   rights(question: CheckedQuestion, things?: NonNullable<Askable['overThings']>): string[] {
     const seesSome: SeesSome = ({ connection }, { seen }) => seen.where !== null || !this.all.seesAll(connection)
-    const some = new Set(this.plans.flatMap(({ parts }) => parts.flatMap((part) => part.tables.flatMap((table) => (seesSome(part, table) ? [table.id] : [])))))
-    const { numbers = {}, objects = {} } = things?.map ?? {}
-    const apart = some.size === 0 ? null : notTheSame(question, { number: (id) => numbers[id]?.title ?? id, object: (id) => objects[id]?.title ?? id }, (object) => some.has(object))
-    return [...(apart === null ? [] : [apart]), ...new Set(this.plans.flatMap((plan) => looksEmpty(plan, seesSome, this.counted)))]
+    return sayRights(question, things?.map, this.plans.map((plan) => ({ plan, seesSome })), this.counted)
   }
 
   private ms(): number { return Math.round(performance.now() - this.began) }

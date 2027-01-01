@@ -98,7 +98,8 @@ test('a person watches a number, hears that it fell with its value, and somebody
   await asPerson(browser, org, 'viewer@acme.test', async (viewer) => {
     const [heard] = await inbox(viewer, org)
     expect(heard!.type).toBe('company_map.number_told')
-    for (const secret of [TITLE, 'on-time', '75', '95']) expect([secret, JSON.stringify(heard!.payload).includes(secret)]).toEqual([secret, false])
+    // as words of their own: an id can have a 75 in it
+    for (const secret of [TITLE, 'on-time', '75', '95']) expect([secret, new RegExp(`(?<![\\w-])${secret}(?![\\w-])`).test(JSON.stringify(heard!.payload))]).toEqual([secret, false])
   })
 
   // said once more only after the days of silence
@@ -206,7 +207,8 @@ test('a save that fails, a sign-in that ends, two windows and ten presses: nothi
   await button(page, 'save').click()
   await expect(page.locator('[data-watch-refused="save"]')).toContainText(words('refused.changed'))
   await expect(limit(page)).toHaveValue('90')
-  await expect.poll(async () => { await button(page, 'save').click().catch(() => {}); return (await watchesOf(page, org))[0] }, { timeout: 20_000 }).toMatchObject({ rule: { is: 'under', limit: '90' }, quietDays: 9 })
+  // once it is saved the button is gone, and a press that waits for it would use up the time
+  await expect.poll(async () => { await button(page, 'save').click({ timeout: 1_000 }).catch(() => {}); return (await watchesOf(page, org))[0] }, { timeout: 20_000 }).toMatchObject({ rule: { is: 'under', limit: '90' }, quietDays: 9 })
   await expect(form(page)).toHaveCount(0)
 
   // it was taken out in the other window

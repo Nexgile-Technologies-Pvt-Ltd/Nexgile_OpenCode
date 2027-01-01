@@ -624,6 +624,7 @@ function triedInWords({ tried, notTried }: NumberRow): string {
   if (tried && tried.isSame !== null) return `${tried.from === null || tried.to === null ? 'Over all rows' : `From ${tried.from} to ${tried.to}`} it gives the same as there.`
   const why: Record<NonNullable<NumberRow['notTried']>, string> = {
     by_group: 'that place only says it for each of several groups', no_time: 'that place counts by no time that could be read', still_open: 'every time that it shows is still going on', no_rows: 'there was nothing to count', no_answer: 'that place gave no answer',
+    limit: 'the limits of this source did not allow the question',
     changes: 'that place gives something else each time', no_place: 'nobody counts it anywhere yet', never_run: 'a procedure is read here and never run', own_rows: 'whoever started the draft sees only some rows of its tables',
   }
   return `It was worked out, and not compared: ${why[notTried ?? 'no_answer']}.`

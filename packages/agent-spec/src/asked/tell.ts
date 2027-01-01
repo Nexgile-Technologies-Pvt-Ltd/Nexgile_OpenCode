@@ -49,7 +49,7 @@ const ACROSS_RULES = [
 /** Only where the company has numbers that are made of several sources, or numbers of several tables. */
 const OVER_THINGS_RULES = [
   '- Numbers of the company may stand beside each other, also when they are of different tables or systems, or are made of several, as their lines say: SELECT region, claims_per_order, turnover FROM customer GROUP BY region. FROM and JOIN only name the tables by whose columns you split or choose: each number brings its own rows, and no row counts twice. EXISTS chooses which of these rows count, in WHERE and in FILTER: SELECT turnover FROM customer c WHERE EXISTS (SELECT 1 FROM complaint t WHERE t.customer = c.number AND t.state = \'open\'). Beside them there is no sum, count or average of your own.',
-  "- Each of these numbers has a day of its own. So write date_trunc('month') and during('last quarter') without a column. Two times beside each other: turnover FILTER (WHERE during('this year')) AS now, turnover FILTER (WHERE during('last year')) AS before, 100 * (now - before) / before AS growth.",
+  "- Each of these numbers has a day of its own. So write date_trunc('month') and during('last quarter') without a column. Two times beside each other: turnover FILTER (WHERE during('this year')) AS now, turnover FILTER (WHERE during('last year')) AS before, 100 * (now - before) / before AS growth. One without a day of its own counts all its rows, or those of a day that you name by its column, FILTER (WHERE during(that_column, 'last month')), with its table in FROM or JOIN. A time behind the FILTER of one number changes none of the others.",
   '- A line without a name holds what belongs to none of the others, such as the orders of a customer whom the other system does not know. Leave it in the answer, and say what it is.',
 ].join('\n')
 export const rulesFor = ({ isAcross, overThings, numbers }: Pick<Askable, 'isAcross' | 'overThings' | 'numbers'>): string => (isAcross === true ? `${QUERY_RULES.replace('No SELECT inside of another one, no WITH', 'No SELECT inside of another one except behind EXISTS, no WITH')}\n${ACROSS_RULES}${overThings && (overThings.numbers.some(({ number }) => number !== null) || new Set(numbers.map(({ table }) => table)).size > 1) ? `\n${OVER_THINGS_RULES}` : ''}` : QUERY_RULES)
@@ -158,7 +158,7 @@ function tellTable(askable: Askable, table: AskableTable, question: Question | n
     ...(short.length > 0 ? [`More columns: ${short.slice(0, MOST_NAMES).join(', ')}${short.length > MOST_NAMES ? `, and ${short.length - MOST_NAMES} others` : ''}.`] : []),
     ...(numbers.length > 0 ? ['Numbers of the company:', ...numbers.map(numberLine)] : []),
     ...acrossLines(askable, acrossOf(askable, table.id)),
-    ...(usual.length > 0 ? [`What counts here: most of these numbers take only the rows with ${usual.join(' and ')}. When you count or add up these rows yourself, also inside of EXISTS, write the same conditions.`] : []),
+    ...(usual.length > 0 ? [`What counts here: most numbers of the company take only the rows with ${usual.join(' and ')}. When you count or add up these rows yourself, also inside of EXISTS, write the same conditions.`] : []),
   ].join('\n')
 }
 const andOf = (names: readonly string[]): string => `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`
@@ -217,8 +217,15 @@ function ofNoTable(askable: Askable, question: Question): string[] {
   return lines.length === 0 ? [] : [lines.join('\n')]
 }
 
-const acrossLine = ({ name, title, description, unit, also: words, written: { formula, where } }: AskableAcross): string =>
-  `- ${name}${unit === null ? '' : ` (in ${unit})`}: ${title}.${sentence(description)}${also(words)} It is ${formula}${where === null ? '' : ` of the rows with ${where}`}.`
+/** In the line of a number that looks back by itself. */
+export const COUNTS_BACK = 'up to the day that you ask for, by itself.'
+/** Whoever names its days by hand gets a number of other days, so its line says which day it wants. */
+const backLine = (number: AskableAcross['number'], id: string): string => {
+  const back = number?.parts.find((part) => part.number === id)?.looksBack
+  return back === undefined ? '' : ` It counts over the ${back} ${COUNTS_BACK} So name that day alone, during('2026-12-31') for the end of 2026, and none when somebody asks how many there are now.`
+}
+const acrossLine = ({ id, name, title, description, unit, also: words, written: { formula, where }, number }: AskableAcross): string =>
+  `- ${name}${unit === null ? '' : ` (in ${unit})`}: ${title}.${sentence(description)}${also(words)} It is ${formula}${where === null ? '' : ` of the rows with ${where}`}.${backLine(number, id)}`
 
 /** By what it can be split. A number can mostly take every column of a table, so the name of the table says it. What a thing brings together is told of the thing alone. */
 function splitsLine({ tables, overThings }: Askable, { number }: AskableAcross): string {

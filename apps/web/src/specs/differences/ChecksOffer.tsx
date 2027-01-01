@@ -67,13 +67,14 @@ export function useChecks(client: SpecsClient, orgId: string, projectId: string 
 /** The offer where a repository was just connected: the card comes by itself, once, for who can say yes to it. */
 export function NewChecksOffer({ client, org, project, at, level, of = '' }: { client: SpecsClient; org: { orgId: string; slug: string }; project: SpecProjectDetail; at: Exclude<ChecksOfferProps['at'], 'list'>; level?: 2 | 3; /** Another value asks again. */ of?: string }) {
   const isWanted = useShowsDifferences(org.orgId) && !seesLess(project)
-  const { checks, reload, put } = useChecks(client, org.orgId, isWanted ? project.id : null)
+  const { state, checks, reload, put } = useChecks(client, org.orgId, isWanted ? project.id : null)
   const before = useRef(of)
   useEffect(() => {
     if (before.current === of) return
     before.current = of
     reload()
   }, [of, reload])
+  if (state === 'loading') return <div data-answer-waits="" />
   if (!checks) return null
   return <ChecksOffer client={client} orgId={org.orgId} projectId={project.id} place={{ orgSlug: org.slug, projectKey: project.key }} checks={checks} onAnswered={put} at={at} {...(level ? { level } : {})} />
 }

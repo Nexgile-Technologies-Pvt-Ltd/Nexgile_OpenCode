@@ -76,11 +76,26 @@ export function noteJumps(how: string | { mark: string; asideIn: string }): void
     for (let up: Node | null = node; up; up = up.parentNode) at = Math.max(at, since.get(up) ?? 0)
     return at
   }
-  /** A box that stood there with "Loading…" in it and has its content now: nobody had seen that before. */
-  const isFilledNow = (node: Node, at: number): boolean => {
-    if (at - (since.get(node) ?? 0) < STOOD_MS) return true
-    const parts = [...node.childNodes].filter((part) => part instanceof Element ? part.getClientRects().length > 0 : wordsOf(part) !== '')
-    return parts.length > 0 && parts.every((part) => isFilledNow(part, at))
+  const edgeOf = (part: Node, edge: 'top' | 'left'): number => {
+    if (part instanceof Element) return part.getBoundingClientRect()[edge]
+    const range = document.createRange()
+    range.selectNodeContents(part)
+    return range.getBoundingClientRect()[edge]
+  }
+  /**
+   * A box can begin somewhere else, and what somebody reads in it stays: the box was empty until now, or what came stands in it before the words that were
+   * there, where something else stood before. `from` and `to`: where the box began.
+   */
+  const readsTheSame = (box: Node, edge: 'top' | 'left', from: number, to: number, at: number): boolean => {
+    const parts = document.createTreeWalker(box, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT)
+    let came: number | null = null
+    for (let part: Node | null = box; part; part = parts.nextNode()) {
+      if (!(part instanceof Element ? part.matches('img, svg, canvas, video, input, textarea, select') : /\S/.test(part.nodeValue ?? ''))) continue
+      const begins = edgeOf(part, edge)
+      if (at - stoodSince(part) >= STOOD_MS) return Math.abs(begins - (from + (came ?? begins) - to)) < MOVED_PX
+      came ??= begins
+    }
+    return true
   }
   const highest = (at: number): string | null => {
     let best: { name: string; height: number } | null = null
@@ -101,7 +116,7 @@ export function noteJumps(how: string | { mark: string; asideIn: string }): void
         const isOut = now.height === 0
         const isAside = !isOut && Math.abs(now.y - before.y) < MOVED_PX
         if (isAside && !(asideIn !== null && Math.abs(now.x - before.x) >= MOVED_PX && (node instanceof Element ? node : node.parentElement)?.closest(asideIn))) continue
-        if (stood >= STOOD_MS && !isFilledNow(node, at)) {
+        if (stood >= STOOD_MS && !(isAside ? readsTheSame(node, 'left', before.x, now.x, at) : readsTheSame(node, 'top', before.y, now.y, at))) {
           const words = gone.filter((one) => one.at <= at + 20 && at - one.at <= REASON_MS).map((one) => one.words)
           console.debug(mark + JSON.stringify({
             path: location.pathname + location.search, width: innerWidth, what: nameOf(node), from: Math.round(isAside ? before.x : before.y), to: isOut ? null : Math.round(isAside ? now.x : now.y), ...(isAside ? { aside: true } : {}), stood: Math.round(stood),

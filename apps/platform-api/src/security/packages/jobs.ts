@@ -6,6 +6,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { PackageEcosystem } from '@nexgile/shared/lock-packages'
 import { z } from 'zod'
+import { isOpenOrg, unlessHalted } from '../../authz/halted.ts'
 import { type JobRegistry, RetryJobAt } from '../../jobs/registry.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
 import { PUSH_EVENTS, pushOf } from '../../modules/git/push.ts'
@@ -91,7 +92,7 @@ export async function askForDuePlaces(env: PackagesEnv): Promise<number> {
   const now = new Date(env.now())
   const waiting = await env.db.system(
     'security.findings',
-    (tx) => tx.named('security.packages_due_orgs')<{ orgId: string }>`select p.org_id as "orgId" from security_package_places p where p.next_read_at <= ${now} group by p.org_id order by min(p.next_read_at) limit 1000`,
+    (tx) => tx.named('security.packages_due_orgs')<{ orgId: string }>`select p.org_id as "orgId" from security_package_places p where p.next_read_at <= ${now} and ${isOpenOrg(tx, tx.fragment`p.org_id`)} group by p.org_id order by min(p.next_read_at) limit 1000`,
     { name: 'security.packages_due_orgs' },
   )
   let asked = 0
@@ -142,7 +143,7 @@ async function askForLooks(env: PackagesEnv): Promise<number> {
     (tx) => tx.named('security.packages_behind')<{ orgId: string }>`
       select b."orgId" from (select p.org_id as "orgId" from security_package_places p where p.kind = 'main' and p.first_read_at is not null and (p.advisories_at is null or p.advisories_at < (select max(changed_at) from advisory_reads)) and exists (select 1 from advisory_reads where changed_at is not null)
       union select org_id from security_package_notices where told_at is null) b
-      where not exists (select 1 from jobs j where j.org_id = b."orgId" and j.kind = ${PACKAGES_LOOK_JOB} and j.status in ('queued', 'running')) limit 1000`,
+      where not exists (select 1 from jobs j where j.org_id = b."orgId" and j.kind = ${PACKAGES_LOOK_JOB} and j.status in ('queued', 'running')) and ${isOpenOrg(tx, tx.fragment`b."orgId"`)} limit 1000`,
     { name: 'security.packages_behind' },
   )
   let asked = 0
@@ -218,20 +219,20 @@ export function registerPackageJobs(registry: JobRegistry, env: PackagesEnv, new
   })
   registry.register(PACKAGES_READ_JOB, {
     samplePayload: { placeId: '01934f5e-7a1b-7c3d-8e9f-0000000000f1' }, maxAttempts: ATTEMPTS,
-    async handler(payload, ctx) {
+    handler: unlessHalted(async (payload, ctx) => {
       const { placeId } = OfPlace.parse(payload)
       const read = ctx.orgId ? await readPlace(env, ctx.orgId, placeId, ctx.signal) : 'none'
       if (typeof read === 'object') throw new RetryJobAt(read.heldUntil, 'another copy reads this repository')
-    },
+    }),
   })
   registry.register(PACKAGES_LOOK_JOB, {
     samplePayload: {}, maxAttempts: 1,
-    async handler(_payload, ctx) {
+    handler: unlessHalted(async (_payload, ctx) => {
       if (!ctx.orgId) return
       await lookAround(env, ctx.orgId, ctx.signal)
       const told = ctx.signal.aborted ? 0 : await tellNews(news, ctx.orgId, { key: ctx.jobId })
       if (told > 0) ctx.log.info('People were told of a weakness that became known', { event: 'security.packages.told', org_id: ctx.orgId, people: told })
-    },
+    }),
   })
   registry.register(ADVISORIES_READ_JOB, {
     samplePayload: { ecosystem: 'npm' }, maxAttempts: ATTEMPTS,

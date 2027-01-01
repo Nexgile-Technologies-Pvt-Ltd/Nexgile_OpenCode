@@ -77,6 +77,14 @@ test('one that Azure DevOps turned off is made again, one that a person turned o
   expect(await azureWebhooks.look(session(), await make(), 'https://app.nexgile.test/other')).toBe('gone')
 })
 
+test('one whose answer got lost goes with the others', async () => {
+  for (const skip of [0, 2, AZURE_EVENTS.length - 1]) {
+    server.fail({ method: 'POST', path: '/hooks/subscriptions', skip }, { kind: 'cut', afterBytes: 0 })
+    await expect(make()).rejects.toMatchObject({ code: 'unreachable' })
+    expect([skip, boards.subscriptions]).toEqual([skip, []])
+  }
+})
+
 test('an account that may not make them; one that fails half way leaves none behind', async () => {
   boards.hooksFor('admin@fabrikam.test', false)
   await expect(make()).rejects.toBeInstanceOf(NotAllowed)

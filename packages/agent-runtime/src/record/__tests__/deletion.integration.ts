@@ -875,7 +875,7 @@ describe('the personal data of a case', () => {
     const ledger = new PostgresLedger({ store: w.t.store, now: w.clock.now, keys: w.keys })
     const claim = await ledger.claim(claimOf(scope))
     await end(scope)
-    expect(deletePersonalData(options, 'finance', scope.caseId, by)).rejects.toThrow('is not over')
+    await expect(deletePersonalData(options, 'finance', scope.caseId, by)).rejects.toThrow('is not over')
     if (claim.kind === 'claimed') await ledger.settle('finance', claim.attempt.attemptId, { state: 'failed', problem: { code: 'x', message: 'x' } })
     expect(await deletePersonalData(options, 'finance', scope.caseId, by)).toEqual([scope.runId])
     expect(await w.sql`select 1 from area_events`).toHaveLength(1)
@@ -1018,7 +1018,7 @@ describe('the personal data of a case', () => {
     const { store } = w.t
     let isBroken = true
     const broken = { ...store, objects: { ...store.objects, deleteUnder: async (prefix: string) => (isBroken ? Promise.reject(new Error('no connection')) : store.objects.deleteUnder(prefix)) } } as typeof store
-    expect(deletePersonalData({ ...options, store: broken }, 'finance', scope.caseId, by)).rejects.toThrow('no connection')
+    await expect(deletePersonalData({ ...options, store: broken }, 'finance', scope.caseId, by)).rejects.toThrow('no connection')
     // what the database holds is gone already
     expect(JSON.stringify(await rowsOf(scope))).not.toContain('Ada')
     expect((await filesWith('Ada')).length).toBeGreaterThan(0)
@@ -1325,8 +1325,8 @@ describe('the time that records stay', () => {
     await at(0, async () => expect((await keep()).deletedRuns).toBe(0))
     await w.sql`update area_events set stored_at = stored_at - interval '20 days' where type = 'records.days_set'`
     expect(await holds()).toBeNull()
-    expect(setDays(0)).rejects.toThrow('at least one')
-    expect(setDays(1.5)).rejects.toThrow('whole days')
+    await expect(setDays(0)).rejects.toThrow('at least one')
+    await expect(setDays(1.5)).rejects.toThrow('whole days')
   })
 
   test('programs that start at the same moment set the time once', async () => {

@@ -1,4 +1,5 @@
 /** What of the company map stands on a connection, as the packages in use have it: what nobody can ask any more without it, and what then lacks a part. */
+import { useState } from 'react'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import type { OfMap } from '../state.ts'
@@ -22,15 +23,24 @@ export function OnTheMap({ entries }: { entries: readonly OfMap[] }) {
               <h3 className="mb-1">{t(`connections.map.${list.id}`)}</h3>
               <List entries={list.entries.slice(0, FIRST)} />
               {list.entries.length > FIRST && (
-                <details className="mt-1">
-                  <summary className="min-h-8 cursor-pointer content-center underline underline-offset-2 pointer-coarse:min-h-11">{t('connections.map.more', { count: list.entries.length - FIRST })}</summary>
-                  <List entries={list.entries.slice(FIRST)} />
-                </details>
+                <More entries={list.entries.slice(FIRST)} />
               )}
             </div>
           ),
       )}
     </section>
+  )
+}
+
+/** What is behind the first ones: worked out only when somebody opens it, because a thousand of them take longer than the rest of the page. */
+function More({ entries }: { entries: readonly OfMap[] }) {
+  const { t } = useTexts()
+  const [isOpen, setOpen] = useState(false)
+  return (
+    <details onToggle={(event) => setOpen(event.currentTarget.open)} className="mt-1">
+      <summary className="min-h-8 cursor-pointer content-center underline underline-offset-2 pointer-coarse:min-h-11">{t('connections.map.more', { count: entries.length })}</summary>
+      {isOpen && <List entries={entries} />}
+    </details>
   )
 }
 

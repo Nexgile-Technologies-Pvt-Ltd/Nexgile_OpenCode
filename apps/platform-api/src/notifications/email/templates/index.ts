@@ -10,7 +10,7 @@ import { changeOf, exactInWords, heldInWords, mapChangesInWords, numberInWords, 
 import { restsInWords } from '@nexgile/shared/databases/missing'
 import { sayableName } from '@nexgile/spec-model/feedback-live'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationPayload, type NotificationType } from '../../catalogue.ts'
-import { inSpaceWording, renderBody, type EmailBody, type Msg, type RenderContext, type RenderedEmail } from './layout.ts'
+import { inSpaceWording, renderBody, sentence, type EmailBody, type Msg, type RenderContext, type RenderedEmail } from './layout.ts'
 import { asReadBy, readerLocale } from './reader.ts'
 
 const P = 'web.notifications.email'
@@ -134,6 +134,10 @@ function dataAnswer(data: NotificationPayload<'data.answer'>, ctx: RenderContext
   const moment = (iso: string) => new Intl.DateTimeFormat(readerLocale('en-GB'), { dateStyle: 'medium', timeStyle: 'short', timeZone: data.timeZone }).format(new Date(iso))
   const { beside, below, from } = restsInWords(data, readerLocale(), say)
   const older = data.older && olderInWords(data.older, readerLocale('en-GB'), data.timeZone)
+  const second = data.checkedIn?.length ? new Intl.ListFormat(readerLocale()).format(data.checkedIn) : null
+  const checked: Msg = data.check === 'differs' && data.second !== null
+    ? { key: second === null ? `${base}.check.differsBy` : `${base}.check.differsIn`, params: { value: amount(data.second), sources: second ?? '' } }
+    : data.check === 'same' && second !== null ? { key: `${base}.check.sameIn`, params: { sources: second } } : { key: `${base}.check.${data.isChecked ? 'ofMap' : data.check}` }
   const asked: Msg = { key: data.period === null ? `${base}.asked` : `${base}.askedFor`, params: { time, connection: data.connection, period: data.period ?? '' } }
   return {
     // a subject stands on a locked telephone and in the list of a mailbox: no number over the systems of the company (PRV-3)
@@ -153,7 +157,7 @@ function dataAnswer(data: NotificationPayload<'data.answer'>, ctx: RenderContext
       ...from.map(({ source, at, says }) => line(`${source}, ${moment(at)}: ${says}`)),
       ...below.map(line),
       ...(data.ownRows ? [{ key: `${base}.ownRows` }] : []),
-      data.check === 'differs' && data.second !== null ? { key: `${base}.check.differsBy`, params: { value: amount(data.second) } } : { key: `${base}.check.${data.isChecked ? 'ofMap' : data.check}` },
+      checked,
       ...mapChangesInWords({ ...data, after: data.change || data.rows.length > 0 ? 'anew' : 'differs' }, say, readerLocale('en-GB'), data.timeZone).map(line),
     ],
     action: { label: { key: `${base}.action` }, href: dataPagePath(ctx, data.pageId) },
@@ -718,6 +722,27 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       // Nothing of a system behind an MCP server is copied: the agent asks it each time
       paragraphs: [{ key: data.system === 'mcp' ? `${base}.${data.kind}.mcp` : data.relay ? `${base}.ended.relay` : `${base}.${about}.body`, params }, ...(data.closesOn ? [{ key: `${base}.${about}.files`, params }] : [])],
       action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/settings/connections` },
+      reason: reason(ctx),
+    }
+  },
+  // END-5: what ends, until when it works, what stands still then, and where the next one is entered
+  'ending.near': (data, ctx) => {
+    const base = `${P}.ending.near.${data.kind}`
+    const params = { name: data.name, date: plainDate(data.lastDay) }
+    const subject: Msg = { key: `${base}.${data.over ? 'over' : 'ends'}`, params }
+    const href: Record<typeof data.kind, string> = {
+      sign_in: `${orgPath(ctx)}/settings/sso`,
+      secret: `${orgPath(ctx)}/settings/${data.workspaceId ? 'workspaces' : 'secrets'}`,
+      own_secret: '/account/secrets',
+      publishing: `${orgPath(ctx)}/settings/connections`,
+      tracker: data.sends ? `${orgPath(ctx)}/specs/${enc(data.sends.projectKey)}/settings/tickets?sync=${enc(data.sends.trackerId)}` : `${orgPath(ctx)}/settings/connections`,
+      outside_agent: `${orgPath(ctx)}/studio/agents/outside/${enc(data.id)}`,
+    }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${base}.${data.over ? 'now' : 'then'}`, params }, { key: `${base}.${data.workspaceId ? 'do_workspace' : 'do'}`, params }],
+      action: { label: { key: `${base}.action` }, href: href[data.kind] },
       reason: reason(ctx),
     }
   },
@@ -2209,6 +2234,7 @@ function numberToldEmail(data: NotificationPayload<'company_map.number_told'>, c
     subject, heading: subject,
     paragraphs: [
       { key: `${base}.${is}.body`, params },
+      ...restsInWords({ missing: data.missing ?? [] }, readerLocale(), (key, values) => String(ctx.t(key, values))).beside.map((text): Msg => ({ key: `${P}.data.answer.line`, params: { text } })),
       ...(data.from !== null && data.to !== null ? [data.from === data.to ? { key: `${base}.day`, params: { day: dayWords(data.from) } } : { key: `${base}.days`, params: { from: dayWords(data.from), to: dayWords(data.to) } }] : []),
       ...(data.before !== null && is !== 'changes' ? [{ key: `${base}.before`, params }] : []),
       { key: data.sources.length > 0 ? `${base}.asked` : `${base}.askedAt`, params: { time, sources: data.sources.join(', ') } },
@@ -2765,8 +2791,7 @@ export function renderEmail<T extends NotificationType>(type: T, data: unknown, 
 export function renderLine<T extends NotificationType>(type: T, data: unknown, given: RenderContext): { subject: string; about: string | null; path: string | null } {
   const ctx = inSpaceWording(given)
   const { subject, about, action } = asReadBy(ctx, () => templateFor(type)(NOTIFICATION_TYPES[type].payload.parse(data) as NotificationPayload<T>, ctx))
-  const say = (m: Msg) => String(ctx.t(m.key, m.params ?? {}))
-  return { subject: say(subject), about: about ? say(about) : null, path: action?.href ?? null }
+  return { subject: sentence(ctx, subject), about: about ? sentence(ctx, about) : null, path: action?.href ?? null }
 }
 
 export interface DigestItem {
@@ -2782,7 +2807,7 @@ export function renderDigest(items: DigestItem[], given: RenderContext): Rendere
     const payload = NOTIFICATION_TYPES[i.type].payload.parse(i.data)
     const { subject, about, action } = asReadBy(ctx, () => (templateFor(i.type) as EmailTemplate<NotificationType>)(payload as never, ctx))
     // five times "Dana accepted your suggestion" says nothing without where
-    const line: Msg = about ? { key: `${P}.digest.item`, params: { subject: String(ctx.t(subject.key, subject.params ?? {})), about: String(ctx.t(about.key, about.params ?? {})) } } : subject
+    const line: Msg = about ? { key: `${P}.digest.item`, params: { subject: sentence(ctx, subject), about: sentence(ctx, about) } } : subject
     return { ...line, href: action?.href ?? null }
   })
   const rest = items.length - lines.length

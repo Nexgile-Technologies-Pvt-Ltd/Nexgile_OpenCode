@@ -11,7 +11,7 @@ import type { MapText, MapTexts, Step } from '../types.ts'
 import { afterSave, apply, done, isWork, mapAfter, netOf, NO_WORK, redo, takenBack, undo, type Work } from '../work.ts'
 import { COMPANY, inputsOf, mapOf, packageOf, text, TWO_THINGS } from './made-up.ts'
 
-const ONLY_OBJECTS: MapTexts = new Map([...COMPANY].filter(([key]) => !key.startsWith('thing/') && !key.startsWith('link/') && !key.startsWith('word/') && !['number/credit-given', 'number/freight-cost', 'number/freight-share'].includes(key)))
+const ONLY_OBJECTS: MapTexts = new Map([...COMPANY].filter(([key]) => !key.startsWith('thing/') && !key.startsWith('link/') && !key.startsWith('word/') && !['number/credit-given', 'number/depots-in-use', 'number/freight-cost', 'number/freight-share'].includes(key)))
 const into = (map: MapTexts, one: string, other: string): Joined => { const both = joined(map, { into: one, from: other }); if (typeof both === 'string') throw new Error(both); return both }
 const thing = (id: string, content: Record<string, unknown>): MapText => text('thing', id, content)
 const lines = ({ effects }: Plan) => Object.fromEntries(effects.map(({ key, becomes, why, choices }) => [key, [becomes, why, choices.join(' ')].filter((one) => one !== undefined).join(', ')]))

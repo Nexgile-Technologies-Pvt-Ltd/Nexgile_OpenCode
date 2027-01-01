@@ -88,7 +88,7 @@ describe('what is refused, with what to write', () => {
     ['behind ON', `select i.country from invoice i join customer c on c.account_no = i.customer_no and exists (select 1 from plant p where p.werks = c.delivering_plant)`, 'not_allowed', 'never inside of OR, CASE, FILTER or ON'],
     ['one in another one', `${CUSTOMERS} exists (select 1 from invoice i where i.customer_no = c.account_no and exists (select 1 from parcel))`, 'more_than_one', 'not another one in it'],
     ['with LEFT JOIN', `${CUSTOMERS} exists (select 1 from plant p left join parcel r on r.depot = p.werks where p.werks = c.delivering_plant)`, 'not_allowed', 'no LEFT JOIN'],
-    ['with GROUP BY', `${CUSTOMERS} exists (select 1 from invoice i where i.customer_no = c.account_no group by i.country)`, 'not_allowed', 'has only FROM, JOIN and WHERE. Here stands "group"'],
+    ['with GROUP BY', `${CUSTOMERS} exists (select 1 from invoice i where i.customer_no = c.account_no group by i.country)`, 'not_allowed', 'has only FROM, JOIN and WHERE. Here stands "group". To choose by a count or an average of other rows, bring their table in with JOIN'],
     ['with LIMIT', `${CUSTOMERS} c.account_no in (select i.customer_no from invoice i limit 5)`, 'not_allowed', 'has only FROM, JOIN and WHERE'],
     ['without an end', `${CUSTOMERS} exists (select 1 from invoice i`, 'unfinished', 'has no end'],
     ['a condition about both', `${CUSTOMERS} exists (${INVOICE} and i.net_amount > c.credit_limit)`, 'not_allowed', 'Put the one with "c.credit_limit" outside.'],

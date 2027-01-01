@@ -19,6 +19,7 @@ import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, t
 import { useTranslation } from 'react-i18next'
 import { canWorkIn, type Member, type SpecDocument, type SpecDocumentShare, SPECS_SHARE_ROLES, type SpecsShareRole } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
+import { useListRoom } from '@nexgile/ui/use-list-room'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { nameProps } from '../../shell/display'
@@ -308,6 +309,8 @@ function SharePicker({ people, exclude, busy, onShare }: { people: Loaded<OrgPeo
     }
   }
 
+  const list = useRef<HTMLUListElement>(null)
+  useListRoom(list, expanded, active)
   const activeId = expanded && matches.shown[active] ? `${id}-option-${matches.shown[active]!.userId}` : undefined
   return (
     <div className="flex flex-col gap-3 rounded-md border border-border p-3" data-share-picker="">
@@ -345,6 +348,7 @@ function SharePicker({ people, exclude, busy, onShare }: { people: Loaded<OrgPeo
             {people.status === 'loading' ? t('specs.members.peopleLoading') : people.status === 'error' ? t('specs.members.peopleFailed') : t('specs.members.personHint')}
           </p>
           <ul
+            ref={list}
             id={`${id}-listbox`}
             role="listbox"
             aria-label={t('specs.members.matches')}

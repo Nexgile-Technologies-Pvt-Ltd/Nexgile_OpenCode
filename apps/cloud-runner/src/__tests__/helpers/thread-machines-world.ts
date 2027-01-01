@@ -20,6 +20,7 @@ import { startFakePlatform, type FakePlatform } from './fake-platform.ts'
 import { connectRpc, type RpcConn } from './rpc-client.ts'
 import { canDropRoot, giveToChild, isRoot, unprivilegedBun, unprivilegedPath } from './run-as.ts'
 import { devEndpointEnv, runnerDirs, runnerEvents, spawnRunner, type RunnerDirs, type RunnerProcess } from './runner-process.ts'
+import { trustCertificate } from './trust-certificate.ts'
 
 const MODEL = 'fake-model'
 export const REPO = 'acme-dev/hello-world'
@@ -88,6 +89,8 @@ export class ThreadMachinesWorld {
   project!: { id: string; slug: string }
   olivia!: RpcConn
 
+  private trustNoMore = () => {}
+
   private constructor(private readonly options: WorldOptions) {}
 
   static async start(options: WorldOptions): Promise<ThreadMachinesWorld> {
@@ -141,6 +144,7 @@ export class ThreadMachinesWorld {
 
   private async begin(): Promise<void> {
     this.gh = await startFakeGitHub({ port: 0, tlsPort: 0 })
+    this.trustNoMore = trustCertificate(this.gh.caFile!)
     this.llm = await startFakeLlmServer({ reply: 'Done.', model: MODEL, autoModeReview: 'allow', respond: body => this.options.respond(body) })
     this.home = await this.side()
     const { platform } = this.home
@@ -204,6 +208,7 @@ export class ThreadMachinesWorld {
     }))
     await this.llm?.close()
     await this.gh?.stop()
+    this.trustNoMore()
   }
 
   // ─── The platform between the two ─────────────────────────────────────────

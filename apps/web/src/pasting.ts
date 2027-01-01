@@ -1,10 +1,11 @@
 /**
- * What happens to what somebody pastes into a field of the app, and the words about what does not go in. It comes behind the first page, because nobody
- * pastes before it, and the start has little room (`scripts/check-web-bundle-budgets.ts`).
+ * What happens to what somebody pastes into a field of the app, and the words about what does not go in; and Ctrl+Z in a field in which the page has
+ * written too. It comes behind the first page, because nobody does either before it, and the start has little room (`scripts/check-web-bundle-budgets.ts`).
  */
 import { asSeen } from '@nexgile/agent-spec/signs'
 import { installCutPasteNotice } from '@nexgile/ui/cut-paste'
 import { installOneLinePaste } from '@nexgile/ui/one-line-paste'
+import { installTakeBack } from '@nexgile/ui/take-back'
 import type { i18n as I18n } from 'i18next'
 import { formatNumber } from './format'
 
@@ -16,6 +17,7 @@ export function installPasting(i18n: I18n): () => void {
       (left) => i18n.t('web.pasteLeft', { what: left.map((one) => one ?? i18n.t('web.pasteLeft.blank')).join(', ') }),
     ),
     installOneLinePaste(asSeen),
+    installTakeBack(),
   ]
   return () => removals.forEach((remove) => remove())
 }

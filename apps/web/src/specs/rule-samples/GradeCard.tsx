@@ -57,7 +57,8 @@ function CalledBy({ client, place, code }: { client: SpecsClient; place: UsesPla
   const { state } = useLoaded<CodeUsesAnswer | null>(`called-by:${isOn}:${uses?.repository}:${uses?.name}:${uses?.file}`, () =>
     isOn ? client.call('specs.codeUses.get', { params: { orgId: place.orgId, projectId: place.projectId }, query: { repository: uses!.repository!, symbol: uses!.name, ...(uses!.file ? { match: uses!.file } : {}), steps: 1, tests: 'false' } }) : Promise.resolve(null),
   )
-  if (!isOn || state.status === 'loading') return null
+  if (!isOn) return null
+  if (state.status === 'loading') return <div data-answer-waits="" />
   const answer = state.status === 'ready' && state.data?.state === 'answered' && state.data.target !== null ? state.data : null
   const panel = <UsesPanel place={place} client={client} name={uses!.name} repository={uses!.repository} file={uses!.file} heading="h4" />
   if (!answer) return panel

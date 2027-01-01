@@ -1427,6 +1427,7 @@ audit rows until retention or OPS-07 removes them.
 | `sso.domain.removed` | `org_domain` | `domain`, `state`, `reason` |  | An email domain left single sign-on, in the state it was in: an owner removed it (`removed`) or its organisation was deleted (`org_deleted`, actor `system`) (PLT-18). |
 | `sso.provider.created` | `org_identity_provider` | `kind`, `host` |  | An owner added an identity provider for single sign-on, as a draft, with the host of its issuer (OIDC) or SSO URL (SAML) (PLT-18). |
 | `sso.provider.updated` | `org_identity_provider` | `fields`, `reset` |  | An owner changed an identity provider: the names of the fields; `reset` when a new issuer, client id or secret, or SAML entity id, SSO URL or certificates, made it a draft again (PLT-18). |
+| `sso.provider.secret_changed` | `org_identity_provider` | (none) |  | The first sign-in worked with the new client secret that an owner had given to the identity provider that is on. It took the place of the one before, which was deleted (END-5). |
 | `sso.provider.tested` | `org_identity_provider` | `reason` |  | An owner's test sign-in through an identity provider; on success a draft becomes tested, otherwise the sign-in error code (PLT-18). |
 | `sso.provider.activated` | `org_identity_provider` | (none) |  | An owner activated a tested identity provider; sign-ins of the organisation's verified domains go to it (PLT-18). |
 | `sso.provider.disabled` | `org_identity_provider` | `previous_state` |  | An owner disabled an identity provider; the sessions it made are revoked (PLT-18). |

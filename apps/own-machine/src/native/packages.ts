@@ -7,6 +7,7 @@
  */
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
+import { removeFolder } from '@nexgile/shared/utils/remove-folder'
 import { z } from 'zod'
 import type { Release } from '../../../platform-api/src/modules/own-machines/wire/release.ts'
 import { writeWhole } from '../identity.ts'
@@ -163,7 +164,7 @@ export class Packages implements RunnerPrograms {
     const to = this.folderOf(release.version)
     const beside = `${to}.new`
     // of a try that was broken off
-    for (const left of [beside, to]) rmSync(left, { recursive: true, force: true, maxRetries: 5 })
+    for (const left of [beside, to]) await removeFolder(left)
     mkdirSync(beside, { recursive: true, mode: 0o755 })
     const unpacked = Bun.spawn([process.platform === 'win32' ? `${process.env.SystemRoot ?? 'C:\\Windows'}\\System32\\tar.exe` : '/usr/bin/tar', '-xzf', archive, '-C', beside], { stdin: 'ignore', stdout: 'ignore', stderr: 'pipe' })
     const said2 = await new Response(unpacked.stderr).text()
@@ -196,7 +197,7 @@ export class Packages implements RunnerPrograms {
     for (const [version, id] of Object.entries(this.known)) {
       if (keep.includes(version) || this.o.inUse().includes(id)) continue
       try {
-        rmSync(this.folderOf(version), { recursive: true, force: true, maxRetries: 2 })
+        await removeFolder(this.folderOf(version), 500)
       } catch {
         // something holds a file of it open: the next time
         continue

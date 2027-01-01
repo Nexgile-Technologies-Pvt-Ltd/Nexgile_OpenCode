@@ -9,7 +9,8 @@ import { CLOSED, PART_BYTES, type Message, type MuxStream } from './mux.ts'
 
 /** Parts that wait for whoever reads the body; then the stream waits. */
 const QUEUE_PARTS = 8
-const SENT_AT_ONCE = PART_BYTES * 4
+/** The longest message of a body. Whoever reads one counts its parts, not their bytes. */
+export const SENT_AT_ONCE = PART_BYTES * 4
 const HAS_NO_BODY = new Set([204, 205, 304])
 
 async function sendBody(stream: MuxStream, body: ReadableStream<Uint8Array> | null): Promise<void> {
@@ -45,6 +46,7 @@ class Body {
 
   async take(part: Message): Promise<void> {
     if (this.isDone || typeof part === 'string' || part.byteLength === 0) return
+    if (part.byteLength > SENT_AT_ONCE) throw new Error('a part of a body that is too long')
     this.controller.enqueue(part)
     if ((this.controller.desiredSize ?? 0) <= 0) await new Promise<void>((resolve) => (this.taken = resolve))
   }

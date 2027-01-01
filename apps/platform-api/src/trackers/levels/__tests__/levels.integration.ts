@@ -212,6 +212,30 @@ describe('Jira Cloud', () => {
     expect((await target(id)).there).toEqual({ epic: 1, story: 2, task: 2 })
   })
 
+  test('the answers get lost and the tracker cannot be read for an hour: what is made waits for it, and nothing is made twice', async () => {
+    writerIn(cloud)
+    const { id: trackerId } = await shop([])
+    await started(trackerId)
+    const { id } = await spec(TASKS.slice(0, 1))
+    const lost = async () => {
+      server.fail({ method: 'POST', path: '/issue' }, { kind: 'cut', afterBytes: 5 })
+      const before = cloud.keys('SHOP').length
+      expect((await make(id)).status).toBe(202)
+      // the jobs that make tickets go on, and nothing is read
+      await settle({ later: w.clock.now + 60 * 60_000 })
+      expect(cloud.keys('SHOP')).toHaveLength(before + 1)
+      expect((await target(id)).run).toMatchObject({ state: 'waiting' })
+      await minutes(trackerId, 12)
+      expect((await target(id)).run).toMatchObject({ state: 'done' })
+    }
+    await lost()
+    const all = ['SHOP-1 Epic Checkout', 'SHOP-2 Story Pay by card < SHOP-1', 'SHOP-3 Sub-task Card form < SHOP-2', 'SHOP-4 Story Get a receipt < SHOP-1']
+    expect(tree()).toEqual(all)
+    await item({ title: 'Wallets', specId: id, requirementIds: ['1'] }, null)
+    await lost()
+    expect(tree()).toEqual([...all, 'SHOP-5 Sub-task Wallets < SHOP-2'])
+  })
+
   test('what Jira refuses is said with its words, and nothing goes on without the epic', async () => {
     const account = writerIn(cloud, { without: ['CREATE_ISSUES'] })
     const { id: trackerId } = await shop([])

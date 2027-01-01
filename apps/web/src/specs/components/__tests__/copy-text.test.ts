@@ -104,8 +104,8 @@ describe('copyTable', () => {
 
   it('rejects when neither works', async () => {
     use(pageThat('refuses'), refused)
-    expect(copyTable(table)).rejects.toThrow('refused')
+    await expect(copyTable(table)).rejects.toThrow('refused')
     use(pageThat('has none'), undefined)
-    expect(copyTable(table)).rejects.toThrow()
+    await expect(copyTable(table)).rejects.toThrow()
   })
 })

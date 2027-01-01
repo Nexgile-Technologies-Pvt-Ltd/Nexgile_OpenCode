@@ -76,7 +76,7 @@ describe('two lists that several people have read, letter by letter the same', (
     const [first, second] = [new AbortController(), new AbortController()]
     const [one, two, three] = [ask('one', first.signal), ask('one', second.signal), ask('one')]
     first.abort(new Error('the first one has gone'))
-    expect(one).rejects.toThrow('the first one has gone')
+    await expect(one).rejects.toThrow('the first one has gone')
     await Bun.sleep(1)
     expect(runs[0]!.isStopped()).toBe(false)
     const answer = good()
@@ -94,7 +94,7 @@ describe('two lists that several people have read, letter by letter the same', (
     expect(runs.length).toBe(3)
     runs[2]!.ends(answer)
     expect(await now).toBe(answer)
-    expect(ask('two', AbortSignal.abort(new Error('before it began')))).rejects.toThrow('before it began')
+    await expect(ask('two', AbortSignal.abort(new Error('before it began')))).rejects.toThrow('before it began')
   })
 
   test('a process that somebody ended takes the answer only from whoever began it, and what the lists themselves do not allow is said to all', async () => {

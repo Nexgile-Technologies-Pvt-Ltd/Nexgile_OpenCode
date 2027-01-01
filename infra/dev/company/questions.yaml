@@ -229,6 +229,7 @@
   sources: [crm, erp]
   unit: customers
   sql: select count(*) from customers c where in_crm and not is_test and not has_left and not exists (select 1 from sales s where s.customer_no = c.no)
+  also: select count(*) from customers c where in_crm and not is_test and not exists (select 1 from sales s where s.customer_no = c.no)
   wrong:
     doubles: select count(*) from crm.accounts a where not is_test and deleted_at is null and not exists (select 1 from sales s where s.customer_no = right(a.account_no, 6)::int)
 - id: orders-on-30-september
@@ -285,7 +286,7 @@
   wrong:
     tests: select channel, 100.0 * count(*) filter (where state = 'cancelled') / count(*) from every_order where ordered_on between '2026-01-01' and '2026-12-31' group by 1
 - id: loyal-customers
-  question: How many customers ordered something in each of the years 2024, 2025 and 2026?
+  question: How many customers ordered something in all three years 2024, 2025 and 2026?
   sources: [crm, erp]
   unit: customers
   sql: select count(*) from (select customer_no from sales group by 1 having count(distinct extract(year from ordered_on)) = 3) x
@@ -385,6 +386,7 @@
   sources: [erp, support]
   unit: claims
   sql: select country, count(*) from claims where customer_no is not null and written_on between '2026-01-01' and '2026-12-31' group by 1
+  also: select country, count(*) from claims where written_on between '2026-01-01' and '2026-12-31' group by 1
   wrong:
     letters: select country, sum(letters) from claims where customer_no is not null and written_on between '2026-01-01' and '2026-12-31' group by 1
 - id: claims-2026-by-product-group
@@ -493,6 +495,7 @@
   sources: [crm, salesforce]
   unit: customers
   sql: select count(distinct customer_no) from opportunities where is_open and customer_no not in (select customer_no from calls where called_on between '2026-10-03' and '2026-12-31')
+  also: select count(distinct customer_no) from opportunities where is_open and customer_no not in (select customer_no from calls where called_on between '2026-10-02' and '2026-12-30')
   wrong:
     twelve_months: select count(distinct customer_no) from opportunities where is_open and customer_no not in (select customer_no from calls where called_on between '2026-01-01' and '2026-12-31')
 - id: won-2026-by-country

@@ -30,7 +30,7 @@ export function payloadOf(card: DataAnswerCard): AnswerPayload {
   const { rows, more } = card.kind === 'rows' ? rowsOf(card) : { rows: [], more: 0 }
   return {
     connection: card.connection, value: card.value && cut(card.value, 100), unit: card.unit, period: card.period, askedAt: card.askedAt!, change: card.change && { ...card.change, value: cut(card.change.value, 100), label: cut(card.change.label, 200) },
-    rows: rows.map(({ label, value }) => ({ label: cut(label, 200), value: value && cut(value, 100) })), moreRows: more, check: card.check.state, ...(isOfTheMap(card) && { isChecked: true as const }), ...(card.across && { ofMap: true as const }), second: card.check.state === 'differs' && card.check.value ? cut(card.check.value, 100) : null, ...(rows.length > 0 && card.older && { older: { labels: endsOf(card.older.labels).map((label) => cut(label, 200)), at: card.older.at } }), ...(card.ownRows && { ownRows: true }), ...(card.from && { from: card.from }), ...(card.missing && { missing: card.missing }), ...(card.notCounted && { notCounted: card.notCounted }), ...(card.says && { says: card.says }),
+    rows: rows.map(({ label, value }) => ({ label: cut(label, 200), value: value && cut(value, 100) })), moreRows: more, check: card.check.state, ...(isOfTheMap(card) && { isChecked: true as const }), ...(card.check.sources && { checkedIn: card.check.sources }), ...(card.across && { ofMap: true as const }), second: card.check.state === 'differs' && card.check.value ? cut(card.check.value, 100) : null, ...(rows.length > 0 && card.older && { older: { labels: endsOf(card.older.labels).map((label) => cut(label, 200)), at: card.older.at } }), ...(card.ownRows && { ownRows: true }), ...(card.from && { from: card.from }), ...(card.missing && { missing: card.missing }), ...(card.notCounted && { notCounted: card.notCounted }), ...(card.says && { says: card.says }),
   }
 }
 
@@ -41,11 +41,19 @@ export const changesPayload = (told: ToldChanges): Pick<AnswerPayload, 'changes'
 export const timeIn = (iso: string, timeZone: string): string => `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(iso))} (${timeZone})`
 export const withUnit = (value: string, unit: string | null): string => `**${plain(numberInWords(value, unit, 'en'))}**${unitBeside(unit) ? ` ${said(unitBeside(unit)!, 40)}` : ''}`
 
-const waysInWords = ({ state, value }: Pick<DataAnswerCard['check'], 'state' | 'value'>, unit: string | null): string =>
-  state === 'same' ? 'Counted in two ways, and both say the same.' : state === 'none' ? 'Counted in one way only.' : value === null ? 'Counted in two ways, and the second one says something else.' : `Counted in two ways that differ: the second one gives ${numberInWords(value, unit, 'en')}.`
+function waysInWords({ state, value, sources = [] }: Pick<DataAnswerCard['check'], 'state' | 'value' | 'sources'>, unit: string | null): string {
+  const second = sources.length === 0 ? 'the second one' : `the second one, in ${new Intl.ListFormat('en').format(sources.map((one) => one.slice(0, 100)))},`
+  if (state === 'same') return sources.length === 0 ? 'Counted in two ways, and both say the same.' : `Counted in two ways, and ${second} says the same.`
+  return state === 'none' ? 'Counted in one way only.' : value === null ? `Counted in two ways, and ${second} says something else.` : `Counted in two ways that differ: ${second} gives ${numberInWords(value, unit, 'en')}.`
+}
 /** A number that the company map has approved is not counted a second time: its formula was checked there, and the card says so as well. */
 export const isOfTheMap = ({ check, checkedNumber }: Pick<DataAnswerCard, 'check' | 'checkedNumber'>): boolean => checkedNumber !== undefined && check.state === 'none'
-export const checkInWords = ({ check, checkedNumber, unit }: Pick<DataAnswerCard, 'check' | 'checkedNumber' | 'unit'>): string => (isOfTheMap({ check, checkedNumber }) ? 'A checked number of the company map.' : waysInWords(check, unit))
+/** What the web app says below an answer that was counted beside the company map. Without it somebody in a chat takes the number for the one of the company. */
+const OUTSIDE_MAP = 'Not out of the company map: this was counted with a statement of its own.'
+export const checkInWords = ({ check, checkedNumber, unit, outsideMap }: Pick<DataAnswerCard, 'check' | 'checkedNumber' | 'unit' | 'outsideMap'>): string => {
+  const ways = isOfTheMap({ check, checkedNumber }) ? 'A checked number of the company map.' : waysInWords(check, unit)
+  return outsideMap ? `${ways} ${OUTSIDE_MAP}` : ways
+}
 
 /** ACR-6: the sources with their times and rows, and which rows found no partner. Many of them stand with the number, a few below. Of a message that holds only so much, the app has the rest. */
 const SOURCES_SAID = 6

@@ -294,14 +294,14 @@ export async function entriesBeside(tx: OrgTx, names: readonly string[], open: O
  * The entries of these kinds that may go by one of these words, and are not out. It finds more than that: a word can have another ending, and the words of an entry hold its description too, so
  * whoever asks looks at the names themselves.
  */
-export async function entriesCalled(tx: OrgTx, words: readonly string[], kinds: readonly CompanyMapKind[], open: OpenSources): Promise<MapRow[]> {
+export async function entriesCalled(tx: OrgTx, words: readonly string[], kinds: readonly CompanyMapKind[], open: OpenSources, most = 200): Promise<MapRow[]> {
   const patterns = words.map((word) => plainWords(word).split(/[^\p{L}\p{N}]+/u).filter((part) => part !== '').map((part) => part.slice(0, Math.max(2, part.length - 3)))).filter((parts) => parts.length > 0)
     .map((parts) => `%${parts.join('%')}%`)
   if (patterns.length === 0) return []
   const rows = await tx.named('company_map.called')<EntryRow>`
     select ${entriesWith(tx, open)} where e.org_id = ${tx.orgId} and e.kind = any(${textList(tx, kinds)}) and e.state <> 'removed' and ${isVisible(tx, open, 'entries', tx.fragment`e.needs`)}
       and e.words like any(${textList(tx, patterns)})
-    order by char_length(e.title), e.kind, e.entry_id limit 200`
+    order by char_length(e.title), e.kind, e.entry_id limit ${most}`
   return rows.map(fromRow)
 }
 
@@ -769,12 +769,13 @@ const listRank = (tx: OrgTx, search: string): SqlFragment => {
 
 /** What waits for a decision is a draft, something that somebody wants out, or something beside which a change waits. */
 const inStates = (tx: OrgTx, { states, waiting }: Pick<ListFilter, 'states' | 'waiting'>): SqlFragment => tx.fragment`(e.state = any(${textList(tx, states)}) or (${waiting === true} and (e.leaving or e.proposed)))`
+/** `is true` at the draft: what it wrote is put together once (drafting/view.ts, `writtenBy`). */
 const filtered = (tx: OrgTx, open: OpenSources, f: ListFilter): SqlFragment => tx.fragment`
   ${inStates(tx, f)} and (${f.kind}::text is null or e.kind = ${f.kind}) and (${f.risk}::text is null or e.risk = ${f.risk})
   and (${f.owner}::text is null or case when ${f.owner}::text = 'none' then e.owner is null else e.owner = ${f.owner} end)
   and (${f.area}::text is null or case when ${f.area}::text = 'none' then e.area is null else e.area = ${f.area} end)
   and ${f.source === null ? tx.fragment`true` : isOpenName(open, f.source) ? tx.fragment`${f.source}::text = any(e.sources)` : tx.fragment`false`}
-  and ${f.draft === null ? tx.fragment`true` : tx.fragment`(e.kind, e.entry_id) in (select d.kind, d.entry_id from company_draft_entries d where d.org_id = ${tx.orgId} and d.run_id = ${f.draft.id} and (${f.draft.group}::text is null or d.part = ${f.draft.group}))`}
+  and ${f.draft === null ? tx.fragment`true` : tx.fragment`((e.kind, e.entry_id) in (select d.kind, d.entry_id from company_draft_entries d where d.org_id = ${tx.orgId} and d.run_id = ${f.draft.id} and (${f.draft.group}::text is null or d.part = ${f.draft.group}))) is true`}
   and ${searched(tx, open, f.search)}`
 
 export const itemJson = ({ rank: _rank, updatedAt, ownerName, ownerIsHere, sources, waits, ...row }: ItemRow, open: OpenSources, { isCut, isYours }: { isCut: boolean; isYours(writers: readonly string[] | null): boolean }): CompanyMapItem => ({

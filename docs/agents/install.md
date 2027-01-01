@@ -99,7 +99,7 @@ Both addresses end in `?sslmode=verify-full`, so that the certificate of the dat
 
 Make a bucket or a container that nobody else uses, and an identity that may read, write and delete in it. [The object store](runtime.md#the-object-store) lists the rights. The best form has no key at all: the pod gets the role of its service account.
 
-- **Amazon EKS:** make a role that the service account `agents` in the namespace `nexgile-agents` may take (IAM roles for service accounts, or EKS Pod Identity). Its name goes into the choices of step 7.
+- **Amazon EKS:** make a role that the service account `agents` in the namespace `nexgile-agents` may take (IAM roles for service accounts, or EKS Pod Identity). Its name goes into the choices of step 7. With EKS Pod Identity, a way to where the role is given out goes there, in place of the name.
 - **Azure AKS:** make a managed identity with a federated credential for the same service account (workload identity).
 
 ### 4. Register the Runtime at your sign-in service
@@ -212,6 +212,7 @@ network:
     - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } }
 ```
 
+- **A role that is asked for on the machine** needs a way there under `network.targets`. With EKS Pod Identity: `{ name: role, to: [{ ipBlock: { cidr: 169.254.170.23/32 } }], ports: [80] }`. On Google GKE, [for a model of Google without a key](models.md): `{ name: role, to: [{ ipBlock: { cidr: 169.254.169.252/32 } }], ports: [987, 988] }` and `{ name: "role, Dataplane V2", to: [{ ipBlock: { cidr: 169.254.169.254/32 } }], ports: [80, 8080] }`.
 - **Azure:** in place of the role, `annotations: { azure.workload.identity/client-id: … }` under `serviceAccount`, and `podLabels: { azure.workload.identity/use: "true" }`.
 - **The way in:** the annotations are those of `ingress-nginx`. The controller of F5 calls them `nginx.org/client-max-body-size: 50m` and `nginx.org/proxy-read-timeout: 100s`. For every other way in, [these are the sizes and times](runtime.md#behind-a-proxy) that it has to let through.
 - **The network** knows addresses and no names. The addresses of a cloud's services change, so the example opens port 443 to everything outside your own network. It is stricter with a proxy that knows names: [let the Runtime use it](models.md#proxy-and-certificates), and name the proxy as the only target beside the database.
@@ -283,6 +284,7 @@ kubectl logs --selector app.kubernetes.io/component=runtime
 | "… may not make a schema" or "wrong_login" | The two logins are mixed up, or step 2 was not done to its end | [When something is wrong](database.md#when-something-is-wrong) |
 | "The database … cannot hold the texts of the Runtime" | Your server gave it another character set than UTF-8, or the Turkish language | The two commands in the message, as an administrator of the server ([why](database.md#the-letters-of-the-database)) |
 | "… certificate …" | The authority of the database is not known | Step 5: the ConfigMap with `ca.pem`, and `extraAuthorities` in step 7 |
+| "The service that knows the names of machines does not answer this program" | The rules of the network close the way to the name service, which stands at another place in your cluster | [Say at which address it is](#the-name-service-of-your-cluster) |
 | "The database did not answer in 60 seconds" | Mostly the rules of the network | `network.targets` of step 7: the address and the port of the database |
 | "… a pooler that gives each transaction another connection" | The address is that of PgBouncer or the like, on Azure the one with port 6432 | The address of the server itself, on Azure with port 5432: in step 5, and in `network.targets` of step 7 |
 | `agents-migrate failed`, or the log repeats `database_change_again`, with "In its way:" and a name | Somebody holds a table that the update has to change: a copy with `pg_dump`, a long report, or a console that somebody left open in the middle of a transaction. The old version works on | Wait until they are through, and run the same command again. Nothing has to be taken back. A console that somebody forgot ends with `select pg_terminate_backend(<process>)`. Plan an update for an hour without a copy |
@@ -298,11 +300,71 @@ kubectl logs --selector app.kubernetes.io/component=runtime
 | Your cluster | What to do |
 | --- | --- |
 | Takes images from your own registry only | Copy the image with both processors: `docker buildx imagetools create --tag registry.example.com/agent-runtime:1.4.0 <the line of images.txt>`. Its digest stays the same. In the choices: `image: { repository: registry.example.com/agent-runtime }`, and `pullSecrets` when the registry asks for a login. `helm test` uses the same image. When programs may run, copy `agent-box` in the same way: `boxes: { image: { repository: registry.example.com/agent-box } }`, and for a browser `agent-browser`: `browser: { image: { repository: registry.example.com/agent-browser } }`. For files of old Office programs, copy `agent-office`: `office: { image: { repository: registry.example.com/agent-office } }`. For workbenches, copy those that you need, and empty the others: `workbenches: { images: { node: { repository: registry.example.com/agent-workbench-node }, java: { repository: "" } } }` |
+| Has a name service on each machine: Amazon EKS Auto Mode, Azure AKS Automatic, or NodeLocal DNSCache | [Say at which address](#the-name-service-of-your-cluster) |
+| Is Red Hat OpenShift | [Five things are different there](#red-hat-openshift), and the chart does three of them by itself |
 | Forbids pods with rights (Pod Security "restricted", or a policy against root) | Nothing. The Runtime runs as the user 10001, with a file system that is only read and without any right of the system. So do the sealed boxes, in a name space that asks for it |
 | Closes the network by itself | Nothing more than step 7: the chart brings the rules for the Runtime, its task, its test, the sealed boxes and the service for old Office files |
 | Has no way to the internet | Load the images and the chart on another machine and bring them over (`docker save`, `helm pull`). While it is installed and while it runs, nothing is loaded from elsewhere: the models, the sign-in service and the business systems only have to be reachable under the addresses of your settings |
 | Has machines with ARM processors, or both kinds | Nothing. Each image is made for both |
 | Has room for one replica only | `replicas: 1`. See the next section for what that means |
+
+## The name service of your cluster
+
+The rules for the network let our pods ask for names at the pods of the name service (`k8s-app: kube-dns`), and at the addresses that NodeLocal DNSCache, LocalDNS of Azure and Cloud DNS of Google have on each machine. Some clusters have it on each machine at the address of its Service. No rule about pods fits there, and no name is found: the task that makes the tables then says "The service that knows the names of machines does not answer this program".
+
+Look at which address a pod asks:
+
+```sh
+kubectl run names --rm -it --restart=Never --image=busybox -- cat /etc/resolv.conf
+```
+
+Write what stands behind `nameserver` into `my-values.yaml`. It takes the place of the list of the chart:
+
+```yaml
+network:
+  # …with the targets of step 7
+  dns:
+    - ipBlock: { cidr: 172.20.0.10/32 }
+```
+
+| Your cluster | What to write |
+| --- | --- |
+| Amazon EKS Auto Mode | [The address in your range of Services that ends with .10](https://docs.aws.amazon.com/eks/latest/userguide/auto-net-pol.html), such as `172.20.0.10` |
+| Google GKE, Standard, without Dataplane V2. From version 1.34.1 on, it has NodeLocal DNSCache by itself | [The address of `kube-dns`](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/nodelocal-dns-cache) |
+| Google GKE, Autopilot, or Standard with Dataplane V2 | Nothing |
+| Azure AKS Automatic, and every other cluster with Cilium whose machines have a name service of their own | `cilium: true` in place of `dns`. For Cilium, no rule about addresses fits what runs on the machine itself, so the chart makes a `CiliumNetworkPolicy` beside its rules. It opens port 53 of the own machine, and no other |
+| Azure AKS Standard without Cilium | Nothing |
+| Another cluster with NodeLocal DNSCache | The address of `kube-dns` |
+
+We tried this in small clusters of our own, with Calico and with Cilium and a name service on the machine. We have no account at Amazon, Google or Azure for it: what the table says about them comes from their documents. When it is different with you, please tell us.
+
+## Red Hat OpenShift
+
+The ten steps hold there too, in a project that somebody makes with `oc new-project`. No administrator of the cluster has to allow anything: no `anyuid`, and no rule of your own. The chart sees that it is on OpenShift and does three things by itself:
+
+- **The user.** OpenShift gives each project numbers of its own for its user and its files, and refuses a pod that names another one. Elsewhere our pods name the user 10001. There they name none, and run with the first number of the project under the rules `restricted-v2`, which hold for everybody.
+- **The name service.** The rules for the network let the pods ask it at the port 5353 in `openshift-dns`, where it listens.
+- **The way in.** OpenShift makes a Route out of the Ingress. It gets 100 seconds for an answer instead of 30, and without `tlsSecret` the certificate that the cluster has for the names below its own.
+
+Two things are for you, in `my-values.yaml` of step 7:
+
+```yaml
+ingress:
+  enabled: true
+  className: openshift-default
+  # a name below that of the cluster (oc get ingresses.config cluster -o jsonpath='{.spec.domain}'), or your own one with its tlsSecret
+  host: agents.apps.cluster.example.com
+network:
+  # …with the targets of step 7
+  from:
+    # the routers of OpenShift, in place of ingress-nginx
+    - namespaceSelector: { matchLabels: { policy-group.network.openshift.io/ingress: "" } }
+```
+
+- **Where the files are made without asking the cluster**, as `helm template` does, nobody can see that it is OpenShift. Write `openshift: true` into the choices.
+- **Sealed boxes** need [gVisor](sealed-box.md#in-a-cluster), which OpenShift does not bring, and their pods name the user 65531. Let them run [at a place outside](outside-places.md) or in another cluster. The browser, the computers and the workbenches are such boxes too. Everything else works without them.
+
+We have not installed it on a real OpenShift yet. What stands here comes from the rules that Red Hat has written down. A test holds the chart against them, and starts the program as a user whose number nobody knew before. When something is different with you, `oc get events` says which rule refused a pod: please tell us.
 
 ## When a machine fails
 

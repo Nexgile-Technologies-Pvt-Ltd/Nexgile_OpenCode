@@ -9,7 +9,7 @@
  * exact content (`acceptScan`). `options.scan` adds an extra scanner.
  */
 
-import { cpSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'fs';
+import { cpSync, existsSync, mkdirSync, realpathSync, renameSync, rmSync, statSync } from 'fs';
 import { basename, join } from 'path';
 import { invalidateSkillsCache } from '../skills/storage.ts';
 import { mirrorFolder } from '../utils/mirror-folder.ts';
@@ -21,6 +21,7 @@ import { findPluginFolder, listPluginFolders, type PluginFolder } from './roots.
 import { heldBackSentence, installRefusal, isCopyReady, listedPlugin, pluginRules, type ListedPlugin } from './rules.ts';
 import { declaredPluginSources, removePluginSources, setPluginSourcesEnabled, syncPluginSources } from './sources.ts';
 import { getPluginRecord, updatePluginRecord } from './state.ts';
+import { linksOut } from '../security-scan/package-links.ts';
 import { decideScan, scanPackage } from '../security-scan/scanner.ts';
 import { readScanPolicy } from '../security-scan/policy.ts';
 import type { ScanPolicy, SecurityScanReport } from '../security-scan/types.ts';
@@ -86,6 +87,10 @@ function invalidateCaches(workspaceRoot: string): void {
   invalidateSkillsCache();
 }
 
+/** Why a plugin or a skill is not copied: its links would give whoever reads it a file of this computer. */
+export const linksOutSentence = (what: 'plugin' | 'skill', links: readonly string[]): string =>
+  `This ${what} has links that lead out of its folder: ${links.join(', ')}. Nothing was installed. Ask who made it to put the files themselves there.`;
+
 function failure(error: string, issues: PluginIssue[] = []): PluginInstallResult {
   return { success: false, error, issues };
 }
@@ -108,7 +113,11 @@ export async function installPluginFromFolder(
     return failure(`Folder not found: ${folderPath}`);
   }
 
-  const { declaredName } = readPluginManifest(folderPath);
+  // The folder itself, also when a link leads to it: a link in its place would stay one, to files that nobody looked at
+  const folder = realpathSync(folderPath);
+  const leadingOut = linksOut(folder);
+  if (leadingOut.length > 0) return failure(linksOutSentence('plugin', leadingOut));
+  const { declaredName } = readPluginManifest(folder);
   const name = declaredName ?? toPluginName(basename(folderPath));
   if (!isValidPluginName(name)) {
     return failure(`Invalid plugin name "${name}": use lowercase letters, digits and hyphens`);
@@ -133,8 +142,10 @@ export async function installPluginFromFolder(
   rmSync(staged, { recursive: true, force: true });
   mkdirSync(stagingRoot, { recursive: true });
   try {
-    cpSync(folderPath, staged, {
+    cpSync(folder, staged, {
       recursive: true,
+      // A link to a file beside it still leads there, and not to where it was copied from
+      verbatimSymlinks: true,
       filter: (src) => !SKIPPED_PLUGIN_ENTRIES.has(basename(src)),
     });
   } catch (e) {
@@ -219,6 +230,8 @@ export function registerPlugin(
   if (!isValidPluginName(name)) return failure(`Invalid plugin name "${name}"`);
   const pluginRoot = getPluginPath(workspaceRoot, name);
   if (!existsSync(pluginRoot)) return failure(`Plugin folder not found: ${pluginRoot}`);
+  const leadingOut = linksOut(pluginRoot);
+  if (leadingOut.length > 0) return failure(linksOutSentence('plugin', leadingOut));
 
   const validation = validatePluginDir(pluginRoot);
   if (!validation.valid) return failure('The plugin is not valid', validation.issues);

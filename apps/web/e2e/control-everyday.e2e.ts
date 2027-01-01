@@ -24,6 +24,7 @@ import { platformClient } from './support/platform.ts'
 import { pluginFiles, putPlugin, sendPlugin } from './support/plugins.ts'
 import { giveRole, makeGroup, makeRole } from './support/roles.ts'
 import { giveSet, makeSet } from './support/rule-sets.ts'
+import { allowFakeGithubFavicon } from './support/workspace.ts'
 import { literal, systemSql } from './specs/support/chat-turns.ts'
 
 test.skip(!localStack(), 'needs the local stack: its scripts set the switches')
@@ -133,6 +134,7 @@ test('the pages of who may do what, and what it may cost, in German, on a phone 
   test.setTimeout(1_500_000)
   // forms are sent empty, and the platform refuses what the page lets through
   consoleGuard.allow(/Failed to load resource|net::ERR_/)
+  allowFakeGithubFavicon(consoleGuard)
   await allOn(org, true)
   await inGerman(page, org)
   await fakeGithub.installApp(org, { repositories: ['shop-demo', 'hello-world'] })
@@ -166,6 +168,7 @@ async function sentByHand(client: PlatformClient, org: TestOrg, { mia, requestId
 test('somebody who may decide nothing of it: an Editor and a Viewer are offered nothing that is refused, somebody of another organisation learns nothing, and what they send by hand is refused @slow', async ({ page, browser, org, addMember, fakeGithub, consoleGuard }) => {
   test.setTimeout(900_000)
   consoleGuard.allow(/Failed to load resource|net::ERR_/)
+  allowFakeGithubFavicon(consoleGuard)
   await allOn(org, true)
   await inGerman(page, org)
   await fakeGithub.installApp(org, { repositories: ['shop-demo'] })
@@ -193,6 +196,8 @@ test('somebody who may decide nothing of it: an Editor and a Viewer are offered 
       for (const [name] of SETTINGS) {
         await own.goto(`/o/${org.slug}/settings/${name}`)
         await hasLoaded(own)
+        // on a busy machine the page can still be empty here, and an empty page would count as one that opens
+        await expect(own.locator('main h1').first()).toBeVisible({ timeout: 60_000 })
         const closed = own.getByText(german['web.settings.notAllowedTitle']!, { exact: true })
         if (await closed.count() > 0) continue
         opens.push(name)
@@ -223,6 +228,7 @@ test('somebody who may decide nothing of it: an Editor and a Viewer are offered 
 test('with the switches off everything is as it was before: no page of the epic is in the settings, each address says so, and the pages that were there before show nothing of it @slow', async ({ page, org, addMember, fakeGithub, consoleGuard }) => {
   test.setTimeout(600_000)
   consoleGuard.allow(/Failed to load resource|net::ERR_/)
+  allowFakeGithubFavicon(consoleGuard)
   await allOn(org, true)
   await inGerman(page, org)
   await fakeGithub.installApp(org, { repositories: ['shop-demo'] })

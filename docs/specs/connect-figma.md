@@ -31,6 +31,9 @@ the last change. Nothing is missing without it, and no check asks for it. For it
 With **can edit** the account could change the file in Figma itself. The token could not: Figma has no scope that changes
 what a file shows. We suggest to begin without the webhook.
 
+With the scope `webhooks:read` as well, Nexgile finds the webhook that it made when Figma's answer got lost on its way. Without it, such a
+webhook stays in Figma, where a file has room for three. What it sends is refused.
+
 ## Which account
 
 Make an account of its own, such as `nexgile-specs@contoso.com`, and invite it to your team. An account that belongs to no

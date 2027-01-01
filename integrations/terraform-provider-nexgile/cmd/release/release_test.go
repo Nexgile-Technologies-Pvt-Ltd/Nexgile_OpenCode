@@ -53,7 +53,9 @@ func TestRelease(t *testing.T) {
 			sums += fmt.Sprintf("%x  %s\n", sha256.Sum256(a), f.Name())
 		}
 	}
-	if is, _ := os.ReadFile(filepath.Join(first, want[0])); string(is) != sums {
+	// the list has the archives first, and the folder is in the order of the letters
+	lines := func(text string) []string { l := strings.SplitAfter(text, "\n"); slices.Sort(l); return l }
+	if is, _ := os.ReadFile(filepath.Join(first, want[0])); !slices.Equal(lines(string(is)), lines(sums)) {
 		t.Errorf("the checksums are\n%sand not\n%s", is, sums)
 	}
 

@@ -18,8 +18,13 @@ const [object, thing, link, number, word] = [right('objects', 'object'), right('
 const with_ = (draft: Draft, ...open: NonNullable<Draft['open']>): Draft => ({ ...draft, open })
 const asks = (text: string) => ({ kind: 'question' as const, code: 'meaning', risk: 'middle' as const, text })
 
+/** The columns of which only a wrong proposal says that they hold the number of another table. Whoever drafts a link allows its columns to bring tables together (`drafting/pool.ts`), so nothing but the proposal itself shows that it is wrong. */
+const DRAFTED_TOO: Record<string, string> = { invoice: 'invoice_no', call: 'id', 'claim-letter': 'id', parcel: 'parcel_no', contact: 'id' }
 /** The tables of the five systems. They count already, when somebody comes to decide on the rest. */
-export const TABLES: readonly Draft[] = [...(entriesOf('objects') as Map<string, Content>).keys()].map((id) => object(id))
+export const TABLES: readonly Draft[] = [...(entriesOf('objects') as Map<string, Content>)].map(([id, { fields }]) => {
+  const joins = DRAFTED_TOO[id]
+  return joins === undefined ? object(id) : object(id, { fields: { ...fields, [joins]: { ...fields[joins], agents_may: ['show', 'join'] } } })
+})
 
 /** How sure, how many of how many keys, and one key as it looks on both sides. */
 const LINKS: Record<string, [sure: number, found: number, of: number, here: string, there: string, common?: string]> = {

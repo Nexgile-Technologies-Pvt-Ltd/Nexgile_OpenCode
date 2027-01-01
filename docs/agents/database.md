@@ -459,7 +459,7 @@ Two transactions that hold a row each, and then want the row of the other one, w
 
 1. The action (`action_attempts`), the approval or the question. Several of them by their ids.
 2. The run (`runs`), and then what belongs to it: its steps, its waits, its events.
-3. The case (`cases`). A start is the exception: it takes the case first, and its run is new, so nobody else has it.
+3. The case (`cases`). A start is the exception: it takes the case first, and its run is new, so nobody else has it. A call of the [open door](open-door.md) that comes into an open case takes the case in the same way, and that run is not new: so it writes its access key into the run afterwards, in a transaction of its own (`noteDoorKey`).
 4. The counters of limits (`limit_counters`), by their ids. Everybody who uses the limit waits for this row, so nothing comes after it but the end of the transaction.
 5. The area (`areas`), because each event of its record changes this row. Who has to decide alone about the people or the releases of an area takes it first instead, before every other row. So does who changes what [starts runs](starts.md) (`triggers`): a release that becomes active, a setting of a schedule or of an address for events, a pause, a new secret. A start names its row in `triggers` before it comes to the area, so nobody asks for that row with `for update`: `for no key update` lets others name it. Whoever lets in what waits for a trigger has a lock of the line for it (`line:` with the area and the trigger), and not its row, because a budget that has nothing left is noted in the record of the area in the same transaction.
 

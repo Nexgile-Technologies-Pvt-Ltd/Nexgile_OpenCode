@@ -22,7 +22,7 @@ export const MAP_FIELDS = {
   link: ['from', 'to', 'many', 'when', 'missing', ...COPY_FIELDS],
   linkEnd: ['object', 'thing', 'fields', 'keyRule'],
   linkWhen: ['field', 'equals'],
-  number: ['object', 'thing', 'formula', 'where', 'unit', 'rates', 'day', 'also', 'known', ...COPY_FIELDS],
+  number: ['object', 'thing', 'formula', 'where', 'unit', 'rates', 'day', 'looksBack', 'also', 'known', ...COPY_FIELDS],
   ratesOfNumber: ['object', 'day'],
   known: ['from', 'to', 'where', 'is'],
   example: ['question', 'also', 'query', ...ENTRY_FIELDS],
@@ -355,6 +355,8 @@ type ThingCondition = Condition | ((values: { row: ThingRow } & OtherRows) => Co
 /** Another number of the map: `({ of }) => of(claims).times(1000).by(of(orders))`. Each is worked out in its own source first. */
 type NumberWord = { of(number: Ref<NumberEntry>): DecimalExpr }
 /** A number over a thing, whose rows lie in several sources. */
+/** So many days, weeks, months, quarters or years: "90 days". */
+export type LengthOfTime = `${number} ${'day' | 'week' | 'month' | 'quarter' | 'year'}${'s' | ''}`
 export interface ThingNumberSpec extends Omit<NumberSpec<Shape>, 'object' | 'thing' | 'formula' | 'where' | 'day' | 'known'> {
   /** The thing over which it is worked out. */
   thing: Ref<ThingEntry>
@@ -367,6 +369,8 @@ export interface ThingNumberSpec extends Omit<NumberSpec<Shape>, 'object' | 'thi
   rates?: { object: Ref<ObjectEntry>; day?: string }
   /** The field that says on which day one counts, such as "ordered_on", or "order.ordered_on" when it is one of another table. */
   day?: string
+  /** It counts over the time that ends with the day somebody asks for, that day too: "90 days" or "12 months" for the customers who have ordered in them. Needs `day`. */
+  looksBack?: LengthOfTime
   /** One answer that somebody knows to be right, of a time that is over. */
   known?: { from?: Day; to?: Day; where?: ThingCondition; is: DecimalText }
 }
@@ -413,7 +417,7 @@ export function number<const F extends Shape>(id: string, spec: NumberSpec<F> | 
       ...headOf(id, spec),
       ...said({ object: object.id, thing: thing?.id }),
       formula: text,
-      ...said({ where: where(spec.where, 'where'), unit: spec.unit, rates: rates && said({ object: compiler.use(rates.object, 'rates.object', 'objects').id, day: rates.day }), day: spec.day, also: spec.also && [...spec.also], known: known && said({ from: known.from, to: known.to, where: where(known.where, 'known.where'), is: known.is }) }),
+      ...said({ where: where(spec.where, 'where'), unit: spec.unit, rates: rates && said({ object: compiler.use(rates.object, 'rates.object', 'objects').id, day: rates.day }), day: spec.day, looks_back: (spec as ThingNumberSpec).looksBack, also: spec.also && [...spec.also], known: known && said({ from: known.from, to: known.to, where: where(known.where, 'known.where'), is: known.is }) }),
       ...fieldsOf(spec),
     }
   })

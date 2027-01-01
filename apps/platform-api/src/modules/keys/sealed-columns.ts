@@ -163,6 +163,15 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update org_identity_providers set oidc_client_secret_enc = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and oidc_client_secret_enc = ${r.value}`,
   },
   {
+    name: 'org_identity_providers.oidc_next_secret_enc',
+    label: 'idp-secret',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_idp_next_read')<SealedRow>`
+      select id::text as id, oidc_next_secret_enc as value from org_identity_providers
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(oidc_next_secret_enc from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_idp_next_write')`
+      update org_identity_providers set oidc_next_secret_enc = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and oidc_next_secret_enc = ${r.value}`,
+  },
+  {
     name: 'org_domains.token_enc',
     label: 'sso-domain-token',
     read: (tx, before, after, limit) => tx.named('keys.sealed_domain_read')<SealedRow>`

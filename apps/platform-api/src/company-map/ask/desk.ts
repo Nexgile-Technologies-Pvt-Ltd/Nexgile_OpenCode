@@ -63,7 +63,7 @@ const COUNT_WITH_MAP: Tool = {
     type: 'object',
     properties: {
       query: text('One SELECT over the names of the company map. It gives the number, or one row for each period or part. Nothing of the SQL of a source.'),
-      check_query: textOrNull('Only when no number of the company stands in query, and you add up or count by yourself: a second SELECT that counts the same in another way, such as from another table or as a sum of parts. null for a number of the company.'),
+      check_query: textOrNull('Only when no number of the company stands in query, and you add up or count by yourself: a second SELECT that counts the same in another way. Best is another source that holds the same: what was paid, in the bank and not in the shop, or the customers of the shop that the CRM has, begun in the CRM. Else from another table, or as a sum of parts. null for a number of the company.'),
       no_check: textOrNull('When you count by yourself and there is no second way: why, in a few words without numbers.'),
       value_column: textOrNull('The column with the number, as it is called in query. null: there is only one. The card shows this one alone. Somebody who asks for two different numbers gets the one that they name first, and the card tells them to ask for the other one by itself.'),
       label_column: textOrNull('The column that says what each row is. null: the one by which query groups.'),
@@ -145,7 +145,7 @@ People of the organisation have written down and approved what their words and n
 5. When a count is refused, you are told why. Put it right and count again. When the map says that two meanings are possible, or the question can mean two of its numbers, use ask_back.
 6. What the map names as giving no answer now: call count_with_map with it all the same, or cannot_answer with stopped. The app then says why there is no number. Never work it out in another way.
 7. Answer what was asked, in the shape in which it was asked. For one number the query gives one row with this number: a share is 100 * turnover FILTER (WHERE …) / turnover, a change is 100 * (now - before) / before, and how many customers fit is row: how_many. A table of the parts is no answer to that. Never round: the app does it. When you cannot write the query for it, use cannot_answer, and never give another one in its place.
-8. That no number has the name of what is asked is no reason to stop. Count it over the tables and their links, and say in no_check when there is no second way:
+8. That no number has the name of what is asked is no reason to stop. Count it over the tables and their links, and in check_query once more, over another source where one holds the same. Say in no_check when there is no second way:
 - who ordered for the first time in spring, or has never ordered: SELECT count(*) FROM the customers, with one EXISTS or NOT EXISTS for each time that the question names. Who ordered in each of three years has three of them, and the answer is one number and not three
 - whose open invoices are more than their limit: GROUP BY the name of the customer HAVING sum(…) > max(the limit), and row: how_many
 - what the five largest customers complained about: SELECT the name, the number that is asked for FROM the customers GROUP BY the name ORDER BY turnover DESC LIMIT 5. The order is that of what makes them the largest, and value_column says which number is the answer

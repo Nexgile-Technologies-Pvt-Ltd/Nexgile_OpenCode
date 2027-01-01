@@ -11,6 +11,9 @@
  *
  * The export then makes a new branch at the head of the base branch. A file that both sides changed counts, also in different
  * lines: hosts differ in what they merge by themselves, and a new pull request is right in every case.
+ *
+ * GitLab, Azure DevOps and Bitbucket put a commit on its branch themselves. When the answer to that is lost, the branch has a
+ * commit that nobody here knows: `isLostCommit` tells it from one that somebody else pushed (END-5).
  */
 import { gitBlobSha, type GitHostClient, type GitTreeEntry, type RepoRef } from './git-host.ts'
 
@@ -21,6 +24,22 @@ export interface EarlierExport {
   branch: string
   commitSha: string
   prNumber: number
+  /** What the next commit says: a head that says it already is that commit, and its answer was lost. */
+  message?: string
+}
+
+/** Whether this commit is the one that was asked for on `parentSha` with these words, and whose answer did not arrive. */
+export async function isLostCommit(
+  host: GitHostClient,
+  ref: RepoRef,
+  commitSha: string,
+  asked: { parentSha: string; message: string },
+  ask: <T>(call: () => Promise<T>) => Promise<T> = (call) => call(),
+): Promise<boolean> {
+  const parents = host.parentsOf ? await ask(() => host.parentsOf!(ref, commitSha)) : null
+  if (parents?.length !== 1 || parents[0] !== asked.parentSha) return false
+  const said = host.textOfCommit ? await ask(() => host.textOfCommit!(ref, commitSha)) : null
+  return said !== null && said.message === asked.message.trimEnd()
 }
 
 /** The branch's head when the next commit can go on it, else null. `ask` wraps each call to the host. */
@@ -34,7 +53,10 @@ export async function branchToContinue(
   ask: <T>(call: () => Promise<T>) => Promise<T>,
 ): Promise<Head | null> {
   const head = await ask(() => host.getBranchHead(ref, earlier.branch))
-  if (head?.commitSha !== earlier.commitSha) return null
+  if (!head) return null
+  if (head.commitSha !== earlier.commitSha) {
+    if (earlier.message === undefined || !(await isLostCommit(host, ref, head.commitSha, { parentSha: earlier.commitSha, message: earlier.message }, ask))) return null
+  }
   const request = await ask(() => host.findOpenPullRequest(ref, earlier.branch, base.branch))
   if (request?.number !== earlier.prNumber) return null
   return (await changedOnBase(host, ref, head, base, files, roots, ask)) ? null : head

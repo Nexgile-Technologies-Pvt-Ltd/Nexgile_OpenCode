@@ -42,6 +42,8 @@ export class Known {
 
 const oneLine = (text: string): string => text.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').replace(/\s+/g, ' ').trim()
 
+/** What a model writes where two sorts of values stand in one list, or where nothing was counted in a unit. */
+const NO_UNIT = /^(?:mixed|various|different|several|multiple|diverse|verschiedene?|gemischt|unit|units|einheit|value|values|wert|number|numbers|zahl|amount and count|none|null|unknown|n\/?a|-+)$/i
 /**
  * The text as it may be shown, or null. `numbers`: `none` for a unit, which has none; `time` for a period, whose days and years have to stand in what is known; `said` for
  * words about a number, where only a year, or a number of the question itself, may stand. `ofThePerson`: what the person wrote themselves, when `question` has notes of others too.
@@ -51,7 +53,7 @@ export function shown(text: unknown, most: number, numbers: 'none' | 'time' | 's
   const line = oneLine(text)
   if (line === '' || line.length > most || ADDRESS.test(line) || MARKUP.test(line)) return null
   const runs = digitsIn(line)
-  if (numbers === 'none' && runs.length > 0) return null
+  if (numbers === 'none' && (runs.length > 0 || NO_UNIT.test(line))) return null
   if (numbers === 'time' && runs.some((run) => !known.hasDigits(run))) return null
   // a share is no time
   if (numbers === 'time' && runs.length > 0 && /[%€$£¥]/.test(line)) return null
@@ -62,7 +64,21 @@ export function shown(text: unknown, most: number, numbers: 'none' | 'time' | 's
   if ([TENS, claims, ORDERS].some((words) => words.test(line) && !words.test(ofThePerson))) return null
   if (numbers !== 'time' && AS_WORDS.test(line) && !(numbers === 'none' && /^(?:percent|prozent|per cent|pour cent|por ciento)$/iu.test(line)) && !AS_WORDS.test(question)) return null
   if ((line.match(NAMES) ?? []).some((name) => !known.hasName(name))) return null
-  return line
+  return numbers === 'time' ? monthAsAsked(line, question) : line
+}
+
+/** The names of the months in the languages in which people ask, and the number of each. */
+const MONTH_OF: ReadonlyMap<string, number> = new Map(['en', 'de', 'fr', 'es', 'it', 'pt', 'nl'].flatMap((language) => {
+  const name = new Intl.DateTimeFormat(language, { month: 'long', timeZone: 'UTC' })
+  return Array.from({ length: 12 }, (_, at) => [name.format(new Date(Date.UTC(2026, at, 15))).toLowerCase(), at] as const)
+}))
+/** A small model writes "Dezember 2026" below an English question, because the papers of the company are German. It is the month that the person wrote, so it stands there in their word. */
+function monthAsAsked(line: string, question: string): string {
+  const [, name, year] = /^(\p{L}+) (\d{4})$/u.exec(line) ?? []
+  const month = name === undefined ? undefined : MONTH_OF.get(name.toLowerCase())
+  if (month === undefined) return line
+  const asked = [...question.matchAll(/(\p{L}+)\s+(?:de\s+|of\s+)?(\d{4})(?!\d)/gu)].findLast(([, word, of]) => of === year && MONTH_OF.get(word!.toLowerCase()) === month)?.[1]
+  return asked === undefined || asked.toLowerCase() === name!.toLowerCase() ? line : `${asked[0]!.toUpperCase()}${asked.slice(1)} ${year}`
 }
 
 /** The part of the question that the model means, as the person wrote it. Null: it is not in there. */
@@ -122,6 +138,12 @@ export function isOfOtherYear(question: string, days: string): boolean {
 const A_SHARE = /%|(?<!\p{L})(?:percent|per cent|percentage|(?:what|which|for what|the|a) share of|(?:welcher|welchen|der|den) anteil|prozent(?:satz|ual)?|pour ?cent(?:age)?|por ?ciento|porcentaje)(?!\p{L})/iu
 /** Whether a question asks for a part of a hundred: "what share of", "by how many percent". An amount is no answer to it. */
 export const asksForShare = (question: string): boolean => A_SHARE.test(question)
+
+const ONE_NUMBER = /^\W*(?:(?:for|with|in) )?(?:how (?:many|much)|what (?:is|was|were|are|did|do|does)|(?:für |mit |in )?(?:wie ?viele?n?|wie hoch|was))(?!\p{L})/iu
+/** What asks for a number of each of several: "by country", "for each", "which", "how did it develop". Rather one word too many: then nobody is asked whether one number was meant. */
+const OF_SEVERAL = /(?<!\p{L})(?:by|per|each|every|(?<!for )which|spread|split|compared?|versus|vs|between|and (?:how|what|when|where)|top|largest|smallest|most|least|months|weeks|monthly|weekly|quarterly|yearly|over time|nach|pro|je|jede[mnrs]?|(?<!für )welche[mnrs]?|verteil\p{L}*|vergl\p{L}*|zwischen|und (?:wie|was|wann|wo)|größte[nr]?|kleinste[nr]?|meisten|monate\p{L}*|wochen|monatlich|wöchentlich|jährlich)(?!\p{L})/iu
+/** Whether a question asks for one number of everything: "what are the open opportunities of our key accounts worth". A line for each region is no answer to it. */
+export const asksForOne = (question: string): boolean => ONE_NUMBER.test(question) && !OF_SEVERAL.test(question)
 
 const withoutComments = (statement: string): string => statement.replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, ' ')
 /** The days and years that a statement is about, for the words of its time. */

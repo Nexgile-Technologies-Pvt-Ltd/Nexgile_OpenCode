@@ -7,7 +7,7 @@
  * - the package may use the connection, and the person may see rows of its object by their roles. They see only their rows.
  */
 import type { AskedOperation, AskedPart } from '../connectors/sql/operation.ts'
-import { mapOf, RecordDoor, type RecordSource, spaceOf } from '../document-records/index.ts'
+import { type AroundRecord, mapOf, RecordDoor, type RecordSource, spaceOf } from '../document-records/index.ts'
 import type { ToolCall } from '../contracts/index.ts'
 import { dayOf } from '../ledger/index.ts'
 import { askableFor } from './asked.ts'
@@ -23,6 +23,8 @@ export interface DocumentsWay {
   /** The one that is in use in the area now. */
   package: { name: string; digest: string }
   thing: string
+  /** In another part of the thing than the one that leads, or in a list whose rows name it (USE-7). */
+  at?: AroundRecord
   /** With whose rights the source is asked. */
   person: string
   timeZone: string
@@ -39,10 +41,10 @@ const READ_WITHIN_MS = 120_000
 
 type Parts = Pick<GatewayParts, 'stops' | 'facts' | 'connectors' | 'clock' | 'personAccess' | 'mayAskAcross' | 'whyNotApp'>
 
-export async function wayToRecords(parts: Parts, systems: Systems, release: PreparedRelease | null, off: (entries: readonly Entry[], day: string) => Promise<Set<string>>, { areaId, package: { name: packageName }, thing, person: personId, timeZone }: DocumentsWay): Promise<OpenWay | { why: NoWay }> {
+export async function wayToRecords(parts: Parts, systems: Systems, release: PreparedRelease | null, off: (entries: readonly Entry[], day: string) => Promise<Set<string>>, { areaId, package: { name: packageName }, thing, at, person: personId, timeZone }: DocumentsWay): Promise<OpenWay | { why: NoWay }> {
   const { stops, facts, connectors, clock } = parts
   if (!parts.mayAskAcross?.(areaId)) return { why: 'off' }
-  const found = release?.thingToName(thing) ?? null
+  const found = release?.thingToName(thing, at) ?? null
   if (found === null) return { why: 'no_thing' }
   const { source, entries, connection: { app, access, kind } } = found
   // no agent asks: the package as a whole may use it
@@ -52,12 +54,14 @@ export async function wayToRecords(parts: Parts, systems: Systems, release: Prep
   const today = (zone: string | null): string => dayOf(clock.now(), zone ?? timeZone)
   /** Everything that can change while a long list comes, looked at before each question. */
   const now = async (): Promise<{ why: NoWay } | { askable: ReturnType<typeof askableFor>; email: string | null }> => {
-    if (await stops.covering({ areaId, connection: account })) return { why: 'stopped' }
     const person = await facts.person(areaId, personId)
     if (!person?.isHere) return { why: 'no_person' }
     const isOff = await off(entries, today(null))
-    const askable = isOff.has(`thing/${thing}`) ? null : askableFor(mapOf(source), isOff, person.roles, today(null))
+    const isHeld = isOff.has(`thing/${thing}`) || (at !== undefined && 'link' in at && isOff.has(`link/${at.link}`))
+    const askable = isHeld ? null : askableFor(mapOf(source), isOff, person.roles, today(null))
     if (!askable?.tables.some(({ seen }) => seen)) return { why: 'no_rights' }
+    // who sees nothing of it does not hear that it is stopped
+    if (await stops.covering({ areaId, connection: account })) return { why: 'stopped' }
     if (access === 'person' && (await parts.personAccess?.look(areaId, account, personId)) !== 'ready') return { why: 'not_connected' }
     return { askable, email: person.email }
   }

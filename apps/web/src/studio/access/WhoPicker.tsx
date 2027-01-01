@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject 
 import { useTranslation } from 'react-i18next'
 import { User, Users } from 'lucide-react'
 import { STUDIO_ACCESS_LIMITS as L, type StudioAccessWho } from '@nexgile/platform-client'
+import { useListRoom } from '@nexgile/ui/use-list-room'
 import { useRead } from '../changes/use-read'
 import { FIELD } from '../release/parts'
 import { studioProblem } from '../studio-errors'
@@ -57,6 +58,7 @@ export function WhoPicker({ label, chosen, onChoose, find, disabled = false, fie
   const isShown = isOpen && chosen === null && words.trim() !== ''
   const options = isShown ? found : []
   const list = useRef<HTMLUListElement>(null)
+  useListRoom(list, isShown, active)
 
   // Whoever was added leaves the field empty for the next one
   const [was, setWas] = useState(chosen)
@@ -64,7 +66,6 @@ export function WhoPicker({ label, chosen, onChoose, find, disabled = false, fie
     setWas(chosen)
     if (chosen === null && !isOpen) setWords('')
   }
-  useEffect(() => { list.current?.children[active]?.scrollIntoView({ block: 'nearest' }) }, [active])
 
   const choose = ({ who, there }: Found['found'][number]) => {
     if (there !== null) return

@@ -21,8 +21,8 @@ const ON = 'NEXGILE_TEST_PARTS_ON'
 export const noteParts = (keys: readonly string[]): void => { process.env[ON] = keys.join(' ') }
 export const partsOn = (): readonly string[] => (process.env[ON] ?? '').split(' ').filter(Boolean)
 
-/** They name a switch for what is cleared away after a test, and every second file imports them. */
-const FOR_ALL = new Set(['fixtures.ts', 'workspace.ts', 'admin.ts'])
+/** They name a switch for what is cleared away after a test, or as an example, as this file does, and every second file imports them. */
+const FOR_ALL = new Set(['fixtures.ts', 'workspace.ts', 'admin.ts', 'parts.ts'])
 /** Switches that the platform's client names for everybody: `PERSONAL_SECRETS_FLAG`. A test that says this word is about that part too. */
 const WORDS = new Map(Object.entries(platform).flatMap(([word, key]) => (/_FLAG$/.test(word) && typeof key === 'string' ? [[word, key] as const] : [])))
 const texts = new Map<string, { names: readonly string[]; imports: readonly string[] }>()

@@ -221,8 +221,8 @@ describe('events', () => {
 it('a colleague works in Zendesk, and a world begins with the tickets of a test', async () => {
   await apps.do('zendesk', 'change', { person: 'eddie', ticket: FIRE, status: 'solved', note: 'Done' })
   expect(state().tickets[0]).toMatchObject({ status: 'solved', comments: [{ isPublic: true }, { from: 'editor@acme.test', isPublic: false, body: 'Done' }] })
-  expect(apps.do('zendesk', 'change', { person: 'eddie', ticket: FIRE, status: 'gone' })).rejects.toThrow('is not one of')
-  expect(apps.do('zendesk', 'write', { customer: 'nobody', text: 'x' })).rejects.toThrow('there is no customer')
+  await expect(apps.do('zendesk', 'change', { person: 'eddie', ticket: FIRE, status: 'gone' })).rejects.toThrow('is not one of')
+  await expect(apps.do('zendesk', 'write', { customer: 'nobody', text: 'x' })).rejects.toThrow('there is no customer')
   const world = apps.openWorld({ zendesk: { tickets: [{ id: 7, customer: 'percy', subject: 'One', text: 'x', fields: { contract: 'contract_none' } }] } })
   expect(world.state('zendesk').tickets).toMatchObject([{ id: 7, customer: 'percy@kunde.test', fields: { Contract: 'contract_none' } }])
   world.close()

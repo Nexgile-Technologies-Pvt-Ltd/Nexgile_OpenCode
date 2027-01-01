@@ -430,7 +430,8 @@ describe('limits', () => {
   })
 })
 
-describe("a person's own editor (SHW-6)", () => {
+// Windows has no such editor: it needs a sandbox for each person, and the way to it is a socket of Linux's (docs/cloud/own-machines-windows-macos.md)
+describe.skipIf(process.platform === 'win32')("a person's own editor (SHW-6)", () => {
   const [EDDIE, MIA] = [randomUUID(), randomUUID()]
   /** The sandbox of an editor: its bridge, and behind it something that says who asked. */
   const editor = async () => {

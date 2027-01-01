@@ -551,6 +551,7 @@ const NUMBER: Shape = copied({
     unit: value(unclear, optional),
     rates: value(unclear, { ...optional, covers: ['object', 'day'] }),
     day: value(unclear, optional),
+    looks_back: value(unclear, optional),
     also: { as: 'set', one: neutral, optional: true },
     // without it nobody notices that the number is worked out in a wrong way
     known: value(guards(), { ...optional, covers: ['from', 'to', 'where', 'is'] }),

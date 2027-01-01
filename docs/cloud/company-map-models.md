@@ -36,17 +36,19 @@ If both say the same, there is nothing to choose.
 
 ## Why a number was not tried
 
+Beside the number stands **Could not be tried**, with the reason.
+
 | It says | What it means |
 | --- | --- |
-| Its table is not connected | no source that you may ask has the table. A source that you may not ask is said in the same words |
-| Only a Runtime reaches it | the source can be asked by agents in the house, and not from this page |
-| The source cannot be asked now | the database is paused, was not checked yet, or does not answer |
-| The table is not shown | the database does not show the table to questions, or has it no more |
-| A closed column | the number counts a column that somebody closed there |
-| Too much for one question | it would read more than the limits of the database allow |
-| The formula does not fit | the object or the formula has a mistake, with the sentence that says which |
-| Refused | the database, or the check in front of it, did not take the question |
-| No answer | the database gave none in time. Try it again |
+| its table is in no source that you can ask | No source that is connected and open for you has the table. One that you may not ask is said in the same words |
+| only a Runtime in your network reaches its source | The source can be asked by agents in the house, and not from this page |
+| its source cannot be asked at the moment | The database is paused, was not checked yet, or does not answer |
+| its source does not show this table any more | The database does not show the table to questions, or has it no more |
+| it counts a column that is closed in the source | Somebody closed the column there |
+| it would read more than the limits of the source allow | The [limits](data-connections.md) of the database are smaller than what the number has to read |
+| its formula does not fit its object | The object or the formula has a mistake, with the sentence that says which |
+| the source did not take the question | The database, or the check in front of it, refused it |
+| the source gave no answer | There was none in time. Try it again |
 
 A number over a personal field, such as a salary, is checked and its value is not shown.
 

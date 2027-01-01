@@ -136,6 +136,7 @@ export function UploadedCodePanel({ orgId, orgSlug, projectId, projectKey, clien
   const id = useId()
   const { state, reload } = useUploads({ orgId, projectId, client })
   const items = state.status === 'ready' ? state.value.filter((i) => i.current) : []
+  if (state.status === 'loading') return <div data-answer-waits="" />
   // the rest of the page does without it
   if (items.length === 0) return null
   return (

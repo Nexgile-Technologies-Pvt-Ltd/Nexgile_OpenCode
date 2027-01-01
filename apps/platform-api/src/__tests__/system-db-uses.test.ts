@@ -61,6 +61,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'db.server_stats',
       'drift.differences',
       'email.send',
+      'endings.due',
       'environments',
       'file_transfers.sweep',
       'flags',

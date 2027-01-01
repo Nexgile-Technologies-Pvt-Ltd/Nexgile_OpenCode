@@ -170,7 +170,7 @@ export function openConsole(folder: string, options: { basePath: string; version
     visitors,
     answer(request, path) {
       const file = files.get(path)
-      // The names in assets/ have the hash of their content in them
+      // The names in assets/ have a hash of their content in them
       if (file) return send(request, file, { 'cache-control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache' })
       // A page of an older version asks for its code: an answer with a document would look like broken code
       if (/^\/(?:api|health|assets)(?:\/|$)/.test(path)) return null

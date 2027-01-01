@@ -29,20 +29,20 @@ describe('whether there can be one', () => {
     expect(phonePlace({ arch: 'x64', kvm: '/nowhere/kvm', trial: 'without-kvm' })).toEqual({ reason: null, devices: [], isSlow: true })
     await begin({ place })
     expect(w.phones.state()).toEqual({ status: 'not-here', reason: place.reason!, phones: [] })
-    expect(w.phones.start('android-15', mia)).rejects.toThrow(place.reason!)
+    await expect(w.phones.start('android-15', mia)).rejects.toThrow(place.reason!)
     expect(w.phones.facts()).toEqual({ reason: place.reason! })
   })
 
   test('a workspace with little memory, one whose licence nobody accepted, and one with the switch off offer none', async () => {
     await begin({ memoryMb: PHONE_LIMITS.memoryMb - 1 })
     expect(w.phones.state().status).toBe('too-small')
-    expect(w.phones.start('android-15', mia)).rejects.toThrow(PHONE_MESSAGES.tooSmall)
+    await expect(w.phones.start('android-15', mia)).rejects.toThrow(PHONE_MESSAGES.tooSmall)
     await w.end()
 
     const states = await begin()
     w.phones.setOffer(true, false)
     expect(states.at(-1)!.status).toBe('licence')
-    expect(w.phones.start('android-15', mia)).rejects.toThrow(PHONE_MESSAGES.licence)
+    await expect(w.phones.start('android-15', mia)).rejects.toThrow(PHONE_MESSAGES.licence)
     expect(existsSync(join(w.folder, 'home/.android/sdk/licenses/android-sdk-license'))).toBe(false)
     w.phones.setOffer(true, true)
     expect(readFileSync(join(w.folder, 'home/.android/sdk/licenses/android-sdk-license'), 'utf8')).toBe('\n24333f8a63b6825ea9c5514f83c2829b004d1fee')
@@ -50,7 +50,7 @@ describe('whether there can be one', () => {
     w.phones.setOffer(false, true)
     expect(w.phones.state().status).toBe('off')
     expect(w.phones.facts()).toBeNull()
-    expect(w.phones.start('android-15', mia)).rejects.toThrow(PHONE_MESSAGES.off)
+    await expect(w.phones.start('android-15', mia)).rejects.toThrow(PHONE_MESSAGES.off)
     expect(w.did).toEqual([])
   })
 
@@ -85,7 +85,7 @@ describe('a start', () => {
     expect(tools()).toEqual(before)
     expect(readdirSync(join(w.folder, 'data/tools/system-images')).sort()).toEqual(['android-11', 'android-15'])
     expect(w.phones.state().phones.map(({ id, system }) => [id, system])).toEqual([['phone-1', 'android-15'], ['phone-2', 'android-11']])
-    expect(w.phones.start('android-15', mia)).rejects.toThrow(PHONE_MESSAGES.tooMany)
+    await expect(w.phones.start('android-15', mia)).rejects.toThrow(PHONE_MESSAGES.tooMany)
   })
 
   test.each([
@@ -103,10 +103,10 @@ describe('a start', () => {
     let free = PHONE_LIMITS.freeMb - 1
     let disk = 100 * 2 ** 30
     await begin({ isFetched: false, freeMemoryMb: () => free, freeDiskBytes: () => disk })
-    expect(w.phones.start('android-15', mia)).rejects.toThrow(`A phone needs 3200 MB of free memory, and this workspace has ${free} MB free. End what you do not need`)
+    await expect(w.phones.start('android-15', mia)).rejects.toThrow(`A phone needs 3200 MB of free memory, and this workspace has ${free} MB free. End what you do not need`)
     free = 8_000
     disk = FIRST_START_BYTES
-    expect(w.phones.start('android-15', mia)).rejects.toThrow(/needs 10\.\d GB of free disk for its start, and this workspace has 7\.2 GB free/)
+    await expect(w.phones.start('android-15', mia)).rejects.toThrow(/needs 10\.\d GB of free disk for its start, and this workspace has 7\.2 GB free/)
     expect(w.did).toEqual([])
     expect(w.phones.state().phones).toEqual([])
   })
@@ -123,7 +123,7 @@ describe('a start', () => {
   test('the memory of one that still starts is counted for the next', async () => {
     await begin({ freeMemoryMb: () => PHONE_LIMITS.freeMb * 2 - 1, bootMs: 60_000 })
     await w.phones.start('android-15', mia)
-    expect(w.phones.start('android-15', mia)).rejects.toThrow('beside the phone that runs')
+    await expect(w.phones.start('android-15', mia)).rejects.toThrow('beside the phone that runs')
   })
 
   test('two people press Start at the same time: one phone each at most, and never a third', async () => {
@@ -156,7 +156,7 @@ describe('a start', () => {
 
   test('a person who may only watch starts none', async () => {
     await begin()
-    expect(w.phones.start('android-15', person('vic', { role: 'viewer' }))).rejects.toThrow()
+    await expect(w.phones.start('android-15', person('vic', { role: 'viewer' }))).rejects.toThrow()
     expect(w.did).toEqual([])
   })
 })
@@ -333,8 +333,8 @@ describe('a person', () => {
     await until(() => isUp())
     w.phones.takeover('phone-1', 'take-over', mia)
     expect(w.phones.state().phones[0]!.holder).toMatchObject({ name: 'mia' })
-    expect(w.phones.act('phone-1', { do: 'dark', on: true }, tom)).rejects.toThrow('mia')
-    expect(w.phones.stop('phone-1', tom)).rejects.toThrow('mia')
+    await expect(w.phones.act('phone-1', { do: 'dark', on: true }, tom)).rejects.toThrow('mia')
+    await expect(w.phones.stop('phone-1', tom)).rejects.toThrow('mia')
     await w.phones.act('phone-1', { do: 'dark', on: true }, mia)
     w.phones.takeover('phone-1', 'give-back', mia)
     expect(w.phones.state().phones[0]!.holder).toBeUndefined()
@@ -343,9 +343,9 @@ describe('a person', () => {
 
   test('one that is not there any more, and one that starts, say so', async () => {
     await begin({ bootMs: 60_000 })
-    expect(w.phones.act('phone-1', { do: 'home' }, mia)).rejects.toThrow(PHONE_MESSAGES.gone)
+    await expect(w.phones.act('phone-1', { do: 'home' }, mia)).rejects.toThrow(PHONE_MESSAGES.gone)
     await w.phones.start('android-15', mia)
-    expect(w.phones.act('phone-1', { do: 'home' }, mia)).rejects.toThrow(PHONE_MESSAGES.gone)
+    await expect(w.phones.act('phone-1', { do: 'home' }, mia)).rejects.toThrow(PHONE_MESSAGES.gone)
     expect(() => w.phones.takeover('phone-1', 'take-over', mia)).toThrow(PHONE_MESSAGES.gone)
     expect(await w.phones.input('phone-2', [], mia)).toMatchObject({ accepted: false })
     // It can be ended while it starts

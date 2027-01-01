@@ -262,7 +262,8 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
             began = performance.now()
             if (made) sent.asked = made.asked
             const leftMs = Math.max(1, Math.floor(end - performance.now()))
-            const timeoutMs = Math.min(readMs, leftMs, call.timeoutMs)
+            // an index gives the first rows at once. Where nearly no row fits, it is the long way, and there has to be time for the other one
+            const timeoutMs = Math.ceil(Math.min(readMs, leftMs, call.timeoutMs) / (made?.early && made.question ? 2 : 1))
             if (made?.pipeline) return asking(session).askDocuments({ question: made.pipeline, limit: made.limit, mostBytes: made.allowed.mostBytes, timeoutMs, label, ...(into && { into }) }, over.signal)
             // the time in which a warehouse wakes up is on top of the time of the question, and never a part of it
             return session.read({ question: question!, person, ...most, timeoutMs, withinMs: leftMs, label, ...(into && { into }) }, over.signal)
@@ -290,8 +291,8 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
           if (error.kind === 'not_sent' || error.code === 'too_expensive') delete sent.asked
           // whoever puts the rows together has some of them, and they cannot be taken back
           if (attempt === TRIES || hasGiven) throw error
-          // the faster way needs more memory than the database gives to one step
-          if (made?.early && error.code === 'too_much') {
+          // the faster way needs more memory than the database gives to one step, or goes through very many rows before it finds enough of them
+          if (made?.early && (error.code === 'too_much' || (made.question && error.code === 'timeout'))) {
             isPlain = true
             continue
           }

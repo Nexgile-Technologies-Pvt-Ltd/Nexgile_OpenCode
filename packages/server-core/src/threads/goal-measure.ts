@@ -9,13 +9,14 @@
  *   runs, and what the person named. When one of them is another than when the person set the goal, the value does not count.
  */
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { basename, dirname, join, posix } from 'node:path'
 import { commandSecrets } from '@nexgile/shared/agent/secret-output'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getCommandLauncher, type LaunchPlan } from '@nexgile/shared/sandbox/command-launcher'
 import { CHECK_FILES, filesNamedBy, isAskedOnce, isNamedBy, middleOf, numberAt, printedNumber, scriptsNamedBy, type Goal, type GoalMeasure, type GoalValue } from '@nexgile/shared/threads/goals'
 import { outputTail } from '@nexgile/shared/threads/worktrees'
+import { removeFolder } from '@nexgile/shared/utils/remove-folder'
 import { gitReason } from '../services/coding-repos/worktree'
 import type { ThreadGitHost } from './git-host'
 import { ADD_TIMEOUT_MS, git, gitText, type ThreadWorktrees } from './worktrees'
@@ -172,7 +173,7 @@ export class GoalMeasurer {
   private async remove(repoRoot: string, folder: string): Promise<void> {
     if (!existsSync(folder)) return
     await git(repoRoot, ['worktree', 'remove', '--force', '--force', folder], { timeoutMs: ADD_TIMEOUT_MS })
-    rmSync(folder, { recursive: true, force: true, maxRetries: 3 })
+    await removeFolder(folder)
     await git(repoRoot, ['worktree', 'prune'])
   }
 }

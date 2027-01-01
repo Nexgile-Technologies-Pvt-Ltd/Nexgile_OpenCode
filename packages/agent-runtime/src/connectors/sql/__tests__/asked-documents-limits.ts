@@ -135,6 +135,8 @@ export function askedLimitsTests(server: () => TestMongo): void {
       const teams = ['T-0', 'T-1', 'T-2'].map((name) => { const own = ids.filter((id) => team(id) === name); return [name, String(own.length), String(own.reduce((sum, id) => sum + (id % 7), 0))] })
       const newest = (own: (id: number) => boolean) => ids.filter(own).slice(-3).reverse().map((id) => [String(id), team(id)])
       expect(await linesOf('select p.team, count(*), sum(e.size) from event e join person p on e.person = p.no group by p.team order by 1')).toEqual(teams)
+      expect(await linesOf('select p.team, count(distinct e.id) from event e join person p on e.person = p.no group by p.team order by 1')).toEqual(teams.map(([name, count]) => [name!, count!]))
+      expect(await linesOf('select e.id, p.team from event e join person p on e.person = p.no order by p.team desc, e.id desc limit 3')).toEqual(newest((id) => team(id) === 'T-2'))
       expect(await linesOf('select e.id, p.team from event e left join person p on e.person = p.no order by e.at desc limit 3')).toEqual(newest(() => true))
       expect(await linesOf("select e.id, p.team from event e join person p on e.person = p.no where p.team = 'T-1' order by e.at desc limit 3")).toEqual(newest((id) => team(id) === 'T-1'))
     }, 60_000)

@@ -19,6 +19,8 @@ export interface UsedTable {
   called: string
   table: AskableTable
   isOptional: boolean
+  /** It came along with a column that stands in front of it (`beside.ts`), so a name alone is never one of its columns. */
+  isBeside?: true
 }
 export interface UsedColumn {
   used: UsedTable
@@ -57,6 +59,9 @@ export function found<T>(name: string, all: readonly T[], ways: ReadonlyArray<(o
   return []
 }
 
+/** Whether a thing brings this table together with others. */
+const isPartOf = (table: AskableTable, { thing }: AskableTable): boolean => thing?.parts.some((part) => part.table.id === table.id) ?? false
+
 export class Scope {
   readonly used: UsedTable[] = []
   readonly joins = new Map<UsedTable, JoinedBy>()
@@ -78,12 +83,12 @@ export class Scope {
     return fail('unknown_table', `There is no table "${name}". ${near === null ? '' : `Did you mean ${near}? `}The tables are ${listOf(tables.map((one) => one.name))}.`, { from, to })
   }
 
-  add(asked: AskedTableName, isOptional = false): UsedTable {
+  add(asked: AskedTableName & { isBeside?: true }, isOptional = false): UsedTable {
     const table = this.tableNamed(asked)
     const called = asked.as ?? asked.name
     if (this.used.some((one) => wordOf(one.called) === wordOf(called))) fail('two_meanings', `Two tables are called "${called}" here. Give each of them a name of its own: FROM ${table.name} AS a.`, asked)
     if (table.seen === null) fail('no_rows', `The person who asks may see no row of "${table.name}". Say so, and do not look for another way.`, asked)
-    const used = { as: `t${this.before + this.used.length}`, called, table, isOptional }
+    const used: UsedTable = { as: `t${this.before + this.used.length}`, called, table, isOptional, ...(asked.isBeside && { isBeside: true }) }
     this.used.push(used)
     return used
   }
@@ -117,6 +122,10 @@ export class Scope {
       }
       return way
     }
+    for (const { table, called } of others) {
+      const [whole, part] = isPartOf(own.table, table) ? [table.name, own.called] : isPartOf(table, own.table) ? [own.table.name, called] : []
+      if (whole !== undefined) return fail('unknown_link', `${whole} is made of ${part} and other tables, so a row of ${whole} has the columns of ${part} already. Leave ${part} out, and take its columns from ${whole}.`, spot)
+    }
     if (fitting.length > 1) return fail('two_meanings', `There are several links between these tables. Say which one is meant with ON: ${fitting.map(written).join(', or ')}.`, spot)
     const known = ways.length > 0 ? `Known is ${[...new Set(ways.map(written))].join(', or ')}.` : `${own.table.name} has a link to ${listOf(this.partnersOf(own.table)) || 'no other table'}.`
     return fail('unknown_link', `No link of the map brings ${own.called} together with ${others.map((one) => one.called).join(' or ')} in this way. ${known}`, spot)
@@ -125,16 +134,19 @@ export class Scope {
     return [...new Set(this.askable.links.flatMap(({ from, to }) => (from.table === table.id ? [to.table] : to.table === table.id ? [from.table] : [])))].map(queryName)
   }
 
+  /** Those that the query names itself: a column without a table in front of it is one of these. */
+  get named(): UsedTable[] { return this.used.filter(({ isBeside }) => isBeside !== true) }
+
   private usedIfAny(name: string): UsedTable | undefined {
     const wanted = wordOf(name)
     return this.used.find((one) => wordOf(one.called) === wanted) ?? this.only(this.used.filter((one) => [one.table.name, one.table.title, ...one.table.also].some((word) => wordOf(word) === wanted)))
   }
   /** Whether this name, with its table in front or not, is one of this query. */
   has(table: string | null, name: string): boolean {
-    return table === null ? this.columnsNamed(name, this.used).length > 0 : this.usedIfAny(table) !== undefined
+    return table === null ? this.columnsNamed(name, this.named).length > 0 : this.usedIfAny(table) !== undefined
   }
   usedNamed(name: string, spot: Spot): UsedTable {
-    return this.usedIfAny(name) ?? fail('unknown_table', `"${name}" is no table of this query. It has ${this.used.map((one) => one.called).join(', ')}.`, spot)
+    return this.usedIfAny(name) ?? fail('unknown_table', `"${name}" is no table of this query. It has ${this.used.map((one) => one.called).join(', ')}.${this.askable.tables.some((one) => wordOf(one.name) === wordOf(name)) ? ` Bring ${name} in with JOIN.` : ''}`, spot)
   }
   private only<T>(all: readonly T[]): T | undefined {
     return all.length === 1 ? all[0] : undefined
@@ -149,7 +161,7 @@ export class Scope {
 
   /** Null: no column has this name. */
   columnIfAny(table: string | null, name: string, spot: Spot): UsedColumn | null {
-    const hits = this.columnsNamed(name, table === null ? this.used : [this.usedNamed(table, spot)])
+    const hits = this.columnsNamed(name, table === null ? this.named : [this.usedNamed(table, spot)])
     if (hits.length > 1) fail('two_meanings', `"${name}" can be ${hits.map((one) => `${one.used.called}.${one.name}`).join(' or ')}. Write the table in front of it.`, spot)
     const [hit] = hits
     // the sentence says nothing that the list of the columns does not say
@@ -162,13 +174,14 @@ export class Scope {
     if (hit) return hit
     const number = table === null ? (this.numberNamed(name) ?? this.acrossNamed(name)) : null
     if (number) return fail('not_allowed', `"${number.name}" is a number of the company and no column: it is worked out over the rows already. Write it alone, as in SELECT ${number.name}${number.table === null ? '' : ` FROM ${queryName(number.table)}`}, and never inside of sum() or another function. A condition over it stands in HAVING.`, spot)
-    const tables = table === null ? this.used : [this.usedNamed(table, spot)]
+    const tables = table === null ? this.named : [this.usedNamed(table, spot)]
     const near = closest(name, tables.flatMap((one) => openColumns(one.table)))
     const elsewhere = this.askable.tables.filter((one) => !tables.some((used) => used.table === one) && openColumns(one).some((column) => wordOf(column) === wordOf(name)))
     return fail('unknown_field', [
       `There is no column "${name}" in ${tables.map((one) => one.called).join(' or ')}.${spot.isQuoted ? ' A text stands in single quotes, and a name in double ones.' : ''}`,
       ...(near === null ? [] : [`Did you mean ${near}?`]),
       ...(elsewhere.length > 0 ? [`${elsewhere.map((one) => one.name).join(' and ')} has one.`] : []),
+      ...elsewhere.flatMap((whole) => tables.filter(({ table }) => isPartOf(table, whole)).map(({ called }) => `${whole.name} is made of ${called} and other tables: ask ${whole.name} in place of ${called}.`)),
       ...tables.map((one) => `${one.called} has ${listOf(openColumns(one.table))}.`),
     ].join(' '), spot)
   }
@@ -204,7 +217,10 @@ export class Scope {
       const table = mine.table === used.table.id && mine.fields.length === 1 && mine.fields[0] === name ? this.askable.tables.find(({ id }) => id === theirs.table) : undefined
       return table === undefined || !isKeyOf(table, theirs.fields) || groups(table, table.name) === '' ? [] : [`JOIN ${table.name} ON ${used.called}.${name} = ${table.name}.${theirs.fields[0]!}, and group by ${groups(table, table.name)}`]
     }))
-    return ways.length === 0 ? '' : ` Write ${ways.join('; or ')}.`
+    if (ways.length > 0) return ` Write ${ways.join('; or ')}.`
+    const field = used.table.fields[name]!
+    // the limit of a customer, beside what they owe: the same in all rows of a group
+    return field.type === 'integer' || (field.type === 'string' && field.format === 'decimal') ? ` Leave it out of GROUP BY. When all rows of a group have the same one, write max(${used.called}.${name}), also in HAVING.` : ''
   }
 }
 

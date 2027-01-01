@@ -19,7 +19,7 @@ import { tableToCsv, tableXlsxBytes, type ExportColumn } from '../markdown/table
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '../ui/StyledDropdown'
 import { DataAnswerEntryContext } from './actions'
 import { AnswerChart, type AnswerMark } from './AnswerChart'
-import { changeOf, isSafe, numberInWords, olderInWords, priceInWords, sizeInWords, unitBeside } from './answer-format'
+import { changeOf, checkOf, isSafe, numberInWords, olderInWords, otherOf, priceInWords, sizeInWords, unitBeside } from './answer-format'
 import { Missing, WhereFrom } from './WhereFrom'
 
 /** The look of the buttons of the card. The first thing to do is `strong`. */
@@ -56,6 +56,7 @@ export function DataAnswerCard({ card, actions, said, marks, beside: below, hasT
   const notes = card.notes.filter(({ entry }) => entry === undefined || !isReadable || !card.counted?.some((one) => `${one.kind}/${one.id}` === entry))
   const row = card.look?.row ?? 'all'
   const change = changeOf(card, language)
+  const [checked, other] = [checkOf(check, language), otherOf(card, language)]
   const beside = unitBeside(unit)
   // rows without a name are numbers of nobody knows what: an approved one is called what the company calls it
   const approved = card.counted?.find((one) => one.kind === 'number' && one.id === card.checkedNumber)?.title
@@ -84,7 +85,7 @@ export function DataAnswerCard({ card, actions, said, marks, beside: below, hasT
           <span className="flex min-w-0 flex-wrap items-center gap-1.5">
             {said}
             {card.checkedNumber !== undefined && <span className="inline-flex items-center gap-1 rounded-full bg-success-tint px-2.5 py-0.5 text-caption font-medium text-success" data-answer-checked-number={card.checkedNumber}><BadgeCheck aria-hidden className="size-3.5" />{t('dataAnswer.checkedNumber')}</span>}
-            {kind !== 'nothing' && !card.notOurs && !(card.checkedNumber !== undefined && check.state === 'none') && <span className={cn('rounded-full px-2.5 py-0.5 text-caption font-medium', CHECKS[check.state])} data-answer-check={check.state}>{t(`dataAnswer.check.${check.state}`)}</span>}
+            {kind !== 'nothing' && !card.notOurs && !(card.checkedNumber !== undefined && check.state === 'none') && <span className={cn('rounded-full px-2.5 py-0.5 text-caption font-medium', CHECKS[check.state])} data-answer-check={check.state}>{t(checked.key, checked.values)}</span>}
           </span>
         </div>
         {card.notOurs && <div className="rounded-md bg-info-tint px-3 py-2 text-label wrap-anywhere" data-answer-not-ours="">{t('dataAnswer.notOurs')}</div>}
@@ -92,12 +93,12 @@ export function DataAnswerCard({ card, actions, said, marks, beside: below, hasT
         {card.outsideMap && <div className="text-label text-secondary wrap-anywhere" data-answer-outside-map="">{t('dataAnswer.outsideMap')}</div>}
         {card.notTaken && <NotTaken notTaken={card.notTaken} />}
         {card.ownRows && <div className="text-label text-secondary wrap-anywhere" data-answer-own-rows="">{t('dataAnswer.ownRows')}</div>}
-        {card.differs && card.differs.length > 0 && <ul className="m-0 flex list-none flex-col gap-1 p-0 text-label text-secondary wrap-anywhere" data-answer-systems="">{card.differs.map((one) => <li key={one}>{one}</li>)}</ul>}
+        {card.differs && card.differs.length > 0 && <ul className="!m-0 flex list-none flex-col gap-1 p-0 text-label text-secondary wrap-anywhere" data-answer-systems="">{card.differs.map((one) => <li key={one}>{one}</li>)}</ul>}
         {points && <AnswerChart points={points} unit={unit} row={row} language={language} title={card.question} marks={marks} />}
         {older && <div className="text-label text-secondary wrap-anywhere" data-answer-older={card.older!.labels.length}>{t(older.key, older.values)}</div>}
         {below}
         {why !== null && <div className="text-body wrap-anywhere" data-answer-why="">{why}</div>}
-        {check.state === 'differs' && check.value !== null && <div className="text-label text-secondary wrap-anywhere" data-answer-differs="">{t('dataAnswer.other', { value: numberInWords(check.value, unit, language) })}{check.because !== null && ` ${check.because}`}</div>}
+        {other && <div className="text-label text-secondary wrap-anywhere" data-answer-differs="">{t(other.key, other.values)}{check.because !== null && ` ${check.because}`}</div>}
         {(check.state === 'none' || (check.state === 'differs' && check.value === null)) && check.because !== null && <div className="text-label text-secondary wrap-anywhere" data-answer-because="">{check.because}</div>}
         {card.counted && <Counted counted={card.counted} at={card.mapAt ?? card.askedAt} />}
         <WhereFrom card={card} />

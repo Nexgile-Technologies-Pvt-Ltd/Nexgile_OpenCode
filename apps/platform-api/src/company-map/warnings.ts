@@ -5,13 +5,13 @@
  * itself, and not among fifty others.
  */
 import type { OrgTx } from '@nexgile/db'
-import { isSameTerm, textOfEntry, wordsOfEntry } from '@nexgile/agent-ontology/sayings'
+import { isSameTerm, Terms, textOfEntry, wordsOfEntry } from '@nexgile/agent-ontology/sayings'
 import type { OpenPoint } from '@nexgile/agent-ontology/entry'
 import type { CompanyMapKind } from '@nexgile/platform-client'
 import type { OpenSources } from './access.ts'
 import { isGroup, nameOf, namesIn } from './needs.ts'
 import { withoutPapers } from './papers/hide.ts'
-import { entriesCalled, readNamed, titleOf, type CompanyEntry } from './store.ts'
+import { entriesCalled, readEntries, readNamed, titleOf, type CompanyEntry } from './store.ts'
 
 type Written = Pick<CompanyEntry, 'kind' | 'content'>
 const MOST_TEXT = 300
@@ -19,19 +19,26 @@ const MOST_TWINS = 3
 
 /** With which other kinds an entry shares its names. A thing and the table in it may be called the same, and so may a thing and how many there are of it. */
 const SHARES: Readonly<Partial<Record<CompanyMapKind, readonly CompanyMapKind[]>>> = { word: ['word', 'number', 'thing'], number: ['number', 'word'], thing: ['thing', 'word'] }
+/** A word that stands for a thing is called as the thing is, and how many there are of it too: "Claim", and the number "Claims". */
+const standsForThing = ({ kind, content }: Written): boolean => kind === 'word' && isGroup(content.stands_for) && typeof content.stands_for.thing === 'string'
 
 const clip = (text: string): string => { const line = text.replace(/\s+/gu, ' ').trim(); return line.length > MOST_TEXT ? `${line.slice(0, MOST_TEXT - 1).trimEnd()}…` : line }
 
+const namesOf = ({ content }: Written): string[] => wordsOfEntry(content).filter((word) => word.trim() !== '')
 /** The entries that go by one of its names and say nothing of it, as it says nothing of them. */
-async function twinsOf(tx: OrgTx, open: OpenSources, { kind, content }: Written): Promise<OpenPoint[]> {
-  const among = SHARES[kind]
-  const own = wordsOfEntry(content).filter((word) => word.trim() !== '')
-  if (!among || own.length === 0) return []
+async function twinsOf(tx: OrgTx, open: OpenSources, entry: Written): Promise<OpenPoint[]> {
+  const among = SHARES[entry.kind]
+  const own = namesOf(entry)
+  return !among || own.length === 0 ? [] : twinsAmong(open, entry, (await entriesCalled(tx, own, among, open)).map((row) => row.entry))
+}
+function twinsAmong(open: OpenSources, { kind, content }: Written, others: Iterable<Written>): OpenPoint[] {
+  const own = namesOf({ kind, content })
   const name = nameOf({ kind, id: content.id })
   const names = new Set(namesIn(kind, content).map(nameOf))
   const found: OpenPoint[] = []
-  for (const { entry } of await entriesCalled(tx, own, among, open)) {
+  for (const entry of others) {
     const other = nameOf({ kind: entry.kind, id: entry.content.id })
+    if ((entry.kind === 'number' && standsForThing({ kind, content })) || (kind === 'number' && standsForThing(entry))) continue
     if (other === name || names.has(other) || namesIn(entry.kind, entry.content).some((key) => nameOf(key) === name)) continue
     const theirs = withoutPapers(entry.content, open.closed)
     const shared = own.find((word) => wordsOfEntry(theirs).some((one) => isSameTerm(one, word)))
@@ -91,4 +98,26 @@ export async function warnedOf(tx: OrgTx, open: OpenSources, entry: Written): Pr
   if (!SHARES[entry.kind] && entry.kind !== 'link') return []
   const { rows } = await readNamed(tx, entry.kind, entry.content, open)
   return warningsOf(tx, open, entry, rows.flatMap(({ removed, entry: other }) => (removed ? [] : [other])))
+}
+
+/**
+ * Which of these have something against them that only the whole map knows, by their names: the same answer as `warnedOf` gives for each of them, for a list or a picture of many.
+ * `all`: every entry as it is written now, as far as this person sees it. Null: what has to be known of the others is read.
+ */
+export async function warnedAmong(tx: OrgTx, open: OpenSources, some: readonly Written[], all: readonly Written[] | null): Promise<Set<string>> {
+  const asked = some.filter(({ kind }) => SHARES[kind] !== undefined || kind === 'link')
+  if (asked.length === 0) return new Set()
+  const named = asked.filter((entry) => SHARES[entry.kind] !== undefined)
+  const others = all ?? (await entriesCalled(tx, named.flatMap(namesOf), ['word', 'number', 'thing'], open, 200 * Math.max(1, named.length))).map(({ entry }) => entry)
+  const objects = all ?? (await readEntries(tx, [...new Set(asked.flatMap((entry) => endsOf(entry).map(({ object }) => object)))].map((id) => ({ kind: 'object' as const, id })), open)).flatMap(({ removed, entry }) => (removed ? [] : [entry]))
+  const joins = new Map(objects.flatMap((entry) => (entry.kind === 'object' ? [[entry.content.id, entry] as const] : [])))
+  const nameFor = ({ kind, content }: Written): string => nameOf({ kind, id: content.id })
+  const against = new Set(asked.filter((entry) => notJoined(entry, endsOf(entry).flatMap(({ object }) => joins.get(object) ?? [])).length > 0).map(nameFor))
+  const terms = new Terms<Written>()
+  for (const entry of named) if (!against.has(nameFor(entry))) for (const name of namesOf(entry)) terms.add(name, entry)
+  for (const other of others) {
+    if (!SHARES[other.kind]) continue
+    for (const one of new Set(namesOf(other).flatMap((name) => terms.same(name)))) if (!against.has(nameFor(one)) && SHARES[one.kind]!.includes(other.kind) && twinsAmong(open, one, [other]).length > 0) against.add(nameFor(one))
+  }
+  return against
 }

@@ -7,6 +7,7 @@ import type { RecoveryReport, RecoveryReportLine } from '@nexgile/platform-clien
 import { N } from '@nexgile/spec-editor'
 import { decidedWords, groupWords, kindWords, leftOutFiles, leftOutWords, missingWords, modelLines, reportHead, sideWords, type ReportSay } from '@nexgile/spec-model/run-report-words'
 import type { JSONContent } from '@tiptap/core'
+import { onPaper } from '../../languages/in-place.ts'
 
 export interface ReportWords extends ReportSay {
   /** A day in the reader's time zone. */
@@ -58,7 +59,9 @@ function linesOf(all: readonly RecoveryReportLine[], others: readonly RecoveryRe
   )
 }
 
-export function reportDocument(report: RecoveryReport, words: ReportWords): JSONContent {
+export const reportDocument = (report: RecoveryReport, words: ReportWords): JSONContent => onPaper(report, (held) => documentOf(held, words))
+
+function documentOf(report: RecoveryReport, words: ReportWords): JSONContent {
   const { t, number, money } = words
   const { counts, written: w, checked, lines: all } = report
   const content: JSONContent[] = [

@@ -575,6 +575,7 @@ const [
   { startHeartbeat },
   githubHostHooks,
   { refuseScriptFrontMatter },
+  { setGitIsBoxed },
   { TrustService },
   { setTrustService },
   { pushCloudWorkspaceStatus, setDiskFullSource },
@@ -653,6 +654,7 @@ const [
   import('./heartbeat.ts'),
   import('@nexgile/server-core/github-host-hooks'),
   import('@nexgile/shared/utils/front-matter-safety'),
+  import('@nexgile/shared/git/own-programs'),
   import('./trust/service.ts'),
   import('./trust/channels.ts'),
   import('./github/cloud-workspace.ts'),
@@ -984,6 +986,8 @@ const tellTried = workItemTriedNotifier({
 // RUN-05: front matter written as JavaScript would run inside this process when a trusted repository's skill or
 // agent file is read; it is refused before the engine reads any file.
 refuseScriptFrontMatter()
+// Each Git of the workspace runs in its box (git-sandbox), so a repository's own Git settings start nothing outside of it.
+setGitIsBoxed(true)
 // RUN-05: a thread worktree in the config folder is trusted only while its checkout is (untrusting reaches it too).
 setConfigFolderTrustRule(worktreeTrustRule(cfg.configDir))
 type HandlerDeps = import('@nexgile/server-core/handlers').HandlerDeps

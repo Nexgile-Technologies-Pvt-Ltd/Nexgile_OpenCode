@@ -682,6 +682,22 @@ describe('GitHub writes that fail', () => {
     expect(log.lines.some((l) => l.includes('"event":"drift.github_write_failed"') && l.includes('"status":"404"'))).toBe(true)
   })
 
+  test('C4: GitHub makes the check and its answer is lost: the next try goes on with it, and there is one', async () => {
+    const off = gh.fault({ method: 'POST', path: `/repos/${REPO.alpha}/check-runs`, status: 502, body: { message: 'Bad gateway' }, times: 1, isDone: true })
+    try {
+      const n = await open(REPO.alpha, 'NEX-3 The answer is lost', { head: 'nex-3-lost' })
+      expect((await run(WEBHOOK_JOB)).filter(Boolean)).toEqual([])
+      expect((await run(PULL_REQUEST_JOB)).filter(Boolean)).toEqual([])
+      expect((await run(GITHUB_WRITE_JOB)).map((e) => e?.name ?? null)).toEqual(['GitHubRequestError'])
+      expect((await run(GITHUB_WRITE_JOB)).filter(Boolean)).toEqual([])
+      const runs = runsOf(REPO.alpha, headOf(REPO.alpha, n))
+      expect(runs).toHaveLength(1)
+      expect((await rowsOf(REPO.alpha, n))[0]!.checkRunId).toBe(runs[0]!.id)
+    } finally {
+      off()
+    }
+  })
+
   test('C4: a 5xx is tried four times, then the row is stale (github_unavailable); Retry writes it again', async () => {
     const off = gh.fault({ method: 'POST', path: `/repos/${REPO.alpha}/check-runs`, status: 502, body: { message: 'Bad gateway' } })
     let n = 0

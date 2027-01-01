@@ -189,3 +189,11 @@ describe('the file of the report', () => {
     expect(items(below(early, 'What was left out'))).toEqual(['Tools and build scripts: Scripts that build the shop. 7 files (scripts)', 'Only a plan, no code: Gift cards.'])
   })
 })
+
+test('a source and a person with names in Arabic keep their place beside our words and numbers (#2509)', () => {
+  const [name, sign] = ['كريم', '\u200e']
+  const blocks = tree({ leftOut: [{ why: 'not_wanted', text: name, files: 3, names: [] }], lines: [line({ title: name, state: 'decided', decision: { choice: 'other', text: name, why: null, by: { ...kim, name }, at: '2026-12-29T10:00:00.000Z', where: 'here' } })] })
+  expect(items(below(blocks, 'What was left out'))).toEqual([`Not wanted, says a source: ${name}${sign}. 3 files`])
+  const said = blocks.flatMap((b) => (b.type === 'table' ? rowsOf([b]).flat().flatMap((cell) => cell.split('\n')) : []))
+  expect(said).toEqual(expect.arrayContaining([name, `${sign}${name}${sign}, 2026-12-29`]))
+})

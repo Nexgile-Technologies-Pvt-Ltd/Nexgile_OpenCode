@@ -127,8 +127,17 @@ export class Answers {
 
   /** Ends when the page knows what holds since the last change: when all that it has asked since then has its answer, or none comes. After `mostMs` in any case. */
   async whatHolds(mostMs: number): Promise<void> {
-    const asked = [...this.entries.values()].filter(({ listeners, open, lastAt }) => open > 0 && listeners.size > 0 && lastAt >= this.changedTick)
-    await Promise.race([Promise.all(asked.map(({ last }) => last)), new Promise((done) => setTimeout(done, mostMs))])
+    await Promise.race([Promise.all(this.askedSince().map(({ last }) => last)), new Promise((done) => setTimeout(done, mostMs))])
+  }
+
+  /** The page has asked what became of a change, and has no answer yet: what opens now would show what was there before, and send it. An answer that takes longer than others is about something else. */
+  isCatchingUp(): boolean {
+    return this.askedSince().some(({ lastAt, timeoutMs }) => timeoutMs === undefined && lastAt <= this.changedTick + AFTER_MS)
+  }
+
+  /** What the page has asked since the last change, and waits for. */
+  private askedSince(): Entry[] {
+    return [...this.entries.values()].filter(({ listeners, open, lastAt }) => open > 0 && listeners.size > 0 && lastAt >= this.changedTick)
   }
 
   /** What is on the page and ended with a mistake of the Runtime. */

@@ -30,7 +30,7 @@ const server = 'https://app.example.test'
 
 test('only the address is needed; everything else has a value that is safe', () => {
   const s = read({ server: `${server}/` })
-  expect(s).toMatchObject({ server, labels: [], isolation: 'container', limits: {}, graphics: {}, phones: false, network: { reach: [], windows: [] }, updates: { automatic: true, from: '02:00', to: '05:00', releaseKeys: [] } })
+  expect(s).toMatchObject({ server, labels: [], isolation: 'container', limits: {}, graphics: {}, phones: false, network: { reach: [], windows: [], macos: [] }, updates: { automatic: true, from: '02:00', to: '05:00', releaseKeys: [] } })
   expect(s.image).toBeUndefined()
   expect(isLocal(s)).toBe(false)
   expect(gatewayVariables(s, null)).toEqual([['NEXGILE_EGRESS_MACHINE_NETWORKS', '']])
@@ -129,6 +129,9 @@ test('on Windows and macOS the file may name a folder on another disk, and nothi
   writeFileSync(file, JSON.stringify({ server, network: { windows: ['10.20.0.5/32'] } }))
   expect(readSettings(file, null, 'windows').network.windows).toEqual(['10.20.0.5/32'])
   for (const other of ['linux', 'macos'] as const) expect(() => readSettings(file, null, other)).toThrow('"network.windows" is only for machines with Windows')
+  writeFileSync(file, JSON.stringify({ server, network: { macos: ['10.20.0.5/32'] } }))
+  expect(readSettings(file, null, 'macos').network.macos).toEqual(['10.20.0.5/32'])
+  for (const other of ['linux', 'windows'] as const) expect(() => readSettings(file, null, other)).toThrow('"network.macos" is only for machines with macOS')
   // a command that needs the folder alone does not guess when the file cannot be read: "remove" would look in the wrong place
   writeFileSync(file, '{')
   expect(() => folderOf(file, 'macos')).toThrow('is not JSON')

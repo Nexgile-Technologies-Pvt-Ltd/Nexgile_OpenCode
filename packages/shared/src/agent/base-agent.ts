@@ -106,6 +106,7 @@ import { normalizeAgentId, RESERVED_AGENT_IDS } from '../agents/builtin.ts';
 // Steering files (E6-1): per-turn context shared by every backend
 import {
   buildSteeringContext,
+  claudeMdForSubAgent,
   extractMentionedFilePaths,
   extractToolInputFilePaths,
   resolveSteeringMentions,
@@ -2637,6 +2638,7 @@ ${formattedMessages}
         message,
         involvedFiles,
         shown: this.steeringShown,
+        claudeMd: this.givesClaudeMd(),
         // #[[file:]] / #[[folder:]] references never bring in files the agent ignore files exclude
         ...(ignoreChecker ? { isIgnored: (relativePath: string) => ignoreChecker.isIgnored(relativePath, { cwd: projectRoot }) } : {}),
       });
@@ -2649,6 +2651,20 @@ ${formattedMessages}
       this.debug(`[steering] Failed to build steering context: ${error instanceof Error ? error.message : String(error)}`);
       return null;
     }
+  }
+
+  /** Whether a chat gets what a repository wrote for the Claude program (`CLAUDE.md`, `.claude/rules`): only the engine that is that program. */
+  protected givesClaudeMd(): boolean {
+    return false;
+  }
+
+  /** The same for a sub-agent, which begins without a word of the conversation. */
+  claudeMdForSubAgent(): string | null {
+    const workspaceRootPath = this.config.workspace?.rootPath;
+    if (!workspaceRootPath || getSessionReadScope(this.config.session?.id)) return null;
+    const projectRoot = resolveNexgileProjectRoot({ workspaceRootPath, workingDirectory: this.config.session?.workingDirectory });
+    const ignoreChecker = this.getAgentIgnoreChecker();
+    return claudeMdForSubAgent({ projectRoot, ...(ignoreChecker ? { isIgnored: (relativePath: string) => ignoreChecker.isIgnored(relativePath, { cwd: projectRoot }) } : {}) });
   }
 
   /**

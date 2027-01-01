@@ -96,6 +96,8 @@ interface Column {
   name: string
   sort: ColumnSort
   field: Columns[string]
+  /** The database says that something stands there in each row. */
+  isFilled: boolean
   /** Of its table. */
   clocks: Clocks
 }
@@ -406,6 +408,22 @@ export class RowsWriter {
     return this.sql.exactly?.(text) ?? text
   }
 
+  /**
+   * A column by which an index of the company has the rows in the same order as what is shown of it. `isSame`: two rows that show the same are the same there too, and
+   * not two seconds of one minute. `only`: what leaves out the rows that show nothing, when they would stand in front or between the others. Null: there is no such column.
+   */
+  byIndex(name: string, isDescending: boolean, isOptional: boolean): { sql: string; isSame: boolean; only: string | null } | null {
+    const { byIndex } = this.sql
+    if (!byIndex) return null
+    const { name: sql, sort, field, isFilled } = this.column(name)
+    if (this.isText(name)) return sort.kind !== 'text' || this.sql.inOrder || this.sql.text(sql, sort) !== sql ? null : { sql, isSame: true, only: byIndex.filled(sql, sort) }
+    const isDay = sort.kind === 'date' || sort.kind === 'moment'
+    if (field.type === 'boolean' || (!isDay && sort.kind !== 'integer' && sort.kind !== 'decimal')) return null
+    const isAlwaysThere = isFilled && !isOptional && !(isDay && byIndex.hasZeroDays)
+    const isSame = isDay ? this.sql.timeSort(sort) === 'day' : !/float|double|real/i.test(sort.type)
+    return { sql, isSame, only: isAlwaysThere || byIndex.empty === (isDescending ? 'first' : 'last') ? null : byIndex.filled(sql, sort) }
+  }
+
   /** A value of a key as the database gave it, to be compared with the same key. */
   valueOf(key: CheckedKey, cell: string): string {
     if (key.kind === 'field' && this.isText(key.field)) return this.place(cell)
@@ -565,7 +583,7 @@ export class RowsWriter {
     const written = field.column ?? name
     // whether capitals count in a name, the check of the table has asked already
     const there = columnIn(table, written) ?? table.columns.find((column) => column.name.toLowerCase() === written.toLowerCase())
-    return { id: path, name: `${alias}.${this.sql.quoted(there?.name ?? field.column ?? name)}`, sort: there ?? UNKNOWN_SORT, field, clocks }
+    return { id: path, name: `${alias}.${this.sql.quoted(there?.name ?? field.column ?? name)}`, sort: there ?? UNKNOWN_SORT, field, isFilled: there?.nullable === false, clocks }
   }
 }
 

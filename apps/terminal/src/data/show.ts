@@ -2,7 +2,7 @@
 import type { MapAnswer } from '@nexgile/platform-client'
 import type { CompanyMapNumberOffer, CompanyMapNumberValue } from '@nexgile/platform-client/schemas/company-map-numbers'
 import { CSV_BEGIN, csvLines, csvNumber } from '@nexgile/shared/audit/csv'
-import { changeOf, isSafe, numberInWords, priceInWords, sizeInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
+import { changeOf, checkOf, isSafe, numberInWords, otherOf, priceInWords, sizeInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
 import { restsInWords } from '@nexgile/shared/databases/missing'
 import type { Tone } from '../screen/colors'
 import { clean, fit, lineWidth, pad, width, wrap, type Line, type Piece } from '../screen/text'
@@ -24,6 +24,8 @@ export interface Shown {
   number: { id: string; title: string } | null
   counted: Array<{ kind: string; id: string; title: string }>
   check: Card['check']['state']
+  /** The sources that only the second way asked. */
+  checkedIn: string[]
   sources: string[]
   askedAt: string | null
   /** When the version of the map was approved with which it was asked. */
@@ -43,13 +45,14 @@ export function ofCard(answer: MapAnswer, at: { organisation: string; as: string
   const card = answer.card!
   const { points, look, check, counted = [] } = card
   const change = changeOf(card, 'en')
+  const other = otherOf(card, 'en')
   const rests = restsInWords(card, 'en', t)
   const number = counted.find(({ kind, id }) => kind === 'number' && id === card.checkedNumber)
   return {
     id: answer.id, question: answer.question, ...at, value: card.kind === 'number' ? card.value : null, unit: card.unit, period: card.period,
     table: points && { heads: [look?.labelColumn ?? '', ...(points.series.length > 1 ? [look?.seriesColumn ?? ''] : [])], columns: points.series.map(({ name }) => name), rows: points.labels.map((label, row) => ({ of: [label], values: points.series.map(({ values }) => values[row] ?? null) })), isCut: points.isCut },
     number: card.checkedNumber === undefined ? null : { id: card.checkedNumber, title: number?.title ?? card.checkedNumber },
-    counted: counted.map(({ kind, id, title }) => ({ kind, id, title })), check: check.state, sources: [card.connection], askedAt: card.askedAt, mapAt: card.mapAt ?? null,
+    counted: counted.map(({ kind, id, title }) => ({ kind, id, title })), check: check.state, checkedIn: check.sources ?? [], sources: [card.connection], askedAt: card.askedAt, mapAt: card.mapAt ?? null,
     says: [
       ...(card.dataUntil === null ? [] : [t('dataAnswer.asOf', { time: card.dataUntil })]),
       ...(change === null ? [] : [t(change.key, change.values)]),
@@ -60,7 +63,7 @@ export function ofCard(answer: MapAnswer, at: { organisation: string; as: string
       ...(card.ownRows ? [t('dataAnswer.ownRows')] : []),
       ...(card.differs ?? []),
       ...(card.why === null ? [] : [card.why]),
-      ...(check.state === 'differs' && check.value !== null ? [t('dataAnswer.other', { value: numberInWords(check.value, card.unit, 'en') })] : []),
+      ...(other === null ? [] : [t(other.key, other.values)]),
       ...(check.state !== 'same' && check.because !== null ? [check.because] : []),
       ...rests.below,
       ...card.notes.filter(({ entry }) => !counted.some(({ kind, id }) => entry === `${kind}/${id}`)).map(({ about, note, by, entry }) => t(entry !== undefined ? 'dataAnswer.noteOfMap' : by === null ? 'dataAnswer.noteOfNobody' : 'dataAnswer.note', { about, note, name: by ?? '' })),
@@ -81,7 +84,7 @@ export function ofNumber(question: string, { number, from, to, by, value, lines,
   return {
     id: null, question, ...at, value: lines === null ? value : null, unit, period,
     table: lines && { heads: by.map((one) => splits.find((split) => split.by === one)?.title ?? one), columns: [''], rows: lines.map((row) => ({ of: row.of, values: [row.value] })), isCut: false },
-    number: { id, title }, counted: [{ kind: 'number', id, title }], check: 'none', sources, askedAt, mapAt: version?.at ?? null, says: [...notes], statements: [], facts: [], usd: null,
+    number: { id, title }, counted: [{ kind: 'number', id, title }], check: 'none', checkedIn: [], sources, askedAt, mapAt: version?.at ?? null, says: [...notes], statements: [], facts: [], usd: null,
   }
 }
 
@@ -152,13 +155,14 @@ const since = (at: string, now: number): string => {
 const upper = (text: string): string => `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`
 
 export function textOf(shown: Shown, { cells, now, hasStatement = false, hasHint = false, mostLines = MOST_LINES }: { cells: number; now: number; hasStatement?: boolean; hasHint?: boolean; mostLines?: number }): Line[] {
-  const { value, unit, period, table, number, counted, check, sources, askedAt, as, says, statements, facts } = shown
+  const { value, unit, period, table, number, counted, check, checkedIn, sources, askedAt, as, says, statements, facts } = shown
+  const ways = checkOf({ state: check, sources: checkedIn.map(line) }, 'en')
   const words = (text: string, tone?: Tone): Line[] => wrap([piece(line(text), tone)], cells, [piece('  ')])
   const beside = unit === null ? null : unitBeside(unit)
   const what = number ? `${line(number.title)}${table && unit !== null && !/^(?:%|percent)$/i.test(unit) ? ` in ${line(unit)}` : ''} (${t('dataAnswer.checkedNumber').toLowerCase()})` : table && unit !== null ? `In ${line(unit)}` : null
   const source = sources.map(line).filter(Boolean).join(', ')
   const foot = [
-    what, table ? period && line(period) : null, number && check === 'none' ? null : t(`dataAnswer.check.${check}`),
+    what, table ? period && line(period) : null, number && check === 'none' ? null : t(ways.key, ways.values),
     [source, askedAt && since(askedAt, now)].filter(Boolean).join(', '), as === '' ? null : `as ${line(as)}`,
   ].filter((one): one is string => one !== null && one !== '')
   return [
@@ -185,11 +189,11 @@ export function textOf(shown: Shown, { cells, now, hasStatement = false, hasHint
 /** Signs that a terminal obeys, or that turn a line around, are written out: the value is the same for whoever reads the JSON. */
 export const json = (value: unknown): string => JSON.stringify(value).replace(/[\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, (sign) => `\\u${sign.charCodeAt(0).toString(16).padStart(4, '0')}`)
 
-export const jsonOf = ({ id, question, organisation, as, value, unit, period, table, number, counted, check, sources, askedAt, mapAt, says, statements, usd }: Shown) => ({
+export const jsonOf = ({ id, question, organisation, as, value, unit, period, table, number, counted, check, checkedIn, sources, askedAt, mapAt, says, statements, usd }: Shown) => ({
   answered: true, question, organisation, as, value, unit, period,
   /** Also of several values in one line: each gets a line of its own, and its name stands behind the others. */
   lines: table && table.rows.flatMap(({ of, values }) => values.map((one, at) => ({ of: table.columns.length > 1 ? [...of, table.columns[at]!] : of, value: one }))),
-  is_cut: table?.isCut ?? false, number, counted, counted_in: { same: 'two ways', differs: 'two ways that differ', none: 'one way' }[check], sources, notes: says,
+  is_cut: table?.isCut ?? false, number, counted, counted_in: { same: 'two ways', differs: 'two ways that differ', none: 'one way' }[check], counted_also_in: checkedIn, sources, notes: says,
   statements: statements.map(({ text }) => text), asked_at: askedAt, map_at: mapAt, model_cost_usd: usd, id,
 })
 

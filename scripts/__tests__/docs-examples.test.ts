@@ -57,6 +57,8 @@ const OTHER_YAML: Other[] = [
   other('dev.md', 'TICKETS_TOKEN', DEV_FILE, ofTheMachine),
   other('grpc.md', 'readinessProbe:', 'a container of Kubernetes'),
   other('install.md', 'extraAuthorities:', 'the values of the chart', wrongInChart),
+  other('install.md', 'className: openshift-default', 'the values of the chart', wrongInChart),
+  other('install.md', 'cidr: 172.20.0.10/32', 'the values of the chart', wrongInChart),
   other('map-checks.md', 'read/list-invoices:', 'what "check-map" asks with'),
   other('outside-answers.md', '# and so on', 'shortened: two of eight people stand there, and three have to say yes'),
   other('ready-connections.md', 'the-id-of-your-program', 'settings of a connection, and its secret beside them', apart),

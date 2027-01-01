@@ -179,7 +179,7 @@ function Row({ source, isRuntimeSaid, manages, changes }: { source: CompanySourc
         {state === 'partly' && ways.filter((way) => way.state !== 'ready').map((way) => (
           <span key={way.id} className="mt-1 block text-label-sm text-secondary wrap-anywhere" data-way-down={way.kind}>{t('companyMap.sources.wayIs', { place: placeOfWay(way, t), state: t(stateOfWay(way.state).key) })}</span>
         ))}
-        {ways.flatMap(({ id, state: its, share }) => (share && its === 'ready' ? [[id, loadWords(share, t)] as const] : [])).map(([id, words]) => words && <span key={id} className="mt-1 block text-label-sm text-secondary wrap-anywhere" data-source-load="">{words}</span>)}
+        {ways.flatMap(({ id, state: its, share }) => (share && (its === 'ready' || share.away) ? [[id, loadWords(share, t)] as const] : [])).map(([id, words]) => words && <span key={id} className="mt-1 block text-label-sm text-secondary wrap-anywhere" data-source-load="">{words}</span>)}
       </td>
     </tr>
   )

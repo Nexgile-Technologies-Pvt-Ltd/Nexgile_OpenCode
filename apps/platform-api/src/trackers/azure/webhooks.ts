@@ -27,9 +27,9 @@ const API = '/_apis/hooks/subscriptions'
 const VERSION = 'api-version=7.1'
 const GUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 
-async function ask(session: ConnectionSession, path: string, init: { method: 'GET' | 'POST' | 'DELETE'; body?: object }): Promise<SafeResponse> {
+async function ask(session: ConnectionSession, path: string, init: { method: 'GET' | 'POST' | 'DELETE'; body?: object }, query = ''): Promise<SafeResponse> {
   try {
-    const res = await session.request(`${API}${path}?${VERSION}`, { method: init.method, ...(init.body ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(init.body) } : {}) })
+    const res = await session.request(`${API}${path}?${VERSION}${query}`, { method: init.method, ...(init.body ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(init.body) } : {}) })
     if (res.status === 403) throw new NotAllowed()
     return res
   } catch (err) {
@@ -44,6 +44,14 @@ async function remove(session: ConnectionSession, ids: string): Promise<void> {
     const { status } = await ask(session, `/${encodeURIComponent(id)}`, { method: 'DELETE' })
     if (status !== 200 && status !== 204 && status !== 404) throw new TrackerError('not_understood')
   }
+}
+
+/** The ids of all subscriptions that tell this address something. */
+async function idsAt(session: ConnectionSession, url: string): Promise<string[]> {
+  const res = await ask(session, '', { method: 'GET' }, '&publisherId=tfs&consumerId=webHooks&consumerActionId=httpRequest')
+  const { value } = res.status === 200 ? answerOf(res) : {}
+  if (!Array.isArray(value)) throw new TrackerError('not_understood')
+  return value.flatMap((one) => (isObject(one) && isObject(one.consumerInputs) && one.consumerInputs.url === url && typeof one.id === 'string' && GUID.test(one.id) ? [one.id.toLowerCase()] : []))
 }
 
 export const azureWebhooks: TrackerWebhooks = {
@@ -69,7 +77,9 @@ export const azureWebhooks: TrackerWebhooks = {
       }
       return made.join(',')
     } catch (err) {
-      if (made.length > 0) await remove(session, made.join(',')).catch(() => undefined)
+      // one whose answer got lost is there too, and only its address tells which one it is
+      const there = err instanceof NotAllowed ? made : await idsAt(session, hook.url).catch(() => made)
+      if (there.length > 0) await remove(session, there.join(',')).catch(() => undefined)
       throw err
     }
   },

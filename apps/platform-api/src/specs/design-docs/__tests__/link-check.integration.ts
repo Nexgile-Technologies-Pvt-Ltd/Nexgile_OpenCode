@@ -353,7 +353,7 @@ describe('checking links', () => {
   })
 })
 
-test('"Check again" is 6 a minute per person: the 7th is 429 with Retry-After, and one check is queued for the minute', async () => {
+test('"Check again" is 6 a minute per person: the 7th is 429 with Retry-After, and one check is queued until it begins', async () => {
   const m = await aProject()
   await write(m.designId, TEXT)
   for (let i = 0; i < 6; i++) expect((await w.call(P.owner, 'POST', `${doc(m.designId)}/links/check`)).status).toBe(202)
@@ -361,8 +361,26 @@ test('"Check again" is 6 a minute per person: the 7th is 429 with Retry-After, a
   expect([limited.status, limited.body.error?.code]).toEqual([429, 'rate_limited'])
   expect(Number(limited.headers.get('retry-after'))).toBeGreaterThan(0)
   expect((await w.t.admin`select count(*)::int as n from jobs where kind = ${LINK_CHECK_JOB} and dedupe_key like ${`specs-links:${m.designId}:r:%`}`)[0]).toEqual({ n: 1 })
-  // the revision's check and the asked one both run (and leave nothing queued for the next test)
+  // the revision's check and the asked one both run
   expect(await run(LINK_CHECK_JOB)).toEqual([null, null])
+  // #2506: whoever asks once that one has ended has the links checked again, in the same minute too
+  const calls = gh.requests.length
+  sharedTrees.clear()
+  expect((await w.call(P.editor, 'POST', `${doc(m.designId)}/links/check`)).status).toBe(202)
+  expect((await links(m.designId)).check.nextCheckAt).not.toBeNull()
+  expect(await run(LINK_CHECK_JOB)).toEqual([null])
+  expect(gh.requests.length).toBeGreaterThan(calls)
+})
+
+test('#2506: a link that is written while the check of the minute is at work is checked after it', async () => {
+  const m = await aProject()
+  await write(m.designId, 'The code in [todo](../../src/todo.ts).')
+  expect(await run(LINK_CHECK_JOB)).toEqual([null])
+  expect(statusesOf(await links(m.designId))).toEqual({ '../../src/todo.ts': 'ok' })
+  await write(m.designId, 'The code in [todo](../../src/todo.ts), and [never](../../src/never.ts).')
+  expect(statusesOf(await links(m.designId))['../../src/never.ts']).toBe('unchecked')
+  expect(await run(LINK_CHECK_JOB)).toEqual([null])
+  expect(statusesOf(await links(m.designId))).toEqual({ '../../src/todo.ts': 'ok', '../../src/never.ts': 'missing' })
 })
 
 describe('when GitHub fails', () => {

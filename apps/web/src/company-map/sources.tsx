@@ -8,7 +8,10 @@ import { written } from '@nexgile/agent-spec/signs'
 import { SourceNames } from '../studio/ontology/map-text'
 
 export type SourcesClient = Pick<PlatformClient<typeof COMPANY_SOURCE_ROUTES>, 'call'>
-export type KnownSource = Pick<CompanySource, 'key' | 'otherKeys' | 'name' | 'system' | 'state' | 'tables'>
+export type KnownSource = Pick<CompanySource, 'key' | 'otherKeys' | 'name' | 'system' | 'state' | 'tables'> & {
+  /** The ways on which it is asked. One whose connection somebody has deleted is gone. */
+  ways?: ReadonlyArray<Pick<CompanySource['ways'][number], 'state'>>
+}
 export type TableName = Pick<CompanySourceTable, 'schema' | 'name'>
 
 export interface SourceCalls {

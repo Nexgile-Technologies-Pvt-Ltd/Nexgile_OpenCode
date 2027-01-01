@@ -133,22 +133,24 @@ describe('the pipeline of a question', () => {
 
   test('does before the look into another collection what can be done there, and asks it only when the answer stays the same', () => {
     const WITH = 'from order o join customer c on o.customer = c.no'
-    const steps = (text: string, isPlain = false) => { const { stages, early } = write(text, { isPlain }); return [stages.flatMap((stage) => Object.keys(stage)).filter((name) => ['$lookup', '$group', '$sort', '$limit'].includes(name)).join(' ').replaceAll('$', ''), early] }
+    const steps = (text: string, isPlain = false, tables = {}) => { const { stages, early } = write(text, { isPlain, tables }); return [stages.flatMap((stage) => Object.keys(stage)).filter((name) => ['$lookup', '$group', '$sort', '$limit'].includes(name)).join(' ').replaceAll('$', ''), early] }
     // those of one customer are put together
     const together = `select c.segment, count(*), sum(o.total), max(o.day) ${WITH} where o.country = 'AT' group by c.segment`
     expect(steps(together)).toEqual(['group lookup group sort limit', { isWholeTo: null }])
     expect(write(together).brief).toBe('$match  $group customer  $lookup customers  $group segment  $sort  $limit 1000')
     expect(steps(together, true)).toEqual(['lookup group sort limit', null])
     expect(steps(`select month(o.day), c.segment, avg(o.total) ${WITH} group by 1, 2`)[0]).toBe('group lookup group sort limit')
-    // what needs each of them: how many different ones, a condition over both, and a group for each order
-    expect(steps(`select c.segment, count(distinct o.country) ${WITH} group by c.segment`)).toEqual(['lookup group group sort limit', null])
-    for (const text of [`select c.segment, count(*) ${WITH} where o.country = 'AT' or c.segment = 'A' group by c.segment`, `select o.no, c.segment, sum(o.total) ${WITH} group by o.no, c.segment`]) expect(steps(text)).toEqual(['lookup group sort limit', null])
+    // an answer that needs each of them gets them as a list: how many different ones, a condition over both, a group for each order, an order by what the look finds
+    const each = [`select c.segment, count(distinct o.country) ${WITH} group by c.segment`, `select c.segment, count(*) ${WITH} where o.country = 'AT' or c.segment = 'A' group by c.segment`, `select o.no, c.segment, sum(o.total) ${WITH} group by o.no, c.segment`, `select o.no, c.segment ${WITH} order by c.segment limit 20`]
+    expect(each.map((text) => steps(text)[0])).toEqual(['group lookup group group sort limit', 'group lookup group sort limit', 'group lookup group sort limit', 'group lookup sort limit'])
+    for (const text of each) expect(JSON.stringify(write(text).stages)).toContain('{"$unwind":"$rows"}')
+    // no two customers have the same number, so there is nothing to put together
+    expect(steps('select c.segment, sum(o.total) from customer c join order o on o.customer = c.no group by c.segment', false, { order: { indexes: [['customer.no']] } })).toEqual(['lookup group sort limit', null])
     // in order first: every order stays, so there is one look for each line. Else 20,000 are enough, or all that a condition leaves
     const newest = (from: string, where = '') => steps(`select o.no, c.segment ${from} ${where} order by o.at desc, o.no limit 20`)
     expect(newest(WITH.replace('join', 'left join'))).toEqual(['sort limit lookup limit', { isWholeTo: null }])
     expect(newest(WITH, "where c.segment = 'A'")).toEqual(['sort limit lookup limit', { isWholeTo: 20_000 }])
     expect(newest(WITH, "where o.country = 'AT'")).toEqual(['sort lookup limit', { isWholeTo: null }])
-    expect(steps(`select o.no, c.segment ${WITH} order by c.segment limit 20`)).toEqual(['lookup sort limit', null])
     expect(write(`select o.no, c.segment ${WITH} order by o.no limit 20`).stages.filter((stage) => '$limit' in stage)).toEqual([{ $limit: 20_000 }, { $limit: 21 }])
   })
 

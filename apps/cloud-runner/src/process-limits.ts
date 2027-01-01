@@ -3,7 +3,7 @@
  *
  * Every process the runner starts for an agent, a hook or an MCP server runs at nice 10, with
  * `oom_score_adj` 1000 (the kernel's OOM killer picks it before the runner; the agent's own process has
- * `AGENT_OOM_SCORE_ADJ`, so its commands go before it), and with `RLIMIT_NPROC` set to
+ * `AGENT_OOM_SCORE_ADJ`, so its commands go before it; Docker, databases and phones have `SERVICE_OOM_SCORE_ADJ`), and with `RLIMIT_NPROC` set to
  * the container's PID limit minus 256, so commands stop forking while the runner keeps 256 PIDs. The PID
  * limit is read once at start from the cgroup (`pids.max`, cgroup v2 or v1), lowered to the runner host's
  * `NEXGILE_PIDS_LIMIT` where it sets one: on Kubernetes the limit is the pod's (the kubelet's
@@ -55,6 +55,12 @@ export const COMMAND_OOM_SCORE_ADJ = 1000
  * container whose memory the runner and a full /tmp hold, that was the agent (200 MB) and not the command that took the rest (180 MB).
  */
 export const AGENT_OOM_SCORE_ADJ = 500
+/**
+ * Of what the workspace keeps running beside its commands: Docker with every container, the databases, the phones. None of them takes more
+ * than it was given, so the command that took the last memory goes first, whatever its size: Docker may hold 0.6 of the memory
+ * (`CONTAINERS_LIMITS.shareOfMemory`), which the kernel counts as 600, and 1000 is a command that holds nothing.
+ */
+export const SERVICE_OOM_SCORE_ADJ = 400
 export const LIMIT_RUN = '/opt/nexgile/bin/limit-run'
 export const PIDS_MAX_FILES = ['/sys/fs/cgroup/pids.max', '/sys/fs/cgroup/pids/pids.max'] as const
 /**

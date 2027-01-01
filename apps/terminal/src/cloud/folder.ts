@@ -18,7 +18,7 @@ export interface Remote {
 }
 
 export async function placeOf(folder: string): Promise<GitPlace> {
-  const place = await gitPlaceOf(folder)
+  const place = await gitPlaceOf(folder, { isOwnCommand: true })
   if (place) return place
   if (await gitLine(folder, ['--version']) === null) throw new FailedError('Git is not installed on this computer.')
   throw new FailedError('This folder belongs to no Git repository. Go into one, or name the repository with --repo owner/name.')

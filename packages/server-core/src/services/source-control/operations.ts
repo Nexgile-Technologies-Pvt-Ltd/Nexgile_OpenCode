@@ -15,6 +15,7 @@ import type {
   SourceControlStatusResult,
   SourceControlSyncResult,
 } from '@nexgile/shared/protocol'
+import { gitProgramOf, gitRestsText } from '@nexgile/shared/git/own-programs'
 import { readTextBytes } from '@nexgile/shared/utils/text-file'
 import { workTreesBelow } from '../coding-repos/discover'
 import { git, gitError, gitOrThrow, NETWORK_TIMEOUT_MS } from './git-exec'
@@ -154,6 +155,8 @@ export async function getStatus(dir: string): Promise<SourceControlStatusResult>
     const repositories = await repositoriesInside(dir)
     return { kind: 'not-a-repo', ...(repositories.length > 0 ? { repositories } : {}) }
   }
+  const program = gitProgramOf(root)
+  if (program) return { kind: 'unavailable', reason: gitRestsText(program) }
   return { kind: 'repo', status: await readStatus(root) }
 }
 

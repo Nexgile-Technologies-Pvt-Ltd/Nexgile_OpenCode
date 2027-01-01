@@ -97,8 +97,12 @@ function Rests({ place, question }: { place: Omit<DataPlace, 'workspaceId'>; que
 export default function WorkedOutBelow({ place: { client, orgId, slug }, id }: { place: Omit<DataPlace, 'workspaceId'>; id: string }) {
   const { t } = useTranslation()
   const read = useAnswer(id, async (signal) => (await client.call('data.across.get', { params: { orgId, questionId: id } }, { signal })).question)
+  const place = useRef<HTMLElement>(null)
+  const isRead = read.value !== null || read.error !== null
+  // it opens below the button, which often stands at the lower edge of the window: nothing would seem to happen
+  useEffect(() => { if (isRead) place.current?.scrollIntoView({ block: 'nearest' }) }, [isRead])
   return (
-    <section className="flex min-w-0 flex-col" aria-label={t('web.data.plan.title')} data-worked-out={id}>
+    <section ref={place} className="flex min-w-0 scroll-my-4 flex-col" aria-label={t('web.data.plan.title')} data-worked-out={id}>
       {read.value ? <Plan orgId={orgId} slug={slug} client={client} question={read.value} /> : read.error !== null ? <NotRead error={read.error} reading={read.reading} onRetry={read.again} /> : <p role="status" className="text-label-sm text-secondary">{t('web.data.reading')}</p>}
     </section>
   )
