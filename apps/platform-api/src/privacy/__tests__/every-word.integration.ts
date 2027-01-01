@@ -319,6 +319,19 @@ function storedIn(stored: Map<string, Stored>, files: Record<string, string>): R
   return Object.fromEntries(Object.entries(by).map(([table, [found, all]]) => [table, `${found}/${all}`]))
 }
 
+/** What a Runtime keeps back is not told, and the one that is made here keeps everything back. */
+const KEPT_BACK = ['studio_limit_shares.used', 'studio_limit_shares.wants']
+
+/** The columns of the table files that are empty in each row although the database requires a value: `<table>.<column>`. */
+function emptyInFiles(files: Record<string, string>): string[] {
+  return Object.entries(files).flatMap(([name, text]) => {
+    const table = tables.get(/^tables\/(\w+)\.jsonl$/.exec(name)?.[1] ?? '')
+    const rows = table ? text.split('\n').filter(Boolean).map((line) => JSON.parse(line) as Row) : []
+    const required = new Set(table?.columns.filter((c) => c.required).map((c) => c.name))
+    return rows.length === 0 ? [] : Object.keys(rows[0]!).filter((c) => required.has(c) && rows.every((row) => row[c] === null)).map((c) => `${table!.name}.${c}`)
+  })
+}
+
 /** Of each column: how many of its words there are, and how many are in `found`. */
 function count(filler: Filler, found: Set<string>): Map<string, { all: number; found: number }> {
   const by = new Map<string, { all: number; found: number }>()
@@ -362,6 +375,8 @@ describe('an organisation with something in every table', () => {
     const by = count(filler, wordsIn(files))
     const missing = [...by].filter(([name, n]) => { const [table, column] = name.split('.') as [string, string]; return n.found === 0 && TABLE_FILES[table]?.columns.includes(column) })
     expect(missing.map(([name]) => name)).toEqual([])
+    // a switch or a number is no word: where the database always has one, an empty one in the file means that its query does not read it
+    expect(emptyInFiles(files)).toEqual(KEPT_BACK)
     // the stored files too, but for what people gave to their own chats, and versions that wait for a decision about personal data or were refused for it
     const states = tables.get('knowledge_versions')!.columns.find((c) => c.name === 'personal_data')!.values!
     const closed = [...stored.values()].filter((one) => one.table === 'spec_agent_chat_attachments' || (one.table === 'knowledge_versions' && ['held', 'hide', 'refused'].includes(states[Math.floor(one.variant / 2) % states.length]!)))

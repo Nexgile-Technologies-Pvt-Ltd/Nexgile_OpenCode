@@ -30,7 +30,7 @@ export const COMPANY_MAP_FILES: Record<string, TableFile> = {
     // an entry can have 4 MB
     pageRows: 20,
     page: (tx, after, limit) => tx.named('privacy.export_t_company_map_entries')<Row>`
-      select org_id, kind, entry_id, state, revision, content, digest, about, counts_from, title, owner, area, risk, rank, alone, counts, to_jsonb(sources) as sources, updated_at
+      select org_id, kind, entry_id, state, revision, content, digest, about, counts_from, title, owner, area, risk, rank, alone, counts, leaving, beside, to_jsonb(sources) as sources, updated_at
       from company_map_entries where org_id = ${tx.orgId} and (${at(after, 'kind')}::text is null or (kind, entry_id) > (${at(after, 'kind')}::text, ${at(after, 'entry_id')}::text collate "C"))
       order by kind, entry_id limit ${limit}`,
   },
