@@ -889,6 +889,18 @@ export const FLAGS = [
     enforcedIn: 'modules/computers/service.ts (each call of a workspace, and every line of a computer every ten seconds), and the runner, through the heartbeat (apps/cloud-runner/src/computers.ts); computers.stop works whatever this says',
   },
   {
+    key: 'cloud.tunnels',
+    description:
+      "SSH into a workspace, and its ports, from a person's own computer (CLI-4): nexgile cloud ssh, forward and ssh-config, through a line of the platform, for whoever may change files and use the terminal there. Off by default; it is turned on for some organisations first.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: ['tunnels.open', 'tunnels.rules', 'tunnels.saveRules'] },
+    enforcedIn: 'modules/tunnels/service.ts (every line when it is opened and every three seconds), and the runner, through the heartbeat (apps/cloud-runner/src/tunnels)',
+  },
+  {
     key: 'cloud.published_creations',
     description:
       'Creations with an address (SHW-3): whoever may change files in a workspace publishes a creation, for the people of the organisation, for named people, or for everybody with the link when an administrator allows it. It is shown from a copy that the platform keeps, so no workspace has to run; the next version goes to the same address, and visitors can keep notes with it. Off by default until the owner turns it on; off, no address opens and nothing is deleted.',

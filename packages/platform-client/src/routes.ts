@@ -29,6 +29,7 @@ import { ALL_WORK_ROUTES } from './schemas/all-work.ts'
 import { SHARED_CHAT_ROUTES } from './schemas/shared-chats.ts'
 import { CHAT_MOVE_ROUTES } from './schemas/chat-moves.ts'
 import { COMPUTER_ROUTES } from './schemas/computers.ts'
+import { TUNNEL_ROUTES } from './schemas/tunnels.ts'
 import { FLAGS_ROUTES } from './schemas/flags.ts'
 import { GIT_ROUTES } from './schemas/git.ts'
 import { GIT_CONNECTION_ROUTES } from './schemas/git-connections.ts'
@@ -350,6 +351,7 @@ export const ROUTES = {
   ...REPOSITORY_RIGHTS_ROUTES,
   ...CHAT_MOVE_ROUTES,
   ...COMPUTER_ROUTES,
+  ...TUNNEL_ROUTES,
   ...SOURCE_SIGN_IN_ROUTES,
   ...NOTIFICATION_ROUTES,
   ...PUSH_ROUTES,

@@ -89,6 +89,7 @@ export function createOAuthVerifier(deps: OAuthVerifierDeps): OAuthVerifier {
         clientId: row.clientId,
         clientName: row.clientName,
         grantId: row.grantId,
+        familyId: row.familyId,
         scopes: Object.freeze([...row.scopes]),
         resource: resourceUrl(deps.publicUrl, want),
         expiresAt: Math.floor(row.expiresAt.getTime() / 1000),

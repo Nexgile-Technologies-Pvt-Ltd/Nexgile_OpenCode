@@ -60,6 +60,13 @@ export class TerminalComputer {
     return run
   }
 
+  /** Another program of this computer, with its home folder: `ssh`. */
+  other(program: string, args: string[]): Run {
+    const run = this.begin([program, ...args], this.home, {})
+    this.children.at(-1)!.stdin!.end()
+    return run
+  }
+
   async run(args: string[], place: { cwd?: string; env?: Record<string, string>; input?: string } = {}): Promise<{ code: number | null; out: string; said: string }> {
     const run = this.start(args, place)
     const code = await run.code

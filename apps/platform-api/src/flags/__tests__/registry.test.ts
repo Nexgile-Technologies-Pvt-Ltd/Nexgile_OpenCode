@@ -116,6 +116,8 @@ describe('the registry', () => {
       ['cloud.handoff', false, '2027-06-25'],
       // CLI-7: folders of people's own computers for their chats in the cloud, off until the owner turns it on
       ['cloud.local_folder', false, '2027-06-28'],
+      // CLI-4: SSH into workspaces from people's own computers, off until the owner turns it on
+      ['cloud.tunnels', false, '2027-06-28'],
       ['cloud.published_creations', false, '2027-06-28'],
       ['cloud.push', false, '2027-06-28'],
       // EVR-6: a hint for a first message that leaves out something important
@@ -1473,6 +1475,9 @@ describe('the registry', () => {
       'ticketStarts.read',
       'ticketStarts.update',
       'ticketStarts.updateWriting',
+      'tunnels.open',
+      'tunnels.rules',
+      'tunnels.saveRules',
       'usage.containers', 'webEditor.close', 'webEditor.open', 'webEditor.state',
       // WIS-3: the wiki of a repository
       'wiki.delete',

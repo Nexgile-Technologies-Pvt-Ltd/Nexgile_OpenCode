@@ -1096,6 +1096,9 @@
   "talk_days": {
     "optional": true
   },
+  "tunnel_rules": {
+    "optional": true
+  },
   "shared_chat_entries": {
     "optional": true
   },

@@ -1206,6 +1206,7 @@
  * Are we affected by a weakness (SCN-4: nine routes, what an answer says of a package, and the lists as files, 6 KB) makes it 2,224 KB and 548 KB.
  * Matches of the company map (ONE-3: five routes, what came out in numbers, why one found nothing, and how a pair came out, 4 KB) make it 2,228 KB and 549 KB.
  * The company map as a graph (GRF-1: two routes, a box of it and where it stands, 3 KB) makes it 2,232 KB and 550 KB.
+ * A workspace reached with SSH (CLI-4: three routes, the rule of it, a ticket and the sentences of its refusals, 3 KB) makes it 2,236 KB and 551 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1221,7 +1222,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 2232 * 1024, gzipBytes: 550 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 2236 * 1024, gzipBytes: 551 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {
@@ -1392,6 +1393,8 @@ describe('browser build', () => {
       './schemas/*': './src/schemas/*.ts',
       // Studio's part of it, which its pages load instead (`routesOf`)
       './studio-routes': './src/studio-routes.ts',
+      // CLI-4: the line between the terminal program and a workspace, which platform-api and the runner read
+      './tunnel-line': './src/tunnel-line.ts',
     })
     expect(Object.keys(pkg.dependencies ?? {})).toEqual(['zod'])
   })

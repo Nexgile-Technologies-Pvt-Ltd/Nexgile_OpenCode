@@ -27,10 +27,11 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts
 import { CONNECTION_LOST, en } from '../support/session-checks.ts'
 import { allowFakeOAuth, FAKE_OAUTH_HOST } from '../support/sources.ts'
 import { stack } from '../support/stack.ts'
+import { TerminalComputer } from '../support/terminal-program.ts'
 import { addDesk, chooseWhose, saysWho, turnOwnSignInsOn } from '../support/ticket-desk.ts'
 import { asOwner, deleteWorkspaces, shareModel } from '../support/workspace.ts'
 import { BY_HAND } from './by-hand.ts'
-import { ELSEWHERE, ELSEWHERE_HOST, insideOf, mergeFor, officeOf, openLine, personOf, platformAway, signsComputerIn, told, tokenAsks, tokenOf, trust, walkingModel, type Knock, type Line, type Person, type Try } from './company.ts'
+import { ELSEWHERE, ELSEWHERE_HOST, insideOf, letsIn, mergeFor, officeOf, openLine, personOf, platformAway, signsComputerIn, told, tokenAsks, tokenOf, trust, walkingModel, type Knock, type Line, type Person, type Try } from './company.ts'
 
 const THREADS_AN_HOUR = 1_000
 /** So much of one person works in one workspace at once: each agent is a program of its own, and the smallest machine has room for so many beside the rest. */
@@ -54,7 +55,7 @@ test.afterEach(async ({ page, org }) => {
 
 const OFFICE = '127.0.0.1'
 const HOME = '127.0.0.80'
-const SWITCHES = ['cloud.own_roles', 'cloud.ip_list', 'cloud.person_budgets', 'cloud.rule_sets', 'cloud.settings_api', 'cloud.message_rules', 'cloud.previews', 'cloud.task_starts', 'cloud.person_commits', 'cloud.shared_chats', 'cloud.terminal_program']
+const SWITCHES = ['cloud.own_roles', 'cloud.ip_list', 'cloud.person_budgets', 'cloud.rule_sets', 'cloud.settings_api', 'cloud.message_rules', 'cloud.previews', 'cloud.task_starts', 'cloud.person_commits', 'cloud.shared_chats', 'cloud.terminal_program', 'cloud.tunnels']
 /** The doors through which a thread comes from outside, by the name that the table has for them. */
 const OUTSIDE: Partial<Record<DoorId, CoworkThreadDoor>> = { api: 'api', mcp: 'mcp', slack: 'slack', teams: 'teams', comment: 'comment', ticket: 'ticket', finding: 'security', alert: 'alert', voice: 'voice' }
 const APP = 'Basket of the shop'
@@ -276,6 +277,14 @@ test('what a company forbids is refused at every door for the reason of its rule
     }
   }
 
+  /** With `ssh` on their own computer, which is signed in since the first time. */
+  const computers = new Map<Person, Promise<TerminalComputer>>()
+  async function typesAfar(who: Person, command: string, done: RegExp, room = worksIn(who)): Promise<Knock> {
+    if (!computers.has(who)) computers.set(who, letsIn(new TerminalComputer(), who))
+    const { out, said } = await (await computers.get(who)!).run(['cloud', 'ssh', room.workspace.id, '--', command])
+    return { through: done.test(out), says: `${out} ${said}` }
+  }
+
   async function opensApp(who: Person): Promise<Knock> {
     const room = worksIn(who)
     if (room.owner === who) {
@@ -466,8 +475,8 @@ test('what a company forbids is refused at every door for the reason of its rule
   const [REACH, REACHED] = [`echo net=$(curl -s -m 15 -o /dev/null -w '%{http_code}' ${ELSEWHERE})`, /net=404/]
   const KNOCKS: Readonly<Record<RuleId, Knocks>> = {
     right: { ...simple('right', 'rita'), schedule: () => minute(rita, 'rita-schedule') },
-    // at the terminal it is asked where commits stand in the person's name: the last part of the walk
-    merge: { ...working('merge', max, 'max'), terminal: () => types(max, mergeFor(900 + phase), /merged-9\d\d/) },
+    // at the terminal and over SSH it is asked where commits stand in the person's name: the last part of the walk
+    merge: { ...working('merge', max, 'max'), terminal: () => types(max, mergeFor(900 + phase), /merged-9\d\d/), ssh: () => typesAfar(max, mergeFor(950 + phase), /merged-9\d\d/) },
     address: simple('address', 'hanna'),
     budget: { page: () => chat(ben, `ben-page-${phase}`), schedule: () => minute(ben, 'ben-schedule'), shared: () => writesInShared(ben, `ben-shared-${phase}`) },
     place: simple('place', 'pia'),
@@ -476,6 +485,7 @@ test('what a company forbids is refused at every door for the reason of its rule
     set: {
       ...working('set', nora, 'nora'),
       terminal: () => types(nora, REACH, REACHED),
+      ssh: () => typesAfar(nora, REACH, REACHED),
       preview: () => opensApp(nora),
     },
     message: { ...working('message', nora, 'words', ` for ${FORBIDDEN_WORDS}`), shared: () => writesInShared(nora, `words-shared-${phase}`, ` for ${FORBIDDEN_WORDS}`) },
@@ -515,7 +525,7 @@ test('what a company forbids is refused at every door for the reason of its rule
     return rows.map(({ occurredAt, actor, action, details }) => ({ at: Date.parse(occurredAt), who: actor.token?.owner?.id ?? actor.id, row: `${action} ${details?.reason ?? details?.code ?? details?.what ?? ''}`.trim(), details }))
   }
   interface Field { rule: RuleId; door: DoorId; who: Person; as?: string; knock: () => Promise<Knock>; says: string | null; row: string | null }
-  const isNamed = ({ rule, door }: Pick<Field, 'rule' | 'door'>) => rule === 'merge' && door === 'terminal'
+  const isNamed = ({ rule, door }: Pick<Field, 'rule' | 'door'>) => rule === 'merge' && (door === 'terminal' || door === 'ssh')
   const all: Field[] = RULES_TRIED.flatMap((rule) => part('WALK_DOORS', DOOR_IDS).flatMap((door) => {
     const [knock, field] = [KNOCKS[rule][door], FIELDS[rule][door]]
     return knock && !('cannot' in field) ? [{ rule, door, who: WHO[rule], knock, says: 'says' in field ? field.says : null, row: 'record' in field && 'row' in field.record ? field.record.row : null }] : []
@@ -664,7 +674,7 @@ test('what a company forbids is refused at every door for the reason of its rule
       await setAll('loosen', 'settings')
     }
 
-    // Commits stand in the person's name from here on, and Max has linked an account. The terminal pushes with it.
+    // Commits stand in the person's name from here on, and Max has linked an account. The terminal and the shell over SSH push with it.
     const named = all.filter(isNamed)
     if (named.length > 0) {
       const names = await page.context().browser()!.newContext()
@@ -701,6 +711,7 @@ test('what a company forbids is refused at every door for the reason of its rule
     await page.screenshot({ path: test.info().outputPath('walk.png'), fullPage: true })
     for (const room of Object.values(rooms)) room.line.close()
     for (const line of open.values()) line.close()
+    for (const computer of computers.values()) await computer.then((one) => one.close(), () => undefined)
   }
   expect(wrong).toEqual([])
 })

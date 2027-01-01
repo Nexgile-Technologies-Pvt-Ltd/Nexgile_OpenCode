@@ -47,6 +47,7 @@ export const GUIDE_FILES = {
   'api-threads': 'docs/cloud/api-threads.md',
   'settings-api': 'docs/cloud/settings-api.md',
   'terminal-cloud': 'docs/terminal/cloud.md',
+  'workspace-ssh': 'docs/cloud/ssh.md',
   'settings-as-code': 'docs/cloud/settings-as-code.md',
   'cowork-slack': 'docs/cloud/slack.md',
   'cowork-teams': 'docs/cloud/teams.md',

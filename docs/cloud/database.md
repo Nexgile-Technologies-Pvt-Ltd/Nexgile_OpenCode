@@ -2739,6 +2739,8 @@ The base tables:
   the organisation. Expand only: new tables.
 - `0785_package_notices_org.sql` (SCN-4, [are we affected](are-we-affected.md)) adds the foreign key to `organizations` that `security_package_notices` lacked:
   its rows stayed after an organisation was deleted.
+- `0786_tunnel_rules.sql` (CLI-4, [SSH into a workspace](ssh.md)) adds `tunnel_rules` on the tenant convention with `guest_limit`: whether people of an organisation may reach its
+  workspaces with SSH from their own computers, and with keys of their own. Expand only: a new table.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

@@ -2184,6 +2184,26 @@ platform-api's service `web-editor`, and nobody else, calls these channels:
 **Tests.** `src/web-editor/__tests__/front.test.ts` (the key, the page, the store, the settings), `editors.test.ts` (the start, the limits, the end, two
 people), `src/layers/__tests__/layer.test.ts`, and in real containers `apps/web/e2e/web-editor.e2e.ts`.
 
+## Shells and ports over SSH (CLI-4)
+
+A person who may write in the workspace and use its terminal reaches it with the SSH of their own computer, and its ports ([docs/cloud/ssh.md](../../docs/cloud/ssh.md)). Behind
+`cloud.tunnels`; with the terminal switched off it is off too.
+
+1. **How it is reached.** platform-api opens a WebSocket with a token for this workspace, this person and what they want: SSH with one public key, or one port
+   (`src/tunnels/index.ts`). Nothing else gets in, and no port is opened.
+2. **One sandbox for each person** (`src/tunnels/shells.ts`), made like a terminal's: the same user, the workspace's variables, Git sign-in and network list. `door.mjs` is the program it
+   starts with. It hands each connection to OpenSSH's own server (`sshd -i`, as the sandbox's user, without root rights), which lets in the key of that connection and no other.
+   `session.sh` gives the session the variables of a terminal.
+3. **What a person keeps** lies in `<data>/.nexgile-ssh/people/<id>`, which no other command sees: the key by which their programs know the workspace again, the history of their shells, and
+   what an editor copies here (`~/.vscode-server` and others).
+4. **Ports.** First what listens in the person's own sandbox, where the workspace's databases and containers are too, then the port router of "Dev servers and the browser". Both reach
+   sandboxes by their sockets and never connect to an address, so the runner's own ports are out of reach. Ports below 1024 and the door's own one are refused.
+5. **The end.** When the platform says that the person may not be there any more, their last connection takes everything that they left running with it. Otherwise it goes on without
+   them: 30 minutes when nothing runs, 12 hours with a job in `tmux`. It ends at once when it is switched off, and with the runner. At most 16 people at once.
+
+**Tests.** `src/tunnels/__tests__/` (the token, the lines, the shells; `ssh.test.ts` with the real `ssh`, `scp`, `rsync` and `tmux` in the image),
+`apps/platform-api/test/tunnels.integration.ts`, and in real containers `apps/web/e2e/ssh-into-a-workspace.e2e.ts`.
+
 ## Language servers and debugger (RUN-13)
 
 The editor's diagnostics (the Problems view and `#problems` in prompts) and Run and Debug come from the runner: the

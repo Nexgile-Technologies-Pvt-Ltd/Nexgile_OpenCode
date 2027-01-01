@@ -1275,6 +1275,8 @@ export interface ElectronAPI {
   signInToCloudWithCode(address?: string): Promise<import('@nexgile/shared/cloud/types').CloudCodeSignIn>
   /** How that sign-in stands: answers when it ends, or after a while */
   waitForCloudCode(): Promise<import('@nexgile/shared/cloud/types').CloudCodeSignIn>
+  /** A ticket for SSH into a cloud workspace, or for one of its ports (CLI-4); the `nexgile` program asks for it */
+  openCloudTunnel(at: { orgId: string; workspaceId: string }, to: import('@nexgile/shared/cloud/types').CloudTunnelTarget): Promise<import('@nexgile/shared/cloud/types').CloudTunnel>
   /** Adds a cloud workspace to this computer's list (HND-05) */
   addCloudWorkspace(choice: import('@nexgile/shared/cloud/types').CloudWorkspaceChoice): Promise<Workspace>
   /** CLI-5: a chat of this computer goes on in the cloud. The desktop app only: on its own server these are not there */

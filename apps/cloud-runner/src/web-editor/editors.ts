@@ -325,15 +325,17 @@ export class WebEditors {
     const fetched = performance.now()
     await editor.ending
     if (editor.run !== run) return
-    const own = { data: join(editor.home, 'data'), extensions: join(editor.home, 'extensions'), state: join(editor.home, 'state'), shell: join(editor.home, 'shell') }
-    for (const path of [editor.home, ...Object.values(own), join(own.state, 'share'), join(own.state, 'config'), join(own.state, 'shared')]) mkdirSync(path, { recursive: true, mode: 0o700 })
-    // Folders of the home folder that the editor writes in, in place of which this person's own stand (`mounts`)
+    const own = { data: join(editor.home, 'data'), extensions: join(editor.home, 'extensions'), shell: join(editor.home, 'shell') }
+    for (const path of [editor.home, ...Object.values(own)]) mkdirSync(path, { recursive: true, mode: 0o700 })
+    // Folders of the home folder that the editor writes in, in place of which this person's own stand (`mounts`). They lie beside `editor.home`, not in it: a command
+    // of the editor's terminal could put a link in the place of a folder that it may write to, and the next start would mount what the link leads to.
+    const beside = `${editor.home}.mounts`
     const mounts = [
-      { source: join(own.state, 'share'), target: join(homeDir, '.local', 'share', 'code-server') },
-      { source: join(own.state, 'config'), target: join(homeDir, '.config', 'code-server') },
-      { source: join(own.state, 'shared'), target: join(homeDir, '.vscode-oss-shared') },
+      { source: join(beside, 'share'), target: join(homeDir, '.local', 'share', 'code-server') },
+      { source: join(beside, 'config'), target: join(homeDir, '.config', 'code-server') },
+      { source: join(beside, 'shared'), target: join(homeDir, '.vscode-oss-shared') },
     ]
-    for (const { target } of mounts) mkdirSync(target, { recursive: true, mode: 0o700 })
+    for (const { source, target } of mounts) for (const path of [source, target]) mkdirSync(path, { recursive: true, mode: 0o700 })
     const sandbox = sandboxOf(editor.person)
     await this.o.personGit?.shellOpened(sandbox, editor.person)
     const [cwd, ...more] = this.roots()

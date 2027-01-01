@@ -2,6 +2,7 @@
  * Everything the HTTP layer depends on, passed in once so tests can swap any part (test/helpers/test-app.ts).
  */
 import { Computers, COMPUTERS_FLAG } from '../modules/computers/index.ts'
+import { Tunnels, TUNNELS_FLAG } from '../modules/tunnels/index.ts'
 import { createHostedCodeSearch, type HostedCodeSearch } from '../code-index/hosted/search/index.ts'
 import { createJobQueue, useOwnRolesSwitch, type Db } from '@nexgile/db'
 import { SOURCE_CALLBACK_PATH, SYSTEM_CALLBACK_PATH } from '@nexgile/platform-client'
@@ -242,6 +243,8 @@ export interface AppDeps {
   hostedCode: HostedCodeSearch
   /** CLI-7: the computers of people that let the cloud use a folder, and the lines that they open to this copy. */
   computers: Computers
+  /** CLI-4: SSH into workspaces, and their ports, from people's own computers. */
+  tunnels: Tunnels
   /** SRC-10: the relays in the customers' networks. */
   relays: RelayService
   /** DOR-2: the calls that wait for the next change of a thread. */
@@ -753,6 +756,9 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     computers:
       overrides.computers ??
       new Computers({ config, db, auditSink, logger, keys, rateLimitStore, registry: metrics.registry, now, enabled: (orgId) => flags.isEnabled(COMPUTERS_FLAG, { orgId }), isOutside: (from, orgId) => addressLists.strangerOutside(from, orgId) }),
+    tunnels:
+      overrides.tunnels ??
+      new Tunnels({ config, db, auditSink, logger, keys, rateLimitStore, runners, registry: metrics.registry, now, enabled: (orgId) => flags.isEnabled(TUNNELS_FLAG, { orgId }), isOutside: (principal, orgId) => addressLists.outside(principal, orgId) }),
     hostedCode: overrides.hostedCode ?? createHostedCodeSearch({ config, db, now, logger, metrics, objects, keys, flags, git }),
     packagePlaces,
     studioLink,

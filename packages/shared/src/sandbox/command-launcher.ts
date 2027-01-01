@@ -14,6 +14,8 @@
  * sandboxed through their own `SessionSandbox` and the forced settings (`settings.ts`).
  */
 
+import type { SandboxMount } from './backends.ts'
+
 export type LaunchPurpose = 'hook' | 'setup' | 'mcp' | 'terminal' | 'lsp' | 'script' | 'engine' | 'other'
 
 export interface LaunchRequest {
@@ -56,7 +58,7 @@ export interface LaunchRequest {
   /** MCH-8: a folder of open ports as Docker's (`SANDBOX_DOCKER_PORTS_ENV`), for a command that has no way to Docker's. */
   ports?: string
   /** SHW-6: folders that the command sees, and writes, in place of others (`target` exists): what a program keeps in the home folder, for one person. */
-  mounts?: readonly { source: string; target: string }[]
+  mounts?: readonly SandboxMount[]
 }
 
 export interface LaunchPlan {

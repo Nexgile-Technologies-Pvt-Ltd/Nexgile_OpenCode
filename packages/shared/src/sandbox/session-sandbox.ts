@@ -18,7 +18,7 @@ import { CONFIG_DIR } from '../config/paths.ts';
 import { hostAllowedByRules, rulesOfSession } from '../rule-sets/in-force.ts';
 import { noteRefusedWork } from '../rule-sets/refused-work.ts';
 import type { HeldRules } from '../rule-sets/join.ts';
-import { buildSandboxPlan, detectSandboxBackend, SANDBOX_INBOUND_SOCKET_NAME, type SandboxBackendInfo, type SandboxBackendKind, type SandboxPlan } from './backends.ts';
+import { buildSandboxPlan, detectSandboxBackend, SANDBOX_INBOUND_SOCKET_NAME, type SandboxBackendInfo, type SandboxBackendKind, type SandboxMount, type SandboxPlan } from './backends.ts';
 import { startEgressProxy, type EgressDecision, type EgressPortRoute, type EgressProxy } from './egress-proxy.ts';
 import { ANDROID_TOOLS_FOLDER, applyForcedSandboxSettings, DOCKER_PORTS_FOLDER, DOCKER_SOCKET_NAME, dockerCommandEnv, egressPortAllowed, isHostAllowed, isSandboxForced, phoneCommandEnv, readSandboxSettings, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_PHONES_ENV, SANDBOX_SCREEN_ENV, SANDBOX_SERVICES_ENV, screenCommandEnv, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
 import { gitWriteFolders, threadWorktreeTop } from './git-folders.ts';
@@ -84,7 +84,7 @@ export interface WrapSpawnExtra {
   /** RUN-21: `blocked` takes the network away whatever the settings say; nothing here can widen it. */
   network?: 'blocked';
   /** SHW-6: folders that this command sees, and writes, in place of others. Both exist. With bubblewrap only. */
-  mounts?: readonly { source: string; target: string }[];
+  mounts?: readonly SandboxMount[];
   /** MCH-8: devices for this command alone, and a folder of open ports in the place of Docker's (`LaunchRequest`). */
   devices?: readonly string[];
   ports?: string;
@@ -386,6 +386,16 @@ function processRuns(pid: number): boolean {
 }
 
 /**
+ * A folder that a sandbox sees in the place of another one is mounted from outside, where a link in its path would be followed: to the runner's own files, for one. So
+ * it must not lie where the sandbox writes, as an earlier command of the same person could have put a link there.
+ */
+function refuseMovableSource(source: string, writable: readonly string[]): void {
+  const path = resolve(source);
+  const around = writable.find((folder) => path === resolve(folder) || path.startsWith(`${resolve(folder)}/`));
+  if (around) throw new Error(`A sandbox cannot mount ${path}: it lies in ${around}, which the sandbox writes to`);
+}
+
+/**
  * Whether `path` is one of `paths`, sits inside one or holds one (POSIX or Windows separators). RUN-21: a folder
  * that a command wrote the name of is bound into a sandbox only when this is false for every hidden path.
  */
@@ -609,6 +619,7 @@ export class SessionSandbox {
     readable.push(...git.readable, ...this.skillFolders(), ...this.worktreePaths(workingDir));
     const systems = network === 'limited' && backend.kind === 'bwrap' ? this.systems?.forSandbox() : null;
     if (systems) readable.push(systems.shared);
+    for (const { source } of extra.mounts ?? []) refuseMovableSource(source, writable);
     const keep = [...writable, ...readable];
     const hidden = this.hiddenPaths(keep).map(p => ({ path: p, isDirectory: statSync(p).isDirectory() }));
 

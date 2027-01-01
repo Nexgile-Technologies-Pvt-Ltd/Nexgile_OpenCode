@@ -14,6 +14,7 @@ import { platformClient } from '../support/platform.ts'
 import { askedBy, hasTools } from '../support/scripted.ts'
 import { FAKE_OAUTH_HOST } from '../support/sources.ts'
 import { stack } from '../support/stack.ts'
+import type { TerminalComputer } from '../support/terminal-program.ts'
 
 /** What whoever knocked got: whether the door opened, and what they were told. */
 export interface Knock {
@@ -70,6 +71,21 @@ export async function tokenOf(person: Person, orgId: string, scopes: string[], n
   return token
 }
 
+/** What the page does when somebody types the code of their computer there, and says yes. */
+async function allows(person: Person, userCode: string): Promise<void> {
+  const opened = await person.ask('POST', '/api/v1/oauth/device', { userCode })
+  const allowed = await person.ask('POST', `/api/v1/oauth/requests/${opened.body?.requestId}/decision`, { allow: true })
+  if (allowed.status >= 300) throw new Error(`the computer of ${person.name} was not let in: ${told(opened)} ${told(allowed)}`)
+}
+
+/** The real program on a computer of theirs, signed in as them. */
+export async function letsIn(computer: TerminalComputer, person: Person): Promise<TerminalComputer> {
+  const { run, code } = await computer.signsIn()
+  await allows(person, code)
+  if ((await run.code) !== 0) throw new Error(`${person.name} could not sign in on their computer: ${run.said}`)
+  return computer
+}
+
 /** The computer of somebody who signed in there with a code, as the program in the terminal does it (CLI-1, CLI-2). Gives the token for the next call. */
 export async function signsComputerIn(person: Person): Promise<() => Promise<string>> {
   const begun = await fetch(`${stack.web}/api/v1/oauth/device_authorization`, {
@@ -77,9 +93,7 @@ export async function signsComputerIn(person: Person): Promise<() => Promise<str
     body: new URLSearchParams({ client_id: FIRST_PARTY_CLIENT_ID, scope: TERMINAL_OAUTH_SCOPES.join(' '), resource: `${ISSUER}/api` }).toString(),
   })
   const { device_code, user_code } = (await begun.json()) as { device_code: string; user_code: string }
-  const opened = await person.ask('POST', '/api/v1/oauth/device', { userCode: user_code })
-  const allowed = await person.ask('POST', `/api/v1/oauth/requests/${opened.body?.requestId}/decision`, { allow: true })
-  if (allowed.status >= 300) throw new Error(`the computer of ${person.name} was not let in: ${begun.status} ${told(opened)} ${told(allowed)}`)
+  await allows(person, user_code)
   const asks = async (fields: Record<string, string>) => {
     const { status, body } = await token({ client_id: FIRST_PARTY_CLIENT_ID, ...fields })
     if (status !== 200) throw new Error(`the computer of ${person.name} got no token: ${status} ${JSON.stringify(body)}`)

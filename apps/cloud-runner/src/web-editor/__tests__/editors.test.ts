@@ -102,7 +102,8 @@ describe('the editors of a workspace', () => {
     const own = join(it.options.dataDir, '.nexgile-editor', 'people', EDDIE)
     expect(request).toMatchObject({ purpose: 'terminal', interactive: true, sessionId: sandboxOf(EDDIE), cwd: it.workspaceRoot, readable: [program], writable: [join(it.configDir, 'worktrees'), own] })
     for (const { source, target } of request!.mounts!) {
-      expect(source.startsWith(`${own}/`)).toBe(true)
+      // beside what the editor's terminal writes to, so that no command can put a link in their place
+      expect(source.startsWith(`${own}.mounts/`)).toBe(true)
       expect(target.startsWith(`${it.options.homeDir}/`)).toBe(true)
     }
     expect(request!.env.HISTFILE!.startsWith(`${own}/`)).toBe(true)

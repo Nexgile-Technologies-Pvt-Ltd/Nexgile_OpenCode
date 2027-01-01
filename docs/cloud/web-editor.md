@@ -28,7 +28,7 @@ the description of an extension, and signing in to other services through a page
 
 Who may change files and use the terminal of the workspace. A viewer has no menu entry and gets no address. A thread that works on
 [a machine of its own](workspaces-and-runners.md) has no entry yet, because the editor runs in the workspace. The desktop app has none: there VS Code itself is one click
-away.
+away. VS Code on your own computer reaches the workspace [with SSH](ssh.md): **Open in VS Code on your computer** stands below it in the same menus.
 
 With an API token one can ask how one's editor is and close it (`GET` and `DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/editor`). Opening one needs a browser.
 

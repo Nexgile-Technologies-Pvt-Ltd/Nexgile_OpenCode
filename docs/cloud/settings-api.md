@@ -217,6 +217,7 @@ Scopes: `settings_network:read` and `settings_network:write`.
 | `published-pages` | How far people may publish what was made in a workspace, for how long, and whether a published page may ask a model | read, change | nothing | nothing |
 | `shared-chats` | How far people may share a single chat with others of the organisation: to read, to write in, or not at all | read, change | nothing | nothing |
 | `own-computers` | How far people may let their own chats in the cloud use folders of their computers: to read, to write in, to run commands, or not at all | read, change | nothing | nothing |
+| `ssh-access` | Whether people may reach their workspaces from their own computer with SSH, and with which keys | read, change | nothing | nothing |
 | `addresses` | The network addresses from which the organisation can be reached | read, change, with `settings_protected:write` | nothing | nothing |
 
 ### AI, sources and connected systems

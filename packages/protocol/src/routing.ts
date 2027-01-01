@@ -507,6 +507,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.cloudAccount.SIGN_IN,
   RPC_CHANNELS.cloudAccount.SIGN_IN_WITH_CODE,
   RPC_CHANNELS.cloudAccount.WAIT_FOR_CODE,
+  RPC_CHANNELS.cloudAccount.OPEN_TUNNEL,
   RPC_CHANNELS.cloudAccount.ADD_WORKSPACE,
   RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN,
 

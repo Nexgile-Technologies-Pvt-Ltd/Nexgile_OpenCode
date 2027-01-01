@@ -21,6 +21,7 @@ import { CODE_TABLE_FILES } from './export-code-tables.ts'
 import { COWORK_TABLE_FILES } from './export-cowork-tables.ts'
 import { PUBLICATION_TABLE_FILES } from './export-publication-tables.ts'
 import { COMPUTER_TABLE_FILES } from './export-computer-tables.ts'
+import { TUNNEL_TABLE_FILES } from './export-tunnel-tables.ts'
 import { KNOWLEDGE_TABLE_FILES } from './export-knowledge-tables.ts'
 import { PLAN_TABLE_FILES } from './export-plan-tables.ts'
 import { REPLACEMENT_TABLE_FILES } from './export-replacement-tables.ts'
@@ -739,6 +740,7 @@ export const TABLE_FILES: Record<string, TableFile> = {
   ...COWORK_TABLE_FILES,
   ...PUBLICATION_TABLE_FILES,
   ...COMPUTER_TABLE_FILES,
+  ...TUNNEL_TABLE_FILES,
   // QAL-4: old and new system compared, the switch and the closing, recovery runs, the rules of features, where they are live, forks
   ...REPLACEMENT_TABLE_FILES,
   // STU-2, ONT-6: Studio's projects with every version of their files, and their business maps

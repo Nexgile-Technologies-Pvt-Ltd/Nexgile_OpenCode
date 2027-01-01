@@ -19,7 +19,8 @@
     "./newer-answers": "./src/newer-answers.ts",
     "./routes": "./src/routes.ts",
     "./schemas/*": "./src/schemas/*.ts",
-    "./studio-routes": "./src/studio-routes.ts"
+    "./studio-routes": "./src/studio-routes.ts",
+    "./tunnel-line": "./src/tunnel-line.ts"
   },
   "scripts": {
     "typecheck": "bun ../../node_modules/typescript-7/bin/tsc --noEmit && bun ../../node_modules/typescript-7/bin/tsc --noEmit -p test/tsconfig.json",

@@ -611,6 +611,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'preview_rules.updated_by',
     'publication_rules.updated_by',
     'computer_rules.updated_by',
+    'tunnel_rules.updated_by',
     'publication_rows.user_id',
     'publication_versions.published_by',
     'publications.created_by',

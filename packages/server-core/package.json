@@ -49,6 +49,7 @@
     "./terminal": "./src/terminal/index.ts",
     "./terminal/*": "./src/terminal/*.ts",
     "./dev-servers/*": "./src/dev-servers/*.ts",
+    "./tunnels/*": "./src/tunnels/*.ts",
     "./all-work/*": "./src/all-work/*.ts",
     "./look-back/*": "./src/look-back/*.ts",
     "./shared-chats/*": "./src/shared-chats/*.ts",

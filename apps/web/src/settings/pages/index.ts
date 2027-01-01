@@ -61,6 +61,8 @@ registerOrgSettingsPage({ id: 'shared-chats', group: 'security', titleKey: 'web.
 registerOrgSettingsPage({ id: 'own-computers', group: 'security', titleKey: 'web.titles.ownComputers', order: 63, action: 'org.update', flag: 'cloud.local_folder', load: () => import('./OwnComputersPage') })
 // SHW-9: the browser's sign-ins at test environments that hold for the whole organisation
 registerOrgSettingsPage({ id: 'browser-sign-ins', group: 'security', titleKey: 'web.settings.browserSignIns.title', order: 64, action: 'org.update', flag: 'cloud.org_sign_ins', load: () => import('./BrowserSignInsPage') })
+// CLI-4: whether people may reach workspaces with SSH from their own computers
+registerOrgSettingsPage({ id: 'ssh', group: 'security', titleKey: 'web.titles.sshAccess', order: 65, action: 'org.update', flag: 'cloud.tunnels', load: () => import('./SshAccessPage') })
 // WEB-18. API tokens: owners and admins.
 registerOrgSettingsPage({ id: 'api-tokens', group: 'security', titleKey: 'web.settings.apiTokens.title', order: 70, action: 'api_token.service.manage', load: () => import('./ApiTokensPage') })
 // Every member sees the plan block; the meters and the daily view need `usage.read` (owners and admins).

@@ -52,6 +52,8 @@ export interface OAuthPrincipal {
    * ends (PLT-18's enforcement); null or absent for any other.
    */
   identityProviderId?: string | null
+  /** This one sign-in of the app, on one computer: its tokens renew each other, and signing out there ends it. The grant stays. Absent where no token was shown. */
+  familyId?: string
 }
 
 export interface ApiTokenPrincipal {

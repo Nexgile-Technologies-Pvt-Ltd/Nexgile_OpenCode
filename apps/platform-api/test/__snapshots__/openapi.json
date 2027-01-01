@@ -25170,6 +25170,7 @@
                               "published-pages",
                               "shared-chats",
                               "own-computers",
+                              "ssh-access",
                               "addresses",
                               "ai-connections",
                               "ai-use",
@@ -25431,6 +25432,7 @@
                                   "published-pages",
                                   "shared-chats",
                                   "own-computers",
+                                  "ssh-access",
                                   "addresses",
                                   "ai-connections",
                                   "ai-use",
@@ -25647,6 +25649,7 @@
                               "published-pages",
                               "shared-chats",
                               "own-computers",
+                              "ssh-access",
                               "addresses",
                               "ai-connections",
                               "ai-use",
@@ -25898,6 +25901,7 @@
                             "published-pages",
                             "shared-chats",
                             "own-computers",
+                            "ssh-access",
                             "addresses",
                             "ai-connections",
                             "ai-use",
@@ -25989,7 +25993,7 @@
                   },
                   "whole": {
                     "default": [],
-                    "maxItems": 91,
+                    "maxItems": 92,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -26027,6 +26031,7 @@
                         "published-pages",
                         "shared-chats",
                         "own-computers",
+                        "ssh-access",
                         "addresses",
                         "ai-connections",
                         "ai-use",
@@ -26206,6 +26211,7 @@
                 "published-pages",
                 "shared-chats",
                 "own-computers",
+                "ssh-access",
                 "addresses",
                 "ai-connections",
                 "ai-use",
@@ -26317,6 +26323,7 @@
                               "published-pages",
                               "shared-chats",
                               "own-computers",
+                              "ssh-access",
                               "addresses",
                               "ai-connections",
                               "ai-use",
@@ -26582,6 +26589,7 @@
                 "published-pages",
                 "shared-chats",
                 "own-computers",
+                "ssh-access",
                 "addresses",
                 "ai-connections",
                 "ai-use",
@@ -347467,6 +347475,175 @@
         }
       }
     },
+    "/api/v1/orgs/{orgId}/workspaces/{workspaceId}/tunnels": {
+      "post": {
+        "operationId": "tunnels.open",
+        "security": [
+          {
+            "bearerAuth": [
+              "workspaces:write",
+              "workspaces:connect"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "workspaces:write",
+          "workspaces:connect"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ticket": {
+                      "type": "string",
+                      "minLength": 40,
+                      "maxLength": 6000
+                    },
+                    "seconds": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    },
+                    "workspace": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ticket",
+                    "seconds",
+                    "workspace"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "to": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "ssh"
+                          },
+                          "key": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1500,
+                            "pattern": "^[a-z0-9@.-]+ [A-Za-z0-9+/]+={0,2}(?: [^\\u0000-\\u001f\\u007f]*)?$"
+                          },
+                          "isOwn": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "key"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "port"
+                          },
+                          "port": {
+                            "type": "integer",
+                            "minimum": 1024,
+                            "maximum": 65535
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "port"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orgs/{orgId}/workspaces/{workspaceId}/work/answer": {
       "post": {
         "operationId": "allWork.answer",
@@ -360288,6 +360465,304 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Setting.own-computers"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/config/ssh-access": {
+      "get": {
+        "operationId": "settingsApi.list.ssh-access",
+        "summary": "Whether people may reach their workspaces from their own computer with SSH, and with which keys: read page by page",
+        "security": [
+          {
+            "bearerAuth": [
+              "settings_network:read",
+              "settings_network:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "settings_network:read",
+          "settings_network:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "$ref": "#/components/schemas/Setting.ssh-access"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/config/ssh-access/{id}": {
+      "get": {
+        "operationId": "settingsApi.get.ssh-access",
+        "summary": "Whether people may reach their workspaces from their own computer with SSH, and with which keys: read one",
+        "security": [
+          {
+            "bearerAuth": [
+              "settings_network:read",
+              "settings_network:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "settings_network:read",
+          "settings_network:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "org"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Setting.ssh-access"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "settingsApi.change.ssh-access",
+        "summary": "Whether people may reach their workspaces from their own computer with SSH, and with which keys: change the fields that are given",
+        "security": [
+          {
+            "bearerAuth": [
+              "settings_network:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "settings_network:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "org"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "The etag that was read, or * for whatever is there.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "value"
+                ],
+                "properties": {
+                  "value": {
+                    "type": "object",
+                    "properties": {
+                      "isOn": {
+                        "type": "boolean"
+                      },
+                      "ownKeys": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "managedByCode": {
+                    "type": "boolean",
+                    "description": "true: the page says that it is kept in code; false: not any more; left out: as it is."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Setting.ssh-access"
                 }
               }
             }
@@ -392038,6 +392513,62 @@
             },
             "required": [
               "reach"
+            ],
+            "additionalProperties": false
+          },
+          "about": {
+            "type": "object",
+            "description": "What the page says about it besides, and nobody sets."
+          },
+          "etag": {
+            "type": "string",
+            "description": "For If-Match: another one as soon as the value is another one."
+          },
+          "managedByCode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SettingKeptInCode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Setting.ssh-access": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "id",
+          "value",
+          "about",
+          "etag",
+          "managedByCode"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "ssh-access"
+          },
+          "id": {
+            "type": "string",
+            "const": "org"
+          },
+          "value": {
+            "type": "object",
+            "properties": {
+              "isOn": {
+                "type": "boolean"
+              },
+              "ownKeys": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "isOn",
+              "ownKeys"
             ],
             "additionalProperties": false
           },

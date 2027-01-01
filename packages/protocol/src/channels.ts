@@ -1775,6 +1775,8 @@ export const RPC_CHANNELS = {
     SIGN_IN_WITH_CODE: 'cloudAccount:signInWithCode',
     /** How that sign-in stands; answers when it ends, or after a while */
     WAIT_FOR_CODE: 'cloudAccount:waitForCode',
+    /** A ticket for SSH into a cloud workspace, or for one of its ports, as the person who is signed in (CLI-4) */
+    OPEN_TUNNEL: 'cloudAccount:openTunnel',
     /** Adds a cloud workspace to this computer's workspace list (a local entry with `cloud`) */
     ADD_WORKSPACE: 'cloudAccount:addWorkspace',
     /** A gateway token for the routed client, asked on every connect to a cloud workspace (never kept) */

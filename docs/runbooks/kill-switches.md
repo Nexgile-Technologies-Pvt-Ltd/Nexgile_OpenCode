@@ -3897,6 +3897,20 @@ does not need `cloud.previews`.
   extensions stay, and are there when it is back.
 - **`cloud.terminal` off** ends the editors too, because one can start programs in them.
 
+### cloud.tunnels
+
+Off by default until the owner turns it on (`set cloud.tunnels --enabled true`, or `--allow-org <slug>` for some organisations). People sign their program in with a code, which needs
+`cloud.terminal_program` too. The guide: [SSH into a workspace](../cloud/ssh.md).
+
+- **When**: a hole in OpenSSH, in the line or in the ticket becomes known; somebody has a shell who should not; or the lines take the memory or the network of platform-api (`tunnel_lines_open`,
+  `tunnel_bytes_total`).
+- **Command and back on**: `set cloud.tunnels --enabled false`, or `set cloud.tunnels --deny-org <slug>` for one organisation, then `set cloud.tunnels --enabled true`. It counts at the next
+  flag read (10 seconds) on platform-api, and on the runners at their next heartbeat.
+- **What people see**: every open connection ends within 15 seconds ("An administrator switched SSH into workspaces off"), and what runs in those shells ends too. `nexgile cloud ssh` and `forward` say the
+  same. The setting **SSH access** and **VS Code on your computer** are gone.
+- **What keeps working**: the workspaces, the terminal of the app, the editor in the browser, previews. Saved files stay. A job in tmux is gone.
+- **`cloud.terminal` off** ends these shells too.
+
 ### cloud.page_edits
 
 Off by default until the owner turns it on (`set cloud.page_edits --enabled true`, or `--allow-org <slug>` for some organisations). It also needs

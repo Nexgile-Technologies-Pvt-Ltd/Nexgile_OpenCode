@@ -59,6 +59,7 @@ A group without a page that your role can see is not shown.
 | Shared chats | how far people may share a single chat with others of the organisation (behind the switch `cloud.shared_chats`) | as owner | not shown | not shown |
 | Own computers | how far people may let their own chats use folders of their computers (behind the switch `cloud.local_folder`) | as owner | not shown | not shown |
 | Browser sign-ins | the sign-ins at test environments that every workspace gets: who shared each, which workspaces used it, make one new, end one (behind the switch `cloud.org_sign_ins`) | as owner | not shown | not shown |
+| SSH access | whether people may reach their workspaces [with SSH](ssh.md) from their own computers, and with SSH keys of their own (behind the switch `cloud.tunnels`) | as owner | not shown | not shown |
 | API tokens | service tokens up to Admin, revoke any member's token | as owner | not shown | not shown |
 | Audit log | read, filter, export | as owner | for an [auditor](organisations-and-roles.md#auditors) | for an auditor |
 | Usage and plan | the plan, the meters, day by day, CSV export | as owner | the plan only | the plan only |

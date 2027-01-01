@@ -278,6 +278,7 @@ import {
   PUBLICATION_DAYS,
   COMPUTER_LIMITS,
   TALK_LIMITS,
+  TUNNEL_LIMITS,
   PUBLICATION_LIMITS,
   PUBLICATION_MAX_DAYS,
   PREVIEW_PEOPLE_MAX,
@@ -595,6 +596,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['publications.*', 'SHW-3'],
   ['computers.*', 'CLI-7'],
   ['talk.*', 'EVR-4'],
+  ['tunnels.*', 'CLI-4'],
   ['previews.create', 'SHW-1'],
   ['previews.end', 'SHW-1'],
   ['previews.list', 'SHW-1'],
@@ -1605,6 +1607,24 @@ function publicationsArea(): LimitArea {
       row('One row, and rows in one request', 'request', `${bytes(PUBLICATION_LIMITS.rowBytes)} and ${num(PUBLICATION_LIMITS.writes)}`, '422 `limit_reached`, 400 `validation_failed`'),
       row('Requests that write, from everybody', 'page', num(WRITES_OF_A_PAGE.limit), '429 `rate_limited` (`details.reason`: `busy_page`)', duration(WRITES_OF_A_PAGE.windowSeconds)),
       row('Questions to a model', 'page', num(PUBLICATION_LIMITS.asksPerDay), '429 `rate_limited` (`details.reason`: `asks_of_a_day`)', duration(86_400)),
+    ],
+  }
+}
+
+/** CLI-4: workspaces and their ports from people's own computers. */
+function tunnelsArea(): LimitArea {
+  const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'CLI-4' })
+  return {
+    title: 'SSH and ports from an own computer',
+    intro: 'Connections of the `nexgile` program to a workspace ([ssh.md](ssh.md)). Connections are counted by each copy of platform-api, and by the workspace.',
+    limits: [
+      row('Connections at the same time', 'person and workspace', num(TUNNEL_LIMITS.perPerson), 'the line is refused (`too_many`)'),
+      row('How long a key may be used', 'SSH connection', duration(TUNNEL_LIMITS.sshSeconds), 'the program asks again'),
+      row('How long a port may be used without asking again', 'forwarded port', duration(TUNNEL_LIMITS.portSeconds), 'the program asks again by itself'),
+      row('Ports that can be reached', 'port', `${num(1024)} to ${num(65535)}`, '400 `validation_failed`'),
+      row('A public key', 'key', `${num(TUNNEL_LIMITS.keyChars)} characters`, '400 `validation_failed`'),
+      row('How long a silent line stays', 'line', 'no limit, as long as both ends answer', 'a computer that is gone is noticed within a minute'),
+      row('How long what runs in `tmux` stays without a connection', 'person and workspace', duration(12 * 3600), 'it ends; without a job after 30 minutes'),
     ],
   }
 }
@@ -3650,6 +3670,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     publicationsArea(),
     computersArea(),
     talkArea(),
+    tunnelsArea(),
     chatMovesArea(),
     allWorkArea(),
     sharedChatsArea(),

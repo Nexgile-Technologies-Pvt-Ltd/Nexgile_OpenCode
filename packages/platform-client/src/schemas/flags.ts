@@ -102,6 +102,8 @@ export const FLAG_KEYS = [
   'cloud.handoff',
   // CLI-7: a folder of a person's own computer, for that person's chats in the cloud
   'cloud.local_folder',
+  // CLI-4: SSH into a workspace, and its ports, from a person's own computer
+  'cloud.tunnels',
   // SHW-3: a creation with an address that others open without a workspace
   'cloud.published_creations',
   'cloud.private_network',

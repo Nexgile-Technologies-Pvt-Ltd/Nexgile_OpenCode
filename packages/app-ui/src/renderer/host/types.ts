@@ -338,6 +338,12 @@ export interface HostWebEditor {
   open(place?: HostEditorPlace): void
 }
 
+/** CLI-4: the same in the editor on the person's own computer, which reaches the workspace with SSH. The host says what is needed for it. */
+export interface HostComputerEditor {
+  useIsOffered(): boolean
+  open(place?: HostEditorPlace): void
+}
+
 /**
  * CTL-7: sources that people sign in to with their own account (docs/cloud/personal-sign-ins.md). Who does, and how, only the platform knows, so the
  * host draws it.
@@ -559,6 +565,8 @@ export interface AppHost {
   browserSignIns?: HostBrowserSignIns
   /** SHW-6: the editor in the browser. Not set on desktop, whose person has their own editor beside the app. */
   webEditor?: HostWebEditor
+  /** CLI-4: the editor on the person's own computer, which reaches the workspace with SSH. Not set on desktop, whose files are on that computer. */
+  computerEditor?: HostComputerEditor
   /** SHW-8: adding files from the person's computer to the folders of the workspace. Not set on desktop, whose folders are the computer's own. */
   fileUploads?: HostFileUploads
   /** CTL-7: signing in to a source with an account of one's own. Not set on desktop, where the card of a chat opens the account in the browser. */

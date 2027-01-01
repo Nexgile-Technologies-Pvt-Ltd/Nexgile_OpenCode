@@ -1929,6 +1929,18 @@ export const AUDIT_ACTIONS = {
     description: 'An administrator changed what chats in the cloud may do with folders of people\'s own computers (CLI-7): nothing (off), read, also change (write), or also ask for commands. sharing: the computers that let the cloud use a folder at that moment.',
     sample: { reach: 'write', sharing: 4 },
   },
+  'workspace.tunnel_opened': {
+    targetType: 'workspace',
+    details: z.strictObject({ kind: z.enum(['ssh', 'port']), port: z.number().int().min(1024).max(65_535).nullable(), is_own: z.boolean(), connection_id: Uuid }),
+    description: 'A person, or a token, reached a workspace from their own computer (CLI-4): one entry for each SSH connection, and one for each port that they brought to their computer, however many connections go through it. is_own: with an SSH key of their own and not one that the nexgile program made. connection_id: the same number stands in the logs. What was typed and what went through is not written down.',
+    sample: { kind: 'ssh', port: null, is_own: false, connection_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'workspace.tunnel_rules_changed': {
+    targetType: 'organization',
+    details: z.strictObject({ is_on: z.boolean(), takes_own: z.boolean() }),
+    description: 'An administrator changed whether people may reach workspaces with SSH from their own computers, and whether with SSH keys of their own (takes_own) (CLI-4).',
+    sample: { is_on: true, takes_own: false },
+  },
   'preview.created': {
     targetType: 'preview',
     details: z.strictObject({ workspace_id: Uuid, port: z.number().int().min(1024).max(65_535), audience: z.enum(PREVIEW_AUDIENCES), names_visitors: z.boolean(), days: Count }),

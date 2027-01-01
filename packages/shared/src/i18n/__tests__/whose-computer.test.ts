@@ -54,6 +54,7 @@ const MAY_SAY_IT: Readonly<Record<string, string>> = {
   "dictation.": "the reader's own computer, which the sound does not leave",
   "settings.bringSetup.home.": "the reader's own computer, whose home folder a cloud workspace cannot read",
   "settings.bringSetup.lead.sent": "the reader's own computer, which the keys do not leave",
+  "workbench.vsCode.": "the VS Code on the reader's own computer, which reaches the workspace over SSH",
   // Picked by the host (ProjectSchedules and ScheduleTaskDialog)
   "projectSchedules.dialogDescription": "the web app shows cloud.schedules.dialogDescription",
   "scheduleCommand.workspaceDescription": "the web app shows cloud.schedules.workspaceDescription",

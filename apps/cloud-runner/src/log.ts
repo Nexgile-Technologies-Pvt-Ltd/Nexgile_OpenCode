@@ -272,6 +272,9 @@ export type RunnerLogEvent =
   | 'setup.commands_allowed'
   // The editor in the browser (web-editor/, layers/, SHW-6): persons' ids, results, times and sizes, never a path, a setting or an extension's name
   | 'layer.fetch'
+  | 'ssh.connection'
+  | 'ssh.end'
+  | 'ssh.start'
   | 'web_editor.start'
   | 'web_editor.end'
   | 'web_editor.extensions'

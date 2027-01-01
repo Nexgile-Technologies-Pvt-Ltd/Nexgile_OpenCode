@@ -33,6 +33,7 @@ import { rulesOfSession, underRules } from '@nexgile/shared/rule-sets/in-force'
 import { noteRefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import { CREDENTIAL_SOCKET_ENV, OTHER_COMMANDS, shellOf, sessionGitEnv, sessionGitPlace, sessionIdentityEnv, sessionIdentityPlace, SESSION_GIT_ENV, SESSION_IDENTITY_ENV, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SANDBOX_PHONES_ENV, SANDBOX_SCREEN_ENV, SANDBOX_SERVICES_ENV, SANDBOX_SYSTEM_ENV, SANDBOX_SYSTEMS_ENV, SANDBOX_TRUSTED_ENV, trustedFiles, SandboxSystems, SandboxUnavailableError, SessionSandbox, type SandboxSettings } from '@nexgile/shared/sandbox'
 import { dockerDiskFolder, RUNNER_DOCKER_FOLDER } from './containers/folder.ts'
+import { shellsFolder } from './tunnels/folder.ts'
 import { editorFolder } from './web-editor/folder.ts'
 import { phonesDataFolder, RUNNER_PHONES_FOLDER } from './phone/folder.ts'
 import { RUNNER_SERVICES_FOLDER, servicesDataFolder } from './side-services/folder.ts'
@@ -125,6 +126,8 @@ export function runnerHiddenPaths(paths: RunnerSandboxPaths): string[] {
     phonesDataFolder(paths.dataDir),
     // SHW-6: the editor in the browser, with each person's own part; an editor gets the program and its person's part back
     editorFolder(paths.dataDir),
+    // CLI-4: what each person's shells over SSH keep; they get their person's part back
+    shellsFolder(paths.dataDir),
     posix.join(paths.homeDir, '.claude'),
     // Where the credential socket lives when /run/nexgile is not writable (a development runner)
     posix.join(paths.homeDir, '.nexgile'),

@@ -2159,6 +2159,36 @@
    ]
   },
   {
+   "kind": "ssh-access",
+   "name": "ssh_access",
+   "title": "Whether people may reach their workspaces from their own computer with SSH, and with which keys",
+   "one": true,
+   "may": [
+    "change"
+   ],
+   "isProtected": false,
+   "scopes": {
+    "read": "settings_network:read",
+    "write": "settings_network:write"
+   },
+   "fields": [
+    {
+     "name": "isOn",
+     "as": "is_on",
+     "words": "Whether people may reach their workspaces with SSH, and bring ports of them to their computer.",
+     "type": "bool",
+     "required": true
+    },
+    {
+     "name": "ownKeys",
+     "as": "own_keys",
+     "words": "Whether they may do that with SSH keys of their own, and not only with those that the `nexgile` program makes.",
+     "type": "bool",
+     "required": true
+    }
+   ]
+  },
+  {
    "kind": "addresses",
    "name": "addresses",
    "title": "The network addresses from which the organisation can be reached",
