@@ -164,10 +164,11 @@ export function reviewApprovalHandlers(deps: AppDeps, env: () => ReviewEnv): Han
             const before = await lockOf(tx, 'update')
             if (before.isOpen === body.isOpen) return { isOpen: before.isOpen }
             await putLock(tx, body.isOpen, userId, at)
-            const back = body.isOpen ? 0 : await stopApproving(tx, userId, at)
+            const back = body.isOpen ? { rules: 0, forgotten: [] } : await stopApproving(tx, userId, at)
             const taken = body.isOpen ? [] : await markTaking(tx, 'locked', 'all', at)
             await queue(tx, taken)
-            await deps.auditSink.record({ ...audited(ctx, tx.orgId), action: body.isOpen ? 'review.approvals_lock_opened' : 'review.approvals_lock_closed', target: { type: 'organization', id: tx.orgId }, details: body.isOpen ? {} : { rules: back, approvals: taken.length } }, tx)
+            for (const { repositoryId, prNumber } of back.forgotten) await enqueueApproval(tx, repositoryId, prNumber, deps.now())
+            await deps.auditSink.record({ ...audited(ctx, tx.orgId), action: body.isOpen ? 'review.approvals_lock_opened' : 'review.approvals_lock_closed', target: { type: 'organization', id: tx.orgId }, details: body.isOpen ? {} : { rules: back.rules, approvals: taken.length } }, tx)
             return { isOpen: body.isOpen }
           },
           { userId, name: 'review.approvals_lock' },
