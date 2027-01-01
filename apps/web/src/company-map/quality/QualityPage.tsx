@@ -35,7 +35,7 @@ const WRONG_ID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
 const GOALS = { answers: 95, proposals: 80 } as const
 
 /** What people called wrong stands beside it where there is room, and below it on a smaller screen. */
-const PAGE = 'mx-auto grid w-full max-w-[72rem] min-w-0 items-start gap-4 px-4 py-4 sm:px-6 min-[84rem]:has-[[data-somebody-said]]:max-w-[90rem] min-[84rem]:has-[[data-somebody-said]]:grid-cols-[minmax(0,1fr)_27rem]'
+const PAGE = 'mx-auto grid w-full max-w-[72rem] min-w-0 items-start gap-4 px-4 py-4 sm:px-6 min-[84rem]:has-[section[data-somebody-said]]:max-w-[90rem] min-[84rem]:has-[section[data-somebody-said]]:grid-cols-[minmax(0,1fr)_27rem]'
 
 export default function QualityPage({ rest }: MapTabProps) {
   const { t } = useTranslation()

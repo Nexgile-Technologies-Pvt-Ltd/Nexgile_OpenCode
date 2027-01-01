@@ -16,7 +16,7 @@ import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import type { CurrentOrg } from '../../shell/OrgRoute'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { changeLines, type ChangeLine, withSide } from '../../studio/ontology/entry-changes'
 import { entryName, kindWord } from '../../studio/ontology/entry-words'
@@ -137,8 +137,9 @@ function One({ client, org: { orgId, slug }, wrong, isWanted, mayWrite, onDecide
     requestAnimationFrame(() => told.current?.focus())
   })
   const look = () => run(async () => {
+    const goOn = wayFromHere()
     const now = await client.call('companyMap.wrong.propose', { params, body: {} })
-    if (now.state === 'in_map' && first) navigateShell(proposalPath(slug, first))
+    if (now.state === 'in_map' && first) goOn(proposalPath(slug, first))
     else onDecided(now)
   })
   return (
