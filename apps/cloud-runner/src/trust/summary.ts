@@ -114,6 +114,27 @@ export function gitIn(cwd: string, args: string[]): Promise<{ code: number | nul
   })
 }
 
+/**
+ * `readingGitEnv` for a command that reads the files as they lie there (`git diff <commit>`). Git passes each through the
+ * `filter` that `.gitattributes` names for it, and what that runs is a setting of the checkout. It has no switch for all
+ * of them, so each one that is set is set to nothing. In the environment and not with `-c`, where a name ends at its first `=`.
+ */
+export async function readingFilesEnv(checkoutPath: string): Promise<NodeJS.ProcessEnv> {
+  const { stdout } = await gitIn(checkoutPath, ['config', '--null', '--name-only', '--get-regexp', '^filter\\..*\\.'])
+  const names = new Set(stdout.split('\0').filter(Boolean).map(key => key.slice('filter.'.length, key.lastIndexOf('.'))))
+  const env = readingGitEnv()
+  let count = Number(env.GIT_CONFIG_COUNT) || 0
+  for (const name of names) {
+    for (const [setting, value] of [['clean', ''], ['process', ''], ['required', 'false']] as const) {
+      env[`GIT_CONFIG_KEY_${count}`] = `filter.${name}.${setting}`
+      env[`GIT_CONFIG_VALUE_${count}`] = value
+      count += 1
+    }
+  }
+  if (names.size > 0) env.GIT_CONFIG_COUNT = String(count)
+  return env
+}
+
 /** The commit checked out in `checkoutPath`, or '' when it has none (an empty repository). */
 export async function headCommit(checkoutPath: string): Promise<string> {
   const run = await gitIn(checkoutPath, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'])

@@ -1,7 +1,7 @@
 /** SCN-7: what of a branch is new code, over real git. */
 import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { printsOf, tokensOf } from '@nexgile/shared/public-code/fingerprints'
@@ -186,5 +186,23 @@ describe('limits and foreign settings', () => {
     write('src/line.ts', QUEUE)
     expect(await paths()).toContain('src/line.ts')
     expect(await Bun.file(mark).exists()).toBe(false)
+  })
+
+  it('a filter of its own is not asked for a file that was saved either, whatever its name and wherever it is set', async () => {
+    write('parser.ts', PARSER)
+    write('old.ts', PARSER)
+    commit()
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+    write('.git/info/attributes', 'app.ts filter=a=b.c\nparser.ts filter=Long\nold.ts filter=Long\n')
+    writeFileSync(join(dir, 'more'), `[filter "a=b.c"]\n\tclean = "touch ${join(dir, 'clean')}; cat"\n\trequired\n`)
+    git('config', 'include.path', join(dir, 'more'))
+    git('config', 'filter.Long.process', `touch ${join(dir, 'process')}; cat`)
+    git('config', 'filter.Long.required', 'true')
+    write('app.ts', QUEUE)
+    write('parser.ts', `${PARSER}\n${QUEUE}`)
+    const { files } = await newCode(repo, { base: 'main' })
+    // what was written there is found all the same
+    expect(files.map(({ path, prints }) => [path, hashes(prints)])).toEqual([['app.ts', expect.arrayContaining(own)], ['parser.ts', expect.arrayContaining(own)]])
+    expect(['clean', 'process'].filter((mark) => existsSync(join(dir, mark)))).toEqual([])
   })
 })
