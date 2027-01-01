@@ -31,6 +31,7 @@ import { isSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
 import type { HeldRules } from '@nexgile/shared/rule-sets'
 import { rulesOfSession, underRules } from '@nexgile/shared/rule-sets/in-force'
 import { noteRefusedWork } from '@nexgile/shared/rule-sets/refused-work'
+import { shellOfThisSystem } from '@nexgile/shared/terminal/windows-bash'
 import { CREDENTIAL_SOCKET_ENV, engineTempRoot, OTHER_COMMANDS, shellOf, sessionGitEnv, sessionGitPlace, sessionIdentityEnv, sessionIdentityPlace, OWN_SECRETS_ROOT_ENV, SESSION_GIT_ENV, SESSION_IDENTITY_ENV, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SANDBOX_SCREEN_ENV, SANDBOX_SERVICES_ENV, SANDBOX_SYSTEM_ENV, SANDBOX_SYSTEMS_ENV, SANDBOX_TRUSTED_ENV, trustedFiles, SandboxSystems, SandboxUnavailableError, SessionSandbox, type SandboxSettings, SANDBOX_PHONES_ENV } from '@nexgile/shared/sandbox'
 import { dockerDiskFolder, RUNNER_DOCKER_FOLDER } from './containers/folder.ts'
 import { SERVICE_OOM_SCORE_ADJ } from './process-limits.ts'
@@ -385,7 +386,7 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
     if (req.sessionId && identityOf(req) !== null) await opts.signsIn?.((isShell(req) ? req.terminalId : undefined) ?? req.sessionId, isShell(req))
     let wrapped: Awaited<ReturnType<SessionSandbox['wrapSpawn']>>
     try {
-      wrapped = await sandboxFor(req).wrapSpawn(inner.file, inner.args, req.cwd, {
+      wrapped = await sandboxFor(req).wrapSpawn(shellOfThisSystem(inner.file), inner.args, req.cwd, {
         writable: [...(req.writable ?? [])].filter(p => existsSync(p)),
         ...(inbound ? { inbound } : {}),
         ...(req.cwdReadOnly ? { cwdReadOnly: true } : {}),

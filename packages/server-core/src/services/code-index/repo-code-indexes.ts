@@ -58,6 +58,7 @@ import {
   type CodeIndexRepoStatus,
   type CodeIndexSearchResult,
 } from '@nexgile/shared/protocol'
+import { endGroup } from '@nexgile/shared/utils/end-group'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { HostedFolderIndex } from '../chat-context/hosted-code.ts'
 import { apiCallsIn, type ApiCallsOptions } from './api-calls.ts'
@@ -301,7 +302,7 @@ export function spawnCodeIndexGit(options: { gitConfigArgs?: () => string[]; env
     }
     const timer = setTimeout(() => {
       timedOut = true
-      try { process.kill(-child.pid!, 'SIGKILL') } catch { child.kill('SIGKILL') }
+      endGroup(child.pid)
     }, timeoutMs)
     child.stdout!.on('data', (chunk: Buffer) => {
       if (cut) return

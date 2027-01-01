@@ -11,7 +11,7 @@
 //   host lock <folder>                           the folder is for the system and the administrators
 //   host share <folder>                          as lock, and every user may read it
 //   host network <name> on <addresses> | off     on: the account reaches nothing outside of this machine, and Windows itself opens nothing for it at those addresses
-//   host remove-account <name>
+//   host remove-account <name>                   answers with the folder of it that only goes with the next start of Windows, when something holds it
 //
 // It answers on its output, and a mistake is one line on the error output with exit code 1.
 using System;
@@ -169,26 +169,92 @@ static class Host
             computer.Children.Remove(user);
             // Its profile. A file of it may be held open for a moment; and where a program of ours was killed, nobody gave back the part of the registry that
             // Windows loaded from it.
+            string said = "";
+            int error = 0;
             for (int tries = 0; tries < 20; tries++)
             {
-                LetGoOfRegistry(sid);
-                if (Native.DeleteProfile(sid, null, null) || Marshal.GetLastWin32Error() == 2) break;
+                said = LetGoOfRegistry(sid);
+                if (Native.DeleteProfile(sid, null, null)) break;
+                error = Marshal.GetLastWin32Error();
+                if (error == 2) break;
                 Thread.Sleep(500);
             }
-            int error = Marshal.GetLastWin32Error();
-            if (home != null && Directory.Exists(home)) throw new Exception("The account \"" + name + "\" is gone, and its folder " + home + " is still there, because something holds it (" + error + "). Delete it after the next start of this Windows.");
+            if (home == null || !Directory.Exists(home)) return;
+            // What is still held goes when Windows starts again, as with every program that is taken off
+            string by = HoldersOf(home);
+            GoesAtNextStart(home);
+            Registry.LocalMachine.DeleteSubKeyTree(Profiles + sid, false);
+            if (Directory.Exists(home)) Console.Out.WriteLine(home + " (" + error + (by.Length > 0 ? ", " + by : "") + (said.Length > 0 ? ", " + said : "") + ")");
         }
     }
+
+    // Everything that can go goes at once, and the rest with the next start of Windows. A link goes, and not what it leads to.
+    static void GoesAtNextStart(string path)
+    {
+        FileAttributes about;
+        try { about = File.GetAttributes(path); } catch (Exception) { return; }
+        bool isFolder = (about & FileAttributes.Directory) != 0;
+        if (isFolder && (about & FileAttributes.ReparsePoint) == 0)
+        {
+            string[] inside = new string[0];
+            try { inside = Directory.GetFileSystemEntries(path); } catch (UnauthorizedAccessException) { }
+            foreach (string one in inside) GoesAtNextStart(one);
+        }
+        try
+        {
+            if ((about & FileAttributes.ReadOnly) != 0) File.SetAttributes(path, about & ~FileAttributes.ReadOnly);
+            if (isFolder) Directory.Delete(path, false); else File.Delete(path);
+            return;
+        }
+        catch (Exception) { }
+        if (!Native.MoveFileEx(path, null, 4)) throw new Win32Exception(Marshal.GetLastWin32Error(), "The account is gone, and its folder " + path + " is still there. Delete it after the next start of this Windows.");
+    }
+
+    // The programs that have a file below this folder open, as Windows names them to an installer. Empty: it does not know.
+    static string HoldersOf(string folder)
+    {
+        List<string> files = new List<string>();
+        Collect(folder, files);
+        int session;
+        if (files.Count == 0 || Native.RmStartSession(out session, 0, new StringBuilder(64)) != 0) return "";
+        try
+        {
+            if (Native.RmRegisterResources(session, files.Count, files.ToArray(), 0, IntPtr.Zero, 0, IntPtr.Zero) != 0) return "";
+            Native.Holder[] holders = new Native.Holder[20];
+            int count = holders.Length;
+            int needed, reasons;
+            if (Native.RmGetList(session, out needed, ref count, holders, out reasons) != 0) return "";
+            List<string> names = new List<string>();
+            for (int i = 0; i < count; i++) names.Add(holders[i].Name + (string.IsNullOrEmpty(holders[i].Service) ? "" : " " + holders[i].Service) + " " + holders[i].Id);
+            return string.Join(", ", names.ToArray());
+        }
+        finally { Native.RmEndSession(session); }
+    }
+
+    static void Collect(string folder, List<string> files)
+    {
+        try
+        {
+            files.AddRange(Directory.GetFiles(folder));
+            foreach (string below in Directory.GetDirectories(folder))
+                if (files.Count < 1000 && (File.GetAttributes(below) & FileAttributes.ReparsePoint) == 0) Collect(below, files);
+        }
+        catch (Exception) { }
+    }
+
+    const string Profiles = "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\";
 
     // Null: the account never ran a program here, so it has none.
     static string HomeOf(string sid)
     {
-        using (RegistryKey key = Registry.LocalMachine.OpenSubKey("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\" + sid))
+        using (RegistryKey key = Registry.LocalMachine.OpenSubKey(Profiles + sid))
             return key == null ? null : key.GetValue("ProfileImagePath") as string;
     }
 
-    static void LetGoOfRegistry(string sid)
+    // What Windows says when it does not let go.
+    static string LetGoOfRegistry(string sid)
     {
+        string said = "";
         foreach (string name in new string[] { sid + "_Classes", sid })
         {
             using (RegistryKey key = Registry.Users.OpenSubKey(name)) if (key == null) continue;
@@ -199,9 +265,11 @@ static class Host
             using (Process reg = Process.Start(how))
             {
                 // two short lines at most, which its pipes hold
-                if (!reg.WaitForExit(10000)) reg.Kill();
+                if (!reg.WaitForExit(10000)) { reg.Kill(); said = "reg.exe did not end"; }
+                else if (reg.ExitCode != 0) said = (reg.StandardError.ReadToEnd() + " " + reg.StandardOutput.ReadToEnd()).Replace("\r", " ").Replace("\n", " ").Trim();
             }
         }
+        return said;
     }
 
     // On a disk without rights of files every user of this computer reads and changes everything.
@@ -526,6 +594,26 @@ static class Native
     [StructLayout(LayoutKind.Sequential)]
     public struct JobLimits { public BasicLimits Basic; public ulong Io1, Io2, Io3, Io4, Io5, Io6; public UIntPtr ProcessMemory, JobMemory, PeakProcess, PeakJob; }
 
+    // With the id of the process comes when it started
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct Holder
+    {
+        public int Id; public int StartedLow, StartedHigh;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string Name;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string Service;
+        public int Kind, Status, Session, Restartable;
+    }
+
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
+    public static extern int RmStartSession(out int session, int flags, StringBuilder key);
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
+    public static extern int RmRegisterResources(int session, int files, string[] names, int programs, IntPtr list, int services, IntPtr others);
+    [DllImport("rstrtmgr.dll")]
+    public static extern int RmGetList(int session, out int needed, ref int count, [In, Out] Holder[] holders, out int reasons);
+    [DllImport("rstrtmgr.dll")]
+    public static extern int RmEndSession(int session);
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "MoveFileExW")]
+    public static extern bool MoveFileEx(string from, string to, int flags);
     [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     public static extern bool LogonUser(string user, string domain, string password, int type, int provider, out IntPtr token);
     [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]

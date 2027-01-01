@@ -55,6 +55,7 @@ import {
   threadTrailer,
   threadWorktreeName,
 } from '@nexgile/shared/threads/worktrees'
+import { removeFolder } from '@nexgile/shared/utils/remove-folder'
 import { PLAIN_NAMES } from '../services/git'
 import { gitReason, resolveBase } from '../services/coding-repos/worktree'
 import { putPointersBack } from '../services/coding-repos/large-files'
@@ -509,7 +510,7 @@ export class ThreadWorktrees {
     const remove = () => git(repoRoot, ['worktree', 'remove', '--force', '--force', worktree], { timeoutMs: ADD_TIMEOUT_MS })
     // Git refuses a folder that it had only begun; without the folder it takes its own entry away
     if (!(await remove()).ok) {
-      rmSync(worktree, { recursive: true, force: true })
+      await removeFolder(worktree)
       await remove()
     }
     const tip = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${note.branch}`])

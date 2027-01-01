@@ -21,6 +21,7 @@ import { VERSION } from '../../../../../own-machine/src/version.ts'
 import { shortFolder, wordsOfRunners } from '../../../../../own-machine/test/folders.ts'
 import { connectRpc, type RpcConn } from '../../../../../cloud-runner/src/__tests__/helpers/rpc-client.ts'
 import type { Machine } from '@nexgile/platform-client'
+import { removeFolder } from '@nexgile/shared/utils/remove-folder'
 import { machinesWorld, until, type MachinesWorld } from './machines-world.ts'
 import { ARCHITECTURE, notThisMachine } from './real-program.ts'
 
@@ -112,7 +113,7 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
     if (program && existsSync(FOLDER)) console.log((await nexgile('remove', '--yes')).text)
     rmSync(dirname(SETTINGS), { recursive: true, force: true })
     await m?.close()
-    if (work) rmSync(work, { recursive: true, force: true, maxRetries: 10 })
+    if (work) await removeFolder(work, 20_000)
   }, 180_000)
 
   test('without a yes nothing is installed, and the key still counts', async () => {
@@ -296,7 +297,13 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
     if (isWindows) {
       expect((await run(['sc.exe', 'query', 'NexgileMachine'])).code).not.toBe(0)
       expect(await powershell("Get-NetFirewallRule -DisplayName 'Nexgile*' -ErrorAction SilentlyContinue | ForEach-Object DisplayName")).toBe('')
-      expect(existsSync(`C:\\Users\\${ACCOUNT.windows}`)).toBe(false)
+      // or, where something still holds a file of it, with the next start of Windows, and then it says so
+      const home = `C:\\Users\\${ACCOUNT.windows}`
+      const later = await powershell("(Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager').PendingFileRenameOperations")
+      if (existsSync(home)) {
+        console.log(`[native] ${home} is still there: ${removed.text}`)
+        expect(later).toContain(home)
+      }
       expect(await powershell("Get-Process | Where-Object { $_.Name -like 'nexgile*' } | ForEach-Object Name")).toBe('')
     } else {
       expect((await run(['/bin/launchctl', 'print', 'system/com.nexgileaidynamics.machine'])).code).not.toBe(0)

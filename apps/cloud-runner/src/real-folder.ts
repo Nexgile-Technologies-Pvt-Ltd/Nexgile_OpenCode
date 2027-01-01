@@ -4,8 +4,11 @@
  * following a link, and stays the same one while the runner works in it; and a file comes into its place as a new one.
  */
 import { randomBytes } from 'node:crypto'
-import { closeSync, constants, fstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+
+/** Windows cannot open "but not a link", so there it is looked at before. Between the two nothing stands in the way, and nothing could: every command has the account of the runner itself. */
+const isLink = (path: string): boolean => process.platform === 'win32' && lstatSync(path).isSymbolicLink()
 
 const A_FOLDER = constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | (constants.O_NOFOLLOW ?? 0)
 
@@ -28,6 +31,7 @@ export function inRealFolder<T>(root: string, names: readonly string[], work: (f
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
       }
+      if (isLink(path)) throw new Error(`There is a link in the place of the folder ${name}.`)
       folder = hold(path)
     }
     return work(folder)
@@ -52,6 +56,7 @@ export function putFile(folder: string, name: string, text: string, mode = 0o644
 export function textIn(folder: string, name: string, mostBytes: number): string | null {
   let file: number
   try {
+    if (isLink(join(folder, name))) return null
     file = openSync(join(folder, name), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0))
   } catch {
     return null

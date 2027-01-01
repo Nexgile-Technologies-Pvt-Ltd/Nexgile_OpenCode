@@ -217,6 +217,8 @@ export function terminalEnv(
   })
   env.HOME = options.homeDir
   env.SHELL = TERMINAL_SHELL.file
+  // The shell of Git for Windows, which goes to the home folder otherwise (MCH-11)
+  if (process.platform === 'win32') env.CHERE_INVOKING = '1'
   // en_US.UTF-8 (buildShellEnv's default off Linux) may not be installed in the image; C.UTF-8 always is
   if (!base.LANG && !base.LC_ALL && !base.LC_CTYPE) env.LANG = 'C.UTF-8'
   env.HISTFILE = join(options.history ?? historyFolder(options.homeDir), HISTORY_FILE)

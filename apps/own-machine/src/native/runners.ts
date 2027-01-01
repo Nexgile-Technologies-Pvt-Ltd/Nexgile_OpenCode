@@ -12,6 +12,7 @@ import { BOOTSTRAP_FILE_NAME, CONTAINER_PREFIX, containerName, volumeName } from
 import type { ManagedRunner, RunnerProvider, RunnerSpec, RunnerStatus } from '../../../platform-api/src/modules/runners/provider.ts'
 import { gatewayEnv } from '../../../../infra/runner/security/docker-egress.ts'
 import { OWN_SYSTEM_ENV } from '@nexgile/shared/sandbox/own-system'
+import { removeFolder, removeFolderNow } from '@nexgile/shared/utils/remove-folder'
 import type { Doors } from '../doors.ts'
 import { gatewayVariables } from '../egress.ts'
 import { TLS } from '../machine.ts'
@@ -191,7 +192,7 @@ export class NativeRunners implements RunnerProvider {
     this.takeGiven(what.runnerInstanceId)
     const others = (await this.listManaged()).some((r) => r.workspaceId === what.workspaceId && r.providerRef !== ref)
     if (!others) this.o.doors.close(what.workspaceId)
-    rmSync(folder, { recursive: true, force: true, maxRetries: 10 })
+    await removeFolder(folder, 5_000)
   }
 
   async deleteVolume(ref: string): Promise<void> {
@@ -231,7 +232,7 @@ export class NativeRunners implements RunnerProvider {
   }
 
   private takeGiven(runnerInstanceId: string): void {
-    rmSync(foldersIn(this.o.folder).given(runnerInstanceId), { recursive: true, force: true, maxRetries: 5 })
+    removeFolderNow(foldersIn(this.o.folder).given(runnerInstanceId))
   }
 
   /** The packages that runners were made from, which so are not taken away. */

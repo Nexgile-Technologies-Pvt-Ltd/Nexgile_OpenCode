@@ -43,6 +43,7 @@ import { debug } from '../utils/debug.ts';
 import { getStatusCategory } from '../statuses/storage.ts';
 import { readSessionHeader, readSessionHeaderAsync, readSessionJsonl, settleSessionTmp, settleSessionTmpSync } from './jsonl.ts';
 import { mapWithConcurrency } from '../utils/async.ts';
+import { removeFolderNow } from '../utils/remove-folder.ts';
 import { sessionPersistenceQueue } from './persistence-queue.ts';
 
 // Re-export types for convenience
@@ -511,7 +512,7 @@ export function deleteSession(workspaceRootPath: string, sessionId: string): boo
       // copies go before the file: one without the file is taken for the only copy of the chat.
       for (const copy of ['.tmp', '.header.tmp', '']) rmSync(getSessionFilePath(workspaceRootPath, sessionId) + copy, { force: true });
       // then the folder, with attachments and plans
-      rmSync(sessionDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+      removeFolderNow(sessionDir);
     }
 
     return true;

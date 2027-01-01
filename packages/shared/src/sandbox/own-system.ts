@@ -12,3 +12,14 @@ export function ownSystem(env: NodeJS.ProcessEnv = process.env, platform: NodeJS
   const here = platform === 'win32' ? 'windows' : platform === 'darwin' ? 'macos' : null;
   return here !== null && env[OWN_SYSTEM_ENV] === here ? here : null;
 }
+
+/** What names the ports of the runner itself on its machine: its own two, and those of the program of the machine that lead it out and to the platform. */
+const PORTS = ['NEXGILE_RPC_PORT', 'NEXGILE_HEALTH_PORT', 'NEXGILE_EGRESS_BROWSE_PORT'] as const;
+const ADDRESSES = ['NEXGILE_PLATFORM_URL', 'HTTPS_PROXY', 'HTTP_PROXY'] as const;
+
+/** The ports at `localhost` that a command has no business with: in a container it never sees them. */
+export function ownLocalPorts(env: NodeJS.ProcessEnv = process.env): number[] {
+  const named = PORTS.map(name => Number(env[name]));
+  const addressed = ADDRESSES.map(name => (URL.canParse(env[name] ?? '') ? new URL(env[name]!) : null)).map(url => (url && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) ? Number(url.port) : 0));
+  return [...new Set([...named, ...addressed])].filter(port => Number.isInteger(port) && port > 0 && port <= 65_535);
+}

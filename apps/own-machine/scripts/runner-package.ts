@@ -9,6 +9,7 @@
 import { createHash } from 'node:crypto'
 import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { removeFolder } from '@nexgile/shared/utils/remove-folder'
 import { OUT } from './build.ts'
 
 const ROOT = resolve(import.meta.dir, '../../..')
@@ -68,15 +69,19 @@ async function fetched(work: string, [url, sha256]: [string, string]): Promise<s
   return inside.length === 1 && lstatSync(join(folder, inside[0]!)).isDirectory() ? join(folder, inside[0]!) : folder
 }
 
-/** The tracked files of the apps and the packages, without their tests. */
-async function sources(to: string): Promise<void> {
-  const listed = Bun.spawnSync(['git', 'ls-files', '-z', 'apps', 'packages', 'patches', 'package.json', 'bun.lock', 'bunfig.toml'], { cwd: ROOT, maxBuffer: 64 * 1024 ** 2 })
+/** The tracked files of the apps and the packages, without their tests, and what the runner reads from elsewhere. `../test/runner-package.test.ts` looks for one that is missing. */
+export function sourceFiles(): string[] {
+  const listed = Bun.spawnSync(['git', 'ls-files', '-z', 'apps', 'packages', 'patches', 'package.json', 'bun.lock', 'bunfig.toml', 'infra/runner/security/provider-hosts.json'], { cwd: ROOT, maxBuffer: 64 * 1024 ** 2 })
   if (listed.exitCode !== 0) throw new Error('git does not list the files')
-  for (const file of listed.stdout.toString().split('\0').filter(Boolean)) {
+  return listed.stdout.toString().split('\0').filter(Boolean).filter((file) => {
     const top = file.split('/').slice(0, 2).join('/')
     // `bun install` wants the package.json of every workspace
-    const isNeeded = file.endsWith('/package.json') && file.split('/').length === 3 ? true : !WITHOUT_SOURCE.has(top) && !(NOT_LOADED.test(file) && !/vendor\/[^/]+\.tgz$/.test(file)) && !/\/(?:__tests__|test|tests|e2e)\//.test(file)
-    if (!isNeeded) continue
+    return file.endsWith('/package.json') && file.split('/').length === 3 ? true : !WITHOUT_SOURCE.has(top) && !(NOT_LOADED.test(file) && !/vendor\/[^/]+\.tgz$/.test(file)) && !/\/(?:__tests__|test|tests|e2e)\//.test(file)
+  })
+}
+
+async function sources(to: string): Promise<void> {
+  for (const file of sourceFiles()) {
     mkdirSync(dirname(join(to, file)), { recursive: true })
     copyFileSync(join(ROOT, file), join(to, file))
   }
@@ -167,7 +172,7 @@ export async function runnerPackage(): Promise<string> {
   const file = join(OUT, `${name}.tar.gz`)
   await must([TAR, '-czf', `${file}.new`, '-C', to, '.'], OUT)
   renameSync(`${file}.new`, file)
-  for (const folder of [work, to]) rmSync(folder, { recursive: true, force: true, maxRetries: 10 })
+  for (const folder of [work, to]) await removeFolder(folder)
   say(`${file}: ${Math.round(statSync(file).size / 1024 ** 2)} MB`)
   return file
 }

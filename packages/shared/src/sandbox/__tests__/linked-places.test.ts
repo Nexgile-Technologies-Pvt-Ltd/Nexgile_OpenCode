@@ -119,11 +119,13 @@ describe('the plan', () => {
       '(allow file-read* (subpath "/home/me/project"))',
       '(allow file-write* (subpath "/home/me/project"))',
       '(deny file-read* file-write* (subpath "/home/me/project/dotfiles/ssh"))',
+      '(allow file-read-metadata (literal "/home/me"))',
     ])
-    expect(profile({ readable: ['/home/me/project/dotfiles/ssh/public'], writable: ['/home/me/project', '/home/me/project/dotfiles/ssh/own'] }).slice(-3)).toEqual([
+    expect(profile({ readable: ['/home/me/project/dotfiles/ssh/public'], writable: ['/home/me/project', '/home/me/project/dotfiles/ssh/own'] }).slice(-4)).toEqual([
       '(deny file-read* file-write* (subpath "/home/me/project/dotfiles/ssh"))',
       '(allow file-read* (subpath "/home/me/project/dotfiles/ssh/public") (subpath "/home/me/project/dotfiles/ssh/own"))',
       '(allow file-write* (subpath "/home/me/project/dotfiles/ssh/own"))',
+      '(allow file-read-metadata (literal "/home/me/project/dotfiles/ssh") (literal "/home/me/project/dotfiles") (literal "/home/me/project") (literal "/home/me"))',
     ])
   })
 
@@ -131,7 +133,7 @@ describe('the plan', () => {
     const resolve = leadsTo({ '/home/me/project/sub': '/home/me/.ssh', '/home/me/.app': '/Volumes/Data/app' })
     const profile = (writable: string[]) => buildSeatbeltProfile({ ...input, backend: 'sandbox-exec', writable, hidden: [folder('/home/me/.ssh'), folder('/home/me/.app')] }, resolve).split('\n').slice(6)
     expect(profile(['/home/me/project/sub'])).toEqual([])
-    expect(profile(['/Volumes/Data/app/sessions/s'])).toEqual(['(allow file-read* (subpath "/Volumes/Data/app/sessions/s"))', '(allow file-write* (subpath "/Volumes/Data/app/sessions/s"))'])
+    expect(profile(['/Volumes/Data/app/sessions/s'])).toEqual(['(allow file-read* (subpath "/Volumes/Data/app/sessions/s"))', '(allow file-write* (subpath "/Volumes/Data/app/sessions/s"))', '(allow file-read-metadata (literal "/Volumes/Data/app/sessions") (literal "/Volumes/Data/app"))'])
   })
 
   it('Windows: the same in its Linux', () => {

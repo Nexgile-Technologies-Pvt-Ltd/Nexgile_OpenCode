@@ -8,6 +8,7 @@
  */
 import { chmodSync, chownSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { removeFolder } from '@nexgile/shared/utils/remove-folder'
 import { Problem } from '../settings.ts'
 import { windowsHost, type WindowsHost } from './windows-host.ts'
 
@@ -43,8 +44,8 @@ export interface Account {
   facts(): AccountFacts
   /** Whether somebody is signed in with it, which the Screen panel needs. */
   isSignedIn(): Promise<boolean>
-  /** Takes it off the machine, with its home folder. */
-  remove(): Promise<void>
+  /** Takes it off the machine, with its home folder. What it says names a folder that goes only when Windows starts again, as something still holds it. */
+  remove(): Promise<string | null>
 }
 
 export const ACCOUNT = { macos: 'nexgile', windows: 'nexgile-agent' } as const
@@ -90,7 +91,7 @@ export class SameAccount implements Account {
   }
   facts = (): AccountFacts => ({ kind: 'same' })
   isSignedIn = async () => true
-  remove = async () => {}
+  remove = async () => null
 }
 
 /** Above those that System Settings gives to people, and not shown at the sign-in. */
@@ -168,11 +169,12 @@ export class MacAccount implements Account {
     return this.ids !== null && (await this.run_(['/bin/launchctl', 'print', `gui/${this.ids.uid}`])).code === 0
   }
 
-  async remove(): Promise<void> {
-    if (!(await this.find())) return
+  async remove(): Promise<null> {
+    if (!(await this.find())) return null
     await must(this.run_, ['/usr/bin/dscl', '.', '-delete', `/Users/${this.name}`], `The account "${this.name}" could not be taken away`)
     await this.run_(['/usr/bin/dscl', '.', '-delete', `/Groups/${this.name}`])
-    rmSync(`/Users/${this.name}`, { recursive: true, force: true })
+    await removeFolder(`/Users/${this.name}`, 10_000)
+    return null
   }
 }
 
@@ -223,9 +225,9 @@ export class WindowsAccount implements Account {
     return this.host !== null && (await this.host.ask(['signed-in', this.name])) === 'yes'
   }
 
-  async remove(): Promise<void> {
+  async remove(): Promise<string | null> {
     this.host ??= await windowsHost(this.folder)
-    await this.host.ask(['remove-account', this.name])
+    return (await this.host.ask(['remove-account', this.name])) || null
   }
 }
 

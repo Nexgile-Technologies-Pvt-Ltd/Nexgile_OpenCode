@@ -76,7 +76,7 @@ function mustKeepOwners(folder: string): void {
 
 async function holdBack(account: Account, { folder, network }: Settings, system: NativeSystem): Promise<void> {
   if (!account.name) return
-  if (system === 'macos') await holdBackOnMac(account.name)
+  if (system === 'macos') await holdBackOnMac(account.name, network.macos)
   else await holdBackOnWindows(account.name, await windowsHost(folder), network.windows)
 }
 
@@ -185,9 +185,9 @@ export async function nativeFacts(settings: Settings, system: NativeSystem): Pro
 
 const selfWith = ({ labels }: Settings, system: NativeSystem, named: string, facts: MachineFacts): MachineSelf => ({ system, systemVersion: named, facts, labels, isolation: 'none', version: VERSION, protocol: MACHINE_PROTOCOL })
 
-/** Everything of the workspaces that a folder alone does not hold: the account with its home folder, and the rule of the firewall. */
-export async function removeNative(settings: Pick<Settings, 'folder'>, system: NativeSystem): Promise<void> {
+/** Everything of the workspaces that a folder alone does not hold: the account with its home folder, and the rule of the firewall. What it says goes only with the next start of Windows. */
+export async function removeNative(settings: Pick<Settings, 'folder'>, system: NativeSystem): Promise<string | null> {
   const account = await accountFor(settings, system)
   if (system === 'macos') await letGoOnMac()
-  await account.remove()
+  return account.remove()
 }

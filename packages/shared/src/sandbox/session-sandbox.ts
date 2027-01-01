@@ -29,6 +29,7 @@ import { sessionIdentityEnv, sessionIdentityPlace } from './session-identity.ts'
 import { ownSecretsEnv, ownSecretsPlace } from './session-secrets.ts';
 import { engineTempFolder } from './engine-output.ts';
 import { BRIDGE_SCRIPT_SOURCE } from './bridge-script.ts';
+import { ownLocalPorts, ownSystem } from './own-system.ts';
 import { databaseOf } from './side-services.ts';
 import { SandboxSystems } from './systems.ts';
 import { SANDBOX_SYSTEM_ENV, systemTree, type SystemTree } from './system-tree.ts';
@@ -425,6 +426,17 @@ export function overlapsAny(path: string, paths: readonly string[]): boolean {
   });
 }
 
+/** MCH-11: the ports at `localhost` through which the chats of this program go out, each with the limits of its own. */
+const waysOut = new Set<number>();
+
+async function startWayOut(...args: Parameters<typeof startEgressProxy>): Promise<EgressProxy> {
+  const proxy = await startEgressProxy(...args);
+  const { port } = proxy;
+  if (!port) return proxy;
+  waysOut.add(port);
+  return { ...proxy, close: () => proxy.close().finally(() => waysOut.delete(port)) };
+}
+
 export class SessionSandbox {
   private readonly options: SessionSandboxOptions;
   private readonly platform: NodeJS.Platform;
@@ -580,7 +592,7 @@ export class SessionSandbox {
     if (!this.proxyStarting) {
       const base = this.ensureBaseDir();
       const listen = backend === 'bwrap' ? { socketPath: join(base, 'bridge', 'egress.sock') } : { port: 0 };
-      this.proxyStarting = startEgressProxy(listen, {
+      this.proxyStarting = startWayOut(listen, {
         ...this.routeOf(this.options.route),
         isAllowed: (host, port) => this.egressAllowed(host, port),
         onDecision: (decision) => {
@@ -673,6 +685,8 @@ export class SessionSandbox {
         egress = { kind: 'tcp' as const, port: proxy.port! };
       }
     }
+    // MCH-11: on a company's Mac a test finds the server that it started. Not the runner itself, and not the way out of another chat
+    const ownMac = ownSystem(process.env, this.platform) === 'macos' ? { closedPorts: [...new Set([...ownLocalPorts(), ...waysOut])], rules: backend.closedOnOwnMac ?? [] } : undefined;
 
     const plan: SandboxPlan = buildSandboxPlan({
       backend: backend.kind,
@@ -685,6 +699,7 @@ export class SessionSandbox {
       tmpDir: join(base, 'tmp'),
       network,
       egress,
+      ...(ownMac ? { ownMac } : {}),
       runtimeDirs: egress?.kind === 'unix' ? runtimeDirsOf(egress.runtime) : [],
       ...(this.options.interactive ? { interactive: true } : {}),
       ...(inbound ? { inbound: { dir: inbound.dir } } : {}),
@@ -724,7 +739,7 @@ export class SessionSandbox {
    */
   getEgressProxyPort(): Promise<number> {
     if (this.disposed) return Promise.reject(new Error('Session sandbox was closed'));
-    this.tcpProxy ??= startEgressProxy({ port: 0 }, {
+    this.tcpProxy ??= startWayOut({ port: 0 }, {
       ...this.routeOf(undefined),
       isAllowed: (host, port) => this.egressAllowed(host, port),
       onDecision: (decision) => {

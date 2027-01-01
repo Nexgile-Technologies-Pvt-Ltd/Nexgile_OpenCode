@@ -8,7 +8,7 @@
  * Skipped with a printed reason without Docker or without the image, and on Windows and macOS where the computer is not there for it (./real-program.ts).
  */
 import { afterAll, expect, setDefaultTimeout, test } from 'bun:test'
-import { rmSync } from 'node:fs'
+import { removeFolder } from '@nexgile/shared/utils/remove-folder'
 import { machinesWorld, until, type MachinesWorld } from './machines-world.ts'
 import { placeHere, Program } from './real-program.ts'
 
@@ -28,7 +28,7 @@ afterAll(async () => {
   await program?.stop()
   const removed = await program?.run('remove', '--yes')
   if (removed && removed.code !== 0) console.log(removed.text)
-  if (program) for (const one of [program.folder, program.settings]) rmSync(one, { recursive: true, force: true, maxRetries: 10 })
+  if (program) for (const one of [program.folder, program.settings]) await removeFolder(one, 20_000)
   await m?.close()
 })
 

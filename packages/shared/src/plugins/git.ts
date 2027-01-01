@@ -12,6 +12,7 @@ import { homedir, tmpdir } from 'os';
 import { isAbsolute, join } from 'path';
 import { isPathInside } from '../config/trusted-folders.ts';
 import { networkProblemText } from '../utils/network-refusal.ts';
+import { removeFolderNow } from '../utils/remove-folder.ts';
 
 /** A Git location: what to clone, which ref and which folder inside it */
 export interface GitPluginLocation {
@@ -169,7 +170,7 @@ export function removeGitClone(dir: string): void {
     const code = (e as NodeJS.ErrnoException).code;
     if (process.platform !== 'win32' || (code !== 'EPERM' && code !== 'EACCES')) throw e;
     makeWritable(dir);
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    removeFolderNow(dir);
   }
 }
 
