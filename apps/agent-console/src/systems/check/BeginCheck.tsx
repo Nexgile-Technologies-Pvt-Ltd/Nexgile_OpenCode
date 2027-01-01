@@ -1,6 +1,7 @@
 /** What a check may do, what it may work with, and whose account it is, before somebody begins it. */
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import type { CallInput } from '../../api/client.ts'
+import { newUuid } from '../../api/names-of-requests.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { failureOf, Lost } from '../../state/lost.ts'
 import type { Act } from '../../ui/act.tsx'
@@ -72,7 +73,7 @@ export function BeginCheck({ of: { area, app, connection }, can: { whyNoChanges,
     }
     const body = { what, lasts: what === 'changes' && isLasting, given: Object.fromEntries(Object.entries(given).filter(([, value]) => value.trim() !== '')), account: what === 'changes' ? typed : null }
     const text = JSON.stringify(body)
-    if (sent.current?.text !== text) sent.current = { text, id: crypto.randomUUID() }
+    if (sent.current?.text !== text) sent.current = { text, id: newUuid() }
     onBegin({ id: sent.current.id, ...body })
   }
   return (

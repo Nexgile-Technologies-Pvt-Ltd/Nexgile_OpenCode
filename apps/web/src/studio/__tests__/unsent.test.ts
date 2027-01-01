@@ -7,10 +7,11 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { clearWorkspaceDataFromBrowser, STUDIO_UNSENT_PREFIX } from '../../security/clear-browser-data'
 import { sessionStore } from '../../shell/session'
+import { forgetRefused } from '../../shell/steady-storage'
 import { keepUnsentDocuments, keepUnsentText, unsentDocuments, unsentText } from '../assistant/unsent'
 import { mayStay } from '../release/KeyPage'
 import { isKeptInput, isToKeep } from '../try/input'
-import { isGroup, isText, isTyped, keepUnsent, unsentOf, unsentTextOf, useUnsentFields, useUnsentForm, useUnsentText } from '../unsent'
+import { isGroup, isKeptUnsent, isText, isTyped, keepUnsent, unsentOf, unsentTextOf, useUnsentFields, useUnsentForm, useUnsentText } from '../unsent'
 
 const kept = new Map<string, string>()
 let room = Number.POSITIVE_INFINITY
@@ -30,6 +31,7 @@ let session: ReturnType<typeof spyOn<typeof sessionStore, 'snapshot'>>
 const signIn = (id: string) => session.mockReturnValue({ state: 'signed-in', session: { user: { id } } } as never)
 beforeEach(() => {
   kept.clear()
+  forgetRefused()
   room = Number.POSITIVE_INFINITY
   session = spyOn(sessionStore, 'snapshot')
   signIn('olivia')
@@ -66,13 +68,24 @@ describe('unsent words', () => {
     expect([null, [], 'text', 1].some(isGroup)).toBe(false)
   })
 
-  test('that find no room are not kept, and older ones do not come back in their place', () => {
-    keepUnsent('a', 'first')
+  test('that find no room stay as long as the page is open, and after a reload older ones do not come back in their place', () => {
+    expect(isKeptUnsent('a', 'first')).toBe(true)
     room = 10
-    keepUnsent('a', 'much longer than what there is room for')
-    expect(unsentOf('a', isText)).toBeNull()
+    expect(isKeptUnsent('a', 'much longer than what there is room for')).toBe(false)
+    expect(unsentOf('a', isText)).toBe('much longer than what there is room for')
+    expect([...kept.keys()]).toEqual([])
+    expect(isKeptUnsent('a', 'short')).toBe(true)
+    expect(unsentOf('a', isText)).toBe('short')
+  })
+
+  test('stay as long as the page is open where the company allows no storage, and go with the person', async () => {
     Object.defineProperty(globalThis, 'window', { configurable: true, value: { get sessionStorage() { throw new DOMException('denied', 'SecurityError') } } })
-    expect(() => keepUnsent('a', 'x')).not.toThrow()
+    expect(isKeptUnsent('a', 'x')).toBe(false)
+    expect(unsentOf('a', isText)).toBe('x')
+    expect(isKeptUnsent('a', null)).toBe(true)
+    expect(unsentOf('a', isText)).toBeNull()
+    keepUnsent('a', 'y')
+    await clearWorkspaceDataFromBrowser({ local: null, session: null, caches: null, drafts: null })
     expect(unsentOf('a', isText)).toBeNull()
   })
 

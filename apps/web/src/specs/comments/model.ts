@@ -13,6 +13,7 @@ import { createDraftTabs, DRAFT_TABS_CHANNEL, forgetIn, type DraftTabs, type Sen
 import { codeOf, detailString, reasonOf, statusOf } from '../../shell/errors'
 import { folded } from '../../shell/find-words'
 import { steadyStorage } from '../../shell/steady-storage'
+import { tabsChannel } from '../../shell/tabs-channel'
 import { byName } from '../by-name'
 import { limitWords, planWords } from '../refusal-words'
 import { documentAddress, threadHref } from '../paths'
@@ -353,6 +354,6 @@ export function sessionDrafts(storage: Pick<Storage, 'getItem' | 'setItem' | 're
 
 let tabsOfBrowser: DraftTabs | null = null
 function draftTabs(): DraftTabs {
-  tabsOfBrowser ??= createDraftTabs(typeof window === 'undefined' || typeof BroadcastChannel !== 'function' ? null : new BroadcastChannel(DRAFT_TABS_CHANNEL), forgetIn(steadyStorage('session')))
+  tabsOfBrowser ??= createDraftTabs(tabsChannel(DRAFT_TABS_CHANNEL), forgetIn(steadyStorage('session')))
   return tabsOfBrowser
 }

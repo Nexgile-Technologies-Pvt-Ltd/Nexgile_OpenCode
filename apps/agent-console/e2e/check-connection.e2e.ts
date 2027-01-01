@@ -1,7 +1,7 @@
 /** "Check everything" on the page of a ready connection (RDY-3, docs/agents/check-a-connection.md): the whole round with the account of a connection, against made-up systems. */
 import { readFile } from 'node:fs/promises'
 import type { BrowserContext, Download, Locator, Page } from '@playwright/test'
-import { type Bench, expect, test } from './support/bench.ts'
+import { ALL_ON, type Bench, expect, test } from './support/bench.ts'
 import { endCheck } from './support/checks.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { looksRight } from './support/looks-right.ts'
@@ -252,7 +252,8 @@ test('nobody but an administrator of the area has it, whatever their address say
     expect(await asked()).toBe(403)
   }
   await looksRight(page)
-  for (const [person, area, role, says, status] of [['Vera Viewer', AREA, 'viewer', 'Your role does not show this page', 403], ['Grace Globex', 'hallmark', 'administrator', 'There is no such area, or you have no role in it', 404]] as const) {
+  // where the area has the chat, somebody without more of a role works on the pages for employees, and reads nothing of pages for others
+  for (const [person, area, role, says, status] of [['Vera Viewer', AREA, 'viewer', ALL_ON ? 'There is no such page' : 'Your role does not show this page', 403], ['Grace Globex', 'hallmark', 'administrator', 'There is no such area, or you have no role in it', 404]] as const) {
     await bench.signInAs(context, person, { [area]: [role] })
     await page.goto(`${bench.address}${pathOf('tasks')}`)
     await expect(page.getByRole('heading', { name: says })).toBeVisible()

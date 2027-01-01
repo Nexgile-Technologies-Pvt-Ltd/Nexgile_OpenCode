@@ -89,6 +89,7 @@ import { uploadProblemText } from './files/upload-problem-text'
 import { platform as tabPlatform } from '../shell/platform'
 import { sessionStore } from '../shell/session'
 import { wordingOfSpace } from '../shell/space-wording'
+import { tabsChannel } from '../shell/tabs-channel'
 import { exportMethods, exportTooLargeOf } from './methods/exports'
 import { fileMethods } from './methods/files'
 import { browserSignInPopup, createWebSourceOAuth, type SignInPopup } from './source-oauth'
@@ -335,7 +336,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     smallBytes: () => maxAttachmentBytes(client.getConnectionState().maxMessageBytes ?? DEFAULT_MAX_MESSAGE_BYTES),
     keeper: keeper(),
     locks: typeof navigator === 'undefined' ? null : navigator.locks ?? null,
-    channel: typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(UPLOADS_CHANNEL) as unknown as ChannelLike,
+    channel: tabsChannel(UPLOADS_CHANNEL) as unknown as ChannelLike | null,
     words: (problem, upload) => uploadProblemText(problem, upload, sessionStore.snapshot().session?.memberships.find((m) => m.orgId === conn.platform?.orgId)),
     note: (failure, size) => breadcrumb({ message: 'file_transfer_failed', data: { area: 'files', direction: 'upload', phase: failure.detail.phase ?? 'unknown', code: failure.code, sizeMb: sizeMb(size) } }),
     tell: (kind, upload) => (kind === 'added'

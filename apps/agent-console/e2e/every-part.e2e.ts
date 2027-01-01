@@ -6,6 +6,7 @@ import type { BrowserContext, Page } from '@playwright/test'
 import { lostInHighContrast } from '@nexgile/ui/high-contrast'
 import { lostOnPaper } from '@nexgile/ui/on-paper'
 import { palePartsOf } from '@nexgile/ui/pale-parts'
+import { allowsNothing, hasNoEncryption, hasNoRoom } from '@nexgile/ui/strict-browser'
 import { lostWithWideText } from '@nexgile/ui/wide-text'
 import { API_ROUTES } from '../src/api/routes.ts'
 import { PAGES } from '../src/pages/index.ts'
@@ -126,6 +127,23 @@ test('Back, Forward, a reload in the middle and a second tab show each page as i
   }
   expect(broken).toEqual([])
 })
+
+for (const [browser, strict] of Object.entries({ 'keeps nothing and refuses what it can': allowsNothing, 'got the page without encryption': hasNoEncryption, 'has no room left': hasNoRoom }))
+  test(`in a browser that ${browser}, each page shows what it shows in any other`, async ({ context, bench }) => {
+    test.setTimeout(240_000)
+    const page = await open(bench, context, ['administrator', 'operator', 'auditor'])
+    const other = await context.newPage()
+    const broken: string[] = []
+    other.on('pageerror', (error) => broken.push(`${other.url()}: ${error.message}`))
+    await other.addInitScript(strict)
+    for (const path of await linksOf(page)) {
+      await page.goto(`${bench.address}/areas/${AREA}/${path}`)
+      const stands = await standsOn(page)
+      await other.goto(`${bench.address}/areas/${AREA}/${path}`)
+      await expect.soft.poll(() => standsOn(other), path).toEqual(stands)
+    }
+    expect(broken).toEqual([])
+  })
 
 test('words that somebody looked for and a filter are still there after a reload, after Back and in a second tab', async ({ context, bench }) => {
   test.setTimeout(240_000)

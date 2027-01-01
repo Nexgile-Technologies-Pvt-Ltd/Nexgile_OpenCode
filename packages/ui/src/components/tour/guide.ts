@@ -176,8 +176,12 @@ export class Guide<Words extends string, Need extends string> {
     const press = (): void => void (this.#stood = null)
     for (const kind of ['pointerdown', 'keydown'] as const) window.addEventListener(kind, press, true)
     if (typeof ResizeObserver !== 'undefined') this.#sizes = new ResizeObserver(look)
-    if (typeof BroadcastChannel !== 'undefined') {
-      this.#channel = new BroadcastChannel(CHANNEL)
+    try {
+      this.#channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(CHANNEL)
+    } catch {
+      // a browser in which a company allows no site data: each window offers for itself
+    }
+    if (this.#channel) {
       // another window of the same person: what was offered there is not offered here
       this.#channel.onmessage = ({ data }: MessageEvent<{ person: string; tour: string; left: TourLeft }>) => {
         if (data.person !== this.#world.person) return
