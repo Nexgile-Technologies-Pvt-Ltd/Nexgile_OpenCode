@@ -1,4 +1,4 @@
-/** The table of a thing (CMP-2): where it lies, its rule in words, and whether two keys that somebody types meet. In the browser: apps/web/e2e/company-map.e2e.ts. */
+/** The table of a thing (CMP-2): where it lies, its rule in words, and whether two keys that somebody types meet. */
 import { describe, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
@@ -20,6 +20,10 @@ const textOf = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/
 describe('the rows', () => {
   test('the part that leads comes first, with its table and the column as the source calls it', () => {
     expect(keyRows(CUSTOMER, READ).map(({ name, leads, place, match }) => [name, leads, place, match])).toEqual([['crm', true, 'accounts.account_no', null], ['erp', false, 'dbo.KNA1.KUNNR', null]])
+  })
+  test('a thing in one source leads itself, and nothing says so of two without a word about it', () => {
+    expect(keyRows({ in: { crm: CUSTOMER.in.crm } }, READ).map(({ leads }) => leads)).toEqual([true])
+    expect(keyRows({ in: CUSTOMER.in }, READ).map(({ leads }) => leads)).toEqual([false, false])
   })
   test('a key of two fields, a source that has two parts, and a part that a match finds', () => {
     const thing = { in: { lines: { source: 'erp', object: 'debtor', key: ['no', 'name'], join: '-' }, support: { object: 'ticket', key: 'ref', match: 'callers' } }, leading: 'lines' }
