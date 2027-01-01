@@ -8,13 +8,13 @@ How many planted mistakes it repairs is [measured](../agents/company-map-measure
 
 ## Say it
 
-**This is wrong** stands at each answer about data: below an answer of Ask, at a kept answer, at a question over several sources, and at a question to one database. It asks two things, and one of
+**This is wrong** stands at each answer about data: below an answer of Ask, at a kept answer, at a question over several sources, at a question to one database, and below an answer of the bot in Slack and Microsoft Teams. It asks two things, and one of
 them is enough:
 
 - **What is wrong**, in your words.
 - **What is right**, when you know the number. For a list you say which row you mean. With a number the agent knows when it has found the reason, so this helps the most.
 
-You can say it of an answer that is yours, or of a kept answer that is open for you. What you say once more of the same answer takes the place of what you said before, and you can take it back.
+You can say it of an answer that is yours, or of a kept answer that is open for you. In [a channel of Slack or Microsoft Teams](chat-programs.md) also of one that somebody else asked for there, when its sources are open for you. What you say once more of the same answer takes the place of what you said before, and you can take it back.
 Below the answer and on the page **Quality** stands what became of it:
 
 | | |

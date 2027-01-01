@@ -8,7 +8,7 @@ const card = (over: Partial<DataAnswerCard> = {}): DataAnswerCard => ({
   version: 1, kind: 'number', question: 'Turnover of December?', connection: 'ERP', value: '41870.20', unit: 'EUR', period: '1 to 31 December 2026', dataUntil: null, askedAt: '2027-01-01T08:00:00.000Z', change: null, points: null, why: null,
   statement: 'select 1', tables: ['"sales"."orders"'], bytes: null, usd: null, check: { state: 'same', statement: null, value: null, how: null, because: null }, notes: [], asked: null, checked: null, look: null, ...over,
 })
-const shown = (over: Partial<Shown & { hasTable: boolean }> = {}) => ({ id: ID, agent: 'Nexgile', to: 'all' as const, link: 'https://app.test/x', timeZone: 'Europe/Berlin', aside: null, isLess: false, rows: 20, hasTable: true, ...over })
+const shown = (over: Partial<Shown> = {}) => ({ id: ID, agent: 'Nexgile', to: 'all' as const, link: 'https://app.test/x', timeZone: 'Europe/Berlin', aside: null, isLess: false, rows: 20, ...over })
 const content = (over: Partial<DataContent> = {}): DataContent => ({ personId: ID, to: 'all', roomId: ID, question: 'q', of: null, follows: null, why: null, end: null, ...over })
 const points = (values: Array<string | null>, labels = values.map((_, i) => `n${i}`), isCut = false): NonNullable<DataAnswerCard['points']> => ({ labels, series: [{ name: '', values }], isCut })
 /** A text without the signs that keep Markdown from reading it: what a person sees. */
@@ -90,6 +90,20 @@ test('a question back has a button for each meaning, and long ones stand in the 
   expect([labelsOf(message)[0]!.length, message.text.includes(long)]).toEqual([75, true])
 })
 
+test('the form for what is wrong goes to the agent, and has a second button for a rule of the source', () => {
+  const words = { id: ID, agent: 'Nexgile' }
+  const note = { of: ID, isLooked: true as const, connectionId: ID, source: 'ERP', table: { schema: 'sales', name: 'orders' } }
+  const form = noteMessage(note, words)
+  expect([form.card!.fields.map(({ name, isRequired }) => [name, isRequired]), labelsOf(form), form.card!.notes[0]]).toEqual([[['right', undefined], ['number', undefined]], ['Send', 'Write it down as a note'], expect.stringContaining('everybody who asks ERP')])
+  // of an answer with several rows one number says nothing
+  expect(noteMessage({ ...note, hasRows: true }, words).card!.fields).toEqual([expect.objectContaining({ name: 'right', hint: 'Write which row it is, and the right number when you know it.' })])
+  // out of several sources: there is no table that a note could be about
+  const across = noteMessage({ of: ID, isLooked: true, problem: 'Say what is wrong.' }, words)
+  expect([across.card!.rows, across.card!.notes, across.card!.problem, labelsOf(across)]).toEqual([[], [], 'Say what is wrong.', ['Send']])
+  const told = noteMessage({ ...note, told: { by: 'Eddie', link: 'https://app.test/x' } }, words)
+  expect([told.card, plain(told), told.buttons]).toEqual([undefined, '**Eddie** said that this is wrong. The agent looks why, and Eddie hears in the app what comes of it.', [{ label: 'What became of it', link: 'https://app.test/x' }]])
+})
+
 test('the form for what is right says whom it counts for, and ends with who wrote it', () => {
   const note = { of: ID, connectionId: ID, source: 'ERP', table: { schema: 'sales', name: 'orders' } }
   expect(noteMessage(note, { id: ID, agent: 'Nexgile' }).card).toMatchObject({ rows: [{ name: 'About', value: 'sales.orders, ERP' }], fields: [{ name: 'right', isLong: true, longest: 600 }] })
@@ -106,7 +120,7 @@ test('the link of a channel brings the question along for the others, behind a s
 
 test('an answer is known in a message as the chat program gives it back, and nothing else the bot says is one', () => {
   const link = askLink('https://app.test', 'x', ID)
-  const answers = [answerShown(card(), [], shown({ link })), answerShown(card(), [], shown({ link, to: 'me', hasTable: false })), askedBack({ question: null, options: ['North', 'South'] }, shown({ link }))]
+  const answers = [answerShown(card(), [], shown({ link })), answerShown(card(), [], shown({ link, to: 'me' })), askedBack({ question: null, options: ['North', 'South'] }, shown({ link }))]
   for (const message of answers) expect([holdsAnswer(message), holdsAnswer({ attachments: [{ content: JSON.stringify(message) }] })]).toEqual([true, true])
   const others = [dataMessage(content(), { id: ID, agent: 'Nexgile' }), dataMessage(content({ end: { what: 'not', why: 'off' } }), { id: ID, agent: 'Nexgile' }), dataMessage(content({ end: { what: 'alone', name: 'Mia' } }), { id: ID, agent: 'Nexgile' }), { text: `dw: ${ID}` }, { text: '/map/ask?question=mine' }, undefined]
   for (const message of others) expect(holdsAnswer(message)).toBe(false)
