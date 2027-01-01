@@ -229,7 +229,7 @@ export const titlesOfColumns = (object: Readonly<Record<string, unknown>>): Read
   new Map(Object.entries(fieldsOf(object.fields)).flatMap(([name, field]) => { const { title } = fieldsOf(field); return typeof title === 'string' && title.trim() !== '' ? [[name, title] as const] : [] }))
 
 /** The company map names a person who is responsible by an id. Where it is known who that is, they have their name. */
-export const withOwnerName = ({ content, ownerPerson }: { content: Readonly<Record<string, unknown>>; ownerPerson?: { id: string; name: string } | null }): Readonly<Record<string, unknown>> =>
+export const withOwnerName = ({ content, ownerPerson }: { content: Readonly<Record<string, unknown>>; ownerPerson?: { id: string; name: string } | null | undefined }): Readonly<Record<string, unknown>> =>
   (ownerPerson && content.owner === `person:${ownerPerson.id}` ? { ...content, owner: `person:${ownerPerson.name}` } : content)
 
 /** `columns`: the titles of the columns over which a number goes. An object knows its own. */
