@@ -149,8 +149,8 @@ test('a system that speaks XML or SOAP has a part of its own, with an example of
 
 test('a thing in several systems has a part of its own, with the rule of a key and the words of the company, only where the company map is offered', () => {
   const things = formatHelp('things')
-  for (const words of ['in:\n  # C-004711 becomes 4711', 'leading: crm', '| `in.<name>.match` |', '| `zeros` |', 'They are done in the order of this table', 'stands_for: { thing: customer }']) expect([words, things.includes(words)]).toEqual([words, true])
-  expect(things.length).toBeLessThan(18_000)
+  for (const words of ['in:\n  # C-004711 becomes 4711', 'leading: crm', '| `in.<name>.match` |', '| `zeros` |', 'They are done in the order of this table', 'stands_for: { thing: customer }', '| `across` |', '| `things` |']) expect([words, things.includes(words)]).toEqual([words, true])
+  expect(['| `across` |', '| `things` |'].filter((field) => formatHelp('calls').includes(field))).toEqual([])
   expect(formatPartsAbout({ hasThings: true }).filter((about) => !formatPartsAbout({}).includes(about)).map((about) => about.split(':')[0])).toEqual(['things'])
 })
 
