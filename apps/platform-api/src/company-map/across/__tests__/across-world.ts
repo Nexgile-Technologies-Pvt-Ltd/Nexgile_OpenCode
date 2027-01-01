@@ -68,10 +68,10 @@ const HOLD = `
 const heldBack = (reader: string, ...tables: string[]): string => tables.map((table) => `alter table ${table} enable row level security; create policy waits on ${table} for select to ${reader} using (sales.waits());`).join('\n')
 
 type Shop = Awaited<ReturnType<typeof openShop>>
-/** `more`: other tables in the two databases, before Cowork knows them. */
-export async function acrossWorld(more: (shops: { crmShop: Shop; erpShop: Shop }) => Promise<void> = async () => undefined) {
+/** `more`: other tables in the two databases, before Cowork knows them. `routes`: further ones, such as those that a token uses. */
+export async function acrossWorld(more: (shops: { crmShop: Shop; erpShop: Shop }) => Promise<void> = async () => undefined, routes: (deps: AppDeps, env: DataEnv) => object = () => ({})) {
   let deps!: AppDeps
-  const [x, crmShop, erpShop] = await Promise.all([dataWorld({}, (given, env) => { deps = given; return { ...companyMapHandlers(given), ...acrossRunnerHandlers(given, env), ...acrossHandlers(given, env) } }), openShop(), openShop()])
+  const [x, crmShop, erpShop] = await Promise.all([dataWorld({}, (given, env) => { deps = given; return { ...companyMapHandlers(given), ...acrossRunnerHandlers(given, env), ...acrossHandlers(given, env), ...routes(given, env) } }), openShop(), openShop()])
   await crmShop.admin.query(`
     create table sales.accounts (account_no text primary key, name text not null, region text, email text);
     create table sales.complaints (id int primary key, account_no text, state text);

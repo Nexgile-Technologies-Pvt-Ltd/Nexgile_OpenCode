@@ -41,7 +41,9 @@ function readOf({ kind, digest, content, more }: Pick<CountingEntry, 'kind' | 'd
   const key = more ? null : `${kind} ${digest}`
   const known = key === null ? undefined : kept.get(key)
   if (known !== undefined) return known
-  const found = SCHEMAS[kind as AskedKind].safeParse(withoutPapers(content as EntryContent))
+  // its own description goes along: whoever asks, an agent too, reads it to find the right one
+  const { description } = content as EntryContent
+  const found = SCHEMAS[kind as AskedKind].safeParse({ ...withoutPapers(content as EntryContent), ...(typeof description === 'string' && { description }) })
   const read = found.success ? found.data : null
   if (key !== null) {
     if (kept.size >= MOST_KEPT) kept.delete(kept.keys().next().value!)

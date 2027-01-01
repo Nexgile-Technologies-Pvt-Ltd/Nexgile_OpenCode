@@ -790,6 +790,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
   [PRIVATE]: ['spec_held_texts.person_id', 'spec_agent_chat_attachments.user_id', 'spec_agent_chats.user_id', 'studio_chats.user_id', 'studio_chat_documents.user_id', 'objects.owner_user_id', 'spec_projects.private_to', 'knowledge_files.only_opened_by'],
   [ACCESS]: [
     'company_source_people.user_id',
+    // USE-9: an API token asks these numbers of the company map in their name
+    'api_token_numbers.named_by',
     // ONE-3: a match at night runs with their rights. When those end its pairs go, and the page asks somebody else to switch it on
     'company_match_keeps.person_id',
     'data_connection_people.user_id',

@@ -48,6 +48,7 @@ const DOING: Record<string, readonly RouteId[]> = {
   'two lists of the company map are matched now, with the rights of this person, or a match that is on its way ends: nothing is set': ['companyMap.match.run', 'companyMap.match.stop'],
   'an agent drafts the company map in the name of this person, hears their answer, or ends: nothing is set': ['companyMap.draftRuns.start', 'companyMap.draftRuns.stop', 'companyMap.draftRuns.answer'],
   'a number of the company map is counted before and after a change, and nothing of it is kept': ['companyMapVersions.values'],
+  'which numbers of the company map an API token may ask, by whoever it asks in the name of: as a token itself, no program makes or changes that': ['companyMapNumbers.choose'],
   'a question of one person to the company map, and their own list of them': ['companyMap.ask', 'companyMap.ask.forget', 'companyMap.ask.forgetAll'],
   'one meaning in the company map: programs put in drafts with the scope company_map:write, and whoever approves one has read it': ['companyMap.create', 'companyMap.change', 'companyMap.decide', 'companyMap.decideMany', 'companyMap.drafts', 'companyMap.compare', 'companyMapGraph.save'],
   'somebody decides about one note or one term beside an entry of the company map, or asks who wrote it: that is a decision of a person, and no setting': ['companyMapNotes.decide', 'companyMapNotes.ask'],

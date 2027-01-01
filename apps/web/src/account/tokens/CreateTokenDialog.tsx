@@ -3,6 +3,8 @@
  * days, or a date), and the scopes by area with their descriptions; a scope above the person's role is disabled with
  * "Your role does not allow this". The rules and the words for each refusal are in `token-form.ts`.
  *
+ * With `company_map:ask` (USE-9) the numbers that the token may ask are chosen under the scopes (`NumberChoice`).
+ *
  * WEB-18 passes its Role select as `children` (shown under Name, with its own refusal), the token's role as `role`,
  * its own `create` and `describe`, and `usage` for a plan limit's link.
  *
@@ -10,13 +12,14 @@
  * what was typed; `name_taken` shows under Name. `reauth_required` says why, and the session sends the person to sign
  * in again and back to this page, where they create the token again.
  */
-import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { API_TOKEN_SCOPES, type ApiTokenScope, type ApiTokenScopeInfo, type MemberStanding } from '@nexgile/platform-client'
+import { API_TOKEN_SCOPES, ASK_NUMBERS_SCOPE, type ApiTokenNumberChoice, type ApiTokenScope, type ApiTokenScopeInfo, type MemberStanding } from '@nexgile/platform-client'
 import { KeyRound, LockKeyhole } from 'lucide-react'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { SettingsTableSkeleton } from '../../settings/components/SettingsLoading'
 import { useSetFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { spaceWording } from '../../shell/space-wording'
@@ -39,10 +42,14 @@ import {
   type TokenProblem,
 } from './token-form'
 
+/** The numbers of the company map (USE-9): loaded with the permission for them. */
+const NumberChoice = lazy(() => import('./NumberChoice'))
+
 export interface CreateTokenBody {
   name: string
   scopes: ApiTokenScope[]
   expiresInDays: number
+  numbers?: ApiTokenNumberChoice[]
 }
 
 export interface CreateTokenDialogProps {
@@ -91,6 +98,7 @@ export function CreateTokenDialog({ orgId, space, who, scopes = API_TOKEN_SCOPES
   const machines = useSetFlag('cloud.own_machines', orgId)
   const threads = useSetFlag('cloud.start_outside', orgId)
   const settings = useSetFlag('cloud.settings_api', orgId)
+  const map = useSetFlag('cloud.company_map', orgId)
   const [values, setValues] = useState<TokenFormValues>(() => typed ?? { ...initialTokenForm(), scopes: [...chosen] })
   const change = (next: Partial<TokenFormValues>) => {
     const changed = { ...values, ...next }
@@ -99,6 +107,12 @@ export function CreateTokenDialog({ orgId, space, who, scopes = API_TOKEN_SCOPES
   }
   const [checks, setChecks] = useState<TokenFormProblems>({})
   const [problem, setProblem] = useState<TokenProblem | null>(null)
+  // what was missing or refused is about another choice now
+  const chooseNumbers = (numbers: NonNullable<TokenFormValues['numbers']>) => {
+    change({ numbers })
+    setChecks(({ numbers: _, ...others }) => others)
+    if (problem?.field === 'numbers') setProblem(null)
+  }
   const [busy, setBusy] = useState(false)
   const nameInput = useRef<HTMLInputElement>(null)
   const sending = useRef(false)
@@ -137,13 +151,14 @@ export function CreateTokenDialog({ orgId, space, who, scopes = API_TOKEN_SCOPES
     }
   }
 
-  const fieldProblem = (field: 'name' | 'scopes' | 'expiry') => (problem?.field === field ? t(problem.key, { ...problem.values, ...wording }) : checks[field] ? t(checks[field]!, { max: TOKEN_NAME_MAX }) : null)
+  const fieldProblem = (field: 'name' | 'scopes' | 'expiry' | 'numbers') => (problem?.field === field ? t(problem.key, { ...problem.values, ...wording }) : checks[field] ? t(checks[field]!, { max: TOKEN_NAME_MAX }) : null)
   const nameError = fieldProblem('name')
   const scopesError = fieldProblem('scopes')
   const expiryError = fieldProblem('expiry')
+  const numbersError = fieldProblem('numbers')
   const dayChoices = expiryDayChoices(values.scopes)
   const expiryValue = values.expiry.kind === 'days' ? String(values.expiry.days) : 'date'
-  const groups = scopeGroups(offeredScopes(scopes, { studio, machines, threads, settings }))
+  const groups = scopeGroups(offeredScopes(scopes, { studio, machines, threads, settings, map }))
   const available = groups.flatMap(group => group.scopes).filter(info => scopeAllowed(info, who))
   const firstScope = available[0]
   const selected = available.filter(info => values.scopes.includes(info.scope)).length
@@ -151,7 +166,9 @@ export function CreateTokenDialog({ orgId, space, who, scopes = API_TOKEN_SCOPES
     { id: `${id}-name`, label: t('web.apiTokens.create.name'), message: nameError },
     { id: values.expiry.kind === 'date' ? `${id}-expiry-date` : `${id}-expiry`, label: t('web.apiTokens.create.expiry'), message: expiryError },
     { id: `${id}-scope-${firstScope?.scope ?? ''}`, label: t('web.apiTokens.create.scopes'), message: scopesError },
+    { id: `${id}-numbers`, label: t('web.apiTokens.numbers.legend'), message: numbersError },
   ])
+  const asksNumbers = available.some(({ scope }) => scope === ASK_NUMBERS_SCOPE) && values.scopes.includes(ASK_NUMBERS_SCOPE)
 
   return (
     <SettingsDialog
@@ -292,6 +309,12 @@ export function CreateTokenDialog({ orgId, space, who, scopes = API_TOKEN_SCOPES
           })}
         </div>
       </fieldset>
+
+      {asksNumbers && (
+        <Suspense fallback={<SettingsTableSkeleton />}>
+          <NumberChoice orgId={orgId} fieldId={`${id}-numbers`} chosen={values.numbers ?? []} onChoose={chooseNumbers} error={numbersError} busy={busy} />
+        </Suspense>
+      )}
 
       {problem && !problem.field && (
         <Notice>

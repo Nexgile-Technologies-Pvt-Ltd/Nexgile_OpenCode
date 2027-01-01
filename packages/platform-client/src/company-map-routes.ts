@@ -8,6 +8,7 @@ import { COMPANY_MAP_CHANGE_ROUTES } from './schemas/company-map-changes.ts'
 import { MAP_DRAFT_ROUTES } from './schemas/company-map-draft-runs.ts'
 import { COMPANY_MAP_GRAPH_ROUTES } from './schemas/company-map-graph.ts'
 import { MAP_MATCH_ROUTES } from './schemas/company-map-matches.ts'
+import { COMPANY_MAP_NUMBER_ROUTES } from './schemas/company-map-numbers.ts'
 import { MAP_QUALITY_ROUTES } from './schemas/company-map-quality.ts'
 import { COMPANY_MAP_TOUR_ROUTES } from './schemas/company-map-tours.ts'
 import { COMPANY_MAP_VALUE_ROUTES, COMPANY_MAP_VERSION_ROUTES } from './schemas/company-map-versions.ts'
@@ -21,6 +22,7 @@ export const COMPANY_MAP_AREA_ROUTES = {
   ...MAP_DRAFT_ROUTES,
   ...MAP_MATCH_ROUTES,
   ...MAP_QUALITY_ROUTES,
+  ...COMPANY_MAP_NUMBER_ROUTES,
   ...COMPANY_MAP_VERSION_ROUTES,
   ...COMPANY_MAP_VALUE_ROUTES,
   ...COMPANY_MODEL_ROUTES,

@@ -87,6 +87,8 @@ export const SCOPES = {
   // CMP-1: the company map. Writing is proposing: what a token sends is a draft, and no scope approves one
   'company_map:read': ['company_map.read'],
   'company_map:write': ['company_map.read', 'company_map.write'],
+  // USE-9: only the numbers that a person chose for the token (company-map/numbers/). It reads nothing of the map, no connection and no note
+  'company_map:ask': ['data.ask'],
   // PRQ-4: the pull requests of repositories; whoever may see a repository may read them (pull-requests/access.ts)
   'pull_requests:read': ['repo.list'],
   // CTL-3: the organisation's own roles, and who has them

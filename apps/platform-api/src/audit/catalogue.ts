@@ -145,7 +145,7 @@ import {
   OPEN_POINT_LIMITS,
   OAUTH_DONE_RESULTS,
   OAUTH_RESOURCE_PATHS,
-  API_TOKEN_SCOPE_NAMES,
+  API_TOKEN_SCOPE_NAMES, ApiTokenNumberChoice, API_TOKEN_NUMBER_LIMITS, COMPANY_MAP_VALUE_REASONS,
   OAUTH_SCOPES,
   ORG_ROLES,
   OLD_SPEC_CHANGES,
@@ -962,6 +962,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ added: z.array(Uuid).max(100), removed: z.array(Uuid).max(100), total: Count }),
     description: 'An administrator named the workspaces in which a service token starts threads (DOR-2). It works there in the name of that administrator, and with their right in the workspace.',
     sample: { added: ['01a2273d-97a2-7000-9e62-918f72541cb2'], removed: [], total: 1 },
+  },
+  'api_token.numbers_chosen': {
+    targetType: 'api_token',
+    details: z.strictObject({ numbers: z.array(ApiTokenNumberChoice).max(API_TOKEN_NUMBER_LIMITS.ofToken), removed: z.array(z.string().max(64)).max(API_TOKEN_NUMBER_LIMITS.ofToken) }),
+    description: 'A person chose which numbers of the company map a token may ask, and by which fields it may split each (USE-9), when the token was made or later. The token asks in the name of this person. `removed`: those that it may not ask any more.',
+    sample: { numbers: [{ id: 'turnover', by: ['customer.region'] }], removed: [] },
   },
   'auth.api_token_rejected': {
     targetType: 'api_token',
@@ -11066,6 +11072,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ entry: CompanyEntryName, from: ProgramOfMap, passed: Count, failed: Count, notKnown: Count }),
     description: 'An entry of the company map was checked by a person who pressed Try it (`from` is `try`) or by a program: how many checks passed, failed, and could not be made. No value of a source is kept.',
     sample: { entry: 'number/net-sales', from: 'try', passed: 3, failed: 0, notKnown: 1 },
+  },
+  'company_map.number_asked': {
+    targetType: 'api_token',
+    details: z.strictObject({ entry: CompanyEntryName, from: z.iso.date().nullable(), to: z.iso.date().nullable(), by: z.array(z.string().max(140)).max(API_TOKEN_NUMBER_LIMITS.by), reason: z.enum([...COMPANY_MAP_VALUE_REASONS, 'not_possible']).nullable(), version: z.iso.datetime({ offset: true }).nullable() }),
+    description: 'A program asked for the value of a number of the company map with an API token: for which days, split by what, and with which version of the map. `reason`: why it got none, such as `not_chosen` for a number that nobody chose for this token. The value is nowhere.',
+    sample: { entry: 'number/turnover', from: '2026-12-01', to: '2026-12-31', by: ['customer.region'], reason: null, version: '2026-12-30T09:12:44.120Z' },
   },
   'company_map.drafts_put': {
     targetType: 'organization',

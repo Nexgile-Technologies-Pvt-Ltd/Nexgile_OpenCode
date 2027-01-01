@@ -76,6 +76,7 @@ All routes are below `/api/v1/orgs/{orgId}/company-map`. The [API reference](res
 | `POST /entries/{kind}/{id}/try` | runs the checks and keeps what came out | write | no |
 | `POST /entries/{kind}/{id}`, `POST /decisions` | decides about one entry, or about up to 50 | by the decision | no |
 | `POST /graph/changes` | saves everything that somebody changed [in the graph](company-map-graph.md#changing-the-map), all of it or nothing | write | no |
+| `GET /numbers`, `GET /numbers/{id}/value` | [the value of a number](company-map-as-code.md), for a program those that a person chose for its token | ask the databases | `company_map:ask` |
 | `GET /source-changes` and below | [what changed in the sources](company-map-changes.md), and what people say to it | by the route | `company_map:read` |
 | `PATCH /` | how many people an action needs that cannot be taken back | approve | no |
 

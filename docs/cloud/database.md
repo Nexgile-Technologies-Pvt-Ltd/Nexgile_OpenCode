@@ -2813,6 +2813,9 @@ The base tables:
 - `0815_company_map_gate.sql` (PRV-2, [before something new counts](company-map-quality.md#before-something-new-counts)) adds `company_map_gates`, on the tenant convention with `guest_limit`: one
   row for an organisation whose map has questions with known answers, which says whether a new version or a new model waits to be measured, and which one answers until then. `company_map_measured` gets
   `again` and `is_worse`. Expand only: a new table, and columns with a default. The release from before answers out of the newest version, also while that one waits.
+- `0816_api_token_numbers.sql` (USE-9, [the company map for programs](company-map-as-code.md)) adds `api_token_numbers`, on the tenant convention with `guest_limit`: which numbers of the company map an API token may
+  ask, by which fields it may split them, what each was made of when it was chosen, and in whose name the token asks. Its rows go with the token, and when that person leaves the organisation. Expand only: a
+  new table.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

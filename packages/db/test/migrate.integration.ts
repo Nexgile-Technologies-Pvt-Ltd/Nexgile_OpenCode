@@ -60,6 +60,7 @@ describe('bun run db:migrate', () => {
       'ai_test_set_cases',
       'ai_test_set_versions',
       'ai_test_sets',
+      'api_token_numbers',
       'api_token_workspaces',
       'api_tokens',
       'approval_policy_templates',

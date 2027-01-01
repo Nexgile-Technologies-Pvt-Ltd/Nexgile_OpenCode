@@ -234,6 +234,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `companyMapNotes.decide` (POST /api/v1/orgs/:orgId/company-map/notes/:noteId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-6 |
 | `companyMapNotes.known` (GET /api/v1/orgs/:orgId/company-map/known-word) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-6 |
 | `companyMapNotes.list` (GET /api/v1/orgs/:orgId/company-map/notes) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-6 |
+| `companyMapNumbers.choose` (PUT /api/v1/orgs/:orgId/api-tokens/:tokenId/numbers) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | USE-9 |
+| `companyMapNumbers.list` (GET /api/v1/orgs/:orgId/company-map/numbers) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | USE-9 |
+| `companyMapNumbers.ofToken` (GET /api/v1/orgs/:orgId/api-tokens/:tokenId/numbers) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | USE-9 |
+| `companyMapNumbers.value` (GET /api/v1/orgs/:orgId/company-map/numbers/:numberId/value) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | USE-9 |
 | `companyMapTours.keep` (PUT /api/v1/orgs/:orgId/company-map/tours/:tour) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PRV-5 |
 | `companyMapTours.list` (GET /api/v1/orgs/:orgId/company-map/tours) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRV-5 |
 | `companyMapVersions.back` (POST /api/v1/orgs/:orgId/company-map/versions/back) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-7 |

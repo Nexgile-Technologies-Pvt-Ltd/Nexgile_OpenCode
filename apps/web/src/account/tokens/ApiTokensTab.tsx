@@ -8,12 +8,13 @@
  *   last used and state. Revoked tokens are not listed.
  * - "Create token" opens `CreateTokenDialog`; the `201` answer's token is shown once in `TokenRevealDialog` and is
  *   dropped from this component's state when that dialog closes.
+ * - "Numbers" (USE-9) shows what a token with `company_map:ask` may ask, and changes it (`TokenNumbersDialog`).
  * - "Revoke" asks first, then calls `me.apiTokens.revoke`; the row goes.
  */
 import { dateTimeFormat } from '../../format'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ApiToken } from '@nexgile/platform-client'
+import { ASK_NUMBERS_SCOPE, type ApiToken } from '@nexgile/platform-client'
 import { KeyRound, Plus } from 'lucide-react'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
@@ -23,6 +24,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { ListEmpty } from '../../settings/components/SettingsList'
 import { useGuestOrgs } from '../../guest/orgs'
 import { isHandledBySession } from '../../shell/errors'
+import { useSetFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
 import { everySpaceWording, spaceWording } from '../../shell/space-wording'
@@ -30,6 +32,9 @@ import { spaceName } from '../../shell/spaces'
 import { CreateTokenDialog } from './CreateTokenDialog'
 import { TokenRevealDialog } from './TokenRevealDialog'
 import { addressWithPlace, chosenPlace, expiresSoon, loadMyTokens, revokeMyToken, tokenPlaces, tokenProblem, tokensOf, type CreatedToken, type TokenProblem } from './token-form'
+
+/** The numbers that a token may ask (USE-9): loaded when somebody opens them. */
+const TokenNumbersDialog = lazy(() => import('./TokenNumbersDialog'))
 
 type ListState = { status: 'loading' } | { status: 'ready'; items: ApiToken[] } | { status: 'failed'; problem: TokenProblem }
 
@@ -49,6 +54,8 @@ export default function ApiTokensTab() {
   const [revokeBusy, setRevokeBusy] = useState(false)
   const [revokeProblem, setRevokeProblem] = useState<TokenProblem | null>(null)
   const createButton = useRef<HTMLButtonElement>(null)
+  const mapOn = useSetFlag('cloud.company_map', org?.orgId ?? null)
+  const [numbersOf, setNumbersOf] = useState<ApiToken | null>(null)
 
   /** Puts the place into the address: with a choice, and before a token is asked for. */
   const choose = (orgId: string) => {
@@ -192,6 +199,10 @@ export default function ApiTokensTab() {
                     <td className="hidden py-2 pr-3 whitespace-nowrap md:table-cell">{day(token.expiresAt)}</td>
                     <td className="hidden py-2 pr-3 whitespace-nowrap md:table-cell">{day(token.lastUsedAt)}</td>
                     <td className="py-2 pe-3 text-end">
+                      <span className="inline-flex flex-wrap justify-end gap-2">
+                      {mapOn && token.state === 'active' && token.scopes.includes(ASK_NUMBERS_SCOPE) && (
+                        <SecondaryButton onClick={() => setNumbersOf(token)} aria-label={t('web.apiTokens.numbers.actionOf', { name: token.name })} data-api-token-numbers="">{t('web.apiTokens.numbers.action')}</SecondaryButton>
+                      )}
                       <SecondaryButton
                         onClick={() => {
                           setRevokeProblem(null)
@@ -202,6 +213,7 @@ export default function ApiTokensTab() {
                       >
                         {t('web.apiTokens.revoke.action')}
                       </SecondaryButton>
+                      </span>
                     </td>
                   </tr>
                 ))}
@@ -213,6 +225,7 @@ export default function ApiTokensTab() {
       </SettingsCard>
 
       {creating && org && <CreateTokenDialog orgId={org.orgId} who={org} scopes={org.scopes} space={org} onCreated={created} onClose={() => setCreating(false)} />}
+      {numbersOf && org && <Suspense fallback={null}><TokenNumbersDialog orgId={org.orgId} token={numbersOf} onClose={() => setNumbersOf(null)} /></Suspense>}
       {revealed && <TokenRevealDialog token={revealed.token} name={revealed.apiToken.name} onClose={closeReveal} />}
       {revoking && (
         <SettingsDialog

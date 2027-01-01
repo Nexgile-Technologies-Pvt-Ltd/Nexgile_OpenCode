@@ -23,6 +23,9 @@
   "ai_test_sets": {
     "optional": true
   },
+  "api_token_numbers": {
+    "optional": true
+  },
   "api_token_workspaces": {
     "optional": true
   },
