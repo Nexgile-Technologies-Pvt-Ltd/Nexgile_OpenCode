@@ -14,6 +14,7 @@
 import { randomUUID } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import { NUMBER_WATCH_LIMITS as L, type NumberWatchPause } from '@nexgile/platform-client'
+import { unlessHalted } from '../../authz/halted.ts'
 import { memberAllows } from '../../authz/policy.ts'
 import { standingIn } from '../../authz/own-roles.ts'
 import { enqueueSend } from '../../cowork/chat/queue.ts'
@@ -329,11 +330,11 @@ export function registerWatchedNumberJobs(registry: JobRegistry, envOf: () => Wa
     maxAttempts: 3,
     // the sources of a hundred watches of the same minute are asked some at a time
     places: { most: (concurrency) => Math.max(1, Math.floor(concurrency / 4)) },
-    async handler({ lookId }, ctx) {
+    handler: unlessHalted(async ({ lookId }, ctx) => {
       if (!ctx.orgId || typeof lookId !== 'string') throw new Error(`${LOOK_JOB} needs the job's organisation and a look`)
       const env = envOf()
       if (isWatching(env, ctx.orgId)) await lookAtNumber(env, ctx.orgId, lookId, ctx.signal)
-    },
+    }),
   })
   registry.register(DUE_JOB, {
     samplePayload: {}, schedule: { everySeconds: DUE_EVERY_SECONDS }, maxAttempts: 1,

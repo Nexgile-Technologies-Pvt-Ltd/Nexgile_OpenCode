@@ -1,6 +1,7 @@
 /** PRV-2 (#2477): questions with known answers and their measurements in the database of the platform (migration 0806_company_map_quality.sql says what the rows mean). */
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import type { MapKnownAnswer, MapVerdictWhy } from '@nexgile/platform-client'
+import { isOpenOrg } from '../../authz/halted.ts'
 import { textList } from '../../studio/lists.ts'
 import { isVisibleHere, type OpenSources } from '../access.ts'
 import type { Plan } from '../ask/store.ts'
@@ -259,7 +260,7 @@ export async function countedQuestions(tx: OrgTx, open: OpenSources, limit: numb
 
 export const waitingMeasures = async (tx: Tx, at: Date, limit: number): Promise<Array<{ orgId: string; id: string }>> =>
   [...(await tx.named('map_quality.waiting')<{ orgId: string; id: string }>`
-    select org_id as "orgId", id from company_map_measures where state = 'waiting' and next_try_at <= ${at} and (held_until is null or held_until < ${at}) order by next_try_at limit ${limit}`)]
+    select m.org_id as "orgId", m.id from company_map_measures m where state = 'waiting' and next_try_at <= ${at} and (held_until is null or held_until < ${at}) and ${isOpenOrg(tx, tx.fragment`m.org_id`)} order by next_try_at limit ${limit}`)]
 const notDecides = (tx: Tx) => tx.fragment`not exists (select 1 from company_map_gates g where g.org_id = m.org_id and g.measure_id = m.measure_id)`
 /** Old measurements go, but the newest result of each question stays as long as the question, and the one that says why a new version does not count as long as that is so (gate.ts). */
 export async function dropOldMeasured(tx: Tx, before: Date, limit: number): Promise<number> {

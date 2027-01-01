@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { createJobQueue } from '@nexgile/db'
 import { CompanyNotes } from '@nexgile/platform-client'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import { NOTES_DUE_JOB, notesEnv, orderReading, READ_NOTES_JOB, registerCompanyNoteJobs } from '../jobs.ts'
 import { JobRegistry } from '../../../jobs/registry.ts'
 import { modelThat, type NotesWorld, notesWorld } from './notes-world.ts'
@@ -78,6 +79,7 @@ test('while the switch is off every route says so, no job reads anything, and no
   } finally {
     await n.flag('cloud.company_map', true)
   }
+  await whileShut(n.w.t.admin, n.A, async () => expect(await orderReading(env)).toBe(0))
   // and with it on: one job at a time, however often somebody looks
   await run(NOTES_DUE_JOB, null)
   n.w.clock.now += 61_000

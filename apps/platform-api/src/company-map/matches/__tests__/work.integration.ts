@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { matchClosed, MATCH_PROCESS, outcomesOf } from '@nexgile/data-across/match'
 import { ownProcess } from '@nexgile/agent-runtime/own-process'
 import { FIELDS } from '@nexgile/data-across/match'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import { MADE_MS, madePairs } from '../made.ts'
 import { keptPairs, putPairs } from '../pairs.ts'
 import type { Reader } from '../lists.ts'
@@ -263,6 +264,7 @@ describe('each night', () => {
     expect(run.nextTryAt!.getTime() - x.w.clock.now).toBe(5 * 60_000)
     expect((await lookForMatches(env)).again).toBe(0)
     x.w.clock.now += 5 * 60_000
+    await whileShut(w.x.w.t.admin, w.x.A, async () => expect(await lookForMatches(env)).toMatchObject({ due: 0, again: 0 }))
     expect((await lookForMatches(env)).again).toBe(1)
     await work()
     expect(await lastRun()).toMatchObject({ state: 'waiting', tries: 2 })

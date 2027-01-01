@@ -1,6 +1,7 @@
 /** USE-6 (#2470): a watched number is asked by the clock with the rights of now, a fall is told once, and what is no fall is never told as one. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { SqlFailure } from '@nexgile/agent-runtime/connectors/sql/alone'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { DUE_JOB, LATER_MS, LOOK_JOB, lookAtNumber, numbersDue } from '../clock.ts'
 import { DAY, dayOf, HOUR, plus, SEVEN, type WatchedWorld, watchedWorld } from './watched-world.ts'
@@ -268,6 +269,7 @@ describe('a source that does not answer is no fall', () => {
     const one = await m.watch()
     await isFall(YESTERDAY)
     await m.to(SEVEN)
+    await whileShut(m.x.w.t.admin, m.x.A, async () => expect(await numbersDue(m.x.env)).toMatchObject({ due: 0, again: 0 }))
     await numbersDue(m.x.env)
     const [job] = (await m.sql`update jobs set status = 'done', finished_at = now() where kind = ${LOOK_JOB} returning payload`) as unknown as Array<{ payload: { lookId: string } }>
     const stop = new AbortController()

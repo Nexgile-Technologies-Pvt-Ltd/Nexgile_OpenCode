@@ -5,6 +5,7 @@
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import { DATA_CALLS_DEFAULTS, isDataApp } from '@nexgile/platform-client'
 import type { CompanySourceReference, DataBudget, DataCalls, DataHidden, DataLimits, DataPrice, DataProof, DataQuestionState, DataReason, DataRowRules, DataSettings, DataShown, DataSystem, DataTableName, DataWay, RelaySystemKind } from '@nexgile/platform-client'
+import { isOpenOrg } from '../authz/halted.ts'
 import { isActiveRow, memberMay } from '../authz/own-roles.ts'
 import { textArray } from '../modules/directory/store.ts'
 import type { KnownTable, TableState } from './seen.ts'
@@ -283,7 +284,7 @@ export async function dueConnections(tx: Tx, orgIds: { all: readonly string[]; a
     select org_id as "orgId", id from data_connections where org_id = any(${textArray(orgIds.all)}::uuid[]) and (max_calls is null or org_id = any(${textArray(orgIds.apps)}::uuid[])) and not is_paused and (check_until < ${at} or (check_id is null and next_check_at <= ${at})) order by coalesce(check_until, next_check_at), id limit ${limit}`
   return rows.map((row) => ({ ...row }))
 }
-export const organisationsWithConnections = async (tx: Tx): Promise<string[]> => (await tx.named('data.orgs')<{ id: string }>`select distinct org_id as id from data_connections`).map(({ id }) => id)
+export const organisationsWithConnections = async (tx: Tx): Promise<string[]> => (await tx.named('data.orgs')<{ id: string }>`select id from (select distinct org_id as id from data_connections) o where ${isOpenOrg(tx, tx.fragment`o.id`)}`).map(({ id }) => id)
 
 // ── what is in it ────────────────────────────────────────────────────────────
 

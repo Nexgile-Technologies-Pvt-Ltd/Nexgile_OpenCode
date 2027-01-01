@@ -9,6 +9,7 @@
  * - Where states go both ways, what somebody said there holds here, unless somebody said something here since: that is written there (write.ts).
  */
 import type { OrgTx } from '@nexgile/db'
+import { isOpenOrg } from '../../authz/halted.ts'
 import { cleanText, cleanValue } from '../../audit/clean-text.ts'
 import { noSecretsIn, withoutSecrets } from '../findings/clean.ts'
 import { type ScannedRepository, withCode } from '../findings/code.ts'
@@ -35,7 +36,8 @@ export const askForReading = ({ queue }: Pick<SourcesEnv, 'queue'>, tx: OrgTx, s
 export async function askForDue(env: SourcesEnv): Promise<number> {
   const now = new Date(env.now())
   const due = await env.db.system('security.findings', (tx) => tx.named('security.sources_due')<{ id: string; orgId: string }>`
-    with due as materialized (select org_id, id from security_sources where not is_paused and next_read_at <= ${now} order by next_read_at limit 500 for update skip locked)
+    with due as materialized (
+      select s.org_id, s.id from security_sources s where not is_paused and next_read_at <= ${now} and ${isOpenOrg(tx, tx.fragment`s.org_id`)} order by next_read_at limit 500 for update skip locked)
     update security_sources s set next_read_at = ${new Date(now.getTime() + env.limits.everyMs)} from due where s.org_id = due.org_id and s.id = due.id returning s.id, s.org_id as "orgId"`, { name: 'security.sources_due' })
   for (const { id, orgId } of due) if (env.findings.isOn(orgId)) await env.db.withOrg(orgId, (tx) => askForReading(env, tx, id), { name: 'security.source_ask' })
   return due.length

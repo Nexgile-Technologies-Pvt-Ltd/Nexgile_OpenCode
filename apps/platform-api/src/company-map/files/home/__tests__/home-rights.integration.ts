@@ -1,5 +1,6 @@
 /** Who may see and choose the home of the company map (USE-9): whoever reads the repository reads the whole map. */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { whileShut } from '../../../../../test/helpers/shut-organisation.ts'
 import { COMPANY_MAP_FLAG } from '../../../flag.ts'
 import { putDrafts } from '../../../drafts.ts'
 import { smallMap } from '../../__tests__/files-world.ts'
@@ -217,6 +218,7 @@ describe('a repository', () => {
     expect([await asked(), await orderLooks(h.env)]).toEqual([wanted, 0])
     h.env.isOn = on
     expect((await h.shown()).lookedAt).toBe(before)
+    await whileShut(h.w.t.admin, h.A, async () => expect(await orderLooks(h.env)).toBe(0))
     expect(await orderLooks(h.env)).toBe(1)
     await h.w.t.admin`update feature_flags set rules = ${{ enabled: false, percent: 0 }} where key = ${COMPANY_MAP_FLAG}`
     await h.w.deps.flags.refresh()

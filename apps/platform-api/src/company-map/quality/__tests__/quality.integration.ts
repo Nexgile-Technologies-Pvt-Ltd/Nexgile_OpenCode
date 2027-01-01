@@ -1,6 +1,7 @@
 /** PRV-2 (#2477) on a real PostgreSQL, with a model that does what each test says: questions whose answer somebody knows, who sees them, and what becomes of them when they are asked again. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { MAP_QUALITY_LIMITS, type MapKnownNew } from '@nexgile/platform-client'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { workOnMeasure } from '../work.ts'
 import { count, type QualityWorld, qualityWorld } from './quality-world.ts'
@@ -389,6 +390,7 @@ describe('when something fails', () => {
     await q.w.w.t.admin`update company_map_measures set held_by = 'gone', held_until = ${new Date(q.w.w.clock.now + 60_000)}, next_try_at = ${new Date(q.w.w.clock.now)}`
     expect(await workOnMeasure(q.env(), q.A, id, new AbortController().signal)).toBe('nothing')
     q.w.w.clock.now += 61_000
+    await whileShut(q.w.w.t.admin, q.A, async () => expect(await q.clock()).toMatchObject({ again: 0 }))
     expect(await q.clock()).toMatchObject({ again: 1 })
     expect(await q.work()).toEqual(['done'])
     expect((await q.quality()).counts.answers).toEqual({ right: 6, of: 6 })

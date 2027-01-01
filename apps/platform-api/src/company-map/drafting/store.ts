@@ -3,6 +3,7 @@ import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import type { CompanyMapDraftNumber, CompanyMapDraftPaper, CompanyMapDraftPaperPick, CompanyMapDraftPoint, CompanyMapDraftLeftOut, CompanyMapDraftStep, CompanyMapDraftWhy, CompanyMapKey } from '@nexgile/platform-client'
 import { MAP_DRAFT_UNKNOWN } from '@nexgile/platform-client'
 import type { LeadReason } from '@nexgile/agent-ontology/across'
+import { isOpenOrg } from '../../authz/halted.ts'
 import { textArray } from '../../modules/directory/store.ts'
 
 const json = (value: unknown): string => JSON.stringify(value)
@@ -374,7 +375,7 @@ export async function dueRuns(tx: Tx, orgIds: readonly string[], at: Date, limit
   return rows.map((row) => ({ ...row }))
 }
 export async function organisationsWithRuns(tx: Tx): Promise<string[]> {
-  const rows = await tx.named('company_map.draft_organisations')<{ orgId: string }>`select distinct org_id as "orgId" from company_draft_runs where ended_at is null`
+  const rows = await tx.named('company_map.draft_organisations')<{ orgId: string }>`select distinct r.org_id as "orgId" from company_draft_runs r where r.ended_at is null and ${isOpenOrg(tx, tx.fragment`r.org_id`)}`
   return rows.map(({ orgId }) => orgId)
 }
 /** Runs that only wait for a person, and have done so since before `before`: they go on without the answer. */

@@ -6,6 +6,7 @@ import type { OrgTx, Tx } from '@nexgile/db'
 import type { Fit, Renamed, SourceChange, SourceTable } from '@nexgile/agent-ontology/evidence'
 import type { FindingState } from '@nexgile/agent-ontology/watch'
 import type { CompanyMapFitSign, CompanyMapKey } from '@nexgile/platform-client'
+import { isOpenOrg } from '../../authz/halted.ts'
 import { textArray } from '../../modules/directory/store.ts'
 import { textList } from '../../studio/lists.ts'
 import { nameOf } from '../needs.ts'
@@ -216,7 +217,7 @@ export const dropCount = (tx: OrgTx, { kind, id }: CompanyMapKey) => tx.named('c
 // ── by the clock ─────────────────────────────────────────────────────────────
 
 /** Organisations with a map in which something counts, or did. Those with the switch off are left out before anything else is asked: else theirs would be due for ever, and in the way of others. */
-export const organisationsWithMaps = async (tx: Tx): Promise<string[]> => (await tx.named('company_map.watch_orgs')<{ id: string }>`select org_id as id from company_maps where version > 0`).map(({ id }) => id)
+export const organisationsWithMaps = async (tx: Tx): Promise<string[]> => (await tx.named('company_map.watch_orgs')<{ id: string }>`select m.org_id as id from company_maps m where m.version > 0 and ${isOpenOrg(tx, tx.fragment`m.org_id`)}`).map(({ id }) => id)
 
 /** When one of the ways of each source `s` was read last, whoever may use it: `newest.at`. */
 const newest = (tx: Pick<Tx, 'fragment'>) => tx.fragment`cross join lateral (

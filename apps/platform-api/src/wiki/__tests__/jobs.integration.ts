@@ -1,5 +1,6 @@
 /** WIS-3: what goes by itself: pushes, repositories that were just connected, runs that nobody is at; and the wiki as files with a pull request. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { whileShut } from '../../../test/helpers/shut-organisation.ts'
 import { firstTimes, whileDbAway } from '../../../test/helpers/db-away.ts'
 import { GitHubError } from '../../modules/git/github/client.ts'
 import { AUTOMATIC_A_DAY, WIKI_RUN_JOB } from '../jobs.ts'
@@ -39,6 +40,10 @@ describe('after a push', () => {
     expect(await queued()).toBe(0)
     x.w.clock.now += HOUR
     x.asked.length = 0
+    await whileShut(x.w.t.admin, x.A, async () => {
+      await x.due()
+      expect(await queued()).toBe(0)
+    })
     await x.due()
     await x.due()
     expect(await queued()).toBe(1)

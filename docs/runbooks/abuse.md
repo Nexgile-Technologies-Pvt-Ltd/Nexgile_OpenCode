@@ -20,7 +20,7 @@ and is kept in the audit log (`admin.suspended`, `admin.unsuspended`) and in the
 
 | Target | Command | What it does at once | What people see |
 |---|---|---|---|
-| Organisation | `--org <slug>` | Every gateway connection of the organisation closes (4106 `org_suspended`); every workspace that should run is asked to stop (reason `suspended`, the worker stops its runner within 60 s); the owners get an email (`org.suspended`, without the reason) | Every route of the organisation answers 403 `org_suspended`; the web app shows "<name> is suspended" (`web.suspended.title`) on each of its pages; nothing of it starts or wakes. Members keep their accounts and their other organisations |
+| Organisation | `--org <slug>` | Every gateway connection of the organisation closes (4106 `org_suspended`); every workspace that should run is asked to stop (reason `suspended`, the worker stops its runner within 60 s); the owners get an email (`org.suspended`, without the reason) | Every route of the organisation answers 403 `org_suspended`; the web app shows "<name> is suspended" (`web.suspended.title`) on each of its pages; nothing of it starts or wakes. What the platform does for it by the clock rests too: questions to its databases, watched numbers, the company map, wikis, looks at its repositories, scanners and plugins. Members keep their accounts and their other organisations |
 | Workspace | `--workspace <id>` | The workspace is asked to stop (reason `suspended`); its connections close when its runner stops (4102) | Starting it answers 403 `workspace_suspended`; opening it closes 4102 `workspace_suspended`. The organisation's other workspaces are untouched |
 | Person | `--user <email>` | Every open session of the person ends (`user_suspended`), and with it their gateway connections (4106 `session_revoked`). The threads that they started from outside (chat, ticket, comment, API, another AI tool) stop as soon as the worker comes to it | The next sign-in ends at `/sign-in?error=account_suspended` (no session, no cookie). Nothing that they write in a chat, a ticket or a comment starts work. Their organisations and workspaces keep running for the other members |
 
@@ -160,7 +160,8 @@ bun run admin unsuspend --org <slug> | --workspace <id> | --user <email> --reaso
   ([workspaces-and-runners.md](../cloud/workspaces-and-runners.md), "Provider errors"); the suspension itself holds
   whatever the provider does.
 - **Unsuspending.** The columns are cleared: the organisation's routes answer again at once, its workspaces start on
-  the next start or connection, a person signs in again. Stopped runners are not restarted for them. Lift a suspension
+  the next start or connection, a person signs in again. Stopped runners are not restarted for them. What is done by the
+  clock goes on with its next time; a time that passed by more than half a day before is left out. Lift a suspension
   only with the reason it was imposed resolved, and say so in `--reason`.
 - **The owners.** An organisation's owners get one email when it is suspended ("Contact Nexgile support"); the reason is
   not sent. Answer them through support with what you may share.

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { type Change, keyOfChanges } from '@nexgile/agent-ontology/repairs'
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import type { CompanyMapKey, MapRightNumber, MapWrongAbout, MapWrongCause, MapWrongReason, MapWrongState } from '@nexgile/platform-client'
+import { isOpenOrg } from '../../authz/halted.ts'
 import { textList } from '../../studio/lists.ts'
 import { isVisibleHere, type OpenSources } from '../access.ts'
 import type { Plan } from '../ask/store.ts'
@@ -244,7 +245,7 @@ export async function withChange(tx: OrgTx, limit: number): Promise<WrongRow[]> 
 
 export const waiting = async (tx: Tx, at: Date, limit: number): Promise<Array<{ orgId: string; id: string }>> =>
   [...(await tx.named('map_wrong.waiting')<{ orgId: string; id: string }>`
-    select org_id as "orgId", id from company_wrong_answers where state = 'looking' and next_try_at <= ${at} and (held_until is null or held_until < ${at}) order by next_try_at limit ${limit}`)]
+    select w.org_id as "orgId", w.id from company_wrong_answers w where state = 'looking' and next_try_at <= ${at} and (held_until is null or held_until < ${at}) and ${isOpenOrg(tx, tx.fragment`w.org_id`)} order by next_try_at limit ${limit}`)]
 /** Organisations in which a change of one of these can have been decided. */
 export const orgsWithChange = async (tx: Tx, limit: number): Promise<string[]> =>
   (await tx.named('map_wrong.orgs_with_change')<{ orgId: string }>`select distinct org_id as "orgId" from company_wrong_answers where state in ('found', 'in_map') order by 1 limit ${limit}`).map(({ orgId }) => orgId)

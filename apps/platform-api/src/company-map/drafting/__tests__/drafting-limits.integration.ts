@@ -4,6 +4,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import type { CompanyMapDraftRun } from '@nexgile/platform-client'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import { type Call, CRM_TABLES, type DraftWorld, draftWorld, MODEL, steps } from './draft-world.ts'
 
 let w: DraftWorld
@@ -223,5 +224,6 @@ test('the switch is off: the work that is there does not go on, and every addres
     for (const answer of [w.call(w.P.editor, 'GET'), w.call(w.P.editor, 'GET', `/${run.id}`), w.stop(run.id)]) expect((await answer).status).toBe(403)
   } finally { await w.flag('cloud.company_map', true) }
   await w.w.t.admin`update company_draft_runs set next_try_at = now() - interval '1 minute'`
+  await whileShut(w.w.t.admin, w.A, async () => expect(await w.due()).toMatchObject({ due: 0 }))
   expect(await w.due()).toMatchObject({ due: 1 })
 })

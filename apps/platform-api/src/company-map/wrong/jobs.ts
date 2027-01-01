@@ -2,6 +2,7 @@
  * DRF-5 (#2450): the jobs that look why an answer is wrong (work.ts, docs/cloud/company-map-wrong-answers.md). With `cloud.company_map` or `cloud.data_agent` off for an organisation nothing of it is
  * looked at; what waits goes on when both are on again.
  */
+import { unlessHalted } from '../../authz/halted.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { WrongEnv } from './env.ts'
 import { LOOK_JOB } from './order.ts'
@@ -14,13 +15,13 @@ export function registerWrongJobs(registry: JobRegistry, envOf: () => WrongEnv):
     maxAttempts: 3,
     // it waits for a model and for sources: others have work too
     places: { most: (concurrency) => Math.max(1, Math.floor(concurrency / 4)) },
-    async handler({ wrongId }, ctx) {
+    handler: unlessHalted(async ({ wrongId }, ctx) => {
       const env = envOf()
       const { orgId } = ctx
       if (!orgId || typeof wrongId !== 'string' || !env.isOn(orgId) || !env.mapOn(orgId)) return
       const state = await workOnWrong(env, orgId, wrongId, ctx.signal)
       ctx.log.info('Somebody said that an answer is wrong', { event: LOOK_JOB, wrong_id: wrongId, state })
-    },
+    }),
   })
   registry.register(WRONG_DUE_JOB, {
     samplePayload: {},

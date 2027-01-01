@@ -3,6 +3,7 @@
  * approves elsewhere, and answers that did not come out of the map. Two real databases, and a model that does what each test says.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import type { ModelSays } from '../../../../test/helpers/scripted-chat.ts'
 import { SqlFailure } from '@nexgile/agent-runtime/connectors/sql/alone'
 import { triedMap } from '../../tried.ts'
@@ -159,6 +160,7 @@ describe('something is away', () => {
     expect(await w.clock()).toMatchObject({ again: 0 })
     for (const [n, then] of [[1, 'looking'], [5, 'looking'], [15, 'unsure']] as const) {
       minutes(n)
+      await whileShut(w.x.w.t.admin, w.x.A, async () => expect(await w.clock()).toMatchObject({ again: 0 }))
       expect(await w.clock()).toMatchObject({ again: 1 })
       expect([n, await w.work()]).toEqual([n, [then]])
     }
@@ -315,7 +317,7 @@ describe('what becomes of a change', () => {
     w.x.w.clock.now += 61_000
     await lookForMeasures(w.env())
     const [{ id: measureId }] = (await w.sql`select id from company_map_measures where state = 'waiting'`) as unknown as [{ id: string }]
-    await registry.get(MEASURE_JOB)!.handler({ measureId }, { orgId: w.x.A, signal: new AbortController().signal, log: { info() {} } } as never)
+    await registry.get(MEASURE_JOB)!.handler({ measureId }, { orgId: w.x.A, db: w.x.w.t.db, signal: new AbortController().signal, log: { info() {} } } as never)
     expect((await w.wrong(id)).state).toBe('better')
     expect((await w.notes()).filter((one) => one.includes('better'))).toHaveLength(1)
   })

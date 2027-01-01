@@ -4,6 +4,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { CodeFinding, FindingSource } from '@nexgile/platform-client'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import type { SonarProject, SnykProject } from '../../../../test/fakes/fake-scanners.ts'
 import { SOURCE_LIMITS } from '../env.ts'
 import { askForDue } from '../read.ts'
@@ -45,6 +46,7 @@ const entries = async () => [...(await db()`select e.key, e.state, f.state as fi
 /** An hour later the next reading comes by itself. */
 const anHourLater = async (hours = 1) => {
   s.f.after(hours * HOUR + 60_000)
+  await whileShut(s.f.w.t.admin, s.f.org, async () => expect(await askForDue(s.env)).toBe(0))
   await askForDue(s.env)
   expect(await s.jobs()).toEqual([])
 }

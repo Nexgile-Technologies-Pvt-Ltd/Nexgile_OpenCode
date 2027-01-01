@@ -1,6 +1,7 @@
 /** PRV-2 (#2477) on a real PostgreSQL: a new version of the company map, and a new model, are measured before they count (gate.ts), with a model that does what each test says. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { MapKnownNew, MapQuality } from '@nexgile/platform-client'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import type { GotByModel } from '../../../../test/helpers/scripted-chat.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { askTheMap } from '../../ask/answer.ts'
@@ -91,6 +92,7 @@ describe('a new version of the map', () => {
     expect(await q.clock()).toMatchObject({ begun: 0 })
     expect((await q.map.counts()).titles).not.toContain(`Number ${n}`)
     rest(21_000)
+    await whileShut(q.w.w.t.admin, q.A, async () => expect(await q.clock()).toMatchObject({ begun: 0 }))
     expect(await q.clock()).toMatchObject({ begun: 1 })
     expect(await q.clock()).toMatchObject({ begun: 0 })
     expect(await gate()).toMatchObject({ state: 'waits', version: { at: second }, since: first })

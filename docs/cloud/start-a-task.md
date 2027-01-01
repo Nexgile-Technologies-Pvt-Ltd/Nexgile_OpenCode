@@ -49,6 +49,7 @@ says "started by a message to its address".
 | 400 `bad_request` | It is not valid JSON, or not text in the character set that it names |
 | 401 `unauthenticated` | The address asks for a [signature](#ask-for-a-signature). `details.reason`: `signature_missing`, `signature_wrong` or `signature_old` |
 | 403 `feature_disabled` | Starts from outside are switched off |
+| 403 `org_suspended`, `own_key_refused` | The organisation is suspended, or its [own key](customer-keys.md) does not open its data. Nothing is kept of the message: send it again later |
 | 404 `not_found` | No such address. The same for one that was replaced, for one of a deleted task, and for one that never was |
 | 409 `task_off` | The task is switched off |
 | 413 `payload_too_large` | It has more than 256 KB |
