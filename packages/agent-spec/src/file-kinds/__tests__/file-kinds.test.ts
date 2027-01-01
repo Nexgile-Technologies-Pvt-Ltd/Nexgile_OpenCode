@@ -45,6 +45,12 @@ describe('the kind of a file', () => {
     expect(await typeOf(joined('Dear all, hello\nsee you\n'))).toBe(TYPES.text)
   })
 
+  test('an Office file whose folders are written with another sign, and a macro in it', async () => {
+    const parts = { '[Content_Types].xml': '<Types/>', 'xl\\workbook.xml': '<a/>' }
+    expect(await typeOf(zipOf(parts))).toBe(TYPES.xlsx)
+    expect(await typeOf(zipOf({ ...parts, 'xl\\vbaProject.bin': 'macro' }))).toBe(TYPES.xlsm)
+  })
+
   test('a table or a text that Office of 2003 saved as one XML', async () => {
     const SHEET = 'urn:schemas-microsoft-com:office:spreadsheet'
     const head = '<?xml version="1.0"?>\n<?mso-application progid="Excel.Sheet"?>\n'

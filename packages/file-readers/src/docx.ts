@@ -13,6 +13,8 @@
  * - **Arrows** of drawings follow the drawing (`docx-drawings.ts`, DRD-8).
  * - **Numbers** that Word works out for headings and lists (`docx-numbers.ts`, SCP-1).
  * - **Formulas, simple fields, the text of shapes** and the like, which mammoth skips (`docx-skipped.ts`).
+ * - **Forms and templates**: boxes read `☒` or `☐`, and a field shows what a program wrote into the data beside the document (`docx-forms.ts`).
+ * - **Whole files in the text**, such as the web page that a report program puts there for Word to take in (`docx-chunks.ts`).
  * - **Words that nobody sees**, such as white on white, are marked for the step that leaves them out (`docx-unseen.ts`, SRC-16).
  *
  * Runs in the converter's child process only. A style map that a file brings along is not used
@@ -24,7 +26,9 @@ import mammoth from 'mammoth'
 import { type FileBytes } from './bytes.ts'
 import { markChanges } from './docx-changes.ts'
 import { Comments } from './docx-comments.ts'
+import { placeChunks } from './docx-chunks.ts'
 import { readArrows } from './docx-drawings.ts'
+import { type DataParts, dataOf, fillFromData, writeChosenEntries } from './docx-forms.ts'
 import { Numbers } from './docx-numbers.ts'
 import { pageText, shownPages, watermarks } from './docx-pages.ts'
 import { cutBody } from './docx-parts.ts'
@@ -36,7 +40,7 @@ import { commentMark, renderMarks, STRUCK_END, STRUCK_START, withoutMarks } from
 import { byId, openPackage, partText, readPart, relationshipId, relationships, statusLine, type Parts, type Relationship } from './office-package.ts'
 import { Pictures, type Converted } from './pictures.ts'
 import { contentCharacters } from './characters.ts'
-import type { ReadingNote, ReadingNoteCode } from './notes.ts'
+import { type ReadingNote, type ReadingNoteCode, READING_PLACES_MAX } from './notes.ts'
 import type { OpenFile, ReadPart } from './parts.ts'
 import { hexColour, WHITE, type Colour } from './unseen.ts'
 import { allOf, hasWords, isWord, MOST_BASED_ON, onOff, runsOf, runText, textRun, wordElement } from './word-xml.ts'
@@ -163,9 +167,9 @@ function onlyReferred(notes: XmlDocument, body: string): void {
 /**
  * The file as one part, or cut at its top headings (`docx-parts.ts`) when its text takes more than twice `size` characters
  * of XML (DRD-12). Page headers and footers stand at the top of the first part, and a comment that belongs to no place at
- * the end of the last one.
+ * the end of the last one. `isInside`: it stands in the text of another one.
  */
-export function openDocx(bytes: FileBytes, size = Infinity): OpenFile {
+export function openDocx(bytes: FileBytes, size = Infinity, isInside = false): OpenFile {
   const file = new WordFile(openPackage(bytes))
   const status = statusLine(bytes)
   const document = file.text(file.main)
@@ -175,6 +179,7 @@ export function openDocx(bytes: FileBytes, size = Infinity): OpenFile {
   const tops = topHeadings(styles)
   const cut = document.length > 2 * size ? cutBody(document, (style) => tops.has(style), size) : null
   const bodies = cut?.parts ?? [document]
+  let data: DataParts | null = null
 
   async function* parts(from: number): AsyncGenerator<ReadPart | null> {
     /** What stands beside the file's own text: its comments, and what the arrows of its drawings say. */
@@ -205,6 +210,8 @@ export function openDocx(bytes: FileBytes, size = Infinity): OpenFile {
     const prepare = (document: XmlDocument): XmlDocument => {
       const arrows = readArrows(document)
       showSkipped(document)
+      writeChosenEntries(document)
+      fillFromData(document, () => (data ??= dataOf(file.parts, file.main)))
       for (const { paragraph, text } of arrows) {
         // the words of the boxes follow their paragraph, the arrows follow them
         const last = allOf(paragraph, 'txbxContent').at(-1)
@@ -232,12 +239,16 @@ export function openDocx(bytes: FileBytes, size = Infinity): OpenFile {
 
     const body = bodies[index]!
     const prepared: Parts = {}
+    const inText: ReadingNote[] = []
     for (const path of [file.main, ...file.pathsOf('footnotes'), ...file.pathsOf('endnotes')]) {
       const read = path === file.main ? parseXml(body) : file.read(path)
       if (cut && path !== file.main) onlyReferred(read, body)
+      const part = (name: string, max: number) => readPart(bytes, name, max)
+      const mark = (text: string) => commentMark(beside.push(text) - 1)
+      inText.push(...(await placeChunks(read, { related: file.related(path), part, beside: mark, convertDocx, isInside })))
       prepare(read)
       if (path === file.main) numbers.write(read)
-      markPictures(read, { pictures, related: file.related(path), part: (name, max) => readPart(bytes, name, max), beside: (text) => commentMark(beside.push(text) - 1) })
+      markPictures(read, { pictures, related: file.related(path), part, beside: mark })
       dropDeadLinks(read, file.related(path))
       renameSkipped(read)
       fillSkippedColumns(read)
@@ -254,13 +265,23 @@ export function openDocx(bytes: FileBytes, size = Infinity): OpenFile {
     found.comments = comments.count - commentsBefore
     const { markdown, ...placed } = pictures.place(`${index > 0 && text !== '' ? '\n\n' : ''}${renderMarks(text, beside)}`)
     const notes = Object.entries(found).flatMap(([code, count]): ReadingNote[] => (count > 0 ? [{ code: code as ReadingNoteCode, count, places: [] }] : []))
-    return { ...placed, markdown, notes: [...notes, ...placed.notes], characters: contentCharacters(said.length > 0 ? markdown.slice(said[0]!.length) : markdown, 'text/markdown') }
+    return { ...placed, markdown, notes: counted([...notes, ...placed.notes, ...inText]), characters: contentCharacters(said.length > 0 ? markdown.slice(said[0]!.length) : markdown, 'text/markdown') }
   }
   return { total: bodies.length, parts }
 }
 
+/** Those of the files in the text belong to the document's own. */
+function counted(notes: readonly ReadingNote[]): ReadingNote[] {
+  const all = new Map<string, ReadingNote>()
+  for (const { code, count, places } of notes) {
+    const same = all.get(code)
+    all.set(code, { code, count: (same?.count ?? 0) + count, places: [...(same?.places ?? []), ...places].slice(0, READING_PLACES_MAX) })
+  }
+  return [...all.values()]
+}
+
 /** The file's text as Markdown, and the notes of what it holds beside plain text. */
-export async function convertDocx(bytes: FileBytes): Promise<Converted> {
-  for await (const read of openDocx(bytes).parts(1)) if (read) return read
+export async function convertDocx(bytes: FileBytes, isInside = false): Promise<Converted> {
+  for await (const read of openDocx(bytes, Infinity, isInside).parts(1)) if (read) return read
   throw new Error('the file holds no document')
 }

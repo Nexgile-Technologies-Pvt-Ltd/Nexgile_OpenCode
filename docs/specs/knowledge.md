@@ -930,6 +930,11 @@ the project's `Decision log` note.
   ([below](#how-drawings-and-pictures-are-read)).
 - **The numbers Word works out itself**, such as `3.2.1` before a heading or a paragraph of a list, stand in the text as Word
   shows them, so a requirement can be found and quoted by its number.
+- **Forms**: a box that is ticked is `☒`, one that is not is `☐`, and a list shows the entry that somebody chose.
+- **Templates that a program filled**: a field that shows data beside the document reads as Word shows it, with the data, also when
+  nobody has opened the file in Word since.
+- **A web page or another document that a program put into the text** for Word to take in, as report programs do, is read in its
+  place. One that is not read, such as RTF, is named in the note about attached files.
 - Headings, lists, links, fields and footnotes are read as text. A picture is read as its description, with a mark that
   nobody read the picture itself.
 
